@@ -86,3 +86,44 @@ test("Instagram, Facebook, Threads and TikTok (Zernio) reply senders seal secret
   assert.deepEqual([ttSpam.status, ttSpam.code], ["refused", "siteRefused"]);
   assert.equal(ttSpam.detail.includes(SECRET), false, "secret redacted from refusal detail");
 });
+
+test("readParentComment verifies post ownership and reads real comment text/author for Instagram, Facebook, Threads and TikTok", async (t) => {
+  const ig = await setupSender(t, "instagram", (url) => {
+    if (url.includes("/me")) return jsonRes(200, { user_id: "ig1", username: "acme_ig" });
+    if (url.includes("/c_own?")) return jsonRes(200, { id: "c_own", username: "buyer1", text: "Refund please", media: { id: "m1", owner: { id: "ig1" }, username: "acme_ig" } });
+    if (url.includes("/c_other?")) return jsonRes(200, { id: "c_other", username: "fan", text: "Cool", media: { id: "m2", owner: { id: "ig_other" }, username: "stranger_ig" } });
+    return jsonRes(404, {});
+  });
+  await ig.sender.connect("p1", { accessToken: SECRET });
+  const igOwn = await ig.sender.readParentComment({ projectId: "p1", expectedHandle: "acme_ig", parentCommentId: "c_own" });
+  assert.deepEqual([igOwn.ok, igOwn.owned, igOwn.author, igOwn.text], [true, true, "buyer1", "Refund please"]);
+  const igOther = await ig.sender.readParentComment({ projectId: "p1", expectedHandle: "acme_ig", parentCommentId: "c_other" });
+  assert.deepEqual([igOther.ok, igOther.owned, igOther.code], [false, false, "notOwnPost"]);
+
+  const fb = await setupSender(t, "facebook", (url) => {
+    if (url.includes("/me")) return jsonRes(200, { id: "fb1", name: "Acme Page", username: "acmepage" });
+    if (url.includes("/c_fb?")) return jsonRes(200, { id: "c_fb", message: "Real question", from: { id: "u1", name: "Sam" }, object: { id: "p1", from: { id: "fb1", name: "Acme Page" } } });
+    return jsonRes(404, {});
+  });
+  await fb.sender.connect("p1", { accessToken: SECRET });
+  const fbOwn = await fb.sender.readParentComment({ projectId: "p1", expectedHandle: "acmepage", parentCommentId: "c_fb" });
+  assert.deepEqual([fbOwn.ok, fbOwn.owned, fbOwn.author, fbOwn.text], [true, true, "Sam", "Real question"]);
+
+  const th = await setupSender(t, "threads", (url) => {
+    if (url.includes("/v1.0/me")) return jsonRes(200, { id: "th1", username: "acme_threads" });
+    if (url.includes("/c_th?")) return jsonRes(200, { id: "c_th", username: "dev1", text: "Works on Linux?", root_post: { id: "r1", owner: { id: "th1" }, username: "acme_threads" } });
+    return jsonRes(404, {});
+  });
+  await th.sender.connect("p1", { accessToken: SECRET });
+  const thOwn = await th.sender.readParentComment({ projectId: "p1", expectedHandle: "acme_threads", parentCommentId: "c_th" });
+  assert.deepEqual([thOwn.ok, thOwn.owned, thOwn.author, thOwn.text], [true, true, "dev1", "Works on Linux?"]);
+
+  const tt = await setupSender(t, "tiktok", (url) => {
+    if (url.includes("/v2/profiles")) return jsonRes(200, { data: [{ id: "zk1", platform: "tiktok", username: "acme_tt" }] });
+    if (url.includes("/v2/inbox/comments/c_tt")) return jsonRes(200, { data: { id: "c_tt", accountId: "zk1", postOwnerUsername: "acme_tt", authorUsername: "user9", text: "Open source?" } });
+    return jsonRes(404, {});
+  });
+  await tt.sender.connect("p1", { accessToken: SECRET, handle: "acme_tt" });
+  const ttOwn = await tt.sender.readParentComment({ projectId: "p1", expectedHandle: "acme_tt", parentCommentId: "c_tt" });
+  assert.deepEqual([ttOwn.ok, ttOwn.owned, ttOwn.author, ttOwn.text], [true, true, "user9", "Open source?"]);
+});

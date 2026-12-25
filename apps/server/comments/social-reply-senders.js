@@ -168,6 +168,102 @@ export class SocialReplySender {
     return this.status(projectId);
   }
 
+  // Reads the parent comment and its post owner directly from the official API using the sealed connection.
+  // Refuses unless the post belongs to the connected account; returns unreadable when the API cannot confirm it.
+  async readParentComment({ projectId, expectedHandle, parentCommentId }) {
+    const snapshot = this.records[projectId];
+    const snapshotVersion = snapshot?.version || null;
+    const creds = this.readCredentials(projectId);
+    if (!creds || !snapshot) return { ok: false, unreadable: true, code: "senderMissing", detail: `${this.network} API is not connected for this project.` };
+    const isStillCurrent = () => Boolean(this.records[projectId]) && this.records[projectId].version === snapshotVersion;
+    const secrets = [creds.token];
+
+    const verified = await this.verifyAccount(creds);
+    if (!isStillCurrent()) return { ok: false, unreadable: true, code: "senderMissing", detail: `${this.network} API was disconnected.` };
+    if (!verified.ok) return { ok: false, unreadable: true, code: "parentUnreadable", detail: verified.detail };
+    if (!handleMatches(verified.account, expectedHandle)) {
+      return { ok: false, unreadable: true, code: "handleMismatch", detail: `Connected ${this.network} account (${verified.account.handle}) does not match the ticked account (${clean(expectedHandle)}).` };
+    }
+
+    const auth = { authorization: `Bearer ${creds.token}`, accept: "application/json" };
+    const ownId = verified.account.accountId;
+    const ownHandle = normalName(verified.account.handle);
+    const matchesOwner = (ownerId, ownerName) => Boolean(
+      (ownerId && clean(ownerId) === ownId) || (ownerName && normalName(ownerName) === ownHandle)
+    );
+
+    if (this.network === "instagram") {
+      const res = await this.fetchJson(
+        `${this.apiOrigin}/${META_VERSION}/${encodeURIComponent(parentCommentId)}?fields=id,text,username,from,media{id,owner,username}`,
+        { headers: auth },
+        secrets,
+      );
+      if (res.networkError || !res.ok || !res.body?.id) return { ok: false, unreadable: true, code: "parentUnreadable", detail: "Could not read the Instagram comment from Meta API." };
+      const media = res.body.media;
+      const ownerId = media?.owner?.id || media?.owner_id || "";
+      const ownerName = media?.username || media?.owner?.username || "";
+      if (!ownerId && !ownerName) return { ok: false, unreadable: true, code: "parentUnreadable", detail: "Could not verify the owner of this Instagram post." };
+      if (!matchesOwner(ownerId, ownerName)) return { ok: false, owned: false, code: "notOwnPost", detail: "This Instagram post does not belong to the connected account." };
+      const author = clean(res.body.username || res.body.from?.username || res.body.from?.name || "");
+      const text = clean(res.body.text || "");
+      const isOwnComment = matchesOwner(res.body.from?.id, author);
+      return { ok: true, owned: true, author, text, isOwnComment };
+    }
+
+    if (this.network === "facebook") {
+      const res = await this.fetchJson(
+        `${this.apiOrigin}/${META_VERSION}/${encodeURIComponent(parentCommentId)}?fields=id,message,from,object{id,from}`,
+        { headers: auth },
+        secrets,
+      );
+      if (res.networkError || !res.ok || !res.body?.id) return { ok: false, unreadable: true, code: "parentUnreadable", detail: "Could not read the Facebook comment from Meta API." };
+      const obj = res.body.object;
+      const ownerId = obj?.from?.id || "";
+      const ownerName = obj?.from?.name || "";
+      if (!ownerId && !ownerName) return { ok: false, unreadable: true, code: "parentUnreadable", detail: "Could not verify the owner of this Facebook post." };
+      if (!matchesOwner(ownerId, ownerName)) return { ok: false, owned: false, code: "notOwnPost", detail: "This Facebook post does not belong to the connected page." };
+      const author = clean(res.body.from?.name || res.body.from?.id || "");
+      const text = clean(res.body.message || "");
+      const isOwnComment = matchesOwner(res.body.from?.id, author);
+      return { ok: true, owned: true, author, text, isOwnComment };
+    }
+
+    if (this.network === "threads") {
+      const res = await this.fetchJson(
+        `${this.apiOrigin}/v1.0/${encodeURIComponent(parentCommentId)}?fields=id,text,username,owner,root_post{id,username,owner}`,
+        { headers: auth },
+        secrets,
+      );
+      if (res.networkError || !res.ok || !res.body?.id) return { ok: false, unreadable: true, code: "parentUnreadable", detail: "Could not read the Threads reply from the API." };
+      const root = res.body.root_post;
+      const ownerId = root?.owner?.id || "";
+      const ownerName = root?.username || root?.owner?.username || "";
+      if (!ownerId && !ownerName) return { ok: false, unreadable: true, code: "parentUnreadable", detail: "Could not verify the owner of this Threads post." };
+      if (!matchesOwner(ownerId, ownerName)) return { ok: false, owned: false, code: "notOwnPost", detail: "This Threads post does not belong to the connected account." };
+      const author = clean(res.body.username || "");
+      const text = clean(res.body.text || "");
+      const isOwnComment = matchesOwner(res.body.owner?.id, author);
+      return { ok: true, owned: true, author, text, isOwnComment };
+    }
+
+    // TikTok through Zernio
+    const res = await this.fetchJson(
+      `${this.apiOrigin}/v2/inbox/comments/${encodeURIComponent(parentCommentId)}?accountId=${encodeURIComponent(ownId)}`,
+      { headers: auth },
+      secrets,
+    );
+    const item = res.body?.data || res.body;
+    if (res.networkError || !res.ok || !item?.id) return { ok: false, unreadable: true, code: "parentUnreadable", detail: "Could not read the TikTok comment from Zernio." };
+    const ownerId = item.postOwnerId || item.accountId || "";
+    const ownerName = item.postOwnerUsername || item.accountHandle || "";
+    if (!ownerId && !ownerName) return { ok: false, unreadable: true, code: "parentUnreadable", detail: "Could not verify the owner of this TikTok video." };
+    if (!matchesOwner(ownerId, ownerName)) return { ok: false, owned: false, code: "notOwnPost", detail: "This TikTok video does not belong to the connected account." };
+    const author = clean(item.authorUsername || item.author || "");
+    const text = clean(item.text || "");
+    const isOwnComment = matchesOwner(item.authorId, author);
+    return { ok: true, owned: true, author, text, isOwnComment };
+  }
+
   async reply({ projectId, expectedHandle, parentCommentId, postUrl = "", text }) {
     const snapshot = this.records[projectId];
     const snapshotVersion = snapshot?.version || null;

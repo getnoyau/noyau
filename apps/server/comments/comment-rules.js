@@ -75,15 +75,22 @@ export function nextOwnAnswerSlotAt({ network, settings, cards, card, now }) {
   return recent.length >= max ? recent[recent.length - max].openedAt + DAY_MS : 0;
 }
 
+// Text validation for an answer under our own post (no stranger-post disclosure requirement, so naming the product is allowed).
+export function checkOwnAnswerText({ network, text }) {
+  const { label, maxTextLength } = COMMENT_NETWORKS[network];
+  if (text.length < MIN_TEXT_LENGTH) return refusal("tooShort", "The answer is too short to be useful.");
+  if ([...text].length > maxTextLength) return refusal("tooLong", `The answer is over ${maxTextLength} characters, the limit for ${label}.`);
+  if (LINK.test(text)) return refusal("link", "An automatic answer never contains a link.");
+  return null;
+}
+
 // Rules for an answer under one of our own posts: 1 per comment, at most 2 to the same person under 1 post, daily cap 20..50, no links.
 export function checkOwnAnswerProposal({ proposal, settings, cards, runStatus, now }) {
   const { network, postKey, parentCommentId, author, text } = proposal;
   const blocked = ownAnswerBlock({ settings, runStatus, now });
   if (blocked) return blocked;
-  const { label, maxTextLength } = COMMENT_NETWORKS[network];
-  if (text.length < MIN_TEXT_LENGTH) return refusal("tooShort", "The answer is too short to be useful.");
-  if ([...text].length > maxTextLength) return refusal("tooLong", `The answer is over ${maxTextLength} characters, the limit for ${label}.`);
-  if (LINK.test(text)) return refusal("link", "An automatic answer never contains a link.");
+  const textRefused = checkOwnAnswerText({ network, text });
+  if (textRefused) return textRefused;
   const others = cards.filter((card) => card.kind === "ownAnswer" && card.network === network && card.status !== "refused");
   if (others.some((card) => card.parentCommentId === parentCommentId)) return refusal("sameComment", "This comment was already answered.");
   const toSamePerson = others.filter((card) => card.postKey === postKey && sameName(card.author, author) && ON_NETWORK.has(card.status));

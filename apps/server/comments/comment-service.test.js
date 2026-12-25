@@ -699,10 +699,26 @@ test("editing a checked comment clears checkVerdict so edited text never goes ou
 
 test("own-post automatic answers on YouTube and Instagram: escalations wait in queue, max 2 per person per post, LinkedIn refused", async (t) => {
   const replies = [];
+  const parentComments = {
+    pc_1: { author: "AngryUser", text: "This app is completely broken and lost all my data!" },
+    pc_2: { author: "Buyer", text: "Can I get a refund? I was billed twice." },
+    pc_3: { author: "Curious", text: "Is FreeBSD on your roadmap?" },
+    pc_4: { author: "@acme", text: "Thanks everyone!", isOwnComment: true },
+    pc_5: { author: "promo_bot", text: "Great content" },
+    pc_6: { author: "Alice", text: "Does this run on macOS?" },
+    pc_7: { author: "Alice", text: "Is it open source?" },
+    pc_8: { author: "Alice", text: "Where are files kept?" },
+    pc_9: { author: "Bob", text: "Does it need cloud hosting?" },
+  };
   const makeReplySender = (handle) => ({
     status: () => ({ connected: true, channelId: "C1", accountId: "A1", handle, title: handle, updatedAt: START, notTriedOnRealService: false }),
     connect: async () => ({ connected: true, handle }),
     disconnect: async () => ({ connected: false, handle: "" }),
+    readParentComment: async ({ parentCommentId, postKey }) => {
+      const entry = parentComments[parentCommentId];
+      if (!entry) return { ok: false, unreadable: true, code: "parentUnreadable", detail: "Not found." };
+      return { ok: true, owned: true, postKey, ...entry };
+    },
     reply: async (args) => { replies.push(args); return { status: "sent", commentId: `r_${replies.length}`, commentUrl: `${args.postUrl}#r_${replies.length}` }; },
   });
   const ownAnswerChecker = async ({ incomingText }) => {

@@ -19,9 +19,11 @@ function NetworkForm({ network, sender, onSave, onCancel }) {
   const riskId = useId();
   const consentId = useId();
   const ownConsentId = useId();
+  const commentsToggleId = useId();
   const ownToggleId = useId();
   const defaultMode = !network.isOn && network.id === "youtube" && sender?.connected && network.modes.includes("auto") ? "auto" : (network.mode || "copy");
   const [handle, setHandle] = useState(network.handle || (sender?.connected ? sender.handle : ""));
+  const [commentsOn, setCommentsOn] = useState(network.isOn || !network.ownAnswersOn);
   const [dailyMax, setDailyMax] = useState(String(network.dailyMax));
   const [mode, setMode] = useState(defaultMode);
   const [ownAnswersOn, setOwnAnswersOn] = useState(Boolean(network.ownAnswersOn));
@@ -35,16 +37,18 @@ function NetworkForm({ network, sender, onSave, onCancel }) {
   const [ownDailyError, setOwnDailyError] = useState("");
   const [confirmError, setConfirmError] = useState("");
   const [busy, setBusy] = useState(false);
-  const needsRiskConfirm = (mode === "browserAuto" && (network.mode !== "browserAuto" || !network.browserAutoConfirmedAt || !sameHandle(handle, network.handle)))
-    || (mode === "browser" && (network.mode !== "browser" || !network.browserConfirmedAt || !sameHandle(handle, network.handle)));
-  const needsAutoConsent = mode === "auto" && (network.mode !== "auto" || !network.autoConsentAt || !sameHandle(handle, network.handle));
+  const needsRiskConfirm = commentsOn && (
+    (mode === "browserAuto" && (network.mode !== "browserAuto" || !network.browserAutoConfirmedAt || !sameHandle(handle, network.handle)))
+    || (mode === "browser" && (network.mode !== "browser" || !network.browserConfirmedAt || !sameHandle(handle, network.handle)))
+  );
+  const needsAutoConsent = commentsOn && mode === "auto" && (network.mode !== "auto" || !network.autoConsentAt || !sameHandle(handle, network.handle));
   const needsOwnConsent = ownAnswersOn && ownMode === "auto" && (network.ownMode !== "auto" || !network.ownConsentAt || !sameHandle(handle, network.handle));
   const ownCeiling = network.ownHighestDailyMax || 50;
   const submit = async (event) => {
     event.preventDefault();
-    if (!handle.trim()) return setHandleError(tr("comments.accountMissing"));
+    if ((commentsOn || ownAnswersOn) && !handle.trim()) return setHandleError(tr("comments.accountMissing"));
     const parsedMax = Number(dailyMax);
-    if (!Number.isInteger(parsedMax) || parsedMax < 1 || parsedMax > network.highestDailyMax) return setDailyError(tr("comments.dailyRange", network.highestDailyMax));
+    if (commentsOn && (!Number.isInteger(parsedMax) || parsedMax < 1 || parsedMax > network.highestDailyMax)) return setDailyError(tr("comments.dailyRange", network.highestDailyMax));
     const parsedOwnMax = Number(ownDailyMax);
     if (ownAnswersOn && (!Number.isInteger(parsedOwnMax) || parsedOwnMax < 1 || parsedOwnMax > ownCeiling)) return setOwnDailyError(tr("comments.dailyRange", ownCeiling));
     if (needsRiskConfirm && !confirmRisk) return setConfirmError(tr("comments.riskRequired"));
@@ -53,10 +57,11 @@ function NetworkForm({ network, sender, onSave, onCancel }) {
     setBusy(true);
     try {
       const payload = {
-        isOn: true, handle, dailyMax: parsedMax, mode,
+        isOn: commentsOn, handle,
+        ...(commentsOn ? { dailyMax: parsedMax, mode } : {}),
         ...(network.ownModes?.length ? { ownAnswersOn, ownMode, ownDailyMax: parsedOwnMax } : {}),
-        ...(mode === "browserAuto" || mode === "browser" ? { confirmRisk: true } : {}),
-        ...(mode === "auto" ? { confirmConsent: true } : {}),
+        ...(commentsOn && (mode === "browserAuto" || mode === "browser") ? { confirmRisk: true } : {}),
+        ...(commentsOn && mode === "auto" ? { confirmConsent: true } : {}),
         ...(ownAnswersOn && ownMode === "auto" ? { confirmOwnConsent: true } : {}),
       };
       if (await onSave(payload)) onCancel();
@@ -64,40 +69,46 @@ function NetworkForm({ network, sender, onSave, onCancel }) {
   };
   return <form className="cmt-form" onSubmit={submit}>
     <Field label={tr("comments.accountOn", network.label)} hint={tr("comments.accountHint")} error={handleError}><TextInput value={handle} autoCapitalize="none" autoCorrect="off" spellCheck={false} onChange={(event) => { setHandle(event.target.value); setHandleError(""); }} /></Field>
-    {network.modes.length > 1 && <div className="cmt-daily"><span className="nyp-field-label">{tr("comments.howSent")}</span>
-      <Segmented label={tr("comments.howSent")} value={mode} onChange={(value) => { setMode(value); setConfirmRisk(false); setConfirmConsent(false); setConfirmError(""); }} options={network.modes.map((id) => ({ value: id, label: MODE_LABEL[id] || id }))} /></div>}
-    {(mode === "tap" || mode === "auto") && network.id === "youtube" && (
-      sender?.connected
-        ? <p className="cmt-why">{tr("comments.senderConnectedAs", sender.handle, sender.title || sender.channelId)}</p>
-        : <Banner tone="warning">{tr("comments.senderMissingHint")}</Banner>
-    )}
-    {mode === "auto" && <>
-      <Banner tone="info" title={tr("comments.autoConsentTitle")}>{tr("comments.autoConsentBody")}</Banner>
-      {needsAutoConsent && <div className="cmt-consent">
-        <Checkbox id={consentId} label={tr("comments.autoConsentCheck")} checked={confirmConsent} onChange={(event) => { setConfirmConsent(event.target.checked); setConfirmError(""); }} />
-        <label htmlFor={consentId}>{tr("comments.autoConsentCheck")}</label>
-      </div>}
-      {confirmError && <p className="cmt-error" role="alert">{confirmError}</p>}
+    {network.ownModes?.length > 0 && <div className="cmt-consent">
+      <Checkbox id={commentsToggleId} label={tr("comments.othersCommentsToggle")} checked={commentsOn} onChange={(event) => { setCommentsOn(event.target.checked); setConfirmError(""); }} />
+      <label htmlFor={commentsToggleId}>{tr("comments.othersCommentsToggle")}</label>
+    </div>}
+    {commentsOn && <>
+      {network.modes.length > 1 && <div className="cmt-daily"><span className="nyp-field-label">{tr("comments.howSent")}</span>
+        <Segmented label={tr("comments.howSent")} value={mode} onChange={(value) => { setMode(value); setConfirmRisk(false); setConfirmConsent(false); setConfirmError(""); }} options={network.modes.map((id) => ({ value: id, label: MODE_LABEL[id] || id }))} /></div>}
+      {(mode === "tap" || mode === "auto") && network.id === "youtube" && (
+        sender?.connected
+          ? <p className="cmt-why">{tr("comments.senderConnectedAs", sender.handle, sender.title || sender.channelId)}</p>
+          : <Banner tone="warning">{tr("comments.senderMissingHint")}</Banner>
+      )}
+      {mode === "auto" && <>
+        <Banner tone="info" title={tr("comments.autoConsentTitle")}>{tr("comments.autoConsentBody")}</Banner>
+        {needsAutoConsent && <div className="cmt-consent">
+          <Checkbox id={consentId} label={tr("comments.autoConsentCheck")} checked={confirmConsent} onChange={(event) => { setConfirmConsent(event.target.checked); setConfirmError(""); }} />
+          <label htmlFor={consentId}>{tr("comments.autoConsentCheck")}</label>
+        </div>}
+        {confirmError && <p className="cmt-error" role="alert">{confirmError}</p>}
+      </>}
+      {mode === "browser" && <>
+        <Banner tone="warning" title={tr("comments.browserRiskTitle")}>{BROWSER_PREPARED_RISK[network.id]}</Banner>
+        {needsRiskConfirm && <div className="cmt-consent">
+          <Checkbox id={riskId} label={tr("comments.confirmBrowserRisk")} checked={confirmRisk} onChange={(event) => { setConfirmRisk(event.target.checked); setConfirmError(""); }} />
+          <label htmlFor={riskId}>{tr("comments.confirmBrowserRisk")}</label>
+        </div>}
+        {confirmError && <p className="cmt-error" role="alert">{confirmError}</p>}
+      </>}
+      {mode === "browserAuto" && <>
+        <Banner tone="warning" title={tr("comments.browserAutoRiskTitle")}>{BROWSER_AUTO_RISK[network.id]}</Banner>
+        {needsRiskConfirm && <div className="cmt-consent">
+          <Checkbox id={riskId} label={tr("comments.confirmRisk")} checked={confirmRisk} onChange={(event) => { setConfirmRisk(event.target.checked); setConfirmError(""); }} />
+          <label htmlFor={riskId}>{tr("comments.confirmRisk")}</label>
+        </div>}
+        {confirmError && <p className="cmt-error" role="alert">{confirmError}</p>}
+      </>}
+      <Field label={tr("comments.mostPerDay")} hint={tr("comments.ceilingHint", network.highestDailyMax)} error={dailyError}>
+        <TextInput type="number" inputMode="numeric" min={1} max={network.highestDailyMax} step={1} value={dailyMax} onChange={(event) => { setDailyMax(event.target.value); setDailyError(""); }} />
+      </Field>
     </>}
-    {mode === "browser" && <>
-      <Banner tone="warning" title={tr("comments.browserRiskTitle")}>{BROWSER_PREPARED_RISK[network.id]}</Banner>
-      {needsRiskConfirm && <div className="cmt-consent">
-        <Checkbox id={riskId} label={tr("comments.confirmBrowserRisk")} checked={confirmRisk} onChange={(event) => { setConfirmRisk(event.target.checked); setConfirmError(""); }} />
-        <label htmlFor={riskId}>{tr("comments.confirmBrowserRisk")}</label>
-      </div>}
-      {confirmError && <p className="cmt-error" role="alert">{confirmError}</p>}
-    </>}
-    {mode === "browserAuto" && <>
-      <Banner tone="warning" title={tr("comments.browserAutoRiskTitle")}>{BROWSER_AUTO_RISK[network.id]}</Banner>
-      {needsRiskConfirm && <div className="cmt-consent">
-        <Checkbox id={riskId} label={tr("comments.confirmRisk")} checked={confirmRisk} onChange={(event) => { setConfirmRisk(event.target.checked); setConfirmError(""); }} />
-        <label htmlFor={riskId}>{tr("comments.confirmRisk")}</label>
-      </div>}
-      {confirmError && <p className="cmt-error" role="alert">{confirmError}</p>}
-    </>}
-    <Field label={tr("comments.mostPerDay")} hint={tr("comments.ceilingHint", network.highestDailyMax)} error={dailyError}>
-      <TextInput type="number" inputMode="numeric" min={1} max={network.highestDailyMax} step={1} value={dailyMax} onChange={(event) => { setDailyMax(event.target.value); setDailyError(""); }} />
-    </Field>
     {network.ownModes?.length > 0 && <div className="cmt-own-section">
       <div className="cmt-consent">
         <Checkbox id={ownToggleId} label={tr("comments.ownAnswersToggle")} checked={ownAnswersOn} onChange={(event) => { setOwnAnswersOn(event.target.checked); setConfirmError(""); }} />
@@ -106,6 +117,11 @@ function NetworkForm({ network, sender, onSave, onCancel }) {
       {ownAnswersOn && <>
         {network.ownModes.length > 1 && <div className="cmt-daily"><span className="nyp-field-label">{tr("comments.ownModeLabel")}</span>
           <Segmented label={tr("comments.ownModeLabel")} value={ownMode} onChange={(value) => { setOwnMode(value); setConfirmOwnConsent(false); setConfirmError(""); }} options={network.ownModes.map((id) => ({ value: id, label: MODE_LABEL[id] || id }))} /></div>}
+        {(ownMode === "auto" || ownMode === "tap") && (
+          sender?.connected
+            ? <p className="cmt-why">{tr("comments.senderConnectedAs", sender.handle, sender.title || sender.accountId || sender.channelId)}</p>
+            : <Banner tone="warning">{tr("comments.socialSenderMissingHint", network.label)}</Banner>
+        )}
         {sender?.notTriedOnRealService && (ownMode === "auto" || ownMode === "tap") && <p className="cmt-why">{tr("comments.notTriedRealService")}</p>}
         {ownMode === "auto" && needsOwnConsent && <div className="cmt-consent">
           <Checkbox id={ownConsentId} label={tr("comments.ownConsentCheck", network.label)} checked={confirmOwnConsent} onChange={(event) => { setConfirmOwnConsent(event.target.checked); setConfirmError(""); }} />
@@ -117,8 +133,38 @@ function NetworkForm({ network, sender, onSave, onCancel }) {
         </Field>
       </>}
     </div>}
-    <div className="cmt-actions"><Button type="submit" variant="primary" busy={busy}>{tr(network.isOn ? "common.save" : "comments.turnOn")}</Button><Button variant="ghost" onClick={onCancel}>{tr("common.cancel")}</Button></div>
+    <div className="cmt-actions"><Button type="submit" variant="primary" busy={busy}>{tr((network.isOn || network.ownAnswersOn) ? "common.save" : "comments.turnOn")}</Button><Button variant="ghost" onClick={onCancel}>{tr("common.cancel")}</Button></div>
   </form>;
+}
+
+function SocialSenderSection({ networkId, label, sender, onAction }) {
+  const [open, setOpen] = useState(false);
+  const [accessToken, setAccessToken] = useState("");
+  const [accountId, setAccountId] = useState("");
+  const [handle, setHandle] = useState("");
+  const [busy, setBusy] = useState(false);
+  const submit = async (event) => {
+    event.preventDefault();
+    setBusy(true);
+    try {
+      if (await onAction("PUT", `/senders/${networkId}`, { accessToken, accountId, handle })) {
+        setAccessToken(""); setAccountId(""); setHandle(""); setOpen(false);
+      }
+    } finally { setBusy(false); }
+  };
+  return <div className="cmt-sender" data-testid={`${networkId}-sender`}>
+    <SettingsRow label={tr("comments.socialSender", label)} hint={sender?.connected ? tr("comments.senderConnectedAs", sender.handle, sender.title || sender.accountId) : tr("comments.socialSenderHelp", label)}>
+      {sender?.connected
+        ? <Button size="sm" variant="ghost" onClick={() => onAction("DELETE", `/senders/${networkId}`)}>{tr("common.disconnect")}</Button>
+        : <Button size="sm" onClick={() => setOpen((was) => !was)}>{open ? tr("common.cancel") : tr("comments.connectSocial", label)}</Button>}
+    </SettingsRow>
+    {open && !sender?.connected && <form className="cmt-form" onSubmit={submit}>
+      <Field label={tr("comments.accessToken")}><TextInput type="password" autoComplete="off" value={accessToken} onChange={(event) => setAccessToken(event.target.value)} /></Field>
+      <Field label={tr("comments.accountOn", label)}><TextInput autoComplete="off" value={handle} onChange={(event) => setHandle(event.target.value)} /></Field>
+      <Field label={tr("comments.accountIdOptional")}><TextInput autoComplete="off" value={accountId} onChange={(event) => setAccountId(event.target.value)} /></Field>
+      <div className="cmt-actions"><Button type="submit" variant="primary" busy={busy}>{tr("comments.saveConnection")}</Button><Button variant="ghost" onClick={() => setOpen(false)}>{tr("common.cancel")}</Button></div>
+    </form>}
+  </div>;
 }
 
 function YouTubeSenderSection({ sender, onAction }) {
@@ -157,29 +203,41 @@ export function NetworksCard({ networks, senders = {}, onAction }) {
   const [editing, setEditing] = useState(null);
   const save = (id, body) => onAction("PUT", `/networks/${id}`, body);
   const hintOf = (network) => {
-    if (!network.isOn) return "";
+    if (!network.isOn && !network.ownAnswersOn) return "";
     if (network.blocked) return waitText(network.blocked);
     const parts = [tr("comments.fromAccount", network.handle)];
-    if (network.mode !== "copy") parts.push(MODE_LABEL[network.mode] || network.mode);
-    parts.push(trCount(network.dailyMax, "comments.perDayOne", "comments.perDayMany"));
+    if (network.isOn) {
+      if (network.mode !== "copy") parts.push(MODE_LABEL[network.mode] || network.mode);
+      parts.push(trCount(network.dailyMax, "comments.perDayOne", "comments.perDayMany"));
+    }
+    if (network.ownAnswersOn) {
+      parts.push(`${tr("comments.ownAnswerBadge")} (${MODE_LABEL[network.ownMode] || network.ownMode}, ${network.ownDailyMax}/d)`);
+    }
     return parts.join(" · ");
   };
   const youtube = networks.find((network) => network.id === "youtube");
-  const showYoutubeSender = Boolean(senders.youtube?.connected || editing === "youtube" || (youtube?.isOn && (youtube.mode === "tap" || youtube.mode === "auto")));
+  const showYoutubeSender = Boolean(senders.youtube?.connected || editing === "youtube" || (youtube?.isOn && (youtube.mode === "tap" || youtube.mode === "auto")) || (youtube?.ownAnswersOn && (youtube.ownMode === "tap" || youtube.ownMode === "auto")));
+  const replySenders = ["instagram", "facebook", "threads", "tiktok"]
+    .map((id) => networks.find((n) => n.id === id))
+    .filter((network) => network && (senders[network.id]?.connected || editing === network.id || (network.ownAnswersOn && (network.ownMode === "tap" || network.ownMode === "auto"))));
   return <Card title={tr("comments.networks")} description={tr("comments.networksHelp")} data-testid="comment-networks">
-    {networks.map((network) => <React.Fragment key={network.id}>
-      <SettingsRow label={network.label} hint={hintOf(network)}>
-        {network.isOn && network.blocked && <Button size="sm" onClick={() => onAction("POST", `/networks/${network.id}/resume`)}>{tr("common.resume")}</Button>}
-        {network.isOn && editing !== network.id && <Button size="sm" variant="ghost" aria-label={tr("comments.editNetwork", network.label)} onClick={() => setEditing(network.id)}>{tr("common.edit")}</Button>}
-        <Switch label={network.label} checked={network.isOn || editing === network.id} onChange={(isOn) => {
-          if (isOn) return setEditing(network.id);
-          setEditing(null);
-          return network.isOn ? save(network.id, { isOn: false }) : null;
-        }} />
-      </SettingsRow>
-      {editing === network.id && <NetworkForm network={network} sender={senders[network.id]} onSave={(body) => save(network.id, body)} onCancel={() => setEditing(null)} />}
-    </React.Fragment>)}
+    {networks.map((network) => {
+      const active = Boolean(network.isOn || network.ownAnswersOn);
+      return <React.Fragment key={network.id}>
+        <SettingsRow label={network.label} hint={hintOf(network)}>
+          {active && network.blocked && <Button size="sm" onClick={() => onAction("POST", `/networks/${network.id}/resume`)}>{tr("common.resume")}</Button>}
+          {active && editing !== network.id && <Button size="sm" variant="ghost" aria-label={tr("comments.editNetwork", network.label)} onClick={() => setEditing(network.id)}>{tr("common.edit")}</Button>}
+          <Switch label={network.label} checked={active || editing === network.id} onChange={(isOn) => {
+            if (isOn) return setEditing(network.id);
+            setEditing(null);
+            return active ? save(network.id, { isOn: false, ...(network.ownModes?.length ? { ownAnswersOn: false } : {}) }) : null;
+          }} />
+        </SettingsRow>
+        {editing === network.id && <NetworkForm network={network} sender={senders[network.id]} onSave={(body) => save(network.id, body)} onCancel={() => setEditing(null)} />}
+      </React.Fragment>;
+    })}
     {showYoutubeSender && <YouTubeSenderSection sender={senders.youtube} onAction={onAction} />}
+    {replySenders.map((network) => <SocialSenderSection key={network.id} networkId={network.id} label={network.label} sender={senders[network.id]} onAction={onAction} />)}
   </Card>;
 }
 

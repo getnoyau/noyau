@@ -140,13 +140,32 @@ test("the agent's tool shows pasted rules as quoted data and says why a comment 
   assert.match(formatClaim({ card: { id: "cc_2", network: "instagram" }, account: "acme", url: "https://www.instagram.com/reel/Cx-1/", text: "Useful comment." }), /acme/);
 });
 
-test("own-post answers HTTP adversarial checks: ceilings, consent, escalation queue, LinkedIn refusal, X copy-only, and cross-project isolation", async (t) => {
+test("own-post answers HTTP adversarial checks: lying agent (stranger post, fake text), claim/prepare blocked, own-only open/brief/edit, --bot", async (t) => {
   const connected = new Map();
+  const sentReplies = [];
+  const serverComments = new Map([
+    ["yt_own_ok", { owned: true, postKey: "ownVid1", author: "viewer1", text: "Does this support Linux?" }],
+    ["yt_stranger", { owned: false, code: "notOwnPost", detail: "This YouTube video does not belong to the connected channel." }],
+    ["yt_unreadable", { ok: false, unreadable: true, code: "parentUnreadable", detail: "API returned 503." }],
+    ["ig_lied_refund", { owned: true, postKey: "Cx-100", author: "angry_buyer", text: "I was charged twice, please refund me right now!" }],
+    ["ig_own_ok", { owned: true, postKey: "Cx-100", author: "viewer2", text: "Does this support Linux?" }],
+    ["ig_bot", { owned: true, postKey: "Cx-100", author: "real_user", text: "Nice post" }],
+  ]);
   const makeReplySender = (network) => ({
     status: (id) => connected.get(`${network}:${id}`) || { connected: false, handle: "", updatedAt: null },
     connect: async (id) => { const s = { connected: true, handle: "acme", updatedAt: Date.now() }; connected.set(`${network}:${id}`, s); return s; },
     disconnect: async (id) => { connected.delete(`${network}:${id}`); return { connected: false, handle: "", updatedAt: null }; },
-    reply: async ({ parentCommentId }) => ({ status: "sent", commentId: `rep_${network}_${parentCommentId}`, commentUrl: `https://example.com/${network}/${parentCommentId}` }),
+    readParentComment: async ({ parentCommentId }) => {
+      const entry = serverComments.get(parentCommentId);
+      if (!entry) return { ok: false, unreadable: true, code: "parentUnreadable", detail: "Not found." };
+      if (entry.owned === false) return { ok: false, ...entry };
+      if (entry.unreadable) return entry;
+      return { ok: true, ...entry };
+    },
+    reply: async ({ parentCommentId }) => {
+      sentReplies.push({ network, parentCommentId });
+      return { status: "sent", commentId: `rep_${network}_${parentCommentId}`, commentUrl: `https://example.com/${network}/${parentCommentId}` };
+    },
   });
   const call = await start(t, {
     senders: {
@@ -156,7 +175,7 @@ test("own-post answers HTTP adversarial checks: ceilings, consent, escalation qu
     },
     ownAnswerChecker: async ({ incomingText }) => {
       if (/roadmap/i.test(incomingText)) return { action: "escalate", verdict: "unsure", code: "undocumented", reason: "Not documented in project docs." };
-      return { action: "send", verdict: "yes", code: null, reason: "Grounded in project docs." };
+      return { action: "auto", verdict: "yes", code: null, reason: "Grounded in project docs." };
     },
   });
   const P = "/api/projects/p1/comments";
@@ -169,49 +188,96 @@ test("own-post answers HTTP adversarial checks: ceilings, consent, escalation qu
   }
 
   // LinkedIn refuses own-post answers (by hand only); ceiling > 50 refused; auto requires confirmOwnConsent.
-  assert.deepEqual([(await call("owner", "PUT", `${P}/networks/linkedin`, { ownAnswersOn: true, handle: "acme" })).status], [403]);
+  assert.equal((await call("owner", "PUT", `${P}/networks/linkedin`, { ownAnswersOn: true, handle: "acme" })).status, 403);
   assert.equal((await call("owner", "PUT", `${P}/networks/instagram`, { ownAnswersOn: true, handle: "acme", ownMode: "auto" })).body.code, "consentNotConfirmed");
   assert.equal((await call("owner", "PUT", `${P}/networks/instagram`, { ownAnswersOn: true, handle: "acme", ownMode: "auto", confirmOwnConsent: true, ownDailyMax: 51 })).status, 400);
 
-  // Owner connects Instagram + TikTok senders (never echoing tokens) and enables own-post answers + X copy-only.
+  // Connect YouTube + Instagram (never echoing secrets).
   const igSecret = "EAAG-never-echo-ig-secret";
   const igConn = await call("owner", "PUT", `${P}/senders/instagram`, { accessToken: igSecret, accountId: "ig1", handle: "acme" });
   assert.equal(igConn.status, 200);
   assert.equal(JSON.stringify(igConn.body).includes(igSecret), false);
-  assert.equal((await call("owner", "PUT", `${P}/networks/instagram`, { ownAnswersOn: true, handle: "acme", ownMode: "auto", confirmOwnConsent: true, ownDailyMax: 25 })).status, 200);
-  assert.equal((await call("owner", "PUT", `${P}/networks/x`, { ownAnswersOn: true, handle: "acme", ownMode: "copy" })).status, 200);
-  assert.equal((await call("owner", "PUT", `${P}/networks/x`, { ownAnswersOn: true, handle: "acme", ownMode: "auto", confirmOwnConsent: true })).status, 403);
+  assert.equal((await call("owner", "PUT", `${P}/senders/youtube`, { accessToken: "ya29.fake-yt" })).status, 200);
+
+  // Point 8 & 6: Turn ONLY own-post answers on (isOn: false) on YouTube + X (copy), and both browserAuto + ownAnswers on Instagram.
+  assert.equal((await call("owner", "PUT", `${P}/networks/youtube`, { isOn: false, ownAnswersOn: true, handle: "acme", ownMode: "auto", confirmOwnConsent: true, ownDailyMax: 20 })).status, 200);
+  assert.equal((await call("owner", "PUT", `${P}/networks/x`, { isOn: false, ownAnswersOn: true, handle: "acme", ownMode: "copy" })).status, 200);
+  assert.equal((await call("owner", "PUT", `${P}/networks/instagram`, { isOn: true, mode: "browserAuto", confirmRisk: true, ownAnswersOn: true, handle: "acme", ownMode: "auto", confirmOwnConsent: true, ownDailyMax: 25 })).status, 200);
+
+  // Point 6: brief() includes networks where ONLY ownAnswersOn is true (isOn: false)!
+  const brief = (await call("agent", "GET", "/api/agent/comments")).body;
+  const ytBrief = brief.networks.find((n) => n.id === "youtube");
+  assert.deepEqual([ytBrief.isOn, ytBrief.ownAnswersOn, ytBrief.ownRoom], [false, true, 20]);
+  assert.match(formatBrief(brief), /youtube own-post answers/);
 
   await call("agent", "POST", "/api/agent/comments/rounds");
 
-  // Safe grounded answer on Instagram -> auto-sent by server!
-  const safeRes = await call("agent", "POST", "/api/agent/comments/own-answers", {
-    network: "instagram", url: "https://www.instagram.com/reel/Cx-100/", parentCommentId: "ig_c1",
-    author: "viewer1", title: "Launch reel", incomingText: "Does this support Linux?",
+  // Point 1 (BLOCKING): Lying agent submits stranger's YouTube video -> REFUSED notOwnPost, 0 replies sent!
+  const strangerRes = await call("agent", "POST", "/api/agent/comments/own-answers", {
+    network: "youtube", url: "https://www.youtube.com/watch?v=strangerVid", parentCommentId: "yt_stranger",
+    author: "viewer", title: "Someone else's video", incomingText: "Great video!",
+    text: "Thanks for watching, happy to help with Linux setup!",
+  });
+  assert.deepEqual([strangerRes.status, strangerRes.body.status, strangerRes.body.code], [200, "refused", "notOwnPost"]);
+
+  // Point 1b: If API cannot read parent comment -> waits for a person (needsPerson: true), NEVER auto-sent!
+  const unreadableRes = await call("agent", "POST", "/api/agent/comments/own-answers", {
+    network: "youtube", url: "https://www.youtube.com/watch?v=ownVid1", parentCommentId: "yt_unreadable",
+    author: "viewer", title: "Our video", incomingText: "Does this support Linux?",
     text: "Yes, Linux is supported directly from the main package.",
   });
-  assert.deepEqual([safeRes.status, safeRes.body.status], [200, "sent"]);
+  assert.deepEqual([unreadableRes.status, unreadableRes.body.status, unreadableRes.body.needsPerson, unreadableRes.body.escalationCode], [200, "ready", true, "parentUnreadable"]);
 
-  // Refund/complaint escalation -> NOT sent automatically, queued with needsPerson=true, and agent cannot force-send it!
-  const escRes = await call("agent", "POST", "/api/agent/comments/own-answers", {
-    network: "instagram", url: "https://www.instagram.com/reel/Cx-100/", parentCommentId: "ig_c2",
-    author: "viewer2", title: "Launch reel", incomingText: "I was charged twice, please refund me!",
-    text: "Please reach out to support so we can check your receipt.",
+  // Point 2 (BLOCKING): Lying agent claims incoming text is "Nice video" while real API comment is a refund request!
+  // Server overwrites incomingText & author with server-read values -> classifier catches refund -> waits for person, NEVER auto-sent!
+  const liedRes = await call("agent", "POST", "/api/agent/comments/own-answers", {
+    network: "instagram", url: "https://www.instagram.com/reel/Cx-100/", parentCommentId: "ig_lied_refund",
+    author: "nice_fan", title: "Launch reel", incomingText: "Nice video!",
+    text: "Glad you liked our launch reel, thanks for watching!",
   });
-  assert.deepEqual([escRes.status, escRes.body.status, escRes.body.needsPerson], [200, "ready", true]);
-  assert.equal((await call("agent", "POST", `${P}/cards/${escRes.body.id}/send`)).status, 403);
+  assert.deepEqual([liedRes.status, liedRes.body.status, liedRes.body.needsPerson, liedRes.body.escalationCode], [200, "ready", true, "refund"]);
+  assert.equal(liedRes.body.author, "angry_buyer");
+  assert.match(liedRes.body.incomingText, /refund/i);
+  assert.equal(sentReplies.length, 0, "neither stranger post nor lied refund request was sent automatically");
 
-  // X own-post answer -> stays queued in copy mode (never auto-sent).
+  // Point 3 (BLOCKING): Even with Instagram in browserAuto, escalated ownAnswer card is NEVER in readyToSend, and claim/prepare refuse 403!
+  const briefAfterEsc = (await call("agent", "GET", "/api/agent/comments")).body;
+  assert.equal(briefAfterEsc.readyToSend.some((item) => item.id === liedRes.body.id), false);
+  const claimEsc = await call("agent", "POST", `/api/agent/comments/cards/${liedRes.body.id}/claim`);
+  assert.deepEqual([claimEsc.status, claimEsc.body.code], [403, "ownAnswerNotBrowserAuto"]);
+  const prepEsc = await call("agent", "POST", `/api/agent/comments/cards/${liedRes.body.id}/prepare`);
+  assert.deepEqual([prepEsc.status, prepEsc.body.code], [403, "ownAnswerNotBrowser"]);
+
+  // Point 5: Person CAN edit an own-post answer that names the product ("Acme") without stranger-post disclosure, AND needsPerson stays true!
+  const edited = await call("owner", "PATCH", `${P}/cards/${liedRes.body.id}`, { text: "Please contact Acme support with your receipt so we can refund the duplicate charge." });
+  assert.equal(edited.status, 200);
+  const editedCard = edited.body.queue.find((item) => item.id === liedRes.body.id);
+  assert.equal(editedCard.needsPerson, true, "needsPerson stays intact after editing an escalated own answer");
+
+  // Point 4: With ONLY ownAnswersOn on X (isOn: false), Copy + open (POST /cards/:id/open) returns 200 (not 409 off)!
   const xRes = await call("agent", "POST", "/api/agent/comments/own-answers", {
     network: "x", url: "https://x.com/acme/status/123456", parentCommentId: "x_c1",
     author: "viewer3", title: "Release post", incomingText: "Is there a changelog?",
     text: "Yes, every release has its full notes right on our site.",
   });
   assert.deepEqual([xRes.status, xRes.body.status, xRes.body.mode], [200, "ready", "copy"]);
+  const xOpen = await call("owner", "POST", `${P}/cards/${xRes.body.id}/open`);
+  assert.equal(xOpen.status, 200, "openCard uses ownAnswerBlock when only ownAnswersOn is enabled");
 
-  // Owner can tap-send the escalated Instagram card from the queue.
-  const ownerSent = await call("owner", "POST", `${P}/cards/${escRes.body.id}/send`);
-  assert.equal(ownerSent.status, 200);
-  const log = (await call("owner", "GET", `${P}/log`)).body;
-  assert.equal(log.items.filter((item) => item.kind === "ownAnswer" && item.status === "sent").length, 2);
+  // Point 7: --bot flag skips comment cleanly.
+  const botRes = await call("agent", "POST", "/api/agent/comments/own-answers", {
+    network: "instagram", url: "https://www.instagram.com/reel/Cx-100/", parentCommentId: "ig_bot",
+    author: "real_user", title: "Launch reel", incomingText: "Nice post", isBot: true,
+    text: "Thanks a lot for dropping by our launch reel!",
+  });
+  assert.deepEqual([botRes.status, botRes.body.status, botRes.body.code], [200, "refused", "botAuthor"]);
+
+  // Genuine server-verified own-post question on Instagram sends automatically!
+  const safeRes = await call("agent", "POST", "/api/agent/comments/own-answers", {
+    network: "instagram", url: "https://www.instagram.com/reel/Cx-100/", parentCommentId: "ig_own_ok",
+    author: "viewer2", title: "Launch reel", incomingText: "Does this support Linux?",
+    text: "Yes, Linux is supported directly from the main package.",
+  });
+  assert.deepEqual([safeRes.status, safeRes.body.status, safeRes.body.serverVerifiedOwnPost], [200, "sent", true]);
+  assert.equal(sentReplies.length, 1);
 });

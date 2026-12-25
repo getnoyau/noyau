@@ -13,6 +13,8 @@ const DEFAULT_API_ORIGIN = "https://www.googleapis.com";
 const CHANNELS_PATH = "/youtube/v3/channels?part=snippet&mine=true";
 const COMMENT_THREADS_PATH = "/youtube/v3/commentThreads?part=snippet";
 const COMMENTS_REPLY_PATH = "/youtube/v3/comments?part=snippet";
+const COMMENTS_READ_PATH = "/youtube/v3/comments?part=snippet";
+const VIDEOS_READ_PATH = "/youtube/v3/videos?part=snippet";
 const REFRESH_BUFFER_MS = 2 * 60_000;
 const REQUEST_TIMEOUT_MS = 20_000;
 const SPAM_REASONS = new Set(["commentSpam", "forbidden", "abuse", "channelSuspended", "accountSuspended", "insufficientPermissions"]);
@@ -196,6 +198,79 @@ export class YouTubeCommentSender {
       path: COMMENT_THREADS_PATH,
       payload: { snippet: { videoId: String(videoId), topLevelComment: { snippet: { textOriginal: String(text) } } } },
     });
+  }
+
+  // Reads the parent comment AND its video directly from YouTube Data API using the project's sealed credentials,
+  // verifying that the video belongs to the connected channel. Never trusts the agent's copy of URL, author or text.
+  async readParentComment({ projectId, expectedHandle, parentCommentId, postKey = "" }) {
+    const snapshot = this.records[projectId];
+    const snapshotVersion = snapshot?.version || null;
+    let creds = this.readCredentials(projectId);
+    if (!creds || !snapshot) return { ok: false, unreadable: true, code: "senderMissing", detail: "YouTube API is not connected for this project." };
+    const isStillCurrent = () => Boolean(this.records[projectId]) && this.records[projectId].version === snapshotVersion;
+    const secrets = () => [creds.accessToken, creds.refreshToken, creds.clientSecret];
+
+    if (!creds.accessToken || (creds.expiresAt && this.now() >= creds.expiresAt - REFRESH_BUFFER_MS)) {
+      if (creds.refreshToken && creds.clientId && creds.clientSecret) {
+        const refreshed = await this.refreshAccessToken(creds);
+        if (!refreshed.ok) return { ok: false, unreadable: true, code: "authExpired", detail: refreshed.detail };
+        creds = refreshed.creds;
+      }
+    }
+
+    let channelRes = await this.fetchChannel(creds.accessToken, secrets());
+    if (!channelRes.ok && channelRes.status === 401 && creds.refreshToken) {
+      const refreshed = await this.refreshAccessToken(creds);
+      if (!refreshed.ok) return { ok: false, unreadable: true, code: "authExpired", detail: refreshed.detail };
+      creds = refreshed.creds;
+      channelRes = await this.fetchChannel(creds.accessToken, secrets());
+    }
+    if (!isStillCurrent()) return { ok: false, unreadable: true, code: "senderMissing", detail: "YouTube API was disconnected." };
+    if (!channelRes.ok) return { ok: false, unreadable: true, code: "parentUnreadable", detail: channelRes.detail };
+    if (!handleMatches(channelRes.channel, expectedHandle)) {
+      return { ok: false, unreadable: true, code: "handleMismatch", detail: `Connected YouTube channel (${channelRes.channel.handle}) does not match the ticked account (${clean(expectedHandle)}).` };
+    }
+
+    const authHeaders = { authorization: `Bearer ${creds.accessToken}`, accept: "application/json" };
+    let commentSnippet = null;
+    let videoId = "";
+    const cRes = await this.fetchJson(`${this.apiOrigin}${COMMENTS_READ_PATH}&id=${encodeURIComponent(parentCommentId)}`, { headers: authHeaders }, secrets());
+    if (cRes.ok && cRes.body?.items?.[0]?.snippet) {
+      commentSnippet = cRes.body.items[0].snippet;
+      videoId = clean(commentSnippet.videoId);
+    }
+    if (!commentSnippet || !videoId) {
+      const tRes = await this.fetchJson(`${this.apiOrigin}${COMMENT_THREADS_PATH}&id=${encodeURIComponent(parentCommentId)}`, { headers: authHeaders }, secrets());
+      if (tRes.ok && tRes.body?.items?.[0]?.snippet) {
+        const threadSnippet = tRes.body.items[0].snippet;
+        videoId = videoId || clean(threadSnippet.videoId);
+        commentSnippet = commentSnippet || threadSnippet.topLevelComment?.snippet || null;
+      }
+    }
+    if (!commentSnippet) {
+      return { ok: false, unreadable: true, code: "parentUnreadable", detail: "Could not read the original YouTube comment from the API." };
+    }
+    videoId = videoId || clean(postKey);
+    if (!videoId) {
+      return { ok: false, unreadable: true, code: "parentUnreadable", detail: "Could not determine which YouTube video this comment belongs to." };
+    }
+
+    const vRes = await this.fetchJson(`${this.apiOrigin}${VIDEOS_READ_PATH}&id=${encodeURIComponent(videoId)}`, { headers: authHeaders }, secrets());
+    const videoItem = vRes.ok ? vRes.body?.items?.[0] : null;
+    if (!videoItem?.snippet?.channelId) {
+      return { ok: false, unreadable: true, code: "parentUnreadable", detail: "Could not verify the owner of this YouTube video." };
+    }
+    if (clean(videoItem.snippet.channelId) !== channelRes.channel.id) {
+      return { ok: false, owned: false, code: "notOwnPost", detail: "This YouTube video does not belong to the connected channel." };
+    }
+    const author = clean(commentSnippet.authorDisplayName || commentSnippet.authorChannelId?.value || "");
+    const text = clean(commentSnippet.textOriginal || commentSnippet.textDisplay || "");
+    const authorChannelId = clean(commentSnippet.authorChannelId?.value || "");
+    const isOwnComment = Boolean(
+      (authorChannelId && authorChannelId === channelRes.channel.id)
+      || (author && normalName(author) === normalName(channelRes.channel.handle))
+    );
+    return { ok: true, owned: true, videoId, postKey: videoId, author, text, isOwnComment, title: clean(videoItem.snippet.title || "") };
   }
 
   // Replies to a comment under one of the project's own YouTube videos (comments.insert with parentId).

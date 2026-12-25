@@ -132,3 +132,32 @@ test("disconnect during an in-flight send prevents re-writing credentials and st
   assert.equal(sender.status("p1").connected, false, "disconnect must not be undone by in-flight send");
   assert.equal(posted, false, "must not post after disconnect");
 });
+
+test("readParentComment verifies video ownership and returns real comment text and author from YouTube API", async (t) => {
+  const { sender } = await makeSender(t, (url) => {
+    if (url.includes("/channels")) return jsonRes(200, { items: [{ id: "UC_MINE", snippet: { title: "Acme", customUrl: "@acme" } }] });
+    if (url.includes("/comments") && url.includes("id=c_own")) {
+      return jsonRes(200, { items: [{ snippet: { videoId: "vid_mine", authorDisplayName: "RealViewer", authorChannelId: { value: "UC_VIEWER" }, textOriginal: "Can I get a refund?" } }] });
+    }
+    if (url.includes("/comments") && url.includes("id=c_stranger")) {
+      return jsonRes(200, { items: [{ snippet: { videoId: "vid_stranger", authorDisplayName: "Other", textOriginal: "Nice!" } }] });
+    }
+    if (url.includes("/videos") && url.includes("id=vid_mine")) {
+      return jsonRes(200, { items: [{ snippet: { channelId: "UC_MINE", title: "Our Demo" } }] });
+    }
+    if (url.includes("/videos") && url.includes("id=vid_stranger")) {
+      return jsonRes(200, { items: [{ snippet: { channelId: "UC_OTHER", title: "Someone Else" } }] });
+    }
+    return jsonRes(404, {});
+  });
+  await sender.connect("p1", { accessToken: SECRET_ACCESS });
+
+  const own = await sender.readParentComment({ projectId: "p1", expectedHandle: "acme", parentCommentId: "c_own", postKey: "vid_mine" });
+  assert.deepEqual([own.ok, own.owned, own.author, own.text], [true, true, "RealViewer", "Can I get a refund?"]);
+
+  const stranger = await sender.readParentComment({ projectId: "p1", expectedHandle: "acme", parentCommentId: "c_stranger", postKey: "vid_stranger" });
+  assert.deepEqual([stranger.ok, stranger.owned, stranger.code], [false, false, "notOwnPost"]);
+
+  const missing = await sender.readParentComment({ projectId: "p1", expectedHandle: "acme", parentCommentId: "c_missing", postKey: "vid_mine" });
+  assert.deepEqual([missing.ok, missing.unreadable, missing.code], [false, true, "parentUnreadable"]);
+});

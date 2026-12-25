@@ -5,7 +5,7 @@ import crypto from "node:crypto";
 import { COMMENT_CAPS, COMMENT_NETWORKS, OWN_ANSWER_CAPS, READY_COMMENT_MODES, parsePostUrl } from "../../../packages/shared/comment-networks.js";
 import { SessionStore } from "../session-store.js";
 import {
-  CARD_LIFE_MS, DAY_MS, REFUSAL_PAUSE_MS, SENDING_LIFE_MS, checkOwnAnswerProposal, checkProposal, checkText, communityBlock, dailyMaxOf, highestDailyMax, networkBlock, nextOwnAnswerSlotAt, nextSlotAt, normalName, ownAnswerBlock, ownDailyMaxOf, refusal,
+  CARD_LIFE_MS, DAY_MS, REFUSAL_PAUSE_MS, SENDING_LIFE_MS, checkOwnAnswerProposal, checkOwnAnswerText, checkProposal, checkText, communityBlock, dailyMaxOf, highestDailyMax, networkBlock, nextOwnAnswerSlotAt, nextSlotAt, normalName, ownAnswerBlock, ownDailyMaxOf, refusal,
 } from "./comment-rules.js";
 import { classifyOwnComment } from "./own-answer-check.js";
 import { sanitizePreparedText } from "./send-guard.js";
@@ -361,23 +361,39 @@ export class CommentService {
 
   // --- The agent's round ---
 
-  // What the agent may do now. Rules text only for the subreddits it still has to judge.
+  // What the agent may do now. Includes networks with either stranger comments OR own-post answers enabled.
   brief(projectId, state = this.state(projectId)) {
     const now = this.now();
     const runStatus = this.runStatus(projectId);
     const networks = Object.entries(COMMENT_NETWORKS).flatMap(([id, { label, maxTextLength }]) => {
       const settings = state.networks[id];
-      if (!settings?.isOn) return [];
-      const blocked = networkBlock({ settings, runStatus, now });
-      const waiting = state.cards.filter((card) => card.network === id && card.status === "ready").length;
-      const freeAt = settings.mode === "browserAuto" || settings.mode === "auto" ? nextSlotAt({ network: id, settings, cards: state.cards, now }) : 0;
+      if (!settings?.isOn && !settings?.ownAnswersOn) return [];
+      const blocked = settings.isOn ? networkBlock({ settings, runStatus, now }) : null;
+      const waiting = state.cards.filter((card) => card.network === id && card.kind !== "ownAnswer" && card.status === "ready").length;
+      const freeAt = settings.isOn && (settings.mode === "browserAuto" || settings.mode === "auto") ? nextSlotAt({ network: id, settings, cards: state.cards, now }) : 0;
+      const ownBlocked = settings.ownAnswersOn ? ownAnswerBlock({ settings, runStatus, now }) : null;
+      const waitingOwn = state.cards.filter((card) => card.network === id && card.kind === "ownAnswer" && card.status === "ready").length;
       const senderConnected = this.senders[id] ? Boolean(this.senders[id].status(projectId).connected) : false;
-      return [{ id, label, account: settings.handle, mode: settings.mode, maxTextLength, room: blocked ? 0 : Math.max(0, dailyMaxOf(id, settings, now) - waiting), canSendNow: settings.mode === "browserAuto" && !blocked && freeAt <= now, nextSendAt: freeAt > now ? freeAt : null, senderConnected, blocked: blocked?.message || null }];
+      return [{
+        id, label, account: settings.handle,
+        isOn: Boolean(settings.isOn),
+        mode: settings.mode, maxTextLength,
+        room: !settings.isOn || blocked ? 0 : Math.max(0, dailyMaxOf(id, settings, now) - waiting),
+        canSendNow: Boolean(settings.isOn && settings.mode === "browserAuto" && !blocked && freeAt <= now),
+        nextSendAt: freeAt > now ? freeAt : null,
+        ownAnswersOn: Boolean(settings.ownAnswersOn),
+        ownMode: settings.ownMode || "copy",
+        ownRoom: !settings.ownAnswersOn || ownBlocked ? 0 : Math.max(0, ownDailyMaxOf(settings) - waitingOwn),
+        ownBlocked: ownBlocked?.message || null,
+        senderConnected,
+        blocked: settings.isOn ? (blocked?.message || null) : null,
+      }];
     });
     const readyToSend = state.cards.flatMap((card) => {
+      if (card.kind === "ownAnswer" || card.needsPerson) return [];
       if (card.status !== "ready" || card.fallbackCode) return [];
       const settings = state.networks[card.network];
-      if (settings?.mode !== "browserAuto") return [];
+      if (!settings?.isOn || settings?.mode !== "browserAuto") return [];
       const blocked = networkBlock({ settings, runStatus, now }) || (card.community ? communityBlock(state.communities[card.community], now) : null);
       if (blocked || nextSlotAt({ network: card.network, settings, cards: state.cards, card, now }) > now) return [];
       return [{ id: card.id, network: card.network, account: settings.handle, url: card.url, title: card.title }];
@@ -524,25 +540,62 @@ export class CommentService {
       return { refused, settings };
     });
 
+    // Server-side verification: for API-backed networks, read the real parent comment AND verify post ownership
+    // directly from the official API. Never trust the agent's copy of URL, author or incoming text.
+    let parentCheck = null;
+    let serverVerifiedOwnPost = false;
+    let effectiveProposal = { ...proposal };
+    if (!precheck.refused && (precheck.settings?.ownMode === "auto" || precheck.settings?.ownMode === "tap")) {
+      const sender = this.senders[input.network];
+      if (!sender?.readParentComment) {
+        parentCheck = { ok: false, unreadable: true, code: "parentUnreadable", detail: "Could not verify post ownership or read the original comment from the API: waits for a person." };
+      } else {
+        parentCheck = await sender.readParentComment({
+          projectId,
+          expectedHandle: precheck.settings.handle,
+          parentCommentId: proposal.parentCommentId,
+          postKey: proposal.postKey,
+        });
+      }
+      if (parentCheck?.ok && parentCheck.owned) {
+        serverVerifiedOwnPost = true;
+        effectiveProposal = {
+          ...proposal,
+          ...(parentCheck.postKey ? { postKey: parentCheck.postKey } : {}),
+          ...(parentCheck.author ? { author: oneLine(parentCheck.author, LIMITS.author) } : {}),
+          ...(parentCheck.text ? { incomingText: clean(parentCheck.text, LIMITS.excerpt) } : {}),
+          ...(parentCheck.title ? { title: oneLine(parentCheck.title, LIMITS.title) } : {}),
+        };
+      }
+    }
+
     let answerCheck = null;
     if (!precheck.refused) {
-      const triage = classifyOwnComment({ author: proposal.author, ownHandle: precheck.settings?.handle || "", isBot: proposal.isBot, incomingText: proposal.incomingText, answerText: proposal.text });
-      if (triage.action !== "check") {
-        answerCheck = { ...triage, verdict: "no" };
-      } else if (precheck.settings?.ownMode === "auto") {
-        const projectDocs = await Promise.resolve(this.deps.projectDocs?.(projectId)).catch(() => "");
-        if (!this.ownAnswerChecker) {
-          answerCheck = { action: "escalate", verdict: "unsure", code: "checkUnsure", reason: "No check model is configured: waits for a person." };
-        } else {
-          answerCheck = await this.ownAnswerChecker({
-            author: proposal.author,
-            ownHandle: precheck.settings?.handle || "",
-            isBot: proposal.isBot,
-            incomingText: proposal.incomingText,
-            answerText: proposal.text,
-            productName: this.deps.productName?.(projectId) || "",
-            projectDocs: projectDocs || "",
-          });
+      if (parentCheck && parentCheck.owned === false) {
+        answerCheck = { action: "refuse", verdict: "no", code: "notOwnPost", reason: parentCheck.detail || "This post does not belong to the connected account." };
+      } else if (parentCheck && !parentCheck.ok) {
+        answerCheck = { action: "escalate", verdict: "unsure", code: parentCheck.code || "parentUnreadable", reason: parentCheck.detail || "Could not verify post ownership or read the original comment from the API: waits for a person." };
+      } else if (parentCheck?.isOwnComment) {
+        answerCheck = { action: "skip", verdict: "no", code: "ownComment", reason: "Comment is from our own account." };
+      } else {
+        const triage = classifyOwnComment({ author: effectiveProposal.author, ownHandle: precheck.settings?.handle || "", isBot: effectiveProposal.isBot, incomingText: effectiveProposal.incomingText, answerText: effectiveProposal.text });
+        if (triage.action !== "check") {
+          answerCheck = { ...triage, verdict: "no" };
+        } else if (precheck.settings?.ownMode === "auto") {
+          const projectDocs = await Promise.resolve(this.deps.projectDocs?.(projectId)).catch(() => "");
+          if (!this.ownAnswerChecker) {
+            answerCheck = { action: "escalate", verdict: "unsure", code: "checkUnsure", reason: "No check model is configured: waits for a person." };
+          } else {
+            answerCheck = await this.ownAnswerChecker({
+              author: effectiveProposal.author,
+              ownHandle: precheck.settings?.handle || "",
+              isBot: effectiveProposal.isBot,
+              incomingText: effectiveProposal.incomingText,
+              answerText: effectiveProposal.text,
+              productName: this.deps.productName?.(projectId) || "",
+              projectDocs: projectDocs || "",
+            });
+          }
         }
       }
     }
@@ -550,17 +603,20 @@ export class CommentService {
     const saved = await this.change(projectId, (state) => {
       const round = this.openRound(state, by);
       const settings = state.networks[input.network];
-      const ruleRefused = checkOwnAnswerProposal({ proposal, settings, cards: state.cards, runStatus: this.runStatus(projectId), now: this.now() });
-      const skipRefused = !ruleRefused && answerCheck?.action === "skip" ? refusal(answerCheck.code, answerCheck.reason) : null;
-      const refused = ruleRefused || skipRefused;
+      const ruleRefused = checkOwnAnswerProposal({ proposal: effectiveProposal, settings, cards: state.cards, runStatus: this.runStatus(projectId), now: this.now() });
+      const skipOrOwnershipRefused = !ruleRefused && (answerCheck?.action === "skip" || answerCheck?.action === "refuse")
+        ? refusal(answerCheck.code, answerCheck.reason)
+        : null;
+      const refused = ruleRefused || skipOrOwnershipRefused;
       const escalated = !refused && answerCheck?.action === "escalate";
       const card = {
         id: newId("ca"),
         roundId: round.id,
-        ...proposal,
+        ...effectiveProposal,
         account: settings?.handle || "",
         mode: settings?.ownMode || "copy",
         status: refused ? "refused" : "ready",
+        serverVerifiedOwnPost,
         ...(escalated ? { needsPerson: true, escalationCode: answerCheck.code, escalationReason: answerCheck.reason } : {}),
         ...(answerCheck && !refused && !escalated ? { checkVerdict: answerCheck.verdict, checkedAt: this.now() } : {}),
         ...(refused ? { code: refused.code, detail: refused.message } : {}),
@@ -573,7 +629,7 @@ export class CommentService {
       return card;
     });
 
-    if (saved.status === "ready" && saved.mode === "auto" && !saved.needsPerson && saved.checkVerdict === "yes") {
+    if (saved.status === "ready" && saved.mode === "auto" && saved.serverVerifiedOwnPost && !saved.needsPerson && saved.checkVerdict === "yes") {
       return this.trySendAuto(projectId, saved.id);
     }
     return saved;
@@ -593,8 +649,8 @@ export class CommentService {
       if (!isEnabled || !allowedModes.includes(activeMode)) throw fail("This network is not set to server-side sending.", 403, "modeNotServerSend");
       if (isAutomatic) {
         const hasConsent = isOwn ? settings.ownConsentAt : settings.autoConsentAt;
-        if (!hasConsent || card.checkVerdict !== "yes" || card.needsPerson) {
-          throw fail("Automatic send requires prior consent and a passing check step.", 403, "autoNotCleared");
+        if (!hasConsent || card.checkVerdict !== "yes" || card.needsPerson || (isOwn && !card.serverVerifiedOwnPost)) {
+          throw fail("Automatic send requires prior consent, server-verified ownership and a passing check step.", 403, "autoNotCleared");
         }
       }
       if (card.fallbackCode || (card.account && normalName(card.account) !== normalName(settings.handle))) {
@@ -727,6 +783,7 @@ export class CommentService {
       this.openRound(state, by);
       const card = state.cards.find((item) => item.id === cardId);
       if (!card) throw fail("Comment not found.", 404);
+      if (card.kind === "ownAnswer" || card.needsPerson) throw fail("Own-post answers and escalated cards cannot be sent via automatic browser mode.", 403, "ownAnswerNotBrowserAuto");
       if (card.status !== "ready") throw fail(card.status === "expired" ? "This comment expired after 48 hours." : "This comment was already handled.", 409, "handled");
       const settings = state.networks[card.network];
       if (settings?.mode !== "browserAuto" || card.fallbackCode || (card.account && normalName(card.account) !== normalName(settings.handle))) throw fail("This network is not set to automatic browser publishing: only a person can send it.", 403, "modeNotBrowserAuto");
@@ -795,6 +852,7 @@ export class CommentService {
       this.openRound(state, by);
       const card = state.cards.find((item) => item.id === cardId);
       if (!card) throw fail("Comment not found.", 404);
+      if (card.kind === "ownAnswer" || card.needsPerson) throw fail("Own-post answers and escalated cards cannot use prepared browser mode.", 403, "ownAnswerNotBrowser");
       if (card.status !== "ready") throw fail(card.status === "expired" ? "This comment expired after 48 hours." : "This comment was already handled.", 409, "handled");
       const settings = state.networks[card.network];
       if (settings?.mode !== "browser" || card.fallbackCode || (card.account && normalName(card.account) !== normalName(settings.handle))) {
@@ -913,6 +971,13 @@ export class CommentService {
   editCard(projectId, cardId, value) {
     return this.changeCard(projectId, cardId, ["ready"], (card, state) => {
       const text = clean(value, LIMITS.text);
+      if (card.kind === "ownAnswer") {
+        const refused = checkOwnAnswerText({ network: card.network, text });
+        if (refused) throw fail(refused.message, 400, refused.code);
+        // Keep needsPerson intact on escalated cards; clear checkVerdict so edited text never leaves automatically unchecked.
+        if (text !== card.text) Object.assign(card, { originalText: card.originalText || card.text, text, isEdited: true, checkVerdict: null, checkedAt: null });
+        return;
+      }
       const productName = this.deps.productName?.(projectId) || "";
       const refused = checkText({ network: card.network, text, cards: state.cards, productName, disclosure: card.disclosure, exceptId: card.id });
       // A person may introduce themselves in their own words; on Reddit, or when the product is named, the sentence stays.
@@ -927,9 +992,14 @@ export class CommentService {
     return this.changeCard(projectId, cardId, ["ready"], (card, state) => {
       const now = this.now();
       const settings = state.networks[card.network];
-      const blocked = networkBlock({ settings, runStatus: this.runStatus(projectId), now }) || (card.community ? communityBlock(state.communities[card.community], now) : null);
+      const isOwn = card.kind === "ownAnswer";
+      const blocked = isOwn
+        ? ownAnswerBlock({ settings, runStatus: this.runStatus(projectId), now })
+        : (networkBlock({ settings, runStatus: this.runStatus(projectId), now }) || (card.community ? communityBlock(state.communities[card.community], now) : null));
       if (blocked) throw fail(blocked.message, 409, blocked.code);
-      const freeAt = nextSlotAt({ network: card.network, settings, cards: state.cards, card, now });
+      const freeAt = isOwn
+        ? nextOwnAnswerSlotAt({ network: card.network, settings, cards: state.cards, card, now })
+        : nextSlotAt({ network: card.network, settings, cards: state.cards, card, now });
       if (freeAt > now) throw fail("The limit of this network is reached: this comment has to wait.", 409, "wait");
       Object.assign(card, { status: "opened", openedAt: now, account: card.account || settings.handle });
     });

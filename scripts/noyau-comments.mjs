@@ -26,7 +26,10 @@ const USAGE = `Usage:
   node scripts/noyau-comments.mjs verdict <subreddit> allowed|notAllowed|unsure "<the rule that decides>"`;
 
 const API = "/api/agent/comments";
-const OPTIONS = Object.fromEntries(["network", "url", "author", "title", "published", "score", "reason", "text", "text-file", "disclosure", "excerpt", "parent", "incoming", "found", "dropped", "detail"].map((name) => [name, { type: "string" }]));
+const OPTIONS = {
+  ...Object.fromEntries(["network", "url", "author", "title", "published", "score", "reason", "text", "text-file", "disclosure", "excerpt", "parent", "incoming", "found", "dropped", "detail"].map((name) => [name, { type: "string" }])),
+  bot: { type: "boolean" },
+};
 
 const MODE_BRIEF = { copy: "", tap: ", tap to send (API)", auto: ", automatic (API)", browser: ", prepared in browser (person sends)", browserAuto: ", auto in browser" };
 
@@ -36,7 +39,13 @@ export function formatBrief(brief) {
   for (const network of brief.networks) {
     const modeLabel = MODE_BRIEF[network.mode] || "";
     const timing = (network.mode === "browserAuto" || network.mode === "auto") && !network.blocked && !network.canSendNow && network.nextSendAt ? ` (next auto send after ${new Date(network.nextSendAt).toISOString()})` : "";
-    lines.push(`  ${network.id} (from ${network.account}${modeLabel}, ${network.maxTextLength} characters at most): ${network.blocked || (network.room ? `room for ${network.room}` : "enough comments already wait")}${timing}`);
+    if (network.isOn !== false) {
+      lines.push(`  ${network.id} (from ${network.account}${modeLabel}, ${network.maxTextLength} characters at most): ${network.blocked || (network.room ? `room for ${network.room}` : "enough comments already wait")}${timing}`);
+    }
+    if (network.ownAnswersOn) {
+      const ownModeLabel = MODE_BRIEF[network.ownMode] || "";
+      lines.push(`  ${network.id} own-post answers (from ${network.account}${ownModeLabel}): ${network.ownBlocked || (network.ownRoom ? `room for ${network.ownRoom}` : "enough answers already wait")}`);
+    }
   }
   if (brief.readyToSend?.length) {
     lines.push("Ready to send now in browser (browserAuto):");
@@ -82,7 +91,7 @@ async function main([command = "status", ...rest]) {
   }
   if (command === "answer") {
     const text = values["text-file"] ? await fs.readFile(values["text-file"], "utf8") : values.text;
-    const card = await post("/own-answers", { network: values.network, url: values.url, parentCommentId: values.parent, author: values.author, title: values.title, incomingText: values.incoming, text, reason: values.reason });
+    const card = await post("/own-answers", { network: values.network, url: values.url, parentCommentId: values.parent, author: values.author, title: values.title, incomingText: values.incoming, text, reason: values.reason, isBot: Boolean(values.bot) });
     if (card.needsPerson) return console.log(`Waiting for a person (${card.escalationCode}): ${card.id} — ${card.escalationReason}`);
     return console.log(formatCard(card));
   }
