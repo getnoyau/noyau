@@ -12,7 +12,18 @@ export const MODE_LABEL = {
   copy: tr("comments.modeCopy"),
   tap: tr("comments.modeTap"),
   auto: tr("comments.modeAuto"),
+  browser: tr("comments.modeBrowser"),
   browserAuto: tr("comments.modeBrowserAuto"),
+};
+
+// Plain-English risk shown before a person turns on "Prepared in the browser" (agent types, person clicks Send).
+export const BROWSER_PREPARED_RISK = {
+  instagram: tr("comments.browserRiskMeta"),
+  facebook: tr("comments.browserRiskMeta"),
+  threads: tr("comments.browserRiskMeta"),
+  tiktok: tr("comments.browserRiskTiktok"),
+  x: tr("comments.browserRiskX"),
+  youtube: tr("comments.browserRiskYoutube"),
 };
 
 // Plain-English risk shown before a person opts into 100% automatic browser publishing on a network.

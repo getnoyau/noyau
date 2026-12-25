@@ -5,7 +5,7 @@
 
 export const COMMENT_MODES = ["copy", "tap", "auto", "browser", "browserAuto"];
 // Modes with a working path behind them. A network's other modes appear once their sender is shipped.
-export const READY_COMMENT_MODES = ["copy", "tap", "auto", "browserAuto"];
+export const READY_COMMENT_MODES = ["copy", "tap", "auto", "browser", "browserAuto"];
 
 // modes = offered for comments on other accounts' posts; maxTextLength keeps a comment short, under the site's own limit.
 // Every network starts on "copy". "browserAuto" is opt-in per network, after explicit risk acknowledgement by the owner.

@@ -21,7 +21,8 @@ export function CommentCard({ card, networkLabel, onAction, onProblem }) {
   };
   const copy = () => { void writeClipboard(card.text).then((isCopied) => { if (!isCopied) onProblem(tr("comments.copyFailed")); }); };
   const settle = (outcome) => act(outcome, "POST", "/outcome", { outcome });
-  const isOpened = card.status === "opened";
+  const isOpened = card.status === "opened" || card.status === "prepared";
+  const isPrepared = card.status === "prepared";
   const isSending = card.status === "sending";
   const isServerSend = card.mode === "tap" || card.mode === "auto";
   return <Card as="article" className="cmt-card" aria-label={card.title} data-testid="comment-card">
@@ -32,7 +33,7 @@ export function CommentCard({ card, networkLabel, onAction, onProblem }) {
       {draft === null ? <blockquote className="cmt-text">{card.text}</blockquote>
         : <Field label={tr("comments.commentLabel")}><TextArea rows={5} value={draft} onChange={(event) => setDraft(event.target.value)} /></Field>}
       {isSending && <p className="cmt-question" role="status">{tr(card.mode === "browserAuto" ? "comments.sendingInBrowser" : "comments.sendingThroughApi", card.account)}</p>}
-      {isOpened && <p className="cmt-question" role="status">{tr("comments.didYouSend", card.account)}</p>}
+      {isOpened && <p className="cmt-question" role="status">{tr(isPrepared ? "comments.preparedPrompt" : "comments.didYouSend", card.account)}</p>}
       {!isOpened && !isSending && card.fallbackDetail && <p className="cmt-wait">{icon("alert")}<span>{tr("comments.fallbackNotice", card.fallbackDetail)}</span></p>}
       {!isOpened && !isSending && card.wait && <p className="cmt-wait">{icon("clock")}<span>{waitText(card.wait)}</span></p>}
       {!isSending && <div className="cmt-actions">

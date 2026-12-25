@@ -1,0 +1,6 @@
+{
+  "kind": "minor",
+  "en": [
+    "Added \"Prepared in browser\" mode with a server-side send guard on Instagram, Facebook, TikTok, Threads, X and YouTube: the agent opens the post and types the comment without line breaks, then the server locks the tab (and blocks the same site on other tabs and the real screen) so only you can click Send."
+  ]
+}

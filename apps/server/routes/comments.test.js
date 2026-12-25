@@ -60,7 +60,7 @@ test("an agent, an API token and a guest change nothing: every person's action a
 });
 
 test("the agent's own routes are open to its token, and nothing next to them", () => {
-  for (const [method, pathname] of [["GET", ""], ["POST", "/rounds"], ["POST", "/rounds/end"], ["POST", "/cards"], ["POST", "/cards/cc_1/claim"], ["POST", "/cards/cc_1/result"], ["POST", "/topics"], ["POST", "/communities"], ["POST", "/communities/selfhosted/verdict"]]) assert.equal(agentRouteAllowed(method, `/api/agent/comments${pathname}`), true, pathname);
+  for (const [method, pathname] of [["GET", ""], ["POST", "/rounds"], ["POST", "/rounds/end"], ["POST", "/cards"], ["POST", "/cards/cc_1/claim"], ["POST", "/cards/cc_1/result"], ["POST", "/cards/cc_1/prepare"], ["POST", "/cards/cc_1/prepared"], ["POST", "/topics"], ["POST", "/communities"], ["POST", "/communities/selfhosted/verdict"]]) assert.equal(agentRouteAllowed(method, `/api/agent/comments${pathname}`), true, pathname);
   for (const [method, pathname] of [["PUT", "/networks/youtube"], ["POST", "/cards/cc_1/open"], ["PUT", "/communities/selfhosted"], ["DELETE", ""]]) assert.equal(agentRouteAllowed(method, `/api/agent/comments${pathname}`), false, pathname);
 });
 

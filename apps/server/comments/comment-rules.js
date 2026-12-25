@@ -16,8 +16,8 @@ const MIN_TEXT_LENGTH = 20;
 const SAME_TEXT_RATIO = 0.8;
 const LINK = /https?:\/\/|\bwww\.|\b[a-z0-9-]+\.(?:com|org|net|io|dev|ai|app|co|gg|sh|xyz|me|fr|de|es|eu|uk)\b/i;
 
-// A sending slot is used from the moment the post is opened or claimed: Noyau cannot see what happens on the site after that.
-const USES_SLOT = new Set(["opened", "sending", "sent", "unknown", "rejected"]);
+// A sending slot is used from the moment the post is opened, prepared or claimed: Noyau cannot see what happens on the site after that.
+const USES_SLOT = new Set(["opened", "prepared", "sending", "sent", "unknown", "rejected"]);
 const ON_NETWORK = new Set(["ready", ...USES_SLOT]);
 
 export const refusal = (code, message, extra = {}) => ({ code, message, ...extra });

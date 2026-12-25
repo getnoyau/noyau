@@ -158,6 +158,7 @@ import { ReviewService } from "./reviews.js";
 import { agentReviewRoutes, reviewRoutes } from "./review-routes.js";
 import { CommentService } from "./comments/comment-service.js";
 import { createProxyChecker } from "./comments/comment-check.js";
+import { CommentSendGuard } from "./comments/send-guard.js";
 import { YouTubeCommentSender } from "./comments/youtube-sender.js";
 import { agentCommentRoutes, commentRoutes } from "./routes/comments.js";
 import { AiWorkers } from "./ai-workers.js";
@@ -1671,6 +1672,7 @@ await playbooks.load();
 // Useful comments: the playbook's run is the pause button; a round that leaves something to send tells the owner once.
 const youtubeCommentSender = new YouTubeCommentSender({ dir: path.join(dataDir, "comments") });
 await youtubeCommentSender.load();
+const commentSendGuard = new CommentSendGuard();
 async function readProjectDocsSnippet(projectId) {
   const rootPath = projects.get(projectId)?.rootPath;
   if (!rootPath) return "";
@@ -1686,6 +1688,7 @@ const comments = new CommentService({
   file: path.join(dataDir, "comments.json"),
   senders: { youtube: youtubeCommentSender },
   checker: createProxyChecker(),
+  sendGuard: commentSendGuard,
   deps: {
     productName: (projectId) => projects.get(projectId)?.name || "",
     projectDocs: (projectId) => readProjectDocsSnippet(projectId),
@@ -3649,6 +3652,7 @@ setInterval(async () => {
 for (const signal of ["SIGTERM", "SIGINT"]) process.prependOnceListener(signal, () => { lentTabs.close(); return missionBrowsers.closeAll(); });
 app.use(missionBrowserRoutes({
   isCreatingKey,
+  sendGuard: commentSendGuard,
   missionBrowsers, lentTabs, notifyConfirm: (sessionId, confirmation) => notifyScreenConfirm(sessionId, confirmation), computerBrowser: { route: (options) => computerBrowser.route(options), get: (id) => computerBrowser.get(id), stop: (id) => computerBrowser.stop(id) }, primaryProfileId, profileUploadDir, sessionVisible, store, vault, tellAgent: tellBrowserHandedBack,
   vaultProject: (projectId, profileId) => (ownerAccess.ownedBy(projects.get(projectId), profileId) ? vaultScope(projectId) : null),
   notifyAsk: (sessionId, ask) => {
@@ -3692,6 +3696,7 @@ for (const signal of ["SIGTERM", "SIGINT"]) process.prependOnceListener(signal, 
 app.use(computerTaskRoutes({ tasks: computerTasks, primaryProfileId }));
 app.use(screenControlRoutes({
   isCreatingKey,
+  sendGuard: commentSendGuard,
   screenControl, store, projects, primaryProfileId, sessionVisible, setEnabled: setScreenControl,
   setProjectEnabled: (projectId, isEnabled) => projects.set(projectId, { ...projects.get(projectId), screenControl: isEnabled }),
   onDeclined: (sessionId) => computerBrowser.noteDeclined(sessionId),

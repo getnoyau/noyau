@@ -13,7 +13,7 @@ const httpError = (message, statusCode) => Object.assign(new Error(message), { s
 
 // notifyAsk(sessionId, ask): pushes "Your turn on the screen"; tellAgent(sessionId): the user gave the screen back.
 // setEnabled(sessionId, isEnabled): keeps the setting on the agent; setProjectEnabled(projectId, isEnabled): on the project.
-export function screenControlRoutes({ isCreatingKey = () => false, screenControl, store, projects, primaryProfileId, sessionVisible, setEnabled, setProjectEnabled, setMaster = async () => {}, notifyEnable = async () => {}, onDeclined = () => {}, notifyConfirm = async () => {}, notifyAsk = async () => {}, onResult = () => {}, tellAgent = () => {}, audit = () => {} }) {
+export function screenControlRoutes({ isCreatingKey = () => false, sendGuard = null, screenControl, store, projects, primaryProfileId, sessionVisible, setEnabled, setProjectEnabled, setMaster = async () => {}, notifyEnable = async () => {}, onDeclined = () => {}, notifyConfirm = async () => {}, notifyAsk = async () => {}, onResult = () => {}, tellAgent = () => {}, audit = () => {} }) {
   const router = createRouter();
   const isOwner = (request) => !request.agentSessionId && !request.apiTokenId && request.profile?.id === primaryProfileId;
 
@@ -159,7 +159,9 @@ export function screenControlRoutes({ isCreatingKey = () => false, screenControl
   router.delete("/api/sessions/:id/screen", handle("agent", async ({ sessionId }) => ({ closed: await screenControl.release(sessionId) })));
 
   router.post("/api/sessions/:id/screen/action", handle(null, async ({ request, actor, sessionId }) => {
+    if (actor === "agent") sendGuard?.assertScreenAction({ sessionId, actor, frontWindow: screenControl.get(sessionId)?.state()?.frontWindow || null });
     const session = actor === "agent" ? await screenControl.acquire(sessionId) : openSession(sessionId);
+    if (actor === "agent") sendGuard?.assertScreenAction({ sessionId, actor, frontWindow: session.state()?.frontWindow || null });
     const { type, label, ...options } = request.body || {};
     const step = actor === "agent" && type === "click" && label !== undefined ? await session.clickNamed(label, options) : await session.act(actor, actor === "agent" ? { ...(request.body || {}), fromShot: true } : request.body || {});
     return { step, state: session.state() };

@@ -11,7 +11,7 @@ import { Field, TextArea, TextInput } from "../../ui/field.jsx";
 import { Segmented } from "../../ui/segmented.jsx";
 import { SettingsRow } from "../../ui/settings-row.jsx";
 import { Switch } from "../../ui/switch.jsx";
-import { BROWSER_AUTO_RISK, MODE_LABEL, shortDate, waitText } from "./comment-texts.js";
+import { BROWSER_AUTO_RISK, BROWSER_PREPARED_RISK, MODE_LABEL, shortDate, waitText } from "./comment-texts.js";
 
 const sameHandle = (a, b) => String(a || "").trim().replace(/^@/, "").toLowerCase() === String(b || "").trim().replace(/^@/, "").toLowerCase();
 
@@ -28,7 +28,8 @@ function NetworkForm({ network, sender, onSave, onCancel }) {
   const [dailyError, setDailyError] = useState("");
   const [confirmError, setConfirmError] = useState("");
   const [busy, setBusy] = useState(false);
-  const needsRiskConfirm = mode === "browserAuto" && (network.mode !== "browserAuto" || !network.browserAutoConfirmedAt || !sameHandle(handle, network.handle));
+  const needsRiskConfirm = (mode === "browserAuto" && (network.mode !== "browserAuto" || !network.browserAutoConfirmedAt || !sameHandle(handle, network.handle)))
+    || (mode === "browser" && (network.mode !== "browser" || !network.browserConfirmedAt || !sameHandle(handle, network.handle)));
   const needsAutoConsent = mode === "auto" && (network.mode !== "auto" || !network.autoConsentAt || !sameHandle(handle, network.handle));
   const submit = async (event) => {
     event.preventDefault();
@@ -41,7 +42,7 @@ function NetworkForm({ network, sender, onSave, onCancel }) {
     try {
       const payload = {
         isOn: true, handle, dailyMax: parsedMax, mode,
-        ...(mode === "browserAuto" ? { confirmRisk: true } : {}),
+        ...(mode === "browserAuto" || mode === "browser" ? { confirmRisk: true } : {}),
         ...(mode === "auto" ? { confirmConsent: true } : {}),
       };
       if (await onSave(payload)) onCancel();
@@ -61,6 +62,14 @@ function NetworkForm({ network, sender, onSave, onCancel }) {
       {needsAutoConsent && <div className="cmt-consent">
         <Checkbox id={consentId} label={tr("comments.autoConsentCheck")} checked={confirmConsent} onChange={(event) => { setConfirmConsent(event.target.checked); setConfirmError(""); }} />
         <label htmlFor={consentId}>{tr("comments.autoConsentCheck")}</label>
+      </div>}
+      {confirmError && <p className="cmt-error" role="alert">{confirmError}</p>}
+    </>}
+    {mode === "browser" && <>
+      <Banner tone="warning" title={tr("comments.browserRiskTitle")}>{BROWSER_PREPARED_RISK[network.id]}</Banner>
+      {needsRiskConfirm && <div className="cmt-consent">
+        <Checkbox id={riskId} label={tr("comments.confirmBrowserRisk")} checked={confirmRisk} onChange={(event) => { setConfirmRisk(event.target.checked); setConfirmError(""); }} />
+        <label htmlFor={riskId}>{tr("comments.confirmBrowserRisk")}</label>
       </div>}
       {confirmError && <p className="cmt-error" role="alert">{confirmError}</p>}
     </>}

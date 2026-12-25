@@ -28,7 +28,7 @@ export const NO_PICTURES = "Pictures of the page are off for an agent that creat
 // vault and vaultProject are optional: without them "Save to vault" answers 503.
 // notifyAsk(sessionId, ask) pushes "Your turn in the browser" to the owner's devices.
 // tellAgent(sessionId, url): the user handed the mission browser back after taking it over without an ask.
-export function missionBrowserRoutes({ missionBrowsers, lentTabs = null, computerBrowser = null, primaryProfileId, profileUploadDir, sessionVisible, store, vault = null, vaultProject = () => null, isCreatingKey = () => false, notifyAsk = async () => {}, notifyConfirm = async () => {}, tellAgent = () => {} }) {
+export function missionBrowserRoutes({ missionBrowsers, lentTabs = null, computerBrowser = null, sendGuard = null, primaryProfileId, profileUploadDir, sessionVisible, store, vault = null, vaultProject = () => null, isCreatingKey = () => false, notifyAsk = async () => {}, notifyConfirm = async () => {}, tellAgent = () => {} }) {
   const router = createRouter();
   // The computer tab (the founder's Chrome through the screen) answers like a lent tab: one set of routes for both.
   const lentOf = (sessionId) => computerBrowser?.get(sessionId) || lentTabs?.get(sessionId) || null;
@@ -177,6 +177,7 @@ export function missionBrowserRoutes({ missionBrowsers, lentTabs = null, compute
   }));
 
   router.post("/api/sessions/:id/browser/open", handle(async ({ request, actor, sessionId }) => {
+    sendGuard?.assertBrowserOpen({ sessionId, actor, url: request.body?.url });
     // The one routing point: the founder's Chrome through computer control when it is on, else the paths below.
     const routed = actor === "agent" ? await computerBrowser?.route({ sessionId, profileId: store.get(sessionId)?.profileId || primaryProfileId, body: request.body }) : null;
     if (routed) {
@@ -231,18 +232,23 @@ export function missionBrowserRoutes({ missionBrowsers, lentTabs = null, compute
   }));
 
   router.post("/api/sessions/:id/browser/action", handle(async ({ request, actor, sessionId }) => {
+    const action = request.body || {};
+    sendGuard?.assertBrowserAction({ sessionId, actor, action });
     const lent = lentOf(sessionId);
     if (lent) {
-      const step = actor === "agent" ? await lent.act(actor, request.body || {}, { blockedPorts: lentTabs.blockedPorts }) : await lent.input(request.body || {});
+      const step = actor === "agent" ? await lent.act(actor, action, { blockedPorts: lentTabs.blockedPorts }) : await lent.input(action);
+      sendGuard?.noteBrowserActionDone({ sessionId, actor, action });
       return { step, state: lent.state() };
     }
     const session = openSession(request);
-    const step = await session.act(actor, request.body || {});
+    const step = await session.act(actor, action);
+    sendGuard?.noteBrowserActionDone({ sessionId, actor, action });
     return { step, state: session.state() };
   }));
 
   // Only an image inside the agent's own working folder: the page never receives other files of this computer.
   router.post("/api/sessions/:id/browser/upload", handle(async ({ request, actor, sessionId }) => {
+    sendGuard?.assertBrowserAction({ sessionId, actor, action: { type: "upload" } });
     agentOnly(actor, "Pick the file in the page yourself.");
     const root = store.get(sessionId)?.cwd;
     const file = String(request.body?.file || "");

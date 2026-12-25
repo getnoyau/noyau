@@ -7,6 +7,7 @@ import { SessionStore } from "../session-store.js";
 import {
   CARD_LIFE_MS, DAY_MS, REFUSAL_PAUSE_MS, SENDING_LIFE_MS, checkProposal, checkText, communityBlock, dailyMaxOf, highestDailyMax, networkBlock, nextSlotAt, normalName, refusal,
 } from "./comment-rules.js";
+import { sanitizePreparedText } from "./send-guard.js";
 
 const LIMITS = { handle: 80, author: 120, title: 300, reason: 300, text: 2_000, disclosure: 200, topic: 80, rules: 20_000, by: 120, excerpt: 1_500 };
 const MAX_TOPICS = 20;
@@ -19,6 +20,7 @@ const ROUND_LIFE_MS = 2 * 3_600_000;
 const COMMUNITY = /^[a-z0-9_]{2,21}$/;
 const OUTCOMES = { sent: "sent", notSent: "ready", refused: "rejected" };
 const AGENT_OUTCOMES = new Set(["sent", "notSent", "refused", "captcha", "unknown"]);
+const PREPARE_OUTCOMES = new Set(["ready", "confirm", "captcha", "notSent"]);
 const RETRYABLE_SEND_CODES = new Set(["handleMismatch", "senderMissing", "authExpired", "busy", "quotaExceeded", "channelCheckFailed"]);
 const STOP_AUTO_CODES = new Set(["handleMismatch", "authExpired"]);
 const BACKOFF_BASE_MS = 15 * 60_000;
@@ -49,10 +51,10 @@ const oneLine = (value, max) => clean(value, max).replace(/\s+/g, " ");
 export class CommentService {
   // deps: runStatus(projectId) "active" | "paused" | "none", productName(projectId), projectDocs(projectId),
   // onRoundEnded({ projectId, round, waiting }), onProgress(projectId)
-  // senders: { youtube?: YouTubeCommentSender }; checker: async ({ post, comment, productName, projectDocs, topics, disclosure }) => { ok, verdict, code, reason }
-  constructor({ file, deps = {}, senders = {}, checker = null, now = () => Date.now(), readyModes = READY_COMMENT_MODES }) {
+  // senders: { youtube?: YouTubeCommentSender }; checker: async (...) => { ok, verdict, code, reason }; sendGuard: CommentSendGuard
+  constructor({ file, deps = {}, senders = {}, checker = null, sendGuard = null, now = () => Date.now(), readyModes = READY_COMMENT_MODES }) {
     this.store = new SessionStore(file);
-    Object.assign(this, { deps, senders, checker, now, readyModes });
+    Object.assign(this, { deps, senders, checker, sendGuard, now, readyModes });
     this.chains = new Map();
   }
 
@@ -85,6 +87,10 @@ export class CommentService {
     for (const card of state.cards) {
       if (card.status === "ready" && now - card.createdAt >= CARD_LIFE_MS) Object.assign(card, { status: "expired", decidedAt: card.createdAt + CARD_LIFE_MS });
       if (card.status === "opened" && now - card.openedAt >= CARD_LIFE_MS) Object.assign(card, { status: "unknown", decidedAt: card.openedAt + CARD_LIFE_MS });
+      if (card.status === "prepared" && now - card.openedAt >= CARD_LIFE_MS) {
+        Object.assign(card, { status: "unknown", sendingBy: null, decidedAt: card.openedAt + CARD_LIFE_MS });
+        this.sendGuard?.release(card.id);
+      }
       if (card.status === "sending" && now - card.openedAt >= SENDING_LIFE_MS) Object.assign(card, { status: "unknown", sendingBy: null, decidedAt: card.openedAt + SENDING_LIFE_MS, detail: "Browser send did not finish in time; check the post before sending again." });
     }
     state.cards = state.cards.filter((card) => now - card.createdAt < LOG_LIFE_MS).slice(-MAX_CARDS);
@@ -108,7 +114,7 @@ export class CommentService {
     const offered = this.network(network);
     const isTurnedOn = await this.change(projectId, (state) => {
       const now = this.now();
-      const before = state.networks[network] || { isOn: false, handle: "", mode: "copy", dailyMax: COMMENT_CAPS.start, since: null, refusals: [], pausedUntil: null, needsPerson: false, browserAutoConfirmedAt: null, browserAutoConfirmedBy: "", autoConsentAt: null, autoConsentBy: "" };
+      const before = state.networks[network] || { isOn: false, handle: "", mode: "copy", dailyMax: COMMENT_CAPS.start, since: null, refusals: [], pausedUntil: null, needsPerson: false, browserAutoConfirmedAt: null, browserAutoConfirmedBy: "", browserConfirmedAt: null, browserConfirmedBy: "", autoConsentAt: null, autoConsentBy: "" };
       const next = { ...before };
       if (input.handle !== undefined) next.handle = oneLine(input.handle, LIMITS.handle).replace(/^@/, "");
       if (input.isOn !== undefined) next.isOn = Boolean(input.isOn);
@@ -125,6 +131,13 @@ export class CommentService {
         if (input.confirmRisk === true) Object.assign(next, { browserAutoConfirmedAt: now, browserAutoConfirmedBy: clean(by, LIMITS.by) });
       } else {
         Object.assign(next, { browserAutoConfirmedAt: null, browserAutoConfirmedBy: "" });
+      }
+      if (next.mode === "browser") {
+        const needsRisk = before.mode !== "browser" || !before.browserConfirmedAt || (next.isOn && handleChanged);
+        if (needsRisk && input.confirmRisk !== true) throw fail("Confirm the risk warning before turning on prepared browser mode.", 400, "riskNotConfirmed");
+        if (input.confirmRisk === true) Object.assign(next, { browserConfirmedAt: now, browserConfirmedBy: clean(by, LIMITS.by) });
+      } else {
+        Object.assign(next, { browserConfirmedAt: null, browserConfirmedBy: "" });
       }
       if (next.mode === "auto") {
         const needsConsent = before.mode !== "auto" || !before.autoConsentAt || (next.isOn && handleChanged);
@@ -554,6 +567,60 @@ export class CommentService {
     });
   }
 
+  // Reserve a ready comment for "Prepared in the browser": activates the server send guard so the agent can only type, never send.
+  async prepareCard(projectId, cardId, by = {}) {
+    return this.change(projectId, (state) => {
+      this.openRound(state, by);
+      const card = state.cards.find((item) => item.id === cardId);
+      if (!card) throw fail("Comment not found.", 404);
+      if (card.status !== "ready") throw fail(card.status === "expired" ? "This comment expired after 48 hours." : "This comment was already handled.", 409, "handled");
+      const settings = state.networks[card.network];
+      if (settings?.mode !== "browser" || card.fallbackCode || (card.account && normalName(card.account) !== normalName(settings.handle))) {
+        throw fail("This network is not set to prepared browser mode.", 403, "modeNotBrowser");
+      }
+      const now = this.now();
+      const blocked = networkBlock({ settings, runStatus: this.runStatus(projectId), now });
+      if (blocked) throw fail(blocked.message, 409, blocked.code);
+      const freeAt = nextSlotAt({ network: card.network, settings, cards: state.cards, card, now });
+      if (freeAt > now) throw fail("The limit of this network is reached: this comment has to wait.", 409, "wait");
+      const preparedText = sanitizePreparedText(card.text);
+      this.sendGuard?.openPrepared({ cardId: card.id, projectId, sessionId: by.agentId || null, network: card.network, postUrl: card.url, text: preparedText });
+      Object.assign(card, { status: "prepared", mode: "browser", openedAt: now, sendingBy: by.agentId || null, account: settings.handle, preparedReady: false });
+      return { card, account: settings.handle, url: card.url, text: preparedText };
+    });
+  }
+
+  // Updates a prepared card after typing, on captcha/sign-in fallback, or on page-text confirmation after the person clicked Send.
+  async finishPrepare(projectId, cardId, { outcome, detail = "", pageText = "" } = {}, by = {}) {
+    if (!PREPARE_OUTCOMES.has(outcome)) throw fail("Expected: ready, confirm, captcha or notSent.");
+    return this.change(projectId, (state) => {
+      const card = state.cards.find((item) => item.id === cardId);
+      if (!card) throw fail("Comment not found.", 404);
+      if (card.status !== "prepared") throw fail("This comment is not prepared in the browser.", 409, "handled");
+      if (card.sendingBy !== (by.agentId || null)) throw fail("Another agent prepared this comment.", 403, "wrongAgent");
+      const now = this.now();
+      const note = oneLine(detail, LIMITS.reason);
+      if (outcome === "ready") {
+        Object.assign(card, { preparedReady: true });
+        return card;
+      }
+      if (outcome === "confirm") {
+        const expected = sanitizePreparedText(card.text);
+        const found = this.sendGuard ? this.sendGuard.confirmFromPage(card.id, pageText).found : String(pageText || "").replace(/\s+/g, " ").includes(expected);
+        if (!found) return { ...card, confirmed: false };
+        this.sendGuard?.release(card.id);
+        Object.assign(card, { status: "sent", sendingBy: null, decidedAt: now, decidedBy: "Person (browser)" });
+        return { ...card, confirmed: true };
+      }
+      this.sendGuard?.release(card.id);
+      Object.assign(card, {
+        status: "ready", mode: "copy", openedAt: null, sendingBy: null, preparedReady: false, fallbackCode: outcome,
+        fallbackDetail: note || (outcome === "captcha" ? "Captcha or sign-in check stopped browser preparation." : "Could not prepare in the browser."),
+      });
+      return card;
+    });
+  }
+
   // --- A person's actions on a card ---
 
   changeCard(projectId, cardId, statuses, work) {
@@ -592,10 +659,11 @@ export class CommentService {
 
   async settleCard(projectId, cardId, outcome, by = "") {
     if (!Object.hasOwn(OUTCOMES, outcome)) throw fail("Expected: sent, notSent or refused.");
-    return this.changeCard(projectId, cardId, ["opened"], (card, state) => {
+    return this.changeCard(projectId, cardId, ["opened", "prepared"], (card, state) => {
       const now = this.now();
-      if (outcome === "notSent") return Object.assign(card, { status: "ready", openedAt: null });
-      Object.assign(card, { status: OUTCOMES[outcome], decidedAt: now, decidedBy: clean(by, LIMITS.by) });
+      this.sendGuard?.release(card.id);
+      if (outcome === "notSent") return Object.assign(card, { status: "ready", openedAt: null, sendingBy: null, preparedReady: false });
+      Object.assign(card, { status: OUTCOMES[outcome], sendingBy: null, decidedAt: now, decidedBy: clean(by, LIMITS.by) });
       if (outcome === "refused") this.recordRefusal(state.networks[card.network], now);
     });
   }
@@ -620,7 +688,7 @@ export class CommentService {
   }
 
   waiting(projectId) {
-    return this.state(projectId).cards.filter((card) => card.status === "ready" || card.status === "opened").length;
+    return this.state(projectId).cards.filter((card) => card.status === "ready" || card.status === "opened" || card.status === "prepared").length;
   }
 
   view(projectId) {
@@ -628,14 +696,14 @@ export class CommentService {
     const now = this.now();
     const runStatus = this.runStatus(projectId);
     const networks = Object.entries(COMMENT_NETWORKS).map(([id, offered]) => {
-      const settings = state.networks[id] || { isOn: false, handle: "", mode: "copy", dailyMax: COMMENT_CAPS.start, since: null, browserAutoConfirmedAt: null, autoConsentAt: null };
+      const settings = state.networks[id] || { isOn: false, handle: "", mode: "copy", dailyMax: COMMENT_CAPS.start, since: null, browserAutoConfirmedAt: null, browserConfirmedAt: null, autoConsentAt: null };
       const blocked = settings.isOn && runStatus === "active" ? networkBlock({ settings, runStatus, now }) : null;
-      return { id, label: offered.label, modes: offered.modes.filter((mode) => this.readyModes.includes(mode)), isOn: settings.isOn, handle: settings.handle, mode: settings.mode, browserAutoConfirmedAt: settings.browserAutoConfirmedAt || null, autoConsentAt: settings.autoConsentAt || null, dailyMax: dailyMaxOf(id, settings, now), highestDailyMax: highestDailyMax(id, settings, now), blocked: blocked ? { code: blocked.code, until: blocked.until || null } : null };
+      return { id, label: offered.label, modes: offered.modes.filter((mode) => this.readyModes.includes(mode)), isOn: settings.isOn, handle: settings.handle, mode: settings.mode, browserAutoConfirmedAt: settings.browserAutoConfirmedAt || null, browserConfirmedAt: settings.browserConfirmedAt || null, autoConsentAt: settings.autoConsentAt || null, dailyMax: dailyMaxOf(id, settings, now), highestDailyMax: highestDailyMax(id, settings, now), blocked: blocked ? { code: blocked.code, until: blocked.until || null } : null };
     });
     const senders = {
       youtube: this.senders.youtube?.status(projectId) || { connected: false, channelId: "", handle: "", title: "", updatedAt: null },
     };
-    const queue = state.cards.filter((card) => card.status === "ready" || card.status === "opened" || card.status === "sending").map((card) => {
+    const queue = state.cards.filter((card) => card.status === "ready" || card.status === "opened" || card.status === "prepared" || card.status === "sending").map((card) => {
       const settings = state.networks[card.network];
       const needsSender = (card.mode === "tap" || card.mode === "auto") && !this.senders[card.network]?.status(projectId).connected;
       const blocked = networkBlock({ settings, runStatus, now }) || (card.community ? communityBlock(state.communities[card.community], now) : null) || (needsSender ? refusal("senderMissing", "Connect YouTube API to send through the server.") : null);
@@ -644,7 +712,7 @@ export class CommentService {
       return { ...card, expiresAt: (card.openedAt || card.createdAt) + CARD_LIFE_MS, wait: card.status === "ready" && wait ? { code: wait.code, until: wait.until || null } : null };
     });
     return {
-      runStatus, networks, senders, topics: state.topics, queue: queue.sort((a, b) => Number(b.status === "sending" || b.status === "opened") - Number(a.status === "sending" || a.status === "opened") || Number(Boolean(a.wait)) - Number(Boolean(b.wait)) || b.score - a.score),
+      runStatus, networks, senders, topics: state.topics, queue: queue.sort((a, b) => Number(b.status === "sending" || b.status === "opened" || b.status === "prepared") - Number(a.status === "sending" || a.status === "opened" || a.status === "prepared") || Number(Boolean(a.wait)) - Number(Boolean(b.wait)) || b.score - a.score),
       communities: Object.entries(state.communities).map(([name, community]) => ({ name, hasRules: Boolean(community.rules), rulesAt: community.rulesAt, verdict: community.verdict, reason: community.reason, isUsable: !communityBlock(community, now), isOld: communityBlock(community, now)?.code === "rulesOld" })),
       lastRound: state.rounds.filter((round) => round.endedAt).at(-1) || null, isRoundOpen: state.rounds.some((round) => !round.endedAt),
     };
@@ -652,7 +720,7 @@ export class CommentService {
 
   // Everything already settled, newest first.
   log(projectId, { offset = 0, limit = 30 } = {}) {
-    const settled = this.state(projectId).cards.filter((card) => card.status !== "ready" && card.status !== "opened" && card.status !== "sending").sort((a, b) => b.decidedAt - a.decidedAt);
+    const settled = this.state(projectId).cards.filter((card) => card.status !== "ready" && card.status !== "opened" && card.status !== "prepared" && card.status !== "sending").sort((a, b) => b.decidedAt - a.decidedAt);
     return { total: settled.length, items: limit === Infinity ? settled : settled.slice(offset, offset + limit) };
   }
 }

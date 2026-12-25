@@ -64,6 +64,8 @@ export function agentCommentRoutes({ comments, callerProject }) {
   router.post("/cards", run((projectId, body, by) => comments.propose(projectId, body, by)));
   router.post("/cards/:card/claim", handler((request) => { const caller = callerProject(request); return comments.claimCard(caller.projectId, request.params.card, caller); }));
   router.post("/cards/:card/result", handler((request) => { const caller = callerProject(request); return comments.reportSend(caller.projectId, request.params.card, request.body || {}, caller); }));
+  router.post("/cards/:card/prepare", handler((request) => { const caller = callerProject(request); return comments.prepareCard(caller.projectId, request.params.card, caller); }));
+  router.post("/cards/:card/prepared", handler((request) => { const caller = callerProject(request); return comments.finishPrepare(caller.projectId, request.params.card, request.body || {}, caller); }));
   router.post("/topics", run((projectId, body) => comments.setTopics(projectId, body.topics, { byPerson: false })));
   router.post("/communities", run((projectId, body) => comments.askCommunity(projectId, body.name)));
   router.post("/communities/:name/verdict", handler((request) => comments.judgeCommunity(callerProject(request).projectId, request.params.name, request.body || {})));

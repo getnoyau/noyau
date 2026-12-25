@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { CommentService } from "./comment-service.js";
+import { CommentSendGuard } from "./send-guard.js";
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
@@ -66,7 +67,7 @@ test("with no choice made, nothing can be proposed or sent", async (t) => {
 });
 
 test("a mode the network's rules forbid is refused by the server, and so is one that is not built yet", async (t) => {
-  const { comments } = await setup(t);
+  const { comments } = await setup(t, { readyModes: ["copy", "tap", "auto", "browserAuto"] });
   const forbidden = { threads: ["tap", "auto"], instagram: ["tap", "auto"], facebook: ["tap", "auto"], tiktok: ["tap", "auto"], x: ["tap", "auto"], linkedin: ["tap", "auto", "browser"], reddit: ["tap", "auto", "browser"], youtube: ["bot"] };
   for (const [network, modes] of Object.entries(forbidden)) for (const mode of modes) await assert.rejects(on(comments, network, { mode }), refusedWith("modeNotOffered"), `${network} ${mode}`);
   await assert.rejects(on(comments, "youtube", { mode: "browser" }), refusedWith("modeNotReady"));
@@ -548,6 +549,42 @@ test("changing a network handle keeps waiting cards bound to the old account and
   assert.deepEqual([ytAfter.account, ytAfter.mode, ytAfter.fallbackCode], ["old_yt", "copy", "accountChanged"]);
   await assert.rejects(comments.claimCard("p1", igCard.id, AGENT), refusedWith("modeNotBrowserAuto"));
   await assert.rejects(comments.sendCard("p1", ytCard.id, "Ana"), refusedWith("accountChanged"));
+});
+
+test("Prepared in browser mode: activates send guard, strips line breaks, confirms exact comment or falls back on captcha", async (t) => {
+  const sendGuard = new CommentSendGuard();
+  const { comments } = await setup(t, { sendGuard });
+  await assert.rejects(on(comments, "instagram", { handle: "@acme", mode: "browser" }), refusedWith("riskNotConfirmed"));
+  await assert.rejects(on(comments, "reddit", { handle: "acme", mode: "browser", confirmRisk: true }), refusedWith("modeNotOffered"));
+  await on(comments, "instagram", { handle: "@acme", mode: "browser", confirmRisk: true });
+
+  const c1 = await propose(comments, post("instagram", { text: "Line one of a useful comment.\nLine two without break." }));
+  const prep = await comments.prepareCard("p1", c1.id, AGENT);
+  assert.equal(prep.text.includes("\n"), false);
+  assert.equal(sendGuard.forCard(c1.id).state, "preparing");
+  sendGuard.noteBrowserActionDone({ sessionId: AGENT.agentId, actor: "agent", action: { type: "type", text: prep.text } });
+  assert.equal(sendGuard.forCard(c1.id).state, "locked");
+  await comments.finishPrepare("p1", c1.id, { outcome: "ready" }, AGENT);
+  assert.equal(comments.view("p1").queue[0].status, "prepared");
+
+  // Confirm without comment present leaves card prepared; with exact comment marks sent and releases guard.
+  const notYet = await comments.finishPrepare("p1", c1.id, { outcome: "confirm", pageText: "Only unrelated text." }, AGENT);
+  assert.equal(notYet.confirmed, false);
+  assert.equal(sendGuard.forCard(c1.id).state, "locked");
+  const confirmed = await comments.finishPrepare("p1", c1.id, { outcome: "confirm", pageText: `Header ${prep.text} Footer` }, AGENT);
+  assert.deepEqual([confirmed.confirmed, confirmed.status], [true, "sent"]);
+  assert.equal(sendGuard.forCard(c1.id), null, "guard released after confirmation");
+
+  // Captcha during prepare falls back to Copy + open and releases the guard.
+  const c2 = await comments.propose("p1", post("instagram", { text: TEXTS[4] }), AGENT);
+  // Advance past 30-min spacing is not needed if we test on facebook:
+  await on(comments, "facebook", { handle: "AcmePage", mode: "browser", confirmRisk: true });
+  const f1 = await comments.propose("p1", post("facebook", { text: TEXTS[5] }), AGENT);
+  await comments.prepareCard("p1", f1.id, AGENT);
+  const back = await comments.finishPrepare("p1", f1.id, { outcome: "captcha", detail: "Captcha shown." }, AGENT);
+  assert.deepEqual([back.status, back.mode, back.fallbackCode], ["ready", "copy", "captcha"]);
+  assert.equal(sendGuard.forCard(f1.id), null);
+  void c2;
 });
 
 test("flushAuto backs off on busy/quotaExceeded and stops retrying on handleMismatch/authExpired until fixed", async (t) => {
