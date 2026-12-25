@@ -76,7 +76,7 @@ function kvStore(getMap) {
 }
 
 // In-memory test bench matching Noyau's server checks (per-account storage, permissions, network allowlist, return states).
-export function testPlugin(definition, { settings = {}, secrets = {}, permissions = [], fetch: fakeFetch = null, noyau = {}, profileId = "test", admin = false, files = [], projectFiles = [], thumbnail = null, video = null, web = null, capture = null, ai = null, device = { id: "device-test", label: "Appareil" }, returns = [], accountSchedules = [], now = () => Date.now() } = {}) {
+export function testPlugin(definition, { settings = {}, secrets = {}, permissions = [], fetch: fakeFetch = null, noyau = {}, profileId = "test", admin = false, files = [], projectFiles = [], thumbnail = null, video = null, web = null, capture = null, ai = null, aiEngines = [], aiAnsweredBy = null, device = { id: "device-test", label: "Appareil" }, returns = [], accountSchedules = [], now = () => Date.now() } = {}) {
   const returnStates = new Map();
   const stores = new Map();
   const shared = new Map();
@@ -203,11 +203,14 @@ export function testPlugin(definition, { settings = {}, secrets = {}, permission
         async complete(options = {}) {
           need("ai:complete");
           if (options.web === true) need("ai:web");
+          if (options.engine != null && !["codex", "claude"].includes(options.engine)) throw fail("Unknown AI engine (codex, claude).", { statusCode: 400, code: "ai-engine" });
           if (!String(options.prompt || "").trim()) throw fail("prompt vide.", { statusCode: 400 });
           if (!ai) throw new Error("testPlugin : passez { ai } pour simuler ctx.ai.complete.");
           const reply = await ai({ ...options, profileId: profile });
-          return options.json === true ? { json: typeof reply === "string" ? JSON.parse(reply) : reply } : { text: String(reply) };
+          const answered = options.engine ? { engine: aiAnsweredBy?.(options) || options.engine } : {};
+          return options.json === true ? { json: typeof reply === "string" ? JSON.parse(reply) : reply, ...answered } : { text: String(reply), ...answered };
         },
+        async engines() { need("ai:complete"); return aiEngines.map((engine) => ({ ...engine })); },
       },
       noyau: {
         notes: { list: callNoyau("notes.list"), create: callNoyau("notes.create") },

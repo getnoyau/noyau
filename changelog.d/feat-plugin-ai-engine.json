@@ -1,0 +1,6 @@
+{
+  "kind": "minor",
+  "en": [
+    "Plugins can let you choose the AI that searches the web for them, Codex or Claude, and tell you which one answered."
+  ]
+}

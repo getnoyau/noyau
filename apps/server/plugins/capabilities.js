@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Outbound capabilities exposed to isolated plugins: filtered HTTPS relay, web reader, media helpers, AI and ctx.noyau.
+import { AI_ENGINES } from "./ai-engines.js";
 import net from "node:net";
 import sharp from "sharp";
 import { NETWORK_PREFIX } from "../../../packages/shared/plugin-manifest.js";
@@ -376,9 +377,10 @@ export async function mediaVideo({ granted, lookup, budgets, clock, videoReader 
   }
 }
 
-export async function completeAi({ aiOff, aiComplete, primaryProfileId, budgets, clock, audit }, pluginId, profileId, { system = "", prompt = "", json = false, maxTokens, web = false } = {}) {
+export async function completeAi({ aiOff, aiComplete, primaryProfileId, budgets, clock, audit }, pluginId, profileId, { system = "", prompt = "", json = false, maxTokens, web = false, engine } = {}) {
   if (aiOff) throw fail("AI is disabled for this plugin in its settings.", 403, "ai-disabled");
   if (!aiComplete) throw fail("AI is unavailable on this server.", 503, "ai-unavailable");
+  if (engine != null && !(typeof engine === "string" && Object.hasOwn(AI_ENGINES, engine))) throw fail(`Unknown AI engine (${Object.keys(AI_ENGINES).join(", ")}).`, 400, "ai-engine");
   const input = { system: String(system || ""), prompt: String(prompt || "") };
   const size = input.system.length + input.prompt.length;
   if (!input.prompt.trim()) throw fail("prompt vide.");
@@ -392,9 +394,12 @@ export async function completeAi({ aiOff, aiComplete, primaryProfileId, budgets,
   const started = clock();
   let text = "";
   let ok = false;
+  let answered;
   try {
-    const reply = await aiComplete({ profileId: account, system: input.system, prompt: input.prompt, json: json === true, maxTokens: tokens, ...(searching ? { web: true } : {}), signal: AbortSignal.timeout(searching ? AI_WEB_TIMEOUT_MS : AI_TIMEOUT_MS) });
+    const reply = await aiComplete({ profileId: account, system: input.system, prompt: input.prompt, json: json === true, maxTokens: tokens, ...(searching ? { web: true } : {}), ...(engine ? { engine } : {}), signal: AbortSignal.timeout(searching ? AI_WEB_TIMEOUT_MS : AI_TIMEOUT_MS) });
     text = String(reply?.text ?? reply ?? "");
+    // Which engine did the work: another one than the choice when that one had no quota.
+    if (engine && reply?.engine) answered = { engine: reply.engine };
     if (json === true) {
       const start = text.indexOf("{");
       const end = text.lastIndexOf("}");
@@ -402,15 +407,15 @@ export async function completeAi({ aiOff, aiComplete, primaryProfileId, budgets,
       try { data = JSON.parse(text.slice(start, end + 1)); } catch { throw fail("Unreadable AI response (JSON expected).", 502, "ai-invalid"); }
       if (start < 0 || !data || typeof data !== "object" || Array.isArray(data)) throw fail("Unreadable AI response (JSON expected).", 502, "ai-invalid");
       ok = true;
-      return { json: data };
+      return { json: data, ...answered };
     }
     ok = true;
-    return { text };
+    return { text, ...answered };
   } catch (error) {
     if (error?.statusCode) throw error;
     throw fail(error?.name === "TimeoutError" ? "AI took too long to respond." : "AI is currently unreachable.", 502, "ai-failed");
   } finally {
-    await audit({ action: "plugin.ai.complete", pluginId, profileId: account, background: !profileId, ...(searching ? { web: true } : {}), inputChars: size, outputChars: text.length, ms: clock() - started, ok }).catch(() => {});
+    await audit({ action: "plugin.ai.complete", pluginId, profileId: account, background: !profileId, ...(searching ? { web: true } : {}), ...(engine ? { asked: engine, ...answered } : {}), inputChars: size, outputChars: text.length, ms: clock() - started, ok }).catch(() => {});
   }
 }
 

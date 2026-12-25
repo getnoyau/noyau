@@ -37,7 +37,8 @@ import { LoginAttempts } from "./login-attempts.js";
 import { AgentPlugins } from "./plugins/agent-access.js";
 import { PluginUpdates } from "./plugins/updates.js";
 import { agentPluginRoutes } from "./plugins/agent-routes.js";
-import { proxyComplete } from "./plugins/ai-proxy.js";
+import { connectedAiEngines } from "./plugins/ai-engines.js";
+import { proxyComplete, proxyWebEngines } from "./plugins/ai-proxy.js";
 import { ConnectRequests } from "./plugins/connect-requests.js";
 import { PluginService } from "./plugins/service.js";
 import { legacyPluginRoutes, pluginDeviceRoutes, pluginFrameRoute, pluginReturnRoutes, pluginRoutes } from "./plugins/routes.js";
@@ -553,6 +554,8 @@ const plugins = new PluginService({
   // Called only after startup (legacy data import on reinstall), once profileService exists.
   primaryProfileId: () => profileService.primaryId(),
   aiComplete: proxyComplete(),
+  // engineProviders and adminDisabledEngines are created further down, called at run time.
+  aiEngines: connectedAiEngines({ webEngines: proxyWebEngines(), agents: () => agentsStatus({ providers: engineProviders }), disabled: () => adminDisabledEngines() }),
   // Sizes and duration only, never the text (adminAudit is created further down, called at run time).
   audit: async ({ action, pluginId, profileId, ...details }) => adminAudit.record({ actorId: profileId, action, targetId: pluginId, details }),
 });

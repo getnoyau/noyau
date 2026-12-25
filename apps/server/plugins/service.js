@@ -46,8 +46,8 @@ const CONTRIBUTION_CHECKS = {
 };
 
 export class PluginService {
-  constructor({ pluginsDir, dataDir, version, legacyModules = () => ({}), onLegacyChange = async () => {}, noyauApi = null, openProjectFile = async () => { throw fail("Project files unavailable.", 503); }, notify = async () => {}, adminIds = () => [], accounts = () => [], primaryProfileId = () => null, runtime = null, sdkDir = SDK_DIR, pinnedFetch = pinnedHttpsRequest, lookup = (host) => dns.lookup(host, { all: true }), clock = () => Date.now(), audit = async () => {}, registry = {}, videoReader = readVideo, capture = capturePage, aiComplete = null }) {
-    Object.assign(this, { pluginsDir, dataDir, version, legacyModules, onLegacyChange, noyauApi, openProjectFile, notify, adminIds, accounts, primaryProfileId, sdkDir, pinnedFetch, lookup, clock, audit, videoReader, capture, aiComplete });
+  constructor({ pluginsDir, dataDir, version, legacyModules = () => ({}), onLegacyChange = async () => {}, noyauApi = null, openProjectFile = async () => { throw fail("Project files unavailable.", 503); }, notify = async () => {}, adminIds = () => [], accounts = () => [], primaryProfileId = () => null, runtime = null, sdkDir = SDK_DIR, pinnedFetch = pinnedHttpsRequest, lookup = (host) => dns.lookup(host, { all: true }), clock = () => Date.now(), audit = async () => {}, registry = {}, videoReader = readVideo, capture = capturePage, aiComplete = null, aiEngines = async () => [] }) {
+    Object.assign(this, { pluginsDir, dataDir, version, legacyModules, onLegacyChange, noyauApi, openProjectFile, notify, adminIds, accounts, primaryProfileId, sdkDir, pinnedFetch, lookup, clock, audit, videoReader, capture, aiComplete, aiEngines });
     this.robots = new Map();
     this.returnStates = new Map();
     this.budgets = new Map();
@@ -683,6 +683,7 @@ export class PluginService {
         this.need(pluginId, "ai:complete");
         if (params?.web === true) this.need(pluginId, "ai:web");
         return completeAi({ aiOff: this.state(pluginId)?.aiOff, aiComplete: this.aiComplete, primaryProfileId: this.primaryProfileId, budgets: this.budgets, clock: this.clock, audit: this.audit }, pluginId, profileId, params);
+      case "ai.engines": this.need(pluginId, "ai:complete"); return this.state(pluginId)?.aiOff ? [] : this.aiEngines();
       case "schedules.run": this.need(pluginId, "schedules"); return this.runScheduleNow(pluginId, String(params.id || ""), profileId);
       case "noyau": return runNoyauCall({ pluginId, pluginName: this.entry(pluginId).manifest.name, views: (this.entry(pluginId).manifest.contributes?.views || []).map((view) => view.id), profileId, interactive: context.interactive === true, granted: this.granted(pluginId), notify: this.notify, noyauApi: this.noyauApi }, params);
       default: throw fail(`Unknown call: ${method}.`);
