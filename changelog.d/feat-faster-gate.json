@@ -1,0 +1,6 @@
+{
+  "kind": "patch",
+  "en": [
+    "The merge queue only accepts a branch once the end-to-end tests it can affect have passed on its exact commit."
+  ]
+}

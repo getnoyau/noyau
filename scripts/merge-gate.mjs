@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // SPDX-License-Identifier: AGPL-3.0-only
 // Merge queue, CI machine side (docs/merge-queue.md): checks one commit, then prints its verdict as the last line.
-// scripts/merge-queue.mjs copies it with suites-queue.mjs and suites-tmp.mjs to ~/noyau-merge-queue/bin and starts it over ssh, under the
-// machine lock: node merge-gate.mjs '{ "sha", "base", "isFailFast", "only", "onlySpecs" }'. It stops when its stdin closes (ssh gone).
+// scripts/merge-queue.mjs copies it with branch-proof.mjs, suites-queue.mjs and suites-tmp.mjs to ~/noyau-merge-queue/bin and starts it over ssh, under the
+// machine lock: node merge-gate.mjs '{ "sha", "base", "isFailFast", "only", "onlySpecs", "proofBranch" }'. It stops when its stdin closes (ssh gone).
 import { spawn, spawnSync } from "node:child_process";
 import crypto from "node:crypto";
 import fs from "node:fs";
@@ -10,6 +10,7 @@ import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { buildProof, proofFileName, PROOFS_FOLDER } from "./branch-proof.mjs";
 import { loadQuarantine, parsePlaywrightReport, parseTap, splitQuarantined } from "./suites-queue.mjs";
 import { checkTmpSpace, createRunTmpDir, GATE_TMP_PREFIX, removeDeadRunTmpDirs, removeRunTmpDir } from "./suites-tmp.mjs";
 
@@ -194,7 +195,8 @@ async function runExport(runDir) {
 }
 
 // only and onlySpecs: the steps and spec files to repeat on main, to tell a broken main from a broken branch.
-async function gate({ sha, base, isFailFast = false, only = null, onlySpecs = null }, runDir) {
+// proofBranch: a branch as its author pushed it, without the queue's version commit on top.
+async function gate({ sha, base, isFailFast = false, only = null, onlySpecs = null, proofBranch = null }, runDir) {
   const steps = [];
   const step = async (name, action, { isFatal = false } = {}) => {
     if (only && !isFatal && !only.includes(name)) return;
@@ -220,7 +222,7 @@ async function gate({ sha, base, isFailFast = false, only = null, onlySpecs = nu
   if (fs.existsSync(path.join(EXPORT, "package.json"))) await step("export", () => runExport(runDir));
 
   // The last commit is the queue's version bump: it must not select the site suite (changelog) on every merge.
-  const readAffected = () => (exists("scripts/affected-specs.mjs") ? parseAffected(spawnSync("node", ["scripts/affected-specs.mjs", "--base", base, "--head", `${sha}^`], { cwd: WORK, encoding: "utf8" })) : null);
+  const readAffected = () => (exists("scripts/affected-specs.mjs") ? parseAffected(spawnSync("node", ["scripts/affected-specs.mjs", "--base", base, "--head", proofBranch ? sha : `${sha}^`], { cwd: WORK, encoding: "utf8" })) : null);
   const affected = onlySpecs ?? readAffected();
   const specs = pickSpecs({ affected, changed, exists });
   const isSiteChanged = changed.some((file) => SITE_SOURCES.test(file) && !VERSION_FILES.test(file));
@@ -233,6 +235,14 @@ async function gate({ sha, base, isFailFast = false, only = null, onlySpecs = nu
     if (steps.at(-1)?.name === "site-build" && steps.at(-1).ok) await step("site", () => runSiteSpecs({ specs: siteSpecs, runDir, quarantine }));
   }
   return { sha, status: steps.every((done) => done.ok) ? "pass" : "fail", specs: specs === "all" ? "all" : specs.length, steps, logDir: runDir };
+}
+
+// Written aside then renamed: add may be reading it.
+function writeProof({ proofBranch: branch, base }, verdict) {
+  const file = path.join(ROOT, PROOFS_FOLDER, proofFileName(branch));
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(`${file}.tmp`, JSON.stringify(buildProof({ branch, base, verdict })));
+  fs.renameSync(`${file}.tmp`, file);
 }
 
 /** Opens this gate's temp folder. Returns null, or why the gate must not start. */
@@ -275,6 +285,7 @@ async function main() {
   closeTmpDir();
   const line = JSON.stringify({ ...verdict, durationMs: Date.now() - started });
   fs.writeFileSync(path.join(runDir, "verdict.json"), line);
+  if (request.proofBranch) writeProof(request, verdict);
   process.stdout.write(`${VERDICT_PREFIX}${line}\n`, () => process.exit(0));
 }
 

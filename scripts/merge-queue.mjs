@@ -9,6 +9,7 @@ import os from "node:os";
 import path from "node:path";
 import { parseArgs } from "node:util";
 import { tryLock } from "../apps/server/check-lock.js";
+import { admitBranch, PROOF_STEPS, proofFileName, proofProblem, PROOFS_FOLDER } from "./branch-proof.mjs";
 import { VERDICT_PREFIX } from "./merge-gate.mjs";
 import { describeSteps, failureReason, isConfirmedFailure, isSameFailure, landBatch, QueueStop } from "./merge-queue-batch.mjs";
 import { BranchError, commitVersion, git, openClone, replayBranch, resetToMain } from "./merge-queue-git.mjs";
@@ -34,15 +35,17 @@ const LISTED_HISTORY = 5;
 const MS_PER_MINUTE = 60_000;
 
 const USAGE = `Usage: node scripts/merge-queue.mjs <command>
-  add <branch> [--agent <author agent id>]   Queue a reviewed branch at its current head on origin.
+  prove <branch>                             Run the specs the branch can affect on its head, on the CI machine: add asks for it.
+  add <branch> [--agent <author agent id>]   Queue a reviewed branch at its current head on origin, once proven.
+                                             --without-proof "<reason>": integrator only, kept in the history.
   remove <branch>                            Take a branch out of the queue.
   status                                     Waiting branches and the last results.
   preview <branch>                           Replay it locally: version, changelog entry, public export check. No push, no gate.
   run [--dry-run]                            All the planned work is finished: land every waiting branch in one gate run, then exit.
                                              --dry-run: gate the batch, push nothing.`;
 
-const commands = { add, remove, status, preview, run };
-const { values: options, positionals } = parseArgs({ allowPositionals: true, options: { agent: { type: "string" }, "dry-run": { type: "boolean" } } });
+const commands = { prove, add, remove, status, preview, run };
+const { values: options, positionals } = parseArgs({ allowPositionals: true, options: { agent: { type: "string" }, "without-proof": { type: "string" }, "dry-run": { type: "boolean" } } });
 const [command, ...args] = positionals;
 if (!commands[command]) {
   console.error(USAGE);
@@ -57,15 +60,51 @@ try {
 
 // --- Commands -------------------------------------------------------------
 
+// Works from the main repository, not from the clone: a run may be using it.
+async function prove(branch) {
+  const sha = headOf(branch, "prove");
+  git(MAIN_REPO, ["fetch", "--quiet", "origin", "main", sha]);
+  const base = git(MAIN_REPO, ["merge-base", "origin/main", sha]);
+  const verdict = await gateOn(sha, { base, only: PROOF_STEPS, proofBranch: branch }, { source: MAIN_REPO, withExport: false });
+  const problem = proofProblem(readProof(branch), { branch, sha });
+  if (problem) throw new BranchError(problem);
+  console.log(`proven ${branch}@${shortSha(sha)}: ${verdict.specs} spec file(s) passed`);
+}
+
 function add(branch) {
-  if (!branch || branch === "main") throw new BranchError("add needs a branch");
-  // Only reads origin and writes the queue file: a run may be using the clone.
-  const sha = parseLsRemote(git(MAIN_REPO, ["ls-remote", "origin", `refs/heads/${branch}`]))[branch];
-  if (!sha) throw new BranchError(`${branch}: no such branch on origin`);
+  // Only reads origin and the proof, and writes the queue file: a run may be using the clone.
+  const sha = headOf(branch, "add");
+  const overrideReason = options["without-proof"];
+  let admission;
+  try {
+    admission = admitBranch({ branch, sha, proof: overrideReason === undefined ? readProof(branch) : null, overrideReason, sessionId: process.env.NOYAU_SESSION_ID, integrator: CONFIG.integrator });
+  } catch (error) {
+    throw new BranchError(error.message);
+  }
   const agent = options.agent || authorOf(branch);
   const entry = { branch, sha, agent, addedAt: readQueue().find((other) => other.branch === branch)?.addedAt || new Date().toISOString() };
+  if (admission.override) record(entry, "unproven", { reason: admission.override, by: process.env.NOYAU_SESSION_ID || os.userInfo().username });
   writeJson(queueFile(branch), entry);
-  console.log(`queued ${branch}@${shortSha(sha)}${agent ? `, author ${agent}` : ", author unknown: messages go to the integrator (--agent <id>)"}`);
+  console.log(`queued ${branch}@${shortSha(sha)}${agent ? `, author ${agent}` : ", author unknown: messages go to the integrator (--agent <id>)"}${admission.override ? `, WITHOUT PROOF: ${admission.override}` : ""}`);
+}
+
+function headOf(branch, commandName) {
+  if (!branch || branch === "main") throw new BranchError(`${commandName} needs a branch`);
+  const sha = parseLsRemote(git(MAIN_REPO, ["ls-remote", "origin", `refs/heads/${branch}`]))[branch];
+  if (!sha) throw new BranchError(`${branch}: no such branch on origin`);
+  return sha;
+}
+
+// The CI machine holds the proof, written by the run itself. Null when there is none.
+function readProof(branch) {
+  let text;
+  try {
+    const file = shellQuote(proofFileName(branch));
+    text = ssh(`cd ~/${REMOTE_ROOT}/${PROOFS_FOLDER} 2>/dev/null && test -f ${file} && cat ${file} || true`);
+  } catch (error) {
+    throw new QueueStop(`the proof of ${branch} cannot be read on ${CONFIG.name || "the CI machine"}: ${String(error.stderr || error.message).trim().split("\n").at(-1)}`);
+  }
+  try { return text.trim() ? JSON.parse(text) : null; } catch { return null; }
 }
 
 function remove(branch) {
@@ -78,7 +117,7 @@ function status() {
   const queue = readQueue();
   console.log(queue.length ? `waiting (${queue.length}):` : "queue empty");
   for (const entry of queue) console.log(`- ${entry.branch}@${shortSha(entry.sha)}, ${minutesSince(entry.addedAt)} min`);
-  for (const item of readHistory().slice(-LISTED_HISTORY)) console.log(`${item.at.slice(0, 16)}Z ${item.status} ${item.branch}@${shortSha(item.sha)}${item.version ? ` in ${item.version} (${shortSha(item.mainSha)})` : ""}, ${item.minutes} min after it was queued`);
+  for (const item of readHistory().slice(-LISTED_HISTORY)) console.log(`${item.at.slice(0, 16)}Z ${item.status} ${item.branch}@${shortSha(item.sha)}${item.version ? ` in ${item.version} (${shortSha(item.mainSha)})` : ""}, ${item.status === "unproven" ? `queued without proof by ${item.by}: ${item.reason}` : `${item.minutes} min after it was queued`}`);
 }
 
 async function preview(branch) {
@@ -190,7 +229,7 @@ async function gate(prepared) {
   return gateOn(prepared.tip, { base: prepared.main, isFailFast: false });
 }
 
-async function gateOn(sha, request) {
+async function gateOn(sha, request, { source = CLONE, withExport = true } = {}) {
   const name = CONFIG.name || "the CI machine";
   log(`gate ${shortSha(sha)} on ${name}`);
   let verdict;
@@ -198,8 +237,8 @@ async function gateOn(sha, request) {
     const incoming = `incoming-${process.pid}-${Date.now()}`;
     // Directories of gates that died before the swap go after a day.
     ssh(`mkdir -p ${REMOTE_ROOT}/${incoming}/export ${REMOTE_ROOT}/${incoming}/bin && find ${REMOTE_ROOT} -maxdepth 1 -name 'incoming-*' -mtime +0 -exec rm -rf {} + && (test -d ${REMOTE_ROOT}/repo.git || git init -q --bare ${REMOTE_ROOT}/repo.git)`);
-    git(CLONE, ["push", "--quiet", `ssh://${CONFIG.host}/~/${REMOTE_ROOT}/repo.git`, `${sha}:refs/heads/gate-${sha}`], { env: { GIT_SSH_COMMAND: ["ssh", ...SSH_OPTIONS].join(" ") } });
-    verdict = await remoteGate(sha, request, incoming);
+    git(source, ["push", "--quiet", `ssh://${CONFIG.host}/~/${REMOTE_ROOT}/repo.git`, `${sha}:refs/heads/gate-${sha}`], { env: { GIT_SSH_COMMAND: ["ssh", ...SSH_OPTIONS].join(" ") } });
+    verdict = await remoteGate(sha, request, incoming, withExport);
   } catch (error) {
     throw new QueueStop(`the gate did not run on ${name}: ${String(error.stderr || error.message).trim().split("\n").slice(-3).join(" ")}`);
   }
@@ -208,10 +247,10 @@ async function gateOn(sha, request) {
 }
 
 // The export and the scripts are copied aside, then swapped in under the lock: another gate may still use the previous ones.
-function remoteGate(sha, request, incoming) {
+function remoteGate(sha, request, incoming, withExport) {
   const rsyncSsh = ["ssh", ...SSH_OPTIONS].join(" ");
-  execFileSync("rsync", ["-a", "--delete", "-e", rsyncSsh, `${EXPORT_DIR}/`, `${CONFIG.host}:${REMOTE_ROOT}/${incoming}/export/`], { stdio: ["ignore", "ignore", "pipe"] });
-  execFileSync("rsync", ["-a", "-e", rsyncSsh, ...["merge-gate.mjs", "suites-queue.mjs", "suites-tmp.mjs"].map((file) => path.join(import.meta.dirname, file)), `${CONFIG.host}:${REMOTE_ROOT}/${incoming}/bin/`], { stdio: ["ignore", "ignore", "pipe"] });
+  if (withExport) execFileSync("rsync", ["-a", "--delete", "-e", rsyncSsh, `${EXPORT_DIR}/`, `${CONFIG.host}:${REMOTE_ROOT}/${incoming}/export/`], { stdio: ["ignore", "ignore", "pipe"] });
+  execFileSync("rsync", ["-a", "-e", rsyncSsh, ...["merge-gate.mjs", "branch-proof.mjs", "suites-queue.mjs", "suites-tmp.mjs"].map((file) => path.join(import.meta.dirname, file)), `${CONFIG.host}:${REMOTE_ROOT}/${incoming}/bin/`], { stdio: ["ignore", "ignore", "pipe"] });
   const script = `cd ~/${REMOTE_ROOT} && rm -rf export bin && mv ${incoming}/export ${incoming}/bin . && rmdir ${incoming} && PATH="${REMOTE_PATH}" exec node bin/merge-gate.mjs "$1"`;
   return new Promise((resolve, reject) => {
     // stdin stays open while the gate runs: the remote side stops when it closes.
@@ -356,6 +395,7 @@ function readHistory() {
 }
 
 function record(entry, outcome, details) {
+  fs.mkdirSync(STATE_DIR, { recursive: true });
   fs.appendFileSync(HISTORY_FILE, `${JSON.stringify({ at: new Date().toISOString(), status: outcome, branch: entry.branch, sha: entry.sha, minutes: minutesSince(entry.addedAt), ...details })}\n`);
 }
 
