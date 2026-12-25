@@ -1,6 +1,0 @@
-{
-  "kind": "minor",
-  "en": [
-    "An agent can create a LinkedIn access token for your own profile, with \"Create it for me\". You sign in, accept LinkedIn's terms and approve; the token goes straight to the vault. The window says first that LinkedIn's rules forbid agents on its site."
-  ]
-}

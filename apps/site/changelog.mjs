@@ -5,7 +5,7 @@
 // package.json's version (test/changelog.test.js). A release translates it, then takes its notes from it (scripts/release-notes.mjs).
 export const CHANGELOG = [
   {
-    from: "0.361.0", to: "0.361.0", start: "2026-12-25", end: "2026-12-25",
+    from: "0.361.0", to: "0.362.0", start: "2026-12-25", end: "2026-12-25",
     en: { title: "Latest improvements", items: [
       "With Computer control, agents can read the menus, buttons and fields of any application that supports accessibility, and click them by name: File, then New. An application that gives no names is still used from the picture of the screen.",
       "Computer control: the live view now shows the conversation's mode, the plan or approval waiting for you, and the agent's next action with its Stop, without leaving the screen.",
@@ -34,6 +34,27 @@ export const CHANGELOG = [
       "With Computer control on Windows, an agent still sees the page while Chrome's address bar is in use.",
       "The check of the Computer control reliability test no longer fails at random on a busy computer.",
       "The reliability test of Computer control counts every planned run, tells the step and the cause of each failure, and also checks that the agent goes on correctly after a person has taken the screen.",
+      "An agent can create your Zernio API key for you: choose \"Create it for me\" in a playbook or in a plugin that supports it. It works in your own Chrome, you only sign in, and the key goes straight to the project's vault without the agent seeing it.",
+      "An agent can create a LinkedIn access token for your own profile, with \"Create it for me\". You sign in, accept LinkedIn's terms and approve; the token goes straight to the vault. The window says first that LinkedIn's rules forbid agents on its site.",
+      "The Social plugin can ask an agent to create the Instagram and Facebook access tokens for your own accounts, with \"Create it for me\". You only sign in and approve; the token goes straight to the vault, and nothing is published or sent for review.",
+      "An agent can create an X API key that reads public data, with \"Create it for me\". It never pays: the window says first that reading needs credits you buy from X yourself, and that X's rules forbid automated use of its site.",
+      "An agent can also create your YouTube API key, limited to reading public figures, for a plugin that shows them. You only sign in to Google.",
+      "When Chrome waits because your Linux computer asks for the password of its saved passwords, Noyau now tells you once, and the agent goes on by itself after your answer. While that window is open, the agent does nothing on the screen and gets no picture of it.",
+      "Settings > Chrome for agents shows, for each Claude account, whether its agents can use Claude in Chrome. For an account connected for a year, one button starts the weekly sign-in that Claude in Chrome needs.",
+      "The LinkedIn company page playbook can also have an agent create a token for your own profile, once the page exists. When LinkedIn asks for a company page that you do not have, the window says so and opens that playbook. The Instagram and Facebook windows now say that Meta limits automated use of its site.",
+      "Mission steps have a new \"In review\" status for finished work that waits for its merge. The agent gets no reminder about it, and Noyau marks it done once its commit is merged. You can also close it yourself in the Missions view.",
+      "iPhone and Android apps: interactive previews in agent replies now run inside the app, once the app itself is updated from the store. Until then, the app keeps showing their code.",
+      "iPhone and Android apps: once the app is updated from the store, previews and plugins can no longer reach the phone's native functions.",
+      "Plugins can ask to see the images and videos in the shared files of your projects, show them as thumbnails and use the ones you pick. The permission is read-only and stays inside each project's shared folder.",
+      "A Claude agent on an account connected for a year is no longer sent to Claude in Chrome, which does not work with that sign-in: it uses your own Chrome through Noyau instead, and the screen first when Computer control is on. Accounts with the usual sign-in keep Claude in Chrome.",
+      "An agent whose remaining context is not known yet no longer shows \"Context full\", and is no longer restarted because of it.",
+      "Members' agents: the conversation shows their replies again instead of staying empty or stuck on an old copy, and their Codex agents resume their conversation after a restart.",
+      "Codex: the conversation follows the thread shown in the terminal after /new, /resume or the agent command center.",
+      "On a phone, the message box always shows the agent's model: one tap opens the list to change it, without typing first.",
+      "Plugins show the right thumbnail for project videos in Safari, and an icon when the browser cannot read the video.",
+      "The stop button now stops a working agent every time: it goes through the server, which checks that the work really ended, and it also stops messages waiting in line and background subagents. If the agent is still working, Noyau says so. A Codex menu open over the work is closed first.",
+      "Noyau no longer restarts the work by itself after a stop: a message stopped before its answer comes back to the message field instead of being sent again. When Codex leaves a command running, Noyau says so and offers to stop it too.",
+      "The reliability test of Computer control runs much faster on Linux: its own throwaway Chrome no longer waits for a password store that the test session does not have.",
     ] },
   },
   {

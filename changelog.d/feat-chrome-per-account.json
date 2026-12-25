@@ -1,6 +1,0 @@
-{
-  "kind": "minor",
-  "en": [
-    "Settings > Chrome for agents shows, for each Claude account, whether its agents can use Claude in Chrome. For an account connected for a year, one button starts the weekly sign-in that Claude in Chrome needs."
-  ]
-}

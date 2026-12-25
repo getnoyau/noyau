@@ -1,6 +1,0 @@
-{
-  "kind": "minor",
-  "en": [
-    "The Social plugin can ask an agent to create the Instagram and Facebook access tokens for your own accounts, with \"Create it for me\". You only sign in and approve; the token goes straight to the vault, and nothing is published or sent for review."
-  ]
-}

@@ -1,6 +1,0 @@
-{
-  "kind": "patch",
-  "en": [
-    "A Claude agent on an account connected for a year is no longer sent to Claude in Chrome, which does not work with that sign-in: it uses your own Chrome through Noyau instead, and the screen first when Computer control is on. Accounts with the usual sign-in keep Claude in Chrome."
-  ]
-}

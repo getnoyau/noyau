@@ -1,6 +1,0 @@
-{
-  "kind": "patch",
-  "en": [
-    "Plugins show the right thumbnail for project videos in Safari, and an icon when the browser cannot read the video."
-  ]
-}
