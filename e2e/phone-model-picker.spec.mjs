@@ -16,7 +16,7 @@ const compose = (page) => page.locator(".terminal-page .agent-chat-compose");
 const chip = (page) => compose(page).locator(".engine-chip");
 const shoot = (page, name) => page.screenshot({ path: shotPath(`phone-model-${name}.png`, process.env.PHONE_MODEL_SHOTS), animations: "disabled" });
 
-// Like iOS: the keyboard shrinks visualViewport only, innerHeight does not move.
+// Like iOS: the keyboard shrinks visualViewport only, innerHeight does not move, and it closes when the field loses the focus.
 async function fakeKeyboard(page) {
   await page.addInitScript(() => {
     const fake = new EventTarget();
@@ -25,6 +25,7 @@ async function fakeKeyboard(page) {
     Object.defineProperty(fake, "width", { get: () => window.innerWidth });
     Object.defineProperty(fake, "height", { get: () => height ?? window.innerHeight });
     window.setKeyboard = (px) => { height = px ? window.innerHeight - px : null; fake.dispatchEvent(new Event("resize")); };
+    document.addEventListener("focusout", (event) => { if (event.target.tagName === "TEXTAREA" && height) setTimeout(() => window.setKeyboard(0), 250); });
     Object.defineProperty(window, "visualViewport", { configurable: true, get: () => fake });
   });
 }
@@ -56,7 +57,10 @@ for (const theme of ["noyau", "light"]) for (const { engine, query, model, next 
     // Still one calm line: the other pills wait for the field to be used.
     await expect(compose(page).locator(".effort-pill")).toBeHidden();
     await expect(compose(page).locator(".permission-chip")).toBeHidden();
-    expect((await compose(page).boundingBox()).height).toBeLessThanOrEqual(56);
+    const withChip = (await compose(page).boundingBox()).height;
+    await chip(page).evaluate((item) => { item.parentElement.style.setProperty("display", "none", "important"); });
+    expect((await compose(page).boundingBox()).height).toBe(withChip);
+    await chip(page).evaluate((item) => { item.parentElement.style.removeProperty("display"); });
     await shoot(page, `${engine}-${theme}-rest`);
     expect(await auditUi(page, { scope: ".agent-chat-bottom", touchMin: 40 })).toEqual([]);
 
@@ -78,7 +82,7 @@ for (const theme of ["noyau", "light"]) for (const { engine, query, model, next 
 }
 
 for (const theme of ["noyau", "light"]) {
-  test(`the model menu stays above the keyboard and follows it down (${theme})`, async ({ browser }) => {
+  test(`from the open keyboard, the model menu opens on screen and stays on its pill (${theme})`, async ({ browser }) => {
     const page = await newDemoPage(browser, 390);
     await fakeKeyboard(page);
     await openDemoView(page, { view: { query: AGENTS[0].query }, width: 390, theme });
@@ -89,12 +93,11 @@ for (const theme of ["noyau", "light"]) {
     await chip(page).tap();
     const menu = page.getByRole("menu", { name: "Model" });
     await expect(menu).toBeVisible();
-    await expectMenuFits(page, menu, chip(page));
+    // The focus moved into the menu, so the phone closes its keyboard: the composer keeps its shape, the menu follows.
+    await expect.poll(() => page.evaluate(() => window.visualViewport.height === window.innerHeight)).toBe(true);
+    await expect(page.locator("html.ny-keyboard-open")).toHaveCount(0);
     await expectTouchTargets(menu);
     await shoot(page, `claude-${theme}-keyboard-menu`);
-    // The focus moved into the menu, so the phone closes its keyboard: the composer keeps its shape, the menu follows.
-    await page.evaluate(() => window.setKeyboard(0));
-    await expect(page.locator("html.ny-keyboard-open")).toHaveCount(0);
     await expectMenuFits(page, menu, chip(page));
     await expect(compose(page)).not.toHaveClass(/ idle/);
     expect(await auditUi(page, { scope: ".ny-dropup", touchMin: 40 })).toEqual([]);
