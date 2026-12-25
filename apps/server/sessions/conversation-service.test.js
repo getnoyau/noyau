@@ -42,3 +42,12 @@ test("the conversation view adds relayed files from the projects its viewer sees
   assert.deepEqual(view.fileDeliveries.map((file) => [file.projectId, file.name]), [["shared", "voty.mp4"]]);
   assert.equal(view.fileDeliveries[0].replyAt, view.messages.at(-1).at);
 });
+
+test("an Antigravity conversation is judged on the pool of its own model", () => {
+  const families = [{ family: "Gemini Models", windowMinutes: 300, remainingPercent: 0 }, { family: "Claude and GPT models", windowMinutes: 300, remainingPercent: 100 }];
+  const service = new ConversationService({ providerState: new Map([["antigravity", { families, defaultModel: "Claude Opus 5.5 (Medium)" }]]) });
+  const left = (model) => service.quotaFor({ assistant: "antigravity" }, { model }).windows[0].remainingPercent;
+  assert.equal(left("gemini-4-neon-high"), 0);
+  assert.equal(left("claude-opus-5-5-medium"), 100);
+  assert.equal(left(undefined), 100);
+});

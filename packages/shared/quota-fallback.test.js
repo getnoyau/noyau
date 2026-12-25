@@ -24,3 +24,11 @@ test("a funded Claude account from the settings is offered when the usual Claude
   assert.deepEqual(quotaFallbacks({ ...base, assistants: { claude: true, disabledSubscriptions: ["claude:claude-b"] } }), []);
   assert.deepEqual(quotaFallbacks({ ...base, quotas: { ...base.quotas, claudeAccounts: [accounts[0], { ...accounts[1], connected: false }] } }), []);
 });
+test("Antigravity is offered on the pool its default model spends, not on the one shown", () => {
+  const family = (name, percent) => ({ family: name, windowMinutes: 300, remainingPercent: percent });
+  const offered = (gemini, claude, defaultModel) => quotaFallbacks({ ...opts, assistants: { antigravity: true }, quotas: { antigravity: { ...live(gemini), defaultModel, families: [family("Gemini Models", gemini), family("Claude and GPT models", claude)] } } }).includes("antigravity");
+  assert.equal(offered(0, 80, "Claude Opus 5.5 (Medium)"), true);
+  assert.equal(offered(80, 0, "Claude Opus 5.5 (Medium)"), false);
+  assert.equal(offered(80, 0, "Gemini Neon (High)"), true);
+  assert.equal(offered(0, 80, "Gemini Neon (High)"), false);
+});

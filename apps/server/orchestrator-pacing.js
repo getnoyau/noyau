@@ -95,7 +95,7 @@ export function paceDecision({ plan, now = Date.now(), capacities = {}, pacing =
   for (const part of ready) {
     if (slots <= 0) break;
     const requested = capacities[part.engine];
-    const own = part.engine === "antigravity" && usesGemini(part.model) ? requested?.gemini ?? requested : requested;
+    const own = part.engine === "antigravity" && part.model ? requested?.pools?.[usesGemini(part.model) ? "gemini" : "claude"] ?? requested : requested;
     const pick = (engine) => {
       const capacity = engine === part.engine ? own : capacities[engine];
       if (!capacity?.available) return null;

@@ -247,7 +247,7 @@ export class PlanService {
     const now = this.now();
     return Object.fromEntries(engines.filter((engine) => engine.installed !== false).map((engine) => {
       const capacity = engineCapacity(quotas, engine.id, { now });
-      if (engine.id === "antigravity") capacity.gemini = engineCapacity(quotas, engine.id, { now, model: "gemini" });
+      if (engine.id === "antigravity") capacity.pools = Object.fromEntries(["gemini", "claude"].map((model) => [model, engineCapacity(quotas, engine.id, { now, model })]));
       return [engine.id, capacity];
     }));
   }

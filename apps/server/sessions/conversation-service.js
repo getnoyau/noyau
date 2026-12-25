@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import { antigravityFamily } from "../../../packages/shared/antigravity-family.js";
 import { readAgentConversation, readMessagesAroundPin, liveActivity, codexPaneQuotaExhausted, paneQuotaError, paneEngineError } from "../agent-conversation.js";
 import { agentStatus, paneAgentState } from "../agent-status.js";
 import { phaseTimer, slowSummary } from "../conversation-timing.js";
@@ -149,7 +150,8 @@ export class ConversationService {
     }
     const provider = session?.assistant === "claude-design" ? "claude" : session?.assistant;
     if (!QUOTA_PROVIDERS.has(provider)) return null;
-    return this.providerState.get(provider) || null;
+    const quota = this.providerState.get(provider) || null;
+    return provider === "antigravity" ? antigravityFamily(quota, metadata?.model ?? session.model) : quota;
   }
 
   async build({ profileId, sessionId, limit: rawLimit }) {

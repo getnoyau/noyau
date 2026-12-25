@@ -3,10 +3,13 @@ import { test, expect } from "@playwright/test";
 import { seedStorage } from "./helpers/storage.mjs";
 import { auditUi } from "./ui-audit.mjs";
 test.use({ serviceWorkers: "block", locale: "fr-FR" });
-for (const width of [320, 390, 1280]) test(`Claude quotas per profile visible at ${width}px`, async ({ page }) => {
+// Both pools of a live reading: the card shows Gemini's, never the other one nor a line about it.
+const antigravityWindow = (family, label, windowMinutes, remainingPercent) => ({ family, label, windowMinutes, remainingPercent, resetsAt: new Date(Date.now() + 97_200_000).toISOString() });
+const ANTIGRAVITY = { defaultModel: "Claude Opus 5.5 (Medium)", plan: { id: "google_ai_pro", label: "Google AI Pro", manual: true }, families: [antigravityWindow("Gemini Models", "5 h", 300, 67), antigravityWindow("Gemini Models", "7 j", 10_080, 86), antigravityWindow("Claude and GPT models", "5 h", 300, 100), antigravityWindow("Claude and GPT models", "7 j", 10_080, 93)] };
+for (const theme of ["noyau", "light"]) for (const width of [320, 390, 1280]) test(`Claude quotas per profile visible at ${width}px (${theme})`, async ({ page }) => {
   await page.setViewportSize({ width, height: 850 });
   await seedStorage(page);
-  const profile = { id: "owner", name: "Test", theme: "noyau", primary: true, hasPassword: true };
+  const profile = { id: "owner", name: "Test", theme, primary: true, hasPassword: true };
   const now = Date.now(), checkedAt = new Date(now).toISOString(), resetsAt = new Date(now + 3600000).toISOString();
   const quota = (n) => ({ source: "usage-live", updatedAt: checkedAt, fiveHour: { remainingPercent: n, resetsAt }, sevenDay: { remainingPercent: n + 5, resetsAt } });
   const claudeAccounts = [
@@ -19,7 +22,7 @@ for (const width of [320, 390, 1280]) test(`Claude quotas per profile visible at
     let body = {};
     if (path === "/api/auth/session") body = { authenticated: true, profile };
     else if (path === "/api/profiles") body = { profiles: [profile], activeProfileId: profile.id };
-    else if (path === "/api/sessions") body = { sessions: [{ id: "noyau-agent-source", agentId: "noyau-agent-source", name: "Agent fictif", assistant: "claude", managed: true, canEdit: true, profileId: "owner", claudeAccountId: null, agentStatus: { state: "available" } }, { id: "noyau-agent-agi", name: "Agi", assistant: "antigravity", agentStatus: { state: "available" } }, { id: "noyau-agent-terminal", name: "Terminal", assistant: "shell", agentStatus: { state: "available" } }], assistants: {}, quotas: { claude: quota(35), claudeAccounts, codex: null, antigravity: { families: [{ family: "Claude and GPT models", label: "5 h", windowMinutes: 300, remainingPercent: 100 }, { family: "Claude and GPT models", label: "7 j", windowMinutes: 10080, remainingPercent: 100 }, { family: "Gemini Models", label: "7 j", windowMinutes: 10080, remainingPercent: 0, resetsAt }], disabledFamilies: [{ family: "Gemini Models", label: "5 h", windowMinutes: 300, disabled: true }] } } };
+    else if (path === "/api/sessions") body = { sessions: [{ id: "noyau-agent-source", agentId: "noyau-agent-source", name: "Agent fictif", assistant: "claude", managed: true, canEdit: true, profileId: "owner", claudeAccountId: null, agentStatus: { state: "available" } }, { id: "noyau-agent-agi", name: "Agi", assistant: "antigravity", agentStatus: { state: "available" } }, { id: "noyau-agent-terminal", name: "Terminal", assistant: "shell", agentStatus: { state: "available" } }], assistants: {}, quotas: { claude: quota(35), claudeAccounts, codex: null, antigravity: ANTIGRAVITY } };
     else if (path === "/api/projects") body = { projects: [] };
     else if (path === "/api/modules") body = { modules: [], proposals: [] };
     else if (path === "/api/todos") body = { todos: [], folders: [] };
@@ -28,9 +31,12 @@ for (const width of [320, 390, 1280]) test(`Claude quotas per profile visible at
   await page.goto("/");
   const scope = width <= 390 ? page.locator(".mobile-home-quotas") : page.locator(".quota-board");
   const agy = width <= 390 ? scope.locator("article").filter({ hasText: "Antigravity" }) : scope.locator(".quota-board-antigravity");
-  await expect(agy).toContainText("100%");
-  await expect(agy).toContainText(/Gemini : limite hebdomadaire atteinte\. Réinitialisation .*\d{2}:\d{2}/);
-  await agy.screenshot({ path: test.info().outputPath("antigravity.png") });
+  await expect(agy).toContainText("67%");
+  await expect(agy).toContainText("86%");
+  await expect(agy).not.toContainText("100%");
+  await expect(agy).not.toContainText("93%");
+  await expect(agy).not.toContainText("Gemini");
+  await scope.screenshot({ path: test.info().outputPath(`quotas-${width}-${theme}.png`) });
   await expect(agy).not.toContainText("Désactivé");
   await expect(agy).not.toContainText("—");
   expect(await auditUi(page, { scope: width <= 390 ? ".mobile-home-quotas" : ".quota-board" })).toEqual([]);

@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { tr } from "../i18n.js";
-import { antigravityNotice, quotaAccounts, tightestWindow } from "./quotas.js";
+import { antigravityNotice, providerQuota, quotaAccounts, tightestWindow } from "./quotas.js";
 
 const quotas = {
   codex: { plan: "pro", windows: [{ windowMinutes: 300, remainingPercent: 72 }, { windowMinutes: 10_080, remainingPercent: 58 }] },
@@ -47,27 +47,26 @@ test("the Antigravity notice flags a reading older than an hour and stays empty 
   assert.equal(antigravityNotice(null, now), "");
 });
 
-test("Gemini exhaustion is secondary to funded Claude windows", () => {
-  const antigravity = { families: [{ family: "Gemini Models", windowMinutes: 10080, remainingPercent: 0 }, { family: "Claude and GPT models", windowMinutes: 300, remainingPercent: 100 }] };
+const pool = (family, short, week) => [{ family, label: "5 h", windowMinutes: 300, remainingPercent: short }, { family, label: "7 j", windowMinutes: 10_080, remainingPercent: week }];
+const twoPools = { families: [...pool("Gemini Models", 67, 86), ...pool("Claude and GPT models", 100, 93)] };
+
+test("the Antigravity card shows the Gemini windows, without a second line about the other pool", () => {
+  for (const defaultModel of [null, "Claude Opus 5.5 (Medium)", "Gemini Neon (High)"]) {
+    const antigravity = { ...twoPools, defaultModel };
+    const row = quotaAccounts({ antigravity }).find((item) => item.key === "antigravity");
+    assert.deepEqual(row.windows.map(({ label, remainingPercent }) => [label, remainingPercent]), [["5 h", 67], ["7 j", 86]]);
+    assert.equal(row.notice, "");
+    assert.equal(providerQuota({ antigravity }, "antigravity").percent, 67);
+  }
+});
+
+test("a spent Gemini week is shown as 0 % with the pause of its 5 h window", () => {
+  const antigravity = { families: [weekly(0), ...pool("Claude and GPT models", 100, 100)].map((item) => ({ family: "Gemini Models", ...item })), disabledFamilies: [{ family: "Gemini Models", ...pausedWindow }] };
   const row = quotaAccounts({ antigravity }).find((item) => item.key === "antigravity");
-  assert.equal(row.windows[0].remainingPercent, 100);
-  assert.equal(row.notice, tr("app.geminiWeeklySpent"));
+  assert.deepEqual(row.windows.map((item) => item.remainingPercent), [0]);
+  assert.equal(row.notice, tr("app.antigravityPaused"));
 });
 
-test("a spent Gemini week with its 5 h window paused names the weekly renewal, not the 5 h window", () => {
-  const notice = antigravityNotice({
-    families: [{ family: "Gemini Models", label: "7 j", windowMinutes: 10080, remainingPercent: 0, resetsAt: "2026-12-19T23:18:04Z" }, { family: "Claude and GPT models", label: "5 h", windowMinutes: 300, remainingPercent: 100 }, { family: "Claude and GPT models", label: "7 j", windowMinutes: 10080, remainingPercent: 100 }],
-    disabledFamilies: [{ family: "Gemini Models", label: "5 h", windowMinutes: 300, disabled: true }],
-  });
-  assert.ok(notice.startsWith(tr("app.geminiWeeklySpent").slice(0, -1)));
-  assert.ok(!notice.includes("5 h"));
-});
-
-test("a paused Claude and GPT window is still announced next to the Gemini line", () => {
-  const notice = antigravityNotice({
-    families: [{ family: "Gemini Models", label: "7 j", windowMinutes: 10080, remainingPercent: 40 }, { family: "Claude and GPT models", label: "7 j", windowMinutes: 10080, remainingPercent: 0 }],
-    disabledFamilies: [{ family: "Claude and GPT models", label: "5 h", windowMinutes: 300, disabled: true }],
-  });
-  assert.ok(notice.startsWith(`${tr("app.antigravityPaused")} Gemini: `));
-  assert.match(notice, /40%$/);
+test("a paused Claude and GPT window says nothing on the Gemini card", () => {
+  assert.equal(antigravityNotice({ ...twoPools, disabledFamilies: [{ family: "Claude and GPT models", ...pausedWindow }] }), "");
 });

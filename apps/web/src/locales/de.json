@@ -1978,8 +1978,6 @@
   "app.alphabeticalZ": "Alphabetisch A–Z",
   "app.alreadyHaveAccount": "Schon ein Konto?",
   "app.alsoClosedStartedAgent": "Ebenfalls beendet (vom Agent gestartet): {0}.",
-  "app.geminiWeeklyReset": "Gemini: Wochenlimit erreicht. Setzt sich {0} zurück.",
-  "app.geminiWeeklySpent": "Gemini: Wochenlimit erreicht.",
   "app.antigravityPaused": "Wochenlimit aufgebraucht. Das 5-Stunden-Fenster pausiert bis zur Erneuerung.",
   "app.antigravityPausedUntil": "Wochenlimit aufgebraucht. Das 5-Stunden-Fenster läuft ab {0} weiter.",
   "app.antigravityWindowNotReported": "Antigravity meldet sein 5-Stunden-Fenster derzeit nicht.",

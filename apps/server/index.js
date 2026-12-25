@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { createReminderTarget } from "./reminder-target.js";
 import "./threadpool.js";
-import { antigravityFamily } from "../../packages/shared/antigravity-family.js";
+import { antigravityFamily, antigravityShown } from "../../packages/shared/antigravity-family.js";
 import { EngineHealth } from "./engine-health.js";
 import { setHostExecPolicy } from "./host-exec-guard.js";
 import { httpErrorStatus, logHttpError, publicError, publicErrorMessage } from "./http-error.js";
@@ -1810,7 +1810,7 @@ store.onChange = (id, value) => quotaLinks.observe(id, value);
 const usageWatch = new UsageWatch({
   engines: () => [
     { key: "codex", engine: "codex", label: "Codex", quota: providerState.get("codex") },
-    { key: "antigravity", engine: "antigravity", label: "Antigravity", quota: providerState.get("antigravity") },
+    { key: "antigravity", engine: "antigravity", label: "Antigravity", quota: antigravityShown(providerState.get("antigravity")) },
     ...claudeAccounts.list().map((account) => ({ key: `claude-${account.id}`, engine: "claude", label: `Claude (${account.name || "account"})`, quota: providerState.get(`claude-account:${account.id}`) })),
   ],
   quotaStats,

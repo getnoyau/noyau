@@ -97,12 +97,12 @@ test("quota service probe: primary first, then a funded account, live Claude rea
   let codexAccounts = [];
   const service = createQuotaSwitchService({
     adminDisabledEngines: () => [],
-    claudeAccountQuotas: { snapshot: () => claude },
+    claudeAccountQuotas: { snapshot: () => claude, view: () => [] },
     codexAccountRoutes: { snapshot: async () => codexAccounts },
     engineAccountRoutes: {},
     installedAssistants: {},
     providerState: { get: (key) => key === "codex" ? codexPrimary : key === "antigravity" ? { updatedAt: now, families: [{ family: "Gemini Models", remainingPercent: 0 }, { family: "Claude and GPT models", remainingPercent: 100 }] } : null },
-    subscriptions: { enabled: () => true, disabledKeys: () => [], mode: () => "account" },
+    subscriptions: { enabled: () => true, disabledKeys: () => [], mode: () => "account", manualPlan: () => null },
     primaryProfileId: "owner",
   });
   claude = [{ id: "primary", connected: true, quota: { ...empty, source: "usage-live" } }, { id: "acct-2", connected: true, quota: { ...full, source: "usage-live" } }];
@@ -119,6 +119,7 @@ test("quota service probe: primary first, then a funded account, live Claude rea
   assert.deepEqual(await service.engineQuota("antigravity"), { exhausted: false });
   assert.deepEqual(await service.engineQuota("antigravity", { model: "claude-opus" }), { exhausted: false });
   assert.deepEqual(await service.engineQuota("antigravity", { model: "gemini-pro" }), { exhausted: true });
+  assert.equal(service.hostQuotas("owner", null).antigravity.windows[0].remainingPercent, 0, "the card shows Gemini while Claude decides for agents without a model");
 });
 
 test("team: a member's own strict engine is kept, the others fall back and report it", async () => {

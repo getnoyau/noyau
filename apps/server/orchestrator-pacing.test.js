@@ -78,8 +78,18 @@ test("a Gemini part waits even when the default Antigravity family is funded", (
   const now = Date.now();
   const quotas = { antigravity: { updatedAt: iso(now), families: [{ family: "Gemini Models", remainingPercent: 0 }, { family: "Claude and GPT models", remainingPercent: 100 }] } };
   const antigravity = engineCapacity(quotas, "antigravity", { now });
-  antigravity.gemini = engineCapacity(quotas, "antigravity", { now, model: "gemini-pro" });
+  antigravity.pools = { gemini: engineCapacity(quotas, "antigravity", { now, model: "gemini-pro" }) };
   assert.equal(antigravity.available, true);
   const plan = { parts: [{ ...part("a", [], "pending", "antigravity"), model: "gemini-pro" }] };
   assert.equal(paceDecision({ plan, now, capacities: { antigravity } }).action, "pause");
+});
+
+test("a Claude part on Antigravity runs when the default Gemini pool is empty", () => {
+  const now = Date.now();
+  const quotas = { antigravity: { updatedAt: iso(now), defaultModel: "Gemini Neon (High)", families: [{ family: "Gemini Models", remainingPercent: 0 }, { family: "Claude and GPT models", remainingPercent: 100 }] } };
+  const antigravity = engineCapacity(quotas, "antigravity", { now });
+  antigravity.pools = { claude: engineCapacity(quotas, "antigravity", { now, model: "claude" }) };
+  assert.equal(antigravity.available, false);
+  const plan = { parts: [{ ...part("a", [], "pending", "antigravity"), model: "claude-opus-5-5-medium" }] };
+  assert.deepEqual(paceDecision({ plan, now, capacities: { antigravity } }).launch.map((item) => item.partId), ["a"]);
 });

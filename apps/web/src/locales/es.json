@@ -1978,8 +1978,6 @@
   "app.alphabeticalZ": "Alfabético A-Z",
   "app.alreadyHaveAccount": "¿Ya tienes una cuenta?",
   "app.alsoClosedStartedAgent": "También cerrados (iniciados por el agente): {0}.",
-  "app.geminiWeeklyReset": "Gemini: límite semanal alcanzado. Se restablece {0}.",
-  "app.geminiWeeklySpent": "Gemini: límite semanal alcanzado.",
   "app.antigravityPaused": "Límite semanal agotado. La ventana de 5 h está en pausa hasta la renovación.",
   "app.antigravityPausedUntil": "Límite semanal agotado. La ventana de 5 h se reanuda el {0}.",
   "app.antigravityWindowNotReported": "Antigravity no indica su ventana de 5 h por ahora.",
