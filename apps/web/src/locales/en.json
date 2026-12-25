@@ -2692,6 +2692,8 @@
   "comments.confirmRisk": "I understand this account could be restricted or banned, and I allow Noyau to publish comments automatically in my browser.",
   "comments.riskRequired": "Confirm the risk warning to enable automatic browser publishing.",
   "comments.mostPerDay": "Most comments per day",
+  "comments.ceilingHint": "Hard ceiling: {0} a day.",
+  "comments.dailyRange": "Choose a number between 1 and {0}.",
   "comments.turnOn": "Turn on",
   "comments.networks": "Networks",
   "comments.networksHelp": "Each network starts on Copy + open. You can opt into Auto in browser per network after reading its risk. A new account that only comments looks like spam: publish at least 5 posts first.",

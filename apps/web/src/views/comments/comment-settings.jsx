@@ -13,30 +13,31 @@ import { SettingsRow } from "../../ui/settings-row.jsx";
 import { Switch } from "../../ui/switch.jsx";
 import { BROWSER_AUTO_RISK, MODE_LABEL, shortDate, waitText } from "./comment-texts.js";
 
-const DAILY_CHOICES = [1, 2, 3, 5, 10];
 const sameHandle = (a, b) => String(a || "").trim().replace(/^@/, "").toLowerCase() === String(b || "").trim().replace(/^@/, "").toLowerCase();
 
 function NetworkForm({ network, onSave, onCancel }) {
   const riskId = useId();
   const [handle, setHandle] = useState(network.handle);
-  const [dailyMax, setDailyMax] = useState(network.dailyMax);
+  const [dailyMax, setDailyMax] = useState(String(network.dailyMax));
   const [mode, setMode] = useState(network.mode || "copy");
   const [confirmRisk, setConfirmRisk] = useState(false);
   const [handleError, setHandleError] = useState("");
+  const [dailyError, setDailyError] = useState("");
   const [riskError, setRiskError] = useState("");
   const [busy, setBusy] = useState(false);
   const needsRiskConfirm = mode === "browserAuto" && (network.mode !== "browserAuto" || !network.browserAutoConfirmedAt || !sameHandle(handle, network.handle));
   const submit = async (event) => {
     event.preventDefault();
     if (!handle.trim()) return setHandleError(tr("comments.accountMissing"));
+    const parsedMax = Number(dailyMax);
+    if (!Number.isInteger(parsedMax) || parsedMax < 1 || parsedMax > network.highestDailyMax) return setDailyError(tr("comments.dailyRange", network.highestDailyMax));
     if (needsRiskConfirm && !confirmRisk) return setRiskError(tr("comments.riskRequired"));
     setBusy(true);
     try {
-      const payload = { isOn: true, handle, dailyMax, mode, ...(mode === "browserAuto" ? { confirmRisk: true } : {}) };
+      const payload = { isOn: true, handle, dailyMax: parsedMax, mode, ...(mode === "browserAuto" ? { confirmRisk: true } : {}) };
       if (await onSave(payload)) onCancel();
     } finally { setBusy(false); }
   };
-  const choices = DAILY_CHOICES.filter((count) => count <= network.highestDailyMax);
   return <form className="cmt-form" onSubmit={submit}>
     <Field label={tr("comments.accountOn", network.label)} hint={tr("comments.accountHint")} error={handleError}><TextInput value={handle} autoCapitalize="none" autoCorrect="off" spellCheck={false} onChange={(event) => { setHandle(event.target.value); setHandleError(""); }} /></Field>
     {network.modes.length > 1 && <div className="cmt-daily"><span className="nyp-field-label">{tr("comments.howSent")}</span>
@@ -49,8 +50,9 @@ function NetworkForm({ network, onSave, onCancel }) {
       </div>}
       {riskError && <p className="cmt-error" role="alert">{riskError}</p>}
     </>}
-    {choices.length > 1 && <div className="cmt-daily"><span className="nyp-field-label">{tr("comments.mostPerDay")}</span>
-      <Segmented label={tr("comments.mostPerDay")} value={String(dailyMax)} onChange={(value) => setDailyMax(Number(value))} options={choices.map((count) => ({ value: String(count), label: String(count) }))} /></div>}
+    <Field label={tr("comments.mostPerDay")} hint={tr("comments.ceilingHint", network.highestDailyMax)} error={dailyError}>
+      <TextInput type="number" inputMode="numeric" min={1} max={network.highestDailyMax} step={1} value={dailyMax} onChange={(event) => { setDailyMax(event.target.value); setDailyError(""); }} />
+    </Field>
     <div className="cmt-actions"><Button type="submit" variant="primary" busy={busy}>{tr(network.isOn ? "common.save" : "comments.turnOn")}</Button><Button variant="ghost" onClick={onCancel}>{tr("common.cancel")}</Button></div>
   </form>;
 }

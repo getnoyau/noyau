@@ -95,8 +95,8 @@ for (const view of [{ tag: "desktop", width: 1280, height: 900, phone: false }, 
     await cli(agentId, ["topics", "coding agents", "tmux"]);
     await cli(agentId, ["community", "selfhosted"]);
     expect(await propose(agentId, {})).toContain("Waiting for the person");
+    expect(await propose(agentId, { url: "https://youtu.be/third3", author: "Lee", text: `${FIRST} Really.` })).toContain("Refused: This text, or almost the same one");
     expect(await propose(agentId, { url: "https://youtu.be/second2", author: "Sam", title: "My test suite fails only when two agents run it", text: SECOND })).toContain("Waiting for the person");
-    expect(await propose(agentId, { url: "https://youtu.be/third3", author: "Lee", text: `${SECOND} Really.` })).toContain("Refused: This text, or almost the same one");
     const igProposed = await propose(agentId, { network: "instagram", url: "https://www.instagram.com/reel/Cx-auto1/", author: "Dev Builder", title: "Best way to automate project updates?", text: "We split each workflow into small verifiable steps with a hard daily cap so nothing spams." });
     expect(igProposed).toContain("Ready for automatic browser send");
     const igCardId = igProposed.match(/cc_[a-f0-9]+/)[0];
