@@ -16,6 +16,8 @@ test("unstick-auto: resend of text never typed, then refusal of an immediate sec
   const socket = new WebSocket(`wss://127.0.0.1:${port}/ws/terminal/${session.data.session.id}`, { rejectUnauthorized: false, headers: { authorization: `Bearer ${master}`, origin: `https://127.0.0.1:${port}` } });
   t.after(() => socket.close());
   const results = [];
+  const paneText = () => spawnSync("tmux", ["list-panes", "-a", "-F", "#{pane_id}"], { env, encoding: "utf8" }).stdout.split("\n").filter(Boolean)
+    .map((id) => spawnSync("tmux", ["capture-pane", "-p", "-J", "-S", "-", "-t", id], { env, encoding: "utf8" }).stdout).join("\n");
   let screen = "";
   socket.on("message", (raw) => {
     const text = raw.toString();
@@ -39,8 +41,13 @@ test("unstick-auto: resend of text never typed, then refusal of an immediate sec
   socket.send(JSON.stringify({ type: "key", key: "Escape" }));
   socket.send(JSON.stringify({ type: "unstick-auto", data: other, submitId: "pending-b" }));
   assert.equal((await waitResult(3)).outcome, "resend");
-  socket.send(JSON.stringify({ type: "input", data: "\u0015echo '• Working (3s • esc to' interrupt')'\r" }));
-  await until(() => screen.includes("esc to interrupt)"));
+  // ASCII only, and typed again when the shell lost keys: on macOS the shell did not always run it.
+  const isWorkingShown = () => paneText().includes("(3s, esc to interrupt)");
+  for (let attempt = 0; attempt < 10 && !isWorkingShown(); attempt += 1) {
+    socket.send(JSON.stringify({ type: "input", data: "\u0015echo 'Working (3s, esc to' interrupt')'\r" }));
+    await until(isWorkingShown, 1500);
+  }
+  assert.ok(isWorkingShown(), `working screen never shown: ${JSON.stringify(paneText().slice(-400))}`);
   socket.send(JSON.stringify({ type: "key", key: "Escape" }));
   socket.send(JSON.stringify({ type: "unstick-auto", data: "echo never-$((1+0))", submitId: "pending-c" }));
   assert.equal((await waitResult(4)).outcome, "stopped");
@@ -50,7 +57,6 @@ test("unstick-auto: resend of text never typed, then refusal of an immediate sec
   await until(() => screen.includes("#temoin"));
   assert.ok(screen.includes("#temoin"), `témoin jamais affiché : ${JSON.stringify(screen.slice(-300))}`);
   // Counted on the pane itself: tmux may redraw a line in the raw stream (macOS), which is not a second typing.
-  const pane = spawnSync("tmux", ["list-panes", "-a", "-F", "#{pane_id}"], { env, encoding: "utf8" }).stdout.split("\n").filter(Boolean)
-    .map((id) => spawnSync("tmux", ["capture-pane", "-p", "-J", "-S", "-", "-t", id], { env, encoding: "utf8" }).stdout).join("\n");
+  const pane = paneText();
   assert.equal(pane.split("echo reprise-$((40+2))").length - 1, 1, `texte tapé une seule fois : ${JSON.stringify(pane.slice(-300))}`);
 });
