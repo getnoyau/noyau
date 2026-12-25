@@ -131,6 +131,22 @@ await call({ type: "noyau:connect", op: "start", service: "zernio", project: "<p
 - An agent creates the key in the person's Chrome and stores it in the project's vault without seeing it. Noyau checks it with the service, then calls your connection's route with the key and the project. The page never receives the key. A 4xx answer with `{ "error": "..." }` shows as `failed` with that text.
 - No permission is added: `secrets:account` already covers the route, and the person decides each time. An unknown service name is accepted at install and answers `available: false`, so that a plugin can name a service that a later Noyau knows.
 
+### Ask for what only a person may give: comments
+
+`projects:comments` never records a consent, holds a network's key or starts the playbook. The page asks, and Noyau opens its own window over it:
+
+```js
+await call({ type: "noyau:comments", op: "settings", project: "<project id>", network: "instagram", change: { ownAnswersOn: true, ownMode: "auto" } });
+await call({ type: "noyau:comments", op: "connect", project: "<project id>", network: "instagram" });
+await call({ type: "noyau:comments", op: "start", project: "<project id>" });
+// each answers { confirmed }
+```
+
+- `change` takes `isOn`, `mode`, `dailyMax`, `ownAnswersOn`, `ownMode`, `ownDailyMax` and `account`. The account is preselected only if Noyau knows it for this project; otherwise the person types it in the window. Any other field is dropped.
+- The project, network, accounts and modes shown are read from the server. A mode the network does not offer, another person's project or a member who is not the owner opens nothing.
+- It needs a click in the page, and one window at a time. A request made right after a window closed waits up to 5 seconds, then needs a click made since.
+- Read the settings again when `confirmed` is true. Going back to `copy` or `tap` needs no window: use `ctx.noyau.comments.setNetwork`.
+
 ## 5. Lifecycle & architecture in Noyau
 
 1. **Stage & verify (`apps/server/plugins/package.js`, `registry.js`, `installer.js`)**: Archives, Git repos, or signed registry entries are downloaded and validated (`packages/shared/plugin-manifest.js`, no symlinks, asset byte sniffing) before any code runs.

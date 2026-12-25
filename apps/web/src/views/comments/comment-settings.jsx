@@ -66,7 +66,7 @@ function NetworkForm({ network, sender, candidates = [], socialView = null, onCo
   };
   const canConnectApi = API_SENDER_NETWORKS.has(network.id) && !sender?.connected;
   const canOpenSocial = Boolean(socialView && network.id !== "reddit");
-  return <form className="cmt-form" onSubmit={submit}>
+  return <form className="cmt-form" noValidate onSubmit={submit}>
     {!account.known.length && (canConnectApi || canOpenSocial) && <div className="cmt-account-empty" data-testid={`cmt-account-empty-${network.id}`}>
       <p className="cmt-why">{tr("comments.noKnownAccount", network.label)}</p>
       <div className="cmt-actions">
@@ -160,7 +160,7 @@ export function NetworksCard({ networks, senders = {}, accountCandidates = {}, s
             return active ? save(network.id, { isOn: false, ...(network.ownModes?.length ? { ownAnswersOn: false } : {}) }) : null;
           }} />
         </SettingsRow>
-        {editing === network.id && <NetworkForm network={network} sender={senders[network.id]} candidates={accountCandidates?.[network.id] || []} socialView={socialView} onConnectApi={(id) => setConnectOpen(id)} onSave={(body) => save(network.id, body)} onCancel={() => setEditing(null)} />}
+        {editing === network.id && <NetworkForm network={network} sender={senders[network.id]} candidates={accountCandidates?.[network.id] || []} socialView={socialView} onConnectApi={(id) => setConnectOpen(id)} onSave={(body) => save(network.id, body)} onCancel={() => { setEditing(null); setConnectOpen((open) => (open === network.id ? null : open)); }} />}
       </React.Fragment>;
     })}
     {showYoutubeSender && <SenderSection networkId="youtube" label={youtube?.label || ""} sender={senders.youtube} open={connectOpen === "youtube"} onToggle={(isOpen) => setConnectOpen(isOpen ? "youtube" : null)} onAction={onAction} />}

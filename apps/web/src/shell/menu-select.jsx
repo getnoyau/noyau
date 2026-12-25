@@ -47,7 +47,8 @@ export function MenuSelect({ value, options, onChange, label, className = "", li
       if (!root.current?.contains(event.target) && !list.current?.contains(event.target)) setOpen(false);
     };
     const closeOnScroll = (event) => {
-      if (list.current?.contains(event.target)) return;
+      // A resize comes from the window, which is not a Node: contains() would throw.
+      if (event.type === "scroll" && list.current?.contains(event.target)) return;
       // A scroll event is dispatched a frame late: one from a scroll made before opening leaves the trigger where the menu was placed.
       const rect = root.current?.getBoundingClientRect();
       if (event.type === "scroll" && rect && anchor.current && Math.abs(rect.top - anchor.current.top) < 1 && Math.abs(rect.left - anchor.current.left) < 1) return;

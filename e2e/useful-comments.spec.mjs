@@ -352,9 +352,22 @@ test("comment account picker: none, one, several, Another account, saved handle,
     await expect(page.getByRole("option", { name: /@beta_ig · Found in project files/ })).toBeVisible();
     await expect(page.getByRole("option", { name: "Another account" })).toBeVisible();
     await page.getByRole("option", { name: "Another account" }).click();
-    await networks.getByLabel("Another account").fill("@custom_ig");
+    await networks.getByRole("textbox", { name: "Another account" }).fill("@custom_ig");
     await networks.getByRole("button", { name: "Turn on" }).click();
     await expect(networks).toContainText("From custom_ig · 2 comments a day at most");
+
+    // The daily number is the person's: advice above 3, the spacing above 48, never a refusal of a whole number.
+    await networks.getByRole("button", { name: "Edit Instagram" }).click();
+    const perDay = networks.getByLabel("Most comments per day");
+    await perDay.fill("0");
+    await networks.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(networks.getByRole("alert")).toHaveText("Enter a whole number, 1 or more.");
+    await perDay.fill("60");
+    await expect(networks.getByRole("status")).toContainText("at most 48 can go out in a day");
+    await perDay.fill("12");
+    await expect(networks.getByRole("status")).toHaveText("Above 3 a day, a new account can look like spam.");
+    await networks.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(networks).toContainText("From custom_ig · 12 comments a day at most");
 
     // SAVED handle no longer in list: re-opening Instagram keeps @custom_ig · Saved shown and selected!
     await networks.getByRole("button", { name: "Edit Instagram" }).click();
@@ -371,6 +384,9 @@ test("comment account picker: none, one, several, Another account, saved handle,
         localStorage.setItem("noyau:lang", "en");
         localStorage.setItem("noyau:theme", theme);
       }, look.theme);
+      // The account's own theme wins over the one of the browser.
+      const { activeProfileId } = await noyau.api(lctx, "GET", "/api/profiles");
+      await noyau.api(lctx, "PATCH", `/api/profiles/${activeProfileId}`, { theme: look.theme });
       const lp = await lctx.newPage();
       const lerr = [];
       onPageError(lp, (error) => lerr.push(error.message));
@@ -382,7 +398,14 @@ test("comment account picker: none, one, several, Another account, saved handle,
       expect(await auditUi(lp, { scope: ".pb-run" }), look.name).toEqual([]);
       await net.getByRole("button", { name: /Your Instagram account/ }).click();
       await expect(lp.getByRole("option", { name: "Another account" })).toBeVisible();
-      await lp.screenshot({ path: info.outputPath(`account-picker-${look.name}.png`), fullPage: true });
+      expect(await lp.evaluate(() => document.documentElement.dataset.theme)).toBe(look.theme);
+      await lp.locator(".ny-menu-select-list").evaluate((menu) => Promise.all(menu.getAnimations().map((animation) => animation.finished)));
+      // The descenders of a handle ("g", "_") are not cut in the closed list.
+      expect(await net.locator(".ny-menu-select-trigger > span").first().evaluate((span) => span.clientHeight / parseFloat(getComputedStyle(span).fontSize))).toBeGreaterThan(1.3);
+      await lp.screenshot({ path: info.outputPath(`account-picker-${look.name}.png`) });
+      // Resizing the window with the menu open closes it, without an error.
+      await lp.setViewportSize({ width: look.width - 20, height: look.height });
+      await expect(lp.getByRole("option", { name: "Another account" })).toBeHidden();
       expect(lerr, look.name).toEqual([]);
       await lctx.close();
     }
