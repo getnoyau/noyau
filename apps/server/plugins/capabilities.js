@@ -377,10 +377,20 @@ export async function mediaVideo({ granted, lookup, budgets, clock, videoReader 
   }
 }
 
-export async function completeAi({ aiOff, aiComplete, primaryProfileId, budgets, clock, audit }, pluginId, profileId, { system = "", prompt = "", json = false, maxTokens, web = false, engine } = {}) {
+// The chosen engine, then the others offered right now. Only for web calls: elsewhere the proxy runs the ordinary engines, and Codex's reads this machine's files.
+async function chosenEngines(engine, web, aiEngines) {
+  if (engine == null) return [];
+  if (typeof engine !== "string" || !Object.hasOwn(AI_ENGINES, engine)) throw fail(`Unknown AI engine (${Object.keys(AI_ENGINES).join(", ")}).`, 400, "ai-engine");
+  if (web !== true) throw fail("An AI engine can only be chosen with web: true.", 400, "ai-engine");
+  const offered = (await aiEngines()).map(({ id }) => id);
+  if (!offered.includes(engine)) throw fail(`${AI_ENGINES[engine]} is not available for research on this Noyau.`, 400, "ai-engine");
+  return [engine, ...offered.filter((id) => id !== engine)];
+}
+
+export async function completeAi({ aiOff, aiComplete, aiEngines = async () => [], primaryProfileId, budgets, clock, audit }, pluginId, profileId, { system = "", prompt = "", json = false, maxTokens, web = false, engine } = {}) {
   if (aiOff) throw fail("AI is disabled for this plugin in its settings.", 403, "ai-disabled");
   if (!aiComplete) throw fail("AI is unavailable on this server.", 503, "ai-unavailable");
-  if (engine != null && !(typeof engine === "string" && Object.hasOwn(AI_ENGINES, engine))) throw fail(`Unknown AI engine (${Object.keys(AI_ENGINES).join(", ")}).`, 400, "ai-engine");
+  const engines = await chosenEngines(engine, web, aiEngines);
   const input = { system: String(system || ""), prompt: String(prompt || "") };
   const size = input.system.length + input.prompt.length;
   if (!input.prompt.trim()) throw fail("prompt vide.");
@@ -396,7 +406,7 @@ export async function completeAi({ aiOff, aiComplete, primaryProfileId, budgets,
   let ok = false;
   let answered;
   try {
-    const reply = await aiComplete({ profileId: account, system: input.system, prompt: input.prompt, json: json === true, maxTokens: tokens, ...(searching ? { web: true } : {}), ...(engine ? { engine } : {}), signal: AbortSignal.timeout(searching ? AI_WEB_TIMEOUT_MS : AI_TIMEOUT_MS) });
+    const reply = await aiComplete({ profileId: account, system: input.system, prompt: input.prompt, json: json === true, maxTokens: tokens, ...(searching ? { web: true } : {}), ...(engines.length ? { engines } : {}), signal: AbortSignal.timeout(searching ? AI_WEB_TIMEOUT_MS : AI_TIMEOUT_MS) });
     text = String(reply?.text ?? reply ?? "");
     // Which engine did the work: another one than the choice when that one had no quota.
     if (engine && reply?.engine) answered = { engine: reply.engine };

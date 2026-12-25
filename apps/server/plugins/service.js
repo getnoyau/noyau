@@ -682,7 +682,7 @@ export class PluginService {
       case "ai.complete":
         this.need(pluginId, "ai:complete");
         if (params?.web === true) this.need(pluginId, "ai:web");
-        return completeAi({ aiOff: this.state(pluginId)?.aiOff, aiComplete: this.aiComplete, primaryProfileId: this.primaryProfileId, budgets: this.budgets, clock: this.clock, audit: this.audit }, pluginId, profileId, params);
+        return completeAi({ aiOff: this.state(pluginId)?.aiOff, aiComplete: this.aiComplete, aiEngines: this.aiEngines, primaryProfileId: this.primaryProfileId, budgets: this.budgets, clock: this.clock, audit: this.audit }, pluginId, profileId, params);
       case "ai.engines": this.need(pluginId, "ai:complete"); return this.state(pluginId)?.aiOff ? [] : this.aiEngines();
       case "schedules.run": this.need(pluginId, "schedules"); return this.runScheduleNow(pluginId, String(params.id || ""), profileId);
       case "noyau": return runNoyauCall({ pluginId, pluginName: this.entry(pluginId).manifest.name, views: (this.entry(pluginId).manifest.contributes?.views || []).map((view) => view.id), profileId, interactive: context.interactive === true, granted: this.granted(pluginId), notify: this.notify, noyauApi: this.noyauApi }, params);

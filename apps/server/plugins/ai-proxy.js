@@ -5,23 +5,23 @@ import { AI_ENGINES } from "./ai-engines.js";
 
 const proxyUrl = () => process.env.NOYAU_LLM_PROXY_URL || "http://127.0.0.1:3001/v1/chat/completions";
 
-// A chosen engine goes first, the others follow when it cannot answer. Without one, web stays on Claude.
-function routing(engine, web) {
-  if (engine) return { "x-llm-backend": engine, "x-llm-only": [engine, ...Object.keys(AI_ENGINES).filter((id) => id !== engine)].join(",") };
+// `engines`: the chosen engine, then the ones allowed to replace it when it cannot answer. Without a choice, web stays on Claude.
+function routing(engines, web) {
+  if (engines.length) return { "x-llm-backend": engines[0], "x-llm-only": engines.join(",") };
   return web ? { "x-llm-only": "claude" } : {};
 }
 
 export function proxyComplete({ url = proxyUrl(), fetchImpl = fetch } = {}) {
-  return async ({ profileId, system, prompt, json, maxTokens, web = false, engine, signal }) => {
+  return async ({ profileId, system, prompt, json, maxTokens, web = false, engines = [], signal }) => {
     const response = await fetchImpl(url, {
       method: "POST",
-      headers: { "content-type": "application/json", "x-noyau-profile": profileId, "x-llm-client": "noyau/plugins", ...(web ? { "x-llm-tools": "web" } : {}), ...routing(engine, web) },
+      headers: { "content-type": "application/json", "x-noyau-profile": profileId, "x-llm-client": "noyau/plugins", ...(web ? { "x-llm-tools": "web" } : {}), ...routing(engines, web) },
       body: JSON.stringify({ model: "auto", max_tokens: maxTokens, ...(json ? { response_format: { type: "json_object" } } : {}), messages: [...(system ? [{ role: "system", content: system }] : []), { role: "user", content: prompt }] }),
       signal,
     });
     if (!response.ok) throw new Error(`llm-proxy ${response.status}`);
     const body = await response.json();
-    return { text: body?.choices?.[0]?.message?.content || "", ...(engine && AI_ENGINES[body?.backend] ? { engine: body.backend } : {}) };
+    return { text: body?.choices?.[0]?.message?.content || "", ...(engines.includes(body?.backend) ? { engine: body.backend } : {}) };
   };
 }
 

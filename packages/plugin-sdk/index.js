@@ -204,6 +204,8 @@ export function testPlugin(definition, { settings = {}, secrets = {}, permission
           need("ai:complete");
           if (options.web === true) need("ai:web");
           if (options.engine != null && !["codex", "claude"].includes(options.engine)) throw fail("Unknown AI engine (codex, claude).", { statusCode: 400, code: "ai-engine" });
+          if (options.engine != null && options.web !== true) throw fail("An AI engine can only be chosen with web: true.", { statusCode: 400, code: "ai-engine" });
+          if (options.engine != null && !aiEngines.some(({ id }) => id === options.engine)) throw fail("This AI engine is not offered: pass it in testPlugin's { aiEngines }.", { statusCode: 400, code: "ai-engine" });
           if (!String(options.prompt || "").trim()) throw fail("prompt vide.", { statusCode: 400 });
           if (!ai) throw new Error("testPlugin : passez { ai } pour simuler ctx.ai.complete.");
           const reply = await ai({ ...options, profileId: profile });

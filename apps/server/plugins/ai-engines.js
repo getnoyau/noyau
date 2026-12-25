@@ -10,12 +10,14 @@ export function connectedAiEngines({ webEngines, agents, disabled = () => [], cl
   return async () => {
     if (!kept || clock() - kept.at >= KEPT_MS) {
       const ready = Promise.all([webEngines().catch(() => []), agents().catch(() => [])]).then(([web, known]) => {
-        const off = disabled();
-        const connected = new Set(known.filter(({ id, signedIn }) => signedIn && !off.includes(id)).map(({ id }) => id));
+        const connected = new Set(known.filter(({ signedIn }) => signedIn).map(({ id }) => id));
         return Object.entries(AI_ENGINES).filter(([id]) => web.includes(id) && connected.has(id)).map(([id, label]) => ({ id, label }));
       });
       kept = { at: clock(), ready };
     }
-    return kept.ready;
+    const engines = await kept.ready;
+    // Read each time: an engine the administrator turns off stops at once.
+    const off = disabled();
+    return engines.filter(({ id }) => !off.includes(id));
   };
 }
