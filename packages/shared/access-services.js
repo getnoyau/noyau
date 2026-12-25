@@ -113,6 +113,28 @@ export const ACCESS_SERVICES = {
       "The page shows the access token: save it before any other action. Never publish anything, even as a test.",
     ],
   },
+  // The key is free to create, each reading is not: the agent stops before any payment, and the note says so before and after.
+  x: {
+    id: "x", name: "X", entry: "X API bearer token", field: "X_BEARER_TOKEN", verify: "x-token", shape: /^AAAA/, checkedAt: "2026-12-25",
+    url: "https://console.x.com", revokeUrl: "https://console.x.com",
+    note: t("Reading figures needs credits that you buy in advance from X: without them, this key reads nothing. The agent never pays. X's rules forbid automated use of its site: it could suspend your account.", "Lire des chiffres demande des crédits que tu achètes d'avance à X : sans eux, cette clé ne lit rien. L'agent ne paie jamais. Les règles de X interdisent l'usage automatisé de son site : il pourrait suspendre ton compte.", "Leer cifras requiere créditos que compras por adelantado a X: sin ellos, esta clave no lee nada. El agente nunca paga. Las normas de X prohíben el uso automatizado de su sitio: podría suspender tu cuenta.", "Zahlen zu lesen kostet Guthaben, das du vorab bei X kaufst: Ohne Guthaben liest dieser Schlüssel nichts. Der Agent bezahlt nie. X verbietet die automatisierte Nutzung seiner Website: Dein Konto könnte gesperrt werden."),
+    founder: [
+      t("Sign in to X and accept its developer agreement", "Te connecter à X et accepter son accord développeur", "Iniciar sesión en X y aceptar su acuerdo para desarrolladores", "Bei X anmelden und die Entwicklervereinbarung annehmen"),
+      t("Buy credits yourself in X's console, if you want to read figures", "Acheter toi-même des crédits dans la console de X, si tu veux lire des chiffres", "Comprar tú los créditos en la consola de X, si quieres leer cifras", "Selbst Guthaben in der Konsole von X kaufen, wenn du Zahlen lesen willst"),
+    ],
+    agent: [
+      t("Creates an X app and a key that only reads public data", "Crée une application X et une clé qui lit seulement les données publiques", "Crea una aplicación de X y una clave que solo lee datos públicos", "Erstellt eine X-App und einen Schlüssel, der nur öffentliche Daten liest"),
+      STORES,
+    ],
+    recipe: [
+      "Open the page. If X shows a sign-in page or asks for a code, hand over with ask. The founder reads and accepts the developer agreement themself: hand over with ask, never tick it.",
+      "If X asks how the API will be used, write: \"Reads public figures of our own account in our private dashboard. We do not share, sell or republish the data.\"",
+      "App: click New App and name it \"Noyau - <project>\". If that app already exists, open it. Never open or change another app.",
+      "Credits: ignore the offers to buy some. Never open a purchase, never enter a card, never turn on auto-recharge. If X does not go on without a payment or a card, stop with fail and say: \"X asks for a payment before it gives a key. Reading X needs prepaid credits.\"",
+      "X shows several secrets a single time. Save the Bearer Token at once, before any other action: save-secret finds it among them. Leave the others. If the app existed and its Bearer Token is no longer shown, regenerate that one only.",
+      "In your last line, also say that this key reads nothing until the founder buys credits in X's console.",
+    ],
+  },
 };
 
 /** @param {string} id */

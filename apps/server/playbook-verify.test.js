@@ -180,3 +180,15 @@ test("linkedin-token: a token LinkedIn refuses or without the profile right is r
     assert.ok(!result.error.includes(token));
   }
 });
+
+test("x-token: a right key without credits is kept and says so, a refused one is not, a limit is no refusal", async () => {
+  const token = `AAAA${"a1B2c3D4%2F".repeat(9)}`;
+  const check = (status, body = {}) => verifyAccess({ verify: "x-token", fields: [{ name: "T" }] }, { T: token }, { fetchImpl: async (url, init) => { assert.equal(url, "https://api.x.com/2/usage/credits"); assert.equal(init.headers.authorization, `Bearer ${token}`); return { status, ok: status === 200, json: async () => body }; } });
+  assert.deepEqual(await check(200, { data: { total_balance: 12.5 } }), { ok: true, label: "X · $12.50 of credits" });
+  for (const [status, body] of [[200, { data: { total_balance: 0, prepaid_balance: -1 } }], [402, {}]]) assert.deepEqual(await check(status, body), { ok: true, label: "X · no credits: reading needs prepaid credits" });
+  for (const [status, refused] of [[401, true], [403, true], [429, false], [503, false]]) {
+    const result = await check(status, { detail: `bad ${token}` });
+    assert.deepEqual([result.ok, result.refused], [false, refused], String(status));
+    assert.ok(!result.error.includes(token));
+  }
+});

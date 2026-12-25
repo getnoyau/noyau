@@ -1,0 +1,6 @@
+{
+  "kind": "minor",
+  "en": [
+    "An agent can create an X API key that reads public data, with \"Create it for me\". It never pays: the window says first that reading needs credits you buy from X yourself, and that X's rules forbid automated use of its site."
+  ]
+}

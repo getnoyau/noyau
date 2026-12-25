@@ -109,6 +109,14 @@ const VERIFIERS = {
     const result = await call(fetchImpl, "https://api.linkedin.com/v2/userinfo", { headers: { authorization: `Bearer ${token}` } });
     return result.ok && result.body?.sub ? { ok: true, label: `LinkedIn · ${result.body.name || "profile"}` } : { ok: false, refused: [401, 403].includes(result.status), error: maskText(httpError("LinkedIn", result), [token]) };
   },
+  // Reading the balance tells a wrong key from an account without credits: that key is right, it just reads nothing yet.
+  async "x-token"(values, item, { fetchImpl }) {
+    const token = first(values, roleNames(item, "token"));
+    const result = await call(fetchImpl, "https://api.x.com/2/usage/credits", { headers: { authorization: `Bearer ${token}` } });
+    const balance = Number(result.body?.data?.total_balance ?? 0);
+    if (result.ok || result.status === 402) return { ok: true, label: balance > 0 ? `X · $${balance.toFixed(2)} of credits` : "X · no credits: reading needs prepaid credits" };
+    return { ok: false, refused: [401, 403].includes(result.status), error: maskText(httpError("X", result), [token]) };
+  },
   async github(values, item, { fetchImpl }) {
     const token = first(values, roleNames(item, "token"));
     const result = await call(fetchImpl, "https://api.github.com/user", { headers: { authorization: `Bearer ${token}`, accept: "application/vnd.github+json", "user-agent": "noyau-playbooks" } });

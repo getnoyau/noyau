@@ -23,6 +23,8 @@ const SERVICES = {
   // Its first token is short-lived and travels in an address, as in Meta's own tools: the second one is the key.
   facebook: { title: "Facebook", host: "graph.facebook.com", header: "authorization", answers: { debug_token: { data: { is_valid: true, expires_at: 4e9, scopes: ["pages_show_list", "pages_read_engagement", "read_insights"] } }, accounts: { data: [{ id: "1", name: "Atlas" }] } }, newKey: () => `EAA${hex(50)}`, isExtended: true },
   linkedin: { title: "LinkedIn", host: "api.linkedin.com", header: "authorization", answers: { userinfo: { sub: "1", name: "Atlas" } }, newKey: () => `AQX${hex(170)}` },
+  // Its page shows other secrets next to the key, and the account has no credits.
+  x: { title: "X", host: "api.x.com", header: "authorization", answers: { credits: { data: { total_balance: 0, prepaid_balance: 0, free_balance: 0, free_grants: [] } } }, newKey: () => `AAAA${hex(24)}%2F${hex(24)}%3D`, others: () => ({ "API Key": `a1${hex(11)}Z`, "API Key Secret": `b2${hex(24)}` }) },
 };
 const PASSWORD = "correct horse battery";
 const manifestOf = (service) => ({
@@ -54,7 +56,8 @@ show("out", ask("start")).then(() => show("state", ask("status")));
 </script></body></html>`;
 
 // The service's key page: sign-in first, then a key shown a single time.
-async function fakeSite(key, short) {
+async function fakeSite(key, short, others) {
+  const shown = Object.entries(others).map(([name, value]) => `<h3>${name}</h3><p>${value}</p>`).join("");
   const server = http.createServer((request, response) => {
     const { pathname } = new URL(request.url, "http://site.test");
     if (pathname === "/signed") { response.writeHead(303, { location: "/dashboard/api-keys", "set-cookie": "in=1; Path=/" }); return response.end(); }
@@ -67,7 +70,7 @@ async function fakeSite(key, short) {
 <script>document.getElementById("extend").onclick = async () => { document.getElementById("long").textContent = await (await fetch("/extend")).text(); document.querySelector("h1").textContent = "Your new token"; };</script>`);
     }
     response.end(`<title>API keys</title><h1>API keys</h1><label>Name <input id="name"></label><button id="create">Create API key</button><section id="made"></section>
-<script>document.getElementById("create").onclick = async () => { const { key } = await (await fetch("/create", { method: "POST" })).json(); document.getElementById("made").innerHTML = "<h2>Copy your API key</h2><p>You will not see it again.</p><code></code>"; document.querySelector("#made code").textContent = key; ${short ? "document.getElementById('made').insertAdjacentHTML('beforeend', '<a id=inspect>Open in the token tool</a>'); document.getElementById('inspect').href = '/debug?access_token=' + key;" : ""} };</script>`);
+<script>document.getElementById("create").onclick = async () => { const { key } = await (await fetch("/create", { method: "POST" })).json(); document.getElementById("made").innerHTML = "<h2>Copy your API key</h2><p>You will not see it again.</p>${shown}<h3>Bearer Token</h3><code></code>"; document.querySelector("#made code").textContent = key; ${short ? "document.getElementById('made').insertAdjacentHTML('beforeend', '<a id=inspect>Open in the token tool</a>'); document.getElementById('inspect').href = '/debug?access_token=' + key;" : ""} };</script>`);
   });
   server.created = 0;
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
@@ -155,8 +158,9 @@ for (const [service, fake] of Object.entries(SERVICES)) test(`dry run: the agent
   const key = fake.newKey();
   const { entry, field } = ACCESS_SERVICES[service];
   const short = fake.isExtended ? fake.newKey() : null;
-  const parts = [key, short].filter(Boolean).flatMap((value) => [value, value.slice(0, 20), value.slice(-20)]);
-  const site = await fakeSite(key, short);
+  const others = fake.others?.() || {};
+  const parts = [key, short, ...Object.values(others)].filter(Boolean).flatMap((value) => [value, value.slice(0, 20), value.slice(-20)]);
+  const site = await fakeSite(key, short, others);
   const address = `http://127.0.0.1:${site.address().port}`;
   // The server has its own home: its browser is the one installed for the tests.
   const browsers = path.resolve(chromium.executablePath(), "../../..");
