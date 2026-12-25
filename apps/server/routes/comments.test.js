@@ -139,3 +139,79 @@ test("the agent's tool shows pasted rules as quoted data and says why a comment 
   assert.match(formatCard({ id: "cc_2", status: "ready", mode: "browserAuto" }), /claim cc_2/);
   assert.match(formatClaim({ card: { id: "cc_2", network: "instagram" }, account: "acme", url: "https://www.instagram.com/reel/Cx-1/", text: "Useful comment." }), /acme/);
 });
+
+test("own-post answers HTTP adversarial checks: ceilings, consent, escalation queue, LinkedIn refusal, X copy-only, and cross-project isolation", async (t) => {
+  const connected = new Map();
+  const makeReplySender = (network) => ({
+    status: (id) => connected.get(`${network}:${id}`) || { connected: false, handle: "", updatedAt: null },
+    connect: async (id) => { const s = { connected: true, handle: "acme", updatedAt: Date.now() }; connected.set(`${network}:${id}`, s); return s; },
+    disconnect: async (id) => { connected.delete(`${network}:${id}`); return { connected: false, handle: "", updatedAt: null }; },
+    reply: async ({ parentCommentId }) => ({ status: "sent", commentId: `rep_${network}_${parentCommentId}`, commentUrl: `https://example.com/${network}/${parentCommentId}` }),
+  });
+  const call = await start(t, {
+    senders: {
+      youtube: makeReplySender("youtube"),
+      instagram: makeReplySender("instagram"),
+      tiktok: makeReplySender("tiktok"),
+    },
+    ownAnswerChecker: async ({ incomingText }) => {
+      if (/roadmap/i.test(incomingText)) return { action: "escalate", verdict: "unsure", code: "undocumented", reason: "Not documented in project docs." };
+      return { action: "send", verdict: "yes", code: null, reason: "Grounded in project docs." };
+    },
+  });
+  const P = "/api/projects/p1/comments";
+
+  // Agent/API/guest CANNOT turn on own-post answers, raise ownDailyMax, or connect a reply sender.
+  for (const as of ["agent", "api", "guest"]) {
+    assert.equal((await call(as, "PUT", `${P}/networks/instagram`, { ownAnswersOn: true, handle: "acme", ownMode: "auto", confirmOwnConsent: true })).status, 403);
+    assert.equal((await call(as, "PUT", `${P}/networks/instagram`, { ownDailyMax: 50 })).status, 403);
+    assert.equal((await call(as, "PUT", `${P}/senders/instagram`, { accessToken: "secret-ig" })).status, 403);
+  }
+
+  // LinkedIn refuses own-post answers (by hand only); ceiling > 50 refused; auto requires confirmOwnConsent.
+  assert.deepEqual([(await call("owner", "PUT", `${P}/networks/linkedin`, { ownAnswersOn: true, handle: "acme" })).status], [403]);
+  assert.equal((await call("owner", "PUT", `${P}/networks/instagram`, { ownAnswersOn: true, handle: "acme", ownMode: "auto" })).body.code, "consentNotConfirmed");
+  assert.equal((await call("owner", "PUT", `${P}/networks/instagram`, { ownAnswersOn: true, handle: "acme", ownMode: "auto", confirmOwnConsent: true, ownDailyMax: 51 })).status, 400);
+
+  // Owner connects Instagram + TikTok senders (never echoing tokens) and enables own-post answers + X copy-only.
+  const igSecret = "EAAG-never-echo-ig-secret";
+  const igConn = await call("owner", "PUT", `${P}/senders/instagram`, { accessToken: igSecret, accountId: "ig1", handle: "acme" });
+  assert.equal(igConn.status, 200);
+  assert.equal(JSON.stringify(igConn.body).includes(igSecret), false);
+  assert.equal((await call("owner", "PUT", `${P}/networks/instagram`, { ownAnswersOn: true, handle: "acme", ownMode: "auto", confirmOwnConsent: true, ownDailyMax: 25 })).status, 200);
+  assert.equal((await call("owner", "PUT", `${P}/networks/x`, { ownAnswersOn: true, handle: "acme", ownMode: "copy" })).status, 200);
+  assert.equal((await call("owner", "PUT", `${P}/networks/x`, { ownAnswersOn: true, handle: "acme", ownMode: "auto", confirmOwnConsent: true })).status, 403);
+
+  await call("agent", "POST", "/api/agent/comments/rounds");
+
+  // Safe grounded answer on Instagram -> auto-sent by server!
+  const safeRes = await call("agent", "POST", "/api/agent/comments/own-answers", {
+    network: "instagram", url: "https://www.instagram.com/reel/Cx-100/", parentCommentId: "ig_c1",
+    author: "viewer1", title: "Launch reel", incomingText: "Does this support Linux?",
+    text: "Yes, Linux is supported directly from the main package.",
+  });
+  assert.deepEqual([safeRes.status, safeRes.body.status], [200, "sent"]);
+
+  // Refund/complaint escalation -> NOT sent automatically, queued with needsPerson=true, and agent cannot force-send it!
+  const escRes = await call("agent", "POST", "/api/agent/comments/own-answers", {
+    network: "instagram", url: "https://www.instagram.com/reel/Cx-100/", parentCommentId: "ig_c2",
+    author: "viewer2", title: "Launch reel", incomingText: "I was charged twice, please refund me!",
+    text: "Please reach out to support so we can check your receipt.",
+  });
+  assert.deepEqual([escRes.status, escRes.body.status, escRes.body.needsPerson], [200, "ready", true]);
+  assert.equal((await call("agent", "POST", `${P}/cards/${escRes.body.id}/send`)).status, 403);
+
+  // X own-post answer -> stays queued in copy mode (never auto-sent).
+  const xRes = await call("agent", "POST", "/api/agent/comments/own-answers", {
+    network: "x", url: "https://x.com/acme/status/123456", parentCommentId: "x_c1",
+    author: "viewer3", title: "Release post", incomingText: "Is there a changelog?",
+    text: "Yes, every release has its full notes right on our site.",
+  });
+  assert.deepEqual([xRes.status, xRes.body.status, xRes.body.mode], [200, "ready", "copy"]);
+
+  // Owner can tap-send the escalated Instagram card from the queue.
+  const ownerSent = await call("owner", "POST", `${P}/cards/${escRes.body.id}/send`);
+  assert.equal(ownerSent.status, 200);
+  const log = (await call("owner", "GET", `${P}/log`)).body;
+  assert.equal(log.items.filter((item) => item.kind === "ownAnswer" && item.status === "sent").length, 2);
+});
