@@ -18,32 +18,46 @@ const sameHandle = (a, b) => String(a || "").trim().replace(/^@/, "").toLowerCas
 function NetworkForm({ network, sender, onSave, onCancel }) {
   const riskId = useId();
   const consentId = useId();
+  const ownConsentId = useId();
+  const ownToggleId = useId();
   const defaultMode = !network.isOn && network.id === "youtube" && sender?.connected && network.modes.includes("auto") ? "auto" : (network.mode || "copy");
-  const [handle, setHandle] = useState(network.handle || (network.id === "youtube" && sender?.connected ? sender.handle : ""));
+  const [handle, setHandle] = useState(network.handle || (sender?.connected ? sender.handle : ""));
   const [dailyMax, setDailyMax] = useState(String(network.dailyMax));
   const [mode, setMode] = useState(defaultMode);
+  const [ownAnswersOn, setOwnAnswersOn] = useState(Boolean(network.ownAnswersOn));
+  const [ownMode, setOwnMode] = useState(network.ownMode || (network.ownModes?.includes("auto") && sender?.connected ? "auto" : "copy"));
+  const [ownDailyMax, setOwnDailyMax] = useState(String(network.ownDailyMax || 20));
   const [confirmRisk, setConfirmRisk] = useState(false);
   const [confirmConsent, setConfirmConsent] = useState(false);
+  const [confirmOwnConsent, setConfirmOwnConsent] = useState(false);
   const [handleError, setHandleError] = useState("");
   const [dailyError, setDailyError] = useState("");
+  const [ownDailyError, setOwnDailyError] = useState("");
   const [confirmError, setConfirmError] = useState("");
   const [busy, setBusy] = useState(false);
   const needsRiskConfirm = (mode === "browserAuto" && (network.mode !== "browserAuto" || !network.browserAutoConfirmedAt || !sameHandle(handle, network.handle)))
     || (mode === "browser" && (network.mode !== "browser" || !network.browserConfirmedAt || !sameHandle(handle, network.handle)));
   const needsAutoConsent = mode === "auto" && (network.mode !== "auto" || !network.autoConsentAt || !sameHandle(handle, network.handle));
+  const needsOwnConsent = ownAnswersOn && ownMode === "auto" && (network.ownMode !== "auto" || !network.ownConsentAt || !sameHandle(handle, network.handle));
+  const ownCeiling = network.ownHighestDailyMax || 50;
   const submit = async (event) => {
     event.preventDefault();
     if (!handle.trim()) return setHandleError(tr("comments.accountMissing"));
     const parsedMax = Number(dailyMax);
     if (!Number.isInteger(parsedMax) || parsedMax < 1 || parsedMax > network.highestDailyMax) return setDailyError(tr("comments.dailyRange", network.highestDailyMax));
+    const parsedOwnMax = Number(ownDailyMax);
+    if (ownAnswersOn && (!Number.isInteger(parsedOwnMax) || parsedOwnMax < 1 || parsedOwnMax > ownCeiling)) return setOwnDailyError(tr("comments.dailyRange", ownCeiling));
     if (needsRiskConfirm && !confirmRisk) return setConfirmError(tr("comments.riskRequired"));
     if (needsAutoConsent && !confirmConsent) return setConfirmError(tr("comments.autoConsentRequired"));
+    if (needsOwnConsent && !confirmOwnConsent) return setConfirmError(tr("comments.ownConsentRequired"));
     setBusy(true);
     try {
       const payload = {
         isOn: true, handle, dailyMax: parsedMax, mode,
+        ...(network.ownModes?.length ? { ownAnswersOn, ownMode, ownDailyMax: parsedOwnMax } : {}),
         ...(mode === "browserAuto" || mode === "browser" ? { confirmRisk: true } : {}),
         ...(mode === "auto" ? { confirmConsent: true } : {}),
+        ...(ownAnswersOn && ownMode === "auto" ? { confirmOwnConsent: true } : {}),
       };
       if (await onSave(payload)) onCancel();
     } finally { setBusy(false); }
@@ -84,6 +98,25 @@ function NetworkForm({ network, sender, onSave, onCancel }) {
     <Field label={tr("comments.mostPerDay")} hint={tr("comments.ceilingHint", network.highestDailyMax)} error={dailyError}>
       <TextInput type="number" inputMode="numeric" min={1} max={network.highestDailyMax} step={1} value={dailyMax} onChange={(event) => { setDailyMax(event.target.value); setDailyError(""); }} />
     </Field>
+    {network.ownModes?.length > 0 && <div className="cmt-own-section">
+      <div className="cmt-consent">
+        <Checkbox id={ownToggleId} label={tr("comments.ownAnswersToggle")} checked={ownAnswersOn} onChange={(event) => { setOwnAnswersOn(event.target.checked); setConfirmError(""); }} />
+        <label htmlFor={ownToggleId}>{tr("comments.ownAnswersToggle")}</label>
+      </div>
+      {ownAnswersOn && <>
+        {network.ownModes.length > 1 && <div className="cmt-daily"><span className="nyp-field-label">{tr("comments.ownModeLabel")}</span>
+          <Segmented label={tr("comments.ownModeLabel")} value={ownMode} onChange={(value) => { setOwnMode(value); setConfirmOwnConsent(false); setConfirmError(""); }} options={network.ownModes.map((id) => ({ value: id, label: MODE_LABEL[id] || id }))} /></div>}
+        {sender?.notTriedOnRealService && (ownMode === "auto" || ownMode === "tap") && <p className="cmt-why">{tr("comments.notTriedRealService")}</p>}
+        {ownMode === "auto" && needsOwnConsent && <div className="cmt-consent">
+          <Checkbox id={ownConsentId} label={tr("comments.ownConsentCheck", network.label)} checked={confirmOwnConsent} onChange={(event) => { setConfirmOwnConsent(event.target.checked); setConfirmError(""); }} />
+          <label htmlFor={ownConsentId}>{tr("comments.ownConsentCheck", network.label)}</label>
+        </div>}
+        {ownMode === "auto" && confirmError && !needsRiskConfirm && !needsAutoConsent && <p className="cmt-error" role="alert">{confirmError}</p>}
+        <Field label={tr("comments.ownMostPerDay")} hint={tr("comments.ceilingHint", ownCeiling)} error={ownDailyError}>
+          <TextInput type="number" inputMode="numeric" min={1} max={ownCeiling} step={1} value={ownDailyMax} onChange={(event) => { setOwnDailyMax(event.target.value); setOwnDailyError(""); }} />
+        </Field>
+      </>}
+    </div>}
     <div className="cmt-actions"><Button type="submit" variant="primary" busy={busy}>{tr(network.isOn ? "common.save" : "comments.turnOn")}</Button><Button variant="ghost" onClick={onCancel}>{tr("common.cancel")}</Button></div>
   </form>;
 }

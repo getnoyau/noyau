@@ -27,13 +27,14 @@ export function CommentCard({ card, networkLabel, onAction, onProblem }) {
   const isServerSend = card.mode === "tap" || card.mode === "auto";
   return <Card as="article" className="cmt-card" aria-label={card.title} data-testid="comment-card">
     <div className="cmt-card-body">
-      <p className="cmt-meta"><strong>{networkLabel}</strong>{card.mode !== "copy" && !card.fallbackCode && <Chip>{MODE_LABEL[card.mode] || card.mode}</Chip>}<span>{card.community ? `r/${card.community} · ${card.author}` : card.author}</span><span>{ageOf(card.publishedAt)}</span></p>
+      <p className="cmt-meta"><strong>{networkLabel}</strong>{card.kind === "ownAnswer" && <Chip>{tr("comments.ownAnswerBadge")}</Chip>}{card.mode !== "copy" && !card.fallbackCode && <Chip>{MODE_LABEL[card.mode] || card.mode}</Chip>}<span>{card.community ? `r/${card.community} · ${card.author}` : card.author}</span><span>{ageOf(card.publishedAt)}</span></p>
       <h4><a href={card.url} target="_blank" rel="noreferrer">{card.title}</a></h4>
-      <p className="cmt-why">{tr("comments.whyThisPost", card.reason, card.score)}</p>
+      <p className="cmt-why">{card.kind === "ownAnswer" && card.incomingText ? tr("comments.replyingTo", card.author, card.incomingText) : tr("comments.whyThisPost", card.reason, card.score)}</p>
       {draft === null ? <blockquote className="cmt-text">{card.text}</blockquote>
         : <Field label={tr("comments.commentLabel")}><TextArea rows={5} value={draft} onChange={(event) => setDraft(event.target.value)} /></Field>}
       {isSending && <p className="cmt-question" role="status">{tr(card.mode === "browserAuto" ? "comments.sendingInBrowser" : "comments.sendingThroughApi", card.account)}</p>}
       {isOpened && <p className="cmt-question" role="status">{tr(isPrepared ? "comments.preparedPrompt" : "comments.didYouSend", card.account)}</p>}
+      {!isOpened && !isSending && card.needsPerson && card.escalationReason && <p className="cmt-wait">{icon("alert")}<span>{tr("comments.waitingForPerson", card.escalationReason)}</span></p>}
       {!isOpened && !isSending && card.fallbackDetail && <p className="cmt-wait">{icon("alert")}<span>{tr("comments.fallbackNotice", card.fallbackDetail)}</span></p>}
       {!isOpened && !isSending && card.wait && <p className="cmt-wait">{icon("clock")}<span>{waitText(card.wait)}</span></p>}
       {!isSending && <div className="cmt-actions">

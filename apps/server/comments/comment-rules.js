@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // What a comment must respect before it reaches a person or a network. Pure: the service holds the state, `now` is given.
-import { COMMENT_CAPS, COMMENT_NETWORKS } from "../../../packages/shared/comment-networks.js";
+import { COMMENT_CAPS, COMMENT_NETWORKS, OWN_ANSWER_CAPS } from "../../../packages/shared/comment-networks.js";
 
 const HOUR_MS = 3_600_000;
 export const DAY_MS = 24 * HOUR_MS;
@@ -58,6 +58,39 @@ export function highestDailyMax(network, settings, now) {
 }
 
 export const dailyMaxOf = (network, settings, now) => Math.min(settings.dailyMax || COMMENT_CAPS.start, highestDailyMax(network, settings, now));
+export const ownDailyMaxOf = (settings) => Math.min(settings?.ownDailyMax || OWN_ANSWER_CAPS.start, OWN_ANSWER_CAPS.highest);
+
+export function ownAnswerBlock({ settings, runStatus, now }) {
+  if (runStatus !== "active") return refusal("paused", runStatus === "paused" ? "The playbook is paused." : "The playbook is not running in this project.");
+  if (!settings?.ownAnswersOn) return refusal("off", "Answers under own posts are off for this network.");
+  if (settings.needsPerson) return refusal("refusedTwice", "The site refused two comments in 30 days: a person has to resume this network.");
+  if (settings.pausedUntil > now) return refusal("refusedPause", "The site refused a comment: this network rests for 48 hours.", { until: settings.pausedUntil });
+  return null;
+}
+
+export function nextOwnAnswerSlotAt({ network, settings, cards, card, now }) {
+  const used = cards.filter((item) => item.id !== card?.id && item.kind === "ownAnswer" && item.network === network && USES_SLOT.has(item.status)).sort((a, b) => a.openedAt - b.openedAt);
+  const recent = used.filter((item) => now - item.openedAt < DAY_MS);
+  const max = ownDailyMaxOf(settings);
+  return recent.length >= max ? recent[recent.length - max].openedAt + DAY_MS : 0;
+}
+
+// Rules for an answer under one of our own posts: 1 per comment, at most 2 to the same person under 1 post, daily cap 20..50, no links.
+export function checkOwnAnswerProposal({ proposal, settings, cards, runStatus, now }) {
+  const { network, postKey, parentCommentId, author, text } = proposal;
+  const blocked = ownAnswerBlock({ settings, runStatus, now });
+  if (blocked) return blocked;
+  const { label, maxTextLength } = COMMENT_NETWORKS[network];
+  if (text.length < MIN_TEXT_LENGTH) return refusal("tooShort", "The answer is too short to be useful.");
+  if ([...text].length > maxTextLength) return refusal("tooLong", `The answer is over ${maxTextLength} characters, the limit for ${label}.`);
+  if (LINK.test(text)) return refusal("link", "An automatic answer never contains a link.");
+  const others = cards.filter((card) => card.kind === "ownAnswer" && card.network === network && card.status !== "refused");
+  if (others.some((card) => card.parentCommentId === parentCommentId)) return refusal("sameComment", "This comment was already answered.");
+  const toSamePerson = others.filter((card) => card.postKey === postKey && sameName(card.author, author) && ON_NETWORK.has(card.status));
+  if (toSamePerson.length >= 2) return refusal("maxRepliesToPerson", "At most two answers to the same person under one post.");
+  if (others.filter((card) => card.status === "ready").length >= ownDailyMaxOf(settings)) return refusal("queueFull", "Enough answers already wait on this network.");
+  return null;
+}
 
 // Why nothing goes out on this network at all, or null.
 export function networkBlock({ settings, runStatus, now }) {
@@ -70,7 +103,7 @@ export function networkBlock({ settings, runStatus, now }) {
 
 // First moment a comment may leave on this network, for this author and community: spacing and rolling limits, so no time zone matters.
 export function nextSlotAt({ network, settings, cards, card, now }) {
-  const used = cards.filter((item) => item.id !== card?.id && item.network === network && USES_SLOT.has(item.status)).sort((a, b) => a.openedAt - b.openedAt);
+  const used = cards.filter((item) => item.id !== card?.id && item.kind !== "ownAnswer" && item.network === network && USES_SLOT.has(item.status)).sort((a, b) => a.openedAt - b.openedAt);
   const freeAfter = (items, max, windowMs) => {
     const recent = items.filter((item) => now - item.openedAt < windowMs);
     return recent.length >= max ? recent[recent.length - max].openedAt + windowMs : 0;
@@ -97,7 +130,7 @@ export function checkProposal({ proposal, settings, communities, cards, productN
   if (publishedAt > now + HOUR_MS || now - publishedAt > WEEK_MS) return refusal("tooOld", "Only posts of the last 7 days are used.");
   if (normalName(author) === normalName(settings.handle)) return refusal("ownPost", "This is the project's own post.");
   if (community && communityBlock(communities[community], now)) return communityBlock(communities[community], now);
-  const others = cards.filter((card) => card.network === network && card.status !== "refused");
+  const others = cards.filter((card) => card.kind !== "ownAnswer" && card.network === network && card.status !== "refused");
   if (others.some((card) => card.postKey === postKey)) return refusal("samePost", "This post was already used.");
   if (others.some((card) => ON_NETWORK.has(card.status) && sameName(card.author, author) && now - (card.openedAt || card.createdAt) < WEEK_MS)) return refusal("sameAuthor", "One comment per author every 7 days.");
   if (community && others.some((card) => ON_NETWORK.has(card.status) && card.community === community && now - (card.openedAt || card.createdAt) < WEEK_MS)) return refusal("sameCommunity", "One comment per subreddit every 7 days.");

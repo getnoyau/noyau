@@ -53,7 +53,7 @@ export const AGENT_ROUTES = [
   rule("POST", `/api/agent/reviews/${ID}/applied`),
   // scripts/noyau-comments.mjs: rounds and proposed comments of its project; claim/result/prepare only work on enabled modes.
   rule("GET", "/api/agent/comments"),
-  rule("POST", "/api/agent/comments/(?:rounds|rounds/end|cards|topics|communities)"),
+  rule("POST", "/api/agent/comments/(?:rounds|rounds/end|cards|own-answers|topics|communities)"),
   rule("POST", `/api/agent/comments/cards/${ID}/(?:claim|result|prepare|prepared)`),
   rule("POST", `/api/agent/comments/communities/${ID}/verdict`),
   // Shared AI jobs.

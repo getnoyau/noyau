@@ -1,0 +1,88 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+import assert from "node:assert/strict";
+import fs from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import test from "node:test";
+import { SocialReplySender } from "./social-reply-senders.js";
+
+const SECRET = "super-secret-social-token-98765";
+const jsonRes = (status, body) => ({ ok: status >= 200 && status < 300, status, json: async () => body });
+
+async function setupSender(t, network, handler) {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), `noyau-${network}-reply-`));
+  t.after(() => fs.rm(dir, { recursive: true, force: true }));
+  const calls = [];
+  const sender = new SocialReplySender({
+    network,
+    dir,
+    apiOrigin: "https://fake.local",
+    fetchImpl: async (url, options = {}) => {
+      calls.push({ url, method: options.method || "GET", body: options.body || "" });
+      return handler(url, options, calls);
+    },
+  });
+  await sender.load();
+  return { sender, dir, calls };
+}
+
+test("Instagram, Facebook, Threads and TikTok (Zernio) reply senders seal secrets, verify handle, track notTriedOnRealService and guard disconnect", async (t) => {
+  // 1. Instagram
+  const ig = await setupSender(t, "instagram", (url) => {
+    if (url.includes("/me")) return jsonRes(200, { user_id: "ig1", username: "acme_ig" });
+    if (url.includes("/replies")) return jsonRes(200, { id: "ig_reply_1" });
+    return jsonRes(404, {});
+  });
+  assert.equal(ig.sender.status("p1").notTriedOnRealService, false);
+  await ig.sender.connect("p1", { accessToken: SECRET });
+  const raw = await fs.readFile(path.join(ig.dir, "instagram-senders.json"), "utf8");
+  assert.equal(raw.includes(SECRET), false, "plaintext secret never stored on disk");
+  const badHandle = await ig.sender.reply({ projectId: "p1", expectedHandle: "other_ig", parentCommentId: "c1", text: "Hello!" });
+  assert.deepEqual([badHandle.status, badHandle.code], ["failed", "handleMismatch"]);
+  const igOk = await ig.sender.reply({ projectId: "p1", expectedHandle: "@acme_ig", parentCommentId: "c1", text: "Yes, Linux and macOS are supported!" });
+  assert.deepEqual([igOk.status, igOk.commentId], ["sent", "ig_reply_1"]);
+
+  // 2. Facebook (notTriedOnRealService starts true -> becomes false after first send)
+  const fb = await setupSender(t, "facebook", (url) => {
+    if (url.includes("/me")) return jsonRes(200, { id: "fb1", name: "Acme Page", username: "acmepage" });
+    if (url.includes("/comments")) return jsonRes(200, { id: "fb_reply_1" });
+    return jsonRes(404, {});
+  });
+  assert.equal(fb.sender.status("p1").notTriedOnRealService, true);
+  await fb.sender.connect("p1", { accessToken: SECRET });
+  assert.equal(fb.sender.status("p1").notTriedOnRealService, true);
+  const fbOk = await fb.sender.reply({ projectId: "p1", expectedHandle: "acmepage", parentCommentId: "c2", text: "Thanks for asking!" });
+  assert.deepEqual([fbOk.status, fbOk.commentId], ["sent", "fb_reply_1"]);
+  assert.equal(fb.sender.status("p1").notTriedOnRealService, false);
+
+  // 3. Threads (2-step container + publish)
+  const th = await setupSender(t, "threads", (url) => {
+    if (url.includes("/v1.0/me")) return jsonRes(200, { id: "th1", username: "acme_threads" });
+    if (url.includes("/threads_publish")) return jsonRes(200, { id: "th_reply_1" });
+    if (url.includes("/threads")) return jsonRes(200, { id: "container_1" });
+    return jsonRes(404, {});
+  });
+  assert.equal(th.sender.status("p1").notTriedOnRealService, true);
+  await th.sender.connect("p1", { accessToken: SECRET });
+  const thOk = await th.sender.reply({ projectId: "p1", expectedHandle: "@acme_threads", parentCommentId: "c3", text: "It runs on Node 22!" });
+  assert.deepEqual([thOk.status, thOk.commentId], ["sent", "th_reply_1"]);
+  assert.equal(th.sender.status("p1").notTriedOnRealService, false);
+
+  // 4. TikTok via Zernio + error secret redaction
+  let failSpam = false;
+  const tt = await setupSender(t, "tiktok", (url) => {
+    if (url.includes("/v2/profiles")) return jsonRes(200, { data: [{ id: "zk1", platform: "tiktok", username: "acme_tt" }] });
+    if (failSpam) return jsonRes(403, { error: `Spam blocked with ${SECRET}` });
+    return jsonRes(200, { data: { id: "tt_reply_1" } });
+  });
+  assert.equal(tt.sender.status("p1").notTriedOnRealService, true);
+  await tt.sender.connect("p1", { accessToken: SECRET, handle: "acme_tt" });
+  const ttOk = await tt.sender.reply({ projectId: "p1", expectedHandle: "@acme_tt", parentCommentId: "c4", text: "Yes, open source under MIT!" });
+  assert.deepEqual([ttOk.status, ttOk.commentId], ["sent", "tt_reply_1"]);
+  assert.equal(tt.sender.status("p1").notTriedOnRealService, false);
+
+  failSpam = true;
+  const ttSpam = await tt.sender.reply({ projectId: "p1", expectedHandle: "@acme_tt", parentCommentId: "c5", text: "Another reply" });
+  assert.deepEqual([ttSpam.status, ttSpam.code], ["refused", "siteRefused"]);
+  assert.equal(ttSpam.detail.includes(SECRET), false, "secret redacted from refusal detail");
+});

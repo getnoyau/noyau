@@ -14,6 +14,8 @@ const USAGE = `Usage:
   node scripts/noyau-comments.mjs start                Start a round (one at a time), and show the same
   node scripts/noyau-comments.mjs propose --network <id> --url <post> --author <name> --title <title> --published <ISO date>
        --score <0-100> --reason <why this post> (--text <comment> | --text-file <file>) [--disclosure <the sentence of the comment that says who writes>]
+  node scripts/noyau-comments.mjs answer --network <id> --url <ownPost> --parent <commentId> --author <commenter> --title <postTitle>
+       --incoming "<commenter text>" (--text <answer> | --text-file <file>) [--bot]
   node scripts/noyau-comments.mjs claim <cardId>       Reserve a ready card on a browserAuto network before sending in the browser
   node scripts/noyau-comments.mjs result <cardId> sent|notSent|refused|captcha|unknown [--detail "<why>"] [--url "<commentUrl>"]
   node scripts/noyau-comments.mjs prepare <cardId>     Open a guarded browser session on a Prepared-in-browser network (person clicks Send)
@@ -24,7 +26,7 @@ const USAGE = `Usage:
   node scripts/noyau-comments.mjs verdict <subreddit> allowed|notAllowed|unsure "<the rule that decides>"`;
 
 const API = "/api/agent/comments";
-const OPTIONS = Object.fromEntries(["network", "url", "author", "title", "published", "score", "reason", "text", "text-file", "disclosure", "excerpt", "found", "dropped", "detail"].map((name) => [name, { type: "string" }]));
+const OPTIONS = Object.fromEntries(["network", "url", "author", "title", "published", "score", "reason", "text", "text-file", "disclosure", "excerpt", "parent", "incoming", "found", "dropped", "detail"].map((name) => [name, { type: "string" }]));
 
 const MODE_BRIEF = { copy: "", tap: ", tap to send (API)", auto: ", automatic (API)", browser: ", prepared in browser (person sends)", browserAuto: ", auto in browser" };
 
@@ -77,6 +79,12 @@ async function main([command = "status", ...rest]) {
   if (command === "propose") {
     const text = values["text-file"] ? await fs.readFile(values["text-file"], "utf8") : values.text;
     return console.log(formatCard(await post("/cards", { ...values, text, score: Number(values.score), publishedAt: values.published })));
+  }
+  if (command === "answer") {
+    const text = values["text-file"] ? await fs.readFile(values["text-file"], "utf8") : values.text;
+    const card = await post("/own-answers", { network: values.network, url: values.url, parentCommentId: values.parent, author: values.author, title: values.title, incomingText: values.incoming, text, reason: values.reason });
+    if (card.needsPerson) return console.log(`Waiting for a person (${card.escalationCode}): ${card.id} — ${card.escalationReason}`);
+    return console.log(formatCard(card));
   }
   if (command === "claim" && positionals.length === 1) {
     return console.log(formatClaim(await post(`/cards/${encodeURIComponent(positionals[0])}/claim`)));

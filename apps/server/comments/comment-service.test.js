@@ -696,3 +696,97 @@ test("editing a checked comment clears checkVerdict so edited text never goes ou
   await comments.sendCard("p1", second.id, "Ana");
   assert.equal(yt.sent.length, 2);
 });
+
+test("own-post automatic answers on YouTube and Instagram: escalations wait in queue, max 2 per person per post, LinkedIn refused", async (t) => {
+  const replies = [];
+  const makeReplySender = (handle) => ({
+    status: () => ({ connected: true, channelId: "C1", accountId: "A1", handle, title: handle, updatedAt: START, notTriedOnRealService: false }),
+    connect: async () => ({ connected: true, handle }),
+    disconnect: async () => ({ connected: false, handle: "" }),
+    reply: async (args) => { replies.push(args); return { status: "sent", commentId: `r_${replies.length}`, commentUrl: `${args.postUrl}#r_${replies.length}` }; },
+  });
+  const ownAnswerChecker = async ({ incomingText }) => {
+    if (/roadmap|freebsd/i.test(incomingText)) return { action: "escalate", verdict: "no", code: "notInDocs", reason: "Not in project docs." };
+    return { action: "auto", verdict: "yes", code: null, reason: "Covered by docs." };
+  };
+  const { comments } = await setup(t, {
+    senders: { youtube: makeReplySender("acme"), instagram: makeReplySender("acme_ig") },
+    ownAnswerChecker,
+  });
+
+  // LinkedIn own-post automation is refused by the server (by hand only).
+  await assert.rejects(on(comments, "linkedin", { ownAnswersOn: true }), refusedWith("modeNotOffered"));
+  await assert.rejects(on(comments, "x", { ownAnswersOn: true, ownMode: "auto", confirmOwnConsent: true }), refusedWith("modeNotOffered"));
+  await assert.rejects(on(comments, "youtube", { ownAnswersOn: true, ownMode: "auto" }), refusedWith("consentNotConfirmed"));
+  await assert.rejects(on(comments, "youtube", { ownAnswersOn: true, ownMode: "auto", confirmOwnConsent: true, ownDailyMax: 51 }), /between 1 and 50/);
+
+  await on(comments, "youtube", { handle: "@acme", ownAnswersOn: true, ownMode: "auto", confirmOwnConsent: true, ownDailyMax: 25 });
+  await on(comments, "instagram", { handle: "@acme_ig", ownAnswersOn: true, ownMode: "auto", confirmOwnConsent: true, ownDailyMax: 20 });
+  await comments.startRound("p1", AGENT);
+
+  // Complaint, refund, and undocumented question NEVER send automatically: they wait in the queue for a person.
+  const complaint = await comments.proposeOwnAnswer("p1", {
+    network: "youtube", url: "https://www.youtube.com/watch?v=ownVid1", parentCommentId: "pc_1",
+    author: "AngryUser", title: "Our launch video", incomingText: "This app is completely broken and lost all my data!",
+    text: "Sorry to hear that — let us look into your logs right away.",
+  }, AGENT);
+  const refund = await comments.proposeOwnAnswer("p1", {
+    network: "instagram", url: "https://www.instagram.com/reel/OwnReel1/", parentCommentId: "pc_2",
+    author: "Buyer", title: "Our reel", incomingText: "Can I get a refund? I was billed twice.",
+    text: "Please check your billing email and we will help immediately.",
+  }, AGENT);
+  const notInDocs = await comments.proposeOwnAnswer("p1", {
+    network: "youtube", url: "https://www.youtube.com/watch?v=ownVid1", parentCommentId: "pc_3",
+    author: "Curious", title: "Our launch video", incomingText: "Is FreeBSD on your roadmap?",
+    text: "We focus on Linux and macOS right now.",
+  }, AGENT);
+  assert.deepEqual([complaint.status, complaint.needsPerson, complaint.escalationCode], ["ready", true, "complaint"]);
+  assert.deepEqual([refund.status, refund.needsPerson, refund.escalationCode], ["ready", true, "refund"]);
+  assert.deepEqual([notInDocs.status, notInDocs.needsPerson, notInDocs.escalationCode], ["ready", true, "notInDocs"]);
+  assert.equal((await comments.flushAuto()).length, 0, "escalated own-post answers must never auto-send");
+  assert.equal(replies.length, 0);
+
+  // Own comment and recognised bot are skipped completely.
+  const ownSkip = await comments.proposeOwnAnswer("p1", {
+    network: "youtube", url: "https://www.youtube.com/watch?v=ownVid1", parentCommentId: "pc_4",
+    author: "@acme", title: "Our launch video", incomingText: "Thanks everyone!", text: "Glad you enjoyed watching this video!",
+  }, AGENT);
+  const botSkip = await comments.proposeOwnAnswer("p1", {
+    network: "youtube", url: "https://www.youtube.com/watch?v=ownVid1", parentCommentId: "pc_5",
+    author: "promo_bot", title: "Our launch video", incomingText: "Great content", text: "Thanks for watching our walkthrough!",
+  }, AGENT);
+  assert.deepEqual([ownSkip.status, ownSkip.code], ["refused", "ownComment"]);
+  assert.deepEqual([botSkip.status, botSkip.code], ["refused", "botAuthor"]);
+
+  // Safe doc-grounded question sends automatically; max 2 replies to the same person under 1 post; 1 reply per comment.
+  const ok1 = await comments.proposeOwnAnswer("p1", {
+    network: "youtube", url: "https://www.youtube.com/watch?v=ownVid1", parentCommentId: "pc_6",
+    author: "Alice", title: "Our launch video", incomingText: "Does this run on macOS?", text: "Yes, it runs on both Linux and macOS with Node 22!",
+  }, AGENT);
+  const dupComment = await comments.proposeOwnAnswer("p1", {
+    network: "youtube", url: "https://www.youtube.com/watch?v=ownVid1", parentCommentId: "pc_6",
+    author: "Alice", title: "Our launch video", incomingText: "Does this run on macOS?", text: "Yes, macOS is supported out of the box.",
+  }, AGENT);
+  const ok2 = await comments.proposeOwnAnswer("p1", {
+    network: "youtube", url: "https://www.youtube.com/watch?v=ownVid1", parentCommentId: "pc_7",
+    author: "Alice", title: "Our launch video", incomingText: "Is it open source?", text: "Yes, it is free and open source under the MIT license.",
+  }, AGENT);
+  const thirdToAlice = await comments.proposeOwnAnswer("p1", {
+    network: "youtube", url: "https://www.youtube.com/watch?v=ownVid1", parentCommentId: "pc_8",
+    author: "Alice", title: "Our launch video", incomingText: "Where are files kept?", text: "All project files stay stored locally on your machine.",
+  }, AGENT);
+  const igOk = await comments.proposeOwnAnswer("p1", {
+    network: "instagram", url: "https://www.instagram.com/reel/OwnReel1/", parentCommentId: "pc_9",
+    author: "Bob", title: "Our reel", incomingText: "Does it need cloud hosting?", text: "No, it is completely self-hosted on your own machine.",
+  }, AGENT);
+  assert.equal(ok1.status, "sent");
+  assert.deepEqual([dupComment.status, dupComment.code], ["refused", "sameComment"]);
+  assert.equal(ok2.status, "sent");
+  assert.deepEqual([thirdToAlice.status, thirdToAlice.code], ["refused", "maxRepliesToPerson"]);
+  assert.equal(igOk.status, "sent");
+  assert.equal(replies.length, 3);
+
+  // Owner can still review and manually tap Send on an escalated complaint card.
+  await comments.sendCard("p1", complaint.id, "Ana");
+  assert.equal(replies.length, 4);
+});

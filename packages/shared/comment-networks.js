@@ -7,20 +7,21 @@ export const COMMENT_MODES = ["copy", "tap", "auto", "browser", "browserAuto"];
 // Modes with a working path behind them. A network's other modes appear once their sender is shipped.
 export const READY_COMMENT_MODES = ["copy", "tap", "auto", "browser", "browserAuto"];
 
-// modes = offered for comments on other accounts' posts; maxTextLength keeps a comment short, under the site's own limit.
-// Every network starts on "copy". "browserAuto" is opt-in per network, after explicit risk acknowledgement by the owner.
+// modes = offered for comments on other accounts' posts; ownModes = offered for answers under our own posts (LinkedIn stays by hand).
+// Every network starts on "copy" for others' posts.
 export const COMMENT_NETWORKS = {
-  youtube: { label: "YouTube", modes: ["copy", "tap", "auto", "browser", "browserAuto"], maxTextLength: 600 },
-  threads: { label: "Threads", modes: ["copy", "browser", "browserAuto"], maxTextLength: 500 },
-  instagram: { label: "Instagram", modes: ["copy", "browser", "browserAuto"], maxTextLength: 600 },
-  facebook: { label: "Facebook", modes: ["copy", "browser", "browserAuto"], maxTextLength: 600 },
-  tiktok: { label: "TikTok", modes: ["copy", "browser", "browserAuto"], maxTextLength: 150 },
-  x: { label: "X", modes: ["copy", "browser", "browserAuto"], maxTextLength: 280 },
-  linkedin: { label: "LinkedIn", modes: ["copy", "browserAuto"], maxTextLength: 600 },
-  reddit: { label: "Reddit", modes: ["copy", "browserAuto"], maxTextLength: 1000, hasCommunities: true },
+  youtube: { label: "YouTube", modes: ["copy", "tap", "auto", "browser", "browserAuto"], ownModes: ["copy", "tap", "auto"], maxTextLength: 600 },
+  threads: { label: "Threads", modes: ["copy", "browser", "browserAuto"], ownModes: ["copy", "tap", "auto"], maxTextLength: 500 },
+  instagram: { label: "Instagram", modes: ["copy", "browser", "browserAuto"], ownModes: ["copy", "tap", "auto"], maxTextLength: 600 },
+  facebook: { label: "Facebook", modes: ["copy", "browser", "browserAuto"], ownModes: ["copy", "tap", "auto"], maxTextLength: 600 },
+  tiktok: { label: "TikTok", modes: ["copy", "browser", "browserAuto"], ownModes: ["copy", "tap", "auto"], maxTextLength: 150 },
+  x: { label: "X", modes: ["copy", "browser", "browserAuto"], ownModes: ["copy"], maxTextLength: 280 },
+  linkedin: { label: "LinkedIn", modes: ["copy", "browserAuto"], ownModes: [], maxTextLength: 600 },
+  reddit: { label: "Reddit", modes: ["copy", "browserAuto"], ownModes: ["copy"], maxTextLength: 1000, hasCommunities: true },
 };
 
 export const COMMENT_CAPS = { start: 2, firstMonth: 3, highest: 10, reddit: 1 };
+export const OWN_ANSWER_CAPS = { start: 20, highest: 50 };
 
 const id = (pattern) => (url) => url.pathname.match(pattern)?.[1] || null;
 const fromQuery = (name) => (url) => (/^[\w-]+$/.test(url.searchParams.get(name) || "") ? url.searchParams.get(name) : null);

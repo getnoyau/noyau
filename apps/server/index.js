@@ -158,7 +158,9 @@ import { ReviewService } from "./reviews.js";
 import { agentReviewRoutes, reviewRoutes } from "./review-routes.js";
 import { CommentService } from "./comments/comment-service.js";
 import { createProxyChecker } from "./comments/comment-check.js";
+import { createOwnAnswerProxyChecker } from "./comments/own-answer-check.js";
 import { CommentSendGuard } from "./comments/send-guard.js";
+import { SocialReplySender } from "./comments/social-reply-senders.js";
 import { YouTubeCommentSender } from "./comments/youtube-sender.js";
 import { agentCommentRoutes, commentRoutes } from "./routes/comments.js";
 import { AiWorkers } from "./ai-workers.js";
@@ -1670,8 +1672,13 @@ const playbooks = new PlaybookService({
 });
 await playbooks.load();
 // Useful comments: the playbook's run is the pause button; a round that leaves something to send tells the owner once.
-const youtubeCommentSender = new YouTubeCommentSender({ dir: path.join(dataDir, "comments") });
-await youtubeCommentSender.load();
+const commentsDir = path.join(dataDir, "comments");
+const youtubeCommentSender = new YouTubeCommentSender({ dir: commentsDir });
+const instagramReplySender = new SocialReplySender({ network: "instagram", dir: commentsDir });
+const facebookReplySender = new SocialReplySender({ network: "facebook", dir: commentsDir });
+const threadsReplySender = new SocialReplySender({ network: "threads", dir: commentsDir });
+const tiktokReplySender = new SocialReplySender({ network: "tiktok", dir: commentsDir });
+await Promise.all([youtubeCommentSender, instagramReplySender, facebookReplySender, threadsReplySender, tiktokReplySender].map((sender) => sender.load()));
 const commentSendGuard = new CommentSendGuard();
 async function readProjectDocsSnippet(projectId) {
   const rootPath = projects.get(projectId)?.rootPath;
@@ -1686,8 +1693,9 @@ async function readProjectDocsSnippet(projectId) {
 }
 const comments = new CommentService({
   file: path.join(dataDir, "comments.json"),
-  senders: { youtube: youtubeCommentSender },
+  senders: { youtube: youtubeCommentSender, instagram: instagramReplySender, facebook: facebookReplySender, threads: threadsReplySender, tiktok: tiktokReplySender },
   checker: createProxyChecker(),
+  ownAnswerChecker: createOwnAnswerProxyChecker(),
   sendGuard: commentSendGuard,
   deps: {
     productName: (projectId) => projects.get(projectId)?.name || "",

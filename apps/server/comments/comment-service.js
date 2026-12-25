@@ -2,11 +2,12 @@
 // Useful comments, per project: networks a person turned on, rounds run by an agent, the queue a person sends from, and the log.
 // The agent only proposes. Every limit is checked here, whatever the agent or the page asks.
 import crypto from "node:crypto";
-import { COMMENT_CAPS, COMMENT_NETWORKS, READY_COMMENT_MODES, parsePostUrl } from "../../../packages/shared/comment-networks.js";
+import { COMMENT_CAPS, COMMENT_NETWORKS, OWN_ANSWER_CAPS, READY_COMMENT_MODES, parsePostUrl } from "../../../packages/shared/comment-networks.js";
 import { SessionStore } from "../session-store.js";
 import {
-  CARD_LIFE_MS, DAY_MS, REFUSAL_PAUSE_MS, SENDING_LIFE_MS, checkProposal, checkText, communityBlock, dailyMaxOf, highestDailyMax, networkBlock, nextSlotAt, normalName, refusal,
+  CARD_LIFE_MS, DAY_MS, REFUSAL_PAUSE_MS, SENDING_LIFE_MS, checkOwnAnswerProposal, checkProposal, checkText, communityBlock, dailyMaxOf, highestDailyMax, networkBlock, nextOwnAnswerSlotAt, nextSlotAt, normalName, ownAnswerBlock, ownDailyMaxOf, refusal,
 } from "./comment-rules.js";
+import { classifyOwnComment } from "./own-answer-check.js";
 import { sanitizePreparedText } from "./send-guard.js";
 
 const LIMITS = { handle: 80, author: 120, title: 300, reason: 300, text: 2_000, disclosure: 200, topic: 80, rules: 20_000, by: 120, excerpt: 1_500 };
@@ -52,9 +53,9 @@ export class CommentService {
   // deps: runStatus(projectId) "active" | "paused" | "none", productName(projectId), projectDocs(projectId),
   // onRoundEnded({ projectId, round, waiting }), onProgress(projectId)
   // senders: { youtube?: YouTubeCommentSender }; checker: async (...) => { ok, verdict, code, reason }; sendGuard: CommentSendGuard
-  constructor({ file, deps = {}, senders = {}, checker = null, sendGuard = null, now = () => Date.now(), readyModes = READY_COMMENT_MODES }) {
+  constructor({ file, deps = {}, senders = {}, checker = null, ownAnswerChecker = null, sendGuard = null, now = () => Date.now(), readyModes = READY_COMMENT_MODES }) {
     this.store = new SessionStore(file);
-    Object.assign(this, { deps, senders, checker, sendGuard, now, readyModes });
+    Object.assign(this, { deps, senders, checker, ownAnswerChecker, sendGuard, now, readyModes });
     this.chains = new Map();
     if (this.sendGuard?.setOnLock) {
       this.sendGuard.setOnLock((guard) => this.markPreparedLocked(guard.projectId, guard.cardId));
@@ -191,16 +192,24 @@ export class CommentService {
     const offered = this.network(network);
     const isTurnedOn = await this.change(projectId, (state) => {
       const now = this.now();
-      const before = state.networks[network] || { isOn: false, handle: "", mode: "copy", dailyMax: COMMENT_CAPS.start, since: null, refusals: [], pausedUntil: null, needsPerson: false, browserAutoConfirmedAt: null, browserAutoConfirmedBy: "", browserConfirmedAt: null, browserConfirmedBy: "", autoConsentAt: null, autoConsentBy: "" };
+      const before = state.networks[network] || { isOn: false, handle: "", mode: "copy", dailyMax: COMMENT_CAPS.start, since: null, refusals: [], pausedUntil: null, needsPerson: false, browserAutoConfirmedAt: null, browserAutoConfirmedBy: "", browserConfirmedAt: null, browserConfirmedBy: "", autoConsentAt: null, autoConsentBy: "", ownAnswersOn: false, ownMode: "copy", ownDailyMax: OWN_ANSWER_CAPS.start, ownConsentAt: null, ownConsentBy: "" };
       const next = { ...before };
       if (input.handle !== undefined) next.handle = oneLine(input.handle, LIMITS.handle).replace(/^@/, "");
       if (input.isOn !== undefined) next.isOn = Boolean(input.isOn);
+      if (input.ownAnswersOn !== undefined) {
+        if (input.ownAnswersOn && !offered.ownModes?.length) throw fail(`${offered.label} only supports answering comments by hand.`, 403, "modeNotOffered");
+        next.ownAnswersOn = Boolean(input.ownAnswersOn);
+      }
       if (input.mode !== undefined) {
         if (!offered.modes.includes(input.mode)) throw fail(`${offered.label} does not allow this way of sending.`, 403, "modeNotOffered");
         if (!this.readyModes.includes(input.mode)) throw fail("This way of sending is not available yet.", 409, "modeNotReady");
         next.mode = input.mode;
       }
-      if (next.isOn && !next.handle) throw fail("Enter the account these comments are sent from.");
+      if (input.ownMode !== undefined) {
+        if (!offered.ownModes?.includes(input.ownMode)) throw fail(`${offered.label} does not allow this mode for own-post answers.`, 403, "modeNotOffered");
+        next.ownMode = input.ownMode;
+      }
+      if ((next.isOn || next.ownAnswersOn) && !next.handle) throw fail("Enter the account these comments are sent from.");
       const handleChanged = normalName(before.handle) !== normalName(next.handle);
       if (next.mode === "browserAuto") {
         const needsRisk = before.mode !== "browserAuto" || !before.browserAutoConfirmedAt || (next.isOn && handleChanged);
@@ -223,9 +232,18 @@ export class CommentService {
       } else {
         Object.assign(next, { autoConsentAt: null, autoConsentBy: "" });
       }
+      if (next.ownMode === "auto" && next.ownAnswersOn) {
+        const needsOwnConsent = before.ownMode !== "auto" || !before.ownConsentAt || handleChanged;
+        if (needsOwnConsent && input.confirmOwnConsent !== true && input.confirmConsent !== true) {
+          throw fail("Confirm consent before turning on automatic answers under your own posts.", 400, "consentNotConfirmed");
+        }
+        if (input.confirmOwnConsent === true || input.confirmConsent === true) Object.assign(next, { ownConsentAt: now, ownConsentBy: clean(by, LIMITS.by) });
+      } else if (next.ownMode !== "auto") {
+        Object.assign(next, { ownConsentAt: null, ownConsentBy: "" });
+      }
       // A new account starts its first month again: its trust is its own.
       if (next.isOn && (!before.since || handleChanged)) next.since = now;
-      if (handleChanged || next.mode !== before.mode || (next.isOn && !before.isOn)) {
+      if (handleChanged || next.mode !== before.mode || next.ownMode !== before.ownMode || (next.isOn && !before.isOn)) {
         Object.assign(next, { retryAfter: null, retryBackoffCount: 0, autoStoppedCode: null, autoStoppedDetail: "" });
       }
       if (handleChanged && before.handle) {
@@ -238,11 +256,15 @@ export class CommentService {
             });
           }
         }
-      } else if (next.mode !== before.mode) {
-        // Waiting cards follow the network's new mode (never marking an unchecked card as auto-checked).
-        for (const card of state.cards) {
-          if (card.network === network && card.status === "ready" && !card.fallbackCode) {
-            card.mode = next.mode;
+      } else {
+        if (next.mode !== before.mode) {
+          for (const card of state.cards) {
+            if (card.network === network && card.kind !== "ownAnswer" && card.status === "ready" && !card.fallbackCode) card.mode = next.mode;
+          }
+        }
+        if (next.ownMode !== before.ownMode) {
+          for (const card of state.cards) {
+            if (card.network === network && card.kind === "ownAnswer" && card.status === "ready" && !card.fallbackCode) card.mode = next.ownMode;
           }
         }
       }
@@ -251,8 +273,12 @@ export class CommentService {
         if (!Number.isInteger(input.dailyMax) || input.dailyMax < 1 || input.dailyMax > highest) throw fail(`Choose between 1 and ${highest} comments a day.`);
         next.dailyMax = input.dailyMax;
       }
+      if (input.ownDailyMax !== undefined) {
+        if (!Number.isInteger(input.ownDailyMax) || input.ownDailyMax < 1 || input.ownDailyMax > OWN_ANSWER_CAPS.highest) throw fail(`Choose between 1 and ${OWN_ANSWER_CAPS.highest} own-post answers a day.`);
+        next.ownDailyMax = input.ownDailyMax;
+      }
       state.networks[network] = { ...next, confirmedAt: now, confirmedBy: clean(by, LIMITS.by) };
-      return next.isOn && !before.isOn;
+      return (next.isOn && !before.isOn) || (next.ownAnswersOn && !before.ownAnswersOn);
     });
     if (isTurnedOn) await this.deps.onProgress?.(projectId);
     return this.view(projectId);
@@ -463,17 +489,113 @@ export class CommentService {
     return saved;
   }
 
+  // Propose an answer under one of the project's own posts (YouTube, Instagram, Facebook, Threads, TikTok, X).
+  // Complaints, refunds, legal/health/safety/distress/minors, asking for a human, or questions not covered by project docs
+  // NEVER send automatically — they wait in the queue for a person.
+  async proposeOwnAnswer(projectId, input = {}, by = {}) {
+    const offered = this.network(input.network);
+    if (!offered.ownModes?.length) throw fail(`${offered.label} only supports answering comments by hand.`, 403, "modeNotOffered");
+    const post = parsePostUrl(input.network, input.url);
+    if (!post) throw fail("Give the https address of one post on this network.");
+    const parentCommentId = oneLine(input.parentCommentId, 160);
+    if (!parentCommentId) throw fail("Missing: parentCommentId.");
+    const proposal = {
+      kind: "ownAnswer",
+      network: input.network,
+      postKey: post.key,
+      url: post.url,
+      parentCommentId,
+      author: oneLine(input.author, LIMITS.author),
+      isBot: input.isBot === true,
+      title: oneLine(input.title, LIMITS.title),
+      incomingText: clean(input.incomingText, LIMITS.text),
+      reason: oneLine(input.reason || "Answer to a comment under our own post.", LIMITS.reason),
+      text: clean(input.text, LIMITS.text),
+      score: 100,
+      publishedAt: this.now(),
+    };
+    for (const name of ["author", "title", "incomingText", "text"]) if (!proposal[name]) throw fail(`Missing: ${name}.`);
+
+    const precheck = await this.serial(projectId, async () => {
+      const state = this.state(projectId);
+      this.openRound(state, by);
+      const settings = state.networks[input.network];
+      const refused = checkOwnAnswerProposal({ proposal, settings, cards: state.cards, runStatus: this.runStatus(projectId), now: this.now() });
+      return { refused, settings };
+    });
+
+    let answerCheck = null;
+    if (!precheck.refused) {
+      const triage = classifyOwnComment({ author: proposal.author, ownHandle: precheck.settings?.handle || "", isBot: proposal.isBot, incomingText: proposal.incomingText, answerText: proposal.text });
+      if (triage.action !== "check") {
+        answerCheck = { ...triage, verdict: "no" };
+      } else if (precheck.settings?.ownMode === "auto") {
+        const projectDocs = await Promise.resolve(this.deps.projectDocs?.(projectId)).catch(() => "");
+        if (!this.ownAnswerChecker) {
+          answerCheck = { action: "escalate", verdict: "unsure", code: "checkUnsure", reason: "No check model is configured: waits for a person." };
+        } else {
+          answerCheck = await this.ownAnswerChecker({
+            author: proposal.author,
+            ownHandle: precheck.settings?.handle || "",
+            isBot: proposal.isBot,
+            incomingText: proposal.incomingText,
+            answerText: proposal.text,
+            productName: this.deps.productName?.(projectId) || "",
+            projectDocs: projectDocs || "",
+          });
+        }
+      }
+    }
+
+    const saved = await this.change(projectId, (state) => {
+      const round = this.openRound(state, by);
+      const settings = state.networks[input.network];
+      const ruleRefused = checkOwnAnswerProposal({ proposal, settings, cards: state.cards, runStatus: this.runStatus(projectId), now: this.now() });
+      const skipRefused = !ruleRefused && answerCheck?.action === "skip" ? refusal(answerCheck.code, answerCheck.reason) : null;
+      const refused = ruleRefused || skipRefused;
+      const escalated = !refused && answerCheck?.action === "escalate";
+      const card = {
+        id: newId("ca"),
+        roundId: round.id,
+        ...proposal,
+        account: settings?.handle || "",
+        mode: settings?.ownMode || "copy",
+        status: refused ? "refused" : "ready",
+        ...(escalated ? { needsPerson: true, escalationCode: answerCheck.code, escalationReason: answerCheck.reason } : {}),
+        ...(answerCheck && !refused && !escalated ? { checkVerdict: answerCheck.verdict, checkedAt: this.now() } : {}),
+        ...(refused ? { code: refused.code, detail: refused.message } : {}),
+        createdAt: this.now(),
+        openedAt: null,
+        decidedAt: refused ? this.now() : null,
+        decidedBy: null,
+      };
+      state.cards.push(card);
+      return card;
+    });
+
+    if (saved.status === "ready" && saved.mode === "auto" && !saved.needsPerson && saved.checkVerdict === "yes") {
+      return this.trySendAuto(projectId, saved.id);
+    }
+    return saved;
+  }
+
   // Crash-safe 3-phase server send: reserve slot on disk first -> call external API -> record outcome.
-  // If the server crashes during Phase 2, state() settles the card to "unknown" after 15 minutes and never sends twice.
+  // Supports both comments on others' posts (sender.send) and answers under own posts (sender.reply).
   async executeServerSend(projectId, cardId, { allowedModes, isAutomatic = false, by, throwOnPreSendError }) {
-    const senderName = await this.change(projectId, (state) => {
+    const job = await this.change(projectId, (state) => {
       const card = state.cards.find((item) => item.id === cardId);
       if (!card) throw fail("Comment not found.", 404);
       if (card.status !== "ready") throw fail(card.status === "expired" ? "This comment expired after 48 hours." : "This comment was already handled.", 409, "handled");
       const settings = state.networks[card.network];
-      if (!settings?.isOn || !allowedModes.includes(settings.mode)) throw fail("This network is not set to server-side sending.", 403, "modeNotServerSend");
-      if (isAutomatic && (!settings.autoConsentAt || card.checkVerdict !== "yes")) {
-        throw fail("Automatic send requires prior channel consent and a passing check step.", 403, "autoNotCleared");
+      const isOwn = card.kind === "ownAnswer";
+      const activeMode = isOwn ? settings?.ownMode : settings?.mode;
+      const isEnabled = isOwn ? settings?.ownAnswersOn : settings?.isOn;
+      if (!isEnabled || !allowedModes.includes(activeMode)) throw fail("This network is not set to server-side sending.", 403, "modeNotServerSend");
+      if (isAutomatic) {
+        const hasConsent = isOwn ? settings.ownConsentAt : settings.autoConsentAt;
+        if (!hasConsent || card.checkVerdict !== "yes" || card.needsPerson) {
+          throw fail("Automatic send requires prior consent and a passing check step.", 403, "autoNotCleared");
+        }
       }
       if (card.fallbackCode || (card.account && normalName(card.account) !== normalName(settings.handle))) {
         throw fail("This comment was prepared for another account: review it in Copy + open or skip it.", 409, "accountChanged");
@@ -481,22 +603,24 @@ export class CommentService {
       const sender = this.senders[card.network];
       if (!sender || !sender.status(projectId).connected) throw fail(`Connect ${COMMENT_NETWORKS[card.network].label} API before sending through the server.`, 409, "senderMissing");
       const now = this.now();
-      const blocked = networkBlock({ settings, runStatus: this.runStatus(projectId), now });
+      const blocked = isOwn ? ownAnswerBlock({ settings, runStatus: this.runStatus(projectId), now }) : networkBlock({ settings, runStatus: this.runStatus(projectId), now });
       if (blocked) throw fail(blocked.message, 409, blocked.code);
       if (isAutomatic) {
         if (settings.autoStoppedCode) throw fail(settings.autoStoppedDetail || "Automatic sending stopped until the account or connection changes.", 409, settings.autoStoppedCode);
         if (settings.retryAfter && settings.retryAfter > now) throw fail("Waiting before trying again on this network.", 409, "retryBackoff");
       }
-      const freeAt = nextSlotAt({ network: card.network, settings, cards: state.cards, card, now });
+      const freeAt = isOwn ? nextOwnAnswerSlotAt({ network: card.network, settings, cards: state.cards, card, now }) : nextSlotAt({ network: card.network, settings, cards: state.cards, card, now });
       if (freeAt > now) throw fail("The limit of this network is reached: this comment has to wait.", 409, "wait");
       Object.assign(card, { status: "sending", openedAt: now, account: settings.handle, fallbackDetail: "" });
-      return { network: card.network, expectedHandle: settings.handle, videoId: card.postKey, text: card.text };
+      return { isOwn, network: card.network, expectedHandle: settings.handle, videoId: card.postKey, parentCommentId: card.parentCommentId || "", postUrl: card.url, text: card.text };
     });
 
-    const sender = this.senders[senderName.network];
+    const sender = this.senders[job.network];
     let result;
     try {
-      result = await sender.send({ projectId, expectedHandle: senderName.expectedHandle, videoId: senderName.videoId, text: senderName.text });
+      result = job.isOwn
+        ? await sender.reply({ projectId, expectedHandle: job.expectedHandle, parentCommentId: job.parentCommentId, videoId: job.videoId, postUrl: job.postUrl, text: job.text })
+        : await sender.send({ projectId, expectedHandle: job.expectedHandle, videoId: job.videoId, text: job.text });
     } catch (error) {
       result = { status: "unknown", code: "unknown", detail: error?.message || "Unexpected error while sending." };
     }
@@ -575,17 +699,22 @@ export class CommentService {
       const state = this.state(projectId);
       const now = this.now();
       const ready = state.cards
-        .filter((card) => card.status === "ready" && card.mode === "auto" && card.checkVerdict === "yes" && !card.fallbackCode)
+        .filter((card) => card.status === "ready" && card.mode === "auto" && card.checkVerdict === "yes" && !card.fallbackCode && !card.needsPerson)
         .sort((a, b) => a.createdAt - b.createdAt);
       for (const card of ready) {
         const settings = state.networks[card.network];
-        if (!settings?.isOn || settings.mode !== "auto" || !settings.autoConsentAt) continue;
+        const isOwn = card.kind === "ownAnswer";
+        const isEnabled = isOwn ? settings?.ownAnswersOn : settings?.isOn;
+        const activeMode = isOwn ? settings?.ownMode : settings?.mode;
+        const hasConsent = isOwn ? settings?.ownConsentAt : settings?.autoConsentAt;
+        if (!isEnabled || activeMode !== "auto" || !hasConsent) continue;
         if (settings.autoStoppedCode || (settings.retryAfter && settings.retryAfter > now)) continue;
-        if (networkBlock({ settings, runStatus: "active", now })) continue;
+        if (isOwn ? ownAnswerBlock({ settings, runStatus: "active", now }) : networkBlock({ settings, runStatus: "active", now })) continue;
         if (!this.senders[card.network]?.status(projectId).connected) continue;
-        if (nextSlotAt({ network: card.network, settings, cards: state.cards, card, now }) > now) continue;
+        const freeAt = isOwn ? nextOwnAnswerSlotAt({ network: card.network, settings, cards: state.cards, card, now }) : nextSlotAt({ network: card.network, settings, cards: state.cards, card, now });
+        if (freeAt > now) continue;
         const outcome = await this.trySendAuto(projectId, card.id);
-        if (outcome?.status === "sent") sent.push({ projectId, cardId: card.id, network: card.network });
+        if (outcome?.status === "sent") sent.push({ projectId, cardId: card.id, network: card.network, kind: card.kind || "comment" });
         break;
       }
     }
@@ -868,7 +997,7 @@ export class CommentService {
   // What the playbook's setup steps wait for (detect.comments).
   facts(projectId) {
     const state = this.state(projectId);
-    return { network: Object.values(state.networks).some((network) => network.isOn), topics: state.topics.length > 0, round: state.rounds.some((round) => round.endedAt && !round.isInterrupted) };
+    return { network: Object.values(state.networks).some((network) => network.isOn || network.ownAnswersOn), topics: state.topics.length > 0, round: state.rounds.some((round) => round.endedAt && !round.isInterrupted) };
   }
 
   waiting(projectId) {
@@ -880,18 +1009,44 @@ export class CommentService {
     const now = this.now();
     const runStatus = this.runStatus(projectId);
     const networks = Object.entries(COMMENT_NETWORKS).map(([id, offered]) => {
-      const settings = state.networks[id] || { isOn: false, handle: "", mode: "copy", dailyMax: COMMENT_CAPS.start, since: null, browserAutoConfirmedAt: null, browserConfirmedAt: null, autoConsentAt: null };
-      const blocked = settings.isOn && runStatus === "active" ? networkBlock({ settings, runStatus, now }) : null;
-      return { id, label: offered.label, modes: offered.modes.filter((mode) => this.readyModes.includes(mode)), isOn: settings.isOn, handle: settings.handle, mode: settings.mode, browserAutoConfirmedAt: settings.browserAutoConfirmedAt || null, browserConfirmedAt: settings.browserConfirmedAt || null, autoConsentAt: settings.autoConsentAt || null, dailyMax: dailyMaxOf(id, settings, now), highestDailyMax: highestDailyMax(id, settings, now), blocked: blocked ? { code: blocked.code, until: blocked.until || null } : null };
+      const settings = state.networks[id] || { isOn: false, handle: "", mode: "copy", dailyMax: COMMENT_CAPS.start, since: null, browserAutoConfirmedAt: null, browserConfirmedAt: null, autoConsentAt: null, ownAnswersOn: false, ownMode: "copy", ownDailyMax: OWN_ANSWER_CAPS.start, ownConsentAt: null };
+      const blocked = (settings.isOn || settings.ownAnswersOn) && runStatus === "active" ? (settings.isOn ? networkBlock({ settings, runStatus, now }) : ownAnswerBlock({ settings, runStatus, now })) : null;
+      const sentTodayComments = state.cards.filter((card) => card.network === id && card.kind !== "ownAnswer" && card.status === "sent" && now - (card.decidedAt || card.openedAt || 0) < DAY_MS).length;
+      const sentTodayOwn = state.cards.filter((card) => card.network === id && card.kind === "ownAnswer" && card.status === "sent" && now - (card.decidedAt || card.openedAt || 0) < DAY_MS).length;
+      return {
+        id, label: offered.label,
+        modes: offered.modes.filter((mode) => this.readyModes.includes(mode)),
+        ownModes: offered.ownModes || [],
+        isOn: settings.isOn, handle: settings.handle, mode: settings.mode,
+        browserAutoConfirmedAt: settings.browserAutoConfirmedAt || null,
+        browserConfirmedAt: settings.browserConfirmedAt || null,
+        autoConsentAt: settings.autoConsentAt || null,
+        dailyMax: dailyMaxOf(id, settings, now),
+        highestDailyMax: highestDailyMax(id, settings, now),
+        sentTodayComments,
+        ownAnswersOn: Boolean(settings.ownAnswersOn),
+        ownMode: settings.ownMode || "copy",
+        ownConsentAt: settings.ownConsentAt || null,
+        ownDailyMax: ownDailyMaxOf(settings),
+        ownHighestDailyMax: OWN_ANSWER_CAPS.highest,
+        sentTodayOwn,
+        blocked: blocked ? { code: blocked.code, until: blocked.until || null } : null,
+      };
     });
+    const senderStatus = (id) => this.senders[id]?.status(projectId) || { connected: false, channelId: "", accountId: "", handle: "", title: "", updatedAt: null, notTriedOnRealService: ["facebook", "threads", "tiktok"].includes(id) };
     const senders = {
-      youtube: this.senders.youtube?.status(projectId) || { connected: false, channelId: "", handle: "", title: "", updatedAt: null },
+      youtube: senderStatus("youtube"),
+      instagram: senderStatus("instagram"),
+      facebook: senderStatus("facebook"),
+      threads: senderStatus("threads"),
+      tiktok: senderStatus("tiktok"),
     };
     const queue = state.cards.filter((card) => card.status === "ready" || card.status === "opened" || card.status === "prepared" || card.status === "sending").map((card) => {
       const settings = state.networks[card.network];
+      const isOwn = card.kind === "ownAnswer";
       const needsSender = (card.mode === "tap" || card.mode === "auto") && !this.senders[card.network]?.status(projectId).connected;
-      const blocked = networkBlock({ settings, runStatus, now }) || (card.community ? communityBlock(state.communities[card.community], now) : null) || (needsSender ? refusal("senderMissing", "Connect YouTube API to send through the server.") : null);
-      const freeAt = settings ? nextSlotAt({ network: card.network, settings, cards: state.cards, card, now }) : 0;
+      const blocked = (isOwn ? ownAnswerBlock({ settings, runStatus, now }) : networkBlock({ settings, runStatus, now })) || (!isOwn && card.community ? communityBlock(state.communities[card.community], now) : null) || (needsSender ? refusal("senderMissing", `Connect ${COMMENT_NETWORKS[card.network].label} API to send through the server.`) : null);
+      const freeAt = settings ? (isOwn ? nextOwnAnswerSlotAt({ network: card.network, settings, cards: state.cards, card, now }) : nextSlotAt({ network: card.network, settings, cards: state.cards, card, now })) : 0;
       const wait = blocked ? { code: blocked.code, until: blocked.until || null } : freeAt > now ? refusal("wait", "", { until: freeAt }) : null;
       return { ...card, expiresAt: (card.openedAt || card.createdAt) + CARD_LIFE_MS, wait: card.status === "ready" && wait ? { code: wait.code, until: wait.until || null } : null };
     });

@@ -12,6 +12,7 @@ const DEFAULT_TOKEN_URL = "https://oauth2.googleapis.com/token";
 const DEFAULT_API_ORIGIN = "https://www.googleapis.com";
 const CHANNELS_PATH = "/youtube/v3/channels?part=snippet&mine=true";
 const COMMENT_THREADS_PATH = "/youtube/v3/commentThreads?part=snippet";
+const COMMENTS_REPLY_PATH = "/youtube/v3/comments?part=snippet";
 const REFRESH_BUFFER_MS = 2 * 60_000;
 const REQUEST_TIMEOUT_MS = 20_000;
 const SPAM_REASONS = new Set(["commentSpam", "forbidden", "abuse", "channelSuspended", "accountSuspended", "insufficientPermissions"]);
@@ -190,6 +191,23 @@ export class YouTubeCommentSender {
   // Sends one top-level comment on a YouTube video after verifying the authenticated channel matches expectedHandle.
   // Never leaks tokens; distinguishes clear pre-send failures, spam refusals, and ambiguous unknown outcomes.
   async send({ projectId, expectedHandle, videoId, text }) {
+    return this.postComment({
+      projectId, expectedHandle, videoId,
+      path: COMMENT_THREADS_PATH,
+      payload: { snippet: { videoId: String(videoId), topLevelComment: { snippet: { textOriginal: String(text) } } } },
+    });
+  }
+
+  // Replies to a comment under one of the project's own YouTube videos (comments.insert with parentId).
+  async reply({ projectId, expectedHandle, parentCommentId, videoId = "", text }) {
+    return this.postComment({
+      projectId, expectedHandle, videoId,
+      path: COMMENTS_REPLY_PATH,
+      payload: { snippet: { parentId: String(parentCommentId), textOriginal: String(text) } },
+    });
+  }
+
+  async postComment({ projectId, expectedHandle, videoId, path: endpointPath, payload }) {
     const snapshot = this.records[projectId];
     const snapshotVersion = snapshot?.version || null;
     let creds = this.readCredentials(projectId);
@@ -232,19 +250,18 @@ export class YouTubeCommentSender {
       };
     }
 
-    const payload = { snippet: { videoId: String(videoId), topLevelComment: { snippet: { textOriginal: String(text) } } } };
     const res = await this.fetchJson(
-      `${this.apiOrigin}${COMMENT_THREADS_PATH}`,
+      `${this.apiOrigin}${endpointPath}`,
       { method: "POST", headers: { authorization: `Bearer ${creds.accessToken}`, "content-type": "application/json", accept: "application/json" }, body: JSON.stringify(payload) },
       secrets(),
     );
     if (res.networkError) {
-      // Request may have reached YouTube before the connection dropped: report unknown, never send twice.
       return { status: "unknown", code: "unknown", detail: `YouTube did not confirm the comment (${res.detail}). Check the video before sending again.` };
     }
     if (res.ok && res.body?.id) {
       const commentId = clean(res.body.id);
-      return { status: "sent", commentId, commentUrl: `https://www.youtube.com/watch?v=${encodeURIComponent(videoId)}&lc=${encodeURIComponent(commentId)}` };
+      const commentUrl = videoId ? `https://www.youtube.com/watch?v=${encodeURIComponent(videoId)}&lc=${encodeURIComponent(commentId)}` : "";
+      return { status: "sent", commentId, commentUrl };
     }
     if (res.ok) {
       return { status: "unknown", code: "unknown", detail: "YouTube answered without a comment ID. Check the video before sending again." };
