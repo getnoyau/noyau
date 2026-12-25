@@ -50,6 +50,15 @@ The review stays manual (diff and commit bodies go public), and so do the public
 
 Playwright starts the files in alphabetical order and gives one file to one worker, so a long file started last leaves the others idle. `e2e/long-specs.mjs` lists the files over 50 s; `playwright.config.mjs` runs them first, in the project `long`. Add a file there when a gate ends on it alone. Do not split files into parallel tests to go faster: each test then loads its own pages and servers.
 
+Tried and dropped (2026-12-25, 2891 tests, idle machine, one pass each):
+
+| Setting | e2e | Memory peak | Remark |
+|---|---|---|---|
+| 1 vite server, 16 workers (kept) | 591 s | 27.9 GB | CPU 64 % busy |
+| 4 vite servers, 16 workers | 580 s | 29.2 GB | within the usual variation |
+| 4 vite servers, 24 workers | 541 s | 30.7 GB | 8 % faster, CPU over 95 % busy half of the time |
+| 1 vite server, 24 workers (older order, 2878 tests) | 602 s | not measured | 4 % under its own reference of 628 s |
+
 ## By hand
 
 A branch or release merged without the queue must not put a new entry above the open (English-only) one: fold the waiting `changelog.d` fragments and the open entry into the newest entry first, and delete the fragments. `test/changelog.test.js` fails on an English-only entry that is not the newest, and the queue stops on it.

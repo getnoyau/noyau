@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // One slider for the memory agents receive, from the most economical to the most complete.
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { DEFAULT_MEMORY_LEVEL, isMemoryLevel, MEMORY_LEVELS, memoryBudgets } from "../../../../packages/shared/memory-levels.js";
 import { AppIcon } from "../app-icon.jsx";
 import { LOCALE, tr } from "../i18n.js";
@@ -19,6 +19,7 @@ const count = (tokens) => new Intl.NumberFormat(LOCALE).format(tokens);
 export function MemoryLevelSetting({ api }) {
   const [value, setValue] = useState(null);
   const [draft, setDraft] = useState(null);
+  const sending = useRef(null); // the level on its way to the server
   const [error, setError] = useState("");
   const [loadError, setLoadError] = useState("");
   useEffect(() => { api("/api/config/memory-level").then(setValue).catch((failure) => setLoadError(failure.message)); }, [api]);
@@ -28,12 +29,19 @@ export function MemoryLevelSetting({ api }) {
   const budgets = memoryBudgets(level);
   // The slider moves freely; the choice is sent once it is released.
   const commit = async () => {
-    if (!draft || draft === value.level) return setDraft(null);
+    if (!draft || draft === sending.current) return;
+    if (!sending.current && draft === value.level) return setDraft(null);
+    const sent = draft;
+    sending.current = sent;
     setError("");
     try {
-      const next = await api("/api/config/memory-level", { method: "PUT", body: JSON.stringify({ level: draft }) });
-      setValue((current) => ({ ...current, ...next }));
-    } catch (failure) { setError(failure.message); } finally { setDraft(null); }
+      const next = await api("/api/config/memory-level", { method: "PUT", body: JSON.stringify({ level: sent }) });
+      if (sending.current === sent) setValue((current) => ({ ...current, ...next }));
+    } catch (failure) { if (sending.current === sent) setError(failure.message); } finally {
+      if (sending.current === sent) sending.current = null;
+      // A choice made meanwhile stays, and goes when it is released.
+      setDraft((current) => (current === sent ? null : current));
+    }
   };
   return (
     <article className="setting-memory">

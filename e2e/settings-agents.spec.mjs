@@ -78,6 +78,42 @@ test('a member sees the agent settings without being able to change them', async
   await expect(section.getByText('Réglé par un administrateur.').first()).toBeVisible();
 });
 
+test('memory slider: a choice made while the previous one is being saved is not lost', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const state = await mock(page);
+  const held = [];
+  await page.route('**/api/config/memory-level', async (route) => {
+    if (route.request().method() !== 'PUT') return route.fallback();
+    await new Promise((resolve) => held.push(resolve));
+    return route.fallback();
+  });
+  const section = await openAgents(page);
+  const slider = section.locator('.setting-memory').getByRole('slider');
+  await expect(slider).toHaveValue('2');
+  const answer = async () => { const done = page.waitForResponse('**/api/config/memory-level'); held.shift()(); await (await done).finished(); };
+  await slider.focus();
+  await page.keyboard.press('ArrowRight');
+  await expect.poll(() => held.length).toBe(1);
+
+  // The answer comes between the press and the release of the next key.
+  await page.keyboard.down('Home');
+  await expect(slider).toHaveValue('0');
+  await answer();
+  await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 0)));
+  await expect(slider).toHaveValue('0');
+  await page.keyboard.up('Home');
+  await expect.poll(() => held.length).toBe(1);
+
+  // Back to the level saved before, while the last one is still on its way: it is sent too.
+  for (let step = 0; step < 3; step += 1) await page.keyboard.down('ArrowRight');
+  await page.keyboard.up('ArrowRight');
+  await expect.poll(() => held.length).toBe(2);
+  await answer();
+  await answer();
+  await expect.poll(() => state.puts.map((put) => put.level)).toEqual(['rich', 'saver', 'rich']);
+  await expect(slider).toHaveValue('3');
+});
+
 for (const theme of ['noyau', 'light']) for (const width of [1280, 390]) {
   test(`memory slider · ${theme} · ${width} px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
