@@ -5,6 +5,14 @@
 // package.json's version (test/changelog.test.js). A release translates it, then takes its notes from it (scripts/release-notes.mjs).
 export const CHANGELOG = [
   {
+    from: "0.365.2", to: "0.365.2", start: "2026-12-25", end: "2026-12-25",
+    en: { title: "Latest improvements", items: [
+      "The merge queue tests a batch of branches once and reuses the result when it lands exactly the same code.",
+      "Useful comments: Noyau recognises your own Reddit posts when the account was typed as u/name, and never comments on them.",
+      "A message the agent did not take is still reported when it is sent right after another one.",
+    ] },
+  },
+  {
     from: "0.365.0", to: "0.365.1", start: "2026-12-25", end: "2026-12-25",
     en: { title: "You choose how many comments go out, projects get a Memory tab, and plugins let you pick the AI", items: [
       "Useful comments: you choose how many go out each day, on other accounts and under your own posts, and Noyau no longer sets a maximum. It gives advice above the usual number, and still leaves 30 minutes between two comments on other accounts. The update raises nothing by itself: each network keeps the number applied until now.",

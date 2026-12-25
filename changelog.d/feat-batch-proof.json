@@ -1,6 +1,0 @@
-{
-  "kind": "patch",
-  "en": [
-    "The merge queue tests a batch of branches once and reuses the result when it lands exactly the same code."
-  ]
-}
