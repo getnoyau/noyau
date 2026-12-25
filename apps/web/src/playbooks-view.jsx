@@ -17,7 +17,10 @@ import { Modal } from "./ui/modal.jsx";
 import { ProjectMenu } from "./playbook-project-menu.jsx";
 import { PageActions } from "./shell/page-head.jsx";
 import { Button } from "./ui/button.jsx";
+import { EmptyState } from "./ui/empty-state.jsx";
+import { SearchField } from "./ui/search-field.jsx";
 import { Segmented } from "./ui/segmented.jsx";
+import { indexPlaybooks, searchPlaybooks } from "./playbook-search.js";
 import { AccessCreate } from "./access-create.jsx";
 import { CHROME_EXTENSION_GUIDE_URL, openChromeSettings } from "./chrome-agents.jsx";
 import "./vault.css";
@@ -779,7 +782,10 @@ export default function PlaybooksView({ api, projects = [], initialProjectId = n
   const [todo, setTodo] = useState(() => cache.todo.get(projectId) || []);
   const [category, setCategory] = useState("all");
   const [marks, setMarks] = useState(() => cache.marks.get(projectId) || {});
-  const [showMarked, setShowMarked] = useState(false);
+  const [query, setQuery] = useState("");
+  const searchInput = useRef(null);
+  // null until the founder folds or unfolds it: a search that only finds marked cards then opens the section.
+  const [showMarked, setShowMarked] = useState(null);
   const [screen, setScreen] = useState(() => { const resume = cache.resume; cache.resume = null; if (focus) seenFocus.add(focus); return resume || focusScreen(focus) || { name: "catalog" }; });
   const [skills, setSkills] = useState(cache.skills);
   const [busy, setBusy] = useState(false);
@@ -835,9 +841,24 @@ export default function PlaybooksView({ api, projects = [], initialProjectId = n
       setMarks(reply.marks || next); cache.marks.set(projectId, reply.marks || next);
     } catch (failure) { setMarks(previous); cache.marks.set(projectId, previous); setError(failure.message); }
   };
-  const inCategory = useMemo(() => list(catalog).filter((card) => category === "all" || card.category === category), [catalog, category]);
-  const cards = inCategory.filter((card) => !marks[card.id]);
-  const markedCards = inCategory.filter((card) => marks[card.id]);
+  // "/" focuses the search, as in Notes and Settings; Ctrl+K stays the global search.
+  useEffect(() => {
+    const onKey = (event) => {
+      if (event.key !== "/" || event.ctrlKey || event.metaKey || event.altKey || !searchInput.current) return;
+      if (event.target?.closest?.("input, textarea, select, [contenteditable]") || document.querySelector(".ny-modal-layer, .palette-backdrop")) return;
+      event.preventDefault();
+      searchInput.current.focus();
+      searchInput.current.select();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+  const index = useMemo(() => indexPlaybooks(list(catalog), pick, (id) => CATEGORY[id]), [catalog]);
+  const found = useMemo(() => searchPlaybooks(index, { query, category }), [index, query, category]);
+  const isSearching = Boolean(query.trim());
+  const cards = found.filter((card) => !marks[card.id]);
+  const markedCards = found.filter((card) => marks[card.id]);
+  const isMarkedOpen = showMarked ?? (isSearching && !cards.length);
   const categories = useMemo(() => [...new Set(list(catalog).map((card) => card.category))], [catalog]);
   const cardOf = (id) => list(catalog).find((card) => card.id === id) || null;
   const apply = async (card) => {
@@ -884,17 +905,24 @@ export default function PlaybooksView({ api, projects = [], initialProjectId = n
       </section>}
       <FounderTodo items={todo} onOpen={(item) => (item.kind === "review" ? setScreen({ name: "reviews", focus: item.id }) : openRun(item.runId, list(runs).find((run) => run.id === item.runId), item.id))} />
     </div>}
-    <nav className="pb-filters" aria-label={tr("playbooks.categories")}>
-      <button type="button" className={category === "all" ? "active" : ""} onClick={() => setCategory("all")}>{tr("common.allEverything")}</button>
-      {categories.map((id) => <button key={id} type="button" className={category === id ? "active" : ""} onClick={() => setCategory(id)}>{CATEGORY[id]}</button>)}
-    </nav>
+    <div className="pb-browse">
+      <SearchField inputRef={searchInput} value={query} onChange={setQuery} label={tr("playbooks.searchCatalog")} />
+      <nav className="pb-filters" aria-label={tr("playbooks.categories")}>
+        <button type="button" className={category === "all" ? "active" : ""} onClick={() => setCategory("all")}>{tr("common.allEverything")}</button>
+        {categories.map((id) => <button key={id} type="button" className={category === id ? "active" : ""} onClick={() => setCategory(id)}>{CATEGORY[id]}</button>)}
+      </nav>
+    </div>
+    <span className="ny-sr-only" role="status">{isSearching && catalog ? trCount(found.length, "playbooks.searchCount", "playbooks.searchCounts") : ""}</span>
     {catalog === null ? <div className="pb-grid">{[0, 1, 2].map((index) => <div key={index} className="pb-card pb-skeleton" aria-busy="true" />)}</div>
-      : <div className="pb-grid">{cards.map((card) => <Card key={card.id} card={card} onOpen={() => setScreen({ name: "detail", id: card.id })} onMark={project ? (value) => mark(card, value) : null} />)}</div>}
+      : isSearching && !found.length ? <EmptyState className="pb-empty" icon={<AppIcon name="search" size={20} />}
+        title={category === "all" ? tr("playbooks.searchEmpty", query.trim()) : tr("playbooks.searchEmptyCategory", query.trim(), CATEGORY[category])}
+        action={<Button onClick={() => { setQuery(""); searchInput.current?.focus(); }}>{tr("common.clearSearch")}</Button>} />
+      : cards.length > 0 && <div className="pb-grid">{cards.map((card) => <Card key={card.id} card={card} onOpen={() => setScreen({ name: "detail", id: card.id })} onMark={project ? (value) => mark(card, value) : null} />)}</div>}
     {markedCards.length > 0 && <section className="pb-marked" data-testid="pb-marked">
-      <button type="button" className="ghost pb-marked-toggle" aria-expanded={showMarked} onClick={() => setShowMarked(!showMarked)}>
-        <AppIcon name={showMarked ? "chevron-up" : "chevron-down"} size={14} />{tr("playbooks.markedCards", markedCards.length)}
+      <button type="button" className="ghost pb-marked-toggle" aria-expanded={isMarkedOpen} onClick={() => setShowMarked(!isMarkedOpen)}>
+        <AppIcon name={isMarkedOpen ? "chevron-up" : "chevron-down"} size={14} />{tr("playbooks.markedCards", markedCards.length)}
       </button>
-      {showMarked && <div className="pb-grid">{markedCards.map((card) => <Card key={card.id} card={card} mark={marks[card.id]} onOpen={() => setScreen({ name: "detail", id: card.id })} onMark={project ? (value) => mark(card, value) : null} />)}</div>}
+      {isMarkedOpen && <div className="pb-grid">{markedCards.map((card) => <Card key={card.id} card={card} mark={marks[card.id]} onOpen={() => setScreen({ name: "detail", id: card.id })} onMark={project ? (value) => mark(card, value) : null} />)}</div>}
     </section>}
   </div>;
 }

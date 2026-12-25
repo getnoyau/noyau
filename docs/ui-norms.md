@@ -24,6 +24,7 @@ Binding rules for every visible change. `docs/design-brief.md` sets the look; th
 | Action | `Button` (`primary`, `secondary`, `ghost`, `danger`; `sm`, `md`, `lg`) |
 | Icon-only action | `IconButton` (`label` required: aria-label and tooltip) |
 | Text input with label, hint, error | `Field` + `TextInput` / `TextArea` |
+| Search that filters a list | `SearchField` (Escape and a button clear it) |
 | One of 5+ options | `Select` |
 | On / off | `Switch` |
 | Select rows of a table, "select all" | `Checkbox` (`mixed` when some rows are selected) |

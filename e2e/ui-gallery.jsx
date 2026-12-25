@@ -15,6 +15,7 @@ import { AppIcon } from "../apps/web/src/app-icon.jsx";
 import { Button } from "../apps/web/src/ui/button.jsx";
 import { IconButton } from "../apps/web/src/ui/icon-button.jsx";
 import { Field, TextInput, TextArea } from "../apps/web/src/ui/field.jsx";
+import { SearchField } from "../apps/web/src/ui/search-field.jsx";
 import { Select } from "../apps/web/src/ui/select.jsx";
 import { Switch } from "../apps/web/src/ui/switch.jsx";
 import { Checkbox } from "../apps/web/src/ui/checkbox.jsx";
@@ -49,6 +50,8 @@ function Gallery() {
   const [tab, setTab] = useState("keys");
   const [model, setModel] = useState("sonnet");
   const [filter, setFilter] = useState(true);
+  const [search, setSearch] = useState("");
+  const [filledSearch, setFilledSearch] = useState("Atlas");
   const [chips, setChips] = useState(["2 hours", "Tonight 19:00", "Monday 9:00"]);
   return (
     <main className="gallery" data-testid="gallery">
@@ -79,6 +82,10 @@ function Gallery() {
         </div>
         <div className="gallery-line">
           {SIZES.map((size) => <TextInput key={size} size={size} aria-label={`Search ${size}`} placeholder={`Search (${size})`} />)}
+        </div>
+        <div className="gallery-line">
+          <SearchField label="Search machines" value={search} onChange={setSearch} />
+          <SearchField label="Search projects" value={filledSearch} onChange={setFilledSearch} />
         </div>
       </Section>
 

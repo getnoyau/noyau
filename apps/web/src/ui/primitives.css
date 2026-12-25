@@ -138,11 +138,20 @@
 .nyp-check input:focus-visible { outline: 2px solid var(--ny-focus); outline-offset: 2px; }
 .nyp-check:has(input:disabled) { opacity: .4; cursor: default; }
 
+/* Search field: the icon and the clear button sit inside the input */
+.nyp-search { position: relative; min-width: 0; }
+.nyp-search .nyp-input { padding-inline: var(--ny-space-8); appearance: none; }
+.nyp-search .nyp-input::-webkit-search-cancel-button { display: none; }
+.nyp-search-icon { position: absolute; inset: 0 auto 0 var(--ny-space-3); display: inline-flex; align-items: center; color: var(--ny-text-faint); pointer-events: none; }
+.nyp-search .nyp-search-clear { position: absolute; inset: 0 2px 0 auto; margin-block: auto; }
+
 /* Focus and touch */
 .nyp-button:focus-visible, .nyp-input:focus-visible, .nyp-switch:focus-visible, .nyp-segmented > button:focus-visible, .nyp-tabs > button:focus-visible, .nyp-chip-toggle:focus-visible, .nyp-chip-remove:focus-visible { outline: 2px solid var(--ny-focus); outline-offset: 2px; }
 @media (max-width: 759px), (pointer: coarse) {
   .nyp-button, .nyp-button.nyp-sm, .nyp-input, .nyp-input.nyp-sm, .nyp-select .ny-menu-select-trigger, .nyp-tabs > button { min-height: var(--ny-control-touch); }
   .nyp-icon, .nyp-icon.nyp-sm { width: var(--ny-control-touch); }
+  /* Under 16 px, iOS zooms the page when the field takes the focus. */
+  .nyp-search .nyp-input { min-height: var(--ny-touch-target); padding-inline-end: var(--ny-touch-target); font-size: var(--ny-text-lg); }
   .nyp-check { width: var(--ny-control-touch); height: var(--ny-control-touch); }
   .nyp-segmented > button, .nyp-segmented:is(.nyp-sm, .nyp-lg) > button { min-height: calc(var(--ny-control-touch) - 4px); }
   .nyp-chip { min-height: var(--ny-control-touch); }
