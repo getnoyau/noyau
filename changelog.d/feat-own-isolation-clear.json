@@ -1,7 +1,0 @@
-{
-  "kind": "patch",
-  "en": [
-    "Agent isolation is clearer: a project's settings say whether its agents are isolated today, Administration > Security lists the projects with their own choice, and on macOS both settings say that isolation is not available yet instead of offering it.",
-    "The strict sandbox can only be turned on for projects whose agents are isolated, and the settings search now finds every Administration card."
-  ]
-}

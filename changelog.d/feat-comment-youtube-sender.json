@@ -1,6 +1,0 @@
-{
-  "kind": "minor",
-  "en": [
-    "YouTube comments in \"Useful comments, every day\" can now be sent directly by the Noyau server in Tap to send or Automatic mode. Credentials are sealed on the server, the channel handle is verified before every send, tokens never reach agents or logs, and every automatic comment passes a separate tool-less safety and quality check."
-  ]
-}

@@ -1,6 +1,0 @@
-{
-  "kind": "patch",
-  "en": [
-    "Quotas: the Antigravity card shows the 5-hour and 7-day quota of the Gemini models directly, without the extra line underneath, and an Antigravity agent is judged on the quota of the model it really uses."
-  ]
-}

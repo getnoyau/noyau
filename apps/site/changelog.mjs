@@ -5,12 +5,27 @@
 // package.json's version (test/changelog.test.js). A release translates it, then takes its notes from it (scripts/release-notes.mjs).
 export const CHANGELOG = [
   {
-    from: "0.363.0", to: "0.363.0", start: "2026-12-25", end: "2026-12-25",
+    from: "0.363.0", to: "0.364.0", start: "2026-12-25", end: "2026-12-25",
     en: { title: "Latest improvements", items: [
       "Playbooks: a project only shows its own runs, no longer those of your other projects.",
       "Brand account playbooks open on the project's own logo, found in its folder, its agents' folders or its shared files; Noyau's logo only appears when the project has none.",
       "Avatars and banners can be generated for a project without a folder: they are kept in its shared files, in Brand images.",
       "Playbooks: a search field finds a playbook as you type, by its title, description, category or step names, ignoring accents. It combines with the selected category.",
+      "Added \"Prepared in browser\" mode with a server-side send guard on Instagram, Facebook, TikTok, Threads, X and YouTube: for a prepared comment, the agent opens the post and types the exact card text without line breaks, then the server locks that tab (and blocks the same site on your other tabs and real-screen windows while that card is open) so only you can click Send.",
+      "Added automatic answers under your own posts on YouTube, Instagram, Facebook, Threads and TikTok (via Zernio), grounded in the project's own documents with per-network quotas up to 50 a day. Before sending automatically, the server reads the parent comment and verifies post ownership through the official API (complaints, refund requests, legal/health/safety questions, distress, minors, requests for a human and questions not covered by the documents never send automatically and wait in the queue for a person). Facebook, Threads and TikTok answers have not been tested on the real services yet.",
+      "New playbook \"Useful comments, every day\": each morning an agent looks for recent posts and videos by other accounts where your project can help and writes a useful comment for each one. Every network starts on Copy + open, and you can also opt into 100% automatic browser publishing per network (Instagram, Facebook, Reddit, TikTok, YouTube, Threads, X, LinkedIn) after acknowledging the platform risk. Noyau enforces the limits on the server (few comments a day, 30-minute spacing, never the same post or text twice, no captcha bypass, automatic 48-hour pause on refusal), a pause button and a 12-month history you can export.",
+      "YouTube comments in \"Useful comments, every day\" can now be sent directly by the Noyau server in Tap to send or Automatic mode. Credentials are sealed on the server, the channel handle is verified before every send, tokens never reach agents or logs, and every automatic comment passes a separate tool-less safety and quality check.",
+      "New playbook, Connect your social accounts: tick the networks you already use, and an agent creates each key and connects it to Social for that project. It tells you which networks give figures and which do not.",
+      "The playbook comes first in the catalog when a project has social accounts but no key yet.",
+      "While it creates a key, an agent can sign in with the login from your vault without seeing it, in a password field of that network's own site only, and once you agree.",
+      "Agents keep their thread better. When an agent changes engine, the new one receives whole messages, starting with your unanswered requests and the last exchange, and the agent goes back to its previous engine if the new one does not start. Agents of a project now share short facts that expire or are replaced, and only you can lift a constraint. After a compaction, Claude agents get their up-to-date memory back. A new slider in the settings chooses between fewer tokens and more context.",
+      "Agent isolation is clearer: a project's settings say whether its agents are isolated today, Administration > Security lists the projects with their own choice, and on macOS both settings say that isolation is not available yet instead of offering it.",
+      "The strict sandbox can only be turned on for projects whose agents are isolated, and the settings search now finds every Administration card.",
+      "Added the project-scoped \"projects:comments\" plugin permission and capability bridge so plugins such as Social can display and manage your Useful comments queue, history, daily limits and pause switch while core keeps all server-side senders, quotas and guards.",
+      "In a project's list module, such as videos and scripts, an item now opens in a panel beside the list, or over the page on a phone, instead of unfolding under its row. A module can mark secondary fields with detail: true: they leave the row and the creation form and appear in that panel, behind a More details button, with a button to open a link in a new tab. A module without an archive shows all its items again, including those archived earlier.",
+      "Quotas: the Antigravity card shows the 5-hour and 7-day quota of the Gemini models directly, without the extra line underneath, and an Antigravity agent is judged on the quota of the model it really uses.",
+      "Plugin pages such as Social: a project logo saved as an SVG without a size is no longer squeezed to half its width in some browsers.",
+      "The README, the contributing guide and the site footer link to the licence, trademark, support and governance pages again, and the README says which licence covers Noyau, its plugin SDK, its examples and its plugins.",
     ] },
   },
   {

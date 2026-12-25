@@ -1,8 +1,0 @@
-{
-  "kind": "minor",
-  "en": [
-    "New playbook, Connect your social accounts: tick the networks you already use, and an agent creates each key and connects it to Social for that project. It tells you which networks give figures and which do not.",
-    "The playbook comes first in the catalog when a project has social accounts but no key yet.",
-    "While it creates a key, an agent can sign in with the login from your vault without seeing it, in a password field of that network's own site only, and once you agree."
-  ]
-}

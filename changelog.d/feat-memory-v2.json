@@ -1,6 +1,0 @@
-{
-  "kind": "minor",
-  "en": [
-    "Agents keep their thread better. When an agent changes engine, the new one receives whole messages, starting with your unanswered requests and the last exchange, and the agent goes back to its previous engine if the new one does not start. Agents of a project now share short facts that expire or are replaced, and only you can lift a constraint. After a compaction, Claude agents get their up-to-date memory back. A new slider in the settings chooses between fewer tokens and more context."
-  ]
-}

@@ -1,6 +1,0 @@
-{
-  "kind": "minor",
-  "en": [
-    "Added the project-scoped \"projects:comments\" plugin permission and capability bridge so plugins such as Social can display and manage your Useful comments queue, history, daily limits and pause switch while core keeps all server-side senders, quotas and guards."
-  ]
-}
