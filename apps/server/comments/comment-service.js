@@ -127,6 +127,17 @@ export class CommentService {
       }
       // A new account starts its first month again: its trust is its own.
       if (next.isOn && (!before.since || handleChanged)) next.since = now;
+      if (handleChanged && before.handle) {
+        for (const card of state.cards) {
+          if (card.network === network && card.status === "ready") {
+            Object.assign(card, {
+              mode: "copy",
+              fallbackCode: "accountChanged",
+              fallbackDetail: `Account changed from ${before.handle} to ${next.handle || "another account"}: review before sending.`,
+            });
+          }
+        }
+      }
       if (input.dailyMax !== undefined) {
         const highest = highestDailyMax(network, next, now);
         if (!Number.isInteger(input.dailyMax) || input.dailyMax < 1 || input.dailyMax > highest) throw fail(`Choose between 1 and ${highest} comments a day.`);
@@ -353,6 +364,9 @@ export class CommentService {
       if (settings.mode === "auto" && (!settings.autoConsentAt || card.checkVerdict !== "yes")) {
         throw fail("Automatic send requires prior channel consent and a passing check step.", 403, "autoNotCleared");
       }
+      if (card.fallbackCode || (card.account && normalName(card.account) !== normalName(settings.handle))) {
+        throw fail("This comment was prepared for another account: review it in Copy + open or skip it.", 409, "accountChanged");
+      }
       const sender = this.senders[card.network];
       if (!sender || !sender.status(projectId).connected) throw fail(`Connect ${COMMENT_NETWORKS[card.network].label} API before sending through the server.`, 409, "senderMissing");
       const now = this.now();
@@ -457,7 +471,7 @@ export class CommentService {
       if (!card) throw fail("Comment not found.", 404);
       if (card.status !== "ready") throw fail(card.status === "expired" ? "This comment expired after 48 hours." : "This comment was already handled.", 409, "handled");
       const settings = state.networks[card.network];
-      if (settings?.mode !== "browserAuto" || card.fallbackCode) throw fail("This network is not set to automatic browser publishing: only a person can send it.", 403, "modeNotBrowserAuto");
+      if (settings?.mode !== "browserAuto" || card.fallbackCode || (card.account && normalName(card.account) !== normalName(settings.handle))) throw fail("This network is not set to automatic browser publishing: only a person can send it.", 403, "modeNotBrowserAuto");
       const now = this.now();
       const blocked = networkBlock({ settings, runStatus: this.runStatus(projectId), now }) || (card.community ? communityBlock(state.communities[card.community], now) : null);
       if (blocked) throw fail(blocked.message, 409, blocked.code);
@@ -532,7 +546,7 @@ export class CommentService {
       if (blocked) throw fail(blocked.message, 409, blocked.code);
       const freeAt = nextSlotAt({ network: card.network, settings, cards: state.cards, card, now });
       if (freeAt > now) throw fail("The limit of this network is reached: this comment has to wait.", 409, "wait");
-      Object.assign(card, { status: "opened", openedAt: now, account: settings.handle });
+      Object.assign(card, { status: "opened", openedAt: now, account: card.account || settings.handle });
     });
   }
 

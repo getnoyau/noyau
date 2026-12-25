@@ -528,3 +528,24 @@ test("YouTube spam refusal pauses for 48 hours and a second refusal waits for a 
   assert.equal(c2.status, "rejected");
   assert.equal(comments.view("p1").networks.find((item) => item.id === "youtube").blocked.code, "refusedTwice");
 });
+
+test("changing a network handle keeps waiting cards bound to the old account and downgrades them to Copy + open", async (t) => {
+  const yt = fakeYouTubeSender();
+  const { comments } = await setup(t, { senders: { youtube: yt } });
+  await on(comments, "instagram", { handle: "@old_ig", mode: "browserAuto", confirmRisk: true });
+  await on(comments, "youtube", { handle: "@old_yt", mode: "tap" });
+  await comments.connectSender("p1", "youtube", { handle: "new_yt" });
+  const igCard = await propose(comments, post("instagram", { text: TEXTS[0] }));
+  const ytCard = await comments.propose("p1", post("youtube", { text: TEXTS[1] }), AGENT);
+
+  await on(comments, "instagram", { handle: "@new_ig", mode: "browserAuto", confirmRisk: true });
+  await on(comments, "youtube", { handle: "@new_yt", mode: "tap" });
+
+  const view = comments.view("p1");
+  const igAfter = view.queue.find((item) => item.id === igCard.id);
+  const ytAfter = view.queue.find((item) => item.id === ytCard.id);
+  assert.deepEqual([igAfter.account, igAfter.mode, igAfter.fallbackCode], ["old_ig", "copy", "accountChanged"]);
+  assert.deepEqual([ytAfter.account, ytAfter.mode, ytAfter.fallbackCode], ["old_yt", "copy", "accountChanged"]);
+  await assert.rejects(comments.claimCard("p1", igCard.id, AGENT), refusedWith("modeNotBrowserAuto"));
+  await assert.rejects(comments.sendCard("p1", ytCard.id, "Ana"), refusedWith("accountChanged"));
+});

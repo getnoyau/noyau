@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // SPDX-License-Identifier: AGPL-3.0-only
-// The agent of the "Useful comments" playbook: rounds, proposed comments, subreddit verdicts. It never sends anything itself.
+// The agent of the "Useful comments" playbook: rounds, proposed comments, subreddit verdicts, and browserAuto claim/result.
+// Server-side YouTube API sends happen on the server after safety checks; networks and limits are always set by a person.
 import "./agent-cli.mjs";
 import fs from "node:fs/promises";
 import path from "node:path";
