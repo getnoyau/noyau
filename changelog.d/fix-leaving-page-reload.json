@@ -1,0 +1,6 @@
+{
+  "kind": "patch",
+  "en": [
+    "In Firefox and Safari, leaving a Noyau page while it was still loading could bring you back to it. You now go where you asked."
+  ]
+}
