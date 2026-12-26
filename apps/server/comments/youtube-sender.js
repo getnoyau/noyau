@@ -15,8 +15,9 @@ const COMMENT_THREADS_PATH = "/youtube/v3/commentThreads?part=snippet";
 const COMMENTS_REPLY_PATH = "/youtube/v3/comments?part=snippet";
 const COMMENTS_READ_PATH = "/youtube/v3/comments?part=snippet";
 const VIDEOS_READ_PATH = "/youtube/v3/videos?part=snippet";
-// Either scope lets Google accept a comment; the read-only one of a statistics key does not.
-const WRITE_SCOPE = /\/auth\/youtube(?:\.force-ssl)?(?:\s|$)/;
+// commentThreads.insert and comments.insert: "Requires the following OAuth scope: https://www.googleapis.com/auth/youtube.force-ssl"
+// (developers.google.com/youtube/v3/docs/commentThreads/insert).
+const WRITE_SCOPE = /\/auth\/youtube\.force-ssl(?:\s|$)/;
 const REFRESH_BUFFER_MS = 2 * 60_000;
 const REQUEST_TIMEOUT_MS = 20_000;
 const SPAM_REASONS = new Set(["commentSpam", "forbidden", "abuse", "channelSuspended", "accountSuspended", "insufficientPermissions"]);
@@ -92,7 +93,7 @@ export class YouTubeCommentSender {
   status(projectId) {
     const item = this.records[projectId];
     if (!item?.sealed) return { connected: false, channelId: "", handle: "", title: "", updatedAt: null };
-    return { connected: true, channelId: item.channelId || "", handle: item.handle || "", title: item.title || "", updatedAt: item.updatedAt || null, canWrite: item.canWrite ?? null };
+    return { connected: true, channelId: item.channelId || "", handle: item.handle || "", title: item.title || "", updatedAt: item.updatedAt || null, canWrite: item.canWrite ?? null, isRefused: Boolean(item.refusedAt) };
   }
 
   readCredentials(projectId) {
@@ -142,7 +143,8 @@ export class YouTubeCommentSender {
     });
     const res = await this.fetchJson(this.tokenUrl, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded", accept: "application/json" }, body: form.toString() }, secrets);
     if (res.networkError || !res.ok || !res.body?.access_token) {
-      return { ok: false, detail: redactSecrets(res.body?.error_description || res.body?.error || res.detail || "Could not refresh YouTube token.", secrets) };
+      // Google says no to this permission itself; anything else (network, busy, a mistake in the client) proves nothing.
+      return { ok: false, isRefused: !res.networkError && (res.status === 401 || res.body?.error === "invalid_grant"), detail: redactSecrets(res.body?.error_description || res.body?.error || res.detail || "Could not refresh YouTube token.", secrets) };
     }
     const expiresInSec = Number(res.body.expires_in) || 3600;
     return {
@@ -161,8 +163,18 @@ export class YouTubeCommentSender {
 
   // Asks YouTube again who this connection is and what it may do. Writes nothing there.
   async verify(projectId) {
+    const expectedVersion = this.records[projectId]?.version;
+    if (!expectedVersion) throw fail("YouTube is not connected for this project.", 409, "senderMissing");
     const { scope: _old, ...creds } = this.readCredentials(projectId) || {};
-    return this.connect(projectId, creds.expiresAt > this.now() + REFRESH_BUFFER_MS || !creds.refreshToken ? creds : { ...creds, accessToken: "" });
+    try {
+      return await this.connect(projectId, creds.expiresAt > this.now() + REFRESH_BUFFER_MS || !creds.refreshToken ? creds : { ...creds, accessToken: "" }, { expectedVersion });
+    } catch (error) {
+      if (error.isRefused && this.records[projectId]?.version === expectedVersion) {
+        this.records[projectId].refusedAt = this.now();
+        await this.save();
+      }
+      throw error;
+    }
   }
 
   async fetchChannel(accessToken, secrets) {
@@ -177,7 +189,7 @@ export class YouTubeCommentSender {
   }
 
   // Owner connects (or seals from OAuth callback) the write credentials for one project.
-  async connect(projectId, input = {}) {
+  async connect(projectId, input = {}, { expectedVersion = null } = {}) {
     const accessToken = clean(input.accessToken || input.YOUTUBE_COMMENTS_ACCESS_TOKEN || input.YOUTUBE_ACCESS_TOKEN);
     const refreshToken = clean(input.refreshToken || input.YOUTUBE_COMMENTS_REFRESH_TOKEN || input.YOUTUBE_REFRESH_TOKEN);
     const clientId = clean(input.clientId || input.YOUTUBE_COMMENTS_CLIENT_ID || input.YOUTUBE_CLIENT_ID);
@@ -186,19 +198,21 @@ export class YouTubeCommentSender {
     const secrets = [accessToken, refreshToken, clientSecret];
     if (!creds.accessToken && creds.refreshToken) {
       const refreshed = await this.refreshAccessToken(creds);
-      if (!refreshed.ok) throw fail(refreshed.detail, 401, "invalidCredentials");
+      if (!refreshed.ok) throw Object.assign(fail(refreshed.detail, 401, "invalidCredentials"), { isRefused: refreshed.isRefused });
       creds = refreshed.creds;
     }
     if (!creds.accessToken) throw fail("Provide a YouTube OAuth access token or refresh token.", 400, "missingCredentials");
     let channelRes = await this.fetchChannel(creds.accessToken, [...secrets, creds.accessToken]);
     if (!channelRes.ok && channelRes.status === 401 && creds.refreshToken) {
       const refreshed = await this.refreshAccessToken(creds);
-      if (!refreshed.ok) throw fail(refreshed.detail, 401, "invalidCredentials");
+      if (!refreshed.ok) throw Object.assign(fail(refreshed.detail, 401, "invalidCredentials"), { isRefused: refreshed.isRefused });
       creds = refreshed.creds;
       channelRes = await this.fetchChannel(creds.accessToken, [...secrets, creds.accessToken]);
     }
-    if (!channelRes.ok) throw fail(channelRes.detail, channelRes.status === 401 ? 401 : 400, "invalidCredentials");
-    return this.writeRecord(projectId, await this.withScope(creds, [...secrets, creds.accessToken]), channelRes.channel);
+    if (!channelRes.ok) throw Object.assign(fail(channelRes.detail, channelRes.status === 401 ? 401 : 400, "invalidCredentials"), { isRefused: channelRes.status === 401 });
+    const saved = await this.writeRecord(projectId, await this.withScope(creds, [...secrets, creds.accessToken]), channelRes.channel, { expectedVersion });
+    if (!saved) throw fail("The connection changed during the check: nothing was kept.", 409, "connectionChanged");
+    return saved;
   }
 
   async disconnect(projectId) {

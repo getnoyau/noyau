@@ -55,10 +55,13 @@ export function commentRoutes({ comments, readProject, ownerProject, listAccount
   }));
   router.post(`${P}/networks/:network/resume`, handler((request) => comments.resumeNetwork(owner(request), request.params.network)));
   // It opens a page in the person's Chrome: asked from Noyau's own window only.
-  router.post(`${P}/networks/:network/check`, handler((request) => {
+  router.post(`${P}/networks/:network/check`, handler((request, response) => {
     const projectId = owner(request);
     if (request.pluginApiId) throw refuse("An account is checked in Noyau's own window.");
-    return comments.checkNetwork(projectId, request.params.network, { through: request.body?.through === "api" ? "api" : "browser" });
+    // Closing the window stops the check.
+    const left = new AbortController();
+    response.on("close", () => { if (!response.writableFinished) left.abort(); });
+    return comments.checkNetwork(projectId, request.params.network, { through: request.body?.through === "api" ? "api" : "browser", signal: left.signal });
   }));
   // Only from Noyau's own window, which says what will leave: a plugin asks for that window.
   router.post(`${P}/round`, handler((request) => {

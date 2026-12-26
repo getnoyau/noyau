@@ -24,10 +24,12 @@ test("browser: each missing step has its own state and its own button", () => {
   for (const outcome of ["new", "", undefined, "MATCH"]) assert.equal(setup(browser({ accountCheck: check({ outcome }) })).state, "todo", `only a match is ready, not ${outcome}`);
 });
 
-test("the right account in the site's own switcher is ready, except where switching cannot be relied on", () => {
-  const settings = browser({ accountCheck: check({ outcome: "otherAccount", seen: "other.brand", inSwitcher: true }) });
-  assert.deepEqual(brief(setup(settings)), ["ready", "switches", null]);
-  for (const network of ["linkedin", "tiktok", "reddit", "threads"]) assert.deepEqual(brief(setup(settings, { network })), ["todo", "switchByHand", "signIn"], network);
+test("another account is signed in: the person switches, even when the right one is in the site's account menu", () => {
+  for (const network of ["instagram", "x", "youtube", "linkedin"]) {
+    const there = setup(browser({ accountCheck: check({ outcome: "otherAccount", seen: "other.brand", inSwitcher: true }) }), { network });
+    assert.deepEqual(brief(there), ["todo", "otherAccount", "signIn"], network);
+    assert.match(there.message, /switch to @acme, already there in the site's account menu, then check again/);
+  }
 });
 
 test("a check that is old, or was about another account, never says ready", () => {
@@ -40,9 +42,9 @@ test("a check that is old, or was about another account, never says ready", () =
 test("API: no permission, read only, expired, another account, never or long ago checked", () => {
   assert.deepEqual(brief(setup(api())), ["todo", "apiMissing", "useComputer"], "the computer is offered first, the API stays a second way out");
   assert.equal(setup(api()).alsoAction, "connect");
-  assert.equal(setup({ ownAnswersOn: true, handle: "acme", ownMode: "auto" }).action, "connect", "answers have no computer mode on this network");
   assert.deepEqual(brief(setup(api(), { sender: sender({ canWrite: false }) })), ["todo", "writeMissing", "connect"]);
   assert.deepEqual(brief(setup(api(), { sender: sender({ canWrite: null }) })), ["todo", "neverChecked", "check"]);
+  assert.deepEqual(brief(setup(api(), { sender: sender({ isRefused: true }) })), ["todo", "apiExpired", "connect"]);
   assert.deepEqual(brief(setup(api({ autoStoppedCode: "authExpired" }), { sender: sender() })), ["todo", "apiExpired", "connect"]);
   assert.deepEqual(brief(setup(api(), { sender: sender({ handle: "other" }) })), ["todo", "apiOtherAccount", "connect"]);
   assert.deepEqual(brief(setup(api(), { sender: sender({ updatedAt: null }) })), ["todo", "neverChecked", "check"]);
@@ -62,9 +64,18 @@ test("ready is impossible without a recent check in every mode where something l
   }
 });
 
-test("two kinds of sending: the one with something missing speaks for the network", () => {
-  const both = setup({ isOn: true, handle: "acme", mode: "browserAuto", accountCheck: check(), ownAnswersOn: true, ownMode: "auto" });
-  assert.deepEqual([both.state, both.code, both.kind], ["todo", "apiMissing", "own"]);
+test("comments that work are never hidden by answers that cannot leave", () => {
+  const both = { isOn: true, handle: "acme", mode: "browserAuto", accountCheck: check(), ownAnswersOn: true, ownMode: "auto" };
+  for (const network of ["instagram", "facebook"]) {
+    const state = setup(both, { network });
+    assert.deepEqual([state.state, state.code, state.kind, state.action], ["ready", "signedIn", "others", null], network);
+    assert.deepEqual(brief(state.kinds.own), ["todo", "apiMissing", "byHand"], "the official API is never the only way out");
+    assert.equal(state.kinds.own.alsoAction, "connect");
+  }
+  assert.deepEqual(brief(setup({ ...both, isOn: false })), ["todo", "apiMissing", "byHand"]);
+  assert.deepEqual(brief(setup({ ...both, ownMode: "copy" }).kinds.own), ["manual", "byHand", null]);
+  const apiBusy = setup({ ...both, retryAfter: NOW + HOUR }, { sender: sender() });
+  assert.deepEqual([apiBusy.state, apiBusy.kinds.own.code], ["ready", "retryLater"], "the wait of the API is not the wait of the computer");
 });
 
 test("off, paused, not started and by hand", () => {

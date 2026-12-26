@@ -84,5 +84,21 @@ test("a start that fails says why and can be tried again", async (t) => {
 test("before starting: which networks send alone, which only prepare", async (t) => {
   const { comments, round } = await setup(t);
   await byHand(comments);
-  assert.deepEqual([round().sendsAlone, round().prepares], [[], ["x"]]);
+  assert.deepEqual([round().sendsAlone, round().prepares], [[], [{ network: "x", kind: "others", label: "X" }]]);
+});
+
+test("Instagram and Facebook: comments on the computer, answers on an API that was never connected: the round starts and sends", async (t) => {
+  const { comments, world, round } = await setup(t);
+  Object.assign(comments.deps, { chromeWay: () => "extension", checkAccount: async () => ({ outcome: "match", seen: "acme", inSwitcher: false }) });
+  for (const network of ["instagram", "facebook"]) {
+    await comments.setNetwork("p1", network, { isOn: true, handle: "acme", mode: "browserAuto", confirmRisk: true, ownAnswersOn: true, ownMode: "auto", confirmOwnConsent: true });
+  }
+  assert.equal(round().code, "noneReady", "nothing was checked yet");
+  await comments.checkNetwork("p1", "instagram");
+  assert.deepEqual([round().canStart, round().sendsAlone.map(({ label }) => label), round().prepares], [true, ["Instagram"], []]);
+  await comments.checkNetwork("p1", "facebook");
+  await comments.setNetwork("p1", "facebook", { ownMode: "copy" });
+  assert.deepEqual([round().sendsAlone.map(({ label }) => label), round().prepares.map(({ label }) => label)], [["Instagram", "Facebook"], ["Facebook answers"]]);
+  await comments.startRoundNow("p1");
+  assert.equal(world.runs, 1);
 });

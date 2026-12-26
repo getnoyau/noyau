@@ -43,10 +43,12 @@ The server says it (`apps/server/comments/setup-state.js`), with one step to do.
 |---|---|
 | Ready | The account was read in Chrome, or the API connection checked, less than 7 days ago, and it is the account of the project |
 | By hand | Copy + open: nothing leaves by itself, so nothing is checked |
-| To do | Never checked, signed out, another account, API without the permission to write, Chrome not connected |
+| To do | Never checked, signed out, another account (even when the site's own menu offers the right one: the person switches), API without the permission to write or whose key was refused, Chrome not connected |
 | Paused | The comments or the network are paused, or the network rests after a refusal |
 
-"Check setup" opens the site's own account page and reads the name of the signed-in account. It types nothing. When nobody is signed in, the page stays open and the person signs in there. A name found this way is kept for the project only after a yes in Noyau's window. A page that cannot be read clearly is "unreadable", never Ready. Each site can change its pages: the readers are in `account-readers.js`.
+Comments on others' posts and answers under our own posts each have their state. The closed line shows the first one, and the answers as a short note when they need something. The round counts each alone: "Instagram answers" can be missing while "Instagram" leaves.
+
+"Check setup" opens the site's own account page and reads the name of the signed-in account. It types nothing. The tab is closed after a successful check. When nobody, or another account, is signed in, it stays open for the person. Without Noyau for Chrome, the check uses the real mouse: the window says so before it starts, and Stop ends it. A name found this way is kept for the project only after a yes in Noyau's window. A page that cannot be read clearly is "unreadable", never Ready. Each site can change its pages: the readers are in `account-readers.js`.
 
 "Start a round now" runs the daily round at once, with the same limits, and never a second one beside it.
 

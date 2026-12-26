@@ -69,14 +69,14 @@ export async function commentsBridge(plugin, data, api, open, tr = plain, goTo =
   }
   if (ask.op === "round") {
     if (!view.round?.canStart) throw new Error(view.round?.message || tr("plugins.invalidAction"));
-    return { confirmed: (await open({ ...shown, round: view.round, networks: view.networks })) === true };
+    return { confirmed: (await open({ ...shown, round: view.round })) === true };
   }
   const network = view.networks.find((item) => item.id === ask.network);
   const sender = view.senders?.[ask.network] || null;
   const { mode, ownMode } = ask.change;
   if (!network || (mode !== undefined && !network.modes.includes(mode)) || (ownMode !== undefined && !network.ownModes.includes(ownMode))) throw new Error(tr("plugins.invalidAction"));
   if (ask.op === "connect" && (!sender || sender.connected)) throw new Error(tr("plugins.invalidAction"));
-  return { confirmed: (await open({ ...shown, network, sender, candidates: found?.accounts?.[network.id] || [], change: ask.change })) === true };
+  return { confirmed: (await open({ ...shown, network, sender, chromeWay: view.chromeWay, candidates: found?.accounts?.[network.id] || [], change: ask.change })) === true };
 }
 
 // How long a click counts as a person's action for the browser.

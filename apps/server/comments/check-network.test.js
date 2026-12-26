@@ -11,7 +11,7 @@ async function start(t, deps = {}, senders = {}) {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-comment-check-"));
   t.after(() => fs.rm(dir, { recursive: true, force: true }));
   const clock = { now: Date.parse("2026-12-26T09:00:00Z") };
-  const comments = new CommentService({ file: path.join(dir, "comments.json"), senders, now: () => clock.now, deps: { runStatus: () => "active", hasChrome: () => true, ...deps } });
+  const comments = new CommentService({ file: path.join(dir, "comments.json"), senders, now: () => clock.now, deps: { runStatus: () => "active", chromeWay: () => "extension", ...deps } });
   await comments.load();
   return { comments, clock };
 }
@@ -62,9 +62,9 @@ test("an account changed while Chrome was read keeps no answer about the old one
 });
 
 test("without Chrome the check says so, and a failed one frees the button", async (t) => {
-  const { comments } = await start(t, { hasChrome: () => false, checkAccount: sees("acme") });
+  const { comments } = await start(t, { chromeWay: () => null, checkAccount: sees("acme") });
   await assert.rejects(comments.checkNetwork("p1", "x"), { code: "chromeMissing", statusCode: 409 });
-  comments.deps.hasChrome = () => true;
+  comments.deps.chromeWay = () => "extension";
   comments.deps.checkAccount = async () => { throw new Error("gone"); };
   await assert.rejects(comments.checkNetwork("p1", "x"), /gone/);
   await assert.rejects(comments.checkNetwork("p1", "x"), /gone/, "not stuck on 'already running'");
@@ -87,11 +87,34 @@ test("an official connection in use is asked again once a day, never one that is
 test("Chrome is given back after an answer, an error and a page that never answers", async () => {
   const stopped = [];
   const sessions = new Map();
-  const lentTabs = { extensionPaired: () => true, request: () => ({ read: () => new Promise(() => {}) }), stop: (id) => stopped.push(id) };
+  const sent = [];
+  const lentTabs = { extensionPaired: () => true, request: () => ({ read: () => new Promise(() => {}), dispatch: async (action) => { sent.push(action.type); } }), stop: (id) => stopped.push(id) };
   const browser = createAccountBrowser({ sessions, lentTabs: () => lentTabs, computerBrowser: () => null, holdMs: 20 });
   const who = { projectId: "p1", profileId: "me" };
   assert.equal(await browser.use(who, async () => "done"), "done");
   await assert.rejects(browser.use(who, async () => { throw new Error("no"); }), /no/);
   await assert.rejects(browser.use(who, async (tab) => { await tab.goto("https://x.com/home"); return tab.read(); }), { code: "timeout" });
-  assert.deepEqual([stopped.length, sessions.size], [3, 0]);
+  assert.deepEqual([stopped.length, sessions.size, sent.length], [3, 0, 0]);
+  const closesTab = (result) => result === "match";
+  for (const result of ["signedOut", "match"]) await browser.use(who, async (tab) => { await tab.goto("https://x.com/home"); return result; }, { closesTab });
+  assert.deepEqual(sent, ["close"], "the page stays only when the person still needs it");
+  const left = new AbortController();
+  const waiting = browser.use(who, async (tab) => { await tab.goto("https://x.com/home"); return tab.read(); }, { signal: left.signal });
+  left.abort();
+  await assert.rejects(waiting, { code: "stopped" });
+});
+
+test("on the screen: a stop ends the check for good, and only Noyau's own page is closed", async () => {
+  const sessions = new Map();
+  const log = [];
+  let front = "";
+  const tab = { read: async () => ({ url: front }), perform: async (_actor, action) => { log.push(action.key); front = "https://mail.example/"; } };
+  const computer = { route: async ({ body }) => { log.push(body.url); front = body.url; return {}; }, get: (id) => (sessions.has(id) ? tab : null), stop: () => {} };
+  const browser = createAccountBrowser({ sessions, lentTabs: () => ({ extensionPaired: () => false }), computerBrowser: () => computer, retryMs: 0 });
+  const who = { projectId: "p1", profileId: "me" };
+  await browser.use(who, async (page) => { await page.goto("https://x.com/home"); await page.goto("https://x.com/account"); return "match"; }, { closesTab: () => true });
+  assert.deepEqual(log, ["https://x.com/home", "https://x.com/account", "Control+w"], "the next page in front is the person's: it stays");
+  log.length = 0;
+  await assert.rejects(browser.use(who, async (page) => { await page.goto("https://x.com/home"); sessions.clear(); await page.goto("https://x.com/account"); }), { code: "stopped" });
+  assert.deepEqual(log, ["https://x.com/home"]);
 });

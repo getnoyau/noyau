@@ -20,6 +20,9 @@ const unique = (names) => { const found = [...new Set(names.map((name) => name.t
 const fromProfileLink = (nameOf) => (page) => unique(page.controls.filter((control) => control.href && PROFILE_LABEL.test(String(control.label).trim())).flatMap((control) => {
   try { return [nameOf(new URL(control.href))].filter(Boolean); } catch { return []; }
 }));
+// X's own account menu, never another button that ends with somebody's name ("Follow @someone").
+const X_MENU = /^(?:account menu|menu du compte|menú de la cuenta|kontomenü)\b/i;
+const xMenuName = (page) => unique(page.controls.filter((control) => control.tag === "button" && X_MENU.test(String(control.label).trim())).map((control) => /^[^@]*@(\w{1,15})$/.exec(String(control.label).trim())?.[1] || ""));
 // A screen gives names without addresses: the label must hold exactly one account, on a page that shows no other person's.
 const fromLabels = (pattern) => (page) => unique(page.controls.map((control) => pattern.exec(String(control.label).trim())?.slice(1).find(Boolean)).filter(Boolean));
 
@@ -42,8 +45,8 @@ export const ACCOUNT_READERS = {
   },
   x: {
     url: "https://x.com/home", hosts: ["x.com", "twitter.com"],
-    own: [fromProfileLink(X_NAME), (page) => unique(page.controls.filter((control) => control.tag === "button").flatMap((control) => /(?:^|\s)@(\w{1,15})$/.exec(String(control.label).trim())?.[1] || []))],
-    switcher: { opens: (own) => (label) => label.toLowerCase().endsWith(`@${own.toLowerCase()}`) || /^(?:account menu|menu du compte|menú de la cuenta|kontomenü)$/i.test(label) },
+    own: [fromProfileLink(X_NAME), xMenuName],
+    switcher: { opens: () => (label) => X_MENU.test(label) },
   },
   instagram: {
     url: "https://www.instagram.com/accounts/edit/", hosts: ["instagram.com"],

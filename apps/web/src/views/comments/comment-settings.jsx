@@ -130,22 +130,27 @@ export function NetworksCard({ networks, senders = {}, accountCandidates = {}, s
   const hintOf = (network) => {
     if (!network.isOn && !network.ownAnswersOn) return "";
     if (network.blocked) return waitText(network.blocked);
-    if (network.setup?.state === "todo") return `${STATE_LABEL.todo} · ${network.setup.message}`;
+    const own = network.setup?.kind === "others" ? network.setup.kinds?.own : null;
+    const ownNote = own?.state === "todo" ? tr(own.code === "apiMissing" ? "comments.answersNotYet" : "comments.answersTodo") : "";
+    if (network.setup?.state === "todo") return [`${STATE_LABEL.todo} · ${network.setup.message}`, ownNote].filter(Boolean).join(" · ");
     const parts = [STATE_LABEL[network.setup?.state], tr("comments.fromAccount", network.handle)].filter(Boolean);
     if (network.isOn) {
       if (network.mode !== "copy") parts.push(MODE_LABEL[network.mode] || network.mode);
       parts.push(trCount(network.dailyMax, "comments.perDayOne", "comments.perDayMany"));
     }
-    if (network.ownAnswersOn) {
+    if (ownNote) parts.push(ownNote);
+    else if (network.ownAnswersOn) {
       parts.push(`${tr("comments.ownAnswerBadge")} (${MODE_LABEL[network.ownMode] || network.ownMode}, ${tr("comments.perDayShort", network.ownDailyMax)})`);
     }
     return parts.join(" · ");
   };
   // The one step the server asks for. A connection is typed in the form below; the rest opens Noyau's window.
   const stepOf = (network) => {
-    const { action, kind } = network.setup || {};
+    // Comments that need nothing leave the button to the answers.
+    const { action, kind } = [network.setup, network.setup?.kinds?.own].find((step) => step?.action) || {};
     if (action === "connect") return { label: tr("comments.connectSocial", network.label), run: () => setConnectOpen(network.id) };
     if (!ACTION_LABEL[action]) return null;
+    if (action === "byHand") return { label: ACTION_LABEL.byHand, run: () => save(network.id, { ownMode: "copy" }) };
     const change = kind === "own" ? { ownMode: "browserAuto", ownAnswersOn: true } : { mode: "browserAuto", isOn: true };
     return { label: ACTION_LABEL[action], run: () => onAsk(action === "useComputer" ? { op: "settings", network, change } : { op: "account", network, change: {} }) };
   };

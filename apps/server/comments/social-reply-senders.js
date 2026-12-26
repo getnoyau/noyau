@@ -81,7 +81,7 @@ export class SocialReplySender {
     const item = this.records[projectId];
     const notTried = UNTESTED_BY_DEFAULT.has(this.network) && !item?.triedOnRealService;
     if (!item?.sealed) return { connected: false, accountId: "", handle: "", title: "", updatedAt: null, notTriedOnRealService: UNTESTED_BY_DEFAULT.has(this.network) };
-    return { connected: true, accountId: item.accountId || "", handle: item.handle || "", title: item.title || "", updatedAt: item.updatedAt || null, notTriedOnRealService: notTried };
+    return { connected: true, accountId: item.accountId || "", handle: item.handle || "", title: item.title || "", updatedAt: item.updatedAt || null, notTriedOnRealService: notTried, isRefused: Boolean(item.refusedAt) };
   }
 
   readCredentials(projectId) {
@@ -106,28 +106,34 @@ export class SocialReplySender {
 
   async verifyAccount(creds) {
     const secrets = [creds.token];
+    // isRefused: the service says no to this permission; a network error or a busy service proves nothing.
+    const notVerified = (res) => {
+      if (res.networkError) return { ok: false, status: 503, detail: res.detail };
+      const { code, detail } = classifyHttpFailure(res.status, res.body, secrets);
+      return { ok: false, status: res.status || 503, detail, isRefused: code === "authExpired" };
+    };
     const auth = { authorization: `Bearer ${creds.token}`, accept: "application/json" };
     if (this.network === "instagram") {
       const res = await this.fetchJson(`${this.apiOrigin}/${META_VERSION}/me?fields=id,user_id,username`, { headers: auth }, secrets);
       const acct = Array.isArray(res.body?.data) ? res.body.data[0] : res.body;
-      if (res.networkError || !res.ok || !acct?.username) return { ok: false, status: res.status || 503, detail: res.networkError ? res.detail : classifyHttpFailure(res.status, res.body, secrets).detail };
+      if (res.networkError || !res.ok || !acct?.username) return notVerified(res);
       return { ok: true, account: { accountId: clean(acct.user_id || acct.id), handle: clean(acct.username).replace(/^@/, ""), title: `@${clean(acct.username).replace(/^@/, "")}` } };
     }
     if (this.network === "facebook") {
       const res = await this.fetchJson(`${this.apiOrigin}/${META_VERSION}/me?fields=id,name,username`, { headers: auth }, secrets);
-      if (res.networkError || !res.ok || !res.body?.id) return { ok: false, status: res.status || 503, detail: res.networkError ? res.detail : classifyHttpFailure(res.status, res.body, secrets).detail };
+      if (res.networkError || !res.ok || !res.body?.id) return notVerified(res);
       const handle = clean(res.body.username || res.body.name || res.body.id).replace(/^@/, "");
       return { ok: true, account: { accountId: clean(res.body.id), handle, title: clean(res.body.name || handle) } };
     }
     if (this.network === "threads") {
       const res = await this.fetchJson(`${this.apiOrigin}/v1.0/me?fields=id,username,name`, { headers: auth }, secrets);
-      if (res.networkError || !res.ok || !res.body?.id) return { ok: false, status: res.status || 503, detail: res.networkError ? res.detail : classifyHttpFailure(res.status, res.body, secrets).detail };
+      if (res.networkError || !res.ok || !res.body?.id) return notVerified(res);
       const handle = clean(res.body.username || res.body.id).replace(/^@/, "");
       return { ok: true, account: { accountId: clean(res.body.id), handle, title: clean(res.body.name || `@${handle}`) } };
     }
     // TikTok through Zernio
     const res = await this.fetchJson(`${this.apiOrigin}/v2/profiles?limit=100`, { headers: auth }, secrets);
-    if (res.networkError || !res.ok) return { ok: false, status: res.status || 503, detail: res.networkError ? res.detail : classifyHttpFailure(res.status, res.body, secrets).detail };
+    if (res.networkError || !res.ok) return notVerified(res);
     const profiles = [res.body?.data, res.body?.profiles, res.body?.accounts].flat().filter(Boolean);
     const wantedHandle = normalName(creds.handle || "");
     const tiktok = profiles.find((p) => {
@@ -142,15 +148,16 @@ export class SocialReplySender {
     return { ok: true, account: { accountId: clean(tiktok.id || tiktok._id), handle, title: clean(tiktok.name || `@${handle}`) } };
   }
 
-  async connect(projectId, input = {}) {
+  async connect(projectId, input = {}, { expectedVersion = null } = {}) {
     const token = clean(input.accessToken || input.token || input.apiKey);
     if (!token) throw fail(`Provide a valid ${this.network} API token.`, 400, "missingCredentials");
     const creds = { token, accountId: clean(input.accountId), handle: clean(input.handle).replace(/^@/, "") };
     const verified = await this.verifyAccount(creds);
-    if (!verified.ok) throw fail(verified.detail, verified.status === 401 ? 401 : 400, "invalidCredentials");
+    if (!verified.ok) throw Object.assign(fail(verified.detail, verified.status === 401 ? 401 : 400, "invalidCredentials"), { isRefused: Boolean(verified.isRefused) });
     const existing = this.records[projectId];
+    if (expectedVersion && existing?.version !== expectedVersion) throw fail("The connection changed during the check: nothing was kept.", 409, "connectionChanged");
     this.records[projectId] = {
-      version: crypto.randomBytes(8).toString("hex"),
+      version: expectedVersion || crypto.randomBytes(8).toString("hex"),
       accountId: verified.account.accountId,
       handle: verified.account.handle,
       title: verified.account.title,
@@ -164,7 +171,17 @@ export class SocialReplySender {
 
   // Asks the service again who this connection is. Writes nothing there.
   async verify(projectId) {
-    return this.connect(projectId, this.readCredentials(projectId) || {});
+    const expectedVersion = this.records[projectId]?.version;
+    if (!expectedVersion) throw fail(`${this.network} is not connected for this project.`, 409, "senderMissing");
+    try {
+      return await this.connect(projectId, this.readCredentials(projectId) || {}, { expectedVersion });
+    } catch (error) {
+      if (error.isRefused && this.records[projectId]?.version === expectedVersion) {
+        this.records[projectId].refusedAt = this.now();
+        await this.save();
+      }
+      throw error;
+    }
   }
 
   async disconnect(projectId) {

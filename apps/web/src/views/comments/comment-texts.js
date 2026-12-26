@@ -22,7 +22,7 @@ export const modeOptions = (modes) => MODE_ORDER.filter((mode) => modes.includes
 const MODE_HELP = { browserAuto: "comments.wayComputerHelp", browser: "comments.wayPreparedHelp", copy: "comments.wayCopyHelp", auto: "comments.wayApiAutoHelp", tap: "comments.wayApiTapHelp" };
 export const modeHelp = (mode, network) => tr(MODE_HELP[mode], network);
 export const STATE_LABEL = { ready: tr("comments.stateReady"), manual: tr("comments.stateManual"), todo: tr("comments.stateTodo"), paused: tr("comments.statePaused"), off: "" };
-export const ACTION_LABEL = { check: tr("comments.actionCheck"), signIn: tr("comments.actionSignIn"), useComputer: tr("comments.actionUseComputer") };
+export const ACTION_LABEL = { check: tr("comments.actionCheck"), signIn: tr("comments.actionSignIn"), useComputer: tr("comments.actionUseComputer"), byHand: tr("comments.actionByHand") };
 
 // Plain-English risk shown before a person turns on "Prepared in the browser" (agent types, person clicks Send).
 export const BROWSER_PREPARED_RISK = {

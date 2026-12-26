@@ -1732,8 +1732,12 @@ const comments = new CommentService({
       if (!task) return { status: "error", error: "The daily round no longer exists in Automations." };
       return automations.runNow(playbooks.panelRun(projectId, "comments").profileId, task.id);
     },
-    hasChrome: (projectId) => canDriveChrome(projects.get(projectId)?.profileId || primaryProfileId, projectId),
-    checkAccount: ({ projectId, network, wanted }) => accountBrowser.use({ projectId, profileId: projects.get(projectId)?.profileId || primaryProfileId }, (browser) => checkAccount({ network, wanted, browser })),
+    // "extension", or "screen" when the check moves the mouse; null: Chrome cannot be reached.
+    chromeWay: (projectId) => {
+      const profileId = projects.get(projectId)?.profileId || primaryProfileId;
+      return lentTabs.extensionPaired(profileId) ? "extension" : canDriveChrome(profileId, projectId) ? "screen" : null;
+    },
+    checkAccount: ({ projectId, network, wanted, signal }) => accountBrowser.use({ projectId, profileId: projects.get(projectId)?.profileId || primaryProfileId }, (browser) => checkAccount({ network, wanted, browser }), { signal, closesTab: ({ outcome }) => outcome === "match" }),
     closeAgentBrowser: async (sessionId, { browserKind = "unknown" } = {}) => {
       if (!sessionId) return false;
       if (missionBrowsers.get(sessionId)) {

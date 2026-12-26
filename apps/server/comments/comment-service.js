@@ -56,7 +56,7 @@ const oneLine = (value, max) => clean(value, max).replace(/\s+/g, " ");
 
 export class CommentService {
   // deps: roundTask(projectId) the automation of the daily round or null, runRound(projectId) runs it now -> { status, error },
-  // checkAccount({ projectId, network, wanted }) reads the account signed in to Chrome (account-check.js), hasChrome(projectId) whether an agent can drive the person's Chrome, runStatus(projectId) "active" | "paused" | "none", productName(projectId), projectDocs(projectId),
+  // checkAccount({ projectId, network, wanted }) reads the account signed in to Chrome (account-check.js), chromeWay(projectId) how the person's Chrome is reached: "extension", "screen" or null, runStatus(projectId) "active" | "paused" | "none", productName(projectId), projectDocs(projectId),
   // onRoundEnded({ projectId, round, waiting }), onProgress(projectId)
   // senders: { youtube?: YouTubeCommentSender }; checker: async (...) => { ok, verdict, code, reason }; sendGuard: CommentSendGuard
   constructor({ file, deps = {}, senders = {}, checker = null, ownAnswerChecker = null, sendGuard = null, now = () => Date.now(), readyModes = READY_COMMENT_MODES }) {
@@ -335,13 +335,13 @@ export class CommentService {
   }
 
   // "Check setup": looks at the account, on the site or through the official connection. Sends nothing, types nothing.
-  async checkNetwork(projectId, network, { through = "browser" } = {}) {
+  async checkNetwork(projectId, network, { through = "browser", signal = null } = {}) {
     this.network(network);
     const key = `${projectId}:${network}`;
     if (this.checking.has(key)) throw fail("This check is already running.", 409, "checking");
     this.checking.add(key);
     try {
-      return through === "api" ? await this.checkSender(projectId, network) : await this.checkBrowser(projectId, network, key);
+      return through === "api" ? await this.checkSender(projectId, network) : await this.checkBrowser(projectId, network, key, signal);
     } finally { this.checking.delete(key); }
   }
 
@@ -354,10 +354,10 @@ export class CommentService {
     return { check: { outcome: "match", seen: handle, inSwitcher: false }, view: this.view(projectId) };
   }
 
-  async checkBrowser(projectId, network, key) {
-    if (!this.deps.checkAccount || !this.deps.hasChrome?.(projectId)) throw fail("Chrome is not connected to Noyau on this computer.", 409, "chromeMissing");
+  async checkBrowser(projectId, network, key, signal) {
+    if (!this.deps.checkAccount || !this.deps.chromeWay?.(projectId)) throw fail("Chrome is not connected to Noyau on this computer.", 409, "chromeMissing");
     const wanted = this.state(projectId).networks[network]?.handle || "";
-    const { outcome, seen, inSwitcher } = await this.deps.checkAccount({ projectId, network, wanted });
+    const { outcome, seen, inSwitcher } = await this.deps.checkAccount({ projectId, network, wanted, signal });
     const check = { outcome, seen: oneLine(seen, LIMITS.handle), inSwitcher: Boolean(inSwitcher) };
     const at = this.now();
     if (check.seen) this.seenAccounts.set(key, { handle: check.seen, at }); else this.seenAccounts.delete(key);
@@ -1278,7 +1278,8 @@ export class CommentService {
     const state = this.state(projectId);
     const now = this.now();
     const runStatus = this.runStatus(projectId);
-    const hasChrome = this.deps.hasChrome?.(projectId) === true;
+    const chromeWay = this.deps.chromeWay?.(projectId) || null;
+    const hasChrome = Boolean(chromeWay);
     const networks = Object.entries(COMMENT_NETWORKS).map(([id, offered]) => {
       const settings = state.networks[id] || { isOn: false, handle: "", mode: "copy", dailyMax: defaultDailyMax(id), browserAutoConfirmedAt: null, browserConfirmedAt: null, autoConsentAt: null, ownAnswersOn: false, ownMode: "copy", ownDailyMax: OWN_ANSWER_DEFAULT, ownConsentAt: null };
       const blocked = (settings.isOn || settings.ownAnswersOn) && runStatus === "active" ? (settings.isOn ? networkBlock({ settings, runStatus, now }) : ownAnswerBlock({ settings, runStatus, now })) : null;
@@ -1329,7 +1330,7 @@ export class CommentService {
       .filter((card) => card.preparedTabUnclosed === true)
       .map((card) => ({ id: card.id, network: card.network, title: card.title, url: card.url, status: card.status, browserKind: card.preparedBrowserKind || "unknown" }));
     return {
-      runStatus, networks, senders, topics: state.topics, lockedTabs, queue: queue.sort((a, b) => Number(b.status === "sending" || b.status === "opened" || b.status === "prepared") - Number(a.status === "sending" || a.status === "opened" || a.status === "prepared") || Number(Boolean(a.wait)) - Number(Boolean(b.wait)) || b.score - a.score),
+      runStatus, chromeWay, networks, senders, topics: state.topics, lockedTabs, queue: queue.sort((a, b) => Number(b.status === "sending" || b.status === "opened" || b.status === "prepared") - Number(a.status === "sending" || a.status === "opened" || a.status === "prepared") || Number(Boolean(a.wait)) - Number(Boolean(b.wait)) || b.score - a.score),
       communities: Object.entries(state.communities).map(([name, community]) => ({ name, hasRules: Boolean(community.rules), rulesAt: community.rulesAt, verdict: community.verdict, reason: community.reason, isUsable: !communityBlock(community, now), isOld: communityBlock(community, now)?.code === "rulesOld" })),
       round: roundState({ task: this.deps.roundTask?.(projectId) || null, state, runStatus, networks, now }),
       lastRound: state.rounds.filter((round) => round.endedAt).at(-1) || null, isRoundOpen: state.rounds.some((round) => !round.endedAt),

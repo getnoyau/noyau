@@ -370,6 +370,12 @@ export class Lending {
       return this.remote.input(action.input || {});
     }
     if (this.controller === "user") return { ok: false, code: "taken-over" };
+    // Only Noyau sends this, for a tab it opened itself: never one the user lent.
+    if (action.type === "close") {
+      if (!this.requested) return { ok: false, code: "failed" };
+      await this.chromeApi.tabs.remove(this.tabId);
+      return { ok: true };
+    }
     const tab = await this.currentTab();
     // Without access to the page Chrome hides its address: the tab left the sites the user allowed.
     // A tab the agent asked for starts on a site not allowed yet: Chrome hides its address, the opened page names it.

@@ -127,3 +127,24 @@ test("readParentComment verifies post ownership and reads real comment text/auth
   const ttOwn = await tt.sender.readParentComment({ projectId: "p1", expectedHandle: "acme_tt", parentCommentId: "c_tt" });
   assert.deepEqual([ttOwn.ok, ttOwn.owned, ttOwn.postKey, ttOwn.author, ttOwn.text], [true, true, "post_tt_1", "user9", "Open source?"]);
 });
+
+test("a check keeps a disconnect made meanwhile, and tells a permission taken back from a service that is down", async (t) => {
+  for (const network of ["instagram", "facebook", "threads", "tiktok"]) {
+    const good = () => jsonRes(200, network === "tiktok" ? { data: [{ id: "a1", platform: "tiktok", username: "acme" }] } : { id: "a1", user_id: "a1", username: "acme" });
+    let answer = good;
+    const { sender } = await setupSender(t, network, () => answer());
+    await sender.connect("p1", { accessToken: SECRET });
+    const { version } = sender.records.p1;
+    await sender.verify("p1");
+    assert.equal(sender.records.p1.version, version, network);
+    answer = () => { throw new Error("offline"); };
+    await assert.rejects(sender.verify("p1"));
+    assert.equal(sender.status("p1").isRefused, false, network);
+    answer = () => jsonRes(network === "tiktok" ? 401 : 400, { error: { code: 190, message: "Token expired" } });
+    await assert.rejects(sender.verify("p1"));
+    assert.equal(sender.status("p1").isRefused, true, network);
+    answer = async () => { await sender.disconnect("p1"); return good(); };
+    await assert.rejects(sender.verify("p1"), { code: "connectionChanged" });
+    assert.equal(sender.status("p1").connected, false, network);
+  }
+});

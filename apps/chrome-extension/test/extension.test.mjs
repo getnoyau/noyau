@@ -593,6 +593,16 @@ test("agent tab: the background opens the page an agent asked for, waits for the
 
   assert.deepEqual([serverSites, stored.allowedSites], [["https://x.com"], ["https://x.com/*"]], "the Allow is remembered for every later lending");
 
+  // Noyau closes the tab it opened, never one the user lent, nor one the user drives.
+  chromeApi.tabs.remove = async (id) => { chromeApi.calls.push(["remove-tab", id]); };
+  const closed = () => chromeApi.calls.filter(([name]) => name === "remove-tab").length;
+  lending.requested = false;
+  assert.equal((await lending.run({ type: "close" })).ok, false);
+  lending.requested = true;
+  lending.controller = "user";
+  assert.equal((await lending.run({ type: "close" })).code, "taken-over");
+  lending.controller = "agent";
+  assert.deepEqual([(await lending.run({ type: "close" })).ok, closed()], [true, 1]);
   await lending.end("ended");
   assert.equal(client.stopped, 0, "ended by Noyau: nothing to tell it");
   assert.deepEqual(stored.agentTabs, {});

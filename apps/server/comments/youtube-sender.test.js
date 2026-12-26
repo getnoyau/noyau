@@ -224,7 +224,7 @@ test("listRecentOwnComments refreshes expired or 401 access token, persists it w
 });
 
 test("a connection says whether it may write: a read-only key signs in to the right channel and still cannot comment", async (t) => {
-  let scope = "https://www.googleapis.com/auth/youtube.readonly";
+  let scope = "https://www.googleapis.com/auth/youtube.readonly https://www.googleapis.com/auth/youtube";
   const { sender, calls } = await makeSender(t, (url) => {
     if (url.endsWith("/tokeninfo")) return jsonRes(200, { scope });
     if (url.includes("/channels")) return jsonRes(200, { items: [{ id: "UC1", snippet: { customUrl: "@acme", title: "Acme" } }] });
@@ -240,4 +240,44 @@ test("a connection says whether it may write: a read-only key signs in to the ri
 test("when Google does not answer about the permission, nothing is assumed", async (t) => {
   const { sender } = await makeSender(t, (url) => (url.includes("/channels") ? jsonRes(200, { items: [{ id: "UC1", snippet: { customUrl: "@acme" } }] }) : jsonRes(503, {})));
   assert.equal((await sender.connect("p1", { accessToken: SECRET_ACCESS })).canWrite, null);
+});
+
+test("a check never undoes a disconnect nor another connection, and keeps the version of the one it read", async (t) => {
+  let during = async () => {};
+  let name = "acme";
+  const { sender } = await makeSender(t, async (url) => {
+    if (url.endsWith("/tokeninfo")) return jsonRes(200, { scope: "https://www.googleapis.com/auth/youtube.force-ssl" });
+    const answer = jsonRes(200, { items: [{ id: `UC_${name}`, snippet: { customUrl: `@${name}` } }] });
+    const work = during; during = async () => {};
+    await work();
+    return answer;
+  });
+  await sender.connect("p1", { accessToken: SECRET_ACCESS });
+  const { version } = sender.records.p1;
+  await sender.verify("p1");
+  assert.equal(sender.records.p1.version, version);
+  during = () => sender.disconnect("p1");
+  await assert.rejects(sender.verify("p1"), { code: "connectionChanged" });
+  assert.equal(sender.status("p1").connected, false);
+  await sender.connect("p1", { accessToken: SECRET_ACCESS });
+  during = async () => { name = "other"; await sender.connect("p1", { accessToken: "ya29.other-account" }); };
+  await assert.rejects(sender.verify("p1"), { code: "connectionChanged" });
+  assert.equal(sender.status("p1").handle, "other");
+});
+
+test("a permission taken back is told at the next check; a network error says nothing; connecting again clears it", async (t) => {
+  let answer = () => jsonRes(200, { items: [{ id: "UC1", snippet: { customUrl: "@acme" } }] });
+  const { sender } = await makeSender(t, (url) => (url.endsWith("/tokeninfo") ? jsonRes(200, { scope: "https://www.googleapis.com/auth/youtube.force-ssl" }) : answer()));
+  const good = answer;
+  await sender.connect("p1", { accessToken: SECRET_ACCESS });
+  for (const broken of [() => { throw new Error("offline"); }, () => jsonRes(503, {})]) {
+    answer = broken;
+    await assert.rejects(sender.verify("p1"));
+    assert.equal(sender.status("p1").isRefused, false);
+  }
+  answer = () => jsonRes(401, { error: { message: "Invalid Credentials" } });
+  await assert.rejects(sender.verify("p1"));
+  assert.equal(sender.status("p1").isRefused, true);
+  answer = good;
+  assert.equal((await sender.verify("p1")).isRefused, false);
 });

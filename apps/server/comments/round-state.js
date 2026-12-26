@@ -10,15 +10,17 @@ export const ASKED_LIFE_MS = 10 * 60_000;
 export function roundState({ task, state, runStatus, networks, now }) {
   const open = state.rounds.find((round) => !round.endedAt) || null;
   const isStarting = !open && Boolean(state.roundAskedAt) && now - state.roundAskedAt < ASKED_LIFE_MS;
-  const ready = networks.filter((network) => ["ready", "manual"].includes(network.setup.state));
-  const leavesAlone = (network) => (network.isOn && ALONE.has(network.mode)) || (network.ownAnswersOn && ALONE.has(network.ownMode));
-  const sendsAlone = ready.filter(leavesAlone).map((network) => network.id);
+  // Each kind for itself: answers that cannot leave do not stop the comments of the same network.
+  const usable = networks.flatMap((network) => Object.entries(network.setup.kinds).filter(([, { state: kindState }]) => ["ready", "manual"].includes(kindState)).map(([kind, { state: kindState }]) => ({
+    id: network.id, kind, isAlone: kindState === "ready" && ALONE.has(kind === "own" ? network.ownMode : network.mode),
+  })));
+  const listOf = (isAlone) => usable.filter((item) => item.isAlone === isAlone).map(({ id, kind }) => ({ network: id, kind, label: `${COMMENT_NETWORKS[id].label}${kind === "own" ? " answers" : ""}` }));
   const block = runStatus === "none" ? ["notStarted", "Start comments first."]
     : runStatus === "paused" ? ["paused", "Comments are paused: resume them first."]
     : open ? ["roundOpen", "A round is already in progress."]
     : isStarting ? ["starting", "A round is starting."]
     : !task ? ["noSchedule", "The daily round no longer exists in Automations: start comments again."]
-    : !ready.length ? ["noneReady", "No network is ready: finish one below first."] : null;
+    : !usable.length ? ["noneReady", "No network is ready: finish one below first."] : null;
   const last = state.rounds.filter((round) => round.endedAt).at(-1) || null;
   return {
     nextAt: runStatus === "active" && task?.enabled ? task.nextRunAt || null : null,
@@ -30,7 +32,6 @@ export function roundState({ task, state, runStatus, networks, now }) {
     last: last && { endedAt: last.endedAt, isInterrupted: Boolean(last.isInterrupted), found: last.found || 0, dropped: last.dropped || 0, proposed: last.proposed || 0, sent: last.sent || 0, refused: last.refused || 0 },
     lastError: task?.lastRun && ["error", "skipped"].includes(task.lastRun.status) && task.lastRun.at > (last?.endedAt || 0) ? { at: task.lastRun.at, message: task.lastRun.error || "" } : null,
     canStart: !block, code: block?.[0] || null, message: block?.[1] || "",
-    sendsAlone, prepares: ready.filter((network) => !sendsAlone.includes(network.id)).map((network) => network.id),
-    labels: Object.fromEntries(ready.map(({ id }) => [id, COMMENT_NETWORKS[id].label])),
+    sendsAlone: listOf(true), prepares: listOf(false),
   };
 }

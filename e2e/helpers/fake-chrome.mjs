@@ -26,7 +26,7 @@ export async function startFakeChrome({ noyau, context, show }) {
       if (next.status === 204) continue;
       if (next.status !== 200) return;
       const { action } = next.body;
-      if (["navigate", "click", "type", "press", "upload", "fill"].includes(action.type)) chrome.log.push([action.type, action.url || action.selector || action.text || action.key]);
+      if (["navigate", "click", "type", "press", "upload", "fill", "close"].includes(action.type)) chrome.log.push([action.type, action.url || action.selector || action.text || action.key]);
       if (action.type === "navigate") page = show(action.url, chrome);
       if (action.type === "click") page = show(`click:${action.selector}`, chrome, page) || page;
       const result = action.type === "read" ? { title: page.title || "", text: page.text || "", controls: (page.controls || []).map((control, index) => ({ tag: "a", type: "", selector: `#c${index}`, center: { x: 1, y: 1 }, href: "", ...control })) } : {};

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import React, { useEffect, useRef, useState } from "react";
+import React, { useRef, useState } from "react";
 import { LANGUAGE, tr } from "../../i18n.js";
 import { Banner } from "../../ui/banner.jsx";
 import { Modal } from "../../ui/modal.jsx";
@@ -10,15 +10,8 @@ import { MODE_LABEL } from "./comment-texts.js";
 import { ConsentBox, consentKind } from "./consent-box.jsx";
 import { DailyField, isDailyNumber } from "./daily-field.jsx";
 import { SenderForm } from "./sender-form.jsx";
+import { useArmed } from "./use-armed.js";
 import "./comments.css";
-
-// A window that opens under the pointer does not take the click that was meant for the page below.
-const ARM_MS = 600;
-function useArmed() {
-  const [isArmed, setIsArmed] = useState(false);
-  useEffect(() => { const timer = setTimeout(() => setIsArmed(true), ARM_MS); return () => clearTimeout(timer); }, []);
-  return isArmed;
-}
 
 function useSend() {
   const [busy, setBusy] = useState(false);
@@ -116,10 +109,10 @@ function StartDialog({ api, request, onClose }) {
 }
 
 function RoundDialog({ api, request, onClose }) {
-  const { project, round, networks } = request;
+  const { project, round } = request;
   const isArmed = useArmed();
   const { busy, error, send } = useSend();
-  const names = (ids) => networks.filter(({ id }) => ids.includes(id)).map(({ label }) => label).join(", ");
+  const names = (list) => list.map(({ label }) => label).join(", ");
   const start = async () => { if (await send(() => api(`/api/projects/${encodeURIComponent(project.id)}/comments/round`, { method: "POST", body: "{}" }))) onClose(true); };
   return <Modal open title={tr("comments.roundTitle")} description={tr("comments.dialogProject", project.name)} dismissible={!busy} onClose={() => onClose(false)} bodyClassName="cmt-dialog"
     actions={[{ label: tr("common.cancel"), onClick: () => onClose(false), disabled: busy }, { label: tr("comments.roundConfirm"), variant: "primary", onClick: start, busy, disabled: busy || !isArmed }]}>

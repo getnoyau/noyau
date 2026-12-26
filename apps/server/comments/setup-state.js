@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Is a network ready to send, and if not, the one thing to do. Pure. Nothing is "ready" on trust: a recent check has to say so.
-import { COMMENT_NETWORKS, SITE_SWITCHERS } from "../../../packages/shared/comment-networks.js";
+import { COMMENT_NETWORKS } from "../../../packages/shared/comment-networks.js";
 import { DAY_MS, isSameName, networkBlock, ownAnswerBlock } from "./comment-rules.js";
 
 // Every send checks the account again; this only bounds how long the page may repeat an old answer.
@@ -19,29 +19,27 @@ function browserStep({ network, settings, hasChrome, now }) {
   if (now - check.at >= CHECK_LIFE_MS) return todo("checkOld", "check", `The last check of ${at(settings.handle)} is too old: check it again.`, { checkedAt: check.at });
   if (check.outcome === "signedOut") return todo("signedOut", "signIn", `Chrome is signed out of ${label}: sign in as ${at(settings.handle)}, then check again.`, { checkedAt: check.at });
   if (check.outcome === "unreadable") return todo("unreadable", "check", `The last check could not read which ${label} account is signed in: check it again.`, { checkedAt: check.at });
-  if (check.outcome === "otherAccount") {
-    const seen = { checkedAt: check.at, seen: check.seen };
-    if (!check.inSwitcher) return todo("otherAccount", "signIn", `Chrome is signed in as ${at(check.seen)}: switch to ${at(settings.handle)} in Chrome, or add it there, then check again.`, seen);
-    if (!SITE_SWITCHERS.has(network)) return todo("switchByHand", "signIn", `Chrome is signed in as ${at(check.seen)}, and Noyau cannot switch accounts reliably on ${label}: switch to ${at(settings.handle)} yourself, then check again.`, seen);
-    return { state: "ready", code: "switches", action: null, message: `Noyau switches from ${at(check.seen)} to ${at(settings.handle)} to comment, then back.`, ...seen };
-  }
+  // Noyau does not change the account of a site: the person does.
+  if (check.outcome === "otherAccount") return todo("otherAccount", "signIn", `Chrome is signed in as ${at(check.seen)}: ${check.inSwitcher ? `switch to ${at(settings.handle)}, already there in the site's account menu` : `switch to ${at(settings.handle)} in Chrome, or add it there`}, then check again.`, { checkedAt: check.at, seen: check.seen });
   if (check.outcome !== "match") return todo("neverChecked", "check", `Check that Chrome is signed in to ${label} as ${at(settings.handle)}.`);
   return { state: "ready", code: "signedIn", action: null, message: `Chrome is signed in as ${at(settings.handle)}.`, checkedAt: check.at };
 }
 
-function apiStep({ network, settings, sender, now, modes }) {
+function apiStep({ network, settings, sender, now, modes, kind }) {
   const { label } = COMMENT_NETWORKS[network];
   // Chosen when "Automatic" still meant the official API: the computer needs no key, and the person allows the change in Noyau's window.
   if (!sender?.connected && modes.includes("browserAuto")) return todo("apiMissing", "useComputer", `Set to the official ${label} API, which is not connected: nothing can leave this way.`, { alsoAction: "connect" });
+  if (!sender?.connected && kind === "own") return todo("apiMissing", "byHand", `Answers are set to the official ${label} API, which is not connected: none can leave. Answer by hand for now.`, { alsoAction: "connect" });
   if (!sender?.connected) return todo("apiMissing", "connect", `Set to the official ${label} API, which is not connected: nothing can leave this way.`);
   if (sender.canWrite === false) return todo("writeMissing", "connect", `The ${label} connection can read but not write: connect it again and allow comments.`);
-  if (settings.autoStoppedCode === "authExpired") return todo("apiExpired", "connect", `The permission to write on ${label} has expired: connect it again.`);
+  if (sender.isRefused || settings.autoStoppedCode === "authExpired") return todo("apiExpired", "connect", `The permission to write on ${label} has expired: connect it again.`);
   const names = [sender.handle, sender.accountId, sender.channelId].filter(Boolean);
   if (settings.autoStoppedCode === "handleMismatch" || !names.some((name) => isSameName(network, name, settings.handle))) return todo("apiOtherAccount", "connect", `The ${label} connection belongs to ${at(sender.handle)}, not ${at(settings.handle)}: connect the right account.`, { seen: sender.handle });
   const checkedAt = sender.updatedAt || null;
   // null: this connection says nothing yet of its right to write.
   if (!checkedAt || sender.canWrite === null) return todo("neverChecked", "check", `The ${label} connection was never checked.`);
   if (now - checkedAt >= CHECK_LIFE_MS) return todo("checkOld", "check", `The last check of the ${label} connection is too old: check it again.`, { checkedAt });
+  if (settings.retryAfter > now) return { state: "paused", code: "retryLater", action: null, message: "The site asked to slow down: Noyau tries again by itself.", until: settings.retryAfter };
   return { state: "ready", code: "apiConnected", action: null, message: `Noyau posts through ${label} as ${at(settings.handle)}.`, checkedAt };
 }
 
@@ -54,22 +52,25 @@ function stepOf(mode, input) {
 
 const pausedBy = (block) => ({ state: "paused", code: block.code, action: ["refusedTwice", "refusedPause"].includes(block.code) ? "resume" : null, message: block.message, ...(block.until ? { until: block.until } : {}) });
 
-// One state for the network: { state: ready|manual|todo|paused|off, code, action, message, kind }, kind = the sending it is about.
-export function setupOf({ network, settings, sender = null, runStatus, hasChrome = false, now }) {
-  if (!settings?.isOn && !settings?.ownAnswersOn) return { state: "off", code: settings?.handle ? "off" : "noAccount", action: settings?.handle ? null : "account", message: settings?.handle ? "Comments are off on this network." : "No account is connected for this project yet." };
+function kindState({ kind, mode, modes, runStatus, ...input }) {
   if (runStatus !== "none") {
-    const block = settings.isOn ? networkBlock({ settings, runStatus, now }) : ownAnswerBlock({ settings, runStatus, now });
+    const block = (kind === "own" ? ownAnswerBlock : networkBlock)({ settings: input.settings, runStatus, now: input.now });
     if (block) return pausedBy(block);
   }
-  const input = { network, settings, sender, hasChrome, now };
-  const steps = [];
+  const step = stepOf(mode, { ...input, modes, kind });
+  return runStatus === "none" && step.state !== "todo" ? todo("notStarted", "start", "Comments are not started in this project yet.") : step;
+}
+
+// { state: ready|manual|todo|paused|off, code, action, message, kind, kinds }. Comments on others' posts speak for the network;
+// kinds has the state of each kind that is on, so that one with something missing never hides one that works.
+export function setupOf({ network, settings, sender = null, runStatus, hasChrome = false, now }) {
+  if (!settings?.isOn && !settings?.ownAnswersOn) return { state: "off", code: settings?.handle ? "off" : "noAccount", action: settings?.handle ? null : "account", message: settings?.handle ? "Comments are off on this network." : "No account is connected for this project yet.", kinds: {} };
+  const input = { network, settings, sender, hasChrome, now, runStatus };
   const { modes, ownModes } = COMMENT_NETWORKS[network];
-  if (settings.isOn) steps.push({ kind: "others", ...stepOf(settings.mode, { ...input, modes }) });
-  if (settings.ownAnswersOn) steps.push({ kind: "own", ...stepOf(settings.ownMode || "copy", { ...input, modes: ownModes }) });
-  const missing = steps.find((step) => step.state === "todo");
-  if (missing) return missing;
-  if (runStatus === "none") return todo("notStarted", "start", "Comments are not started in this project yet.");
-  if (settings.retryAfter > now) return { state: "paused", code: "retryLater", action: null, message: "The site asked to slow down: Noyau tries again by itself.", until: settings.retryAfter };
-  // What was checked says more than "by hand".
-  return steps.find((step) => step.code !== "byHand") || steps[0];
+  const kinds = {
+    ...(settings.isOn ? { others: kindState({ ...input, kind: "others", mode: settings.mode, modes }) } : {}),
+    ...(settings.ownAnswersOn ? { own: kindState({ ...input, kind: "own", mode: settings.ownMode || "copy", modes: ownModes }) } : {}),
+  };
+  const kind = kinds.others ? "others" : "own";
+  return { ...kinds[kind], kind, kinds };
 }

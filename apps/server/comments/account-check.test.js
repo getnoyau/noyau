@@ -43,6 +43,12 @@ test("every network says which account is signed in, from its own page", () => {
 });
 
 test("a stranger's name, another site or an unclear page is never taken for the account", () => {
+  for (const names of [["@someone"], ["@one", "@two"]]) {
+    const suggested = names.map((name) => button(`Follow ${name}`));
+    assert.equal(readOwnAccount("x", page("https://x.com/home", suggested)).state, "unreadable", `${names.length} suggestion(s), no account menu`);
+    assert.equal(readOwnAccount("x", page("https://x.com/home", [...suggested, button("Account menu Acme @acme_dev")])).handle, "acme_dev");
+    assert.equal(readOwnAccount("x", page("https://x.com/home", [...suggested, button("Account menu")])).state, "unreadable");
+  }
   const strangers = page("https://x.com/home", [link("@stranger", "https://x.com/stranger"), button("Follow @stranger"), button("Mute @other")], "@stranger says: you are signed in as @acme");
   assert.equal(readOwnAccount("x", strangers).state, "unreadable");
   assert.equal(readOwnAccount("instagram", page("https://www.instagram.com/", [button("a.one's profile picture"), button("b.two's profile picture")])).state, "unreadable");
@@ -78,10 +84,10 @@ test("the check waits for a slow page, compares with the project's account, and 
 
 test("another account: looks for the project's one in the site's own switcher, without picking it", async () => {
   const { url } = ACCOUNT_READERS.x;
-  const home = page("https://x.com/home", [link("Profile", "https://x.com/other_brand"), button("Other Brand @other_brand")]);
+  const home = page("https://x.com/home", [link("Profile", "https://x.com/other_brand"), button("Follow @other_brand"), button("Account menu")]);
   const has = fakeBrowser({ [url]: home }, page("https://x.com/home", [button("Acme @acme_dev"), button("Log out @other_brand")]));
   assert.deepEqual(await checkAccount({ network: "x", wanted: "acme_dev", browser: has, timing }), { outcome: "otherAccount", seen: "other_brand", inSwitcher: true });
-  assert.deepEqual(has.log, [["goto", url], ["click", "Other Brand @other_brand"]]);
+  assert.deepEqual(has.log, [["goto", url], ["click", "Account menu"]]);
   const lacks = fakeBrowser({ [url]: home }, page("https://x.com/home", [button("Add an existing account")]));
   assert.equal((await checkAccount({ network: "x", wanted: "acme_dev", browser: lacks, timing })).inSwitcher, false);
   const reddit = fakeBrowser({ [ACCOUNT_READERS.reddit.url]: page("https://www.reddit.com/user/other_brand/") });
