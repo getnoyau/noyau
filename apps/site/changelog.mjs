@@ -5,10 +5,26 @@
 // package.json's version (test/changelog.test.js). A release translates it, then takes its notes from it (scripts/release-notes.mjs).
 export const CHANGELOG = [
   {
-    from: "0.365.5", to: "0.365.5", start: "2026-12-26", end: "2026-12-26",
-    en: { title: "Latest improvements", items: [
-      "Noyau's command-line scripts and agent guardrails now work when they are called through a linked folder. Before, some of them ended without doing anything or showing an error.",
-      "The Noyau runner now starts when its folder is reached through a link. Before, it ended without doing anything or showing an error. Runners with automatic updates on receive this fix by themselves; the others get it when you reinstall them from the Runners page.",
+    from: "0.365.5", to: "0.365.6", start: "2026-12-26", end: "2026-12-26",
+    en: { title: "Agent guardrails and the runner now work behind a linked folder", items: [
+      "Agent guardrails now work when Noyau is installed behind a linked folder. Before, in that case, they let through the commands they should refuse. Update if your installation goes through a link.",
+      "Noyau's command-line scripts also work through a linked folder. Before, some of them ended without doing anything or showing an error.",
+      "The Noyau runner now starts when its folder is reached through a link. Runners with automatic updates on receive this fix by themselves; the others get it when you reinstall them from the Runners page.",
+    ] },
+    fr: { title: "Les garde-fous des agents et le runner fonctionnent maintenant derrière un dossier lié", items: [
+      "Les garde-fous des agents fonctionnent maintenant quand Noyau est installé derrière un dossier lié. Avant, dans ce cas, ils laissaient passer les commandes qu’ils doivent refuser. Faites la mise à jour si votre installation passe par un lien.",
+      "Les scripts en ligne de commande de Noyau fonctionnent aussi à travers un dossier lié. Avant, certains s’arrêtaient sans rien faire ni afficher d’erreur.",
+      "Le runner Noyau démarre maintenant quand son dossier est atteint par un lien. Les runners dont les mises à jour automatiques sont activées reçoivent cette correction d’eux-mêmes ; les autres la reçoivent quand vous les réinstallez depuis la page Runners.",
+    ] },
+    es: { title: "Los límites de los agentes y el runner ya funcionan detrás de una carpeta enlazada", items: [
+      "Los límites de los agentes ya funcionan cuando Noyau está instalado detrás de una carpeta enlazada. Antes, en ese caso, dejaban pasar los comandos que deben rechazar. Actualiza si tu instalación pasa por un enlace.",
+      "Los scripts de línea de comandos de Noyau también funcionan a través de una carpeta enlazada. Antes, algunos terminaban sin hacer nada ni mostrar ningún error.",
+      "El runner de Noyau ya arranca cuando se llega a su carpeta por un enlace. Los runners con las actualizaciones automáticas activadas reciben esta corrección por sí solos; los demás la reciben cuando los reinstalas desde la página Runners.",
+    ] },
+    de: { title: "Die Leitplanken der Agenten und der Runner funktionieren jetzt auch hinter einem verlinkten Ordner", items: [
+      "Die Leitplanken der Agenten funktionieren jetzt, wenn Noyau hinter einem verlinkten Ordner installiert ist. Bisher ließen sie in diesem Fall Befehle durch, die sie ablehnen sollen. Aktualisiere, wenn deine Installation über einen Link läuft.",
+      "Auch die Kommandozeilen-Skripte von Noyau funktionieren über einen verlinkten Ordner. Bisher beendeten sich einige, ohne etwas zu tun oder einen Fehler anzuzeigen.",
+      "Der Noyau-Runner startet jetzt, wenn sein Ordner über einen Link erreicht wird. Runner mit eingeschalteten automatischen Updates erhalten diese Korrektur von selbst; die anderen, wenn du sie auf der Seite „Runners“ neu installierst.",
     ] },
   },
   {
