@@ -2,6 +2,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { AppIcon } from "./app-icon.jsx";
 import { LANGUAGE, tr, trCount } from "./i18n.js";
+import { RefusedSaves, useRefusedSaves, useStillOpen } from "./ui/refused-saves.jsx";
 
 const list = (value) => (Array.isArray(value) ? value : []);
 const KIND_ICON = { text: "note", image: "image", video: "video", file: "file" };
@@ -24,7 +25,8 @@ function Preview({ projectId, item }) {
   return null;
 }
 
-function Detail({ api, projectId, item, onSaved, onBack }) {
+function Detail({ api, projectId, item, onSaved, onBack, refused }) {
+  const stillOpen = useStillOpen();
   const [text, setText] = useState(item.text || "");
   const [caption, setCaption] = useState(item.caption || "");
   const [comment, setComment] = useState("");
@@ -36,7 +38,10 @@ function Detail({ api, projectId, item, onSaved, onBack }) {
   const dirty = text !== (item.text || "") || caption !== (item.caption || "");
   const act = async (work) => {
     setBusy(true); setError("");
-    try { const next = await work(); if (next?.id) onSaved(next); return next; } catch (failure) { setError(failure.message); return null; } finally { setBusy(false); }
+    try { const next = await work(); refused.settle(item.id); if (next?.id) onSaved(next); return next; } catch (failure) {
+      if (stillOpen.current) setError(failure.message); else refused.add({ id: item.id, name: item.title, reason: failure.message });
+      return null;
+    } finally { setBusy(false); }
   };
   // Unsaved edits are kept before a comment or a decision, so nothing typed is lost.
   const saveFirst = () => (dirty ? api(base, { method: "PATCH", body: JSON.stringify({ text, caption }) }) : null);
@@ -100,6 +105,7 @@ export default function ReviewQueue({ api, project, focus, onBack, onChanged, on
   const current = list(items).find((item) => item.id === selected) || null;
   // The first pending item opens by default on a wide screen; the phone shows the list first.
   const active = current || (typeof window !== "undefined" && window.matchMedia?.("(min-width: 760px)").matches ? shown[0] : null);
+  const refused = useRefusedSaves();
   // Another item, or another page, may be open once the server has recorded a decision.
   const openId = useRef(null);
   useEffect(() => { openId.current = active?.id || null; return () => { openId.current = null; }; }, [active?.id]);
@@ -121,6 +127,7 @@ export default function ReviewQueue({ api, project, focus, onBack, onChanged, on
         <button type="button" className={filter === "decided" ? "active" : ""} onClick={() => { setFilter("decided"); setSelected(null); }}>{tr("playbooks.decided", counts.decided)}</button>
       </nav>
     </header>
+    <RefusedSaves saves={refused} />
     {error && <p className="pb-error" role="alert">{error}</p>}
     {items === null ? <div className="pb-rv-layout"><div className="pb-panel pb-skeleton" aria-busy="true" /><div className="pb-panel pb-skeleton" aria-busy="true" /></div>
       : !shown.length ? <section className="pb-panel"><p className="pb-muted">{filter === "pending" ? tr("playbooks.nothingReviewYetAgentsWill") : tr("playbooks.nothingDecidedYet")}</p></section>
@@ -132,7 +139,7 @@ export default function ReviewQueue({ api, project, focus, onBack, onChanged, on
               <span className="pb-todo-text"><strong>{item.title}</strong><small>{[item.createdBy?.name, item.status === "pending" ? when(item.updatedAt) : STATUS_LABEL[item.status], open ? trCount(open, "playbooks.openComment", "playbooks.openComments") : ""].filter(Boolean).join(" · ")}</small></span>
             </button></li>;
           })}</ul>
-          {active && <Detail key={active.id} api={api} projectId={project.id} item={active} onSaved={onSaved} onBack={() => setSelected(null)} />}
+          {active && <Detail key={active.id} refused={refused} api={api} projectId={project.id} item={active} onSaved={onSaved} onBack={() => setSelected(null)} />}
         </div>}
   </div>;
 }

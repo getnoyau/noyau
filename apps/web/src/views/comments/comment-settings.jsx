@@ -121,7 +121,7 @@ function SenderSection({ networkId, label, sender, open, onToggle, onAction }) {
         ? <Button size="sm" variant="ghost" onClick={() => onAction("DELETE", `/senders/${networkId}`)}>{tr("common.disconnect")}</Button>
         : <Button size="sm" onClick={() => onToggle(!open)}>{open ? tr("common.cancel") : tr("comments.connectSocial", label)}</Button>}
     </SettingsRow>
-    {open && !sender?.connected && <SenderForm networkId={networkId} label={label} onSave={(body) => onAction("PUT", `/senders/${networkId}`, body)} onClose={() => onToggle(false)} />}
+    {open && !sender?.connected && <SenderForm networkId={networkId} label={label} onSave={(body) => onAction("PUT", `/senders/${networkId}`, body, { name: label, secrets: Object.values(body) })} onClose={() => onToggle(false)} />}
   </div>;
 }
 
@@ -130,7 +130,7 @@ export function NetworksCard({ networks, senders = {}, accountCandidates = {}, s
   const [connectOpen, setConnectOpen] = useState(null);
   // A form closes itself once saved: only that one, not the form opened meanwhile.
   const toggleConnect = (id, isOpen) => setConnectOpen((current) => (isOpen ? id : current === id ? null : current));
-  const save = (id, body) => onAction("PUT", `/networks/${id}`, body);
+  const save = (id, body) => onAction("PUT", `/networks/${id}`, body, { name: networks.find((network) => network.id === id)?.label || id });
   const hintOf = (network) => {
     if (!network.isOn && !network.ownAnswersOn) return "";
     if (network.blocked) return waitText(network.blocked);
@@ -205,7 +205,7 @@ export function CommunitiesCard({ communities, onAction }) {
         {editing !== community.name && <Button size="sm" onClick={() => edit(community.name)}>{tr("comments.pasteRules")}</Button>}
         <Button size="sm" variant="ghost" aria-label={tr("comments.removeSubreddit", community.name)} onClick={() => onAction("DELETE", `/communities/${community.name}`)}>{tr("common.remove")}</Button>
       </SettingsRow>
-      {editing === community.name && <form className="cmt-form" onSubmit={async (event) => { event.preventDefault(); if (await onAction("PUT", `/communities/${community.name}`, { rules })) closeRules(community.name); }}>
+      {editing === community.name && <form className="cmt-form" onSubmit={async (event) => { event.preventDefault(); if (await onAction("PUT", `/communities/${community.name}`, { rules }, { name: `r/${community.name}` })) closeRules(community.name); }}>
         <Field label={tr("comments.rulesOf", community.name)}><TextArea rows={6} value={rules} onChange={(event) => setRules(event.target.value)} /></Field>
         <div className="cmt-actions"><Button type="submit" variant="primary">{tr("common.save")}</Button><Button variant="ghost" onClick={() => edit(null)}>{tr("common.cancel")}</Button>
           <Button variant="ghost" icon={<AppIcon name="external" size={14} />} href={`https://www.reddit.com/r/${community.name}/about/rules`} target="_blank" rel="noreferrer">{tr("comments.openRules")}</Button></div>

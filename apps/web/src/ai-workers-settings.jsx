@@ -2,6 +2,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import "./ai-workers.css";
 import { tr, LOCALE, trKey } from "./i18n.js";
+import { RefusedSaves, useRefusedSaves, useStillOpen } from "./ui/refused-saves.jsx";
 import { Button } from "./ui/button.jsx";
 import { SectionActions } from "./shell/section-actions.jsx";
 import { keepsStoredKey } from "../../../packages/shared/stored-key.js";
@@ -12,7 +13,8 @@ const blank = { name: "", mode: "ssh", host: "", port: "8790", key: "~/.ssh/id_e
 
 const addressOf = (form) => (form.mode === "ssh" ? `ssh://${form.host}:${form.port}` : form.url);
 
-function WorkerForm({ initial, onSave, onCancel }) {
+function WorkerForm({ initial, onSave, onCancel, refused }) {
+  const stillOpen = useStillOpen();
   const [form, setForm] = useState(initial);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -26,7 +28,11 @@ function WorkerForm({ initial, onSave, onCancel }) {
         ...(form.mode === "ssh" ? { ssh: { host: form.host, port: Number(form.port), key: form.key }, url: "" } : { url: form.url, ssh: null }),
         ...(form.token ? { token: form.token } : {}),
       });
-    } catch (failure) { setError(failure.message); setBusy(false); }
+      refused.settle(form.id || "new");
+    } catch (failure) {
+      if (stillOpen.current) { setError(failure.message); setBusy(false); }
+      else refused.add({ id: form.id || "new", name: form.name, reason: failure.message, secrets: [form.token] });
+    }
   }
   return (
     <form className="aiw-form" onSubmit={submit}>
@@ -51,6 +57,7 @@ export default function AiWorkersSettings({ api }) {
   const [workers, setWorkers] = useState([]);
   const [jobs, setJobs] = useState([]);
   const [editing, setEditing] = useState(null);
+  const refused = useRefusedSaves();
   const [error, setError] = useState("");
   const load = useCallback(async () => {
     try {
@@ -66,8 +73,9 @@ export default function AiWorkersSettings({ api }) {
   return (
     <section className="panel aiw">
       {!editing && <SectionActions><Button variant="primary" onClick={() => setEditing(blank)}>{tr("ai.addWorker")}</Button></SectionActions>}
+      <RefusedSaves saves={refused} />
       {error && <p className="aiw-error">{error}</p>}
-      {editing && <WorkerForm key={editing.id || "new"} initial={editing} onSave={save} onCancel={() => setEditing(null)} />}
+      {editing && <WorkerForm key={editing.id || "new"} initial={editing} refused={refused} onSave={save} onCancel={() => setEditing(null)} />}
       <div className="aiw-list">
         {workers.map((worker) => (
           <article key={worker.id} className={`aiw-worker${worker.enabled ? "" : " disabled"}`}>

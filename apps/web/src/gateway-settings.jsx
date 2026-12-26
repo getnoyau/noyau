@@ -3,6 +3,7 @@ import React, { useCallback, useEffect, useState } from "react";
 import "./api-access.css";
 import "./gateway.css";
 import { tr, LOCALE, trKey } from "./i18n.js";
+import { RefusedSaves, useRefusedSaves, useStillOpen } from "./ui/refused-saves.jsx";
 import { keepsStoredKey } from "../../../packages/shared/stored-key.js";
 
 const LIFETIMES = [[30, trKey("api.30Days")], [90, trKey("misc.90Days")], [365, trKey("misc.1Year")], [7, trKey("api.7Days")], [0, trKey("common.noExpiry")]];
@@ -165,7 +166,8 @@ function Usage({ api, admin, profiles }) {
   </div>;
 }
 
-function ProviderForm({ api, initial, onDone, onCancel }) {
+function ProviderForm({ api, initial, onDone, onCancel, refused }) {
+  const stillOpen = useStillOpen();
   const [form, setForm] = useState(() => ({ name: initial?.name || "", kind: initial?.kind || "ollama", baseUrl: initial?.baseUrl || "http://127.0.0.1:11434", prefix: initial?.prefix || "", timeoutMs: initial?.timeoutMs || 300_000, apiKey: "" }));
   const [result, setResult] = useState(null);
   const [error, setError] = useState("");
@@ -181,8 +183,12 @@ function ProviderForm({ api, initial, onDone, onCancel }) {
     try {
       const body = { ...payload(), ...(result?.ok && !initial ? { models: result.models } : {}) };
       await api(initial ? `/api/gateway/admin/providers/${encodeURIComponent(initial.id)}` : "/api/gateway/admin/providers", { method: initial ? "PATCH" : "POST", body: JSON.stringify(body) });
+      refused.settle(initial?.id || "new");
       onDone();
-    } catch (failure) { setError(failure.message); } finally { setBusy(false); }
+    } catch (failure) {
+      if (stillOpen.current) setError(failure.message);
+      else refused.add({ id: initial?.id || "new", name: form.name, reason: failure.message, secrets: [form.apiKey] });
+    } finally { setBusy(false); }
   }
   const set = (patch) => { setForm({ ...form, ...patch }); setResult(null); };
   return <form className="nya-form" onSubmit={save} aria-label={tr("common.provider")}>
@@ -204,6 +210,7 @@ function ProviderForm({ api, initial, onDone, onCancel }) {
 
 function Providers({ api, overview, reload }) {
   const [editing, setEditing] = useState(null);
+  const refused = useRefusedSaves();
   const closeForm = (id) => setEditing((current) => (current === id ? null : current));
   const [confirm, setConfirm] = useState("");
   const [error, setError] = useState("");
@@ -215,11 +222,12 @@ function Providers({ api, overview, reload }) {
       <div><strong>{tr("gateway.upstreamProviders")}</strong><small>{tr("gateway.localOllamaAnyOpenaiCompatible")}</small></div>
       {!editing && <button type="button" className="nya-primary" onClick={() => setEditing("new")}>{tr("gateway.addProvider")}</button>}
     </div>
+    <RefusedSaves saves={refused} />
     {error && <p className="nya-error" role="alert">{error}</p>}
-    {editing === "new" && <ProviderForm api={api} onCancel={() => setEditing(null)} onDone={() => { closeForm("new"); reload(); }} />}
+    {editing === "new" && <ProviderForm api={api} refused={refused} onCancel={() => setEditing(null)} onDone={() => { closeForm("new"); reload(); }} />}
     {overview.providers.length === 0 && editing !== "new" && <p className="nyg-empty">{tr("gateway.noProviderYetAddOllama")}</p>}
     {overview.providers.map((provider) => editing === provider.id
-      ? <ProviderForm key={provider.id} api={api} initial={provider} onCancel={() => setEditing(null)} onDone={() => { closeForm(provider.id); reload(); }} />
+      ? <ProviderForm key={provider.id} api={api} refused={refused} initial={provider} onCancel={() => setEditing(null)} onDone={() => { closeForm(provider.id); reload(); }} />
       : <article key={provider.id} className={`nyg-provider${provider.enabled ? "" : " off"}`} aria-label={provider.name}>
         <header>
           <div className="nya-token-main"><strong>{provider.name} <span className="nya-pill">{provider.virtual ? tr("gateway.noyauEngine") : KINDS.find(([id]) => id === provider.kind)?.[1]}</span>{provider.hasApiKey && <span className="nya-pill">{tr("common.keySaved")}</span>}{provider.prefix && <span className="nya-pill">{provider.prefix}</span>}</strong><small>{provider.virtual ? tr("gateway.configuredAdministrationEngines") : provider.baseUrl}</small></div>

@@ -1,8 +1,11 @@
 {
   "kind": "patch",
   "en": [
+    "Vault: opening an entry while another one was being edited kept the first entry's name, login, address and notes. Saving then wrote them over the second entry and deleted its passwords and keys whose names the first entry did not have. Each entry now opens with its own values. If an entry in your vault looks like a copy of another one, check its passwords and keys.",
     "Playbooks: the tab you open while your answers are being saved stays open, and answers the server refuses are kept.",
     "Vault, notes, files, Git, plans, prices, modules and several settings: what you open while something else is being saved or deleted is no longer closed or replaced.",
-    "Deleting an agent no longer closes the other agent you opened in the meantime."
+    "Deleting an agent no longer closes the other agent you opened in the meantime.",
+    "Vault, prices, model gateway, AI workers, OpenRouter accounts, comments and Review: when a save is refused after you opened something else, a message now names what was not saved.",
+    "Costs: the Save button of the price form is readable again."
   ]
 }

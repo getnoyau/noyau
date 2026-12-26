@@ -2,6 +2,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { AppIcon } from "../../app-icon.jsx";
 import { tr, trCount } from "../../i18n.js";
+import { RefusedSaves, useRefusedSaves } from "../../ui/refused-saves.jsx";
 import { Banner } from "../../ui/banner.jsx";
 import { Button } from "../../ui/button.jsx";
 import { EmptyState } from "../../ui/empty-state.jsx";
@@ -40,20 +41,29 @@ export default function CommentsPanel({ api, projectId, runStatus, onCount }) {
     document.addEventListener("visibilitychange", refresh);
     return () => { clearInterval(timer); document.removeEventListener("visibilitychange", refresh); };
   }, [read, readAccounts, runStatus]);
+  const refused = useRefusedSaves();
+  const { add: addRefused, settle: settleRefused } = refused;
+  // name: what the form saves. Its refusal is kept apart, so that saving another form does not wipe it.
   // keepalive: on a phone, opening the post can put this page away before the request leaves.
-  const onAction = useCallback(async (method, path, body = {}) => {
+  const onAction = useCallback(async (method, path, body = {}, { name = "", secrets = [] } = {}) => {
     setError("");
     try {
       accept(await api(`${base}${path}`, { method, body: JSON.stringify(body), keepalive: true }));
+      settleRefused(path);
       if (path.startsWith("/senders/")) void readAccounts();
       return true;
-    } catch (failure) { await read(); setError(failure.message); return false; }
-  }, [api, base, accept, read, readAccounts]);
+    } catch (failure) {
+      await read();
+      if (name) addRefused({ id: path, name, reason: failure.message, secrets }); else setError(failure.message);
+      return false;
+    }
+  }, [api, base, accept, read, readAccounts, addRefused, settleRefused]);
   if (!view) return error ? <Banner tone="error">{error}</Banner> : <Skeleton kind="panel" />;
   const labels = Object.fromEntries(view.networks.map((network) => [network.id, network.label]));
   const isAnyOn = view.networks.some((network) => network.isOn);
   const settledKey = `${view.queue.map((card) => card.id).join()}:${view.lastRound?.id || ""}`;
   return <div className="cmt-panel" data-testid="comments-panel">
+    <RefusedSaves saves={refused} />
     {error && <Banner tone="error">{error}</Banner>}
     {(view.lockedTabs || []).map((tab) => <Banner key={tab.id} tone="warning" action={<Button size="sm" onClick={() => onAction("POST", `/cards/${encodeURIComponent(tab.id)}/tab-closed`)}>{tr("comments.iClosedTab")}</Button>}>
       {tr("comments.lockedTabBanner", labels[tab.network] || tab.network, tab.title || tab.url)}

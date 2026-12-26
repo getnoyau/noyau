@@ -78,6 +78,7 @@
 .nyu-map small { color: var(--ny-text-faint); }
 .nyu-actions { display: flex; flex-wrap: wrap; gap: var(--ny-space-2); justify-content: flex-end; }
 .usage-modal .nyu-actions .nyu-quiet { margin-right: auto; }
+.usage-modal .nyu-actions .ny-btn--primary { color: var(--ny-accent-contrast); }
 
 .nyu-limits-wrap { display: grid; gap: var(--ny-space-3); }
 .nyu-limits { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: var(--ny-space-3); }

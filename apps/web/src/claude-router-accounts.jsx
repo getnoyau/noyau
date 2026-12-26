@@ -3,6 +3,7 @@
 // The key goes to the server only once; it is never read back or shown.
 import React, { useState } from "react";
 import { tr, trKey } from "./i18n.js";
+import { useStillOpen } from "./ui/refused-saves.jsx";
 import { keepsStoredKey } from "../../../packages/shared/stored-key.js";
 
 const PRESETS = [["openrouter", "OpenRouter"], ["custom", trKey("misc.compatibleApi")]];
@@ -47,7 +48,8 @@ export function ClaudeRouterSummary({ router }) {
   return <small>{[router.label, router.preset === "custom" ? router.baseUrl : null, router.model || tr("claude.defaultModel")].filter(Boolean).join(" · ")}</small>;
 }
 
-export function EditClaudeRouter({ api, account, onDone, onCancel }) {
+export function EditClaudeRouter({ api, account, onDone, onCancel, refused }) {
+  const stillOpen = useStillOpen();
   const [value, setValue] = useState({ preset: account.router.preset, baseUrl: account.router.preset === "custom" ? account.router.baseUrl : "", token: "", model: account.router.model || "" });
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState("");
@@ -55,8 +57,12 @@ export function EditClaudeRouter({ api, account, onDone, onCancel }) {
     event.preventDefault(); setBusy(true); setNote("");
     try {
       await api(`/api/claude-accounts/${encodeURIComponent(account.id)}`, { method: "PATCH", body: JSON.stringify({ router: value }) });
+      refused.settle(account.id);
       onDone?.();
-    } catch (error) { setNote(error.message); } finally { setBusy(false); }
+    } catch (error) {
+      if (stillOpen.current) setNote(error.message);
+      else refused.add({ id: account.id, name: account.name, reason: error.message, secrets: [value.token] });
+    } finally { setBusy(false); }
   }
   const keyLost = value.preset !== account.router.preset || (value.preset === "custom" && !keepsStoredKey(account.router.baseUrl, value.baseUrl));
   return <form className="engine-row-actions claude-router-form" onSubmit={submit}>

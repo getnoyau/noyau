@@ -2932,6 +2932,7 @@
   "common.copyRefused": "Copy refused",
   "common.cost": "Cost",
   "common.couldNotSave": "Could not save.",
+  "common.itemNotSaved": "{0}: not saved",
   "common.couldNotStart": "Could not start.",
   "common.create": "Create",
   "common.createAgentTeamTask": "Create an agent, a team, a task…",

@@ -4,6 +4,7 @@ import { AdminSkeleton } from "./admin/admin-skeleton.jsx";
 import { Modal } from "./ui/modal.jsx";
 import { AppIcon } from "./app-icon.jsx";
 import { tr, trCount, trKey } from "./i18n.js";
+import { RefusedSaves, useRefusedSaves } from "./ui/refused-saves.jsx";
 import { SignInModal } from "./sign-in-modal.jsx";
 import { UpdateAllEngines } from "./engine-providers.jsx";
 import { CodexAccountPicker } from "./codex-accounts.jsx";
@@ -304,6 +305,7 @@ export function ClaudeAccountsSettings({ api }) {
   const [editing, setEditing] = useState(null);
   const [editName, setEditName] = useState("");
   const [editingRouter, setEditingRouter] = useState(null);
+  const refusedRouters = useRefusedSaves();
   const [signing, setSigning] = useState(null);
   const changed = () => window.dispatchEvent(new Event("noyau:claude-accounts-changed"));
   const load = () => api("/api/claude-accounts").then((result) => { setAccounts(result.accounts); }).catch((error) => { setAccounts(null); setNote(error.message); });
@@ -333,6 +335,7 @@ export function ClaudeAccountsSettings({ api }) {
       <AddClaudeRouterAccount api={api} onDone={() => { load(); changed(); }}/>
     </>}
     empty={<>
+      <RefusedSaves saves={refusedRouters} />
       {accounts && accounts.length === 0 && <small>{tr("common.noAdditionalAccountsAdded")}</small>}
       {note && <small role="status">{note}</small>}
       {signing && <SignInModal api={api} engine="claude" account={signing.id} name={`Claude · ${signing.name}`} onClose={() => setSigning(null)} onConnected={() => { load(); changed(); }}/>}
@@ -344,7 +347,7 @@ export function ClaudeAccountsSettings({ api }) {
           {account.loginExpiresAt - Date.now() <= LOGIN_WARNING_MS && <strong> {tr("common.loginWarning")}</strong>}
         </small>}
         {account.router && <ClaudeRouterSummary router={account.router}/>}
-        {editingRouter === account.id && <EditClaudeRouter api={api} account={account} onCancel={() => setEditingRouter(null)} onDone={() => { setEditingRouter((current) => (current === account.id ? null : current)); load(); changed(); }}/>}
+        {editingRouter === account.id && <EditClaudeRouter api={api} refused={refusedRouters} account={account} onCancel={() => setEditingRouter(null)} onDone={() => { setEditingRouter((current) => (current === account.id ? null : current)); load(); changed(); }}/>}
       </div>
       <span className="engine-row-actions">
         {account.router ? <button type="button" className="ghost" disabled={busy} onClick={() => setEditingRouter(account.id)}>{tr("engine.providerKey")}</button> : <button type="button" className={account.connected && !account.tokenExpired && !account.duplicateOf ? "ghost" : "primary"} onClick={() => setSigning(account)}>{account.connected ? tr("common.reconnect") : tr("common.sign")}</button>}

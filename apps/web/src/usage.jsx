@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import React, { useEffect, useMemo, useState } from "react";
 import { LOCALE, tr, trCount, trKey } from "./i18n.js";
+import { RefusedSaves, useRefusedSaves, useStillOpen } from "./ui/refused-saves.jsx";
 import { estimateTitle } from "./price-estimate.js";
 import { NoyauLoading } from "./noyau-loader.jsx";
 import { Modal } from "./ui/modal.jsx";
@@ -141,7 +142,8 @@ function Bars({ days, field, format, approx = false }) {
   );
 }
 
-function PriceEditor({ row, models, override, onSave, onClose }) {
+function PriceEditor({ row, models, override, onSave, onClose, refused }) {
+  const stillOpen = useStillOpen();
   const start = override && !override.mapTo ? override : row.price || {};
   const [mode, setMode] = useState(override?.mapTo ? "map" : "price");
   const [values, setValues] = useState(() => Object.fromEntries(FIELDS.map(([field]) => [field, start[field] ?? ""])));
@@ -150,7 +152,10 @@ function PriceEditor({ row, models, override, onSave, onClose }) {
   const [busy, setBusy] = useState(false);
   const save = async (body) => {
     setBusy(true); setError("");
-    try { await onSave(row.model, body); onClose(); } catch (failure) { setError(failure.message || tr("common.couldNotSave")); } finally { setBusy(false); }
+    try { await onSave(row.model, body); refused.settle(row.model); onClose(); } catch (failure) {
+      const reason = failure.message || tr("common.couldNotSave");
+      if (stillOpen.current) setError(reason); else refused.add({ id: row.model, name: modelName(row.model), reason });
+    } finally { setBusy(false); }
   };
   const submit = (event) => {
     event.preventDefault();
@@ -178,7 +183,7 @@ function PriceEditor({ row, models, override, onSave, onClose }) {
   </form>;
 }
 
-function ModelTable({ data, view, onSave }) {
+function ModelTable({ data, view, onSave, refused }) {
   const [editing, setEditing] = useState(null);
   const total = view === "cost" ? data.totals.cost : data.totals.input + data.totals.output + data.totals.cacheWrite + data.totals.cacheRead;
   return <div className="nyu-table" role="table" aria-label={tr("usage.model")}>
@@ -206,7 +211,7 @@ function ModelTable({ data, view, onSave }) {
               : `${Math.round(share)} %`}
           </span>
         </div>
-        {editing === key && <PriceEditor row={row} models={data.models} override={data.overrides?.[row.model] || data.overrides?.[row.aliases[0]]} onSave={onSave} onClose={() => setEditing((current) => (current === key ? null : current))}/>}
+        {editing === key && <PriceEditor row={row} refused={refused} models={data.models} override={data.overrides?.[row.model] || data.overrides?.[row.aliases[0]]} onSave={onSave} onClose={() => setEditing((current) => (current === key ? null : current))}/>}
       </React.Fragment>;
     })}
     {data.unsplit.map((row) => <div className="nyu-row nyu-unsplit" role="row" key={`u-${row.provider}`}>
@@ -360,6 +365,7 @@ export function UsageDialog({ api, onClose, quotas, onByAgent }) {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
+  const refused = useRefusedSaves();
   const savePrice = async (model, body) => {
     await api(`/api/usage/prices/${encodeURIComponent(model)}`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
     setTick((value) => value + 1);
@@ -369,6 +375,7 @@ export function UsageDialog({ api, onClose, quotas, onByAgent }) {
   const totalTokens = ok ? ok.totals.input + ok.totals.output + ok.totals.cacheWrite + ok.totals.cacheRead : 0;
 
   return <Modal onClose={onClose} size="xl" phone="full" className="usage-modal" bodyClassName="nyu-body" title={tr("usage.costsTokensLimits")} titleId="nyu-title">
+    <RefusedSaves saves={refused} />
     <div className="nyu-controls">
       <div className="nyu-seg" role="tablist" aria-label={tr("usage.viewViewMode")}>
         {TABS.map(([id, label, key]) => <button type="button" role="tab" key={id} aria-selected={tab === id} onClick={() => setTab(id)} title={tr("usage.shortcut", key.toUpperCase())}>{tr(label)}</button>)}
@@ -393,7 +400,7 @@ export function UsageDialog({ api, onClose, quotas, onByAgent }) {
         </div>
         <ProviderShareBar models={ok.models} view={tab} format={tab === "cost" ? usd : tokens} />
         <Bars days={tokenDays} field={tab === "cost" ? "cost" : "tokens"} format={tab === "cost" ? usd : tokens} approx={tab === "cost"}/>
-        {ok.models.length || ok.unsplit.length ? <ModelTable data={ok} view={tab} onSave={savePrice}/> : <p className="nyu-message">{tr("usage.noUsagePeriod")}</p>}
+        {ok.models.length || ok.unsplit.length ? <ModelTable data={ok} view={tab} onSave={savePrice} refused={refused}/> : <p className="nyu-message">{tr("usage.noUsagePeriod")}</p>}
         <p className="nyu-note">{tab === "cost"
           ? tr("usage.estimatePublicApiRatesNot", new Date(ok.scannedAt).toLocaleTimeString(LOCALE, { hour: "2-digit", minute: "2-digit" }))
           : tr("usage.tokensPeriodCacheIncludedHistory", tokens(totalTokens))}</p>

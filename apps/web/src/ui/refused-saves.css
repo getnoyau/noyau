@@ -1,0 +1,5 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* Stays in sight while its page scrolls; opaque, as the banner's own surface lets the text below show through. */
+.ny-refused-saves { position: sticky; top: 0; z-index: 5; display: grid; border-radius: var(--ny-radius-lg); background: var(--ny-surface); }
+.ny-refused-saves .nyp-banner + .nyp-banner { margin-top: var(--ny-space-2); }
+.ny-refused-saves .nyp-banner-body { overflow-wrap: anywhere; }

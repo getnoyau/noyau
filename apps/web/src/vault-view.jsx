@@ -2,6 +2,7 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import "./vault.css";
 import { tr, LOCALE, trKey } from "./i18n.js";
+import { RefusedSaves, useRefusedSaves, useStillOpen } from "./ui/refused-saves.jsx";
 import { NoyauLoading } from "./noyau-loader.jsx";
 import { noyauConfirm } from "./dialog-host.jsx";
 import { downloadBase64, fromBase64, toBase64 } from "./vault-bytes.js";
@@ -103,7 +104,8 @@ function FileRow({ entry, file, call, onError }) {
   </div>;
 }
 
-function EntryEditor({ entry, call, onDone }) {
+function EntryEditor({ entry, call, onDone, refused }) {
+  const stillOpen = useStillOpen();
   const [form, setForm] = useState(() => ({ service: entry?.service || "", username: entry?.username || "", url: entry?.url || "", notes: entry?.notes || "" }));
   const [secrets, setSecrets] = useState(() => entry?.secrets.length ? entry.secrets.map((secret) => ({ name: secret.name, original: secret.name, filled: secret.filled, value: "" })) : [{ name: tr("vault.password"), value: "", filled: false }]);
   const [files, setFiles] = useState(() => (entry?.files || []).map((file) => ({ name: file.name, size: file.size, mime: file.mime, existing: true })));
@@ -153,8 +155,13 @@ function EntryEditor({ entry, call, onDone }) {
       const remove = (entry?.secrets || []).map((secret) => secret.name).filter((name) => !keptNames.has(name));
       const newFiles = files.filter((file) => !file.existing && file.data).map(({ name, mime, data }) => ({ name, mime, data }));
       await call("/entries", { method: "POST", body: JSON.stringify({ id: entry?.id, ...form, values, remove, files: newFiles, removeFiles: removedFiles }) });
+      refused.settle(entry?.id || "new");
       onDone(true);
-    } catch (failure) { setError(failure.message); }
+    } catch (failure) {
+      // 423: the vault has just locked itself, which closes this form.
+      if (stillOpen.current && failure.status !== 423) setError(failure.message);
+      else refused.add({ id: entry?.id || "new", name: form.service, reason: failure.message, secrets: secrets.map((secret) => secret.value) });
+    }
     finally { setBusy(false); }
   };
   return <form className="vault-editor" autoComplete="off" onSubmit={save}>
@@ -203,6 +210,7 @@ export default function VaultView({ api, project }) {
   const [log, setLog] = useState([]);
   const [query, setQuery] = useState("");
   const [editing, setEditing] = useState(null);
+  const refused = useRefusedSaves();
   const [bitwarden, setBitwarden] = useState(null);
   const [error, setError] = useState("");
   const [now, setNow] = useState(Date.now());
@@ -241,7 +249,7 @@ export default function VaultView({ api, project }) {
     .sort((a, b) => Number(Boolean(b.requestedBy)) - Number(Boolean(a.requestedBy)) || a.service.localeCompare(b.service));
 
   if (!status) return <div className="vault-view">{error ? <div className="vault-error">{error}</div> : <NoyauLoading size={36} label={tr("common.loading")}/>}</div>;
-  if (!status.unlocked) return <div className="vault-view"><LockScreen initialized={status.initialized} projectName={project.name} call={call} onOpen={(result) => { sessions.set(project.id, result.token); lockAt.current = Date.now() + result.idleMs; load(); }} /></div>;
+  if (!status.unlocked) return <div className="vault-view"><RefusedSaves saves={refused} /><LockScreen initialized={status.initialized} projectName={project.name} call={call} onOpen={(result) => { sessions.set(project.id, result.token); lockAt.current = Date.now() + result.idleMs; load(); }} /></div>;
 
   const remaining = Math.max(0, Math.round((lockAt.current - now) / 1000));
   const remove = async (entry) => { if (!(await noyauConfirm(tr("vault.deleteVault", entry.service), { tone: "danger" }))) return; try { await call(`/entries/${entry.id}`, { method: "DELETE" }); load(); } catch (failure) { setError(failure.message); } };
@@ -264,8 +272,9 @@ export default function VaultView({ api, project }) {
       <span className="vault-timer" title={tr("vault.locksAutomaticallyAfter15Min")}>{tr("vault.locks", `${Math.floor(remaining / 60)}:${String(remaining % 60).padStart(2, "0")}`)}</span>
       <button type="button" onClick={lock}>{tr("vault.lock")}</button>
     </div>
+    <RefusedSaves saves={refused} />
     {error && <div className="vault-error" onClick={() => setError("")}>{error}</div>}
-    {editing && <EntryEditor key={editing.id || "new"} entry={editing.id ? editing : null} call={call} onDone={(saved) => { setEditing((current) => (current === editing ? null : current)); if (saved) load(); }} />}
+    {editing && <EntryEditor key={editing.id || "new"} entry={editing.id ? editing : null} call={call} refused={refused} onDone={(saved) => { setEditing((current) => (current === editing ? null : current)); if (saved) load(); }} />}
     {tab === "entries" && <>
       {!visible.length && !editing && <div className="vault-empty">{entries.length ? tr("vault.noMatchingEntry") : tr("vault.vaultEmptyAddFirstLogin")}</div>}
       <div className="vault-list">
