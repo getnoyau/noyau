@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import test from "node:test";
 import assert from "node:assert/strict";
-import { isStaleChunkError, notePageLeaving, notePageShown, reloadForStaleChunk } from "../apps/web/src/stale-chunk.js";
+import { isStaleChunkError, leavingMsLeft, notePageLeaving, notePageShown, reloadForStaleChunk } from "../apps/web/src/stale-chunk.js";
 
 const memory = () => { const data = new Map(); return { getItem: (k) => data.get(k) ?? null, setItem: (k, v) => data.set(k, v) }; };
 
@@ -33,4 +33,15 @@ test("a download cancelled by leaving the page never brings the person back", ()
   notePageShown();
   assert.equal(reloadForStaleChunk(error, { storage, reload, now: 2_000_050 }), true);
   assert.equal(reloads, 2);
+});
+
+test("a cancelled download keeps its loading state for five seconds after leaving, another error never does", () => {
+  const error = new TypeError("Importing a module script failed.");
+  notePageShown();
+  assert.equal(leavingMsLeft(error, 1_000_000), 0);
+  notePageLeaving(1_000_000);
+  assert.equal(leavingMsLeft(error, 1_001_000), 4_000);
+  assert.equal(leavingMsLeft(error, 1_005_000), 0);
+  assert.equal(leavingMsLeft(new Error("x is not a function"), 1_001_000), 0);
+  notePageShown();
 });

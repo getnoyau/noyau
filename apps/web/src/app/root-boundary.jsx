@@ -2,6 +2,8 @@
 import { APP_VERSION as RUNNING_VERSION } from "../app-version.js";
 import { reportClientError } from "../client-errors.js";
 import React from "react";
+import { NoyauLoading } from "../noyau-loader.jsx";
+import { leavingMsLeft } from "../stale-chunk.js";
 import { Mark } from "../noyau-mark.jsx";
 import { isNative } from "../native-mobile.js";
 import { tr } from "../i18n.js";
@@ -42,11 +44,17 @@ function CoreAgentRescue({ error }) {
 }
 
 export class RootBoundary extends React.Component {
-  constructor(props) { super(props); this.state = { error: null }; }
-  static getDerivedStateFromError(error) { return { error }; }
-  componentDidCatch(error, info) { reportClientError(error, { boundary: "root", componentStack: info?.componentStack, version: RUNNING_VERSION }); }
+  constructor(props) { super(props); this.state = { error: null, isLeaving: false }; }
+  static getDerivedStateFromError(error) { return { error, isLeaving: leavingMsLeft(error) > 0 }; }
+  componentDidCatch(error, info) {
+    const report = () => reportClientError(error, { boundary: "root", componentStack: info?.componentStack, version: RUNNING_VERSION });
+    if (!this.state.isLeaving) { report(); return; }
+    this.timer = setTimeout(() => { this.setState({ isLeaving: false }); report(); }, leavingMsLeft(error));
+  }
+  componentWillUnmount() { clearTimeout(this.timer); }
   render() {
     if (!this.state.error) return this.props.children;
+    if (this.state.isLeaving) return <NoyauLoading deferred size={36} className="lazy-view-loading" />;
     return (
       <main className="login-shell nyauth">
         <div className="nyauth-stage">

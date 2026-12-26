@@ -11,8 +11,12 @@ globalThis.addEventListener?.("pageshow", notePageShown);
 export function isStaleChunkError(error) {
   return /dynamically imported module|Importing a module script failed|error loading dynamically|Failed to fetch|Load failed|ChunkLoadError/i.test(`${error?.name || ""} ${error?.message || error || ""}`);
 }
+// How long a screen keeps its loading state for a download cancelled by leaving; 0: show the error now.
+export function leavingMsLeft(error, now = Date.now()) {
+  return isStaleChunkError(error) ? Math.max(0, leavingAt + LEAVING_MS - now) : 0;
+}
 export function reloadForStaleChunk(error, { storage = globalThis.sessionStorage, reload = () => globalThis.location?.reload(), now = Date.now() } = {}) {
-  if (!isStaleChunkError(error) || now - leavingAt < LEAVING_MS) return false;
+  if (!isStaleChunkError(error) || leavingMsLeft(error, now)) return false;
   let last = 0;
   try { last = Number(storage?.getItem(RELOAD_KEY)) || 0; } catch {}
   if (now - last < 60_000) return false;

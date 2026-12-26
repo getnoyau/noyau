@@ -3,6 +3,7 @@ import React, { useEffect, useState } from "react";
 import { tr } from "../i18n.js";
 import { isNative } from "../native-mobile.js";
 import { lazyView, reloadForStaleChunk, ViewLoadError } from "../view-skeleton.jsx";
+import { leavingMsLeft } from "../stale-chunk.js";
 import { SettingsView } from "../views/settings-view-lazy.js";
 import { LazyViewLoading } from "./boot-screens.jsx";
 import { QuotaStatsDialog, UsageDialog } from "../usage-dialogs.js";
@@ -75,8 +76,9 @@ export function TerminalView(props) {
   useEffect(() => {
     if (ready || failed) return undefined;
     let alive = true;
-    loadAgentView().then(() => { if (alive) setReady(true); }, (error) => { if (alive && !reloadForStaleChunk(error)) setFailed(true); });
-    return () => { alive = false; };
+    let timer = null;
+    loadAgentView().then(() => { if (alive) setReady(true); }, (error) => { if (alive && !reloadForStaleChunk(error)) timer = setTimeout(() => setFailed(true), leavingMsLeft(error)); });
+    return () => { alive = false; clearTimeout(timer); };
   }, [ready, failed]);
   if (failed) return <ViewLoadError title={tr("app.terminalCouldNotLoad")} onRetry={() => setFailed(false)} />;
   return ready ? <LoadedTerminalView {...props} /> : <LazyViewLoading />;

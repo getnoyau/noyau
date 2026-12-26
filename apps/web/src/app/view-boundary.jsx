@@ -3,6 +3,8 @@ import { APP_VERSION as RUNNING_VERSION } from "../app-version.js";
 import { reportClientError } from "../client-errors.js";
 import React, { useLayoutEffect, useRef } from "react";
 import { tr } from "../i18n.js";
+import { NoyauLoading } from "../noyau-loader.jsx";
+import { leavingMsLeft } from "../stale-chunk.js";
 
 // A newly opened view starts at its top. The document scroll belongs to the previous view: kept, it paints the new one
 // shifted up until its height drops (skeleton, shorter list) and the browser clamps it, the jump seen when opening a page.
@@ -24,23 +26,30 @@ if (typeof history !== "undefined" && "scrollRestoration" in history) history.sc
 export class ViewBoundary extends React.Component {
   constructor(props) {
     super(props);
-    this.state = { error: null };
+    this.state = { error: null, isLeaving: false };
   }
 
   static getDerivedStateFromError(error) {
-    return { error };
+    return { error, isLeaving: leavingMsLeft(error) > 0 };
   }
 
   componentDidCatch(error, info) {
-    reportClientError(error, { boundary: "view", componentStack: info?.componentStack, view: String(this.props.viewKey || "").split(":")[0], version: RUNNING_VERSION });
+    const report = () => reportClientError(error, { boundary: "view", componentStack: info?.componentStack, view: String(this.props.viewKey || "").split(":")[0], version: RUNNING_VERSION });
+    if (!this.state.isLeaving) { report(); return; }
+    this.timer = setTimeout(() => { this.setState({ isLeaving: false }); report(); }, leavingMsLeft(error));
   }
 
   componentDidUpdate(previous) {
-    if (previous.viewKey !== this.props.viewKey && this.state.error) this.setState({ error: null });
+    if (previous.viewKey === this.props.viewKey || !this.state.error) return;
+    clearTimeout(this.timer);
+    this.setState({ error: null, isLeaving: false });
   }
+
+  componentWillUnmount() { clearTimeout(this.timer); }
 
   render() {
     if (!this.state.error) return this.props.children;
+    if (this.state.isLeaving) return <NoyauLoading deferred size={36} className="lazy-view-loading" />;
     return (
       <div className="page">
         <section className="panel view-error">
