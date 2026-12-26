@@ -50,7 +50,7 @@ const GATE_LABEL = { auto: tr("common.auto"), approve: tr("playbooks.iApprove"),
 const STATE_LABEL = { todo: tr("common.do"), doing: tr("common.progress"), waiting: tr("common.review"), failed: tr("playbooks.failedState"), done: tr("common.doneTaskState"), skipped: tr("playbooks.skipped") };
 // Caches kept between visits: coming back shows the last data at once, then refreshes.
 // resume: the screen to reopen when coming back from a skill's page.
-const cache = { catalog: null, runs: new Map(), todo: new Map(), marks: new Map(), suggested: new Map(), skills: null, resume: null };
+const cache = { catalog: null, runs: new Map(), todo: new Map(), marks: new Map(), suggested: new Map(), skills: null, resume: null, unsavedAnswers: new Map() };
 const seenFocus = new WeakSet();
 const RUN_POLL_MS = 6000;
 
@@ -282,10 +282,11 @@ function Detail({ api, card, projects, projectId, onProject, onApply, onApplied,
 }
 
 // startAt: the question to open on (a step's "Change my answer").
-function Quiz({ view, card, onSave, onSkip, busy, startAt = null }) {
+// unsaved: answers whose save is not confirmed yet, shown again on the last question, where they are sent.
+function Quiz({ view, card, onSave, onSkip, busy, startAt = null, unsaved = null, error = "" }) {
   const questions = list(view.playbook.settings).filter(isQuestion);
-  const [answers, setAnswers] = useState(() => ({ ...view.settings }));
-  const [index, setIndex] = useState(() => Math.max(0, questions.findIndex((item) => item.id === startAt)));
+  const [answers, setAnswers] = useState(() => ({ ...view.settings, ...unsaved }));
+  const [index, setIndex] = useState(() => (unsaved && !startAt ? questions.length - 1 : Math.max(0, questions.findIndex((item) => item.id === startAt))));
   const book = card ? { steps: list(card.preview?.steps), access: list(card.preview?.access), settings: questions } : null;
   const before = book ? planCounts(book, {}) : null;
   const now = book ? planCounts(book, answers) : null;
@@ -323,6 +324,7 @@ function Quiz({ view, card, onSave, onSkip, busy, startAt = null }) {
       </div>
       <button type="button" className="ghost pb-pick-for-me" onClick={() => choose(question.recommend ?? question.default)}><AppIcon name="sparkle" size={14} />{tr("playbooks.iDontKnowChooseMe")}</button>
     </div>
+    {error && <p className="pb-error" role="alert">{error}</p>}
     <footer>
       <button type="button" className="ghost" disabled={index === 0} onClick={() => setIndex(index - 1)}>{tr("playbooks.previous")}</button>
       {view.quizAt && <button type="button" className="ghost" onClick={onSkip}>{tr("common.cancel")}</button>}
@@ -595,7 +597,7 @@ function RunScreen({ api, project, runId, card, initial, focus, focusBrowser = f
   const [accessFocus, setAccessFocus] = useState(null);
   const [commentCount, setCommentCount] = useState(0);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useState(() => cache.unsavedAnswers.get(runId)?.error || "");
   const [removing, setRemoving] = useState(false);
   const base = `/api/projects/${encodeURIComponent(project.id)}/playbooks/${encodeURIComponent(runId)}`;
   const accept = useCallback((next) => { setView(next); onChanged?.(next); }, [onChanged]);
@@ -660,6 +662,17 @@ function RunScreen({ api, project, runId, card, initial, focus, focusBrowser = f
     if (next) setNotice({ tone: "ok", text: tr("playbooks.questionTakenBackNotice") });
     return next;
   };
+  // The founder may open another tab, or leave the run, before the server answers: their tab stays, and a refused save keeps the answers.
+  const onSaveAnswers = async (settings) => {
+    const unsaved = { settings, error: "" };
+    cache.unsavedAnswers.set(runId, unsaved);
+    const next = await act(() => api(base, { method: "PATCH", body: JSON.stringify({ settings }) }).catch((failure) => { unsaved.error = failure.message; throw failure; }));
+    if (!next) return;
+    cache.unsavedAnswers.delete(runId);
+    setQuizStart(null);
+    setTab((current) => (current === "quiz" ? null : current));
+    if (view.launchedAt) setNotice({ tone: "ok", text: tr("playbooks.answersSavedNotice") });
+  };
   const onAnswers = (settingId) => { setQuizStart(settingId); setTab("quiz"); };
   // "Resume agent": the idle agent gets a message asking it to do the next step.
   const nudge = async (agent) => {
@@ -689,6 +702,8 @@ function RunScreen({ api, project, runId, card, initial, focus, focusBrowser = f
   // Shown once, the prerequisites stay put while one turns green (Chrome connecting): the founder moves on with Start.
   const screen = tab || (quizCount && !view.quizAt ? "quiz" : (missingPrereqs || sawPrereqs.current) && !view.launchedAt && !readAck(view.id) ? "prereqs" : hasComments ? "comments" : "plan");
   if (screen === "prereqs") sawPrereqs.current = true;
+  // Refused answers: the reason shows beside the button that sends them, as the top of the page may be out of sight.
+  const isQuizError = Boolean(error) && screen === "quiz" && cache.unsavedAnswers.get(runId)?.error === error;
   const accessMissing = list(view.access).filter((item) => !item.optional && !(item.present && item.ok !== false));
   const manualLeft = view.steps.filter((step) => step.kind !== "access" && !finished(step) && (step.owner === "founder" || (step.state === "waiting" && step.gate === "approve"))).length;
   const goStep = (stepId) => {
@@ -731,7 +746,7 @@ function RunScreen({ api, project, runId, card, initial, focus, focusBrowser = f
       </div>
     </header>
     {view.status === "active" && !view.launchedAt && list(view.playbook.agents).length > 0 && <QuotaForecast api={api} agents={list(view.playbook.agents).length} />}
-    {error && <p className="pb-error" role="alert">{error}</p>}
+    {error && !isQuizError && <p className="pb-error" role="alert">{error}</p>}
     {notice && <p className={`pb-result pb-run-notice ${notice.tone}`} role="status" data-testid="playbook-run-notice"><span>{notice.text}</span><button type="button" className="ghost" aria-label={tr("common.close")} onClick={() => setNotice(null)}><AppIcon name="close" size={14} /></button></p>}
     <RunQuestions view={view} onAnswer={onAnswer} onUndo={onUndoAnswer} busy={busy} />
     <RunBrowsers api={api} project={project} agents={browsers} focusBrowser={focusBrowser} onChanged={() => setBrowserTick((tick) => tick + 1)} onNudge={view.status === "active" ? nudge : null} nudging={nudging} />
@@ -740,10 +755,7 @@ function RunScreen({ api, project, runId, card, initial, focus, focusBrowser = f
       {tabs.map(([id, label, count]) => <button key={id} type="button" role="tab" aria-selected={screen === id} className={screen === id ? "active" : ""} onClick={() => setTab(id)}>{label}{count > 0 && <b className="pb-tab-badge" aria-label={tr("playbooks.toDoCount", count)}>{count}</b>}</button>)}
     </nav>
     {screen === "comments" && <CommentsPanel api={api} projectId={project.id} runStatus={view.status} onCount={setCommentCount} />}
-    {screen === "quiz" && <Quiz key={`${view.quizAt || "first"}:${quizStart || ""}`} view={view} card={card} busy={busy} startAt={quizStart} onSkip={() => { setQuizStart(null); setTab("plan"); }} onSave={async (settings) => {
-      const next = await patch({ settings });
-      if (next) { setQuizStart(null); setTab(null); if (view.launchedAt) setNotice({ tone: "ok", text: tr("playbooks.answersSavedNotice") }); }
-    }} />}
+    {screen === "quiz" && <Quiz key={`${view.quizAt || "first"}:${quizStart || ""}`} view={view} card={card} busy={busy} startAt={quizStart} unsaved={cache.unsavedAnswers.get(runId)?.settings} error={isQuizError ? error : ""} onSkip={() => { cache.unsavedAnswers.delete(runId); setQuizStart(null); setTab("plan"); }} onSave={onSaveAnswers} />}
     {screen === "prereqs" && <Prerequisites view={view} busy={busy} onBrowser={(browser) => patch({ browser })} onConfirm={(id) => patch({ prerequisites: { [id]: true } })} onStart={() => { try { localStorage.setItem(ackKey(view.id), "1"); } catch {} setTab(accessMissing.length ? "access" : "plan"); }} />}
     {screen === "access" && <AccessSession api={api} project={project} view={view} focus={accessFocus} onRun={accept} />}
     {screen === "manual" && <ManualSession view={view} busy={busy} onStep={onStep} onSkip={onSkip} reviewOf={reviewOf} onReview={onReview} />}
@@ -886,18 +898,20 @@ export default function PlaybooksView({ api, projects = [], initialProjectId = n
   const isMarkedOpen = showMarked ?? (isSearching && !cards.length);
   const categories = useMemo(() => [...new Set(list(catalog).map((card) => card.category))], [catalog]);
   const cardOf = (id) => list(catalog).find((card) => card.id === id) || null;
+  // Opens the new run unless the founder left the playbook's page while it was being created.
+  const openCreatedRun = (run) => setScreen((current) => (current === screen ? { name: "run", runId: run.id, initial: run } : current));
   const apply = async (card) => {
     setBusy(true); setError("");
     try {
       const reply = await api(`/api/projects/${encodeURIComponent(projectId)}/playbooks`, { method: "POST", body: JSON.stringify({ playbookId: card.id }) });
       await refresh().catch(() => {});
-      setScreen({ name: "run", runId: reply.run.id, initial: reply.run });
+      openCreatedRun(reply.run);
     } catch (failure) { setError(failure.message); } finally { setBusy(false); }
   };
 
   if (screen.name === "detail") {
     const card = cardOf(screen.id);
-    if (card) return <div className="pb-view"><Detail api={api} card={card} projects={projects} onApplied={async (reply) => { await refresh().catch(() => {}); setScreen({ name: "run", runId: reply.run.id, initial: reply.run }); }} projectId={projectId} onProject={setProjectId} busy={busy} error={error} onApply={() => apply(card)} skills={skills} onOpenSkill={(ref) => { cache.resume = { name: "detail", id: card.id }; openSkill(ref); }} onBack={() => { setError(""); setScreen({ name: "catalog" }); }} /></div>;
+    if (card) return <div className="pb-view"><Detail api={api} card={card} projects={projects} onApplied={async (reply) => { await refresh().catch(() => {}); openCreatedRun(reply.run); }} projectId={projectId} onProject={setProjectId} busy={busy} error={error} onApply={() => apply(card)} skills={skills} onOpenSkill={(ref) => { cache.resume = { name: "detail", id: card.id }; openSkill(ref); }} onBack={() => { setError(""); setScreen({ name: "catalog" }); }} /></div>;
   }
   const reviewsWaiting = todo.filter((item) => item.kind === "review");
   const openRun = (runId, initial, focus) => setScreen({ name: "run", runId, initial, focus });

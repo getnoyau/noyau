@@ -442,7 +442,7 @@ export function App() {
   }
 
   const { deleteProject, toggleFavorite, archiveAgent, deleteAgent, reorderProjects } = createAgentActions({
-    refresh, projects, setProjects, setSessions, activeId, setActiveId,
+    refresh, projects, setProjects, setSessions, setActiveId,
   });
   const {
     installModule, setModuleEnvironment, removeModule, toggleModule,

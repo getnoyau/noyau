@@ -434,7 +434,7 @@ export function NotesView({ api, cache = null, sessions = [], projects = [], onO
         await api(`/api/notes/${encodeURIComponent(target.id)}`, { method: "DELETE" });
         setToast({ text: tr("notes.movedTrash2", target.title || tr("common.untitled")), undo: target.id });
       }
-      if (target.id === selectedId) setSelectedId(null);
+      setSelectedId((current) => (current === target.id ? null : current));
       refresh();
     } catch (failure) { setError(failure.message); }
   }

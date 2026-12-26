@@ -60,7 +60,7 @@ export default function AiWorkersSettings({ api }) {
   }, [api]);
   useEffect(() => { void load(); const timer = setInterval(load, 10_000); return () => clearInterval(timer); }, [load]);
   const action = (work) => async () => { try { await work(); await load(); } catch (failure) { setError(failure.message); } };
-  const save = async (body) => { await api("/api/ai/workers", { method: "POST", body: JSON.stringify(body) }); setEditing(null); await load(); };
+  const save = async (body) => { await api("/api/ai/workers", { method: "POST", body: JSON.stringify(body) }); setEditing((current) => (current === editing ? null : current)); await load(); };
   const edit = (worker) => setEditing({ ...blank, id: worker.id, name: worker.name, rank: String(worker.rank ?? 10), hasToken: worker.hasToken, ...(worker.ssh ? { mode: "ssh", host: worker.ssh.host, port: String(worker.ssh.port), key: worker.ssh.key } : { mode: "url", url: worker.url || "" }) });
 
   return (

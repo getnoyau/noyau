@@ -128,6 +128,8 @@ function SenderSection({ networkId, label, sender, open, onToggle, onAction }) {
 export function NetworksCard({ networks, senders = {}, accountCandidates = {}, socialView = null, onAction }) {
   const [editing, setEditing] = useState(null);
   const [connectOpen, setConnectOpen] = useState(null);
+  // A form closes itself once saved: only that one, not the form opened meanwhile.
+  const toggleConnect = (id, isOpen) => setConnectOpen((current) => (isOpen ? id : current === id ? null : current));
   const save = (id, body) => onAction("PUT", `/networks/${id}`, body);
   const hintOf = (network) => {
     if (!network.isOn && !network.ownAnswersOn) return "";
@@ -160,11 +162,11 @@ export function NetworksCard({ networks, senders = {}, accountCandidates = {}, s
             return active ? save(network.id, { isOn: false, ...(network.ownModes?.length ? { ownAnswersOn: false } : {}) }) : null;
           }} />
         </SettingsRow>
-        {editing === network.id && <NetworkForm network={network} sender={senders[network.id]} candidates={accountCandidates?.[network.id] || []} socialView={socialView} onConnectApi={(id) => setConnectOpen(id)} onSave={(body) => save(network.id, body)} onCancel={() => { setEditing(null); setConnectOpen((open) => (open === network.id ? null : open)); }} />}
+        {editing === network.id && <NetworkForm network={network} sender={senders[network.id]} candidates={accountCandidates?.[network.id] || []} socialView={socialView} onConnectApi={(id) => setConnectOpen(id)} onSave={(body) => save(network.id, body)} onCancel={() => { setEditing((current) => (current === network.id ? null : current)); setConnectOpen((open) => (open === network.id ? null : open)); }} />}
       </React.Fragment>;
     })}
-    {showYoutubeSender && <SenderSection networkId="youtube" label={youtube?.label || ""} sender={senders.youtube} open={connectOpen === "youtube"} onToggle={(isOpen) => setConnectOpen(isOpen ? "youtube" : null)} onAction={onAction} />}
-    {replySenders.map((network) => <SenderSection key={network.id} networkId={network.id} label={network.label} sender={senders[network.id]} open={connectOpen === network.id} onToggle={(isOpen) => setConnectOpen(isOpen ? network.id : null)} onAction={onAction} />)}
+    {showYoutubeSender && <SenderSection networkId="youtube" label={youtube?.label || ""} sender={senders.youtube} open={connectOpen === "youtube"} onToggle={(isOpen) => toggleConnect("youtube", isOpen)} onAction={onAction} />}
+    {replySenders.map((network) => <SenderSection key={network.id} networkId={network.id} label={network.label} sender={senders[network.id]} open={connectOpen === network.id} onToggle={(isOpen) => toggleConnect(network.id, isOpen)} onAction={onAction} />)}
   </Card>;
 }
 
@@ -196,13 +198,14 @@ export function CommunitiesCard({ communities, onAction }) {
   const [rules, setRules] = useState("");
   const [name, setName] = useState("");
   const edit = (next) => { setEditing(next); setRules(""); };
+  const closeRules = (saved) => setEditing((current) => (current === saved ? null : current));
   return <Card title={tr("comments.subreddits")} description={tr("comments.subredditsHelp")} data-testid="comment-communities">
     {communities.map((community) => <React.Fragment key={community.name}>
       <SettingsRow label={`r/${community.name}`} hint={communityHint(community)}>
         {editing !== community.name && <Button size="sm" onClick={() => edit(community.name)}>{tr("comments.pasteRules")}</Button>}
         <Button size="sm" variant="ghost" aria-label={tr("comments.removeSubreddit", community.name)} onClick={() => onAction("DELETE", `/communities/${community.name}`)}>{tr("common.remove")}</Button>
       </SettingsRow>
-      {editing === community.name && <form className="cmt-form" onSubmit={async (event) => { event.preventDefault(); if (await onAction("PUT", `/communities/${community.name}`, { rules })) edit(null); }}>
+      {editing === community.name && <form className="cmt-form" onSubmit={async (event) => { event.preventDefault(); if (await onAction("PUT", `/communities/${community.name}`, { rules })) closeRules(community.name); }}>
         <Field label={tr("comments.rulesOf", community.name)}><TextArea rows={6} value={rules} onChange={(event) => setRules(event.target.value)} /></Field>
         <div className="cmt-actions"><Button type="submit" variant="primary">{tr("common.save")}</Button><Button variant="ghost" onClick={() => edit(null)}>{tr("common.cancel")}</Button>
           <Button variant="ghost" icon={<AppIcon name="external" size={14} />} href={`https://www.reddit.com/r/${community.name}/about/rules`} target="_blank" rel="noreferrer">{tr("comments.openRules")}</Button></div>

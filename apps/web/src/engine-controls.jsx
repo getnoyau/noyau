@@ -344,7 +344,7 @@ export function ClaudeAccountsSettings({ api }) {
           {account.loginExpiresAt - Date.now() <= LOGIN_WARNING_MS && <strong> {tr("common.loginWarning")}</strong>}
         </small>}
         {account.router && <ClaudeRouterSummary router={account.router}/>}
-        {editingRouter === account.id && <EditClaudeRouter api={api} account={account} onCancel={() => setEditingRouter(null)} onDone={() => { setEditingRouter(null); load(); changed(); }}/>}
+        {editingRouter === account.id && <EditClaudeRouter api={api} account={account} onCancel={() => setEditingRouter(null)} onDone={() => { setEditingRouter((current) => (current === account.id ? null : current)); load(); changed(); }}/>}
       </div>
       <span className="engine-row-actions">
         {account.router ? <button type="button" className="ghost" disabled={busy} onClick={() => setEditingRouter(account.id)}>{tr("engine.providerKey")}</button> : <button type="button" className={account.connected && !account.tokenExpired && !account.duplicateOf ? "ghost" : "primary"} onClick={() => setSigning(account)}>{account.connected ? tr("common.reconnect") : tr("common.sign")}</button>}

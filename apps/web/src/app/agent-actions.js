@@ -5,7 +5,7 @@ import { api } from "./api.js";
 import { closeAgent } from "./close-agent.jsx";
 
 // Agent and project actions from the lists: the screen changes first, the server's answer then corrects it.
-export function createAgentActions({ refresh, projects, setProjects, setSessions, activeId, setActiveId }) {
+export function createAgentActions({ refresh, projects, setProjects, setSessions, setActiveId }) {
   const removeSession = (session) => setSessions((items) => items.filter((item) => item.id !== session.id));
 
   async function deleteProject(project) {
@@ -51,7 +51,8 @@ export function createAgentActions({ refresh, projects, setProjects, setSessions
       await api(`/api/sessions/${encodeURIComponent(session.id)}?archive=0`, { method: "DELETE" });
       window.dispatchEvent(new Event("noyau:archives"));
       removeSession(session);
-      if (activeId === session.id) setActiveId(null);
+      // Another agent may have been opened while the server was deleting this one.
+      setActiveId((current) => (current === session.id ? null : current));
       await refresh();
     } catch (error) {
       noyauAlert(error.message);

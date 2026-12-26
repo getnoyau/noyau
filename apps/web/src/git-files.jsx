@@ -44,6 +44,8 @@ export function FileViewer({ api, base, path, onPath, refs = [], onComment, comm
   const [comment, setComment] = useState("");
   const [showPicker, setShowPicker] = useState(!path);
   const editor = useRef(null);
+  const shownPath = useRef(path);
+  shownPath.current = path;
 
   useEffect(() => { api(`${base}/files`).then((value) => setFiles(value.files || [])).catch((failure) => setError(failure.message)); }, [api, base]);
   useEffect(() => {
@@ -59,8 +61,11 @@ export function FileViewer({ api, base, path, onPath, refs = [], onComment, comm
   const dirty = editing && file && draft !== file.content;
   const save = async () => {
     setSaving(true); setError(""); setNotice("");
-    try { const value = await api(`${base}/file`, { method: "PUT", body: JSON.stringify({ path, content: draft, version: file.version }) }); setFile({ ...file, ...value, content: draft }); setEditing(false); setNotice(tr("common.saved2")); }
-    catch (failure) { setError(failure.status === 409 || /modifié/i.test(failure.message) ? tr("git.fileChangedDiskSinceWas") : failure.message); }
+    try { const value = await api(`${base}/file`, { method: "PUT", body: JSON.stringify({ path, content: draft, version: file.version }) }); if (shownPath.current !== path) return; setFile({ ...file, ...value, content: draft }); setEditing(false); setNotice(tr("common.saved2")); }
+    catch (failure) {
+      const reason = failure.status === 409 || /modifié/i.test(failure.message) ? tr("git.fileChangedDiskSinceWas") : failure.message;
+      setError(shownPath.current === path ? reason : `${path}: ${reason}`);
+    }
     finally { setSaving(false); }
   };
   const pick = (number, extend) => setSelection((current) => extend && current ? { start: Math.min(current.anchor, number), end: Math.max(current.anchor, number), anchor: current.anchor } : { start: number, end: number, anchor: number });

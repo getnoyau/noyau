@@ -19,6 +19,7 @@ async function api(url, options = {}) {
   const method = options.method || "GET";
   const body = options.body ? JSON.parse(options.body) : null;
   window.apiCalls.push({ url, method, body });
+  await window.holdApi?.(options.method || "GET", url);
   if (url === "/api/gateway/status") return { enabled: policy.enabled, maxBodyMb: 8, admin, rule: { role: admin ? "admin" : "user", models: null, rpm: admin ? null : 60, tokensPerDay: admin ? null : 1000000 }, tokensToday: 1234, models: exposed() };
   if (url === "/api/gateway/keys" && method === "POST") {
     const key = { id: "f00df00df00df00d", profileId: "atlas", name: body.name, prefix: "ny_f00df0…", createdAt: Date.now(), expiresAt: body.days ? Date.now() + body.days * 86_400_000 : null, expired: false, lastUsedAt: null };

@@ -248,7 +248,7 @@ export default function PlansView({ api, projects = [], technical: technicalOver
       {current ? <>
         <div className="npl-sheet-bar"><button type="button" className="npl-back" onClick={() => setSelected(null)}>{tr("plans.allPlans")}</button></div>
         {current.state === "draft"
-          ? <PlanEditor plan={current} engines={engines} api={api} onChanged={replace} onRemoved={(id) => { setData((value) => ({ ...value, plans: value.plans.filter((plan) => plan.id !== id) })); setSelected(null); }} />
+          ? <PlanEditor plan={current} engines={engines} api={api} onChanged={replace} onRemoved={(id) => { setData((value) => ({ ...value, plans: value.plans.filter((plan) => plan.id !== id) })); setSelected((shown) => (shown === id ? null : shown)); }} />
           : <PlanLive plan={current} engines={engines} technical={technical} api={api} projects={projects} onChanged={replace} onOpenAgent={onOpenAgent} onOpenTask={onOpenTask} />}
       </> : <div className="npl-intro">
         <span className="npl-empty-icon"><AppIcon name="sparkle" size={18} /></span>

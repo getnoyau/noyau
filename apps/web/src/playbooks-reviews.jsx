@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { AppIcon } from "./app-icon.jsx";
 import { LANGUAGE, tr, trCount } from "./i18n.js";
 
@@ -100,10 +100,14 @@ export default function ReviewQueue({ api, project, focus, onBack, onChanged, on
   const current = list(items).find((item) => item.id === selected) || null;
   // The first pending item opens by default on a wide screen; the phone shows the list first.
   const active = current || (typeof window !== "undefined" && window.matchMedia?.("(min-width: 760px)").matches ? shown[0] : null);
+  // Another item, or another page, may be open once the server has recorded a decision.
+  const openId = useRef(null);
+  useEffect(() => { openId.current = active?.id || null; return () => { openId.current = null; }; }, [active?.id]);
   const onSaved = (next) => {
+    const isStillOpen = openId.current === next.id;
     const merged = list(items).map((item) => (item.id === next.id ? next : item));
     cache.set(project.id, merged); setItems(merged);
-    if (next.status !== "pending") { setSelected(null); onChanged?.(); onDecided?.(next); }
+    if (next.status !== "pending") { onChanged?.(); if (isStillOpen) { setSelected(null); onDecided?.(next); } }
   };
   return <div className="pb-rv">
     <button type="button" className="ghost pb-back" onClick={onBack}><AppIcon name="chevron" size={14} />{tr("common.playbooks")}</button>

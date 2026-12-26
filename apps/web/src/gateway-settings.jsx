@@ -204,6 +204,7 @@ function ProviderForm({ api, initial, onDone, onCancel }) {
 
 function Providers({ api, overview, reload }) {
   const [editing, setEditing] = useState(null);
+  const closeForm = (id) => setEditing((current) => (current === id ? null : current));
   const [confirm, setConfirm] = useState("");
   const [error, setError] = useState("");
   const run = async (work) => { try { await work(); setError(""); await reload(); } catch (failure) { setError(failure.message); } };
@@ -215,10 +216,10 @@ function Providers({ api, overview, reload }) {
       {!editing && <button type="button" className="nya-primary" onClick={() => setEditing("new")}>{tr("gateway.addProvider")}</button>}
     </div>
     {error && <p className="nya-error" role="alert">{error}</p>}
-    {editing === "new" && <ProviderForm api={api} onCancel={() => setEditing(null)} onDone={() => { setEditing(null); reload(); }} />}
+    {editing === "new" && <ProviderForm api={api} onCancel={() => setEditing(null)} onDone={() => { closeForm("new"); reload(); }} />}
     {overview.providers.length === 0 && editing !== "new" && <p className="nyg-empty">{tr("gateway.noProviderYetAddOllama")}</p>}
     {overview.providers.map((provider) => editing === provider.id
-      ? <ProviderForm key={provider.id} api={api} initial={provider} onCancel={() => setEditing(null)} onDone={() => { setEditing(null); reload(); }} />
+      ? <ProviderForm key={provider.id} api={api} initial={provider} onCancel={() => setEditing(null)} onDone={() => { closeForm(provider.id); reload(); }} />
       : <article key={provider.id} className={`nyg-provider${provider.enabled ? "" : " off"}`} aria-label={provider.name}>
         <header>
           <div className="nya-token-main"><strong>{provider.name} <span className="nya-pill">{provider.virtual ? tr("gateway.noyauEngine") : KINDS.find(([id]) => id === provider.kind)?.[1]}</span>{provider.hasApiKey && <span className="nya-pill">{tr("common.keySaved")}</span>}{provider.prefix && <span className="nya-pill">{provider.prefix}</span>}</strong><small>{provider.virtual ? tr("gateway.configuredAdministrationEngines") : provider.baseUrl}</small></div>

@@ -315,7 +315,7 @@ export function ProjectFiles({ project, agents = [], onOpenAgent, kit }) {
 
   async function deleteFolder(name) {
     if (!await noyauConfirm(tr("projectFiles.deleteFolderFilesKeptGo", name), { tone: "danger", confirmLabel: tr("common.delete") })) return;
-    try { await api(`${base}/folders/${encodeURIComponent(name)}`, { method: "DELETE" }); if (openFolder === name) setOpenFolder(null); await loadFiles(); }
+    try { await api(`${base}/folders/${encodeURIComponent(name)}`, { method: "DELETE" }); setOpenFolder((current) => (current === name ? null : current)); await loadFiles(); }
     catch (error) { setNotice({ tone: "error", text: error.message }); }
   }
 
@@ -350,7 +350,7 @@ export function ProjectFiles({ project, agents = [], onOpenAgent, kit }) {
         for (const name of names) await api(`${base}/${encodeURIComponent(name)}`, { method: "DELETE" });
       }
       window.dispatchEvent(new Event("noyau:files"));
-      if (previewFile && names.includes(previewFile.name)) setPreviewFile(null);
+      setPreviewFile((current) => (current && names.includes(current.name) ? null : current));
       clearSelection();
       await loadFiles();
       if (trashed.length) {

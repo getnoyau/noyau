@@ -1,0 +1,8 @@
+{
+  "kind": "patch",
+  "en": [
+    "Playbooks: the tab you open while your answers are being saved stays open, and answers the server refuses are kept.",
+    "Vault, notes, files, Git, plans, prices, modules and several settings: what you open while something else is being saved or deleted is no longer closed or replaced.",
+    "Deleting an agent no longer closes the other agent you opened in the meantime."
+  ]
+}

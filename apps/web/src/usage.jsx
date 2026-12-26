@@ -206,7 +206,7 @@ function ModelTable({ data, view, onSave }) {
               : `${Math.round(share)} %`}
           </span>
         </div>
-        {editing === key && <PriceEditor row={row} models={data.models} override={data.overrides?.[row.model] || data.overrides?.[row.aliases[0]]} onSave={onSave} onClose={() => setEditing(null)}/>}
+        {editing === key && <PriceEditor row={row} models={data.models} override={data.overrides?.[row.model] || data.overrides?.[row.aliases[0]]} onSave={onSave} onClose={() => setEditing((current) => (current === key ? null : current))}/>}
       </React.Fragment>;
     })}
     {data.unsplit.map((row) => <div className="nyu-row nyu-unsplit" role="row" key={`u-${row.provider}`}>

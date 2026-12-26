@@ -29,6 +29,7 @@ window.apiCalls = [];
 async function api(url, options = {}) {
   const body = options.body ? JSON.parse(options.body) : null;
   window.apiCalls.push({ url, method: options.method || "GET", body });
+  await window.holdApi?.(options.method || "GET", url);
   if (url.startsWith("/api/usage/prices/")) {
     const model = decodeURIComponent(url.split("/").pop());
     if (body.reset) delete overrides[model]; else overrides = { ...overrides, [model]: body };

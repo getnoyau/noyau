@@ -58,7 +58,7 @@ export function ModuleGallery({ module, api }) {
     try {
       await api(`${base}/items/${encodeURIComponent(item.id)}`, { method: "DELETE" });
       setItems((current) => current.filter((entry) => entry.id !== item.id));
-      setOpenId(null);
+      setOpenId((current) => (current === item.id ? null : current));
     } catch (failure) { setError(failure.message); }
   }
 

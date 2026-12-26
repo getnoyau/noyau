@@ -32,6 +32,7 @@ window.apiCalls = [];
 async function api(url, options = {}) {
   const body = options.body ? JSON.parse(options.body) : null;
   window.apiCalls.push({ url, method: options.method || "GET", body });
+  await window.holdApi?.(options.method || "GET", url);
   await new Promise((resolve) => setTimeout(resolve, window.apiDelay || 0));
   if (url === "/api/plans") return { plans, engines, now: at(12) };
   if (url === "/api/plans/propose") {

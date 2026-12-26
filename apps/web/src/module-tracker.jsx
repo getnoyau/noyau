@@ -86,7 +86,7 @@ export function ModuleTracker({ module, api }) {
   async function remove(item) {
     if (!await noyauConfirm(tr("module.deleteCannotUndone", item[config.titleField] || ""), { tone: "danger", confirmLabel: tr("common.delete") })) return;
     const data = await run(() => api(`${base}/items/${encodeURIComponent(item.id)}`, { method: "DELETE" }));
-    if (data) { setItems((current) => current.filter((entry) => entry.id !== item.id)); setOpen(null); }
+    if (data) { setItems((current) => current.filter((entry) => entry.id !== item.id)); setOpen((current) => (current === item.id ? null : current)); }
   }
   async function saveTags(fieldId, list) {
     setTags((current) => ({ ...current, [fieldId]: list }));

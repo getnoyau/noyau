@@ -196,7 +196,8 @@ function FilesPanel({ api, skillRef, detail, readOnly, onChanged, notify }) {
   }
   async function save() {
     await api(`${base}/file`, { method: "PUT", body: JSON.stringify({ path: open.path, content: text }) });
-    setOpen({ ...open, content: text });
+    // Back in the list or in another file since: it stays as it is.
+    setOpen((current) => (current?.path === open.path ? { ...current, content: text } : current));
     notify(tr("skills.fileSaved"));
     onChanged();
   }

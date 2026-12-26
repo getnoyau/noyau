@@ -265,7 +265,7 @@ export default function VaultView({ api, project }) {
       <button type="button" onClick={lock}>{tr("vault.lock")}</button>
     </div>
     {error && <div className="vault-error" onClick={() => setError("")}>{error}</div>}
-    {editing && <EntryEditor entry={editing.id ? editing : null} call={call} onDone={(saved) => { setEditing(null); if (saved) load(); }} />}
+    {editing && <EntryEditor key={editing.id || "new"} entry={editing.id ? editing : null} call={call} onDone={(saved) => { setEditing((current) => (current === editing ? null : current)); if (saved) load(); }} />}
     {tab === "entries" && <>
       {!visible.length && !editing && <div className="vault-empty">{entries.length ? tr("vault.noMatchingEntry") : tr("vault.vaultEmptyAddFirstLogin")}</div>}
       <div className="vault-list">

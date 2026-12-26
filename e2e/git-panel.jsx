@@ -19,6 +19,7 @@ async function api(url, options = {}) {
   const method = options.method || "GET";
   const body = options.body ? JSON.parse(options.body) : {};
   window.calls.push([method, url, body]);
+  await window.holdApi?.(options.method || "GET", url);
   const login = mockLogin(url, options);
   if (login) return login;
   await new Promise((resolve) => setTimeout(resolve, 30));
