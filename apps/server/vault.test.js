@@ -270,8 +270,10 @@ test("a save that waited behind a lock, a password change or a stale unlock is r
 });
 
 test("a lock at any turn of the queue: the call is refused or done whole, never with an erased key", async (t) => {
-  assert.throws(() => seal(Buffer.alloc(32), { key: "x" }), isLocked);
   const { dataDir, vault } = await make();
+  const empty = { entries: [] };
+  assert.throws(() => vault.applyInput(Buffer.alloc(32), empty, { service: "Late", values: { key: "x" } }), isLocked);
+  assert.deepEqual(empty, { entries: [] });
   t.after(() => fs.rm(dataDir, { recursive: true, force: true }));
   let { token } = await vault.setup("p", FIRST);
   const { id } = await vault.save("p", token, { service: "Stripe", values: { key: "v0" }, files: [{ name: "a.p8", data: "QUFB" }] });

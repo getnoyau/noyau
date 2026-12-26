@@ -33,11 +33,7 @@ function deriveKey(password, salt, params = KDF) {
   return new Promise((resolve, reject) => crypto.scrypt(String(password).normalize("NFC"), Buffer.from(salt, "base64"), params.keyLen || 32, { N: params.N, r: params.r, p: params.p, maxmem: KDF.maxmem }, (error, key) => error ? reject(error) : resolve(key)));
 }
 
-// lock() erases the key in place: nothing is ever sealed or judged with an erased one.
-const isErased = (key) => !key.some((byte) => byte !== 0);
-
 export function seal(key, value) {
-  if (isErased(key)) throw locked();
   const iv = crypto.randomBytes(12);
   const cipher = crypto.createCipheriv("aes-256-gcm", key, iv);
   const ct = Buffer.concat([cipher.update(JSON.stringify(value), "utf8"), cipher.final()]);
@@ -50,11 +46,20 @@ export function open(key, box) {
   return JSON.parse(Buffer.concat([decipher.update(Buffer.from(box.ct, "base64")), decipher.final()]).toString("utf8"));
 }
 
+// The master key only: seal() also serves other stores, whose key may be a text.
+// lock() erases the key in place: nothing is ever sealed or judged with an erased one.
+const isErased = (key) => !key.some((byte) => byte !== 0);
+
+function sealWithMaster(key, value) {
+  if (isErased(key)) throw locked();
+  return seal(key, value);
+}
+
 // Inbox: entries saved while the vault is locked are sealed to an X25519 public key whose private half is itself
 // sealed with the master key, so only an unlock opens them (same protection as the entries).
 function inboxKeys(key) {
   const { publicKey, privateKey } = crypto.generateKeyPairSync("x25519");
-  return { publicKey: publicKey.export({ type: "spki", format: "der" }).toString("base64"), privateKey: seal(key, privateKey.export({ type: "pkcs8", format: "der" }).toString("base64")) };
+  return { publicKey: publicKey.export({ type: "spki", format: "der" }).toString("base64"), privateKey: sealWithMaster(key, privateKey.export({ type: "pkcs8", format: "der" }).toString("base64")) };
 }
 
 function inboxCipherKey(privateKey, publicKey, salt) {
@@ -220,7 +225,7 @@ export class VaultService {
       const salt = crypto.randomBytes(16).toString("base64");
       const kdf = { name: "scrypt", salt, N: this.kdf.N, r: this.kdf.r, p: this.kdf.p, keyLen: 32 };
       const key = await deriveKey(password, salt, kdf);
-      await this.write(profileId, { version: 1, kdf, check: seal(key, CHECK), inbox: inboxKeys(key), entries: [], createdAt: new Date(this.now()).toISOString() });
+      await this.write(profileId, { version: 1, kdf, check: sealWithMaster(key, CHECK), inbox: inboxKeys(key), entries: [], createdAt: new Date(this.now()).toISOString() });
       await this.log(profileId, { action: "setup", actor: "fondateur" });
       return this.open(profileId, key);
     });
@@ -265,10 +270,10 @@ export class VaultService {
       const key = await deriveKey(next, salt, kdf);
       const entries = vault.entries.map((entry) => {
         const data = entry.data ? readable(oldKey, entry) : null;
-        return data ? { ...entry, data: seal(key, data) } : entry;
+        return data ? { ...entry, data: sealWithMaster(key, data) } : entry;
       });
-      const inbox = vault.inbox ? { ...vault.inbox, privateKey: seal(key, open(oldKey, vault.inbox.privateKey)) } : inboxKeys(key);
-      await this.write(profileId, { ...vault, kdf, check: seal(key, CHECK), inbox, entries });
+      const inbox = vault.inbox ? { ...vault.inbox, privateKey: sealWithMaster(key, open(oldKey, vault.inbox.privateKey)) } : inboxKeys(key);
+      await this.write(profileId, { ...vault, kdf, check: sealWithMaster(key, CHECK), inbox, entries });
       await this.log(profileId, { action: "password-changed", actor: "fondateur" });
       this.lock(profileId);
       return this.open(profileId, key);
@@ -381,7 +386,7 @@ export class VaultService {
     if (Object.keys(files).length > MAX_VAULT_FILES) throw vaultError(`Maximum ${MAX_VAULT_FILES} files per entry.`);
     const data = { username: cleanText(input.username ?? old.username, 300), url: cleanText(input.url ?? old.url, 500), notes: String(input.notes ?? old.notes ?? "").slice(0, 5000), values, files };
     const at = new Date(this.now()).toISOString();
-    const entry = { id: current?.id || crypto.randomUUID(), service, secretNames: [...names], filled: Object.keys(values), fileNames: Object.keys(files), data: seal(key, data), requestedBy: Object.keys(values).length >= names.size ? null : current?.requestedBy || null, createdAt: current?.createdAt || at, updatedAt: at };
+    const entry = { id: current?.id || crypto.randomUUID(), service, secretNames: [...names], filled: Object.keys(values), fileNames: Object.keys(files), data: sealWithMaster(key, data), requestedBy: Object.keys(values).length >= names.size ? null : current?.requestedBy || null, createdAt: current?.createdAt || at, updatedAt: at };
     if (index >= 0) vault.entries[index] = entry; else vault.entries.push(entry);
     return { entry, created: !current };
   }
