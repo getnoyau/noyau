@@ -5,6 +5,19 @@
 // package.json's version (test/changelog.test.js). A release translates it, then takes its notes from it (scripts/release-notes.mjs).
 export const CHANGELOG = [
   {
+    from: "0.365.7", to: "0.365.7", start: "2026-12-26", end: "2026-12-26",
+    en: { title: "Latest improvements", items: [
+      "In Firefox and Safari, leaving a Noyau page while it was still loading could bring you back to it. You now go where you asked.",
+      "Vault: opening an entry while another one was being edited kept the first entry's name, login, address and notes. Saving then wrote them over the second entry and deleted its passwords and keys whose names the first entry did not have. Each entry now opens with its own values. If an entry in your vault looks like a copy of another one, check its passwords and keys.",
+      "Playbooks: the tab you open while your answers are being saved stays open, and answers the server refuses are kept.",
+      "Vault, notes, files, Git, plans, prices, modules and several settings: what you open while something else is being saved or deleted is no longer closed or replaced.",
+      "Deleting an agent no longer closes the other agent you opened in the meantime.",
+      "Vault, prices, model gateway, AI workers, OpenRouter accounts, comments and Review: when a save is refused after you opened something else, a message now names what was not saved.",
+      "Costs: the Save button of the price form is readable again.",
+      "Internal: the reference images used to spot visual changes now match the current interface.",
+    ] },
+  },
+  {
     from: "0.365.5", to: "0.365.6", start: "2026-12-26", end: "2026-12-26",
     en: { title: "Agent guardrails and the runner now work behind a linked folder", items: [
       "Agent guardrails now work when Noyau is installed behind a linked folder. Before, in that case, they let through the commands they should refuse. Update if your installation goes through a link.",
