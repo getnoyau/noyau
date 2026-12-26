@@ -5,6 +5,15 @@
 // package.json's version (test/changelog.test.js). A release translates it, then takes its notes from it (scripts/release-notes.mjs).
 export const CHANGELOG = [
   {
+    from: "0.366.0", to: "0.366.0", start: "2026-12-26", end: "2026-12-26",
+    en: { title: "Latest improvements", items: [
+      "Vault: what an edit, an import or a deletion takes out of an entry is now kept for 30 days, encrypted like the rest of the vault. Open the menu of an entry, then Previous values, to put back one value or all of them.",
+      "Vault: Delete now moves an entry to Recently deleted for 30 days, where you can restore it. Agents lose access to it at once. Delete permanently, offered next to it, erases the entry, its files and its previous values immediately.",
+      "Vault: an entry damaged by an earlier version is repaired when you unlock the vault, whenever that is possible, and Noyau reminds you to change its password or key at the provider. An entry that stays unreadable can now be deleted permanently, after a confirmation.",
+      "Replacing Noyau's access key with the rotation script now keeps Linear accounts and the tokens of linked machines. The script also says what it could not carry over, and in that case asks you to keep the backup of the old files.",
+    ] },
+  },
+  {
     from: "0.365.7", to: "0.365.9", start: "2026-12-26", end: "2026-12-26",
     en: { title: "Vault: two defects that could damage your entries are fixed", items: [
       "Vault: opening an entry while another one was being edited kept the first entry's name, login, address and notes. Saving then wrote them over the second entry and deleted its passwords and keys whose names the first entry did not have. Each entry now opens with its own values. If an entry in your vault looks like a copy of another one, check its passwords and keys.",

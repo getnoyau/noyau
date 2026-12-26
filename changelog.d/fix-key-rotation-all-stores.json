@@ -1,6 +1,0 @@
-{
-  "kind": "patch",
-  "en": [
-    "Replacing Noyau's access key with the rotation script now keeps Linear accounts and the tokens of linked machines. The script also says what it could not carry over, and in that case asks you to keep the backup of the old files."
-  ]
-}
