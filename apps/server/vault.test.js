@@ -269,6 +269,44 @@ test("a save that waited behind a lock, a password change or a stale unlock is r
   await isWhole(staleUnlock.vault, SECOND);
 });
 
+test("a lock at any turn of the queue: the call is refused or done whole, never with an erased key", async (t) => {
+  assert.throws(() => seal(Buffer.alloc(32), { key: "x" }), isLocked);
+  const { dataDir, vault } = await make();
+  t.after(() => fs.rm(dataDir, { recursive: true, force: true }));
+  let { token } = await vault.setup("p", FIRST);
+  const { id } = await vault.save("p", token, { service: "Stripe", values: { key: "v0" }, files: [{ name: "a.p8", data: "QUFB" }] });
+  const read = vault.read;
+  const calls = {
+    entries: async () => assert.ok((await vault.entries("p", token)).every((entry) => !entry.isUnreadable)),
+    decryptedEntries: async () => assert.ok((await vault.decryptedEntries("p", token)).some((entry) => entry.service === "Stripe")),
+    save: () => vault.save("p", token, { id, service: "Stripe", values: { key: "v1" } }),
+    create: () => vault.save("p", token, { service: "New", values: { key: "n" } }),
+    saveMany: () => vault.saveMany("p", token, [{ service: "Imported", values: { key: "i" } }], { action: "import" }),
+    deposit: () => vault.deposit("p", { service: "Sent", values: { key: "s" } }),
+    reveal: async () => assert.match((await vault.reveal("p", token, id, "key")).value, /^v/),
+    readFile: async () => assert.equal((await vault.readFile("p", token, id, "a.p8")).data, "QUFB"),
+    remove: async () => vault.remove("p", token, (await vault.save("p", token, { service: "Gone" })).id),
+  };
+  const outcomes = new Set();
+  for (const [name, call] of Object.entries(calls)) {
+    for (let turns = 0; turns < 12; turns += 1) {
+      vault.read = async (scope) => {
+        const stored = await read.call(vault, scope);
+        let later = Promise.resolve();
+        for (let turn = 0; turn < turns; turn += 1) later = later.then(() => {});
+        void later.then(() => vault.lock("p"));
+        return stored;
+      };
+      await call().then(() => outcomes.add("done"), (error) => { outcomes.add("refused"); assert.equal(error.statusCode, 423, `${name}, lock after ${turns} turns: ${error.message}`); });
+      vault.read = read;
+      vault.lock("p");
+      token = (await vault.unlock("p", FIRST)).token;
+      assert.deepEqual((await vault.entries("p", token)).filter((entry) => entry.isUnreadable).map((entry) => entry.service), [], `${name}, lock after ${turns} turns`);
+    }
+  }
+  assert.deepEqual([...outcomes].sort(), ["done", "refused"], "the lock fell on both sides of the check");
+});
+
 test("a vault damaged by an earlier version: healthy entries work, the unreadable one is named and never touched", async (t) => {
   const { dataDir, vault } = await make();
   t.after(() => fs.rm(dataDir, { recursive: true, force: true }));

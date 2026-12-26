@@ -9279,6 +9279,6 @@
   "projectMemory.replaces": "Replaces this active fact ({0}):",
   "projectMemory.replace": "Replace the fact",
   "projectMemory.expiredOn": "Expired on {0}: it will come back under To check.",
-  "vault.unreadableEntry": "This entry cannot be read. Noyau keeps its data as it is, and your other entries are not affected. To go on, add the login again as a new entry.",
+  "vault.unreadableEntry": "This entry cannot be read, and its password or key may no longer be secret: change it at its provider, then add it again as a new entry. Noyau keeps the old data as it is, and your other entries are not affected.",
   "vault.exportUnreadable": "Left out because they cannot be read: {0}."
 }
