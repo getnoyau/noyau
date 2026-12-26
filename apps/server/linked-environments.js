@@ -13,10 +13,12 @@ function cleanUrl(raw) {
   return url.origin;
 }
 
+export const linkedEnvironmentsSecretKey = (signingSecret) => cipherKey("linked-environments", signingSecret);
+
 export class LinkedEnvironmentsStore {
   constructor(file, secretKey) {
     this.file = file;
-    this.key = cipherKey("linked-environments", secretKey);
+    this.key = linkedEnvironmentsSecretKey(secretKey);
     this.items = [];
   }
 

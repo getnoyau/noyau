@@ -100,10 +100,12 @@ export function linearClient(apiKey, { fetchFn = fetch } = {}) {
   };
 }
 
+export const linearSecretKey = (signingSecret) => cipherKey("linear-accounts", signingSecret);
+
 export class LinearAccountStore {
   constructor(file, secretKey) {
     this.file = file;
-    this.key = cipherKey("linear-accounts", secretKey);
+    this.key = linearSecretKey(secretKey);
     this.records = {};
   }
 

@@ -5,7 +5,7 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { rotateMasterKey, VAULT_NAME } from "../apps/server/master-key-rotation.js";
+import { rotateMasterKey, rotationSummary, VAULT_NAME } from "../apps/server/master-key-rotation.js";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const dataDir = path.resolve(process.env.NOYAU_DATA_DIR || path.join(root, ".data"));
@@ -32,15 +32,9 @@ const storeInVault = withVault ? async (value) => { execFileSync("cv-secret", ["
 
 try {
   const report = await rotateMasterKey({ dataDir, dryRun, storeInVault });
-  const line = (label, { resealed = 0, restamped = 0, unreadable = 0, stale = 0 }) => console.log(`- ${label}: ${resealed + restamped} carried over${unreadable + stale ? `, ${unreadable + stale} already invalid left as is` : ""}`);
   console.log(dryRun ? "Check (nothing is written):" : "Master key replaced (43 characters, not shown).");
-  line("automation secrets", report.automations);
-  line("OneNote tokens", report.onenote);
-  line("biometric devices", report.biometric);
-  line("passkeys", report.passkeys);
-  if (report.signingKeyRetired) console.log("- separate signing key (signing-key) removed: sessions are signed by the new key");
+  for (const line of rotationSummary(report, { backupName: dryRun ? "" : path.relative(root, report.backup) })) console.log(line);
   if (!dryRun) {
-    console.log(`Backup of the old files: ${path.relative(root, report.backup)} (delete once Noyau is verified).`);
     console.log(withVault ? `New key in the vault: cv-secret get ${VAULT_NAME}` : "New key in .data/access-token.");
     console.log("Then: systemctl --user start noyau; everyone reconnects once; relaunch the agents.");
   }

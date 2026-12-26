@@ -6,7 +6,9 @@ import path from "node:path";
 import test from "node:test";
 import { AutomationService, automationSecretKey } from "./automations.js";
 import { BiometricAuthService } from "./biometric-auth.js";
-import { generateMasterKey, rotateMasterKey } from "./master-key-rotation.js";
+import { LinearAccountStore } from "./linear-client.js";
+import { LinkedEnvironmentsStore } from "./linked-environments.js";
+import { generateMasterKey, rotateMasterKey, rotationSummary, SEALED_STORES } from "./master-key-rotation.js";
 import { oneNoteSecretKey } from "./onenote.js";
 import { PasskeyService } from "./passkey-auth.js";
 import { createSessionToken, loadSigningSecret, verifySessionToken } from "./security.js";
@@ -122,4 +124,85 @@ test("refuses a short or unchanged key, and a data folder without a key", async 
   await fs.rm(path.join(dir, "access-token"));
   await assert.rejects(rotateMasterKey({ dataDir: dir }), /no access key/);
   assert.match(generateMasterKey(), /^[A-Za-z0-9_-]{43}$/);
+});
+
+// Made-up stores written by the real services, for an access key of any length.
+async function linkedDataDir(t, accessKey) {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-rotate-"));
+  t.after(() => fs.rm(dir, { recursive: true, force: true }));
+  await fs.writeFile(path.join(dir, "access-token"), `${accessKey}\n`);
+  const signing = await loadSigningSecret(path.join(dir, "signing-key"), accessKey);
+  const sent = [];
+  t.mock.method(globalThis, "fetch", async (_url, options) => {
+    sent.push(options.headers.authorization);
+    return new Response(JSON.stringify({ data: { viewer: { id: "u1", name: "Alex" }, teams: { nodes: [] } } }));
+  });
+  const linear = new LinearAccountStore(path.join(dir, "linear-accounts.json"), signing);
+  await linear.connect("admin", "lin_made_up_admin");
+  await linear.connect("member", "lin_made_up_member");
+  const machines = new LinkedEnvironmentsStore(path.join(dir, "linked-environments.json"), signing);
+  await machines.add({ name: "Studio", url: "https://studio.example.com", token: "made-up-studio" });
+  await machines.add({ name: "No token", url: "https://open.example.com" });
+  return { dir, sent };
+}
+
+for (const length of [11, 31, 32, 43, 64]) {
+  test(`Linear accounts and linked machines still work after replacing a key of ${length} characters`, async (t) => {
+    const { dir, sent } = await linkedDataDir(t, "k".repeat(length));
+    const dry = await rotateMasterKey({ dataDir: dir, dryRun: true });
+    assert.deepEqual([dry.linear, dry.linkedEnvironments], [{ resealed: 2, unreadable: 0 }, { resealed: 1, unreadable: 0 }]);
+    const report = await rotateMasterKey({ dataDir: dir });
+    assert.deepEqual([report.linear, report.linkedEnvironments], [{ resealed: 2, unreadable: 0 }, { resealed: 1, unreadable: 0 }]);
+
+    const signing = await loadSigningSecret(path.join(dir, "signing-key"), (await fs.readFile(path.join(dir, "access-token"), "utf8")).trim());
+    const linear = new LinearAccountStore(path.join(dir, "linear-accounts.json"), signing);
+    await linear.load();
+    sent.length = 0;
+    await linear.client("admin").viewer();
+    await linear.client("member").viewer();
+    assert.deepEqual(sent, ["lin_made_up_admin", "lin_made_up_member"]);
+    const machines = new LinkedEnvironmentsStore(path.join(dir, "linked-environments.json"), signing);
+    await machines.load();
+    assert.deepEqual(machines.items.map((item) => machines.tokenFor(item)), ["made-up-studio", ""]);
+
+    assert.deepEqual((await fs.readdir(report.backup)).sort(), ["access-token", "linear-accounts.json", "linked-environments.json", ...(length < 32 ? ["signing-key"] : [])]);
+    assert.match(rotationSummary(report, { backupName: "backup-folder" }).join("\n"), /backup-folder \(delete once Noyau is verified\)/);
+  });
+}
+
+test("a failed write also puts Linear accounts and linked machines back", async (t) => {
+  const { dir } = await linkedDataDir(t, "court123");
+  const files = ["linear-accounts.json", "linked-environments.json", "signing-key"];
+  const content = () => Promise.all(files.map((name) => fs.readFile(path.join(dir, name), "utf8")));
+  const before = await content();
+  const write = async (file, text) => { if (file.endsWith("access-token")) throw new Error("disk full"); await fs.writeFile(file, text); };
+  await assert.rejects(rotateMasterKey({ dataDir: dir, write }), /disk full/);
+  assert.deepEqual(await content(), before);
+});
+
+for (const store of SEALED_STORES) {
+  for (const [what, value] of [["sealed with another key", seal(Buffer.alloc(32, 7), "x")], ["cut short", { iv: "AAAA", ct: "AAAA" }], ["replaced by text", "not a box"]]) {
+    test(`the backup is never said to be deletable with a value of ${store.file} ${what}`, async (t) => {
+      const { dir } = await linkedDataDir(t, "court123");
+      const document = { someone: { [store.fields[0]]: value } };
+      await fs.writeFile(path.join(dir, store.file), JSON.stringify(document));
+      const planned = rotationSummary(await rotateMasterKey({ dataDir: dir, dryRun: true })).join("\n");
+      assert.match(planned, /1 stored value does not open with the current key/);
+      const report = await rotateMasterKey({ dataDir: dir });
+      const text = rotationSummary(report, { backupName: "backup-folder" }).join("\n");
+      assert.equal(report[store.report].unreadable, 1);
+      assert.match(text, /Keep the backup of the old files, backup-folder/);
+      assert.doesNotMatch(text, /delete/i);
+      assert.ok(text.includes(`- ${store.label}, 1 in ${store.file}: ${store.repair}`));
+      assert.deepEqual(await read(dir, store.file), document, "left untouched");
+    });
+  }
+}
+
+test("a missing signing key is reported and never created by the check", async (t) => {
+  const { dir } = await linkedDataDir(t, "court123");
+  await fs.rm(path.join(dir, "signing-key"));
+  const report = await rotateMasterKey({ dataDir: dir, dryRun: true });
+  assert.deepEqual([report.linear.unreadable, report.linkedEnvironments.unreadable], [2, 1]);
+  await assert.rejects(fs.access(path.join(dir, "signing-key")));
 });

@@ -30,11 +30,18 @@ export async function loadAccessToken(file, environmentToken = "") {
 // that members hold: signed with a short key, they let it be found offline.
 export const STRONG_ACCESS_TOKEN_LENGTH = 32;
 
+/** The signing key in use, or "" when a short master key has no valid separate key yet. Writes nothing. */
+export async function readSigningSecret(file, accessToken) {
+  if (String(accessToken || "").length >= STRONG_ACCESS_TOKEN_LENGTH) return accessToken;
+  const current = (await fs.readFile(file, "utf8").catch((error) => { if (error.code === "ENOENT") return ""; throw error; })).trim();
+  return /^[A-Za-z0-9_-]{43}$/.test(current) ? current : "";
+}
+
 /** Key that signs sessions, agent tokens and known-device cookies: the master key when it is long, a separate random key otherwise. */
 export async function loadSigningSecret(file, accessToken) {
   if (String(accessToken || "").length >= STRONG_ACCESS_TOKEN_LENGTH) return accessToken;
-  const current = (await fs.readFile(file, "utf8").catch((error) => { if (error.code === "ENOENT") return ""; throw error; })).trim();
-  if (/^[A-Za-z0-9_-]{43}$/.test(current)) return current;
+  const current = await readSigningSecret(file, accessToken);
+  if (current) return current;
   const secret = crypto.randomBytes(32).toString("base64url");
   await fs.writeFile(file, `${secret}\n`, { mode: 0o600 });
   return secret;
