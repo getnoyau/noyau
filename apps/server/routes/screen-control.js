@@ -162,7 +162,8 @@ export function screenControlRoutes({ isCreatingKey = () => false, sendGuard = n
     const profileId = store.get(sessionId)?.profileId || primaryProfileId;
     if (actor === "agent") sendGuard?.assertScreenAction({ sessionId, profileId, actor, frontWindow: screenControl.get(sessionId)?.state()?.frontWindow || null, action: request.body || {} });
     const session = actor === "agent" ? await screenControl.acquire(sessionId) : openSession(sessionId);
-    if (actor === "agent") sendGuard?.assertScreenAction({ sessionId, profileId, actor, frontWindow: session.state()?.frontWindow || null, action: request.body || {} });
+    const windows = actor === "agent" && sendGuard?.needsAddress?.({ sessionId, profileId, actor }) ? await session.browserWindows() : undefined;
+    if (actor === "agent") sendGuard?.assertScreenAction({ sessionId, profileId, actor, frontWindow: session.state()?.frontWindow || null, windows, action: request.body || {} });
     const { type, label, ...options } = request.body || {};
     const step = actor === "agent" && type === "click" && label !== undefined ? await session.clickNamed(label, options) : await session.act(actor, actor === "agent" ? { ...(request.body || {}), fromShot: true } : request.body || {});
     return { step, state: session.state() };

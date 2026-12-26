@@ -5,6 +5,7 @@ import path from "node:path";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { expect, test } from "@playwright/test";
+import { operateInTab } from "../apps/chrome-extension/src/lend.js";
 import { agentToken } from "../apps/server/agent-tokens.js";
 import { startFakeChrome } from "./helpers/fake-chrome.mjs";
 import { TOKEN, startIsolatedNoyau } from "./isolated-noyau.mjs";
@@ -44,7 +45,7 @@ test("two projects comment from one Chrome: each with its account, one after the
       const { run: playbook } = await noyau.api(context, "POST", `${base}/playbooks`, { playbookId: "useful-comments" });
       await noyau.api(context, "POST", `${base}/playbooks/${playbook.id}/launch`, { founderLanguage: "en" });
       const agentId = Object.values((await noyau.api(context, "GET", `${base}/playbooks/${playbook.id}`)).agentIds)[0];
-      await noyau.api(context, "PUT", `${base}/comments/networks/x`, { isOn: true, handle, mode: "browserAuto", confirmRisk: true });
+      await noyau.api(context, "PUT", `${base}/comments/networks/x`, { isOn: true, handle, mode: "browserAuto", confirmRisk: true, confirmSwitch: true });
       await comments(agentId, "start");
       const url = `https://x.com/someone/status/${number}`;
       const said = await comments(agentId, "propose", "--network", "x", "--url", url, "--author", `author${number}`, "--title", "How do you run several agents?", "--published", new Date(Date.now() - 3_600_000).toISOString(), "--score", "90", "--reason", "A real question", "--text", TEXTS[number - 1]);
@@ -56,6 +57,8 @@ test("two projects comment from one Chrome: each with its account, one after the
     const beacon = await start("Beacon", "beacon", 2);
     chrome = await startFakeChrome({ noyau, context, show });
 
+    // Both have the site open before anybody claims: a tab left open must not become a way around.
+    for (const who of [acme, beacon]) await chromeOf(who.agentId, "open", who.url, "--chrome");
     const claims = await Promise.all([acme, beacon].map((who) => comments(who.agentId, "claim", who.cardId)));
     expect(claims.filter((said) => said.startsWith("Claimed")), claims.join("\n")).toHaveLength(1);
     expect(claims.find((said) => said.startsWith("REFUSED"))).toContain("Another comment is using this site");
@@ -65,7 +68,9 @@ test("two projects comment from one Chrome: each with its account, one after the
 
     // The holder: refused until the server read the account, before the text and again before Send. The other one stays out.
     expect(await chromeOf(second.agentId, "open", second.url, "--chrome")).toContain("in use by another comment");
+    for (const step of [["click", "#c3"], ["press", "Enter"], ["type", "#c2", second.text]]) expect(await chromeOf(second.agentId, ...step), step[0]).toContain("in use by another comment");
     await chromeOf(first.agentId, "open", first.url, "--chrome");
+    expect(await chromeOf(first.agentId, "press", "h")).toContain("no key is pressed before");
     expect(await chromeOf(first.agentId, "type", "#c2", first.text)).toContain("Read the account first");
     expect(await comments(first.agentId, "account", first.cardId)).toContain(`Right account: ${handle}`);
     expect(await chromeOf(first.agentId, "type", "#c2", first.text)).not.toContain("REFUSED");
@@ -94,4 +99,14 @@ test("two projects comment from one Chrome: each with its account, one after the
     chrome?.stop();
     await noyau.stop();
   }
+});
+
+test("Noyau for Chrome says which controls are inside an open menu, and a click by place reaches exactly the one chosen", async ({ page }) => {
+  await page.setContent(`<main><button data-testid="UserCell" onclick="document.title='followed'">Follow @acme</button><a href="https://x.com/acme">@acme</a></main>
+    <div role="menu"><button data-testid="UserCell" onclick="document.title='switched'">Acme @acme</button></div>`);
+  const { result } = await page.evaluate(operateInTab, { type: "read" });
+  expect(result.controls.map(({ label, inMenu }) => [label, inMenu === true])).toEqual([["Follow @acme", false], ["@acme", false], ["Acme @acme", true]]);
+  const { x, y } = result.controls[2].center;
+  await page.evaluate(operateInTab, { type: "click", x, y });
+  expect(await page.title()).toBe("switched");
 });

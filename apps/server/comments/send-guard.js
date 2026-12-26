@@ -201,11 +201,16 @@ export class CommentSendGuard {
     }
   }
 
+  needsAddress({ sessionId, profileId = "", actor }) {
+    return actor !== "user" && Boolean(this.leases?.needsAddress({ sessionId, profileId }));
+  }
+
   // Called before executing any action in a browser session (click, type, press, navigate, script, upload, fill-secret, etc.).
   // For type/fill: verifies exact match with the card text and locks synchronously BEFORE typing starts, recording browserKind.
-  assertBrowserAction({ sessionId, profileId = "", actor, action = {}, browserKind = "unknown" }) {
+  // pageUrl: the address the server has just read in this agent's page, asked when needsAddress says so.
+  assertBrowserAction({ sessionId, profileId = "", actor, action = {}, browserKind = "unknown", pageUrl = "" }) {
     if (actor === "user") return null;
-    this.leases?.assertAction({ sessionId, profileId, action });
+    this.leases?.assertAction({ sessionId, profileId, action, pageUrl, isApart: browserKind === "server" });
     const type = String(action?.type || "").toLowerCase();
     const own = this.forSession(sessionId);
     if (!own) {
@@ -268,9 +273,9 @@ export class CommentSendGuard {
 
   // Called before any agent action on the real screen (screen-control): scoped to the same person's profile.
   // Never blocks another person's screen, and never blocks unrelated or unknown-title windows for other agents.
-  assertScreenAction({ sessionId, profileId = "", actor, frontWindow = null, action = {} }) {
+  assertScreenAction({ sessionId, profileId = "", actor, frontWindow = null, windows, action = {} }) {
     if (actor === "user") return;
-    this.leases?.assertScreen({ sessionId, profileId, frontWindow, action });
+    this.leases?.assertScreen({ sessionId, profileId, windows, action });
     if (!this.byCard.size) return;
     const own = this.forSession(sessionId);
     if (own) {

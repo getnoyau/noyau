@@ -1745,8 +1745,8 @@ const comments = new CommentService({
       return lentTabs.extensionPaired(profileId) ? "extension" : canDriveChrome(profileId, projectId) ? "screen" : null;
     },
     checkAccount: ({ projectId, network, wanted, signal }) => accountBrowser.use({ projectId, profileId: projects.get(projectId)?.profileId || primaryProfileId }, (browser) => checkAccount({ network, wanted, browser }), { signal, closesTab: ({ outcome }) => outcome === "match" }),
-    useAccount: ({ projectId, network, wanted, sessionId, remember, from }) => accountBrowser.use(
-      { projectId, profileId: projects.get(projectId)?.profileId || primaryProfileId }, (browser) => useAccount({ network, wanted, browser, remember, from }), { agentSession: sessionId, closesTab: ({ outcome }) => outcome === "match" },
+    useAccount: ({ projectId, network, wanted, sessionId, canSwitch, remember, from }) => accountBrowser.use(
+      { projectId, profileId: projects.get(projectId)?.profileId || primaryProfileId }, (browser) => useAccount({ network, wanted, browser, canSwitch, remember, from }), { agentSession: sessionId, closesTab: ({ outcome }) => outcome === "match" },
     ),
     // On the screen the agent's own page is read: a second tab would come in front of the text it typed.
     readAccount: async ({ projectId, network, sessionId }) => {

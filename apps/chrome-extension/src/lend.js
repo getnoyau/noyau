@@ -91,6 +91,8 @@ export function operateInTab(action) {
         href: node.tagName === "A" ? node.href : "",
         selector: selectorOf(node),
         center: { x: Math.round(rect.left + rect.width / 2), y: Math.round(rect.top + rect.height / 2) },
+        // Noyau chooses an account only inside the site's own menu, never in the page behind it.
+        ...(node.closest("[role=menu],[role=listbox],[role=dialog],[role=alertdialog],[aria-modal=true],dialog[open]") ? { inMenu: true } : {}),
       });
     }
     return { ok: true, result: { title: document.title, text: text.slice(0, 20_000), isTruncated: text.length > 20_000, controls } };

@@ -95,6 +95,7 @@ function cleanRead(result = {}) {
       href: cleanPageUrl(control?.href),
       selector: text(control?.selector, MAX_SELECTOR_CHARS),
       center: { x: Math.round(Number(control?.center?.x) || 0), y: Math.round(Number(control?.center?.y) || 0) },
+      ...(control?.inMenu === true ? { inMenu: true } : {}),
     })),
   };
 }

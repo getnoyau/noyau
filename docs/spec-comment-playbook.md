@@ -42,7 +42,7 @@ The server says it (`apps/server/comments/setup-state.js`), with one step to do.
 | State | When |
 |---|---|
 | Ready | The account was read in Chrome, or the API connection checked, less than 7 days ago, and it is the account of the project |
-| Ready, "Noyau switches account" | Another account is in front, and the project's one is signed in too, on a network where Noyau chooses it for each automatic comment |
+| Ready, "Noyau switches account" | Another account is in front, and the project's one is signed in too, on a network where Noyau chooses it for each automatic comment, and the person has agreed to it |
 | By hand | Copy + open: nothing leaves by itself, so nothing is checked |
 | To do | Never checked, signed out, another account (outside the case above, the person switches), API without the permission to write or whose key was refused, Chrome not connected |
 | Paused | The comments or the network are paused, or the network rests after a refusal |
@@ -55,9 +55,11 @@ Comments on others' posts and answers under our own posts each have their state.
 
 Each project has one account per network, and all of them may share one Chrome. A claimed comment holds that Chrome for its network (`account-leases.js`), whatever the project, from before the account is changed until the earlier one is back. Another comment waits in its list: it is neither lost nor failed. The hold ends with the agent's `result`, when the agent stops, or after 15 minutes without a sign of it.
 
-- **Choosing the account**: the server does it, with fixed steps, in the site's own menu and only among accounts already signed in: Instagram, X and YouTube. It then reads the page again: a click proves nothing. An account that is not there gives "Sign in to @x in Chrome". It never types and never signs in.
+- **Choosing the account**: the server does it, with fixed steps, in the site's own menu and only among accounts already signed in: Instagram, X and YouTube. Only a control inside the open menu counts, or one that was not there before it opened: never a link, never "Follow @acme". It then reads the page again: a click proves nothing. An account that is not there gives "Sign in to @x in Chrome". It never types and never signs in.
+- **Only with the person's agreement** (`switchConsentAt`, asked in Noyau's own window, per project and network): without it Noyau reads the account and changes nothing, and the network stays "To do".
 - **Where it does not**: Facebook (its list only opens the page), LinkedIn (the page is chosen inside each comment box), Threads, TikTok and Reddit (no menu to rely on). There the network stays "To do" until the person switches.
-- **Before typing, and again before anything that can send**: `noyau-comments.mjs account <card>` makes the server read the account. Without a reading less than a minute old, the server refuses to type, click or press. A changed account stops that comment for good; it goes back to the list.
+- **Before typing, and again before anything that can send**: `noyau-comments.mjs account <card>` makes the server read the account. Without a reading less than a minute old, the server refuses to type, click or press. No key is pressed before the text is typed, and any action that is not named (read, scroll, click, type, press, open) is refused. A changed account stops that comment for good; it goes back to the list.
+- **Other agents**: while the site is held, the server reads the address of their page before each of their actions, in Chrome and on the screen. A tab of this site opened earlier is refused, and so is a page whose address cannot be read.
 - **How it is read**: with Noyau for Chrome, in a tab of its own, so the typed text stays. On the screen, on the post itself, from the site's own menu; YouTube and Facebook do not show it there, so they need Noyau for Chrome.
 - **Giving the earlier account back**: after every result. If the agent stopped before, the next comment does it, or Noyau alone, once, with Noyau for Chrome. An account the person chose meanwhile stays.
 - A comment prepared for the person ("you press Send") holds its site too, until it is settled.

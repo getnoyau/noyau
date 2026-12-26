@@ -152,7 +152,7 @@ export const NOYAU_CALLS = {
       const id = validProjectId(args.projectId);
       const network = validNetworkId(args.network);
       // Never forward risk or automatic-send consent flags from a plugin: new consent must be given directly in Noyau.
-      const { projectId: _p, network: _n, confirmRisk: _r, confirmConsent: _c, confirmOwnConsent: _oc, ...body } = args || {};
+      const { projectId: _p, network: _n, confirmRisk: _r, confirmConsent: _c, confirmOwnConsent: _oc, confirmSwitch: _s, ...body } = args || {};
       return ["PUT", `/api/projects/${id}/comments/networks/${network}`, body];
     },
   },

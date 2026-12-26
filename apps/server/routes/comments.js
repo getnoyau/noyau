@@ -50,7 +50,7 @@ export function commentRoutes({ comments, readProject, ownerProject, listAccount
   router.put(`${P}/networks/:network`, handler((request) => {
     const fromPlugin = Boolean(request.pluginApiId);
     const body = request.body || {};
-    const safeBody = fromPlugin ? { ...body, confirmRisk: false, confirmConsent: false, confirmOwnConsent: false } : body;
+    const safeBody = fromPlugin ? { ...body, confirmRisk: false, confirmConsent: false, confirmOwnConsent: false, confirmSwitch: false } : body;
     return comments.setNetwork(owner(request), request.params.network, safeBody, person(request), { fromPlugin });
   }));
   router.post(`${P}/networks/:network/resume`, handler((request) => comments.resumeNetwork(owner(request), request.params.network)));

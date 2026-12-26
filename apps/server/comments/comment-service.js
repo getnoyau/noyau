@@ -224,7 +224,7 @@ export class CommentService {
   async setNetwork(projectId, network, input = {}, by = "", { fromPlugin = false } = {}) {
     const offered = this.network(network);
     const safeInput = fromPlugin
-      ? { ...input, confirmRisk: false, confirmConsent: false, confirmOwnConsent: false }
+      ? { ...input, confirmRisk: false, confirmConsent: false, confirmOwnConsent: false, confirmSwitch: false }
       : input;
     const isTurnedOn = await this.change(projectId, (state) => {
       const now = this.now();
@@ -258,7 +258,7 @@ export class CommentService {
           browserAutoConfirmedAt: null, browserAutoConfirmedBy: "",
           browserConfirmedAt: null, browserConfirmedBy: "",
           autoConsentAt: null, autoConsentBy: "",
-          ownConsentAt: null, ownConsentBy: "", accountCheck: null,
+          ownConsentAt: null, ownConsentBy: "", switchConsentAt: null, switchConsentBy: "", accountCheck: null,
         });
         const seen = this.seenAccounts.get(`${projectId}:${network}`);
         if (seen && now - seen.at < SEEN_LIFE_MS && isSameName(network, seen.handle, next.handle)) next.accountCheck = { at: seen.at, handle: next.handle, outcome: "match", seen: seen.handle, inSwitcher: false };
@@ -273,8 +273,10 @@ export class CommentService {
         if (needsRisk && safeInput.confirmRisk !== true) throw fail("Confirm the risk warning before turning on automatic browser publishing.", 400, "riskNotConfirmed");
         if (safeInput.confirmRisk === true) Object.assign(next, { browserAutoConfirmedAt: now, browserAutoConfirmedBy: clean(by, LIMITS.by), consentVersion: LIMITS_VERSION });
       } else if (next.mode !== "browserAuto") {
-        Object.assign(next, { browserAutoConfirmedAt: null, browserAutoConfirmedBy: "" });
+        Object.assign(next, { browserAutoConfirmedAt: null, browserAutoConfirmedBy: "", switchConsentAt: null, switchConsentBy: "" });
       }
+      // A consent of its own: the earlier text did not say that Noyau changes the account in front.
+      if (next.mode === "browserAuto" && next.isOn && safeInput.confirmSwitch === true) Object.assign(next, { switchConsentAt: now, switchConsentBy: clean(by, LIMITS.by) });
       if (next.mode === "browser" && next.isOn) {
         const needsRisk = before.mode !== "browser" || !next.browserConfirmedAt || handleChanged || pastConsent;
         if (needsRisk && fromPlugin) throw fail("Open Useful comments in Noyau to confirm the risk warning before turning on prepared browser mode.", 403, "consentInNoyau");
@@ -965,7 +967,7 @@ export class CommentService {
 
   // The earlier account is written down before anything is clicked: a crash in the middle still knows what to give back.
   bringAccount(lease) {
-    return this.deps.useAccount({ projectId: lease.projectId, network: lease.network, wanted: lease.account, sessionId: lease.sessionId, remember: (handle) => this.rememberEarlier(lease, handle) });
+    return this.deps.useAccount({ projectId: lease.projectId, network: lease.network, wanted: lease.account, sessionId: lease.sessionId, canSwitch: Boolean(this.state(lease.projectId).networks[lease.network]?.switchConsentAt), remember: (handle) => this.rememberEarlier(lease, handle) });
   }
 
   // front: the account Chrome shows. If a stopped agent had put it there, the one to give back is the one it found.
@@ -1402,6 +1404,7 @@ export class CommentService {
         browserAutoConfirmedAt: settings.browserAutoConfirmedAt || null,
         browserConfirmedAt: settings.browserConfirmedAt || null,
         autoConsentAt: settings.autoConsentAt || null,
+        switchConsentAt: settings.switchConsentAt || null,
         dailyMax: dailyMaxOf(id, settings),
         adviceDailyMax: adviceDailyMax(id),
         mostBySpacing: MOST_BY_SPACING,

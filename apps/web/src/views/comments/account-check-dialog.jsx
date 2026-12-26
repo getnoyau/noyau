@@ -46,7 +46,7 @@ export function AccountCheckDialog({ api, request, onClose, onNeedsConsent }) {
   const isNew = found?.outcome === "match" && !network.handle;
   const isDone = found?.outcome === "match" && Boolean(network.handle);
   const isOther = found?.outcome === "otherAccount";
-  const switches = isOther && found.inSwitcher && network.isOn && network.mode === "browserAuto" && AUTO_SWITCHERS.has(network.id);
+  const switches = isOther && found.inSwitcher && network.isOn && network.mode === "browserAuto" && network.switchConsentAt && AUTO_SWITCHERS.has(network.id);
   const again = { label: tr("comments.checkAgain"), onClick: read, disabled: isBusy };
   const use = found?.seen && { label: tr("comments.checkUseButton", name(found.seen)), onClick: keep, disabled: isBusy };
   // A check changed what the page behind shows, even when nothing was kept.

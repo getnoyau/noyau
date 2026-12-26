@@ -4,7 +4,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { useAccount } from "./account-check.js";
+import { checkAccount, useAccount } from "./account-check.js";
 import { AccountLeases, LEASE_IDLE_MS } from "./account-leases.js";
 import { readAccountOnPost, switcherControl } from "./account-readers.js";
 import { CommentService } from "./comment-service.js";
@@ -54,7 +54,7 @@ async function start(t) {
       file: path.join(dir, "comments.json"), now, leases, sendGuard: guard,
       deps: {
         runStatus: () => "active", projectProfileId: () => "me", chromeWay: () => "extension", canRestoreAlone: () => true, checkAccount: async () => ({ outcome: "match", seen: world.front, inSwitcher: false }),
-        useAccount: ({ network, wanted, remember, from }) => useAccount({ network, wanted, remember, from, browser: madeUpX(world), timing: { looks: 2, everyMs: 0, settleMs: 0 } }),
+        useAccount: ({ network, wanted, canSwitch, remember, from }) => useAccount({ network, wanted, canSwitch, remember, from, browser: madeUpX(world), timing: { looks: 2, everyMs: 0, settleMs: 0 } }),
         readAccount: async () => (world.isUnreadable ? { state: "unreadable" } : world.front ? { state: "signedIn", handle: world.front } : { state: "signedOut" }),
       },
     });
@@ -63,11 +63,11 @@ async function start(t) {
   };
   const noyau = await open();
   const card = async (project, handle, by, number, service = noyau.comments) => {
-    await service.setNetwork(project, "x", { isOn: true, handle, mode: "browserAuto", confirmRisk: true });
+    await service.setNetwork(project, "x", { isOn: true, handle, mode: "browserAuto", confirmRisk: true, confirmSwitch: true });
     await service.startRound(project, by);
     return service.propose(project, { network: "x", url: `https://x.com/someone/status/${number}`, author: `author${number}`, title: "How do you run several agents?", publishedAt: "2026-12-26T06:00:00Z", score: 85, reason: "A real question.", text: `Running each agent in its own worktree stopped the merge conflicts for us, case ${number}.` }, by);
   };
-  const act = (by, action) => noyau.guard.assertBrowserAction({ sessionId: by.agentId, profileId: "me", actor: "agent", action });
+  const act = (by, action, pageUrl = POST, browserKind = "lent") => noyau.guard.assertBrowserAction({ sessionId: by.agentId, profileId: "me", actor: "agent", action, pageUrl, browserKind });
   const visit = (by, url = POST) => noyau.guard.assertBrowserOpen({ sessionId: by.agentId, profileId: "me", actor: "agent", url });
   const statusOf = (service, project, id) => service.state(project).cards.find((item) => item.id === id).status;
   return { ...noyau, clock, world, open, card, act, visit, statusOf };
@@ -239,6 +239,55 @@ test("while a comment holds the site, other agents stay out of it, and the holde
   await assert.rejects(comments.checkNetwork("p2", "x"), refusedWith("accountBusy"));
 });
 
+test("a tab of the site opened before the claim cannot act in it, on the screen either", async (t) => {
+  const { comments, guard, card, act, visit } = await start(t);
+  visit(TWO);
+  act(TWO, { type: "click", selector: "@1,2" });
+  assert.equal(guard.needsAddress({ sessionId: "a2", profileId: "me", actor: "agent" }), false);
+  const acme = await card("p1", "acme", ONE, 1);
+  await comments.claimCard("p1", acme.id, ONE);
+  assert.equal(guard.needsAddress({ sessionId: "a2", profileId: "me", actor: "agent" }), true);
+  assert.equal(guard.needsAddress({ sessionId: "a1", profileId: "me", actor: "agent" }), false);
+  for (const type of ["click", "type", "press", "scroll", "back", "reload", "upload", "fill-secret"]) {
+    assert.throws(() => act(TWO, { type, text: "hi", key: "Enter" }), refusedWith("accountBusy"), type);
+    assert.throws(() => act(TWO, { type, text: "hi", key: "Enter" }, ""), refusedWith("accountBusy"), `${type}, unknown address`);
+  }
+  act(TWO, { type: "read" });
+  act(TWO, { type: "click", selector: "@1,2" }, "https://example.com/");
+  act(TWO, { type: "click", selector: "@1,2" }, "", "server");
+  guard.assertBrowserAction({ sessionId: "a2", profileId: "me", actor: "user", action: { type: "click" } });
+  const screen = (windows) => guard.assertScreenAction({ sessionId: "a2", profileId: "me", actor: "agent", windows, action: { type: "click", x: 1, y: 2 } });
+  assert.throws(() => screen(null), refusedWith("accountBusy"));
+  assert.throws(() => screen([{ url: "", active: true }]), refusedWith("accountBusy"));
+  assert.throws(() => screen([{ url: "https://example.com/", active: true }, { url: POST, active: false }]), refusedWith("accountBusy"), "a click also reaches a window behind");
+  screen([{ url: "https://example.com/", active: true }]);
+  screen([]);
+  await comments.reportSend("p1", acme.id, { outcome: "sent" }, ONE);
+  act(TWO, { type: "click", selector: "@1,2" });
+});
+
+test("while a comment is claimed only the named actions pass: no key before the text, and a new page forgets nothing", async (t) => {
+  const { comments, card, act, visit } = await start(t);
+  const acme = await card("p1", "acme", ONE, 1);
+  const { text } = await comments.claimCard("p1", acme.id, ONE);
+  visit(ONE);
+  act(ONE, { type: "scroll", deltaY: 300 });
+  act(ONE, { type: "click", selector: "@1,2" });
+  for (const type of ["select", "upload", "fill-secret", "script", "evaluate", "drag", "key", "keyboard", ""]) assert.throws(() => act(ONE, { type }), refusedWith("leaseAction"), type);
+  assert.throws(() => act(ONE, { type: "press", key: "h" }), refusedWith("leaseAction"));
+  await comments.checkClaim("p1", acme.id, ONE);
+  assert.throws(() => act(ONE, { type: "press", key: "Enter" }), refusedWith("leaseAction"), "a fresh reading does not open the keyboard");
+  act(ONE, { type: "type", text });
+  // X keeps the text as a draft: after a new page, a click can still send it.
+  for (const leave of [() => act(ONE, { type: "navigate", url: POST }), () => act(ONE, { type: "reload" }), () => visit(ONE)]) {
+    await comments.checkClaim("p1", acme.id, ONE);
+    leave();
+    assert.throws(() => act(ONE, { type: "click", selector: "@9,9" }), refusedWith("accountUnchecked"));
+    assert.throws(() => act(ONE, { type: "press", key: "Enter" }), refusedWith("accountUnchecked"));
+  }
+  act(ONE, { type: "scroll", deltaY: 300 });
+});
+
 test("a comment prepared for the person holds the site too", async (t) => {
   const { comments, guard, card, statusOf } = await start(t);
   const acme = await card("p1", "acme", ONE, 1);
@@ -248,12 +297,66 @@ test("a comment prepared for the person holds the site too", async (t) => {
 });
 
 test("in the site's menu only the exact account is chosen, and never one of two", () => {
-  const page = (...labels) => ({ controls: labels.map((label) => ({ label })) });
-  assert.equal(switcherControl("x", page("Acme @acme", "Acme @acme_official"), "acme").label, "Acme @acme");
-  assert.equal(switcherControl("x", page("@acme and @beacon"), "acme"), null);
-  assert.equal(switcherControl("x", page("Acme @acme", "Follow @acme"), "acme"), null);
-  assert.equal(switcherControl("instagram", page("acme.cc", "acme.cc2"), "acme.cc").label, "acme.cc");
-  assert.equal(switcherControl("youtube", page("@Acme • 12 subscribers"), "acme").label, "@Acme • 12 subscribers");
+  const page = (url, ...labels) => ({ url, controls: labels.map((label) => ({ label })) });
+  const nothing = new Set();
+  const x = (...labels) => switcherControl("x", page("https://x.com/home", ...labels), "acme", nothing)?.label;
+  assert.equal(x("Acme @acme", "Acme @acme_official"), "Acme @acme");
+  assert.equal(x("@acme and @beacon"), undefined);
+  assert.equal(x("Acme @acme", "Brand @acme"), undefined);
+  assert.equal(switcherControl("instagram", page("https://www.instagram.com/", "acme.cc", "acme.cc2"), "acme.cc", nothing).label, "acme.cc");
+  assert.equal(switcherControl("youtube", page("https://www.youtube.com/channel_switcher", "@Acme • 12 subscribers"), "acme").label, "@Acme • 12 subscribers");
+  assert.equal(switcherControl("youtube", page("https://www.youtube.com/", "@Acme • 12 subscribers"), "acme"), null, "the home page only suggests channels");
+});
+
+test("a lone Follow button, a lone mention or a feed link that names the account is never clicked", async () => {
+  const home = "https://x.com/home";
+  const names = { x: ["https://x.com/home", "Account menu @personal"], instagram: ["https://www.instagram.com/", "Switch"] };
+  // shown: what the page has before the click on the menu; late: what appears after it.
+  const run = async (network, { shown = [], late = [] }) => {
+    const [url, opener] = names[network];
+    const clicks = [];
+    let isOpen = false;
+    const own = { label: "Profile", href: network === "x" ? "https://x.com/personal" : "https://www.instagram.com/personal/" };
+    const browser = { goto: async () => { isOpen = false; }, read: async () => ({ url, text: "@acme says hello", controls: [own, { tag: "button", label: opener }, ...shown, ...(isOpen ? late : [])] }), click: async (control) => { clicks.push(control.label); isOpen = true; } };
+    const timing = { looks: 3, everyMs: 0, settleMs: 0 };
+    const used = await useAccount({ network, wanted: "acme", browser, timing });
+    const checked = await checkAccount({ network, wanted: "acme", browser, timing });
+    assert.deepEqual([used.outcome, used.earlier, checked.inSwitcher], ["otherAccount", "", false], JSON.stringify({ shown, late }));
+    assert.deepEqual(clicks, [opener, opener], "only the menu itself was clicked");
+  };
+  const button = (label) => ({ tag: "button", label });
+  for (const label of ["Follow @acme", "Suivre @acme", "Seguir a @acme", "@acme folgen", "Follow back @acme", "Mute @acme", "Log out @acme"]) {
+    await run("x", { shown: [button(label)] });
+    await run("x", { late: [button(label)] });
+    await run("x", { late: [{ ...button(label), inMenu: true }] });
+  }
+  await run("x", { shown: [{ tag: "a", label: "@acme", href: "https://x.com/acme" }] });
+  await run("x", { late: [{ tag: "a", label: "@acme", href: "https://x.com/acme" }] });
+  await run("x", { late: [{ tag: "a", label: "@acme", href: "" }] });
+  await run("x", { shown: [button("Acme @acme")] });
+  await run("x", { late: [button("Acme @acme"), { ...button("Add an existing account"), inMenu: true }] });
+  await run("instagram", { shown: [{ tag: "a", label: "acme", href: "https://www.instagram.com/acme/" }] });
+  await run("instagram", { late: [{ tag: "a", label: "acme", href: "https://www.instagram.com/acme/" }] });
+  await run("instagram", { late: [button("acme Follow")] });
+  const menu = { url: home, controls: [button("Acme @acme"), { ...button("Acme @acme"), inMenu: true }] };
+  assert.equal(switcherControl("x", menu, "acme", new Set(["Acme @acme"])), menu.controls[1], "inside the menu it is chosen, whatever the page behind shows");
+});
+
+test("without the person's agreement to change accounts, Noyau only reads: the network says what to do", async (t) => {
+  const { comments, world, statusOf } = await start(t);
+  await comments.setNetwork("p1", "x", { isOn: true, handle: "acme", mode: "browserAuto", confirmRisk: true, confirmSwitch: true });
+  await comments.setNetwork("p1", "x", { mode: "copy" });
+  await comments.setNetwork("p1", "x", { mode: "browserAuto", confirmRisk: true });
+  assert.equal(comments.view("p1").networks.find(({ id }) => id === "x").switchConsentAt, null, "the earlier agreement ends with the mode");
+  await comments.startRound("p1", ONE);
+  const again = await comments.propose("p1", { network: "x", url: "https://x.com/someone/status/8", author: "author8", title: "How do you share a port?", publishedAt: "2026-12-26T06:00:00Z", score: 85, reason: "A real question.", text: "A lock file around the suite was enough on our side, with one port per run." }, ONE);
+  await assert.rejects(comments.claimCard("p1", again.id, ONE), refusedWith("accountMissing"));
+  assert.deepEqual([world.front, world.log.some((line) => line.startsWith("switch")), statusOf(comments, "p1", again.id)], ["personal", false, "ready"]);
+  assert.equal(comments.view("p1").networks.find(({ id }) => id === "x").setup.state, "todo");
+  await comments.setNetwork("p1", "x", { confirmSwitch: true }, "", { fromPlugin: true });
+  assert.equal(comments.view("p1").networks.find(({ id }) => id === "x").switchConsentAt, null, "a plugin never agrees for the person");
+  world.front = "acme";
+  assert.equal((await comments.claimCard("p1", again.id, ONE)).account, "acme", "the right account in front needs no change");
 });
 
 test("on the post itself, the author is never taken for the signed-in account", () => {

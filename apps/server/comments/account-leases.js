@@ -11,8 +11,10 @@ export const LEASE_IDLE_MS = 15 * 60_000;
 export const ACCOUNT_FRESH_MS = 60_000;
 const LINE_BREAK = /[\r\n\u2028\u2029]/;
 const LEAVES_PAGE = new Set(["navigate", "go", "back", "forward", "reload"]);
-const CAN_SEND = new Set(["click", "press", "key", "keyboard", "select", "script", "eval", "evaluate"]);
+const LOOKS = new Set(["scroll", "read", "wait-text"]);
 const TYPES = new Set(["type", "fill"]);
+// After the text is typed, each of these can send it. Before, only a click: a key would type without the account being read.
+const CAN_SEND = new Set(["click", "press"]);
 const fail = (message, statusCode, code) => Object.assign(new Error(message), { statusCode, code });
 
 export class AccountLeases {
@@ -102,12 +104,26 @@ export class AccountLeases {
     return Object.values(this.store.all()).find((lease) => lease.profileId === String(profileId || "") && this.isLive(lease) && isOnNetwork(lease.network, url)) || null;
   }
 
+  // Another agent holds a site in this Chrome: what this one does there depends on the address of its page, asked before each action.
+  needsAddress({ sessionId, profileId }) {
+    return Object.values(this.store.all()).some((lease) => lease.profileId === String(profileId || "") && lease.sessionId !== sessionId && this.isLive(lease));
+  }
+
+  // A tab of this site opened before the claim shows the account of the claim too: tabs share the session.
+  assertPlace({ sessionId, profileId, url, isApart = false }) {
+    if (!this.needsAddress({ sessionId, profileId })) return;
+    // isApart: Noyau's own browser, which does not share the sessions of the person's Chrome.
+    if (!url && !isApart) throw fail("A comment is being sent in this Chrome and the address of your page could not be read: wait until it is over.", 409, "accountBusy");
+    const lease = this.onHost(url, profileId);
+    if (lease && lease.sessionId !== sessionId) throw fail(`${lease.network} is in use by another comment in this Chrome: wait until it is over.`, 409, "accountBusy");
+  }
+
   assertOpen({ sessionId, profileId, url }) {
     const own = this.forSession(sessionId);
     const lease = this.onHost(url, profileId);
     if (lease && lease !== own) throw fail(`${lease.network} is in use by another comment in this Chrome: wait until it is over.`, 409, "accountBusy");
-    if (!own) return;
-    this.touch(own, { checkedAt: null, hasTyped: false });
+    // hasTyped stays: the site can keep the text as a draft, and show it again on the next page.
+    if (own) this.touch(own, { checkedAt: null });
   }
 
   touch(lease, change = {}) {
@@ -115,24 +131,35 @@ export class AccountLeases {
     this.save(lease);
   }
 
-  // The account is read again before the text is typed, and again before anything that can send it.
-  assertAction({ sessionId, profileId, action = {} }) {
+  // The account is read again before the text is typed, and again before anything that can send it. Whatever is not named here is refused.
+  // pageUrl: read by the server, never told by the agent.
+  assertAction({ sessionId, profileId, action = {}, pageUrl = "", isApart = false }) {
     const type = String(action.type || "").toLowerCase();
-    if (LEAVES_PAGE.has(type)) return this.assertOpen({ sessionId, profileId, url: action.url || "" });
+    if (type === "navigate" || type === "go") return this.assertOpen({ sessionId, profileId, url: action.url || "" });
+    if (type !== "read") this.assertPlace({ sessionId, profileId, url: pageUrl, isApart });
     const own = this.forSession(sessionId);
     if (!own) return;
-    if (own.isStopped && (TYPES.has(type) || CAN_SEND.has(type))) throw fail(`The account changed: nothing is sent. Run: node scripts/noyau-comments.mjs result ${own.cardId} notSent`, 409, "accountStopped");
-    const isFresh = own.checkedAt !== null && this.now() - own.checkedAt < ACCOUNT_FRESH_MS;
+    if (LEAVES_PAGE.has(type)) { this.touch(own, { checkedAt: null }); return; }
+    if (LOOKS.has(type)) { this.touch(own); return; }
+    if (own.isStopped) throw fail(`The account changed: nothing is sent. Run: node scripts/noyau-comments.mjs result ${own.cardId} notSent`, 409, "accountStopped");
     const isTyping = TYPES.has(type);
+    if (!isTyping && !CAN_SEND.has(type)) throw fail(`"${type || "unknown"}" is not allowed while a comment is claimed: read, scroll, click and type only.`, 403, "leaseAction");
+    if (type === "press" && !own.hasTyped) throw fail("Type the comment with the type command first: no key is pressed before.", 403, "leaseAction");
     if (isTyping && LINE_BREAK.test(String(action.text ?? ""))) throw fail("Type the comment without line breaks: Enter can send it.", 403, "lineBreak");
-    if (!isFresh && (isTyping || (own.hasTyped && CAN_SEND.has(type)))) throw fail(`Read the account first: node scripts/noyau-comments.mjs account ${own.cardId}`, 409, "accountUnchecked");
+    const isFresh = own.checkedAt !== null && this.now() - own.checkedAt < ACCOUNT_FRESH_MS;
+    if (!isFresh && (isTyping || own.hasTyped)) throw fail(`Read the account first: node scripts/noyau-comments.mjs account ${own.cardId}`, 409, "accountUnchecked");
     // One reading serves one step: after the text is typed, the account is read again.
-    this.touch(own, isTyping ? { hasTyped: true, checkedAt: null } : own.hasTyped && CAN_SEND.has(type) ? { checkedAt: null } : {});
+    this.touch(own, isTyping ? { hasTyped: true, checkedAt: null } : own.hasTyped ? { checkedAt: null } : {});
   }
 
   // Mouse and keys sent outside the page tools would go around these checks.
-  assertScreen({ sessionId, profileId, frontWindow = null, action = {} }) {
+  // windows: the browser windows now on the screen, null when the computer cannot tell; undefined before the screen is open.
+  // One click or one key reaches any of them, not only the one in front.
+  assertScreen({ sessionId, profileId, windows, action = {} }) {
     if (this.forSession(sessionId)) throw fail("While a comment is claimed, use noyau-browser: the screen is not driven directly.", 403, "leaseScreen");
-    if (this.onHost(frontWindow?.url, profileId) || this.onHost(action.url, profileId)) throw fail("This site is in use by a comment in this Chrome: wait until it is over.", 409, "accountBusy");
+    if (this.onHost(action.url, profileId)) throw fail("This site is in use by a comment in this Chrome: wait until it is over.", 409, "accountBusy");
+    if (windows === undefined || !this.needsAddress({ sessionId, profileId })) return;
+    if (!windows) throw fail("A comment is being sent in Chrome and the windows of this screen could not be read: wait until it is over.", 409, "accountBusy");
+    for (const { url } of windows) this.assertPlace({ sessionId, profileId, url });
   }
 }

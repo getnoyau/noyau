@@ -33,7 +33,18 @@ export function missionBrowserRoutes({ missionBrowsers, lentTabs = null, compute
   const router = createRouter();
   // The computer tab (the founder's Chrome through the screen) answers like a lent tab: one set of routes for both.
   const lentOf = (sessionId) => computerBrowser?.get(sessionId) || lentTabs?.get(sessionId) || null;
+  const browserKindOf = (sessionId) => (computerBrowser?.get(sessionId) ? "computer" : lentTabs?.get(sessionId) ? "lent" : missionBrowsers.get(sessionId) ? "server" : "unknown");
   const profileOf = (sessionId) => store.get(sessionId)?.profileId || primaryProfileId;
+  // Read in the page itself: an address remembered from the last step says nothing of a link followed since.
+  const addressOf = async (sessionId) => {
+    const page = lentOf(sessionId) || missionBrowsers.get(sessionId);
+    try { return page?.addressNow ? await page.addressNow() : ""; } catch (error) { if (error.code === "no-address") return ""; throw error; }
+  };
+  const assertAction = async ({ sessionId, actor, action, browserKind }) => {
+    const who = { sessionId, profileId: profileOf(sessionId), actor };
+    const pageUrl = sendGuard?.needsAddress?.(who) ? await addressOf(sessionId) : "";
+    return sendGuard?.assertBrowserAction({ ...who, action, browserKind, pageUrl });
+  };
   const notInLentTab = (sessionId) => {
     if (lentOf(sessionId)) throw httpError("Not available in a tab lent from Chrome: use read, click, type, press and scroll.", 409);
   };
@@ -236,8 +247,8 @@ export function missionBrowserRoutes({ missionBrowsers, lentTabs = null, compute
 
   router.post("/api/sessions/:id/browser/action", handle(async ({ request, actor, sessionId }) => {
     const action = request.body || {};
-    const browserKind = computerBrowser?.get(sessionId) ? "computer" : lentTabs?.get(sessionId) ? "lent" : missionBrowsers.get(sessionId) ? "server" : "unknown";
-    const lockedGuard = sendGuard?.assertBrowserAction({ sessionId, profileId: profileOf(sessionId), actor, action, browserKind });
+    const browserKind = browserKindOf(sessionId);
+    const lockedGuard = await assertAction({ sessionId, actor, action, browserKind });
     if (lockedGuard) await sendGuard.persistLock(lockedGuard);
     const lent = lentOf(sessionId);
     if (lent) {
@@ -251,7 +262,7 @@ export function missionBrowserRoutes({ missionBrowsers, lentTabs = null, compute
 
   // Only an image inside the agent's own working folder: the page never receives other files of this computer.
   router.post("/api/sessions/:id/browser/upload", handle(async ({ request, actor, sessionId }) => {
-    sendGuard?.assertBrowserAction({ sessionId, profileId: profileOf(sessionId), actor, action: { type: "upload" } });
+    await assertAction({ sessionId, actor, action: { type: "upload" }, browserKind: browserKindOf(sessionId) });
     agentOnly(actor, "Pick the file in the page yourself.");
     const root = store.get(sessionId)?.cwd;
     const file = String(request.body?.file || "");
@@ -376,7 +387,7 @@ export function missionBrowserRoutes({ missionBrowsers, lentTabs = null, compute
 
   // generate: a new password, saved to the vault then typed; otherwise the vault value is typed.
   router.post("/api/sessions/:id/browser/fill-secret", handle(async ({ request, actor, sessionId }) => {
-    sendGuard?.assertBrowserAction({ sessionId, profileId: profileOf(sessionId), actor, action: { type: "fill-secret" } });
+    await assertAction({ sessionId, actor, action: { type: "fill-secret" }, browserKind: browserKindOf(sessionId) });
     const body = request.body || {};
     const session = browserOf(request);
     if (body.generate === false) {

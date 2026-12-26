@@ -76,27 +76,43 @@ export function readOwnAccount(network, page) {
   return known.controls.some((control) => LOGIN_LABEL.test(String(control.label || "").trim())) ? { state: "signedOut" } : { state: "unreadable" };
 }
 
-// The exact account on the page of the site's own switcher: a longer, a similar or a display name does not count.
-export function isInSwitcher(network, page, handle) {
+// "Follow @acme", "Mute @acme", "Reply to acme": they name the account and do something else than choosing it. In the languages in which the menu itself is recognised.
+const ACTION_WORDS = new Set("follow following unfollow followed subscribe subscribed unsubscribe join joined mute unmute block unblock report message mention reply share remove delete hide add log logout sign story suivre suivi suivie suivis abonner abonné abonnée désabonner masquer bloquer débloquer signaler écrire répondre partager retirer supprimer ajouter déconnecter déconnexion seguir siguiendo suscribirse suscrito silenciar bloquear desbloquear denunciar reportar mensaje responder compartir eliminar quitar agregar añadir cerrar historia folgen folge gefolgt entfolgen abonnieren abonniert stummschalten blockieren melden nachricht antworten teilen entfernen löschen hinzufügen abmelden".split(" "));
+const isAction = (words) => words.some((word) => ACTION_WORDS.has(word.toLowerCase()));
+const labelOf = (control) => String(control.label || "").trim();
+export const labelsOf = (page) => new Set((page.controls || []).map(labelOf));
+
+// The controls that can belong to the open menu. inMenu: the reader saw it inside a menu or a dialog. When no control says so,
+// only one that was not there before the menu opened, and never a link: the timeline behind is still loading.
+function menuControls(network, page, before) {
   const controls = page.controls || [];
-  // Facebook shows the display names of the pages: only their address says which one it is.
-  if (network === "facebook") {
-    return controls.some((control) => { try { const url = new URL(control.href); return isOn(url, ACCOUNT_READERS.facebook.hosts) && isSameName(network, META_NAME(url), handle); } catch { return false; } });
-  }
-  if (network === "instagram") return controls.some((control) => isSameName(network, String(control.label || "").trim().split(/\s/)[0], handle));
-  const words = [page.text, ...controls.map((control) => control.label)].flatMap((text) => String(text || "").split(/[\s,;()|•·‧]+/));
-  return words.some((word) => /^@./.test(word) && isSameName(network, word.replace(/[.:]+$/, ""), handle));
+  const { switcher } = ACCOUNT_READERS[network];
+  const url = addressOf(page);
+  if (!switcher || !url || !isOnNetwork(network, page.url)) return [];
+  // A page of its own: anywhere else, a name is only somebody the site suggests.
+  if (!switcher.opens) return url.pathname.replace(/\/$/, "") === new URL(switcher.url).pathname.replace(/\/$/, "") ? controls : [];
+  const inside = controls.filter((control) => control.inMenu === true);
+  if (!inside.length && !before) return [];
+  return (inside.length ? inside : controls.filter((control) => !before.has(labelOf(control)))).filter((control) => !control.href && control.tag !== "a");
 }
 
 // The one control of the site's switcher that chooses this exact account, or null: two that could be it, or one that names several accounts, choose nothing.
-export function switcherControl(network, page, handle) {
-  const found = (page.controls || []).filter((control) => {
-    const label = String(control.label || "").trim();
-    if (network === "instagram") return isSameName(network, label.split(/\s/)[0], handle);
-    const names = label.split(/[\s,;()|•·‧]+/).filter((word) => /^@./.test(word)).map((word) => word.replace(/[.:]+$/, ""));
-    return names.length === 1 && isSameName(network, names[0], handle);
+// before: the labels the page showed before the menu opened.
+export function switcherControl(network, page, handle, before = null) {
+  const found = menuControls(network, page, before).filter((control) => {
+    const words = labelOf(control).split(/[\s,;()|•·‧]+/).filter(Boolean);
+    if (network === "instagram") return isSameName(network, words[0], handle) && !isAction(words.slice(1));
+    const names = words.filter((word) => /^@./.test(word)).map((word) => word.replace(/[.:]+$/, ""));
+    return names.length === 1 && isSameName(network, names[0], handle) && !isAction(words.filter((word) => !word.startsWith("@")));
   });
   return found.length === 1 ? found[0] : null;
+}
+
+// Is the project's account there to choose? Never read in the text of the page, where anybody can write a name.
+export function isInSwitcher(network, page, handle, before = null) {
+  if (network !== "facebook") return Boolean(switcherControl(network, page, handle, before));
+  // Facebook shows the display names of the pages: only their address says which one it is.
+  return menuControls(network, page, before).some((control) => { try { const url = new URL(control.href); return isOn(url, ACCOUNT_READERS.facebook.hosts) && isSameName(network, META_NAME(url), handle); } catch { return false; } });
 }
 
 // The account the agent acts with, read on the post itself: only the site's own menu says it, never the address or the author of the post.

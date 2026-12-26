@@ -200,7 +200,7 @@ async function startHarness(t, { dir, clock = null, browserHook = {}, allowClose
     return { status: res.status, json };
   };
 
-  return { dir: rootDir, call, comments, sendGuard, openBrowsers, lentOpen, frontWindows, setAllowClose };
+  return { dir: rootDir, call, comments, sendGuard, openBrowsers, lentOpen, screenSessions, frontWindows, setAllowClose };
 }
 
 async function prepareAndOpen(call, agent = "agent-a1") {
@@ -569,4 +569,36 @@ test("HTTP lock 3: person's 'I closed the tab' way out lifts lent lock across re
 
   const hBRestart = await startHarness(t, { dir: dirB });
   assert.equal((await hBRestart.call("agent-a2", "POST", "/api/sessions/agent-a2/browser/open", { url: "https://www.instagram.com/p/other/" })).status, 200);
+});
+
+test("while another comment holds this Chrome, the server reads the address of the page itself before each action, on the screen too", async (t) => {
+  const h = await startHarness(t);
+  const asked = [];
+  const refusal = (place) => { asked.push(place); throw Object.assign(new Error("in use"), { statusCode: 409, code: "accountBusy" }); };
+  let isHeld = false;
+  h.sendGuard.leases = {
+    needsAddress: () => isHeld, assertOpen: () => {},
+    assertAction: ({ pageUrl, isApart }) => { if (isHeld) refusal([pageUrl, isApart]); },
+    assertScreen: ({ windows }) => { if (isHeld && windows !== undefined) refusal(windows); },
+  };
+  await h.call("agent-a2", "POST", "/api/sessions/agent-a2/browser/open", { url: "https://example.com/", browser: "chrome" });
+  let reads = 0;
+  // The person followed a link since the last step: the remembered address is no longer the page's.
+  h.lentOpen.get("agent-a2").addressNow = async () => { reads += 1; return "https://www.instagram.com/p/1/"; };
+  assert.equal((await h.call("agent-a2", "POST", "/api/sessions/agent-a2/browser/action", { type: "click", selector: "#a" })).status, 200);
+  assert.equal(reads, 0, "nothing is read when no comment is being sent");
+  isHeld = true;
+  for (const [route, body] of [["action", { type: "click", selector: "#a", pageUrl: "https://example.com/" }], ["upload", { file: "a.png" }], ["fill-secret", {}]]) {
+    assert.equal((await h.call("agent-a2", "POST", `/api/sessions/agent-a2/browser/${route}`, body)).json.code, "accountBusy", route);
+  }
+  assert.deepEqual(asked, Array(3).fill(["https://www.instagram.com/p/1/", false]));
+  h.lentOpen.get("agent-a2").addressNow = async () => { throw Object.assign(new Error("no address"), { statusCode: 409, code: "no-address" }); };
+  await h.call("agent-a2", "POST", "/api/sessions/agent-a2/browser/action", { type: "click", selector: "#a" });
+  assert.deepEqual(asked.at(-1), ["", false]);
+  isHeld = false;
+  await h.call("agent-a2", "POST", "/api/sessions/agent-a2/screen/action", { type: "click", x: 1, y: 2 });
+  isHeld = true;
+  h.screenSessions.get("agent-a2").browserWindows = async () => [{ url: "https://www.instagram.com/", active: false }];
+  assert.equal((await h.call("agent-a2", "POST", "/api/sessions/agent-a2/screen/action", { type: "click", x: 1, y: 2 })).json.code, "accountBusy");
+  assert.deepEqual(asked.at(-1), [{ url: "https://www.instagram.com/", active: false }]);
 });

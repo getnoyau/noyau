@@ -21,7 +21,8 @@ export function createAccountBrowser({ sessions, lentTabs, computerBrowser, hold
         tab = lentTabs().request({ sessionId: id, profileId, url, agentName: "Noyau: account check" });
       },
       read: () => tab.read(),
-      click: (control) => tab.act("agent", { type: "click", selector: control.selector }),
+      // By its place: a selector can also match another control of the page, such as one more suggested account.
+      click: (control) => tab.act("agent", { type: "click", x: control.center.x, y: control.center.y }),
       // An older Noyau for Chrome does not know "close": its tab stays open, as before.
       closeTab: () => Promise.race([tab.dispatch({ type: "close" }).catch(() => {}), pause(CLOSE_MS)]),
       release: () => { lentTabs().stop(id, "agent"); },
