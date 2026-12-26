@@ -754,7 +754,7 @@ function RunScreen({ api, project, runId, card, initial, focus, focusBrowser = f
     <nav className="pb-tabs" role="tablist">
       {tabs.map(([id, label, count]) => <button key={id} type="button" role="tab" aria-selected={screen === id} className={screen === id ? "active" : ""} onClick={() => setTab(id)}>{label}{count > 0 && <b className="pb-tab-badge" aria-label={tr("playbooks.toDoCount", count)}>{count}</b>}</button>)}
     </nav>
-    {screen === "comments" && <CommentsPanel api={api} projectId={project.id} runStatus={view.status} onCount={setCommentCount} />}
+    {screen === "comments" && <CommentsPanel api={api} projectId={project.id} projectName={project.name} runStatus={view.status} onCount={setCommentCount} />}
     {screen === "quiz" && <Quiz key={`${view.quizAt || "first"}:${quizStart || ""}`} view={view} card={card} busy={busy} startAt={quizStart} unsaved={cache.unsavedAnswers.get(runId)?.settings} error={isQuizError ? error : ""} onSkip={() => { cache.unsavedAnswers.delete(runId); setQuizStart(null); setTab("plan"); }} onSave={onSaveAnswers} />}
     {screen === "prereqs" && <Prerequisites view={view} busy={busy} onBrowser={(browser) => patch({ browser })} onConfirm={(id) => patch({ prerequisites: { [id]: true } })} onStart={() => { try { localStorage.setItem(ackKey(view.id), "1"); } catch {} setTab(accessMissing.length ? "access" : "plan"); }} />}
     {screen === "access" && <AccessSession api={api} project={project} view={view} focus={accessFocus} onRun={accept} />}

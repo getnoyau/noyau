@@ -15,6 +15,8 @@ const COMMENT_THREADS_PATH = "/youtube/v3/commentThreads?part=snippet";
 const COMMENTS_REPLY_PATH = "/youtube/v3/comments?part=snippet";
 const COMMENTS_READ_PATH = "/youtube/v3/comments?part=snippet";
 const VIDEOS_READ_PATH = "/youtube/v3/videos?part=snippet";
+// Either scope lets Google accept a comment; the read-only one of a statistics key does not.
+const WRITE_SCOPE = /\/auth\/youtube(?:\.force-ssl)?(?:\s|$)/;
 const REFRESH_BUFFER_MS = 2 * 60_000;
 const REQUEST_TIMEOUT_MS = 20_000;
 const SPAM_REASONS = new Set(["commentSpam", "forbidden", "abuse", "channelSuspended", "accountSuspended", "insufficientPermissions"]);
@@ -90,7 +92,7 @@ export class YouTubeCommentSender {
   status(projectId) {
     const item = this.records[projectId];
     if (!item?.sealed) return { connected: false, channelId: "", handle: "", title: "", updatedAt: null };
-    return { connected: true, channelId: item.channelId || "", handle: item.handle || "", title: item.title || "", updatedAt: item.updatedAt || null };
+    return { connected: true, channelId: item.channelId || "", handle: item.handle || "", title: item.title || "", updatedAt: item.updatedAt || null, canWrite: item.canWrite ?? null };
   }
 
   readCredentials(projectId) {
@@ -111,6 +113,7 @@ export class YouTubeCommentSender {
       handle: channel.handle,
       title: channel.title,
       updatedAt: now,
+      canWrite: creds.scope ? WRITE_SCOPE.test(creds.scope) : this.records[projectId]?.canWrite ?? null,
       sealed: this.box.seal(JSON.stringify(creds)),
     };
     await this.save();
@@ -144,8 +147,22 @@ export class YouTubeCommentSender {
     const expiresInSec = Number(res.body.expires_in) || 3600;
     return {
       ok: true,
-      creds: { ...creds, accessToken: String(res.body.access_token), expiresAt: this.now() + expiresInSec * 1000 },
+      creds: { ...creds, accessToken: String(res.body.access_token), expiresAt: this.now() + expiresInSec * 1000, ...(res.body.scope ? { scope: String(res.body.scope) } : {}) },
     };
+  }
+
+  // What Google granted to this token: a key made to read figures signs in to the right channel and still cannot comment.
+  async withScope(creds, secrets) {
+    if (creds.scope) return creds;
+    const url = new URL("tokeninfo", this.tokenUrl).toString();
+    const res = await this.fetchJson(url, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded", accept: "application/json" }, body: new URLSearchParams({ access_token: creds.accessToken }).toString() }, secrets);
+    return !res.networkError && res.ok && res.body?.scope ? { ...creds, scope: String(res.body.scope) } : creds;
+  }
+
+  // Asks YouTube again who this connection is and what it may do. Writes nothing there.
+  async verify(projectId) {
+    const { scope: _old, ...creds } = this.readCredentials(projectId) || {};
+    return this.connect(projectId, creds.expiresAt > this.now() + REFRESH_BUFFER_MS || !creds.refreshToken ? creds : { ...creds, accessToken: "" });
   }
 
   async fetchChannel(accessToken, secrets) {
@@ -181,7 +198,7 @@ export class YouTubeCommentSender {
       channelRes = await this.fetchChannel(creds.accessToken, [...secrets, creds.accessToken]);
     }
     if (!channelRes.ok) throw fail(channelRes.detail, channelRes.status === 401 ? 401 : 400, "invalidCredentials");
-    return this.writeRecord(projectId, creds, channelRes.channel);
+    return this.writeRecord(projectId, await this.withScope(creds, [...secrets, creds.accessToken]), channelRes.channel);
   }
 
   async disconnect(projectId) {

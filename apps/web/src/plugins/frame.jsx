@@ -359,7 +359,7 @@ export function PluginFrame({ plugin, viewId, title, api, onView, host, offlineS
           }, tr);
         } else if (data.type === "noyau:comments") {
           if (!active) throw new Error(tr("plugins.invalidAction"));
-          reply.result = await commentGate.current((show) => commentsBridge(plugin, data, api, (ask) => show(() => new Promise((resolve) => setCommentRequest({ ...ask, resolve }))), tr), tr);
+          reply.result = await commentGate.current((show) => commentsBridge(plugin, data, api, (ask) => show(() => new Promise((resolve) => setCommentRequest({ ...ask, resolve }))), tr, (url) => window.dispatchEvent(new CustomEvent("noyau:navigate", { detail: { url } }))), tr);
         } else if (data.type === "noyau:action") {
           const action = String(data.action || "");
           if (!/^[a-zA-Z][a-zA-Z0-9_-]{0,47}$/.test(action)) throw new Error(tr("plugins.invalidAction"));

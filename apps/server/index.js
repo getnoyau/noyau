@@ -160,6 +160,8 @@ import { CALLBACK_PATH as PLAYBOOK_OAUTH_PATH, PlaybookOAuth } from "./playbook-
 import { ReviewService } from "./reviews.js";
 import { agentReviewRoutes, reviewRoutes } from "./review-routes.js";
 import { CommentService } from "./comments/comment-service.js";
+import { createAccountBrowser } from "./comments/account-browser.js";
+import { checkAccount } from "./comments/account-check.js";
 import { createProxyChecker } from "./comments/comment-check.js";
 import { createOwnAnswerProxyChecker } from "./comments/own-answer-check.js";
 import { CommentSendGuard } from "./comments/send-guard.js";
@@ -1028,8 +1030,10 @@ const googleTools = new GoogleTools({ connect: googleConnect, onApproval: (appro
 } });
 // Off by default, turned on per agent or per project by the computer owner, and void if the agent ever belongs to someone else.
 // launching: the details of an agent being created, whose record is saved only once it runs.
+// Browser sessions Noyau itself opens for a few seconds after a person's click (an account check): id -> { profileId, projectId }.
+const noyauBrowserSessions = new Map();
 const screenControlEnabled = (sessionId, launching = null) => {
-  const entry = store.get(sessionId) || launching;
+  const entry = store.get(sessionId) || noyauBrowserSessions.get(sessionId) || launching;
   return Boolean(screenPermission(entry, projects.get(entry?.projectId), primaryProfileId));
 };
 // Created before the agents are restored: their launch and their instructions ask it. What it calls is defined further down.
@@ -1037,8 +1041,9 @@ const setScreenControl = (sessionId, isEnabled) => store.set(sessionId, { ...sto
 const screenControl = new ScreenControl({
   dataDir, isEnabled: screenControlEnabled, isMasterOn: () => featureStore.get("computerControl")?.enabled === true,
   canRequest: (sessionId) => store.get(sessionId)?.screenControl !== false && store.get(sessionId)?.assistant !== "shell",
-  turnOff: (sessionId) => setScreenControl(sessionId, false),
-  getMode: (sessionId) => featureStore.get("computerControlModes")?.[sessionId],
+  turnOff: async (sessionId) => { if (!noyauBrowserSessions.delete(sessionId)) await setScreenControl(sessionId, false); },
+  // Nothing to supervise: fixed steps the person just asked for, that type nothing.
+  getMode: (sessionId) => (noyauBrowserSessions.has(sessionId) ? "autonomous" : featureStore.get("computerControlModes")?.[sessionId]),
   saveMode: (sessionId, mode) => featureStore.set("computerControlModes", { ...(featureStore.get("computerControlModes") || {}), [sessionId]: mode }),
   chromeHolder: () => chromeLock.status(null).holder,
   openPage: async (sessionId, address) => {
@@ -1705,6 +1710,12 @@ async function readProjectDocsSnippet(projectId) {
   }
   return "";
 }
+const accountBrowser = createAccountBrowser({ sessions: noyauBrowserSessions, lentTabs: () => lentTabs, computerBrowser: () => computerBrowser });
+const commentRoundTask = (projectId) => {
+  const run = playbooks.panelRun(projectId, "comments");
+  const made = run?.created.filter((item) => item.kind === "automation" && item.key === "round" && item.live !== false).at(-1);
+  return made ? automations.list(run.profileId).find((task) => task.id === made.id) || null : null;
+};
 const comments = new CommentService({
   file: path.join(dataDir, "comments.json"),
   senders: { youtube: youtubeCommentSender, instagram: instagramReplySender, facebook: facebookReplySender, threads: threadsReplySender, tiktok: tiktokReplySender },
@@ -1715,6 +1726,14 @@ const comments = new CommentService({
     productName: (projectId) => projects.get(projectId)?.name || "",
     projectProfileId: (projectId) => projects.get(projectId)?.profileId || primaryProfileId,
     projectDocs: (projectId) => readProjectDocsSnippet(projectId),
+    roundTask: (projectId) => commentRoundTask(projectId),
+    runRound: async (projectId) => {
+      const task = commentRoundTask(projectId);
+      if (!task) return { status: "error", error: "The daily round no longer exists in Automations." };
+      return automations.runNow(playbooks.panelRun(projectId, "comments").profileId, task.id);
+    },
+    hasChrome: (projectId) => canDriveChrome(projects.get(projectId)?.profileId || primaryProfileId, projectId),
+    checkAccount: ({ projectId, network, wanted }) => accountBrowser.use({ projectId, profileId: projects.get(projectId)?.profileId || primaryProfileId }, (browser) => checkAccount({ network, wanted, browser })),
     closeAgentBrowser: async (sessionId, { browserKind = "unknown" } = {}) => {
       if (!sessionId) return false;
       if (missionBrowsers.get(sessionId)) {
@@ -1748,6 +1767,7 @@ const comments = new CommentService({
   },
 });
 await comments.load();
+setInterval(() => { void comments.verifySenders().catch(swallow("comments.verify")); }, 30 * 60_000).unref();
 setInterval(() => { void comments.flushAuto().catch(swallow("comments.flush")); }, 60_000).unref();
 // "Run 3 times" on a playbook: rehearsals on the owner's engines with quota, through the headless reviewer runner (declared below).
 const playbookEvals = new PlaybookEvalService({

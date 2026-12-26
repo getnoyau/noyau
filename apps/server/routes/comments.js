@@ -54,6 +54,18 @@ export function commentRoutes({ comments, readProject, ownerProject, listAccount
     return comments.setNetwork(owner(request), request.params.network, safeBody, person(request), { fromPlugin });
   }));
   router.post(`${P}/networks/:network/resume`, handler((request) => comments.resumeNetwork(owner(request), request.params.network)));
+  // It opens a page in the person's Chrome: asked from Noyau's own window only.
+  router.post(`${P}/networks/:network/check`, handler((request) => {
+    const projectId = owner(request);
+    if (request.pluginApiId) throw refuse("An account is checked in Noyau's own window.");
+    return comments.checkNetwork(projectId, request.params.network, { through: request.body?.through === "api" ? "api" : "browser" });
+  }));
+  // Only from Noyau's own window, which says what will leave: a plugin asks for that window.
+  router.post(`${P}/round`, handler((request) => {
+    const projectId = owner(request);
+    if (request.pluginApiId) throw refuse("A round is started in Noyau's own window.");
+    return comments.startRoundNow(projectId);
+  }));
   router.post(`${P}/pause`, handler((request) => comments.setPaused(owner(request), request.body?.paused === true)));
   router.put(`${P}/senders/:network`, handler((request) => comments.connectSender(owner(request), request.params.network, request.body || {})));
   router.delete(`${P}/senders/:network`, handler((request) => comments.disconnectSender(owner(request), request.params.network)));

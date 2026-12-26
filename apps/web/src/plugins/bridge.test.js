@@ -80,3 +80,24 @@ test("dialogGate: a person's action each time, one window at a time, and the cli
   await show();
   assert.equal(opened, 2);
 });
+
+test("comments: the account and the round open Noyau's window, a place is one of three, and an older core refuses", async () => {
+  const { api } = fakeApi();
+  let shown = null;
+  const open = async (request) => { shown = request; return true; };
+  await commentsBridge(SOCIAL, { op: "account", project: "p1", network: "instagram", change: { account: "acme", mode: "browserAuto" } }, api, open);
+  assert.deepEqual([shown.op, shown.network, shown.change], ["account", NETWORK, { account: "acme" }]);
+  await assert.rejects(commentsBridge(SOCIAL, { op: "round", project: "p1" }, api, open), /./, "no round state: nothing to start");
+  const withRound = (round) => async (path) => (path === "/api/projects" ? [{ id: "p1", name: "Atlas" }] : { canChange: true, runStatus: "active", networks: [NETWORK], senders: {}, round });
+  await assert.rejects(commentsBridge(SOCIAL, { op: "round", project: "p1" }, withRound({ canStart: false, message: "Comments are paused: resume them first." }), open), /paused/);
+  await commentsBridge(SOCIAL, { op: "round", project: "p1" }, withRound({ canStart: true, sendsAlone: [], prepares: ["instagram"] }), open);
+  assert.deepEqual([shown.op, shown.project.name, shown.round.prepares], ["round", "Atlas", ["instagram"]]);
+  const places = [];
+  const goTo = (url) => places.push(url);
+  const never = async () => assert.fail("a window opened");
+  await commentsBridge(SOCIAL, { op: "open", project: "p1", target: "schedule", url: "https://evil.example" }, api, never, undefined, goTo);
+  await commentsBridge(SOCIAL, { op: "open", project: "p1", target: "conversation" }, withRound({ open: { sessionId: "s 1" } }), never, undefined, goTo);
+  assert.deepEqual(places, ["/?view=settings&section=automations", "/?session=s%201"]);
+  await assert.rejects(commentsBridge(SOCIAL, { op: "open", project: "p1", target: "conversation" }, api, never, undefined, goTo));
+  assert.throws(() => commentsRequest(SOCIAL, { op: "open", project: "p1", target: "https://evil.example" }));
+});

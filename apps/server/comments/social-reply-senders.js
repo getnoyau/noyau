@@ -162,6 +162,11 @@ export class SocialReplySender {
     return this.status(projectId);
   }
 
+  // Asks the service again who this connection is. Writes nothing there.
+  async verify(projectId) {
+    return this.connect(projectId, this.readCredentials(projectId) || {});
+  }
+
   async disconnect(projectId) {
     delete this.records[projectId];
     await this.save();

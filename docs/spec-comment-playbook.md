@@ -26,20 +26,35 @@ These are not settings.
 | Mode | What happens | Who sends |
 |---|---|---|
 | **Copy + open** | One tap copies the comment and opens the post. The person pastes and sends, then taps "Sent" | The person |
-| **Tap to send** | The card shows the final text. One tap sends it through the official API | The person's tap |
-| **Automatic** | The official API sends after the checks below | Noyau |
-| **Prepared in the browser** | The agent opens the post in the Noyau browser and types the comment. The person clicks the platform's own send button | The person |
-| **Auto in browser** (`browserAuto`, opt-in) | Off by default. After the project owner reads the platform risk and confirms it per network, the agent claims a server-checked card, verifies the signed-in account handle, opens the post, types the comment and clicks Send. Captchas, sign-in prompts and bot checks stop immediately and fall back to Copy + open. | Agent in the founder's browser (owner opt-in) |
+| **Official API, you tap Send** (`tap`, advanced) | The card shows the final text. One tap sends it through the official API | The person's tap |
+| **Official API, automatic** (`auto`, advanced) | The official API sends after the checks below | Noyau |
+| **Prepared, you press Send** (`browser`) | The agent opens the post in the Noyau browser and types the comment. The person clicks the platform's own send button | The person |
+| **Automatic, on your computer** (`browserAuto`, opt-in) | Off by default. After the project owner reads the platform risk and confirms it per network, the agent claims a server-checked card, verifies the signed-in account handle, opens the post, types the comment and clicks Send. Captchas, sign-in prompts and bot checks stop immediately and fall back to Copy + open. | Agent in the founder's browser (owner opt-in) |
 
 Every network starts on the safest mode it has. Changing it is a choice of the person, network by network, after reading that network's risk in plain words. Agents cannot change it.
 
-YouTube is the exception decided by the founder: the setup proposes **Automatic** from the first run, without a trial month by tap. The person still ticks the channel and confirms once, because YouTube asks for that consent [1]. Until then, YouTube stays on Copy + open.
+Since 26 December 2026, "Automatic" alone means the person's own computer. The official API is an advanced choice on every network, YouTube included: it is never proposed by itself, and it needs a permission to write that the read-only key of the figures does not give. In the tables below, "Tap to send" and "Automatic" are these two API choices, and "Browser" the two on the computer.
+
+### Is a network ready
+
+The server says it (`apps/server/comments/setup-state.js`), with one step to do. It is never "Ready" on trust.
+
+| State | When |
+|---|---|
+| Ready | The account was read in Chrome, or the API connection checked, less than 7 days ago, and it is the account of the project |
+| By hand | Copy + open: nothing leaves by itself, so nothing is checked |
+| To do | Never checked, signed out, another account, API without the permission to write, Chrome not connected |
+| Paused | The comments or the network are paused, or the network rests after a refusal |
+
+"Check setup" opens the site's own account page and reads the name of the signed-in account. It types nothing. When nobody is signed in, the page stays open and the person signs in there. A name found this way is kept for the project only after a yes in Noyau's window. A page that cannot be read clearly is "unreadable", never Ready. Each site can change its pages: the readers are in `account-readers.js`.
+
+"Start a round now" runs the daily round at once, with the same limits, and never a second one beside it.
 
 ### Comments on other accounts' posts
 
 | Network | Default | Also available | Not offered, and the rule that says so |
 |---|---|---|---|
-| YouTube | **Automatic**, once the person has confirmed it at setup | Tap to send, Copy + open, Browser | – . Automatic needs "prior specific and express consent" [1]. Repeated comments that drive traffic are spam: 3 strikes in 90 days can end the channel [2] |
+| YouTube | Copy + open | Browser. Tap to send and Automatic with the official API | – . Automatic needs "prior specific and express consent" [1]. Repeated comments that drive traffic are spam: 3 strikes in 90 days can end the channel [2] |
 | Threads | Copy + open | Browser. Tap to send and Automatic once Meta approves the app | Before that review, an app may only answer under its own posts [5] |
 | Instagram | Copy + open | Browser | Automatic: the API comments only on our own media, or where we are @mentioned [6]. Mentions come later, see "Not in version 1" |
 | Facebook | Copy + open | Browser | Automatic: Meta documents only the Page's own posts [7] |
@@ -55,7 +70,7 @@ YouTube is the exception decided by the founder: the setup proposes **Automatic*
 | Instagram, Facebook, Threads | Meta forbids automated access to its sites without permission [13]. It could restrict or close this account, even though you click Send yourself. |
 | TikTok | TikTok forbids automated tools that get around its systems or extract content [14]. It could restrict or ban this account, even though you click Send yourself. |
 | X | X's rules say: "No scraping, browser automation, or unofficial methods" [10]. Here an agent opens the post and types, so this mode breaks that rule, even though you click Send yourself. X could suspend this account. |
-| YouTube | YouTube's official route exists: "Tap to send" does the same thing without this risk. |
+| YouTube | YouTube's official route exists: the official API does the same thing without this risk. |
 
 Hacker News, GitHub and Discord are excluded in every mode: Hacker News refuses generated or AI-edited text [15], GitHub refuses advertising in other people's spaces [16], and Discord refuses automated user accounts and bulk messages [17].
 

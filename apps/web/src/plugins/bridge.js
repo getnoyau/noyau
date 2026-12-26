@@ -32,30 +32,44 @@ export async function connectBridge(plugin, data, api, open, tr = plain) {
 const COMMENT_CHANGES = { isOn: "boolean", ownAnswersOn: "boolean", mode: "string", ownMode: "string", dailyMax: "number", ownDailyMax: "number", account: "string" };
 const PROJECT_ID = /^[\w-]{1,120}$/;
 
-// noyau:comments: a page asks for something only a person may give (a consent, a key, a start). It never says what the window shows.
+const COMMENT_OPS = ["settings", "connect", "start", "account", "round", "open"];
+const WHOLE_PROJECT_OPS = ["start", "round", "open"];
+const COMMENT_PLACES = ["conversation", "schedule", "chrome"];
+// noyau:comments: a page asks for something only a person may give (a consent, a key, a start), or for a place of Noyau. It never says what the window shows.
 export function commentsRequest(plugin, data, tr = plain) {
   if (!granted(plugin, "projects:comments")) throw new Error(tr("plugins.permissionNotGranted", "projects:comments"));
-  const op = ["settings", "connect", "start"].includes(data?.op) ? data.op : null;
+  const op = COMMENT_OPS.includes(data?.op) ? data.op : null;
   const project = String(data?.project || "");
   const network = String(data?.network || "");
-  if (!op || !PROJECT_ID.test(project) || (op !== "start" && !/^[a-z]{1,20}$/.test(network))) throw new Error(tr("plugins.invalidAction"));
+  if (!op || !PROJECT_ID.test(project) || (!WHOLE_PROJECT_OPS.includes(op) && !/^[a-z]{1,20}$/.test(network)) || (op === "open" && !COMMENT_PLACES.includes(data.target))) throw new Error(tr("plugins.invalidAction"));
   const asked = data.change && typeof data.change === "object" ? data.change : {};
   // Named fields only: a consent sent by the page is dropped here, and refused again by the server.
   const change = op === "settings" ? Object.fromEntries(Object.entries(COMMENT_CHANGES).filter(([key, type]) => typeof asked[key] === type).map(([key]) => [key, asked[key]])) : {};
-  return { op, project, network: op === "start" ? null : network, change };
+  if (op === "account" && typeof asked.account === "string") change.account = asked.account;
+  return { op, project, network: WHOLE_PROJECT_OPS.includes(op) ? null : network, change, ...(op === "open" ? { target: data.target } : {}) };
 }
 
 // Reads the project, the network and its accounts from the server, then opens Noyau's own window. The page only learns whether it was confirmed.
-export async function commentsBridge(plugin, data, api, open, tr = plain) {
+export async function commentsBridge(plugin, data, api, open, tr = plain, goTo = () => {}) {
   const ask = commentsRequest(plugin, data, tr);
   const base = `/api/projects/${encodeURIComponent(ask.project)}/comments`;
-  const [view, listed, found] = await Promise.all([api(base), api("/api/projects"), ask.op === "settings" ? api(`${base}/accounts`).catch(() => null) : null]);
+  const [view, listed, found] = await Promise.all([api(base), api("/api/projects"), ["settings", "account"].includes(ask.op) ? api(`${base}/accounts`).catch(() => null) : null]);
   const project = (Array.isArray(listed) ? listed : listed?.projects || []).find((item) => item.id === ask.project);
   if (!project || view?.canChange !== true) throw Object.assign(new Error(tr("plugins.commentsOwnerOnly")), { status: 403 });
   const shown = { op: ask.op, project: { id: project.id, name: project.name } };
   if (ask.op === "start") {
     if (view.runStatus !== "none") throw new Error(tr("plugins.commentsAlreadyStarted"));
     return { confirmed: (await open(shown)) === true };
+  }
+  if (ask.op === "open") {
+    const sessionId = view.round?.open?.sessionId;
+    if (ask.target === "conversation" && !sessionId) throw new Error(tr("plugins.commentsNoRound"));
+    goTo({ conversation: `/?session=${encodeURIComponent(sessionId || "")}`, schedule: "/?view=settings&section=automations", chrome: "/?view=settings&section=chrome" }[ask.target]);
+    return { confirmed: true };
+  }
+  if (ask.op === "round") {
+    if (!view.round?.canStart) throw new Error(view.round?.message || tr("plugins.invalidAction"));
+    return { confirmed: (await open({ ...shown, round: view.round, networks: view.networks })) === true };
   }
   const network = view.networks.find((item) => item.id === ask.network);
   const sender = view.senders?.[ask.network] || null;

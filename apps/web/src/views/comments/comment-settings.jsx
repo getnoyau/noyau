@@ -2,27 +2,33 @@
 import React, { useId, useState } from "react";
 import { AppIcon } from "../../app-icon.jsx";
 import { tr, trCount } from "../../i18n.js";
+import { MenuSelect } from "../../shell/menu-select.jsx";
 import { Banner } from "../../ui/banner.jsx";
 import { Button } from "../../ui/button.jsx";
 import { Card } from "../../ui/card.jsx";
 import { Checkbox } from "../../ui/checkbox.jsx";
 import { Chip } from "../../ui/chip.jsx";
 import { Field, TextArea, TextInput } from "../../ui/field.jsx";
-import { Segmented } from "../../ui/segmented.jsx";
 import { SettingsRow } from "../../ui/settings-row.jsx";
 import { Switch } from "../../ui/switch.jsx";
 import { AccountField, sameHandle, useAccountChoice } from "./account-field.jsx";
 import { ConsentBox, consentKind } from "./consent-box.jsx";
 import { DailyField, isDailyNumber } from "./daily-field.jsx";
 import { SenderForm } from "./sender-form.jsx";
-import { MODE_LABEL, shortDate, waitText } from "./comment-texts.js";
+import { ACTION_LABEL, MODE_LABEL, STATE_LABEL, modeHelp, modeOptions, shortDate, waitText } from "./comment-texts.js";
 
-const API_SENDER_NETWORKS = new Set(["youtube", "instagram", "facebook", "threads", "tiktok"]);
+const API_MODES = ["tap", "auto"];
 
-function NetworkForm({ network, sender, candidates = [], socialView = null, onConnectApi, onSave, onCancel }) {
+function ModeField({ label, network, modes, value, onChange }) {
+  return <Field label={label} hint={modeHelp(value, network.label)}>
+    <MenuSelect className="cmt-account-select" label={label} value={value} options={modeOptions(modes)} onChange={onChange} />
+  </Field>;
+}
+
+function NetworkForm({ network, sender, candidates = [], socialView = null, onConnectAccount, onSave, onCancel }) {
   const commentsToggleId = useId();
   const ownToggleId = useId();
-  const defaultMode = !network.isOn && network.id === "youtube" && sender?.connected && network.modes.includes("auto") ? "auto" : (network.mode || "copy");
+  const defaultMode = network.mode || "copy";
   const [isConfirmed, setIsConfirmed] = useState(false);
   const [isOwnConfirmed, setIsOwnConfirmed] = useState(false);
   const [confirmError, setConfirmError] = useState("");
@@ -64,25 +70,16 @@ function NetworkForm({ network, sender, candidates = [], socialView = null, onCo
       if (await onSave(payload)) onCancel();
     } finally { setBusy(false); }
   };
-  const canConnectApi = API_SENDER_NETWORKS.has(network.id) && !sender?.connected;
   const canOpenSocial = Boolean(socialView && network.id !== "reddit");
   return <form className="cmt-form" noValidate onSubmit={submit}>
-    {!account.known.length && (canConnectApi || canOpenSocial) && <div className="cmt-account-empty" data-testid={`cmt-account-empty-${network.id}`}>
-      <p className="cmt-why">{tr("comments.noKnownAccount", network.label)}</p>
-      <div className="cmt-actions">
-        {canConnectApi && <Button size="sm" onClick={() => onConnectApi?.(network.id)}>{tr("comments.connectAccountApi", network.label)}</Button>}
-        {canOpenSocial && <Button size="sm" variant="ghost" onClick={() => window.dispatchEvent(new CustomEvent("noyau:navigate", { detail: { url: `/?view=${encodeURIComponent(socialView)}` } }))}>{tr("comments.addInSocial")}</Button>}
-      </div>
-    </div>}
-    <AccountField network={network} account={account} error={handleError} />
+    <AccountField network={network} account={account} error={handleError} onConnect={onConnectAccount} socialAction={canOpenSocial && <Button size="sm" variant="ghost" onClick={() => window.dispatchEvent(new CustomEvent("noyau:navigate", { detail: { url: `/?view=${encodeURIComponent(socialView)}` } }))}>{tr("comments.addInSocial")}</Button>} />
     {network.ownModes?.length > 0 && <div className="cmt-consent">
       <Checkbox id={commentsToggleId} label={tr("comments.othersCommentsToggle")} checked={commentsOn} onChange={(event) => { setCommentsOn(event.target.checked); setConfirmError(""); }} />
       <label htmlFor={commentsToggleId}>{tr("comments.othersCommentsToggle")}</label>
     </div>}
     {commentsOn && <>
-      {network.modes.length > 1 && <div className="cmt-daily"><span className="nyp-field-label">{tr("comments.howSent")}</span>
-        <Segmented label={tr("comments.howSent")} value={mode} onChange={(value) => { setMode(value); setIsConfirmed(false); setConfirmError(""); }} options={network.modes.map((id) => ({ value: id, label: MODE_LABEL[id] || id }))} /></div>}
-      {(mode === "tap" || mode === "auto") && network.id === "youtube" && (
+      {network.modes.length > 1 && <ModeField label={tr("comments.howSent")} network={network} modes={network.modes} value={mode} onChange={(value) => { setMode(value); setIsConfirmed(false); setConfirmError(""); }} />}
+      {API_MODES.includes(mode) && (
         sender?.connected
           ? <p className="cmt-why">{tr("comments.senderConnectedAs", sender.handle, sender.title || sender.channelId)}</p>
           : <Banner tone="warning">{tr("comments.senderMissingHint")}</Banner>
@@ -96,8 +93,7 @@ function NetworkForm({ network, sender, candidates = [], socialView = null, onCo
         <label htmlFor={ownToggleId}>{tr("comments.ownAnswersToggle")}</label>
       </div>
       {ownAnswersOn && <>
-        {network.ownModes.length > 1 && <div className="cmt-daily"><span className="nyp-field-label">{tr("comments.ownModeLabel")}</span>
-          <Segmented label={tr("comments.ownModeLabel")} value={ownMode} onChange={(value) => { setOwnMode(value); setIsOwnConfirmed(false); setConfirmError(""); }} options={network.ownModes.map((id) => ({ value: id, label: MODE_LABEL[id] || id }))} /></div>}
+        {network.ownModes.length > 1 && <ModeField label={tr("comments.ownModeLabel")} network={network} modes={network.ownModes} value={ownMode} onChange={(value) => { setOwnMode(value); setIsOwnConfirmed(false); setConfirmError(""); }} />}
         {(ownMode === "auto" || ownMode === "tap") && (
           sender?.connected
             ? <p className="cmt-why">{tr("comments.senderConnectedAs", sender.handle, sender.title || sender.accountId || sender.channelId)}</p>
@@ -116,7 +112,7 @@ function SenderSection({ networkId, label, sender, open, onToggle, onAction }) {
   const isYouTube = networkId === "youtube";
   const connectedAs = sender?.connected ? tr("comments.senderConnectedAs", sender.handle, sender.title || sender.accountId || sender.channelId) : "";
   return <div className="cmt-sender" data-testid={`${networkId}-sender`}>
-    <SettingsRow label={isYouTube ? tr("comments.youtubeSender") : tr("comments.socialSender", label)} hint={connectedAs || (isYouTube ? tr("comments.youtubeSenderHelp") : tr("comments.socialSenderHelp", label))}>
+    <SettingsRow label={isYouTube ? tr("comments.youtubeSender") : tr("comments.socialSender", label)} hint={connectedAs || (isYouTube ? tr("comments.youtubeSenderNote") : tr("comments.socialSenderHelp", label))}>
       {sender?.connected
         ? <Button size="sm" variant="ghost" onClick={() => onAction("DELETE", `/senders/${networkId}`)}>{tr("common.disconnect")}</Button>
         : <Button size="sm" onClick={() => onToggle(!open)}>{open ? tr("common.cancel") : tr("comments.connectSocial", label)}</Button>}
@@ -125,7 +121,7 @@ function SenderSection({ networkId, label, sender, open, onToggle, onAction }) {
   </div>;
 }
 
-export function NetworksCard({ networks, senders = {}, accountCandidates = {}, socialView = null, onAction }) {
+export function NetworksCard({ networks, senders = {}, accountCandidates = {}, socialView = null, onAction, onAsk }) {
   const [editing, setEditing] = useState(null);
   const [connectOpen, setConnectOpen] = useState(null);
   // A form closes itself once saved: only that one, not the form opened meanwhile.
@@ -134,7 +130,8 @@ export function NetworksCard({ networks, senders = {}, accountCandidates = {}, s
   const hintOf = (network) => {
     if (!network.isOn && !network.ownAnswersOn) return "";
     if (network.blocked) return waitText(network.blocked);
-    const parts = [tr("comments.fromAccount", network.handle)];
+    if (network.setup?.state === "todo") return `${STATE_LABEL.todo} · ${network.setup.message}`;
+    const parts = [STATE_LABEL[network.setup?.state], tr("comments.fromAccount", network.handle)].filter(Boolean);
     if (network.isOn) {
       if (network.mode !== "copy") parts.push(MODE_LABEL[network.mode] || network.mode);
       parts.push(trCount(network.dailyMax, "comments.perDayOne", "comments.perDayMany"));
@@ -144,17 +141,27 @@ export function NetworksCard({ networks, senders = {}, accountCandidates = {}, s
     }
     return parts.join(" · ");
   };
+  // The one step the server asks for. A connection is typed in the form below; the rest opens Noyau's window.
+  const stepOf = (network) => {
+    const { action, kind } = network.setup || {};
+    if (action === "connect") return { label: tr("comments.connectSocial", network.label), run: () => setConnectOpen(network.id) };
+    if (!ACTION_LABEL[action]) return null;
+    const change = kind === "own" ? { ownMode: "browserAuto", ownAnswersOn: true } : { mode: "browserAuto", isOn: true };
+    return { label: ACTION_LABEL[action], run: () => onAsk(action === "useComputer" ? { op: "settings", network, change } : { op: "account", network, change: {} }) };
+  };
   const youtube = networks.find((network) => network.id === "youtube");
   const showYoutubeSender = Boolean(senders.youtube?.connected || editing === "youtube" || connectOpen === "youtube" || (youtube?.isOn && (youtube.mode === "tap" || youtube.mode === "auto")) || (youtube?.ownAnswersOn && (youtube.ownMode === "tap" || youtube.ownMode === "auto")));
   const replySenders = ["instagram", "facebook", "threads", "tiktok"]
     .map((id) => networks.find((n) => n.id === id))
     .filter((network) => network && (senders[network.id]?.connected || editing === network.id || connectOpen === network.id || (network.ownAnswersOn && (network.ownMode === "tap" || network.ownMode === "auto"))));
-  return <Card title={tr("comments.networks")} description={tr("comments.networksHelp")} data-testid="comment-networks">
+  return <Card title={tr("comments.networks")} description={tr("comments.networksIntro")} data-testid="comment-networks">
     {networks.map((network) => {
       const active = Boolean(network.isOn || network.ownAnswersOn);
+      const step = active && editing !== network.id ? stepOf(network) : null;
       return <React.Fragment key={network.id}>
         <SettingsRow label={network.label} hint={hintOf(network)}>
           {active && network.blocked && <Button size="sm" onClick={() => onAction("POST", `/networks/${network.id}/resume`)}>{tr("common.resume")}</Button>}
+          {step && <Button size="sm" onClick={step.run}>{step.label}</Button>}
           {active && editing !== network.id && <Button size="sm" variant="ghost" aria-label={tr("comments.editNetwork", network.label)} onClick={() => setEditing(network.id)}>{tr("common.edit")}</Button>}
           <Switch label={network.label} checked={active || editing === network.id} onChange={(isOn) => {
             if (isOn) return setEditing(network.id);
@@ -162,7 +169,7 @@ export function NetworksCard({ networks, senders = {}, accountCandidates = {}, s
             return active ? save(network.id, { isOn: false, ...(network.ownModes?.length ? { ownAnswersOn: false } : {}) }) : null;
           }} />
         </SettingsRow>
-        {editing === network.id && <NetworkForm network={network} sender={senders[network.id]} candidates={accountCandidates?.[network.id] || []} socialView={socialView} onConnectApi={(id) => setConnectOpen(id)} onSave={(body) => save(network.id, body)} onCancel={() => { setEditing((current) => (current === network.id ? null : current)); setConnectOpen((open) => (open === network.id ? null : open)); }} />}
+        {editing === network.id && <NetworkForm network={network} sender={senders[network.id]} candidates={accountCandidates?.[network.id] || []} socialView={socialView} onConnectAccount={() => onAsk({ op: "account", network, change: {} })} onSave={(body) => save(network.id, body)} onCancel={() => { setEditing((current) => (current === network.id ? null : current)); setConnectOpen((open) => (open === network.id ? null : open)); }} />}
       </React.Fragment>;
     })}
     {showYoutubeSender && <SenderSection networkId="youtube" label={youtube?.label || ""} sender={senders.youtube} open={connectOpen === "youtube"} onToggle={(isOpen) => toggleConnect("youtube", isOpen)} onAction={onAction} />}

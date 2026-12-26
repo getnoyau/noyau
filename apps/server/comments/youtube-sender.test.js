@@ -167,7 +167,7 @@ test("listRecentOwnComments refreshes expired or 401 access token, persists it w
   let refreshes = 0;
   const { sender, dir } = await makeSender(t, async (url, init = {}) => {
     const auth = init.headers?.authorization || "";
-    if (url.includes("/token")) {
+    if (url.endsWith("/token")) {
       refreshes += 1;
       return jsonRes(200, { access_token: `ya29.fresh-${refreshes}`, expires_in: 3600 });
     }
@@ -208,7 +208,7 @@ test("listRecentOwnComments refreshes expired or 401 access token, persists it w
     now: () => clock,
     fetchImpl: async (url, init = {}) => {
       const auth = init.headers?.authorization || "";
-      if (url.includes("/token")) { refreshes += 1; return jsonRes(200, { access_token: `ya29.fresh-${refreshes}`, expires_in: 3600 }); }
+      if (url.endsWith("/token")) { refreshes += 1; return jsonRes(200, { access_token: `ya29.fresh-${refreshes}`, expires_in: 3600 }); }
       if (url.includes("/channels")) {
         if (auth === "Bearer ya29.fresh-1") return jsonRes(401, { error: { message: "revoked early" } });
         return jsonRes(200, { items: [{ id: "UC_MINE", snippet: { customUrl: "@acme", title: "Acme" } }] });
@@ -221,4 +221,23 @@ test("listRecentOwnComments refreshes expired or 401 access token, persists it w
   const second = await reloaded.listRecentOwnComments({ projectId: "p1", expectedHandle: "acme" });
   assert.equal(second.ok, true);
   assert.equal(refreshes, 2);
+});
+
+test("a connection says whether it may write: a read-only key signs in to the right channel and still cannot comment", async (t) => {
+  let scope = "https://www.googleapis.com/auth/youtube.readonly";
+  const { sender, calls } = await makeSender(t, (url) => {
+    if (url.endsWith("/tokeninfo")) return jsonRes(200, { scope });
+    if (url.includes("/channels")) return jsonRes(200, { items: [{ id: "UC1", snippet: { customUrl: "@acme", title: "Acme" } }] });
+    return jsonRes(404, {});
+  });
+  assert.equal((await sender.connect("p1", { accessToken: SECRET_ACCESS })).canWrite, false);
+  scope = "openid https://www.googleapis.com/auth/youtube.force-ssl";
+  assert.equal((await sender.verify("p1")).canWrite, true);
+  assert.ok(calls.every((call) => !call.url.includes(SECRET_ACCESS)), "the token is never part of an address");
+  assert.ok(calls.every((call) => call.method === "GET" || call.url.endsWith("/tokeninfo")), "a check writes nothing on YouTube");
+});
+
+test("when Google does not answer about the permission, nothing is assumed", async (t) => {
+  const { sender } = await makeSender(t, (url) => (url.includes("/channels") ? jsonRes(200, { items: [{ id: "UC1", snippet: { customUrl: "@acme" } }] }) : jsonRes(503, {})));
+  assert.equal((await sender.connect("p1", { accessToken: SECRET_ACCESS })).canWrite, null);
 });

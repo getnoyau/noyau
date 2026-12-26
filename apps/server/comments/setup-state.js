@@ -1,0 +1,75 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Is a network ready to send, and if not, the one thing to do. Pure. Nothing is "ready" on trust: a recent check has to say so.
+import { COMMENT_NETWORKS, SITE_SWITCHERS } from "../../../packages/shared/comment-networks.js";
+import { DAY_MS, isSameName, networkBlock, ownAnswerBlock } from "./comment-rules.js";
+
+// Every send checks the account again; this only bounds how long the page may repeat an old answer.
+export const CHECK_LIFE_MS = 7 * DAY_MS;
+const BROWSER_MODES = new Set(["browser", "browserAuto"]);
+const API_MODES = new Set(["tap", "auto"]);
+
+const at = (handle) => `@${String(handle || "").replace(/^@/, "")}`;
+const todo = (code, action, message, extra = {}) => ({ state: "todo", code, action, message, ...extra });
+
+function browserStep({ network, settings, hasChrome, now }) {
+  const { label } = COMMENT_NETWORKS[network];
+  const check = settings.accountCheck;
+  if (!hasChrome) return todo("chromeMissing", "chrome", "Chrome is not connected to Noyau: connect it, then check this account.");
+  if (!check || !isSameName(network, check.handle, settings.handle)) return todo("neverChecked", "check", `Nobody has checked yet that Chrome is signed in to ${label} as ${at(settings.handle)}.`);
+  if (now - check.at >= CHECK_LIFE_MS) return todo("checkOld", "check", `The last check of ${at(settings.handle)} is too old: check it again.`, { checkedAt: check.at });
+  if (check.outcome === "signedOut") return todo("signedOut", "signIn", `Chrome is signed out of ${label}: sign in as ${at(settings.handle)}, then check again.`, { checkedAt: check.at });
+  if (check.outcome === "unreadable") return todo("unreadable", "check", `The last check could not read which ${label} account is signed in: check it again.`, { checkedAt: check.at });
+  if (check.outcome === "otherAccount") {
+    const seen = { checkedAt: check.at, seen: check.seen };
+    if (!check.inSwitcher) return todo("otherAccount", "signIn", `Chrome is signed in as ${at(check.seen)}: switch to ${at(settings.handle)} in Chrome, or add it there, then check again.`, seen);
+    if (!SITE_SWITCHERS.has(network)) return todo("switchByHand", "signIn", `Chrome is signed in as ${at(check.seen)}, and Noyau cannot switch accounts reliably on ${label}: switch to ${at(settings.handle)} yourself, then check again.`, seen);
+    return { state: "ready", code: "switches", action: null, message: `Noyau switches from ${at(check.seen)} to ${at(settings.handle)} to comment, then back.`, ...seen };
+  }
+  if (check.outcome !== "match") return todo("neverChecked", "check", `Check that Chrome is signed in to ${label} as ${at(settings.handle)}.`);
+  return { state: "ready", code: "signedIn", action: null, message: `Chrome is signed in as ${at(settings.handle)}.`, checkedAt: check.at };
+}
+
+function apiStep({ network, settings, sender, now, modes }) {
+  const { label } = COMMENT_NETWORKS[network];
+  // Chosen when "Automatic" still meant the official API: the computer needs no key, and the person allows the change in Noyau's window.
+  if (!sender?.connected && modes.includes("browserAuto")) return todo("apiMissing", "useComputer", `Set to the official ${label} API, which is not connected: nothing can leave this way.`, { alsoAction: "connect" });
+  if (!sender?.connected) return todo("apiMissing", "connect", `Set to the official ${label} API, which is not connected: nothing can leave this way.`);
+  if (sender.canWrite === false) return todo("writeMissing", "connect", `The ${label} connection can read but not write: connect it again and allow comments.`);
+  if (settings.autoStoppedCode === "authExpired") return todo("apiExpired", "connect", `The permission to write on ${label} has expired: connect it again.`);
+  const names = [sender.handle, sender.accountId, sender.channelId].filter(Boolean);
+  if (settings.autoStoppedCode === "handleMismatch" || !names.some((name) => isSameName(network, name, settings.handle))) return todo("apiOtherAccount", "connect", `The ${label} connection belongs to ${at(sender.handle)}, not ${at(settings.handle)}: connect the right account.`, { seen: sender.handle });
+  const checkedAt = sender.updatedAt || null;
+  // null: this connection says nothing yet of its right to write.
+  if (!checkedAt || sender.canWrite === null) return todo("neverChecked", "check", `The ${label} connection was never checked.`);
+  if (now - checkedAt >= CHECK_LIFE_MS) return todo("checkOld", "check", `The last check of the ${label} connection is too old: check it again.`, { checkedAt });
+  return { state: "ready", code: "apiConnected", action: null, message: `Noyau posts through ${label} as ${at(settings.handle)}.`, checkedAt };
+}
+
+function stepOf(mode, input) {
+  if (BROWSER_MODES.has(mode)) return browserStep(input);
+  if (API_MODES.has(mode)) return apiStep(input);
+  // Not "ready": that word means checked, and able to send alone.
+  return { state: "manual", code: "byHand", action: null, message: "You post each comment yourself: nothing leaves on its own." };
+}
+
+const pausedBy = (block) => ({ state: "paused", code: block.code, action: ["refusedTwice", "refusedPause"].includes(block.code) ? "resume" : null, message: block.message, ...(block.until ? { until: block.until } : {}) });
+
+// One state for the network: { state: ready|manual|todo|paused|off, code, action, message, kind }, kind = the sending it is about.
+export function setupOf({ network, settings, sender = null, runStatus, hasChrome = false, now }) {
+  if (!settings?.isOn && !settings?.ownAnswersOn) return { state: "off", code: settings?.handle ? "off" : "noAccount", action: settings?.handle ? null : "account", message: settings?.handle ? "Comments are off on this network." : "No account is connected for this project yet." };
+  if (runStatus !== "none") {
+    const block = settings.isOn ? networkBlock({ settings, runStatus, now }) : ownAnswerBlock({ settings, runStatus, now });
+    if (block) return pausedBy(block);
+  }
+  const input = { network, settings, sender, hasChrome, now };
+  const steps = [];
+  const { modes, ownModes } = COMMENT_NETWORKS[network];
+  if (settings.isOn) steps.push({ kind: "others", ...stepOf(settings.mode, { ...input, modes }) });
+  if (settings.ownAnswersOn) steps.push({ kind: "own", ...stepOf(settings.ownMode || "copy", { ...input, modes: ownModes }) });
+  const missing = steps.find((step) => step.state === "todo");
+  if (missing) return missing;
+  if (runStatus === "none") return todo("notStarted", "start", "Comments are not started in this project yet.");
+  if (settings.retryAfter > now) return { state: "paused", code: "retryLater", action: null, message: "The site asked to slow down: Noyau tries again by itself.", until: settings.retryAfter };
+  // What was checked says more than "by hand".
+  return steps.find((step) => step.code !== "byHand") || steps[0];
+}

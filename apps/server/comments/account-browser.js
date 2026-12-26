@@ -1,0 +1,68 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// The person's own Chrome, held for a few seconds by Noyau itself (no agent): through Noyau for Chrome when it is paired, else the real screen.
+import crypto from "node:crypto";
+
+const HOLD_MS = 90_000;
+// The person has just clicked: the screen is refused while their hand is still on the mouse.
+const SCREEN_TRIES = 6;
+const SCREEN_RETRY_MS = 2_500;
+const fail = (message, statusCode, code) => Object.assign(new Error(message), { statusCode, code });
+const pause = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
+
+export function createAccountBrowser({ sessions, lentTabs, computerBrowser, holdMs = HOLD_MS, retryMs = SCREEN_RETRY_MS }) {
+  async function throughExtension({ id, profileId }) {
+    let tab = null;
+    return {
+      async goto(url) {
+        if (tab) { await tab.act("agent", { type: "navigate", url }); return; }
+        tab = lentTabs().request({ sessionId: id, profileId, url, agentName: "Noyau: account check" });
+      },
+      read: () => tab.read(),
+      click: (control) => tab.act("agent", { type: "click", selector: control.selector }),
+      // The tab stays open in Chrome: signed out, that is where the person signs in.
+      close: () => { lentTabs().stop(id, "agent"); },
+    };
+  }
+
+  async function throughScreen({ id, profileId }) {
+    const browser = computerBrowser();
+    const open = async (url) => {
+      for (let attempt = 1; ; attempt += 1) {
+        try {
+          if (await browser.route({ sessionId: id, profileId, body: { url } })) return;
+          throw fail("Chrome is not connected to Noyau on this computer.", 409, "chromeMissing");
+        } catch (error) {
+          if (error.statusCode !== 409 || error.code === "chromeMissing" || attempt >= SCREEN_TRIES) throw error;
+          await pause(retryMs);
+        }
+      }
+    };
+    return {
+      goto: open,
+      read: async () => { const tab = browser.get(id); if (!tab) throw fail("The check was stopped.", 409, "stopped"); return tab.read(); },
+      click: (control) => browser.get(id).act("agent", { type: "click", selector: `@${control.center.x},${control.center.y}` }),
+      close: () => { browser.stop(id); },
+    };
+  }
+
+  return {
+    // One at a time per call; whatever happens, Chrome is given back.
+    async use({ projectId, profileId }, work) {
+      const id = `noyau-check-${crypto.randomBytes(6).toString("hex")}`;
+      sessions.set(id, { profileId, projectId, name: "Noyau: account check" });
+      const isPaired = lentTabs().extensionPaired(profileId);
+      const browser = await (isPaired ? throughExtension : throughScreen)({ id, profileId });
+      let timer;
+      const late = new Promise((_resolve, reject) => { timer = setTimeout(() => reject(fail("Chrome did not answer in time: is the computer awake and Chrome open?", 504, "timeout")), holdMs); });
+      const running = Promise.resolve().then(() => work(browser));
+      running.catch(() => {});
+      try {
+        return await Promise.race([running, late]);
+      } finally {
+        clearTimeout(timer);
+        browser.close();
+        sessions.delete(id);
+      }
+    },
+  };
+}

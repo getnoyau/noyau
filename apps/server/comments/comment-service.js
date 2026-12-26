@@ -9,9 +9,13 @@ import {
 } from "./comment-rules.js";
 import { classifyOwnComment } from "./own-answer-check.js";
 import { sanitizePreparedText } from "./send-guard.js";
+import { roundState } from "./round-state.js";
+import { setupOf } from "./setup-state.js";
 
 const LIMITS = { handle: 80, author: 120, title: 300, reason: 300, text: 2_000, disclosure: 200, topic: 80, rules: 20_000, by: 120, excerpt: 1_500 };
 const MAX_TOPICS = 20;
+const SEEN_LIFE_MS = 10 * 60_000;
+const API_MODES = new Set(["tap", "auto"]);
 const MAX_COMMUNITIES = 50;
 const MAX_ROUNDS = 200;
 const LOG_LIFE_MS = 365 * DAY_MS;
@@ -51,13 +55,18 @@ const communityName = (value) => {
 const oneLine = (value, max) => clean(value, max).replace(/\s+/g, " ");
 
 export class CommentService {
-  // deps: runStatus(projectId) "active" | "paused" | "none", productName(projectId), projectDocs(projectId),
+  // deps: roundTask(projectId) the automation of the daily round or null, runRound(projectId) runs it now -> { status, error },
+  // checkAccount({ projectId, network, wanted }) reads the account signed in to Chrome (account-check.js), hasChrome(projectId) whether an agent can drive the person's Chrome, runStatus(projectId) "active" | "paused" | "none", productName(projectId), projectDocs(projectId),
   // onRoundEnded({ projectId, round, waiting }), onProgress(projectId)
   // senders: { youtube?: YouTubeCommentSender }; checker: async (...) => { ok, verdict, code, reason }; sendGuard: CommentSendGuard
   constructor({ file, deps = {}, senders = {}, checker = null, ownAnswerChecker = null, sendGuard = null, now = () => Date.now(), readyModes = READY_COMMENT_MODES }) {
     this.store = new SessionStore(file);
     Object.assign(this, { deps, senders, checker, ownAnswerChecker, sendGuard, now, readyModes });
     this.chains = new Map();
+    // `${projectId}:${network}` -> the account a person just saw in Chrome, so that keeping it does not need a second look.
+    this.seenAccounts = new Map();
+    this.checking = new Set();
+    this.verifiedAt = new Map();
     if (this.sendGuard?.setOnLock) {
       this.sendGuard.setOnLock((guard) => this.markPreparedLocked(guard.projectId, guard.cardId, guard.browserKind));
     }
@@ -242,8 +251,10 @@ export class CommentService {
           browserAutoConfirmedAt: null, browserAutoConfirmedBy: "",
           browserConfirmedAt: null, browserConfirmedBy: "",
           autoConsentAt: null, autoConsentBy: "",
-          ownConsentAt: null, ownConsentBy: "",
+          ownConsentAt: null, ownConsentBy: "", accountCheck: null,
         });
+        const seen = this.seenAccounts.get(`${projectId}:${network}`);
+        if (seen && now - seen.at < SEEN_LIFE_MS && isSameName(network, seen.handle, next.handle)) next.accountCheck = { at: seen.at, handle: next.handle, outcome: "match", seen: seen.handle, inSwitcher: false };
       }
       // A consent covers the number its text promised. A plugin never takes an automatic number above the advice: the person confirms it in Noyau.
       const goesPast = (name, wasOn, limit) => next[name] > limit && (next[name] > (name === "dailyMax" ? dailyMaxOf(network, before) : ownDailyMaxOf(before)) || !wasOn);
@@ -321,6 +332,58 @@ export class CommentService {
       if (state.networks[network]) Object.assign(state.networks[network], { pausedUntil: null, needsPerson: false, retryAfter: null, retryBackoffCount: 0, autoStoppedCode: null, autoStoppedDetail: "" });
     });
     return this.view(projectId);
+  }
+
+  // "Check setup": looks at the account, on the site or through the official connection. Sends nothing, types nothing.
+  async checkNetwork(projectId, network, { through = "browser" } = {}) {
+    this.network(network);
+    const key = `${projectId}:${network}`;
+    if (this.checking.has(key)) throw fail("This check is already running.", 409, "checking");
+    this.checking.add(key);
+    try {
+      return through === "api" ? await this.checkSender(projectId, network) : await this.checkBrowser(projectId, network, key);
+    } finally { this.checking.delete(key); }
+  }
+
+  async checkSender(projectId, network) {
+    const sender = this.senders[network];
+    if (!sender?.status(projectId).connected) throw fail("This network has no official connection to check.", 409, "senderMissing");
+    await sender.verify(projectId);
+    this.verifiedAt.set(`${projectId}:${network}`, this.now());
+    const { handle } = sender.status(projectId);
+    return { check: { outcome: "match", seen: handle, inSwitcher: false }, view: this.view(projectId) };
+  }
+
+  async checkBrowser(projectId, network, key) {
+    if (!this.deps.checkAccount || !this.deps.hasChrome?.(projectId)) throw fail("Chrome is not connected to Noyau on this computer.", 409, "chromeMissing");
+    const wanted = this.state(projectId).networks[network]?.handle || "";
+    const { outcome, seen, inSwitcher } = await this.deps.checkAccount({ projectId, network, wanted });
+    const check = { outcome, seen: oneLine(seen, LIMITS.handle), inSwitcher: Boolean(inSwitcher) };
+    const at = this.now();
+    if (check.seen) this.seenAccounts.set(key, { handle: check.seen, at }); else this.seenAccounts.delete(key);
+    await this.change(projectId, (state) => {
+      const settings = state.networks[network];
+      // The account may have changed while Chrome was read: this check says nothing of the new one.
+      if (wanted && settings && isSameName(network, settings.handle, wanted)) settings.accountCheck = { at, handle: settings.handle, ...check };
+    });
+    return { check, view: this.view(projectId) };
+  }
+
+  // Once a day each official connection in use is asked who it is, so that "Ready" stays true without anyone clicking.
+  async verifySenders() {
+    for (const projectId of Object.keys(this.store.all())) {
+      const { networks } = this.state(projectId);
+      for (const [network, settings] of Object.entries(networks)) {
+        const sender = this.senders[network];
+        const usesApi = (settings.isOn && API_MODES.has(settings.mode)) || (settings.ownAnswersOn && API_MODES.has(settings.ownMode));
+        const status = usesApi && sender?.verify ? sender.status(projectId) : null;
+        const key = `${projectId}:${network}`;
+        const last = Math.max(status?.canWrite === null ? 0 : status?.updatedAt || 0, this.verifiedAt.get(key) || 0);
+        if (!status?.connected || this.now() - last < DAY_MS) continue;
+        this.verifiedAt.set(key, this.now());
+        await sender.verify(projectId).catch(() => {});
+      }
+    }
   }
 
   async setPaused(projectId, paused) {
@@ -450,9 +513,28 @@ export class CommentService {
       if (this.runStatus(projectId) !== "active") throw fail("The playbook is paused or not running: no round starts.", 409, "paused");
       const open = state.rounds.find((round) => !round.endedAt);
       if (open && open.agentId !== by.agentId) throw fail("Another agent is already doing this round.", 409, "roundOpen");
+      state.roundAskedAt = null;
       if (!open) state.rounds.push({ id: newId("cr"), agentId: by.agentId || null, by: clean(by.name, LIMITS.by), startedAt: this.now(), endedAt: null, found: 0, dropped: 0 });
       return this.brief(projectId, state);
     });
+  }
+
+  // A person starts today's round without waiting for the clock: the same automation, the same limits. Never two at once.
+  async startRoundNow(projectId) {
+    const askedAt = await this.change(projectId, (state) => {
+      const { round } = this.view(projectId);
+      if (!round.canStart) throw fail(round.message, 409, round.code);
+      state.roundAskedAt = this.now();
+      return state.roundAskedAt;
+    });
+    const forget = () => this.change(projectId, (state) => { if (state.roundAskedAt === askedAt) state.roundAskedAt = null; });
+    let run;
+    try { run = await this.deps.runRound(projectId); } catch (error) { await forget(); throw error; }
+    if (run?.status !== "ok") {
+      if (run?.status !== "busy") await forget();
+      throw fail(run?.status === "busy" ? "A round is already starting." : run?.error || "The round could not start.", run?.status === "busy" ? 409 : 502, run?.status === "busy" ? "starting" : "roundFailed");
+    }
+    return this.view(projectId);
   }
 
   openRound(state, by) {
@@ -1196,6 +1278,7 @@ export class CommentService {
     const state = this.state(projectId);
     const now = this.now();
     const runStatus = this.runStatus(projectId);
+    const hasChrome = this.deps.hasChrome?.(projectId) === true;
     const networks = Object.entries(COMMENT_NETWORKS).map(([id, offered]) => {
       const settings = state.networks[id] || { isOn: false, handle: "", mode: "copy", dailyMax: defaultDailyMax(id), browserAutoConfirmedAt: null, browserConfirmedAt: null, autoConsentAt: null, ownAnswersOn: false, ownMode: "copy", ownDailyMax: OWN_ANSWER_DEFAULT, ownConsentAt: null };
       const blocked = (settings.isOn || settings.ownAnswersOn) && runStatus === "active" ? (settings.isOn ? networkBlock({ settings, runStatus, now }) : ownAnswerBlock({ settings, runStatus, now })) : null;
@@ -1222,6 +1305,7 @@ export class CommentService {
         ownConsentLimit: finite(ownConsentLimitOf(settings)),
         sentTodayOwn,
         blocked: blocked ? { code: blocked.code, until: blocked.until || null } : null,
+        setup: setupOf({ network: id, settings, sender: this.senders[id]?.status(projectId) || null, runStatus, hasChrome, now }),
       };
     });
     const senderStatus = (id) => this.senders[id]?.status(projectId) || { connected: false, channelId: "", accountId: "", handle: "", title: "", updatedAt: null, notTriedOnRealService: ["facebook", "threads", "tiktok"].includes(id) };
@@ -1247,6 +1331,7 @@ export class CommentService {
     return {
       runStatus, networks, senders, topics: state.topics, lockedTabs, queue: queue.sort((a, b) => Number(b.status === "sending" || b.status === "opened" || b.status === "prepared") - Number(a.status === "sending" || a.status === "opened" || a.status === "prepared") || Number(Boolean(a.wait)) - Number(Boolean(b.wait)) || b.score - a.score),
       communities: Object.entries(state.communities).map(([name, community]) => ({ name, hasRules: Boolean(community.rules), rulesAt: community.rulesAt, verdict: community.verdict, reason: community.reason, isUsable: !communityBlock(community, now), isOld: communityBlock(community, now)?.code === "rulesOld" })),
+      round: roundState({ task: this.deps.roundTask?.(projectId) || null, state, runStatus, networks, now }),
       lastRound: state.rounds.filter((round) => round.endedAt).at(-1) || null, isRoundOpen: state.rounds.some((round) => !round.endedAt),
     };
   }

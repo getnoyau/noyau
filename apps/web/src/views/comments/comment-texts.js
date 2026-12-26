@@ -10,11 +10,19 @@ export const STATUS_TONE = { sent: "success", rejected: "error", unknown: "warni
 
 export const MODE_LABEL = {
   copy: tr("comments.modeCopy"),
-  tap: tr("comments.modeTap"),
-  auto: tr("comments.modeAuto"),
-  browser: tr("comments.modeBrowser"),
-  browserAuto: tr("comments.modeBrowserAuto"),
+  tap: tr("comments.wayApiTap"),
+  auto: tr("comments.wayApiAuto"),
+  browser: tr("comments.wayPrepared"),
+  browserAuto: tr("comments.wayComputer"),
 };
+
+// The computer first, by hand, then the official API: an advanced choice, never what "Automatic" means.
+const MODE_ORDER = ["browserAuto", "browser", "copy", "auto", "tap"];
+export const modeOptions = (modes) => MODE_ORDER.filter((mode) => modes.includes(mode)).map((mode) => ({ value: mode, label: MODE_LABEL[mode] }));
+const MODE_HELP = { browserAuto: "comments.wayComputerHelp", browser: "comments.wayPreparedHelp", copy: "comments.wayCopyHelp", auto: "comments.wayApiAutoHelp", tap: "comments.wayApiTapHelp" };
+export const modeHelp = (mode, network) => tr(MODE_HELP[mode], network);
+export const STATE_LABEL = { ready: tr("comments.stateReady"), manual: tr("comments.stateManual"), todo: tr("comments.stateTodo"), paused: tr("comments.statePaused"), off: "" };
+export const ACTION_LABEL = { check: tr("comments.actionCheck"), signIn: tr("comments.actionSignIn"), useComputer: tr("comments.actionUseComputer") };
 
 // Plain-English risk shown before a person turns on "Prepared in the browser" (agent types, person clicks Send).
 export const BROWSER_PREPARED_RISK = {
@@ -23,7 +31,7 @@ export const BROWSER_PREPARED_RISK = {
   threads: tr("comments.browserRiskMeta"),
   tiktok: tr("comments.browserRiskTiktok"),
   x: tr("comments.browserRiskX"),
-  youtube: tr("comments.browserRiskYoutube"),
+  youtube: tr("comments.browserRiskYoutubeApi"),
 };
 
 // Plain-English risk shown before a person opts into 100% automatic browser publishing on a network.

@@ -1,0 +1,97 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+import assert from "node:assert/strict";
+import fs from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import test from "node:test";
+import { createAccountBrowser } from "./account-browser.js";
+import { CommentService } from "./comment-service.js";
+
+async function start(t, deps = {}, senders = {}) {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-comment-check-"));
+  t.after(() => fs.rm(dir, { recursive: true, force: true }));
+  const clock = { now: Date.parse("2026-12-26T09:00:00Z") };
+  const comments = new CommentService({ file: path.join(dir, "comments.json"), senders, now: () => clock.now, deps: { runStatus: () => "active", hasChrome: () => true, ...deps } });
+  await comments.load();
+  return { comments, clock };
+}
+const setupOf = (comments, network) => comments.view("p1").networks.find((item) => item.id === network).setup;
+const sees = (seen, outcome = "match", inSwitcher = false) => async () => ({ outcome, seen, inSwitcher });
+
+test("the account read in Chrome makes the network ready, and another account takes that away", async (t) => {
+  const deps = { checkAccount: sees("Acme") };
+  const { comments } = await start(t, deps);
+  await comments.setNetwork("p1", "instagram", { isOn: true, handle: "@acme", mode: "browserAuto", confirmRisk: true });
+  assert.equal(setupOf(comments, "instagram").code, "neverChecked");
+  const { check, view } = await comments.checkNetwork("p1", "instagram");
+  assert.deepEqual(check, { outcome: "match", seen: "Acme", inSwitcher: false });
+  assert.equal(view.networks.find((item) => item.id === "instagram").setup.state, "ready");
+  comments.deps.checkAccount = sees("other", "otherAccount");
+  await comments.checkNetwork("p1", "instagram");
+  assert.equal(setupOf(comments, "instagram").code, "otherAccount");
+  comments.deps.checkAccount = sees("", "signedOut");
+  await comments.checkNetwork("p1", "instagram");
+  assert.equal(setupOf(comments, "instagram").code, "signedOut");
+});
+
+test("no account yet: what was seen is kept only if the person keeps that very account, and soon", async (t) => {
+  const { comments, clock } = await start(t, { checkAccount: sees("acme_dev") });
+  const { view } = await comments.checkNetwork("p1", "reddit");
+  assert.equal(view.networks.find((item) => item.id === "reddit").handle, "", "nothing is saved before the person says yes");
+  await comments.setNetwork("p1", "reddit", { handle: "someone_else" });
+  await comments.setNetwork("p1", "reddit", { isOn: true, mode: "browserAuto", confirmRisk: true });
+  assert.equal(setupOf(comments, "reddit").code, "neverChecked", "a typed name is not a check");
+  await comments.setNetwork("p1", "reddit", { handle: "u/acme_dev", confirmRisk: true });
+  assert.equal(setupOf(comments, "reddit").state, "ready");
+  await comments.setNetwork("p1", "reddit", { handle: "someone_else", confirmRisk: true });
+  clock.now += 11 * 60_000;
+  await comments.setNetwork("p1", "reddit", { handle: "acme_dev", confirmRisk: true });
+  assert.equal(setupOf(comments, "reddit").code, "neverChecked");
+});
+
+test("an account changed while Chrome was read keeps no answer about the old one; two clicks make one check", async (t) => {
+  let finish;
+  const { comments } = await start(t, { checkAccount: () => new Promise((resolve) => { finish = resolve; }) });
+  await comments.setNetwork("p1", "x", { isOn: true, handle: "acme", mode: "browser", confirmRisk: true });
+  const running = comments.checkNetwork("p1", "x");
+  await assert.rejects(comments.checkNetwork("p1", "x"), { code: "checking" });
+  await comments.setNetwork("p1", "x", { handle: "newname", confirmRisk: true });
+  finish({ outcome: "match", seen: "acme", inSwitcher: false });
+  await running;
+  assert.equal(setupOf(comments, "x").code, "neverChecked");
+});
+
+test("without Chrome the check says so, and a failed one frees the button", async (t) => {
+  const { comments } = await start(t, { hasChrome: () => false, checkAccount: sees("acme") });
+  await assert.rejects(comments.checkNetwork("p1", "x"), { code: "chromeMissing", statusCode: 409 });
+  comments.deps.hasChrome = () => true;
+  comments.deps.checkAccount = async () => { throw new Error("gone"); };
+  await assert.rejects(comments.checkNetwork("p1", "x"), /gone/);
+  await assert.rejects(comments.checkNetwork("p1", "x"), /gone/, "not stuck on 'already running'");
+});
+
+test("an official connection in use is asked again once a day, never one that is not used", async (t) => {
+  const asked = [];
+  const sender = { updatedAt: 0, status: () => ({ connected: true, handle: "acme", updatedAt: sender.updatedAt }), verify: async (projectId) => { asked.push(projectId); sender.updatedAt = clock.now; } };
+  const { comments, clock } = await start(t, {}, { youtube: sender, instagram: sender });
+  await comments.setNetwork("p1", "youtube", { isOn: true, handle: "acme", mode: "auto", confirmConsent: true });
+  await comments.setNetwork("p1", "instagram", { isOn: true, handle: "acme", mode: "copy" });
+  await comments.verifySenders();
+  await comments.verifySenders();
+  assert.deepEqual(asked, ["p1"]);
+  clock.now += 25 * 3_600_000;
+  await comments.verifySenders();
+  assert.equal(asked.length, 2);
+});
+
+test("Chrome is given back after an answer, an error and a page that never answers", async () => {
+  const stopped = [];
+  const sessions = new Map();
+  const lentTabs = { extensionPaired: () => true, request: () => ({ read: () => new Promise(() => {}) }), stop: (id) => stopped.push(id) };
+  const browser = createAccountBrowser({ sessions, lentTabs: () => lentTabs, computerBrowser: () => null, holdMs: 20 });
+  const who = { projectId: "p1", profileId: "me" };
+  assert.equal(await browser.use(who, async () => "done"), "done");
+  await assert.rejects(browser.use(who, async () => { throw new Error("no"); }), /no/);
+  await assert.rejects(browser.use(who, async (tab) => { await tab.goto("https://x.com/home"); return tab.read(); }), { code: "timeout" });
+  assert.deepEqual([stopped.length, sessions.size], [3, 0]);
+});

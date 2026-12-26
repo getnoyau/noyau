@@ -1,0 +1,6 @@
+{
+  "kind": "minor",
+  "en": [
+    "Comments: each network now says whether it is ready to send, and gives the one thing left to do. Noyau reads which account is signed in to your Chrome, without typing anything, and asks before it keeps it for the project. “Automatic” now means your own computer, the official APIs are an advanced choice, and you can start a round at any time."
+  ]
+}

@@ -3,6 +3,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { LANGUAGE, tr } from "../../i18n.js";
 import { Banner } from "../../ui/banner.jsx";
 import { Modal } from "../../ui/modal.jsx";
+import { AccountCheckDialog } from "./account-check-dialog.jsx";
 import { AccountField, sameHandle, useAccountChoice } from "./account-field.jsx";
 import { planRequest, requestBody } from "./comment-request.js";
 import { MODE_LABEL } from "./comment-texts.js";
@@ -114,8 +115,36 @@ function StartDialog({ api, request, onClose }) {
   </Modal>;
 }
 
+function RoundDialog({ api, request, onClose }) {
+  const { project, round, networks } = request;
+  const isArmed = useArmed();
+  const { busy, error, send } = useSend();
+  const names = (ids) => networks.filter(({ id }) => ids.includes(id)).map(({ label }) => label).join(", ");
+  const start = async () => { if (await send(() => api(`/api/projects/${encodeURIComponent(project.id)}/comments/round`, { method: "POST", body: "{}" }))) onClose(true); };
+  return <Modal open title={tr("comments.roundTitle")} description={tr("comments.dialogProject", project.name)} dismissible={!busy} onClose={() => onClose(false)} bodyClassName="cmt-dialog"
+    actions={[{ label: tr("common.cancel"), onClick: () => onClose(false), disabled: busy }, { label: tr("comments.roundConfirm"), variant: "primary", onClick: start, busy, disabled: busy || !isArmed }]}>
+    <div className="cmt-dialog-body" data-testid="comment-request">
+      <ul className="cmt-dialog-list">
+        <li>{round.sendsAlone.length ? tr("comments.roundAlone", names(round.sendsAlone)) : tr("comments.roundNoneAlone")}</li>
+        {round.prepares.length > 0 && round.sendsAlone.length > 0 && <li>{tr("comments.roundPrepares", names(round.prepares))}</li>}
+      </ul>
+      <p className="cmt-why">{tr("comments.roundLimits")}</p>
+      {round.asksPermission && <Banner tone="warning">{tr("comments.roundAsks")}</Banner>}
+      {error && <p className="cmt-error" role="alert">{error}</p>}
+    </div>
+  </Modal>;
+}
+
 // Noyau's own window over a plugin's page, for what only a person may give. Every name and number shown comes from the server.
 export default function CommentRequestDialog(props) {
+  // The account seen in Chrome replaces one that comments by itself: that is allowed again, in full view.
+  const [seen, setSeen] = useState(null);
+  if (seen) {
+    const { request } = props;
+    return <SettingsDialog {...props} request={{ ...request, candidates: [{ handle: seen, source: "chrome" }, ...(request.candidates || [])], change: { account: seen } }} />;
+  }
+  if (props.request.op === "account") return <AccountCheckDialog {...props} onNeedsConsent={setSeen} />;
+  if (props.request.op === "round") return <RoundDialog {...props} />;
   if (props.request.op === "start") return <StartDialog {...props} />;
   return props.request.op === "connect" ? <ConnectDialog {...props} /> : <SettingsDialog {...props} />;
 }

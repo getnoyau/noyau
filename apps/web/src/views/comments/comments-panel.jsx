@@ -9,6 +9,7 @@ import { EmptyState } from "../../ui/empty-state.jsx";
 import { Skeleton } from "../../ui/skeleton.jsx";
 import { CommentCard } from "./comment-card.jsx";
 import { CommentLog } from "./comment-log.jsx";
+import CommentRequestDialog from "./comment-request-dialog.jsx";
 import { CommunitiesCard, NetworksCard, TopicsCard } from "./comment-settings.jsx";
 import { shortDate } from "./comment-texts.js";
 import "./comments.css";
@@ -25,11 +26,12 @@ function roundText({ endedAt, found, dropped, proposed = 0, sent = 0, isInterrup
 }
 
 // "Comments" tab of a run whose playbook has the comments panel. runStatus: the run's own pause is the pause of everything here.
-export default function CommentsPanel({ api, projectId, runStatus, onCount }) {
+export default function CommentsPanel({ api, projectId, projectName = "", runStatus, onCount }) {
   const base = `/api/projects/${encodeURIComponent(projectId)}/comments`;
   const [view, setView] = useState(() => cache.get(projectId) || null);
   const [accountsData, setAccountsData] = useState(() => accountsCache.get(projectId) || null);
   const [error, setError] = useState("");
+  const [asked, setAsked] = useState(null);
   const accept = useCallback((next) => { cache.set(projectId, next); setView(next); onCount?.(next.queue.length); }, [projectId, onCount]);
   const read = useCallback(() => api(base).then((next) => { accept(next); return true; }).catch((failure) => { setError(failure.message); return false; }), [api, base, accept]);
   const readAccounts = useCallback(() => api(`${base}/accounts`).then((next) => { accountsCache.set(projectId, next); setAccountsData(next); }).catch(() => {}), [api, base, projectId]);
@@ -76,7 +78,8 @@ export default function CommentsPanel({ api, projectId, runStatus, onCount }) {
       {view.queue.map((card) => <CommentCard key={card.id} card={card} networkLabel={labels[card.network]} onAction={onAction} onProblem={setError} />)}
       {!view.queue.length && <EmptyState icon={<AppIcon name="chat" size={20} />} title={tr(isAnyOn ? "comments.nothingWaits" : "comments.noNetwork")} description={tr(isAnyOn ? "comments.nothingWaitsHelp" : "comments.noNetworkHelp")} />}
     </section>
-    <NetworksCard networks={view.networks} senders={view.senders} accountCandidates={accountsData?.accounts} socialView={accountsData?.socialView || null} onAction={onAction} />
+    <NetworksCard networks={view.networks} senders={view.senders} accountCandidates={accountsData?.accounts} socialView={accountsData?.socialView || null} onAction={onAction} onAsk={setAsked} />
+    {asked && <CommentRequestDialog api={api} request={{ ...asked, project: { id: projectId, name: projectName }, sender: view.senders[asked.network.id], candidates: accountsData?.accounts?.[asked.network.id] || [] }} onClose={(isChanged) => { setAsked(null); if (isChanged) { void read(); void readAccounts(); } }} />}
     <TopicsCard topics={view.topics} onAction={onAction} />
     {view.networks.some((network) => network.id === "reddit" && network.isOn) && <CommunitiesCard communities={view.communities} onAction={onAction} />}
     <CommentLog api={api} base={base} labels={labels} version={settledKey} />

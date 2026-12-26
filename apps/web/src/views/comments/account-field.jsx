@@ -2,6 +2,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { tr } from "../../i18n.js";
 import { MenuSelect } from "../../shell/menu-select.jsx";
+import { Button } from "../../ui/button.jsx";
 import { Field, TextInput } from "../../ui/field.jsx";
 
 const OTHER_ACCOUNT = "__other__";
@@ -10,6 +11,7 @@ const SOURCE_LABEL = {
   social: tr("comments.accountSourceSocial"),
   folder: tr("comments.accountSourceFolder"),
   saved: tr("comments.accountSourceSaved"),
+  chrome: tr("comments.accountSourceChrome"),
 };
 
 const cleanHandle = (networkId, value) => {
@@ -17,7 +19,7 @@ const cleanHandle = (networkId, value) => {
   return networkId === "reddit" ? text.replace(/^\/?u\//i, "") : text;
 };
 export const sameHandle = (networkId, a, b) => cleanHandle(networkId, a).toLowerCase() === cleanHandle(networkId, b).toLowerCase();
-const shownHandle = (networkId, value) => {
+export const shownHandle = (networkId, value) => {
   const handle = cleanHandle(networkId, value);
   if (networkId === "reddit") return `u/${handle}`;
   return handle.includes("/") ? handle : `@${handle}`;
@@ -59,10 +61,23 @@ export function useAccountChoice(network, sender, candidates, onChange, wanted =
   };
 }
 
-export function AccountField({ network, account, error = "" }) {
+// onConnect: reads the account in Chrome. Without a known account that is the way in; a typed name comes second and proves nothing.
+export function AccountField({ network, account, error = "", onConnect = null, socialAction = null }) {
+  const [isTyping, setIsTyping] = useState(false);
   const { known, choice, typed, isOther, pick, type } = account;
   const label = tr("comments.accountOn", network.label);
   const input = <TextInput value={typed} autoCapitalize="none" autoCorrect="off" spellCheck={false} onChange={(event) => type(event.target.value)} />;
+  if (!known.length && onConnect) {
+    return <div className="cmt-account-empty" data-testid={`cmt-account-empty-${network.id}`}>
+      <p className="cmt-why">{tr("comments.connectNetworkHelp")}</p>
+      <div className="cmt-actions">
+        <Button size="sm" onClick={onConnect}>{tr("comments.connectNetwork", network.label)}</Button>
+        {socialAction}
+        {!isTyping && !error && <Button size="sm" variant="ghost" onClick={() => setIsTyping(true)}>{tr("comments.typeNameInstead")}</Button>}
+      </div>
+      {(isTyping || error) && <Field label={label} hint={tr("comments.typedNotChecked")} error={error}>{input}</Field>}
+    </div>;
+  }
   if (!known.length) return <Field label={label} hint={tr("comments.accountHint")} error={error}>{input}</Field>;
   const options = [
     ...(choice === "" ? [{ value: "", label: tr("comments.chooseAccount") }] : []),
