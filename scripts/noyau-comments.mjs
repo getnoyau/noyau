@@ -17,6 +17,7 @@ const USAGE = `Usage:
   node scripts/noyau-comments.mjs answer --network <id> --url <ownPost> --parent <commentId> --author <commenter> --title <postTitle>
        --incoming "<commenter text>" (--text <answer> | --text-file <file>) [--bot]
   node scripts/noyau-comments.mjs claim <cardId>       Reserve a ready card on a browserAuto network before sending in the browser
+  node scripts/noyau-comments.mjs account <cardId>     Have the server read the signed-in account: before typing, and again before sending
   node scripts/noyau-comments.mjs result <cardId> sent|notSent|refused|captcha|unknown [--detail "<why>"] [--url "<commentUrl>"]
   node scripts/noyau-comments.mjs prepare <cardId>     Open a guarded browser session on a Prepared-in-browser network (person clicks Send)
   node scripts/noyau-comments.mjs prepared <cardId> ready|confirm|captcha|notSent [--detail "<why>"]
@@ -72,9 +73,10 @@ export const formatCard = (card) => {
 
 export const formatClaim = ({ card, account, url, text }) => [
   `Claimed ${card.id} (${card.network}, auto in browser).`,
-  `Required signed-in account: ${account} (if Chrome is signed in to another account, do NOT comment — report notSent).`,
+  `Account in front: ${account}. The server chose it and puts the earlier one back after your result: never open the account menu yourself.`,
   `Post URL: ${url}`,
   `Comment text:\n${text}`,
+  `Steps: open the post, run "node scripts/noyau-comments.mjs account ${card.id}", type the text, run it again, then press the site's own button. Any other answer than "right account": stop and report notSent.`,
   `After sending, run: node scripts/noyau-comments.mjs result ${card.id} sent (or captcha / refused / notSent / unknown).`,
 ].join("\n");
 
@@ -105,6 +107,10 @@ async function main([command = "status", ...rest]) {
   }
   if (command === "claim" && positionals.length === 1) {
     return console.log(formatClaim(await post(`/cards/${encodeURIComponent(positionals[0])}/claim`)));
+  }
+  if (command === "account" && positionals.length === 1) {
+    const { account } = await post(`/cards/${encodeURIComponent(positionals[0])}/account`);
+    return console.log(`Right account: ${account}. This holds for your next step only.`);
   }
   if (command === "result" && positionals.length === 2) {
     const card = await post(`/cards/${encodeURIComponent(positionals[0])}/result`, { outcome: positionals[1], detail: values.detail, commentUrl: values.url });

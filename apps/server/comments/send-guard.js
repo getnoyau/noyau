@@ -38,8 +38,10 @@ function hostOf(value) {
 }
 
 export class CommentSendGuard {
-  constructor({ now = () => Date.now(), onLock = null, onRelease = null } = {}) {
+  constructor({ now = () => Date.now(), onLock = null, onRelease = null, leases = null } = {}) {
     this.now = now;
+    // A claimed comment holds its site in this Chrome: asked at the same places as the locks below.
+    this.leases = leases;
     this.onLock = onLock;
     this.onRelease = onRelease;
     // cardId -> { cardId, projectId, profileId, sessionId, network, hosts, postUrl, text, state: "preparing" | "locked", browserKind, settledUnclosed, openedAt, typedAt }
@@ -150,6 +152,10 @@ export class CommentSendGuard {
     return cardId ? this.byCard.get(cardId) || null : null;
   }
 
+  holds({ profileId, network }) {
+    return [...this.byCard.values()].some((guard) => guard.network === network && guard.profileId === String(profileId || ""));
+  }
+
   forCard(cardId) {
     return this.byCard.get(cardId) || null;
   }
@@ -182,6 +188,7 @@ export class CommentSendGuard {
   // Called before opening any browser URL (mission browser, lent Chrome, computer browser).
   assertBrowserOpen({ sessionId, profileId = "", actor, url }) {
     if (actor === "user") return;
+    this.leases?.assertOpen({ sessionId, profileId, url });
     const own = this.forSession(sessionId);
     if (own) {
       if (own.state === "locked") throw fail("Send guard: this tab is locked after typing. Only the person can click Send.", 403, "sendGuardLocked");
@@ -198,6 +205,7 @@ export class CommentSendGuard {
   // For type/fill: verifies exact match with the card text and locks synchronously BEFORE typing starts, recording browserKind.
   assertBrowserAction({ sessionId, profileId = "", actor, action = {}, browserKind = "unknown" }) {
     if (actor === "user") return null;
+    this.leases?.assertAction({ sessionId, profileId, action });
     const type = String(action?.type || "").toLowerCase();
     const own = this.forSession(sessionId);
     if (!own) {
@@ -262,6 +270,7 @@ export class CommentSendGuard {
   // Never blocks another person's screen, and never blocks unrelated or unknown-title windows for other agents.
   assertScreenAction({ sessionId, profileId = "", actor, frontWindow = null, action = {} }) {
     if (actor === "user") return;
+    this.leases?.assertScreen({ sessionId, profileId, frontWindow, action });
     if (!this.byCard.size) return;
     const own = this.forSession(sessionId);
     if (own) {

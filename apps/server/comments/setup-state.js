@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Is a network ready to send, and if not, the one thing to do. Pure. Nothing is "ready" on trust: a recent check has to say so.
-import { COMMENT_NETWORKS } from "../../../packages/shared/comment-networks.js";
+import { AUTO_SWITCHERS, COMMENT_NETWORKS } from "../../../packages/shared/comment-networks.js";
 import { DAY_MS, isSameName, networkBlock, ownAnswerBlock } from "./comment-rules.js";
 
 // Every send checks the account again; this only bounds how long the page may repeat an old answer.
@@ -11,7 +11,7 @@ const API_MODES = new Set(["tap", "auto"]);
 const at = (handle) => `@${String(handle || "").replace(/^@/, "")}`;
 const todo = (code, action, message, extra = {}) => ({ state: "todo", code, action, message, ...extra });
 
-function browserStep({ network, settings, hasChrome, now }) {
+function browserStep({ network, settings, hasChrome, now, mode }) {
   const { label } = COMMENT_NETWORKS[network];
   const check = settings.accountCheck;
   if (!hasChrome) return todo("chromeMissing", "chrome", "Chrome is not connected to Noyau: connect it, then check this account.");
@@ -19,7 +19,8 @@ function browserStep({ network, settings, hasChrome, now }) {
   if (now - check.at >= CHECK_LIFE_MS) return todo("checkOld", "check", `The last check of ${at(settings.handle)} is too old: check it again.`, { checkedAt: check.at });
   if (check.outcome === "signedOut") return todo("signedOut", "signIn", `Chrome is signed out of ${label}: sign in as ${at(settings.handle)}, then check again.`, { checkedAt: check.at });
   if (check.outcome === "unreadable") return todo("unreadable", "check", `The last check could not read which ${label} account is signed in: check it again.`, { checkedAt: check.at });
-  // Noyau does not change the account of a site: the person does.
+  // Only for a comment it sends alone, and proved again each time. Elsewhere the person switches.
+  if (check.outcome === "otherAccount" && check.inSwitcher && mode === "browserAuto" && AUTO_SWITCHERS.has(network)) return { state: "ready", code: "switches", action: null, message: `Chrome is signed in as ${at(check.seen)}. ${at(settings.handle)} is signed in there too: Noyau switches to it for each comment, then back.`, checkedAt: check.at, seen: check.seen };
   if (check.outcome === "otherAccount") return todo("otherAccount", "signIn", `Chrome is signed in as ${at(check.seen)}: ${check.inSwitcher ? `switch to ${at(settings.handle)}, already there in the site's account menu` : `switch to ${at(settings.handle)} in Chrome, or add it there`}, then check again.`, { checkedAt: check.at, seen: check.seen });
   if (check.outcome !== "match") return todo("neverChecked", "check", `Check that Chrome is signed in to ${label} as ${at(settings.handle)}.`);
   return { state: "ready", code: "signedIn", action: null, message: `Chrome is signed in as ${at(settings.handle)}.`, checkedAt: check.at };
@@ -44,7 +45,7 @@ function apiStep({ network, settings, sender, now, modes, kind }) {
 }
 
 function stepOf(mode, input) {
-  if (BROWSER_MODES.has(mode)) return browserStep(input);
+  if (BROWSER_MODES.has(mode)) return browserStep({ ...input, mode });
   if (API_MODES.has(mode)) return apiStep(input);
   // Not "ready": that word means checked, and able to send alone.
   return { state: "manual", code: "byHand", action: null, message: "You post each comment yourself: nothing leaves on its own." };

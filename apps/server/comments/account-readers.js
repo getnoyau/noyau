@@ -58,6 +58,7 @@ export const ACCOUNT_READERS = {
 
 const addressOf = (page) => { try { return new URL(page.url); } catch { return null; } };
 const isOn = (url, hosts) => hosts.some((host) => url.hostname === host || url.hostname.endsWith(`.${host}`));
+export const isOnNetwork = (network, address) => { const url = addressOf({ url: address }); return Boolean(url && ACCOUNT_READERS[network] && isOn(url, ACCOUNT_READERS[network].hosts)); };
 
 // -> { state: "signedIn", handle } | { state: "signedOut" } | { state: "unreadable" }
 export function readOwnAccount(network, page) {
@@ -85,4 +86,25 @@ export function isInSwitcher(network, page, handle) {
   if (network === "instagram") return controls.some((control) => isSameName(network, String(control.label || "").trim().split(/\s/)[0], handle));
   const words = [page.text, ...controls.map((control) => control.label)].flatMap((text) => String(text || "").split(/[\s,;()|•·‧]+/));
   return words.some((word) => /^@./.test(word) && isSameName(network, word.replace(/[.:]+$/, ""), handle));
+}
+
+// The one control of the site's switcher that chooses this exact account, or null: two that could be it, or one that names several accounts, choose nothing.
+export function switcherControl(network, page, handle) {
+  const found = (page.controls || []).filter((control) => {
+    const label = String(control.label || "").trim();
+    if (network === "instagram") return isSameName(network, label.split(/\s/)[0], handle);
+    const names = label.split(/[\s,;()|•·‧]+/).filter((word) => /^@./.test(word)).map((word) => word.replace(/[.:]+$/, ""));
+    return names.length === 1 && isSameName(network, names[0], handle);
+  });
+  return found.length === 1 ? found[0] : null;
+}
+
+// The account the agent acts with, read on the post itself: only the site's own menu says it, never the address or the author of the post.
+const ON_POST = { x: [fromProfileLink(X_NAME), xMenuName], instagram: [fromProfileLink(META_NAME)], tiktok: [fromProfileLink(atPath)], threads: [fromProfileLink(atPath)] };
+export function readAccountOnPost(network, page) {
+  if (page.captcha || !isOnNetwork(network, page.url)) return { state: "unreadable" };
+  if (LOGIN_PATH.test(addressOf(page).pathname)) return { state: "signedOut" };
+  const known = { url: page.url, text: String(page.text || ""), controls: page.controls || [] };
+  const names = (ON_POST[network] || []).map((find) => find(known)).filter(Boolean);
+  return names.length && names.every((name) => isSameName(network, name, names[0])) ? { state: "signedIn", handle: names[0] } : { state: "unreadable" };
 }

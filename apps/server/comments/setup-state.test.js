@@ -24,12 +24,17 @@ test("browser: each missing step has its own state and its own button", () => {
   for (const outcome of ["new", "", undefined, "MATCH"]) assert.equal(setup(browser({ accountCheck: check({ outcome }) })).state, "todo", `only a match is ready, not ${outcome}`);
 });
 
-test("another account is signed in: the person switches, even when the right one is in the site's account menu", () => {
-  for (const network of ["instagram", "x", "youtube", "linkedin"]) {
-    const there = setup(browser({ accountCheck: check({ outcome: "otherAccount", seen: "other.brand", inSwitcher: true }) }), { network });
-    assert.deepEqual(brief(there), ["todo", "otherAccount", "signIn"], network);
-    assert.match(there.message, /switch to @acme, already there in the site's account menu, then check again/);
+test("another account is in front and the right one is signed in too: Noyau switches only where it can prove it, for a comment it sends alone", () => {
+  const seen = { accountCheck: check({ outcome: "otherAccount", seen: "other.brand", inSwitcher: true }) };
+  for (const network of ["instagram", "x", "youtube"]) {
+    const there = setup(browser(seen), { network });
+    assert.deepEqual(brief(there), ["ready", "switches", null], network);
+    assert.match(there.message, /signed in as @other\.brand\. @acme is signed in there too: Noyau switches to it for each comment, then back/);
+    assert.equal(setup(browser({ accountCheck: { ...seen.accountCheck, inSwitcher: false } }), { network }).state, "todo", "not signed in: the person signs in");
+    assert.equal(setup(browser({ ...seen, mode: "browser" }), { network }).state, "todo", "a comment the person sends is not switched for");
+    assert.equal(setup(browser({ accountCheck: { ...seen.accountCheck, at: NOW - CHECK_LIFE_MS } }), { network }).code, "checkOld");
   }
+  for (const network of ["facebook", "linkedin", "threads", "tiktok", "reddit"]) assert.deepEqual(brief(setup(browser(seen), { network })), ["todo", "otherAccount", "signIn"], network);
 });
 
 test("a check that is old, or was about another account, never says ready", () => {

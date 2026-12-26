@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { CONSENT_MODES } from "../../../../../packages/shared/comment-networks.js";
+import { AUTO_SWITCHERS, CONSENT_MODES } from "../../../../../packages/shared/comment-networks.js";
 import { tr } from "../../i18n.js";
 import { useArmed } from "./use-armed.js";
 import { Banner } from "../../ui/banner.jsx";
@@ -46,6 +46,7 @@ export function AccountCheckDialog({ api, request, onClose, onNeedsConsent }) {
   const isNew = found?.outcome === "match" && !network.handle;
   const isDone = found?.outcome === "match" && Boolean(network.handle);
   const isOther = found?.outcome === "otherAccount";
+  const switches = isOther && found.inSwitcher && network.isOn && network.mode === "browserAuto" && AUTO_SWITCHERS.has(network.id);
   const again = { label: tr("comments.checkAgain"), onClick: read, disabled: isBusy };
   const use = found?.seen && { label: tr("comments.checkUseButton", name(found.seen)), onClick: keep, disabled: isBusy };
   // A check changed what the page behind shows, even when nothing was kept.
@@ -54,6 +55,7 @@ export function AccountCheckDialog({ api, request, onClose, onNeedsConsent }) {
     : isBusy && !found ? [{ label: tr("comments.checkStop"), onClick: close }]
     : isDone ? [{ label: tr("common.done"), variant: "primary", onClick: () => onClose(true) }]
     : isNew ? [{ label: tr("common.cancel"), onClick: close, disabled: isBusy }, { ...use, variant: "primary", busy: isBusy }]
+    : switches ? [use, { label: tr("common.done"), variant: "primary", onClick: () => onClose(true) }]
     : isOther ? [{ label: tr("common.close"), onClick: close, disabled: isBusy }, use, { ...again, variant: "primary" }]
     : [{ label: tr("common.close"), onClick: close }, { ...again, variant: "primary" }];
   return <Modal open title={tr("comments.checkTitle", network.label)} description={tr("comments.dialogProject", project.name)} onClose={close} bodyClassName="cmt-dialog" actions={actions}>
@@ -65,8 +67,8 @@ export function AccountCheckDialog({ api, request, onClose, onNeedsConsent }) {
       </>}
       {isDone && <Banner tone="success">{tr(through === "api" ? "comments.checkApiMatch" : "comments.checkMatch", name(found.seen))}</Banner>}
       {isNew && <Banner title={tr("comments.checkUse", name(found.seen))}>{tr("comments.checkUseHelp")}</Banner>}
-      {movesMouse && (isDone || isNew) && <p className="cmt-why">{tr("comments.checkStaysOpen")}</p>}
-      {isOther && <Banner tone="warning" title={tr("comments.checkOther", name(found.seen), name(network.handle))}>{tr(found.inSwitcher ? "comments.checkOtherThere" : "comments.checkOtherHelp", name(network.handle))}</Banner>}
+      {movesMouse && (isDone || isNew || switches) && <p className="cmt-why">{tr("comments.checkStaysOpen")}</p>}
+      {isOther && <Banner tone={switches ? "info" : "warning"} title={tr("comments.checkOther", name(found.seen), name(network.handle))}>{tr(switches ? "comments.checkOtherSwitches" : found.inSwitcher ? "comments.checkOtherThere" : "comments.checkOtherHelp", name(network.handle))}</Banner>}
       {found?.outcome === "signedOut" && <Banner tone="warning" title={tr("comments.checkSignedOut", network.label)}>{tr("comments.checkSignedOutHelp")}</Banner>}
       {found?.outcome === "unreadable" && <Banner tone="warning" title={tr("comments.checkUnreadable")}>{tr("comments.checkUnreadableHelp")}</Banner>}
       {error && <Banner tone="error">{error}</Banner>}

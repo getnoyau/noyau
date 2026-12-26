@@ -96,6 +96,7 @@ export function agentCommentRoutes({ comments, callerProject }) {
   router.post("/cards", run((projectId, body, by) => comments.propose(projectId, body, by)));
   router.post("/own-answers", run((projectId, body, by) => comments.proposeOwnAnswer(projectId, body, by)));
   router.post("/cards/:card/claim", handler((request) => { const caller = callerProject(request); return comments.claimCard(caller.projectId, request.params.card, caller); }));
+  router.post("/cards/:card/account", handler((request) => { const caller = callerProject(request); return comments.checkClaim(caller.projectId, request.params.card, caller); }));
   router.post("/cards/:card/result", handler((request) => { const caller = callerProject(request); return comments.reportSend(caller.projectId, request.params.card, request.body || {}, caller); }));
   router.post("/cards/:card/prepare", handler((request) => { const caller = callerProject(request); return comments.prepareCard(caller.projectId, request.params.card, caller); }));
   router.post("/cards/:card/prepared", handler((request) => { const caller = callerProject(request); return comments.finishPrepare(caller.projectId, request.params.card, request.body || {}, caller); }));

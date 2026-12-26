@@ -41,5 +41,6 @@ export async function startFakeChrome({ noyau, context, show }) {
     }
   };
   void listen();
-  return Object.assign(chrome, { stop: () => { chrome.isStopped = true; } });
+  const stop = () => { chrome.isStopped = true; };
+  return Object.assign(chrome, { stop, unpair: async () => { stop(); await call("DELETE", "/api/extension/me", null, pairing.token); } });
 }

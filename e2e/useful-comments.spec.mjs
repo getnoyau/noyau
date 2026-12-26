@@ -8,6 +8,7 @@ import path from "node:path";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { test, expect } from "@playwright/test";
+import { startFakeChrome } from "./helpers/fake-chrome.mjs";
 import { onPageError } from "./helpers/page-errors.mjs";
 import { startIsolatedNoyau } from "./isolated-noyau.mjs";
 import { auditUi } from "./ui-audit.mjs";
@@ -146,8 +147,13 @@ for (const view of [{ tag: "desktop", width: 1280, height: 900, phone: false }, 
     const igProposed = await propose(agentId, { network: "instagram", url: "https://www.instagram.com/reel/Cx-auto1/", author: "Dev Builder", title: "Best way to automate project updates?", text: "We split each workflow into small verifiable steps with a hard daily cap so nothing spams." });
     expect(igProposed).toContain("Ready for automatic browser send");
     const igCardId = igProposed.match(/cc_[a-f0-9]+/)[0];
-    expect(await cli(agentId, ["claim", igCardId])).toContain("Required signed-in account: acme_ig");
+    // Without Chrome nothing is claimed, and the comment stays in the list. With it, the server reads the account first.
+    await expect(cli(agentId, ["claim", igCardId])).rejects.toThrow("Chrome is not connected to Noyau on this computer.");
+    expect(await cli(agentId, ["status"])).toContain(igCardId);
+    const chrome = await startFakeChrome({ noyau, context, show: (url) => ({ url, controls: [{ label: "Profile", href: "https://www.instagram.com/acme_ig/" }] }) });
+    expect(await cli(agentId, ["claim", igCardId])).toContain("Account in front: acme_ig");
     expect(await cli(agentId, ["result", igCardId, "sent"])).toContain(`${igCardId}: sent`);
+    await chrome.unpair();
     expect(await cli(agentId, ["end", "--found", "14", "--dropped", "11"])).toContain("1 sent, 2 waiting for the person");
     await page.reload();
     const cards = page.getByTestId("comment-card");

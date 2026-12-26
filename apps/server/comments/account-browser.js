@@ -28,12 +28,13 @@ export function createAccountBrowser({ sessions, lentTabs, computerBrowser, hold
     };
   }
 
-  async function throughScreen({ id, profileId }) {
+  // own: an agent asked. Its own screen session is used, so the approvals the person set for it still apply.
+  async function throughScreen({ id, profileId, own = false }) {
     const browser = computerBrowser();
     const open = async (url) => {
       for (let attempt = 1; ; attempt += 1) {
         // Stopped from the screen itself (Ctrl+Alt+Escape): nothing moves again.
-        if (!sessions.has(id)) throw stopped();
+        if (!own && !sessions.has(id)) throw stopped();
         try {
           if (await browser.route({ sessionId: id, profileId, body: { url } })) return;
           throw fail("Chrome is not connected to Noyau on this computer.", 409, "chromeMissing");
@@ -49,18 +50,20 @@ export function createAccountBrowser({ sessions, lentTabs, computerBrowser, hold
       click: (control) => browser.get(id).act("agent", { type: "click", selector: `@${control.center.x},${control.center.y}` }),
       // Its tabs stay open: on a screen nothing proves that the tab in front is Noyau's own, and the person's could hold a draft.
       closeTab: async () => {},
-      release: () => { browser.stop(id); },
+      release: () => { if (!own) browser.stop(id); },
     };
   }
 
   return {
     // One at a time per call; whatever happens, Chrome is given back. closesTab(result): the page is of no more use to the person. Only the extension closes it.
     // signal: the person closed the window that asked.
-    async use({ projectId, profileId }, work, { closesTab = () => false, signal = null } = {}) {
-      const id = `noyau-check-${crypto.randomBytes(6).toString("hex")}`;
-      sessions.set(id, { profileId, projectId, name: "Noyau: account check" });
+    async use({ projectId, profileId }, work, { closesTab = () => false, signal = null, agentSession = null } = {}) {
       const isPaired = lentTabs().extensionPaired(profileId);
-      const browser = await (isPaired ? throughExtension : throughScreen)({ id, profileId });
+      // With the extension the account is read in a tab of its own: the agent's page, and the text typed there, stay as they are.
+      const own = Boolean(agentSession) && !isPaired;
+      const id = own ? agentSession : `noyau-check-${crypto.randomBytes(6).toString("hex")}`;
+      if (!own) sessions.set(id, { profileId, projectId, name: "Noyau: account check" });
+      const browser = await (isPaired ? throughExtension : throughScreen)({ id, profileId, own });
       let timer;
       const late = new Promise((_resolve, reject) => { timer = setTimeout(() => reject(fail("Chrome did not answer in time: is the computer awake and Chrome open?", 504, "timeout")), holdMs); });
       const left = new Promise((_resolve, reject) => { signal?.addEventListener("abort", () => reject(stopped()), { once: true }); });

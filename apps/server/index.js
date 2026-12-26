@@ -161,7 +161,9 @@ import { ReviewService } from "./reviews.js";
 import { agentReviewRoutes, reviewRoutes } from "./review-routes.js";
 import { CommentService } from "./comments/comment-service.js";
 import { createAccountBrowser } from "./comments/account-browser.js";
-import { checkAccount } from "./comments/account-check.js";
+import { checkAccount, useAccount } from "./comments/account-check.js";
+import { AccountLeases } from "./comments/account-leases.js";
+import { readAccountOnPost } from "./comments/account-readers.js";
 import { createProxyChecker } from "./comments/comment-check.js";
 import { createOwnAnswerProxyChecker } from "./comments/own-answer-check.js";
 import { CommentSendGuard } from "./comments/send-guard.js";
@@ -1698,7 +1700,11 @@ const facebookReplySender = new SocialReplySender({ network: "facebook", dir: co
 const threadsReplySender = new SocialReplySender({ network: "threads", dir: commentsDir });
 const tiktokReplySender = new SocialReplySender({ network: "tiktok", dir: commentsDir });
 await Promise.all([youtubeCommentSender, instagramReplySender, facebookReplySender, threadsReplySender, tiktokReplySender].map((sender) => sender.load()));
-const commentSendGuard = new CommentSendGuard();
+const accountLeases = new AccountLeases({
+  file: path.join(dataDir, "comment-account-leases.json"), isAgentAlive: (id) => sessionIdsOfAgent(id).length > 0, isPrepared: (where) => commentSendGuard.holds(where),
+});
+await accountLeases.load();
+const commentSendGuard = new CommentSendGuard({ leases: accountLeases });
 async function readProjectDocsSnippet(projectId) {
   const rootPath = projects.get(projectId)?.rootPath;
   if (!rootPath) return "";
@@ -1722,6 +1728,7 @@ const comments = new CommentService({
   checker: createProxyChecker(),
   ownAnswerChecker: createOwnAnswerProxyChecker(),
   sendGuard: commentSendGuard,
+  leases: accountLeases,
   deps: {
     productName: (projectId) => projects.get(projectId)?.name || "",
     projectProfileId: (projectId) => projects.get(projectId)?.profileId || primaryProfileId,
@@ -1738,6 +1745,18 @@ const comments = new CommentService({
       return lentTabs.extensionPaired(profileId) ? "extension" : canDriveChrome(profileId, projectId) ? "screen" : null;
     },
     checkAccount: ({ projectId, network, wanted, signal }) => accountBrowser.use({ projectId, profileId: projects.get(projectId)?.profileId || primaryProfileId }, (browser) => checkAccount({ network, wanted, browser }), { signal, closesTab: ({ outcome }) => outcome === "match" }),
+    useAccount: ({ projectId, network, wanted, sessionId, remember, from }) => accountBrowser.use(
+      { projectId, profileId: projects.get(projectId)?.profileId || primaryProfileId }, (browser) => useAccount({ network, wanted, browser, remember, from }), { agentSession: sessionId, closesTab: ({ outcome }) => outcome === "match" },
+    ),
+    // On the screen the agent's own page is read: a second tab would come in front of the text it typed.
+    readAccount: async ({ projectId, network, sessionId }) => {
+      const onScreen = computerBrowser?.get(sessionId);
+      if (onScreen) return readAccountOnPost(network, await onScreen.read());
+      if (!lentTabs.get(sessionId)) throw Object.assign(new Error("Open the post in the founder's Chrome first (noyau-browser open --chrome)."), { statusCode: 409, code: "noChromePage" });
+      const { outcome, seen } = await accountBrowser.use({ projectId, profileId: projects.get(projectId)?.profileId || primaryProfileId }, (browser) => checkAccount({ network, browser }), { closesTab: () => true });
+      return outcome === "match" ? { state: "signedIn", handle: seen } : { state: outcome, handle: "" };
+    },
+    canRestoreAlone: (profileId) => lentTabs.extensionOnline(profileId),
     closeAgentBrowser: async (sessionId, { browserKind = "unknown" } = {}) => {
       if (!sessionId) return false;
       if (missionBrowsers.get(sessionId)) {
@@ -1772,6 +1791,7 @@ const comments = new CommentService({
 });
 await comments.load();
 setInterval(() => { void comments.verifySenders().catch(swallow("comments.verify")); }, 30 * 60_000).unref();
+setInterval(() => { void comments.recoverLeases().catch(swallow("comments.leases")); }, 5 * 60_000).unref();
 setInterval(() => { void comments.flushAuto().catch(swallow("comments.flush")); }, 60_000).unref();
 // "Run 3 times" on a playbook: rehearsals on the owner's engines with quota, through the headless reviewer runner (declared below).
 const playbookEvals = new PlaybookEvalService({

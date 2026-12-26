@@ -2737,6 +2737,7 @@
   "comments.checkUseButton": "Use {0}",
   "comments.checkOther": "Chrome is signed in as {0}, and this project uses {1}.",
   "comments.checkOtherThere": "{0} is already in the account menu of the site: switch to it there, then check again.",
+  "comments.checkOtherSwitches": "{0} is signed in there too: Noyau switches to it for each comment, then back.",
   "comments.checkOtherHelp": "Switch to {0} in Chrome, or add it there, then check again.",
   "comments.checkSignedOut": "Nobody is signed in to {0}.",
   "comments.checkSignedOutHelp": "The page is open in your Chrome. Sign in there yourself, then check again. Noyau never types a password.",

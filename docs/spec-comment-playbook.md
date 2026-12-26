@@ -29,7 +29,7 @@ These are not settings.
 | **Official API, you tap Send** (`tap`, advanced) | The card shows the final text. One tap sends it through the official API | The person's tap |
 | **Official API, automatic** (`auto`, advanced) | The official API sends after the checks below | Noyau |
 | **Prepared, you press Send** (`browser`) | The agent opens the post in the Noyau browser and types the comment. The person clicks the platform's own send button | The person |
-| **Automatic, on your computer** (`browserAuto`, opt-in) | Off by default. After the project owner reads the platform risk and confirms it per network, the agent claims a server-checked card, verifies the signed-in account handle, opens the post, types the comment and clicks Send. Captchas, sign-in prompts and bot checks stop immediately and fall back to Copy + open. | Agent in the founder's browser (owner opt-in) |
+| **Automatic, on your computer** (`browserAuto`, opt-in) | Off by default. After the project owner reads the platform risk and confirms it per network, the agent claims a server-checked card, the server puts the project's account in front, and the agent opens the post, types the comment and clicks Send once the server has read the account again. Captchas, sign-in prompts and bot checks stop immediately and fall back to Copy + open. | Agent in the founder's browser (owner opt-in) |
 
 Every network starts on the safest mode it has. Changing it is a choice of the person, network by network, after reading that network's risk in plain words. Agents cannot change it.
 
@@ -42,13 +42,25 @@ The server says it (`apps/server/comments/setup-state.js`), with one step to do.
 | State | When |
 |---|---|
 | Ready | The account was read in Chrome, or the API connection checked, less than 7 days ago, and it is the account of the project |
+| Ready, "Noyau switches account" | Another account is in front, and the project's one is signed in too, on a network where Noyau chooses it for each automatic comment |
 | By hand | Copy + open: nothing leaves by itself, so nothing is checked |
-| To do | Never checked, signed out, another account (even when the site's own menu offers the right one: the person switches), API without the permission to write or whose key was refused, Chrome not connected |
+| To do | Never checked, signed out, another account (outside the case above, the person switches), API without the permission to write or whose key was refused, Chrome not connected |
 | Paused | The comments or the network are paused, or the network rests after a refusal |
 
 Comments on others' posts and answers under our own posts each have their state. The closed line shows the first one, and the answers as a short note when they need something. The round counts each alone: "Instagram answers" can be missing while "Instagram" leaves.
 
 "Check setup" opens the site's own account page and reads the name of the signed-in account. It types nothing. With Noyau for Chrome, its tab is closed after a successful check; on the screen it stays open, because nothing proves that the tab in front is not the person's. When nobody, or another account, is signed in, it stays open for the person. Without Noyau for Chrome, the check uses the real mouse: the window says so before it starts, and Stop ends it. A name found this way is kept for the project only after a yes in Noyau's window. A page that cannot be read clearly is "unreadable", never Ready. Each site can change its pages: the readers are in `account-readers.js`.
+
+### One Chrome, several projects
+
+Each project has one account per network, and all of them may share one Chrome. A claimed comment holds that Chrome for its network (`account-leases.js`), whatever the project, from before the account is changed until the earlier one is back. Another comment waits in its list: it is neither lost nor failed. The hold ends with the agent's `result`, when the agent stops, or after 15 minutes without a sign of it.
+
+- **Choosing the account**: the server does it, with fixed steps, in the site's own menu and only among accounts already signed in: Instagram, X and YouTube. It then reads the page again: a click proves nothing. An account that is not there gives "Sign in to @x in Chrome". It never types and never signs in.
+- **Where it does not**: Facebook (its list only opens the page), LinkedIn (the page is chosen inside each comment box), Threads, TikTok and Reddit (no menu to rely on). There the network stays "To do" until the person switches.
+- **Before typing, and again before anything that can send**: `noyau-comments.mjs account <card>` makes the server read the account. Without a reading less than a minute old, the server refuses to type, click or press. A changed account stops that comment for good; it goes back to the list.
+- **How it is read**: with Noyau for Chrome, in a tab of its own, so the typed text stays. On the screen, on the post itself, from the site's own menu; YouTube and Facebook do not show it there, so they need Noyau for Chrome.
+- **Giving the earlier account back**: after every result. If the agent stopped before, the next comment does it, or Noyau alone, once, with Noyau for Chrome. An account the person chose meanwhile stays.
+- A comment prepared for the person ("you press Send") holds its site too, until it is settled.
 
 "Start a round now" runs the daily round at once, with the same limits, and never a second one beside it.
 

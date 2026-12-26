@@ -52,16 +52,23 @@ const communityName = (value) => {
   if (!COMMUNITY.test(name)) throw fail("Enter a subreddit name, for example selfhosted.");
   return name;
 };
+const accountRefusal = ({ network, account }, { outcome, seen }) => {
+  const { label } = COMMENT_NETWORKS[network];
+  if (outcome === "signedOut") return `Chrome is signed out of ${label}: sign in to ${account} in Chrome. The comment stays in the list.`;
+  if (outcome === "otherAccount") return `Chrome is signed in to ${label} as ${seen}: sign in to ${account} in Chrome. The comment stays in the list.`;
+  return `${label} did not show which account is signed in: nothing is sent. The comment stays in the list.`;
+};
 const oneLine = (value, max) => clean(value, max).replace(/\s+/g, " ");
 
 export class CommentService {
   // deps: roundTask(projectId) the automation of the daily round or null, runRound(projectId) runs it now -> { status, error },
   // checkAccount({ projectId, network, wanted }) reads the account signed in to Chrome (account-check.js), chromeWay(projectId) how the person's Chrome is reached: "extension", "screen" or null, runStatus(projectId) "active" | "paused" | "none", productName(projectId), projectDocs(projectId),
+  // useAccount({ projectId, network, wanted, sessionId, remember }) puts an account already signed in in front, readAccount({ projectId, network, sessionId }) reads the one the agent acts with, canRestoreAlone(profileId): Chrome can be reached with no agent,
   // onRoundEnded({ projectId, round, waiting }), onProgress(projectId)
-  // senders: { youtube?: YouTubeCommentSender }; checker: async (...) => { ok, verdict, code, reason }; sendGuard: CommentSendGuard
-  constructor({ file, deps = {}, senders = {}, checker = null, ownAnswerChecker = null, sendGuard = null, now = () => Date.now(), readyModes = READY_COMMENT_MODES }) {
+  // senders: { youtube?: YouTubeCommentSender }; checker: async (...) => { ok, verdict, code, reason }; sendGuard: CommentSendGuard; leases: AccountLeases
+  constructor({ file, deps = {}, senders = {}, checker = null, ownAnswerChecker = null, sendGuard = null, leases = null, now = () => Date.now(), readyModes = READY_COMMENT_MODES }) {
     this.store = new SessionStore(file);
-    Object.assign(this, { deps, senders, checker, ownAnswerChecker, sendGuard, now, readyModes });
+    Object.assign(this, { deps, senders, checker, ownAnswerChecker, sendGuard, leases, now, readyModes });
     this.chains = new Map();
     // `${projectId}:${network}` -> the account a person just saw in Chrome, so that keeping it does not need a second look.
     this.seenAccounts = new Map();
@@ -356,6 +363,7 @@ export class CommentService {
 
   async checkBrowser(projectId, network, key, signal) {
     if (!this.deps.checkAccount || !this.deps.chromeWay?.(projectId)) throw fail("Chrome is not connected to Noyau on this computer.", 409, "chromeMissing");
+    if (this.leases?.active(this.profileOf(projectId), network)) throw fail("A comment is being sent on this site in the same Chrome: check again in a few minutes.", 409, "accountBusy");
     const wanted = this.state(projectId).networks[network]?.handle || "";
     const { outcome, seen, inSwitcher } = await this.deps.checkAccount({ projectId, network, wanted, signal });
     const check = { outcome, seen: oneLine(seen, LIMITS.handle), inSwitcher: Boolean(inSwitcher) };
@@ -911,29 +919,125 @@ export class CommentService {
   }
 
   // Reserve one ready comment for automatic browser sending. Only allowed when the owner explicitly enabled browserAuto for this network.
+  // The Chrome is held for this comment first, then the project's account is put in front: another project's comment waits its turn.
   async claimCard(projectId, cardId, by = {}) {
-    return this.change(projectId, (state) => {
-      this.openRound(state, by);
-      const card = state.cards.find((item) => item.id === cardId);
-      if (!card) throw fail("Comment not found.", 404);
-      if (card.kind === "ownAnswer" || card.needsPerson) throw fail("Own-post answers and escalated cards cannot be sent via automatic browser mode.", 403, "ownAnswerNotBrowserAuto");
-      if (card.status !== "ready") throw fail(card.status === "expired" ? "This comment expired after 48 hours." : "This comment was already handled.", 409, "handled");
-      const settings = state.networks[card.network];
-      if (settings?.mode !== "browserAuto" || card.fallbackCode || (card.account && !isSameName(card.network, card.account, settings.handle))) throw fail("This network is not set to automatic browser publishing: only a person can send it.", 403, "modeNotBrowserAuto");
-      const now = this.now();
-      const blocked = networkBlock({ settings, runStatus: this.runStatus(projectId), now }) || (card.community ? communityBlock(state.communities[card.community], now) : null);
-      if (blocked) throw fail(blocked.message, 409, blocked.code);
-      const freeAt = nextSlotAt({ network: card.network, settings, cards: state.cards, card, now });
-      if (freeAt > now) throw fail("The limit of this network is reached: this comment has to wait.", 409, "wait");
-      Object.assign(card, { status: "sending", mode: "browserAuto", openedAt: now, sendingBy: by.agentId || null, account: settings.handle });
-      return { card, account: settings.handle, url: card.url, text: card.text };
+    let lease = null;
+    let claim;
+    try {
+      claim = await this.change(projectId, (state) => {
+        this.openRound(state, by);
+        const card = state.cards.find((item) => item.id === cardId);
+        if (!card) throw fail("Comment not found.", 404);
+        if (card.kind === "ownAnswer" || card.needsPerson) throw fail("Own-post answers and escalated cards cannot be sent via automatic browser mode.", 403, "ownAnswerNotBrowserAuto");
+        if (card.status !== "ready") throw fail(card.status === "expired" ? "This comment expired after 48 hours." : "This comment was already handled.", 409, "handled");
+        const settings = state.networks[card.network];
+        if (settings?.mode !== "browserAuto" || card.fallbackCode || (card.account && !isSameName(card.network, card.account, settings.handle))) throw fail("This network is not set to automatic browser publishing: only a person can send it.", 403, "modeNotBrowserAuto");
+        const now = this.now();
+        const blocked = networkBlock({ settings, runStatus: this.runStatus(projectId), now }) || (card.community ? communityBlock(state.communities[card.community], now) : null);
+        if (blocked) throw fail(blocked.message, 409, blocked.code);
+        const freeAt = nextSlotAt({ network: card.network, settings, cards: state.cards, card, now });
+        if (freeAt > now) throw fail("The limit of this network is reached: this comment has to wait.", 409, "wait");
+        lease = this.leases?.take({ profileId: this.profileOf(projectId, by), network: card.network, projectId, cardId, sessionId: by.agentId || null, account: settings.handle }) || null;
+        Object.assign(card, { status: "sending", mode: "browserAuto", openedAt: now, sendingBy: by.agentId || null, account: settings.handle });
+        // Typed without line breaks: Enter sends on most sites.
+        return { card, account: settings.handle, url: card.url, text: lease ? sanitizePreparedText(card.text) : card.text };
+      });
+    } catch (error) {
+      if (lease) await this.leases.release(lease);
+      throw error;
+    }
+    if (!lease) return claim;
+    let found = null;
+    try { found = await this.bringAccount(lease); } catch (error) { await this.unclaim(lease); throw error; }
+    // Chosen for this comment only: the page goes on saying which account is usually in front.
+    await this.noteAccount(lease, found.outcome === "match" && found.earlier ? { outcome: "otherAccount", seen: found.earlier, inSwitcher: true } : found);
+    if (found.outcome === "match") {
+      if (!this.leases.current(lease)?.earlier) await this.rememberEarlier(lease, found.seen);
+      return claim;
+    }
+    await this.unclaim(lease);
+    throw fail(accountRefusal(lease, found), 409, "accountMissing");
+  }
+
+  profileOf(projectId, by = {}) {
+    return String(by.profileId || this.deps.projectProfileId?.(projectId) || "");
+  }
+
+  // The earlier account is written down before anything is clicked: a crash in the middle still knows what to give back.
+  bringAccount(lease) {
+    return this.deps.useAccount({ projectId: lease.projectId, network: lease.network, wanted: lease.account, sessionId: lease.sessionId, remember: (handle) => this.rememberEarlier(lease, handle) });
+  }
+
+  // front: the account Chrome shows. If a stopped agent had put it there, the one to give back is the one it found.
+  async rememberEarlier(lease, front) {
+    const { left } = this.leases.current(lease) || {};
+    const earlier = left && isSameName(lease.network, front, left.account) ? left.earlier : isSameName(lease.network, front, lease.account) ? "" : front;
+    await this.leases.update(lease, { earlier, left: null });
+  }
+
+  // What was seen also tells the page whether this network is ready.
+  noteAccount(lease, { outcome, seen = "", inSwitcher = false }) {
+    return this.change(lease.projectId, (state) => {
+      const settings = state.networks[lease.network];
+      if (settings && isSameName(lease.network, settings.handle, lease.account)) settings.accountCheck = { at: this.now(), handle: settings.handle, outcome, seen: oneLine(seen, LIMITS.handle), inSwitcher: Boolean(inSwitcher) };
     });
+  }
+
+  // Nothing was typed: the comment goes back to the list as it was, and its place of the day with it.
+  async unclaim(lease) {
+    await this.change(lease.projectId, (state) => {
+      const card = state.cards.find((item) => item.id === lease.cardId);
+      if (card?.status === "sending" && card.sendingBy === lease.sessionId) Object.assign(card, { status: "ready", openedAt: null, sendingBy: null });
+    });
+    await this.endLease(lease);
+  }
+
+  // Gives the earlier account back, then lets the next comment in. When it cannot, the next one still knows which account was there.
+  async endLease(lease) {
+    const current = this.leases?.current(lease);
+    if (!current) return;
+    let restored = true;
+    if (current.earlier && !isSameName(lease.network, current.earlier, lease.account)) {
+      await this.leases.update(lease, { isStopped: true, touchedAt: this.now() });
+      restored = await this.deps.useAccount({ projectId: lease.projectId, network: lease.network, wanted: current.earlier, from: lease.account, sessionId: lease.sessionId }).then(({ outcome }) => outcome === "match", () => false);
+    }
+    await this.leases.release(lease, { restored });
+  }
+
+  // Read again by the server, in the browser: once before the text is typed, once before it is sent. Never what the agent says it saw.
+  async checkClaim(projectId, cardId, by = {}) {
+    const lease = this.leases?.forCard(cardId);
+    if (!lease || lease.projectId !== projectId || lease.sessionId !== (by.agentId || null) || !this.leases.isLive(lease)) throw fail("This comment is no longer claimed: nothing is sent.", 409, "claimOver");
+    const stop = async (message, code) => { await this.leases.update(lease, { isStopped: true, checkedAt: null }); throw fail(`${message} Nothing is sent. Run: node scripts/noyau-comments.mjs result ${cardId} notSent`, 409, code); };
+    const state = this.state(projectId);
+    const settings = state.networks[lease.network];
+    if (lease.isStopped) return stop("The account changed.", "accountStopped");
+    if (!settings?.isOn || settings.mode !== "browserAuto" || !isSameName(lease.network, settings.handle, lease.account)) return stop("The person changed this network.", "consentGone");
+    const blocked = networkBlock({ settings, runStatus: this.runStatus(projectId), now: this.now() });
+    if (blocked) return stop(blocked.message, blocked.code);
+    const own = await this.deps.readAccount({ projectId, network: lease.network, sessionId: lease.sessionId });
+    if (own.state === "unreadable") throw fail("The page does not show which account is signed in: nothing may be typed or sent. Read the page and try again, or give up with result notSent.", 409, "accountUnreadable");
+    const isSame = own.state === "signedIn" && isSameName(lease.network, own.handle, lease.account);
+    if (!isSame) await this.noteAccount(lease, { outcome: own.state === "signedIn" ? "otherAccount" : "signedOut", seen: own.handle || "" });
+    if (!isSame) return stop(own.state === "signedIn" ? `Chrome is now signed in as ${own.handle}, not ${lease.account}.` : `Chrome is signed out of ${lease.network}.`, "accountStopped");
+    if (!await this.leases.update(lease, { checkedAt: this.now(), touchedAt: this.now() })) throw fail("This comment is no longer claimed: nothing is sent.", 409, "claimOver");
+    return { cardId, account: lease.account, isRight: true };
+  }
+
+  // An agent that stopped in the middle: the earlier account comes back without waiting for the next comment.
+  async recoverLeases() {
+    for (const left of this.leases?.abandoned() || []) {
+      if (!this.deps.canRestoreAlone?.(left.profileId)) continue;
+      const lease = this.leases.takeBack(left);
+      if (lease) await this.endLease(lease);
+    }
   }
 
   // Record the outcome of an automatic browser send. Captchas and unsubmitted attempts fall back to Copy + open; refusals trigger the 48h rest.
   async reportSend(projectId, cardId, { outcome, detail = "", commentUrl = "" } = {}, by = {}) {
     if (!AGENT_OUTCOMES.has(outcome)) throw fail("Expected: sent, notSent, refused, captcha or unknown.");
-    return this.change(projectId, (state) => {
+    const lease = this.leases?.forCard(cardId) || null;
+    const settled = await this.change(projectId, (state) => {
       const card = state.cards.find((item) => item.id === cardId);
       if (!card) throw fail("Comment not found.", 404);
       if (card.status !== "sending") throw fail("This comment is not being sent right now.", 409, "handled");
@@ -941,6 +1045,8 @@ export class CommentService {
       const now = this.now();
       const note = oneLine(detail, LIMITS.reason);
       const actor = clean(by.name, LIMITS.by) || "Agent (browser)";
+      // Another account was in front: the comment is as good as before, and waits for its own account.
+      if (outcome === "notSent" && lease?.isStopped) return Object.assign(card, { status: "ready", openedAt: null, sendingBy: null });
       if (outcome === "captcha" || outcome === "notSent") {
         Object.assign(card, {
           status: "ready", mode: "copy", openedAt: null, sendingBy: null, fallbackCode: outcome,
@@ -961,6 +1067,8 @@ export class CommentService {
       Object.assign(card, { status: "unknown", sendingBy: null, decidedAt: now, decidedBy: actor, detail: note || "Send could not be confirmed on the page." });
       return card;
     });
+    if (lease) await this.endLease(lease);
+    return settled;
   }
 
   // Lists recent incoming comments on the project's own posts via each connected official API (returns authoritative API IDs).
@@ -1033,7 +1141,8 @@ export class CommentService {
       const freeAt = nextSlotAt({ network: card.network, settings, cards: state.cards, card, now });
       if (freeAt > now) throw fail("The limit of this network is reached: this comment has to wait.", 409, "wait");
       const preparedText = sanitizePreparedText(card.text);
-      const profileId = String(by.profileId || this.deps.projectProfileId?.(projectId) || "");
+      const profileId = this.profileOf(projectId, by);
+      if (this.leases?.active(profileId, card.network)) throw fail("Another comment is using this site in the same Chrome: this one waits, and stays in the list.", 409, "accountBusy");
       // Re-check inside serial lock in case another request locked the card or session concurrently.
       const currentCardGuard = this.sendGuard?.forCard(cardId) || null;
       if (currentCardGuard && (currentCardGuard.state === "locked" || currentCardGuard.settledUnclosed)) {

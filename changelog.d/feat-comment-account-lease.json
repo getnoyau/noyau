@@ -1,0 +1,6 @@
+{
+  "kind": "minor",
+  "en": [
+    "Comments: several projects can now comment from one Chrome, each with its own account. Noyau chooses the account of the project among those already signed in on Instagram, X and YouTube, reads it again before typing and before sending, then puts the earlier one back. If two projects need the same site, the second one waits its turn."
+  ]
+}

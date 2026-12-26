@@ -23,6 +23,8 @@ export const COMMENT_NETWORKS = {
 // Sites whose own menu switches between accounts, channels or pages already signed in. On the others Noyau never switches:
 // LinkedIn picks the page inside each comment box, Threads follows Instagram, and TikTok and Reddit have no switcher to rely on.
 export const SITE_SWITCHERS = new Set(["instagram", "x", "youtube", "facebook"]);
+// Where Noyau can choose the project's account in that menu and prove it afterwards. Facebook's list only opens the page: the person switches there.
+export const AUTO_SWITCHERS = new Set(["instagram", "x", "youtube"]);
 
 // The person's own number is the only daily limit. These are what it starts from, and the number above which the page gives advice.
 export const defaultDailyMax = (network) => (network === "reddit" ? 1 : 2);
