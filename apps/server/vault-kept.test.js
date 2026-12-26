@@ -351,3 +351,46 @@ test("an unreadable entry leaves only for good, only on request, and the others 
   assert.equal((await vault.history("p"))[0].action, "delete-permanent");
   assert.equal((await vault.reveal("p", token, healthy, "password")).value, "gh");
 });
+
+// The unlock has checked the former password, then waits for the change that is replacing it.
+async function unlockDuringChange(vault, token, next) {
+  const { write, masterKey } = vault;
+  let checked = 0;
+  let release;
+  const bothChecked = new Promise((resolve) => { release = resolve; });
+  vault.masterKey = async (...args) => { const key = await masterKey.apply(vault, args); checked += 1; if (checked === 2) release(); return key; };
+  vault.write = async (...args) => { await bothChecked; return write.apply(vault, args); };
+  const change = vault.changePassword("p", token, PASSWORD, next);
+  const late = vault.unlock("p", PASSWORD).then((session) => ({ session }), (error) => ({ error }));
+  const changed = await change;
+  const { session, error } = await late;
+  Object.assign(vault, { write, masterKey });
+  return { changed, session, error };
+}
+
+for (const [what, prepare] of [
+  ["a damaged entry", (vault, id) => damage(vault, id, { values: { key: "Late-1" } })],
+  ["a value sent while locked", async (vault) => { vault.session = () => null; await vault.deposit("p", { service: "Stripe", values: { hook: "h1" } }); delete vault.session; }],
+  ["both", async (vault, id) => { await damage(vault, id, { values: { key: "Late-1" } }); vault.session = () => null; await vault.deposit("p", { service: "Stripe", values: { hook: "h1" } }); delete vault.session; }],
+  ["no inbox yet", async (vault) => { const stored = await vault.read("p"); delete stored.inbox; await vault.write("p", stored); }],
+]) {
+  test(`unlocking with the former password while it is being replaced writes nothing and opens nothing, with ${what}`, async (t) => {
+    const { vault, token } = await make(t);
+    const { id } = await vault.save("p", token, { service: "Stripe", values: { key: "Late-1" } });
+    await prepare(vault, id);
+    const { changed, session, error } = await unlockDuringChange(vault, token, "another made up password");
+    assert.equal(session, undefined, "no session with a key that opens nothing");
+    assert.equal(error.statusCode, 423);
+    assert.equal((await vault.status("p", changed.token)).unlocked, true, "the session of the new password stays open");
+    vault.lock("p");
+    const { token: next } = await vault.unlock("p", "another made up password");
+    assert.deepEqual((await vault.entries("p", next)).map((entry) => [entry.service, Boolean(entry.isUnreadable)]), [["Stripe", false]]);
+    assert.equal((await vault.reveal("p", next, id, "key")).value, "Late-1");
+    if (what.includes("sent") || what === "both") assert.equal((await vault.reveal("p", next, id, "hook")).value, "h1");
+    vault.lock("p");
+    await vault.deposit("p", { service: "GitHub", values: { key: "after" } });
+    const { token: last } = await vault.unlock("p", "another made up password");
+    assert.equal((await vault.entries("p", last)).length, 2, "the inbox still opens");
+    assert.equal((await vault.read("p")).pending, undefined);
+  });
+}

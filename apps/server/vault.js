@@ -46,6 +46,10 @@ function readable(key, entry) {
   try { return openEntry(key, entry); } catch { return null; }
 }
 
+function opensVault(key, vault) {
+  try { return open(key, vault.check) === CHECK; } catch { return false; }
+}
+
 const cleanText = (value, max) => String(value ?? "").trim().slice(0, max);
 
 // .env value: double quotes as soon as a character could be misread.
@@ -137,7 +141,7 @@ export class VaultService {
 
   // The key is checked after the last wait: a lock erases it and a password change replaces it, and an entry sealed with a dead key is lost.
   keyOf(profileId, vault, state) {
-    try { if (open(state.key, vault.check) === CHECK) return state.key; } catch {}
+    if (opensVault(state.key, vault)) return state.key;
     if (this.unlocked.get(profileId) === state) this.lock(profileId);
     throw locked();
   }
@@ -191,9 +195,7 @@ export class VaultService {
     if (recent >= 5) throw vaultError("Too many attempts: try again in a minute.", 429);
     this.failures.set(profileId, { count: recent + 1, at: this.now() });
     const key = await deriveKey(String(password || ""), vault.kdf.salt, vault.kdf);
-    let ok = false;
-    try { ok = open(key, vault.check) === CHECK; } catch {}
-    if (!ok) {
+    if (!opensVault(key, vault)) {
       key.fill(0);
       await this.log(profileId, { action, actor: "fondateur" });
       throw vaultError(message, 403);
@@ -206,12 +208,24 @@ export class VaultService {
     const vault = await this.read(profileId);
     if (!vault) throw vaultError("No vault: create one first.", 404);
     const key = await this.masterKey(profileId, vault, password, { action: "unlock-failed" });
-    await this.log(profileId, { action: "unlock", actor: "fondateur" });
-    // Before the inbox: what was sent to a recovered entry can then join it. A failed write leaves the vault as it was.
-    await this.serial(profileId, () => this.recoverEntries(profileId, key)).catch(() => this.log(profileId, { action: "recover-failed", actor: "Noyau" }));
-    // A damaged inbox never keeps the founder out: its entries stay pending.
-    await this.serial(profileId, () => this.openInboxOf(profileId, key)).catch(() => this.log(profileId, { action: "pending-merge-failed", actor: "fondateur" }));
-    return this.open(profileId, key);
+    // One step, from the check of the key to the session: the password may have been replaced while this waited for its turn.
+    return this.serial(profileId, async () => {
+      await this.currentVault(profileId, key);
+      await this.log(profileId, { action: "unlock", actor: "fondateur" });
+      // Before the inbox: what was sent to a recovered entry can then join it. A failed write leaves the vault as it was.
+      await this.recoverEntries(profileId, key).catch(() => this.log(profileId, { action: "recover-failed", actor: "Noyau" }));
+      // A damaged inbox never keeps the founder out: its entries stay pending.
+      await this.openInboxOf(profileId, key).catch(() => this.log(profileId, { action: "pending-merge-failed", actor: "fondateur" }));
+      await this.currentVault(profileId, key);
+      return this.open(profileId, key);
+    }).catch((error) => { key.fill(0); throw error; });
+  }
+
+  // The vault as it is now, for a key computed earlier: nothing is written nor opened with one that was replaced since.
+  async currentVault(profileId, key) {
+    const vault = await this.read(profileId);
+    if (!opensVault(key, vault)) throw vaultError("The master password has just been changed: unlock with the new one.", 423);
+    return vault;
   }
 
   async changePassword(profileId, token, current, next) {
@@ -523,9 +537,9 @@ export class VaultService {
   // At unlock: entries damaged by an earlier version are sealed again with the right key. The damaged copy is not kept,
   // and the person is asked to change these secrets until they say it is done.
   async recoverEntries(profileId, key) {
-    const vault = await this.read(profileId);
+    const vault = await this.currentVault(profileId, key);
     const recovered = [];
-    for (const entry of vault?.entries || []) {
+    for (const entry of vault.entries) {
       if (readable(key, entry)) continue;
       const data = openErased(entry.data);
       if (!data) continue;
@@ -550,8 +564,7 @@ export class VaultService {
 
   // At unlock: the inbox key pair is made if missing and entries saved while locked join their entry, oldest first.
   async openInboxOf(profileId, key) {
-    const vault = await this.read(profileId);
-    if (!vault) return;
+    const vault = await this.currentVault(profileId, key);
     let changed = false;
     const stage = newStage();
     if (!vault.inbox) { vault.inbox = inboxKeys(key); changed = true; }

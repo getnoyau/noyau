@@ -263,9 +263,8 @@ test("a save that waited behind a lock, a password change or a stale unlock is r
 
   const staleUnlock = await open();
   const changing = staleUnlock.vault.changePassword("p", staleUnlock.token, FIRST, SECOND);
-  const stale = await staleUnlock.vault.unlock("p", FIRST);
+  await assert.rejects(staleUnlock.vault.unlock("p", FIRST), isLocked);
   await changing;
-  await assert.rejects(staleUnlock.vault.save("p", stale.token, late), isLocked);
   await isWhole(staleUnlock.vault, SECOND);
 });
 
