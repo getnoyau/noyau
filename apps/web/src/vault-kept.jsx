@@ -132,7 +132,7 @@ export function DeletedList({ records, onRestore, onForget }) {
     if (await noyauConfirm(tr("vault.deleteForGoodAsk", record.service), { title: tr("vault.deletePermanently"), confirmLabel: tr("vault.deletePermanently"), tone: "danger" })) await run(record, onForget);
   };
   if (!records.length) return <div className="vault-empty">{tr("vault.nothingDeleted")}</div>;
-  return <div className="vault-list">
+  return <div className="vault-list nykp-deleted">
     {records.map((record) => <article key={record.id} className="vault-card">
       <header>
         <div><h3>{record.service}</h3></div>

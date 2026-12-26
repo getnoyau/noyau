@@ -91,6 +91,20 @@ for (const theme of ["noyau", "light"]) for (const width of [1280, 390]) {
   });
 }
 
+test("a deleted entry with a long name keeps its buttons inside its card on a phone", async ({ page }) => {
+  const name = "production.internal.example.com";
+  const opened = await openVault(page, { width: 390, fill: async ({ vault, scope, token }) => {
+    const { id } = await vault.save(scope, token, { service: name, values: { password: "made-up-password" } });
+    await vault.remove(scope, token, id);
+  } });
+  await page.getByRole("button", { name: /^Recently deleted/ }).click();
+  const card = await opened.card(name).boundingBox();
+  for (const button of await opened.card(name).getByRole("button").all()) {
+    const box = await button.boundingBox();
+    expect(box.x + box.width).toBeLessThanOrEqual(card.x + card.width - 8);
+  }
+});
+
 test("a previous value is shown on request, comes back alone, and the current one is kept in turn", async ({ page }) => {
   const opened = await openVault(page);
   await opened.menu("Stripe", "Previous values");

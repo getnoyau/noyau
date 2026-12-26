@@ -17,6 +17,10 @@
 .nykp-actions { display: flex; justify-content: flex-end; gap: var(--ny-space-2); }
 
 @media (max-width: 759px) {
+  .nykp-deleted .vault-card header { flex-direction: column; align-items: stretch; }
+  .nykp-deleted h3 { overflow-wrap: anywhere; }
+  .nykp-deleted .vault-card-actions { flex-wrap: wrap; }
+  .nykp-deleted .vault-card-actions button { flex: 1 1 auto; }
   .nykp-choices { grid-template-columns: 1fr; }
   .nykp-exposed { flex-wrap: wrap; }
   .nykp-exposed .nyp-banner-body { flex: 1 1 0; }
