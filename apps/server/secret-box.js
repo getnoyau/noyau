@@ -12,6 +12,13 @@ export async function writePrivate(file, content) {
   await fs.rename(temporary, file);
 }
 
+/**
+ * AES-256 takes 32 bytes; a secret of that exact size stays as is, so what it already sealed still opens.
+ * @param {string} label
+ * @param {string} secret
+ */
+export const cipherKey = (label, secret) => (Buffer.byteLength(secret) === 32 ? secret : crypto.createHash("sha256").update(`${label}:${secret}`).digest());
+
 export class SecretBox {
   constructor(file) { this.file = file; this.key = null; }
   async load() {

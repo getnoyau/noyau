@@ -3,6 +3,7 @@
 import crypto from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
+import { cipherKey } from "./secret-box.js";
 import { seal, open } from "./vault.js";
 import { keepsStoredKey } from "../../packages/shared/stored-key.js";
 
@@ -12,13 +13,10 @@ function cleanUrl(raw) {
   return url.origin;
 }
 
-// The cipher takes 32 bytes; a secret of that exact size stays as is, so tokens already saved still open.
-const cipherKey = (secret) => (Buffer.byteLength(secret) === 32 ? secret : crypto.createHash("sha256").update(`linked-environments:${secret}`).digest());
-
 export class LinkedEnvironmentsStore {
   constructor(file, secretKey) {
     this.file = file;
-    this.key = cipherKey(secretKey);
+    this.key = cipherKey("linked-environments", secretKey);
     this.items = [];
   }
 

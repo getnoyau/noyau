@@ -3,6 +3,7 @@
 // API keys are sealed per profile on disk and never exposed back to the browser.
 import fs from "node:fs/promises";
 import path from "node:path";
+import { cipherKey } from "./secret-box.js";
 import { seal, open } from "./vault.js";
 
 const LINEAR_URL = "https://api.linear.app/graphql";
@@ -102,7 +103,7 @@ export function linearClient(apiKey, { fetchFn = fetch } = {}) {
 export class LinearAccountStore {
   constructor(file, secretKey) {
     this.file = file;
-    this.key = secretKey;
+    this.key = cipherKey("linear-accounts", secretKey);
     this.records = {};
   }
 
