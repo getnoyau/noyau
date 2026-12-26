@@ -1,0 +1,6 @@
+{
+  "kind": "patch",
+  "en": [
+    "Internal: the reference images used to spot visual changes now match the current interface."
+  ]
+}
