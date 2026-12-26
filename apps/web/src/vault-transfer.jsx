@@ -182,7 +182,7 @@ function ExportCard({ call }) {
     try {
       const result = await call("/export", { method: "POST", body: JSON.stringify({ format, password: spec.plain ? undefined : password, reauth }) });
       downloadBase64(result.fileName, result.mime, result.data);
-      setDone([tr("vault.exportDone", result.entries), result.filesLeftOut ? tr("vault.exportFilesLeftOut", result.filesLeftOut) : ""].filter(Boolean).join(" "));
+      setDone([tr("vault.exportDone", result.entries), result.filesLeftOut ? tr("vault.exportFilesLeftOut", result.filesLeftOut) : "", result.unreadable?.length ? tr("vault.exportUnreadable", result.unreadable.join(", ")) : ""].filter(Boolean).join(" "));
       setPassword(""); setConfirm(""); setMaster("");
     } catch (failure) { setError(failure.message); }
     finally { setBusy(false); }

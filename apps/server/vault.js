@@ -74,6 +74,17 @@ function openInbox(privateKey, box) {
   try { return open(key, box); } finally { key.fill(0); }
 }
 
+// An entry sealed with a dead key by an earlier version: named, and never written over.
+const unreadable = (entry) => vaultError(`The entry "${entry.service}" cannot be read. Noyau keeps its data as it is: it cannot be used, changed or deleted.`, 422);
+
+function openEntry(key, entry) {
+  try { return entry.data ? open(key, entry.data) : {}; } catch { throw unreadable(entry); }
+}
+
+function readable(key, entry) {
+  try { return openEntry(key, entry); } catch { return null; }
+}
+
 const cleanText = (value, max) => String(value ?? "").trim().slice(0, max);
 
 // .env value: double quotes as soon as a character could be misread.
@@ -161,6 +172,19 @@ export class VaultService {
     return state;
   }
 
+  // The key is checked after the last wait: a lock erases it and a password change replaces it, and an entry sealed with a dead key is lost.
+  keyOf(profileId, vault, state) {
+    try { if (open(state.key, vault.check) === CHECK) return state.key; } catch {}
+    if (this.unlocked.get(profileId) === state) this.lock(profileId);
+    throw locked();
+  }
+
+  async opened(profileId, token) {
+    this.requireUi(profileId, token);
+    const vault = await this.read(profileId);
+    return { vault, key: this.keyOf(profileId, vault, this.requireUi(profileId, token)) };
+  }
+
   async status(profileId, token) {
     const vault = await this.read(profileId);
     const state = this.session(profileId);
@@ -225,7 +249,10 @@ export class VaultService {
       const salt = crypto.randomBytes(16).toString("base64");
       const kdf = { ...vault.kdf, salt };
       const key = await deriveKey(next, salt, kdf);
-      const entries = vault.entries.map((entry) => ({ ...entry, data: entry.data ? seal(key, open(oldKey, entry.data)) : null }));
+      const entries = vault.entries.map((entry) => {
+        const data = entry.data ? readable(oldKey, entry) : null;
+        return data ? { ...entry, data: seal(key, data) } : entry;
+      });
       const inbox = vault.inbox ? { ...vault.inbox, privateKey: seal(key, open(oldKey, vault.inbox.privateKey)) } : inboxKeys(key);
       await this.write(profileId, { ...vault, kdf, check: seal(key, CHECK), inbox, entries });
       await this.log(profileId, { action: "password-changed", actor: "fondateur" });
@@ -249,19 +276,19 @@ export class VaultService {
   }
 
   async entries(profileId, token) {
-    const { key } = this.requireUi(profileId, token);
-    const vault = await this.read(profileId);
-    return (vault?.entries || []).map((entry) => {
-      const data = entry.data ? open(key, entry.data) : {};
+    const { vault, key } = await this.opened(profileId, token);
+    return vault.entries.map((entry) => {
+      const data = readable(key, entry);
+      if (!data) return { id: entry.id, service: entry.service, username: "", url: "", notes: "", secrets: [], files: [], requestedBy: null, isUnreadable: true, createdAt: entry.createdAt, updatedAt: entry.updatedAt };
       const files = Object.entries(data.files || {}).map(([name, file]) => ({ name, size: Number(file?.size) || 0, mime: file?.mime || "application/octet-stream" }));
       return { id: entry.id, service: entry.service, username: data.username || "", url: data.url || "", notes: data.notes || "", secrets: entry.secretNames.map((name) => ({ name, filled: Object.hasOwn(data.values || {}, name) })), files, requestedBy: entry.requestedBy || null, createdAt: entry.createdAt, updatedAt: entry.updatedAt };
     });
   }
 
   async save(profileId, token, input) {
-    const { key } = this.requireUi(profileId, token);
+    this.requireUi(profileId, token);
     return this.serial(profileId, async () => {
-      const vault = await this.read(profileId);
+      const { vault, key } = await this.opened(profileId, token);
       const { entry, created } = this.applyInput(key, vault, input);
       await this.write(profileId, vault);
       await this.log(profileId, { action: created ? "create" : "update", actor: "fondateur", entryId: entry.id, service: entry.service, changed: Object.keys(input.values || {}).filter((name) => input.values[name]) });
@@ -271,9 +298,9 @@ export class VaultService {
 
   // Imports: every entry in one write and one journal line with counts only.
   async saveMany(profileId, token, inputs, event) {
-    const { key } = this.requireUi(profileId, token);
+    this.requireUi(profileId, token);
     return this.serial(profileId, async () => {
-      const vault = await this.read(profileId);
+      const { vault, key } = await this.opened(profileId, token);
       let created = 0;
       let updated = 0;
       for (const input of inputs) { if (this.applyInput(key, vault, input).created) created += 1; else updated += 1; }
@@ -283,12 +310,12 @@ export class VaultService {
     });
   }
 
-  // Values decrypted for server-side work (import comparison, export): never sent to a client as is.
+  // Values decrypted for server-side work (import comparison, export): never sent to a client as is. Unreadable entries are left out.
   async decryptedEntries(profileId, token) {
-    const { key } = this.requireUi(profileId, token);
-    const vault = await this.read(profileId);
-    return (vault?.entries || []).map((entry) => {
-      const data = entry.data ? open(key, entry.data) : {};
+    const { vault, key } = await this.opened(profileId, token);
+    return vault.entries.flatMap((entry) => {
+      const data = readable(key, entry);
+      if (!data) return [];
       return { id: entry.id, service: entry.service, username: data.username || "", url: data.url || "", notes: data.notes || "", values: data.values || {}, files: data.files || {} };
     });
   }
@@ -322,7 +349,7 @@ export class VaultService {
     const index = input.id ? vault.entries.findIndex((entry) => entry.id === input.id) : -1;
     if (input.id && index < 0) throw vaultError("Entry not found.", 404);
     const current = index >= 0 ? vault.entries[index] : null;
-    const old = current?.data ? open(key, current.data) : {};
+    const old = current ? openEntry(key, current) : {};
     const values = { ...(old.values || {}) };
     const files = { ...(old.files || {}) };
     const names = new Set(current?.secretNames || []);
@@ -353,9 +380,10 @@ export class VaultService {
   async remove(profileId, token, id) {
     this.requireUi(profileId, token);
     return this.serial(profileId, async () => {
-      const vault = await this.read(profileId);
+      const { vault, key } = await this.opened(profileId, token);
       const entry = vault.entries.find((item) => item.id === id);
       if (!entry) throw vaultError("Entry not found.", 404);
+      openEntry(key, entry);
       vault.entries = vault.entries.filter((item) => item.id !== id);
       await this.write(profileId, vault);
       await this.log(profileId, { action: "delete", actor: "fondateur", entryId: id, service: entry.service });
@@ -364,11 +392,10 @@ export class VaultService {
   }
 
   async reveal(profileId, token, id, name, { action = "reveal" } = {}) {
-    const { key } = this.requireUi(profileId, token);
-    const vault = await this.read(profileId);
-    const entry = vault?.entries.find((item) => item.id === id);
+    const { vault, key } = await this.opened(profileId, token);
+    const entry = vault.entries.find((item) => item.id === id);
     if (!entry) throw vaultError("Entry not found.", 404);
-    const value = entry.data ? open(key, entry.data).values?.[name] : undefined;
+    const value = openEntry(key, entry).values?.[name];
     if (value === undefined) throw vaultError("This value has not been filled in yet.", 404);
     await this.log(profileId, { action: REVEAL_ACTIONS.has(action) ? action : "reveal", actor: "fondateur", entryId: id, service: entry.service, secret: name });
     return { value };
@@ -376,11 +403,10 @@ export class VaultService {
 
   // Server-side check of a token just pasted (playbook access session): values go to the provider's API, never back to a client.
   async verificationValues(profileId, token, id) {
-    const { key } = this.requireUi(profileId, token);
-    const vault = await this.read(profileId);
-    const entry = vault?.entries.find((item) => item.id === id);
+    const { vault, key } = await this.opened(profileId, token);
+    const entry = vault.entries.find((item) => item.id === id);
     if (!entry) throw vaultError("Entry not found.", 404);
-    const data = entry.data ? open(key, entry.data) : {};
+    const data = openEntry(key, entry);
     const values = { ...(data.values || {}) };
     for (const [name, file] of Object.entries(data.files || {})) values[name] = Buffer.from(file.data, "base64");
     await this.log(profileId, { action: "verify", actor: "fondateur", entryId: id, service: entry.service });
@@ -388,11 +414,10 @@ export class VaultService {
   }
 
   async readFile(profileId, token, id, fileName) {
-    const { key } = this.requireUi(profileId, token);
-    const vault = await this.read(profileId);
-    const entry = vault?.entries.find((item) => item.id === id);
+    const { vault, key } = await this.opened(profileId, token);
+    const entry = vault.entries.find((item) => item.id === id);
     if (!entry) throw vaultError("Entry not found.", 404);
-    const file = entry.data ? open(key, entry.data).files?.[fileName] : undefined;
+    const file = openEntry(key, entry).files?.[fileName];
     if (!file) throw vaultError("File not found in this entry.", 404);
     await this.log(profileId, { action: "download", actor: "fondateur", entryId: id, service: entry.service, file: fileName });
     return { name: fileName, mime: file.mime || "application/octet-stream", size: file.size || 0, data: file.data };
@@ -421,7 +446,7 @@ export class VaultService {
       const state = this.session(profileId);
       if (state) {
         const existing = vault.entries.find((entry) => entry.service.toLowerCase() === service.toLowerCase());
-        const { entry, created } = this.applyInput(state.key, vault, { ...input, service: existing?.service || service, id: existing?.id });
+        const { entry, created } = this.applyInput(this.keyOf(profileId, vault, state), vault, { ...input, service: existing?.service || service, id: existing?.id });
         await this.write(profileId, vault);
         await this.log(profileId, { action: created ? "create" : "update", actor: agent || "agent", via, entryId: entry.id, service, changed: secretNames });
         return { id: entry.id, service, pending: false };
@@ -452,6 +477,8 @@ export class VaultService {
         let data;
         try { data = openInbox(privateKey, item.box); } catch { kept.push(item); continue; }
         const existing = vault.entries.find((entry) => entry.service.toLowerCase() === item.service.toLowerCase());
+        // The entry it belongs to is unreadable: it waits, and the others still join theirs.
+        if (existing && !readable(key, existing)) { kept.push(item); continue; }
         const { entry } = this.applyInput(key, vault, { ...data, username: data.username || undefined, url: data.url || undefined, notes: data.notes || undefined, service: existing?.service || item.service, id: existing?.id });
         merged.push({ entryId: entry.id, service: item.service });
       }
@@ -492,7 +519,7 @@ export class VaultService {
     const entries = vault?.entries || [];
     const entry = entries.find((item) => item.id === ref) || entries.find((item) => item.service.toLowerCase() === String(ref || "").toLowerCase());
     if (!entry) throw vaultError(`No entry "${ref}" in this project's vault.`, 404);
-    const value = entry.data ? open(state.key, entry.data).values?.[name] : undefined;
+    const value = openEntry(this.keyOf(profileId, vault, state), entry).values?.[name];
     if (value === undefined) throw vaultError(`"${name}" is not set for ${entry.service}: ask the founder to fill it in.`, 404);
     await consume(value);
     await this.log(profileId, { action: purpose, actor: agent || "agent", entryId: entry.id, service: entry.service, secret: name });
@@ -510,7 +537,7 @@ export class VaultService {
     const entries = vault?.entries || [];
     const entry = entries.find((item) => item.id === ref) || entries.find((item) => item.service.toLowerCase() === String(ref || "").toLowerCase());
     if (!entry) throw vaultError(`No entry "${ref}" in this project's vault.`, 404);
-    const value = entry.data ? open(state.key, entry.data).values?.[name] : undefined;
+    const value = openEntry(this.keyOf(profileId, vault, state), entry).values?.[name];
     if (value === undefined) throw vaultError(`"${name}" is not set for ${entry.service}: ask the founder to fill it in.`, 404);
     const root = await fs.realpath(cwd);
     const target = path.resolve(root, String(file));

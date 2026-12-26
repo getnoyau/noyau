@@ -1,0 +1,6 @@
+{
+  "kind": "patch",
+  "en": [
+    "Vault: saving an entry at the very moment the vault locked or its master password changed could make the whole vault impossible to open. Such a save is now refused, and in a vault already damaged this way your healthy entries show again, with the unreadable one named and its data left untouched."
+  ]
+}

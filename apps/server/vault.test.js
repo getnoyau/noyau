@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import test from "node:test";
 import assert from "node:assert/strict";
+import crypto from "node:crypto";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
-import { VaultService, upsertEnv } from "./vault.js";
+import { VaultService, seal, upsertEnv } from "./vault.js";
 
 const fastKdf = { N: 2 ** 10, r: 8, p: 1 };
 const make = async (extra = {}) => {
@@ -223,4 +224,79 @@ test("parallel master password attempts share one budget, password change includ
   assert.equal(outcomes.filter((item) => item.reason?.statusCode === 403).length, 5);
   assert.equal(outcomes.filter((item) => item.reason?.statusCode === 429).length, 7);
   await assert.rejects(vault.changePassword("p", token, "mot de passe maître solide", "un autre mot de passe"), (error) => error.statusCode === 429);
+});
+
+const FIRST = "a made up master password";
+const SECOND = "another made up password";
+const isLocked = (error) => error.statusCode === 423;
+
+test("a save that waited behind a lock, a password change or a stale unlock is refused, and the vault stays whole", async (t) => {
+  const open = async () => {
+    const made = await make();
+    t.after(() => fs.rm(made.dataDir, { recursive: true, force: true }));
+    const { token } = await made.vault.setup("p", FIRST);
+    await made.vault.save("p", token, { service: "Stripe", values: { key: "v1" } });
+    return { vault: made.vault, token };
+  };
+  const late = { service: "Late", values: { key: "x" } };
+  const isWhole = async (vault, password) => {
+    vault.lock("p");
+    const { token } = await vault.unlock("p", password);
+    const entries = await vault.entries("p", token);
+    assert.deepEqual(entries.map((entry) => [entry.service, entry.isUnreadable]), [["Stripe", undefined]]);
+    assert.equal((await vault.reveal("p", token, entries[0].id, "key")).value, "v1");
+  };
+
+  const behindLock = await open();
+  for (const start of [() => behindLock.vault.save("p", behindLock.token, late), () => behindLock.vault.saveMany("p", behindLock.token, [late], { action: "import" }), () => behindLock.vault.entries("p", behindLock.token)]) {
+    const waiting = start();
+    behindLock.vault.lock("p");
+    await assert.rejects(waiting, isLocked);
+    behindLock.token = (await behindLock.vault.unlock("p", FIRST)).token;
+  }
+  await isWhole(behindLock.vault, FIRST);
+
+  const behindChange = await open();
+  const change = behindChange.vault.changePassword("p", behindChange.token, FIRST, SECOND);
+  await Promise.all([change, assert.rejects(behindChange.vault.save("p", behindChange.token, late), isLocked)]);
+  await isWhole(behindChange.vault, SECOND);
+
+  const staleUnlock = await open();
+  const changing = staleUnlock.vault.changePassword("p", staleUnlock.token, FIRST, SECOND);
+  const stale = await staleUnlock.vault.unlock("p", FIRST);
+  await changing;
+  await assert.rejects(staleUnlock.vault.save("p", stale.token, late), isLocked);
+  await isWhole(staleUnlock.vault, SECOND);
+});
+
+test("a vault damaged by an earlier version: healthy entries work, the unreadable one is named and never touched", async (t) => {
+  const { dataDir, vault } = await make();
+  t.after(() => fs.rm(dataDir, { recursive: true, force: true }));
+  const { token } = await vault.setup("p", FIRST);
+  const healthy = await vault.save("p", token, { service: "Stripe", values: { key: "v1" } });
+  const { id } = await vault.save("p", token, { service: "Late", values: { key: "x" } });
+  const stored = await vault.read("p");
+  stored.entries[1].data = seal(crypto.randomBytes(32), { values: { key: "x" } });
+  await vault.write("p", stored);
+  const damaged = JSON.stringify(stored.entries[1].data);
+
+  assert.deepEqual((await vault.entries("p", token)).map((entry) => [entry.service, Boolean(entry.isUnreadable)]), [["Stripe", false], ["Late", true]]);
+  assert.deepEqual((await vault.decryptedEntries("p", token)).map((entry) => entry.service), ["Stripe"]);
+  const isNamed = (error) => error.statusCode === 422 && error.message.includes('"Late"');
+  await assert.rejects(vault.save("p", token, { id, service: "Late", values: { key: "y" } }), isNamed);
+  await assert.rejects(vault.remove("p", token, id), isNamed);
+  await assert.rejects(vault.reveal("p", token, id, "key"), isNamed);
+  await assert.rejects(vault.deposit("p", { service: "Late", values: { other: "y" } }, { agent: "Nimbus" }), isNamed);
+  await vault.save("p", token, { id: healthy.id, service: "Stripe", values: { key: "v2" } });
+
+  // Sent while locked: the one for the unreadable entry waits, the other one joins its own.
+  vault.lock("p");
+  await vault.deposit("p", { service: "Late", values: { other: "y" } });
+  await vault.deposit("p", { service: "Stripe", values: { hook: "h1" } });
+  const { token: again } = await vault.unlock("p", FIRST);
+  const { token: next } = await vault.changePassword("p", again, FIRST, SECOND);
+  assert.deepEqual([(await vault.reveal("p", next, healthy.id, "key")).value, (await vault.reveal("p", next, healthy.id, "hook")).value], ["v2", "h1"]);
+  const after = await vault.read("p");
+  assert.equal(JSON.stringify(after.entries.find((entry) => entry.id === id).data), damaged, "not one byte of it changed");
+  assert.deepEqual(after.pending.map((item) => item.service), ["Late"]);
 });

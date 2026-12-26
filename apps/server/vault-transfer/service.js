@@ -117,6 +117,7 @@ export class VaultTransfer {
     if (spec.plain && !reauthenticated) throw transferError("Confirm with your master password or a passkey before a plain export.", 428, "reauth");
     if (!spec.plain && String(password || "").length < MIN_EXPORT_PASSWORD) throw transferError(`Export password too short (${MIN_EXPORT_PASSWORD} characters minimum).`);
     const records = (await this.vault.decryptedEntries(scope, token)).map(recordFromVault);
+    const unreadable = (await this.vault.entries(scope, token)).filter((entry) => entry.isUnreadable).map((entry) => entry.service);
     const bytes = await this.exclusive(async () => {
       if (format === "bitwarden-encrypted") return Buffer.from(JSON.stringify(await encryptedBitwardenJson(records, password), null, 2));
       if (format === "kdbx") return kdbxFromRecords(records, password);
@@ -126,7 +127,7 @@ export class VaultTransfer {
     const files = records.reduce((count, record) => count + record.files.length, 0);
     await this.vault.log(scope, { action: "export", actor: "fondateur", format, entries: records.length });
     await this.audit({ profileId, action: "vault.export", projectId, details: { format, entries: records.length, plain: spec.plain } });
-    return { fileName: spec.file, mime: spec.mime, data: bytes.toString("base64"), entries: records.length, filesLeftOut: format === "kdbx" ? 0 : files };
+    return { fileName: spec.file, mime: spec.mime, data: bytes.toString("base64"), entries: records.length, filesLeftOut: format === "kdbx" ? 0 : files, ...(unreadable.length ? { unreadable } : {}) };
   }
 
   // A stable device id per vault lets Vaultwarden recognise Noyau instead of mailing a new-device alert each time.

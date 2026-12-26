@@ -245,6 +245,7 @@ export default function VaultView({ api, project }) {
 
   useEffect(() => { if (status?.unlocked && tab === "log") call("/log").then((result) => setLog(result.events || [])).catch(() => {}); }, [tab, status?.unlocked, call]);
 
+  const readableEntries = entries.filter((entry) => !entry.isUnreadable);
   const visible = entries.filter((entry) => (!query || `${entry.service} ${entry.username} ${entry.url} ${entry.notes}`.toLowerCase().includes(query.toLowerCase())))
     .sort((a, b) => Number(Boolean(b.requestedBy)) - Number(Boolean(a.requestedBy)) || a.service.localeCompare(b.service));
 
@@ -265,8 +266,8 @@ export default function VaultView({ api, project }) {
       {tab === "entries" && <>
         <input className="vault-search" type="search" placeholder={tr("common.search")} value={query} onChange={(event) => setQuery(event.target.value)} />
         <button type="button" className="vault-primary" onClick={() => setEditing({})}>+ {tr("vault.newEntry")}</button>
-        {entries.length > 0 && <TodoCardMenu label={tr("vault.vaultActions")} className="vault-menu" panelClassName="vault-menu-panel">
-          <button type="button" onClick={() => setBitwarden({ entries, name: project.name })}>{tr("vault.bitwardenExportAll")}</button>
+        {readableEntries.length > 0 && <TodoCardMenu label={tr("vault.vaultActions")} className="vault-menu" panelClassName="vault-menu-panel">
+          <button type="button" onClick={() => setBitwarden({ entries: readableEntries, name: project.name })}>{tr("vault.bitwardenExportAll")}</button>
         </TodoCardMenu>}
       </>}
       <span className="vault-timer" title={tr("vault.locksAutomaticallyAfter15Min")}>{tr("vault.locks", `${Math.floor(remaining / 60)}:${String(remaining % 60).padStart(2, "0")}`)}</span>
@@ -284,14 +285,15 @@ export default function VaultView({ api, project }) {
               <h3>{entry.service}</h3>
               {entry.requestedBy && <span className="vault-badge" title={entry.requestedBy.note || ""}>{tr("vault.requested", entry.requestedBy.agent || tr("vault.agent"))}</span>}
             </div>
-            <div className="vault-card-actions">
+            {!entry.isUnreadable && <div className="vault-card-actions">
               <button type="button" onClick={() => setEditing(entry)}>{entry.requestedBy ? tr("vault.fill") : tr("common.edit")}</button>
               <TodoCardMenu label={tr("vault.entryActions", entry.service)} className="vault-menu" panelClassName="vault-menu-panel">
                 <button type="button" onClick={() => setBitwarden({ entries: [entry], name: entry.service })}>{tr("vault.bitwardenExport")}</button>
                 <button type="button" className="danger" onClick={() => remove(entry)}>{tr("common.delete")}</button>
               </TodoCardMenu>
-            </div>
+            </div>}
           </header>
+          {entry.isUnreadable && <p className="vault-notes">{tr("vault.unreadableEntry")}</p>}
           {(entry.username || entry.url) && <div className="vault-meta">
             {entry.username && <span>{entry.username}</span>}
             {entry.url && <a href={/^https?:\/\//.test(entry.url) ? entry.url : `https://${entry.url}`} target="_blank" rel="noreferrer noopener">{entry.url}</a>}
