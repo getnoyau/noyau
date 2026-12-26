@@ -1,6 +1,0 @@
-{
-  "kind": "patch",
-  "en": [
-    "Linear: connecting an account failed with \"Invalid key length\" unless Noyau's access key had exactly 32 characters. It now works with any access key, and accounts already connected stay connected."
-  ]
-}

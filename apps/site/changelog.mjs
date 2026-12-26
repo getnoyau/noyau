@@ -5,7 +5,7 @@
 // package.json's version (test/changelog.test.js). A release translates it, then takes its notes from it (scripts/release-notes.mjs).
 export const CHANGELOG = [
   {
-    from: "0.365.7", to: "0.365.7", start: "2026-12-26", end: "2026-12-26",
+    from: "0.365.7", to: "0.365.8", start: "2026-12-26", end: "2026-12-26",
     en: { title: "Latest improvements", items: [
       "In Firefox and Safari, leaving a Noyau page while it was still loading could bring you back to it. You now go where you asked.",
       "Vault: opening an entry while another one was being edited kept the first entry's name, login, address and notes. Saving then wrote them over the second entry and deleted its passwords and keys whose names the first entry did not have. Each entry now opens with its own values. If an entry in your vault looks like a copy of another one, check its passwords and keys.",
@@ -15,6 +15,8 @@ export const CHANGELOG = [
       "Vault, prices, model gateway, AI workers, OpenRouter accounts, comments and Review: when a save is refused after you opened something else, a message now names what was not saved.",
       "Costs: the Save button of the price form is readable again.",
       "Internal: the reference images used to spot visual changes now match the current interface.",
+      "Linear: connecting an account failed with \"Invalid key length\" unless Noyau's access key had exactly 32 characters. It now works with any access key, and accounts already connected stay connected.",
+      "Vault: saving an entry at the very moment the vault locked or its master password changed could make the whole vault impossible to open. Such a save is now refused, and in a vault already damaged this way your healthy entries show again. If one of your entries is shown as unreadable, change its password or key at its provider, then add it again as a new entry.",
     ] },
   },
   {
