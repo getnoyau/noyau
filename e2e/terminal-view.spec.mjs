@@ -174,6 +174,11 @@ async function expectFitted(page, label) {
   }).toPass({ timeout: 10_000 });
 }
 const paneSize = async (id) => (await noyau.tmux("display-message", "-p", "-t", id, "#{pane_width}x#{pane_height}")).trim();
+// tmux keeps one row for its status bar. The page fits first and tmux follows: until then it still has the size of the conversation view.
+const expectTmuxHasGrid = (page, id, label) => expect.poll(async () => {
+  const shown = await page.locator(".terminal-frame .xterm-rows > div").count();
+  return Number((await paneSize(id)).split("x")[1]) - (shown - 1);
+}, { timeout: 10_000, message: `${label}: tmux has the rows on screen` }).toBe(0);
 
 for (const { phone, size, resized } of [
   { phone: false, size: { width: 1280, height: 800 }, resized: { width: 1000, height: 620 } },
@@ -190,6 +195,7 @@ for (const { phone, size, resized } of [
       expect(await auditUi(page, { scope: ".terminal-page", touchMin: phone ? 36 : 24 }), "terminal pane audit").toEqual([]);
       if (SHOTS) await page.screenshot({ path: `${SHOTS}/terminal-fit-${size.width}.png` });
 
+      await expectTmuxHasGrid(page, ids.text, "opened");
       const before = await paneSize(ids.text);
       await page.setViewportSize(resized);
       await expect.poll(() => paneSize(ids.text), { timeout: 10_000, message: "tmux follows the new size" }).not.toBe(before);
@@ -198,6 +204,7 @@ for (const { phone, size, resized } of [
       await page.setViewportSize(size);
       await expect.poll(() => paneSize(ids.text), { timeout: 10_000, message: "tmux returns to the first size" }).toBe(before);
       await expectFitted(page, "restored");
+      await expectTmuxHasGrid(page, ids.text, "restored");
 
       // Reading the clipboard back needs a permission only Chromium grants to tests.
       if (phone || browserName !== "chromium") return;
