@@ -65,6 +65,7 @@ export function AccountCheckDialog({ api, request, onClose, onNeedsConsent }) {
       </>}
       {isDone && <Banner tone="success">{tr(through === "api" ? "comments.checkApiMatch" : "comments.checkMatch", name(found.seen))}</Banner>}
       {isNew && <Banner title={tr("comments.checkUse", name(found.seen))}>{tr("comments.checkUseHelp")}</Banner>}
+      {movesMouse && (isDone || isNew) && <p className="cmt-why">{tr("comments.checkStaysOpen")}</p>}
       {isOther && <Banner tone="warning" title={tr("comments.checkOther", name(found.seen), name(network.handle))}>{tr(found.inSwitcher ? "comments.checkOtherThere" : "comments.checkOtherHelp", name(network.handle))}</Banner>}
       {found?.outcome === "signedOut" && <Banner tone="warning" title={tr("comments.checkSignedOut", network.label)}>{tr("comments.checkSignedOutHelp")}</Banner>}
       {found?.outcome === "unreadable" && <Banner tone="warning" title={tr("comments.checkUnreadable")}>{tr("comments.checkUnreadableHelp")}</Banner>}

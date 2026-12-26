@@ -2728,6 +2728,7 @@
   "comments.checkHands": "Leave the mouse and the keyboard alone for a few seconds. Ctrl+Alt+Esc stops everything.",
   "comments.checkMoves": "The mouse will move by itself for a few seconds.",
   "comments.checkMovesHelp": "Noyau opens {0} in the Chrome of this computer and reads which account is signed in. It types nothing. Stop at any time here, or with Ctrl+Alt+Esc.",
+  "comments.checkStaysOpen": "The page stays open in your Chrome: close it when you want.",
   "comments.checkStart": "Start the check",
   "comments.checkStop": "Stop",
   "comments.checkMatch": "Chrome is signed in as {0}: the account of this project.",

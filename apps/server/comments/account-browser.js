@@ -7,7 +7,6 @@ const HOLD_MS = 90_000;
 const SCREEN_TRIES = 6;
 const SCREEN_RETRY_MS = 2_500;
 const CLOSE_MS = 3_000;
-const CLOSE_SETTLE_MS = 500;
 const fail = (message, statusCode, code) => Object.assign(new Error(message), { statusCode, code });
 const pause = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
 
@@ -31,13 +30,12 @@ export function createAccountBrowser({ sessions, lentTabs, computerBrowser, hold
 
   async function throughScreen({ id, profileId }) {
     const browser = computerBrowser();
-    const opened = [];
     const open = async (url) => {
       for (let attempt = 1; ; attempt += 1) {
         // Stopped from the screen itself (Ctrl+Alt+Escape): nothing moves again.
         if (!sessions.has(id)) throw stopped();
         try {
-          if (await browser.route({ sessionId: id, profileId, body: { url } })) { opened.push(new URL(url).host); return; }
+          if (await browser.route({ sessionId: id, profileId, body: { url } })) return;
           throw fail("Chrome is not connected to Noyau on this computer.", 409, "chromeMissing");
         } catch (error) {
           if (error.statusCode !== 409 || error.code === "chromeMissing" || attempt >= SCREEN_TRIES) throw error;
@@ -49,22 +47,14 @@ export function createAccountBrowser({ sessions, lentTabs, computerBrowser, hold
       goto: open,
       read: async () => { const tab = browser.get(id); if (!tab) throw stopped(); return tab.read(); },
       click: (control) => browser.get(id).act("agent", { type: "click", selector: `@${control.center.x},${control.center.y}` }),
-      // Each address opened its own tab. One is closed only while it is the page in front: never a page of the person.
-      async closeTab() {
-        for (const host of opened.reverse()) {
-          const tab = browser.get(id);
-          const page = await tab?.read();
-          if (!page || new URL(page.url).host !== host) return;
-          await tab.perform("agent", { type: "press", key: "Control+w" });
-          await pause(CLOSE_SETTLE_MS);
-        }
-      },
+      // Its tabs stay open: on a screen nothing proves that the tab in front is Noyau's own, and the person's could hold a draft.
+      closeTab: async () => {},
       release: () => { browser.stop(id); },
     };
   }
 
   return {
-    // One at a time per call; whatever happens, Chrome is given back. closesTab(result): the page is of no more use to the person.
+    // One at a time per call; whatever happens, Chrome is given back. closesTab(result): the page is of no more use to the person. Only the extension closes it.
     // signal: the person closed the window that asked.
     async use({ projectId, profileId }, work, { closesTab = () => false, signal = null } = {}) {
       const id = `noyau-check-${crypto.randomBytes(6).toString("hex")}`;
