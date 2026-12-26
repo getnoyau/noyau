@@ -6,11 +6,29 @@
 export const CHANGELOG = [
   {
     from: "0.366.0", to: "0.366.1", start: "2026-12-26", end: "2026-12-26",
-    en: { title: "Latest improvements", items: [
+    en: { title: "Vault: replaced and deleted values can be restored for 30 days", items: [
       "Vault: what an edit, an import or a deletion takes out of an entry is now kept for 30 days, encrypted like the rest of the vault. Open the menu of an entry, then Previous values, to put back one value or all of them.",
       "Vault: Delete now moves an entry to Recently deleted for 30 days, where you can restore it. Agents lose access to it at once. Delete permanently, offered next to it, erases the entry, its files and its previous values immediately.",
       "Vault: an entry damaged by an earlier version is repaired when you unlock the vault, whenever that is possible, and Noyau reminds you to change its password or key at the provider. An entry that stays unreadable can now be deleted permanently, after a confirmation.",
       "Replacing Noyau's access key with the rotation script now keeps Linear accounts and the tokens of linked machines. The script also says what it could not carry over, and in that case asks you to keep the backup of the old files.",
+    ] },
+    fr: { title: "Coffre : les valeurs remplacées ou supprimées se restaurent pendant 30 jours", items: [
+      "Coffre : ce qu’une modification, un import ou une suppression retire d’une entrée est maintenant gardé 30 jours, chiffré comme le reste du coffre. Ouvrez le menu d’une entrée, puis « Valeurs précédentes », pour remettre une valeur ou toutes.",
+      "Coffre : « Supprimer » déplace maintenant une entrée dans « Supprimées récemment » pendant 30 jours, d’où vous pouvez la restaurer. Les agents en perdent l’accès aussitôt. « Supprimer définitivement », proposé à côté, efface immédiatement l’entrée, ses fichiers et ses valeurs précédentes.",
+      "Coffre : une entrée abîmée par une version antérieure est réparée quand vous déverrouillez le coffre, chaque fois que c’est possible, et Noyau vous rappelle de changer son mot de passe ou sa clé auprès du service concerné. Une entrée qui reste illisible peut maintenant être supprimée définitivement, après une confirmation.",
+      "Remplacer la clé d’accès de Noyau avec le script de rotation conserve maintenant les comptes Linear et les jetons des machines liées. Le script indique aussi ce qu’il n’a pas pu reprendre et, dans ce cas, vous demande de garder la sauvegarde des anciens fichiers.",
+    ] },
+    es: { title: "Bóveda: los valores reemplazados o eliminados se pueden restaurar durante 30 días", items: [
+      "Bóveda: lo que una edición, una importación o una eliminación quita de una entrada se conserva ahora 30 días, cifrado como el resto de la bóveda. Abre el menú de una entrada y luego «Valores anteriores» para recuperar un valor o todos.",
+      "Bóveda: «Eliminar» mueve ahora una entrada a «Eliminadas recientemente» durante 30 días, desde donde puedes restaurarla. Los agentes pierden el acceso al instante. «Eliminar definitivamente», que aparece al lado, borra de inmediato la entrada, sus archivos y sus valores anteriores.",
+      "Bóveda: una entrada dañada por una versión anterior se repara al desbloquear la bóveda, siempre que sea posible, y Noyau te recuerda que cambies su contraseña o clave en el servicio correspondiente. Una entrada que sigue ilegible se puede eliminar ahora definitivamente, tras una confirmación.",
+      "Reemplazar la clave de acceso de Noyau con el script de rotación conserva ahora las cuentas de Linear y los tokens de las máquinas vinculadas. El script también indica lo que no ha podido conservar y, en ese caso, te pide que guardes la copia de seguridad de los archivos antiguos.",
+    ] },
+    de: { title: "Tresor: Ersetzte und gelöschte Werte lassen sich 30 Tage lang wiederherstellen", items: [
+      "Tresor: Was eine Bearbeitung, ein Import oder eine Löschung aus einem Eintrag entfernt, wird jetzt 30 Tage lang aufbewahrt, verschlüsselt wie der übrige Tresor. Öffne das Menü eines Eintrags und dann „Frühere Werte“, um einen Wert oder alle zurückzuholen.",
+      "Tresor: „Löschen“ verschiebt einen Eintrag jetzt für 30 Tage nach „Kürzlich gelöscht“, wo du ihn wiederherstellen kannst. Agenten verlieren sofort den Zugriff darauf. „Endgültig löschen“ direkt daneben entfernt den Eintrag, seine Dateien und seine früheren Werte sofort.",
+      "Tresor: Ein Eintrag, den eine frühere Version beschädigt hat, wird beim Entsperren des Tresors repariert, wann immer das möglich ist, und Noyau erinnert dich daran, sein Passwort oder seinen Schlüssel beim jeweiligen Anbieter zu ändern. Ein Eintrag, der unlesbar bleibt, lässt sich jetzt nach einer Bestätigung endgültig löschen.",
+      "Wird der Zugangsschlüssel von Noyau mit dem Rotationsskript ersetzt, bleiben Linear-Konten und die Token verknüpfter Rechner jetzt erhalten. Das Skript nennt außerdem, was es nicht übernehmen konnte, und bittet dich in diesem Fall, die Sicherung der alten Dateien zu behalten.",
     ] },
   },
   {
