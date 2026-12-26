@@ -3,18 +3,19 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import "./vault.css";
 import { tr, LOCALE, trKey } from "./i18n.js";
 import { RefusedSaves, useRefusedSaves, useStillOpen } from "./ui/refused-saves.jsx";
-import { NoyauLoading } from "./noyau-loader.jsx";
 import { noyauConfirm } from "./dialog-host.jsx";
+import { NoyauLoading } from "./noyau-loader.jsx";
 import { downloadBase64, fromBase64, toBase64 } from "./vault-bytes.js";
 import { VaultTransferPanel } from "./vault-transfer.jsx";
 import { BitwardenExportSheet } from "./vault-bitwarden-sheet.jsx";
+import { DeletedList, DeleteEntryDialog, ExposedNotice, PreviousValuesDialog, deletedEntries, withKeptRoom } from "./vault-kept.jsx";
 import { TodoCardMenu } from "./todo-card-menu.jsx";
 
 // Vault session tokens, one per project: in memory only, lost on page reload.
 const sessions = new Map();
 export const vaultSessions = sessions;
 const REVEAL_MS = 30_000;
-const ACTIONS = { setup: trKey("misc.vaultCreated"), unlock: trKey("misc.unlocked"), "unlock-failed": trKey("misc.passwordRefused"), lock: trKey("misc.locked"), create: trKey("misc.entryAdded"), update: trKey("misc.entryUpdated"), delete: trKey("misc.entryDeleted"), reveal: trKey("misc.valueShown"), copy: trKey("misc.valueCopied"), download: trKey("misc.fileDownloaded"), inject: trKey("misc.injectedIntoEnv"), plugin: trKey("vault.sentToPlugin"), request: trKey("misc.requestedAgent"), "password-changed": trKey("misc.masterPasswordChanged"), import: trKey("vault.imported"), export: trKey("vault.exported"), "reauth-failed": trKey("vault.reAuthenticationRefused"), settings: trKey("vault.settingsChanged"), bitwarden: trKey("vault.exportedToBitwarden") };
+const ACTIONS = { setup: trKey("misc.vaultCreated"), unlock: trKey("misc.unlocked"), "unlock-failed": trKey("misc.passwordRefused"), lock: trKey("misc.locked"), create: trKey("misc.entryAdded"), update: trKey("misc.entryUpdated"), delete: trKey("misc.entryDeleted"), reveal: trKey("misc.valueShown"), copy: trKey("misc.valueCopied"), download: trKey("misc.fileDownloaded"), inject: trKey("misc.injectedIntoEnv"), plugin: trKey("vault.sentToPlugin"), request: trKey("misc.requestedAgent"), "password-changed": trKey("misc.masterPasswordChanged"), import: trKey("vault.imported"), export: trKey("vault.exported"), "reauth-failed": trKey("vault.reAuthenticationRefused"), settings: trKey("vault.settingsChanged"), bitwarden: trKey("vault.exportedToBitwarden"), "delete-permanent": trKey("vault.logDeletedPermanently"), restore: trKey("vault.logRestored"), forget: trKey("vault.logForgotten"), "reveal-previous": trKey("vault.logPreviousShown"), "kept-expired": trKey("vault.logExpired"), recovered: trKey("vault.logRecovered"), "exposed-dismissed": trKey("vault.logExposedDone") };
 
 const formatBytes = (bytes) => bytes >= 1024 * 1024 ? tr("common.mb", (bytes / (1024 * 1024)).toFixed(1)) : bytes >= 1024 ? tr("common.kb", (bytes / 1024).toFixed(1)) : tr("common.b", bytes || 0);
 
@@ -212,15 +213,19 @@ export default function VaultView({ api, project }) {
   const [editing, setEditing] = useState(null);
   const refused = useRefusedSaves();
   const [bitwarden, setBitwarden] = useState(null);
+  const [kept, setKept] = useState([]);
+  const [deleting, setDeleting] = useState(null);
+  const [previousOf, setPreviousOf] = useState(null);
   const [error, setError] = useState("");
   const [now, setNow] = useState(Date.now());
   const lockAt = useRef(0);
 
-  const relock = useCallback(() => { sessions.delete(project.id); setBitwarden(null); setEntries([]); setLog([]); setEditing(null); setStatus((current) => current ? { ...current, unlocked: false } : current); }, []);
+  const relock = useCallback(() => { sessions.delete(project.id); setBitwarden(null); setEntries([]); setKept([]); setDeleting(null); setPreviousOf(null); setLog([]); setEditing(null); setStatus((current) => current ? { ...current, unlocked: false } : current); }, []);
   const call = useCallback(async (path, options = {}) => {
     try {
       const token = sessions.get(project.id);
-      const result = await api(base + path, { ...options, headers: { ...(options.headers || {}), ...(token ? { "X-Noyau-Vault": token } : {}) } });
+      const send = (url) => api(base + url, { ...options, headers: { ...(options.headers || {}), ...(token ? { "X-Noyau-Vault": token } : {}) } });
+      const result = await withKeptRoom(send, path);
       if (token) lockAt.current = Date.now() + (status?.idleMs || 15 * 60_000);
       return result;
     } catch (failure) { if (failure.status === 423) relock(); throw failure; }
@@ -232,10 +237,12 @@ export default function VaultView({ api, project }) {
       setStatus(next);
       if (!next.unlocked) { sessions.delete(project.id); return; }
       lockAt.current = Date.parse(next.lockAt);
-      setEntries((await call("/entries")).entries || []);
+      const [current, previous] = await Promise.all([call("/entries"), call("/kept").catch((failure) => { setError(failure.message); return {}; })]);
+      setEntries(current.entries || []);
+      setKept(previous.kept || []);
     } catch (failure) { setError(failure.message); }
   }, [call]);
-  useEffect(() => { setStatus(null); setEntries([]); setTab("entries"); load(); }, [project.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { setStatus(null); setEntries([]); setKept([]); setDeleting(null); setPreviousOf(null); setTab("entries"); load(); }, [project.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (!status?.unlocked) return undefined;
@@ -253,13 +260,32 @@ export default function VaultView({ api, project }) {
   if (!status.unlocked) return <div className="vault-view"><RefusedSaves saves={refused} /><LockScreen initialized={status.initialized} projectName={project.name} call={call} onOpen={(result) => { sessions.set(project.id, result.token); lockAt.current = Date.now() + result.idleMs; load(); }} /></div>;
 
   const remaining = Math.max(0, Math.round((lockAt.current - now) / 1000));
-  const remove = async (entry) => { if (!(await noyauConfirm(tr("vault.deleteVault", entry.service), { tone: "danger" }))) return; try { await call(`/entries/${entry.id}`, { method: "DELETE" }); load(); } catch (failure) { setError(failure.message); } };
+  const remove = async (entry, { permanent }) => {
+    await call(`/entries/${entry.id}${permanent ? "?permanent=1" : ""}`, { method: "DELETE" });
+    setDeleting((current) => (current === entry ? null : current));
+    setEditing((current) => (current?.id === entry.id ? null : current));
+    await load();
+  };
+  const eraseUnreadable = async (entry) => {
+    if (await noyauConfirm(tr("vault.eraseUnreadableAsk", entry.service), { title: tr("vault.deleteTitle", entry.service), confirmLabel: tr("vault.deletePermanently"), tone: "danger" })) await remove(entry, { permanent: true });
+  };
+  const dismissExposed = async (entry) => { await call(`/entries/${entry.id}/exposed/dismiss`, { method: "POST" }); await load(); };
+  const restore = async (record, pick = {}) => {
+    const result = await call(`/kept/${record.id}/restore`, { method: "POST", body: JSON.stringify(pick) });
+    await load();
+    if (result.missing?.length) throw new Error(tr("vault.restoredWithoutFiles", result.missing.join(", ")));
+  };
+  const forget = async (entryId) => { await call(`/entries/${entryId}/kept`, { method: "DELETE" }); await load(); };
+  const orShow = (work) => async (record) => { try { await work(record); } catch (failure) { setError(failure.message); } };
+  const deleted = deletedEntries(kept);
+  const previousValues = (id) => kept.filter((record) => record.entryId === id && !record.isDeleted);
   const lock = async () => { try { await call("/lock", { method: "POST" }); } catch {} relock(); };
 
   return <div className="vault-view">
     <div className="vault-toolbar">
       <div className="vault-tabs">
         <button type="button" className={tab === "entries" ? "active" : ""} onClick={() => setTab("entries")}>{tr("vault.logins")} <b>{entries.length}</b></button>
+        {(deleted.length > 0 || tab === "deleted") && <button type="button" className={tab === "deleted" ? "active" : ""} onClick={() => setTab("deleted")}>{tr("vault.recentlyDeleted")} <b>{deleted.length}</b></button>}
         <button type="button" className={tab === "transfer" ? "active" : ""} onClick={() => setTab("transfer")}>{tr("vault.importExport")}</button>
         <button type="button" className={tab === "log" ? "active" : ""} onClick={() => setTab("log")}>{tr("common.log")}</button>
       </div>
@@ -289,10 +315,13 @@ export default function VaultView({ api, project }) {
               <button type="button" onClick={() => setEditing(entry)}>{entry.requestedBy ? tr("vault.fill") : tr("common.edit")}</button>
               <TodoCardMenu label={tr("vault.entryActions", entry.service)} className="vault-menu" panelClassName="vault-menu-panel">
                 <button type="button" onClick={() => setBitwarden({ entries: [entry], name: entry.service })}>{tr("vault.bitwardenExport")}</button>
-                <button type="button" className="danger" onClick={() => remove(entry)}>{tr("common.delete")}</button>
+                {previousValues(entry.id).length > 0 && <button type="button" onClick={() => setPreviousOf(entry)}>{tr("vault.previousValues")}</button>}
+                <button type="button" className="danger" onClick={() => setDeleting(entry)}>{tr("common.delete")}</button>
               </TodoCardMenu>
             </div>}
+            {entry.isUnreadable && <div className="vault-card-actions"><button type="button" className="danger" onClick={() => orShow(eraseUnreadable)(entry)}>{tr("vault.deletePermanently")}</button></div>}
           </header>
+          {entry.isExposed && <ExposedNotice onDone={orShow(() => dismissExposed(entry))} />}
           {entry.isUnreadable && <p className="vault-notes">{tr("vault.unreadableEntry")}</p>}
           {(entry.username || entry.url) && <div className="vault-meta">
             {entry.username && <span>{entry.username}</span>}
@@ -306,6 +335,9 @@ export default function VaultView({ api, project }) {
       </div>
     </>}
     {bitwarden && <BitwardenExportSheet entries={bitwarden.entries} name={bitwarden.name} call={call} onClose={() => setBitwarden(null)} />}
+    {deleting && <DeleteEntryDialog key={deleting.id} entry={deleting} onDelete={(choice) => remove(deleting, choice)} onClose={() => setDeleting(null)} />}
+    {previousOf && <PreviousValuesDialog key={previousOf.id} entry={entries.find((entry) => entry.id === previousOf.id) || previousOf} records={previousValues(previousOf.id)} call={call} onRestore={restore} onForget={() => forget(previousOf.id)} onClose={() => setPreviousOf(null)} />}
+    {tab === "deleted" && <DeletedList records={deleted} onRestore={orShow(restore)} onForget={orShow((record) => forget(record.entryId))} />}
     {tab === "transfer" && <VaultTransferPanel call={call} onImported={load} />}
     {tab === "log" && <div className="vault-log">
       {!log.length && <div className="vault-empty">{tr("vault.noAccessYet")}</div>}
@@ -313,7 +345,7 @@ export default function VaultView({ api, project }) {
         <time>{when(event.at)}</time>
         <span className="vault-log-actor">{event.actor}</span>
         <span>{tr(ACTIONS[event.action] || event.action)}</span>
-        <span className="vault-log-detail">{[event.service, event.secret, event.envKey && `→ ${event.envKey}`, event.file, event.format, event.action === "import" && tr("vault.importCounts", { created: event.created || 0, updated: event.updated || 0, skipped: event.skipped || 0 }), event.action === "export" && tr("vault.exportCount", event.entries || 0)].filter(Boolean).join(" · ")}</span>
+        <span className="vault-log-detail">{[event.service, event.action === "recovered" && event.entries.map((entry) => entry.service).join(", "), event.secret, event.envKey && `→ ${event.envKey}`, event.file, event.format, event.action === "import" && tr("vault.importCounts", { created: event.created || 0, updated: event.updated || 0, skipped: event.skipped || 0 }), event.action === "export" && tr("vault.exportCount", event.entries || 0)].filter(Boolean).join(" · ")}</span>
       </div>)}
     </div>}
   </div>;

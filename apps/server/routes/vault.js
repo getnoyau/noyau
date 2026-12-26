@@ -10,6 +10,9 @@ const NO_PROJECT = "This agent is not attached to any project: each project has 
 export const vaultToken = (request) => request.headers["x-noyau-vault"];
 export const vaultScope = (projectId) => `project-${projectId}`;
 
+// The person was told that the oldest kept files leave, and agreed.
+const dropOldest = (request) => ({ dropOldest: request.body?.dropOldestFiles === true || request.query?.dropOldestFiles === "1" });
+
 function vaultRoute(work) {
   return async (request, response, next) => {
     if (request.apiTokenId) return response.status(403).json({ error: "Le coffre n'est pas accessible avec un jeton API." });
@@ -17,7 +20,7 @@ function vaultRoute(work) {
       response.set("Cache-Control", "no-store").json(await work(request));
     } catch (error) {
       // Native clients treat any 401 as an expired session: a missing file password is 422 with a code instead.
-      if (error.statusCode) return response.status(error.statusCode).json({ error: error.message, ...(typeof error.code === "string" && /^[a-z]+$/.test(error.code) ? { code: error.code } : {}) });
+      if (error.statusCode) return response.status(error.statusCode).json({ error: error.message, ...(typeof error.code === "string" && /^[a-z]+$/.test(error.code) ? { code: error.code } : {}), ...(Array.isArray(error.files) ? { files: error.files } : {}) });
       next(error);
     }
   };
@@ -58,8 +61,17 @@ export function vaultRoutes({ vault, transfer = null, passkeys = null, relyingPa
   }));
   router.post(`${VAULT}/password`, vaultRoute((request) => vault.changePassword(ownedScope(request), vaultToken(request), request.body?.current, request.body?.next)));
   router.get(`${VAULT}/entries`, vaultRoute(async (request) => ({ entries: await vault.entries(ownedScope(request), vaultToken(request)) })));
-  router.post(`${VAULT}/entries`, vaultRoute((request) => vault.save(ownedScope(request), vaultToken(request), request.body || {})));
-  router.delete(`${VAULT}/entries/:entry`, vaultRoute((request) => vault.remove(ownedScope(request), vaultToken(request), request.params.entry)));
+  router.post(`${VAULT}/entries`, vaultRoute((request) => vault.save(ownedScope(request), vaultToken(request), request.body || {}, dropOldest(request))));
+  router.delete(`${VAULT}/entries/:entry`, vaultRoute((request) => vault.remove(ownedScope(request), vaultToken(request), request.params.entry, { permanent: request.query.permanent === "1", ...dropOldest(request) })));
+  router.post(`${VAULT}/entries/:entry/exposed/dismiss`, vaultRoute((request) => vault.dismissExposed(ownedScope(request), vaultToken(request), request.params.entry)));
+  // Previous values (vault-kept.js): same owner, same unlocked session as the entries; agents have no route to them.
+  router.get(`${VAULT}/kept`, vaultRoute((request) => vault.keptValues(ownedScope(request), vaultToken(request))));
+  router.post(`${VAULT}/kept/:kept/reveal`, vaultRoute((request) => vault.revealKept(ownedScope(request), vaultToken(request), request.params.kept, String(request.body?.name || ""))));
+  router.post(`${VAULT}/kept/:kept/restore`, vaultRoute((request) => {
+    const { secret, field, file } = request.body || {};
+    return vault.restoreKept(ownedScope(request), vaultToken(request), request.params.kept, { secret, field, file }, dropOldest(request));
+  }));
+  router.delete(`${VAULT}/entries/:entry/kept`, vaultRoute((request) => vault.forgetKept(ownedScope(request), vaultToken(request), request.params.entry)));
   router.post(`${VAULT}/entries/:entry/reveal`, vaultRoute((request) => {
     const name = String(request.body?.name || "");
     return vault.reveal(ownedScope(request), vaultToken(request), request.params.entry, name, { action: request.body?.action });
@@ -90,7 +102,7 @@ export function vaultRoutes({ vault, transfer = null, passkeys = null, relyingPa
     }));
     router.post(`${VAULT}/import/commit`, transferRoute((request) => {
       const { scope, profileId, projectId } = owned(request);
-      return transfer.commit(scope, vaultToken(request), { profileId, projectId, importId: String(request.body?.importId || ""), choices: request.body?.choices || {} });
+      return transfer.commit(scope, vaultToken(request), { profileId, projectId, importId: String(request.body?.importId || ""), choices: request.body?.choices || {}, ...dropOldest(request) });
     }));
     router.post(`${VAULT}/import/discard`, vaultRoute((request) => transfer.discard(owned(request).scope, String(request.body?.importId || ""))));
     router.post(`${VAULT}/export/passkey-options`, vaultRoute(async (request) => {

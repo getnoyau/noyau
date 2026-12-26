@@ -89,7 +89,7 @@ export class VaultTransfer {
     return { ok: true };
   }
 
-  async commit(scope, token, { profileId, projectId, importId, choices }) {
+  async commit(scope, token, { profileId, projectId, importId, choices, dropOldest = false }) {
     this.vault.requireUi(scope, token);
     this.sweep();
     const stage = this.staged.get(importId);
@@ -104,7 +104,10 @@ export class VaultTransfer {
       picked.push(id ? { ...input, id } : input);
     });
     this.staged.delete(importId);
-    const result = picked.length ? await this.vault.saveMany(scope, token, picked, { action: "import", format: stage.format, skipped }) : { created: 0, updated: 0 };
+    let result = { created: 0, updated: 0 };
+    try { if (picked.length) result = await this.vault.saveMany(scope, token, picked, { action: "import", format: stage.format, skipped }, { dropOldest }); }
+    // Nothing was written: the same preview can be confirmed again.
+    catch (error) { if (error.code === "keptfull") this.staged.set(importId, stage); throw error; }
     await this.audit({ profileId, action: "vault.import", projectId, details: { format: stage.format, created: result.created, updated: result.updated, skipped } });
     return { ...result, skipped };
   }

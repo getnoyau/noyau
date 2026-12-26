@@ -128,7 +128,8 @@ const OWN_KEY = {
   "secret-box.js": "random key file; cipherKey is called by the stores above",
   "telegram/telegram-store.js": "random key file",
   "vault-transfer/bitwarden-crypto.js": "password of the imported or exported file",
-  "vault.js": "password of each vault",
+  "vault-crypto.js": "password of each vault",
+  "vault-kept.js": "random key per kept file, sealed in the vault's inbox",
   "wifi-pairing.js": "keys of one pairing",
 };
 

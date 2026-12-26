@@ -7841,7 +7841,6 @@
   "vault.chooseMasterPasswordProjectsVault": "Elige la contraseña maestra de la bóveda de este proyecto (8 caracteres como mínimo). No se guarda en ningún sitio: si la pierdes, el contenido de la bóveda se pierde también.",
   "vault.confirmPasswordInfinitive": "Confirmar la contraseña",
   "vault.createVault": "Crear la bóveda",
-  "vault.deleteVault": "¿Eliminar {0} de la bóveda?",
   "vault.downloading": "Descargando…",
   "vault.dropFileHereChooseOne": "Arrastra un archivo aquí o selecciónalo desde tu ordenador.",
   "vault.emailUsername": "correo o nombre de usuario",

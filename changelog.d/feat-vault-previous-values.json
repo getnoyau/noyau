@@ -1,0 +1,8 @@
+{
+  "kind": "minor",
+  "en": [
+    "Vault: what an edit, an import or a deletion takes out of an entry is now kept for 30 days, encrypted like the rest of the vault. Open the menu of an entry, then Previous values, to put back one value or all of them.",
+    "Vault: Delete now moves an entry to Recently deleted for 30 days, where you can restore it. Agents lose access to it at once. Delete permanently, offered next to it, erases the entry, its files and its previous values immediately.",
+    "Vault: an entry damaged by an earlier version is repaired when you unlock the vault, whenever that is possible, and Noyau reminds you to change its password or key at the provider. An entry that stays unreadable can now be deleted permanently, after a confirmation."
+  ]
+}

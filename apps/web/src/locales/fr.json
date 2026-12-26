@@ -7841,7 +7841,6 @@
   "vault.chooseMasterPasswordProjectsVault": "Choisis le mot de passe maître du coffre de ce projet (8 caractères minimum). Il n'est stocké nulle part : s'il est perdu, le contenu du coffre l'est aussi.",
   "vault.confirmPasswordInfinitive": "Confirmer le mot de passe",
   "vault.createVault": "Créer le coffre",
-  "vault.deleteVault": "Supprimer {0} du coffre ?",
   "vault.downloading": "Téléchargement…",
   "vault.dropFileHereChooseOne": "Glisse un fichier ici ou sélectionne-le depuis ton ordinateur.",
   "vault.emailUsername": "e-mail ou nom d'utilisateur",

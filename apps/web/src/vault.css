@@ -17,7 +17,8 @@
 
 .vault-toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .vault-toolbar button, .vault-toolbar input { height: 32px; min-height: 32px; padding: 0 12px; display: inline-flex; align-items: center; }
-.vault-tabs { display: flex; gap: 6px; margin-right: auto; }
+.vault-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-right: auto; }
+.vault-tabs button { white-space: nowrap; }
 .vault-tabs button.active { border-color: var(--green); color: var(--green); }
 .vault-tabs b { font-family: var(--font-mono); font-weight: 500; color: var(--muted); margin-left: 6px; }
 .vault-search { width: 200px; }

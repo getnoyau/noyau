@@ -1,0 +1,28 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* What the vault took out in the last 30 days: the choice when deleting, the previous values of an entry. */
+.nykp-choices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--ny-space-3); }
+.nykp-choice { border: 1px solid var(--ny-border); display: grid; grid-template-rows: auto 1fr auto; gap: var(--ny-space-2); padding: var(--ny-space-4); border-radius: var(--ny-radius-lg); background: var(--ny-surface-inset); }
+.nykp-choice h3 { margin: 0; font-size: var(--ny-text-md); font-weight: var(--ny-weight-strong); color: var(--ny-text); }
+.nykp-choice p { margin: 0 0 var(--ny-space-2); font-size: var(--ny-text-sm); line-height: 1.5; color: var(--ny-text-muted); }
+.nykp-body { display: grid; align-content: start; gap: var(--ny-space-4); }
+.nykp-record { border: 1px solid var(--ny-border); display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) auto; gap: var(--ny-space-2) var(--ny-space-3); min-width: 0; padding: var(--ny-space-3) var(--ny-space-4); border-radius: var(--ny-radius-lg); background: var(--ny-surface-inset); }
+.nykp-record > :is(header, small) { grid-column: 1 / -1; }
+.nykp-record > header { display: flex; align-items: center; justify-content: space-between; gap: var(--ny-space-3); min-height: var(--ny-control-md); }
+.nykp-record h3 { margin: 0; font-size: var(--ny-text-sm); font-weight: var(--ny-weight-strong); color: var(--ny-text); }
+.nykp-record small { font-size: var(--ny-text-xs); color: var(--ny-text-muted); }
+.nykp-row { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center; min-height: var(--ny-control-md); font-size: var(--ny-text-sm); }
+.nykp-row > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ny-text-muted); }
+.nykp-row > code { min-width: 0; overflow-wrap: anywhere; font-family: var(--font-mono); font-size: var(--ny-text-sm); color: var(--ny-text); }
+.nykp-row > code.is-hidden { color: var(--ny-text-muted); }
+.nykp-actions { display: flex; justify-content: flex-end; gap: var(--ny-space-2); }
+
+@media (max-width: 759px) {
+  .nykp-choices { grid-template-columns: 1fr; }
+  .nykp-exposed { flex-wrap: wrap; }
+  .nykp-exposed .nyp-banner-body { flex: 1 1 0; }
+  .nykp-exposed .nyp-actions { flex: 0 0 100%; justify-content: flex-end; }
+  .nykp-record { grid-template-columns: minmax(0, 1fr) auto; }
+  .nykp-row { row-gap: var(--ny-space-1); }
+  .nykp-row > span { grid-column: 1 / -1; }
+  .nykp-choice .nyp-button, .nykp-record .nyp-button { min-height: var(--ny-control-touch); }
+}

@@ -2432,6 +2432,9 @@ app.use("/api/sessions/:id", (request, response, next) => {
 app.use("/api/sessions", toolActivityRoutes({ visible: (request, id) => validSessionId(id) && sessionVisible(request.profile.id, id), metadata: (id) => store.get(id), transcriptFile: (metadata) => agentTranscriptFile(metadata, handover), session: async (id) => (await tmux.list()).find((item) => item.id === id), claudeConfigDir: (accountId) => claudeAccounts.configFor(accountId), agentSkillsDir: (meta, id) => agentSkillsDirFor(meta?.agentId || id), files: new WorkspaceFiles(), models: () => mentionModels({ catalog: engineCatalog, providers: engineProviders }) }));
 
 const vault = new VaultService({ dataDir });
+const sweepVaults = () => vault.sweepKept().catch(swallow("vault.sweep-kept", { repeatMs: HOURLY }));
+setTimeout(sweepVaults, 6 * 60 * 1000).unref();
+setInterval(sweepVaults, 24 * 60 * 60 * 1000).unref();
 const ownerAccess = new ProjectOwnerAccess({ projects, projectVisible, primaryProfileId, store });
 const vaultTransfer = new VaultTransfer({ vault, audit: ({ profileId, action, projectId, details }) => adminAudit.record({ actorId: profileId, action, targetId: projectId, details }) });
 app.use(vaultRoutes({ vault, transfer: vaultTransfer, passkeys: passkeyAuth, relyingParty, ownerAccess, secretsProtected: (meta) => guardrailsOf(meta).secrets }));

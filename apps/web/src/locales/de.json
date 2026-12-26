@@ -7841,7 +7841,6 @@
   "vault.chooseMasterPasswordProjectsVault": "Wähle das Master-Passwort für den Tresor dieses Projekts (mindestens 8 Zeichen). Es wird nirgends gespeichert: Geht es verloren, ist auch der Inhalt des Tresors verloren.",
   "vault.confirmPasswordInfinitive": "Passwort bestätigen",
   "vault.createVault": "Tresor erstellen",
-  "vault.deleteVault": "{0} aus dem Tresor löschen?",
   "vault.downloading": "Wird heruntergeladen…",
   "vault.dropFileHereChooseOne": "Datei hier ablegen oder vom Computer auswählen.",
   "vault.emailUsername": "E-Mail oder Benutzername",

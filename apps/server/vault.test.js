@@ -272,11 +272,13 @@ test("a save that waited behind a lock, a password change or a stale unlock is r
 test("a lock at any turn of the queue: the call is refused or done whole, never with an erased key", async (t) => {
   const { dataDir, vault } = await make();
   const empty = { entries: [] };
-  assert.throws(() => vault.applyInput(Buffer.alloc(32), empty, { service: "Late", values: { key: "x" } }), isLocked);
+  assert.throws(() => vault.applyInput(Buffer.alloc(32), empty, { service: "Late", values: { key: "x" } }, { stage: { added: [], dropped: [] } }), isLocked);
   assert.deepEqual(empty, { entries: [] });
   t.after(() => fs.rm(dataDir, { recursive: true, force: true }));
   let { token } = await vault.setup("p", FIRST);
   const { id } = await vault.save("p", token, { service: "Stripe", values: { key: "v0" }, files: [{ name: "a.p8", data: "QUFB" }] });
+  await vault.save("p", token, { id, service: "Stripe", values: { key: "v00" } });
+  const [previous] = (await vault.keptValues("p", token)).kept;
   const read = vault.read;
   const calls = {
     entries: async () => assert.ok((await vault.entries("p", token)).every((entry) => !entry.isUnreadable)),
@@ -288,6 +290,10 @@ test("a lock at any turn of the queue: the call is refused or done whole, never 
     reveal: async () => assert.match((await vault.reveal("p", token, id, "key")).value, /^v/),
     readFile: async () => assert.equal((await vault.readFile("p", token, id, "a.p8")).data, "QUFB"),
     remove: async () => vault.remove("p", token, (await vault.save("p", token, { service: "Gone" })).id),
+    keptValues: async () => assert.ok((await vault.keptValues("p", token)).kept.every((record) => record.isReadable)),
+    revealKept: async () => assert.equal((await vault.revealKept("p", token, previous.id, "key")).value, "v0"),
+    restoreKept: () => vault.restoreKept("p", token, previous.id),
+    dismissExposed: () => vault.dismissExposed("p", token, id),
   };
   const outcomes = new Set();
   for (const [name, call] of Object.entries(calls)) {
@@ -324,7 +330,7 @@ test("a vault damaged by an earlier version: healthy entries work, the unreadabl
   assert.deepEqual((await vault.decryptedEntries("p", token)).map((entry) => entry.service), ["Stripe"]);
   const isNamed = (error) => error.statusCode === 422 && error.message.includes('"Late"');
   await assert.rejects(vault.save("p", token, { id, service: "Late", values: { key: "y" } }), isNamed);
-  await assert.rejects(vault.remove("p", token, id), isNamed);
+  await assert.rejects(vault.remove("p", token, id), isNamed, "a plain deletion could not be undone");
   await assert.rejects(vault.reveal("p", token, id, "key"), isNamed);
   await assert.rejects(vault.deposit("p", { service: "Late", values: { other: "y" } }, { agent: "Nimbus" }), isNamed);
   await vault.save("p", token, { id: healthy.id, service: "Stripe", values: { key: "v2" } });
