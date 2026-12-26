@@ -5,7 +5,7 @@
 // package.json's version (test/changelog.test.js). A release translates it, then takes its notes from it (scripts/release-notes.mjs).
 export const CHANGELOG = [
   {
-    from: "0.366.0", to: "0.366.0", start: "2026-12-26", end: "2026-12-26",
+    from: "0.366.0", to: "0.366.1", start: "2026-12-26", end: "2026-12-26",
     en: { title: "Latest improvements", items: [
       "Vault: what an edit, an import or a deletion takes out of an entry is now kept for 30 days, encrypted like the rest of the vault. Open the menu of an entry, then Previous values, to put back one value or all of them.",
       "Vault: Delete now moves an entry to Recently deleted for 30 days, where you can restore it. Agents lose access to it at once. Delete permanently, offered next to it, erases the entry, its files and its previous values immediately.",
