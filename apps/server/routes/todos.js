@@ -12,13 +12,15 @@ import { MAX_TRIAGE_PROMPT_CHARS } from "../todos/prompt-triage.js";
 const CLOSE_REQUEST_COMMENT_CHARS = 300;
 const AUTHOR_NAME_CHARS = 50;
 
-export function todoRoutes({ adminShareList, announceShares, assertProjectWritable, boardService, ensureProfileRuntime, folderSharing, localLlm, profileService, projectVisible, projects, promptTriage, store, taskGit, taskLifecycle, taskReviews, textCorrector, todoAccessContext, todoRuntime, todoSeenService, todoUnreadCount, todosView }) {
+export function todoRoutes({ adminShareList, announceShares, assertProjectWritable, boardService, ensureProfileRuntime, folderSharing, isAdminRequest, localLlm, profileService, projectVisible, projects, promptTriage, store, taskGit, taskLifecycle, taskReviews, textCorrector, todoAccessContext, todoRuntime, todoSeenService, todoUnreadCount, todosView }) {
   const router = createRouter();
   router.get("/api/todos", async (request, response, next) => {
     try {
       const view = await todosView(request.profile);
       response.json({ ...view, storage: storageLabel(request.profile) });
     } catch (error) {
+      // A state the screen explains and offers to repair, asked again on every visit: not an error to log each time.
+      if (error.publicCode === "todo-unreachable") return response.status(409).json({ error: "Your task list is not reachable.", code: error.publicCode, place: profileService.get(request.profile.id)?.todoFile || null, canChange: isAdminRequest(request) && !request.agentSessionId && !request.apiTokenId });
       next(new Error(`Vault Obsidian indisponible: ${error.message}`));
     }
   });
@@ -27,6 +29,7 @@ export function todoRoutes({ adminShareList, announceShares, assertProjectWritab
     try {
       response.json({ unread: await todoUnreadCount(request.profile) });
     } catch (error) {
+      if (error.publicCode === "todo-unreachable") return response.json({ unread: 0, unreachable: true });
       next(new Error(`Vault Obsidian indisponible: ${error.message}`));
     }
   });
@@ -37,6 +40,7 @@ export function todoRoutes({ adminShareList, announceShares, assertProjectWritab
       const raw = await runtime.todoService.readRaw();
       response.json({ raw, storage: storageLabel(request.profile) });
     } catch (error) {
+      if (error.publicCode) return next(error);
       next(new Error(`Vault Obsidian indisponible: ${error.message}`));
     }
   });

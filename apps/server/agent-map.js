@@ -9,6 +9,7 @@ import { COSTS, LIFECYCLES, SCRIPT_FILE, ZONES, clip, execArgv, hash, normalizeM
 import { cleanText, conversationEvents, creatorOf, mayHoldMessage, parseTranscriptLine } from "./transcript-events.js";
 import { readAppendedLines, readHead } from "./platform/file-range.js";
 import { setBounded } from "./platform/bounded-map.js";
+import platform from "./platform/index.js";
 import { MapGraph, applyOverrides, mapKpis, markPaid, summarizeChats, weighActivity } from "./map-graph.js";
 import { DIFFUSION_UNIT, SCAN_SHEET_SOURCE, addDeclaredApis, addDeclaredLinks, addProviderNode, agentNode, declaredNode, moduleNodeOf, remoteCronNode, triggersOf } from "./map-nodes.js";
 
@@ -59,7 +60,8 @@ function resolveWithin(promise, ms) {
 }
 
 export class AgentMapService {
-  constructor({ store, projects, tmux, archives, handover, moduleService, workspaceRoot, noyauRoot = null, run, agentState = async () => null, subagents = null, now = () => Date.now(), scanStore = null, llm = null }) {
+  constructor({ store, projects, tmux, archives, handover, moduleService, workspaceRoot, noyauRoot = null, run, agentState = async () => null, subagents = null, now = () => Date.now(), scanStore = null, llm = null, systemd = Boolean(run) || platform.capabilities.systemd }) {
+    this.systemd = systemd;
     this.scanStore = scanStore;
     this.llm = llm;
     this.scanJobs = new Map();
@@ -113,6 +115,7 @@ export class AgentMapService {
   }
 
   async systemdUnits() {
+    if (!this.systemd) return [];
     const show = async (scope, names) => {
       if (!names.length) return [];
       const args = [...(scope === "user" ? ["--user"] : []), "show", ...names, "--no-pager", "--timestamp=unix", `--property=${UNIT_PROPS}`];
@@ -788,7 +791,7 @@ export class AgentMapService {
 
   // On-demand details: journal (last lines and errors), unit and script header comments, masked.
   async journal(unitId, scope, span, { errorsOnly = false, lines = 6 } = {}) {
-    if (!/^[\w@.-]+\.(service|timer)$/.test(unitId || "")) return [];
+    if (!this.systemd || !/^[\w@.-]+\.(service|timer)$/.test(unitId || "")) return [];
     const target = unitId.endsWith(".timer") ? unitId.replace(/\.timer$/, ".service") : unitId;
     const args = [...(scope === "user" ? ["--user"] : []), "-u", target, ...(errorsOnly ? ["-p", "warning"] : []), "-n", String(lines + 4), "--since", span === "7d" ? "-7d" : "-24h", "-o", "short-iso", "--no-pager", "-q"];
     try {
@@ -810,6 +813,7 @@ export class AgentMapService {
   }
 
   async unitComments(units, scope) {
+    if (!this.systemd) return [];
     const comments = [];
     for (const unit of units.filter((item) => /^[\w@.-]+\.(service|timer)$/.test(item || ""))) {
       try {

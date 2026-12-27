@@ -10,6 +10,7 @@ import { NotQuestionsStore } from "./not-questions.js";
 import { PromptTriage } from "./todos/prompt-triage.js";
 import { ensureLocalTls, refreshLocalTls } from "./local-tls.js";
 import { DevicePresence } from "./device-presence.js";
+import { followMove } from "./data-move.js";
 import { geminiPrivacySettings } from "./engine-privacy.js";
 import crypto from "node:crypto";
 import fs from "node:fs/promises";
@@ -526,6 +527,9 @@ const signingSecret = await loadSigningSecret(path.join(dataDir, "signing-key"),
 if (signingSecret !== accessToken) console.warn("Short Noyau access key: sessions and agent tokens are signed with a separate key (.data/signing-key). Choose a key of at least 32 characters.");
 if (accessTokenState.rotated) console.warn("Weak Noyau access key replaced. Sign in again with .data/access-token.");
 const buildGrantSecret = crypto.randomBytes(32);
+// Before anything reads the state files: after a move, the paths they hold follow.
+await followMove({ dataDir, home: os.homedir(), platform: process.platform, workspaceRoot: path.resolve(process.env.NOYAU_WORKSPACE_ROOT || path.join(os.homedir(), "projects")) })
+  .catch((error) => console.warn(`Stored paths not updated after a move: ${error.message}`));
 const store = new SessionsStore(path.join(dataDir, "sessions.json"));
 await store.load();
 setConversationHistoryReader((metadata) => store.conversationHistory(metadata));
@@ -3124,7 +3128,7 @@ function recordContextMarker(sessionId, text) {
 
 const promptTriage = new PromptTriage({ store, projects, profileService, todoTriage, backgroundTasks, boardService, todosView, todoRuntime, taskLifecycle, projectTaskSettings, primaryProfileId, aiFetch: aiFetch.taskChecks });
 
-app.use(todoRoutes({ adminShareList, announceShares, assertProjectWritable, boardService, ensureProfileRuntime, folderSharing, localLlm, profileService, projectVisible, projects, promptTriage, store, taskGit, taskLifecycle, taskReviews, textCorrector, todoAccessContext, todoRuntime, todoSeenService, todoUnreadCount, todosView }));
+app.use(todoRoutes({ adminShareList, announceShares, assertProjectWritable, boardService, ensureProfileRuntime, folderSharing, isAdminRequest, localLlm, profileService, projectVisible, projects, promptTriage, store, taskGit, taskLifecycle, taskReviews, textCorrector, todoAccessContext, todoRuntime, todoSeenService, todoUnreadCount, todosView }));
 
 function moduleKnowledgePayload(payload) {
   if (!payload.knowledge) return payload;

@@ -35,7 +35,7 @@ export function profileRoutes({ profileService, profileAvatars, primaryProfileId
       const self = request.profile.id === request.params.id;
       // The Todo file is read and written by the server as is: a member pointing it elsewhere would open another account's list or any host file.
       const current = profileService.get(request.params.id) || {};
-      const wantedFile = request.body?.todoFile === undefined ? current.todoFile : String(request.body.todoFile || "").trim() ? path.resolve(String(request.body.todoFile).trim()) : profileService.profileTodoFile(request.params.id);
+      const wantedFile = request.body?.todoFile === undefined ? current.todoFile : String(request.body.todoFile || "").trim() ? path.resolve(String(request.body.todoFile).trim()) : profileService.defaultTodoFile(request.params.id, current.primary);
       const wantedMount = request.body?.todoMountUri === undefined ? current.todoMountUri || null : String(request.body.todoMountUri || "").trim() || null;
       const movesTodo = wantedFile !== current.todoFile || wantedMount !== (current.todoMountUri || null);
       if (movesTodo && (!isAdminRequest(request) || request.agentSessionId || request.apiTokenId)) return response.status(403).json({ error: "Only an administrator can choose an account's Todo file." });

@@ -13,6 +13,7 @@ import { planningConfig } from "./module-planning.js";
 import { swallow } from "./observability.js";
 import { DeviceBuilds, deviceBuildConfig } from "./module-builds.js";
 import { isInside } from "./platform/path-inside.js";
+import platform from "./platform/index.js";
 import { projectCommand, projectExecFile, projectExecIsolated } from "./project-exec.js";
 
 const execFileAsync = promisify(execFile);
@@ -103,6 +104,7 @@ function timerTime(value, fallback) {
 
 async function defaultRun(file, args, options = {}) {
   // Module units and adb belong to the Noyau user: with a separate agent user they stay out of its runner.
+  if (!platform.capabilities.systemd && !projectExecIsolated() && /\/systemd?(ctl|-run)$/.test(file)) throw publicError("systemd-unavailable", "systemd services only run on Linux.");
   const exec = projectExecIsolated() ? execFileAsync : projectExecFile;
   return exec(file, args, { cwd: options.cwd, env: options.env, timeout: options.timeout || 300_000, maxBuffer: 1024 * 1024 });
 }
@@ -113,6 +115,8 @@ export class ModuleService {
     store,
     homeDir = os.homedir(),
     run = defaultRun,
+    // A caller with its own runner answers for systemd itself.
+    systemd = run !== defaultRun || platform.capabilities.systemd,
     onActionComplete = null,
     onBuildComplete = null,
     listProjectAgents = async () => [],
@@ -130,6 +134,7 @@ export class ModuleService {
     this.store = store;
     this.homeDir = path.resolve(homeDir);
     this.run = run;
+    this.systemd = systemd;
     this.onActionComplete = onActionComplete;
     // resolveProject(projectId) → { root, trusted } | null. trusted = an admin's project, the only ones that may drive host units.
     this.resolveProject = resolveProject;
@@ -349,6 +354,7 @@ export class ModuleService {
 
   // Light, for monitoring: systemctl show only, no discover and no builds.
   async failedModules(projectIds) {
+    if (this.systemd === false) return [];
     const wanted = new Set(projectIds);
     const modules = Object.values(this.store.all()).filter((module) => wanted.has(module.projectId) && !module.removed && module.controlUnits?.length);
     const results = await Promise.all(modules.map(async (module) => {

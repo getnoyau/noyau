@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import crypto from "node:crypto";
+import { existsSync } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { hashPassword, validatePasswordStrength, verifyPassword, verifyPasswordAsync } from "./security.js";
@@ -124,6 +125,29 @@ export class ProfileService {
     this.retiring = Promise.resolve();
   }
 
+  // The default place follows the data folder: it is stored as null and resolved when read.
+  defaultTodoFile(id, primary = false) {
+    return primary ? path.join(this.dataDir, "TO DO.md") : this.profileTodoFile(id);
+  }
+
+  #stored(id, profile) {
+    return { ...profile, todoFile: profile.todoFile === this.defaultTodoFile(id, profile.primary) ? null : profile.todoFile };
+  }
+
+  #save(id, profile) {
+    return this.store.set(id, this.#stored(id, profile));
+  }
+
+  // A default place saved by an older version, from before the data folder moved.
+  #formerDefault(id, profile) {
+    const file = String(profile.todoFile || "");
+    const tail = profile.primary ? "/TO DO.md" : `/profiles/${id}/TO DO.md`;
+    if (profile.todoMountUri || !file.endsWith(tail)) return false;
+    // "TO DO.md" alone could be a file someone chose: the administrator's must sit in a Noyau data folder.
+    if (profile.primary && !/\/(?:\.data|\.noyau\/data)\/TO DO\.md$/.test(file)) return false;
+    return !existsSync(file) && existsSync(this.defaultTodoFile(id, profile.primary));
+  }
+
   // An id is never given twice: agents, projects, shares and kept files still name the account that had it.
   async #retire(id) {
     const write = this.retiring.catch(() => {}).then(async () => {
@@ -155,11 +179,11 @@ export class ProfileService {
     if (!entries.length) {
       const now = new Date().toISOString();
       // Fresh install: one admin, named and secured by whoever holds the setup code.
-      await this.store.set(FIRST_ADMIN_ID, { name: this.primaryName, theme: "noyau", primary: true, role: "admin", disabled: false, appearance: cleanAppearance(), setupPending: true, todoFile: this.primaryTodoFile, todoMountUri: this.primaryTodoMountUri, quotaResetNotify: cleanQuotaResetNotify(), homeWidgets: cleanHomeWidgets(), passwordHash: null, passwordSalt: null, passwordUpdatedAt: null, createdAt: now, updatedAt: now });
+      await this.#save(FIRST_ADMIN_ID, { name: this.primaryName, theme: "noyau", primary: true, role: "admin", disabled: false, appearance: cleanAppearance(), setupPending: true, todoFile: this.primaryTodoFile, todoMountUri: this.primaryTodoMountUri, quotaResetNotify: cleanQuotaResetNotify(), homeWidgets: cleanHomeWidgets(), passwordHash: null, passwordSalt: null, passwordUpdatedAt: null, createdAt: now, updatedAt: now });
       return { created: 1, migrated: 0 };
     }
     const primaryId = entries.find(([, profile]) => profile.primary)?.[0] || entries[0][0];
-    const updates = entries.map(([id, profile]) => [id, {
+    const updates = entries.map(([id, profile]) => [id, this.#stored(id, {
       ...profile,
       name: cleanName(profile.name) || id,
       theme: THEMES.has(profile.theme) ? profile.theme : "noyau",
@@ -168,7 +192,7 @@ export class ProfileService {
       role: id === primaryId || profile.role === "admin" ? "admin" : "user",
       disabled: id === primaryId ? false : Boolean(profile.disabled),
       appearance: cleanAppearance(profile.appearance),
-      todoFile: todoFile(profile.todoFile, id === primaryId ? this.primaryTodoFile : this.profileTodoFile(id)),
+      todoFile: this.#formerDefault(id, { ...profile, primary: id === primaryId }) ? null : todoFile(profile.todoFile, this.defaultTodoFile(id, id === primaryId)),
       todoMountUri: mountUri(profile.todoMountUri),
       quotaResetNotify: cleanQuotaResetNotify(profile.quotaResetNotify),
       email: (() => { try { return cleanEmail(profile.email); } catch { return null; } })(),
@@ -181,7 +205,7 @@ export class ProfileService {
       passwordSalt: profile.passwordSalt || null,
       passwordUpdatedAt: profile.passwordUpdatedAt || null,
       updatedAt: profile.updatedAt || new Date().toISOString(),
-    }]);
+    })]);
     await this.store.setMany(updates);
     return { created: 0, migrated: updates.length };
   }
@@ -204,8 +228,8 @@ export class ProfileService {
     const now = new Date().toISOString();
     const { setupPending, ...rest } = current;
     const next = { ...rest, name: cleanedName, email: cleanedEmail, passwordHash: hashed.hash, passwordSalt: hashed.salt, passwordUpdatedAt: now, updatedAt: now };
-    await this.store.set(id, next);
-    return sanitizeProfile({ id, ...next });
+    await this.#save(id, next);
+    return this.#public(id, next);
   }
 
   // Keeps the profile's folder on disk: removing an account must not destroy its data.
@@ -237,16 +261,16 @@ export class ProfileService {
     const current = this.get(id);
     if (!current) throw new Error("Profile not found.");
     const next = { ...current, pending: false, approvedAt: new Date().toISOString(), updatedAt: new Date().toISOString() };
-    await this.store.set(id, next);
-    return sanitizeProfile({ id, ...next });
+    await this.#save(id, next);
+    return this.#public(id, next);
   }
 
   async setLimits(id, limits) {
     const current = this.get(id);
     if (!current) throw new Error("Profile not found.");
     const next = { ...current, limits: cleanLimits(limits, current.limits), updatedAt: new Date().toISOString() };
-    await this.store.set(id, next);
-    return sanitizeProfile({ id, ...next });
+    await this.#save(id, next);
+    return this.#public(id, next);
   }
 
   async setEmail(id, email) {
@@ -255,8 +279,8 @@ export class ProfileService {
     const clean = cleanEmail(email);
     if (clean && this.emailTaken(clean, id)) throw Object.assign(new Error("This email address is already in use."), { statusCode: 400 });
     const next = { ...current, email: clean, updatedAt: new Date().toISOString() };
-    await this.store.set(id, next);
-    return sanitizeProfile({ id, ...next });
+    await this.#save(id, next);
+    return this.#public(id, next);
   }
 
   emailTaken(email, except = null) {
@@ -268,8 +292,8 @@ export class ProfileService {
     const current = this.get(id);
     if (!current) throw new Error("Profile not found.");
     const next = { ...current, grants: cleanGrants(grants, cleanGrants(current.grants, true)), updatedAt: new Date().toISOString() };
-    await this.store.set(id, next);
-    return sanitizeProfile({ id, ...next });
+    await this.#save(id, next);
+    return this.#public(id, next);
   }
 
   // An active admin has all rights; an active member only those granted. Unknown, disabled or pending account: none.
@@ -289,7 +313,7 @@ export class ProfileService {
   async revokeTokens(id, at = Date.now()) {
     const current = this.get(id);
     if (!current) throw new Error("Profile not found.");
-    await this.store.set(id, { ...current, sessionsValidAfter: at });
+    await this.#save(id, { ...current, sessionsValidAfter: at });
   }
 
   tokenValid(id, issuedAt) {
@@ -335,7 +359,7 @@ export class ProfileService {
     if (!ok) return { status: "invalid" };
     if (profile.disabled) return { status: "disabled" };
     if (profile.pending) return { status: "pending" };
-    return { status: "ok", profile: sanitizeProfile({ id, ...profile }) };
+    return { status: "ok", profile: this.#public(id, profile) };
   }
 
   async setRole(id, role) {
@@ -345,8 +369,8 @@ export class ProfileService {
     if (current.primary && role !== "admin") throw new Error("The primary profile always stays an administrator.");
     if (role !== "admin" && !this.activeAdminIds(id).length) throw new Error("Il faut garder au moins un administrateur actif.");
     const next = { ...current, role, updatedAt: new Date().toISOString() };
-    await this.store.set(id, next);
-    return sanitizeProfile({ id, ...next });
+    await this.#save(id, next);
+    return this.#public(id, next);
   }
 
   async setDisabled(id, disabled) {
@@ -355,8 +379,8 @@ export class ProfileService {
     if (current.primary && disabled) throw new Error("The primary profile cannot be disabled.");
     if (disabled && current.role === "admin" && !this.activeAdminIds(id).length) throw new Error("Il faut garder au moins un administrateur actif.");
     const next = { ...current, disabled: Boolean(disabled), disabledAt: disabled ? new Date().toISOString() : null, updatedAt: new Date().toISOString() };
-    await this.store.set(id, next);
-    return sanitizeProfile({ id, ...next });
+    await this.#save(id, next);
+    return this.#public(id, next);
   }
 
   primaryId() {
@@ -364,12 +388,21 @@ export class ProfileService {
   }
 
   get(id) {
-    return PROFILE_ID.test(String(id || "")) ? this.store.get(id) : null;
+    const profile = PROFILE_ID.test(String(id || "")) ? this.store.get(id) : null;
+    return profile ? this.#resolved(id, profile) : null;
+  }
+
+  #resolved(id, profile) {
+    return { ...profile, todoFile: profile.todoFile || this.defaultTodoFile(id, profile.primary) };
   }
 
   getPublic(id) {
     const profile = this.get(id);
-    return profile ? sanitizeProfile({ id, ...profile }) : null;
+    return profile ? this.#public(id, profile) : null;
+  }
+
+  #public(id, profile) {
+    return sanitizeProfile({ id, ...this.#resolved(id, profile) });
   }
 
   // Only the avatar routes set it, after the file is written or removed: PATCH never copies it from the body.
@@ -377,18 +410,18 @@ export class ProfileService {
     const current = this.get(id);
     if (!current) throw new Error("Profile not found.");
     const next = { ...current, avatarVersion: version || null, updatedAt: new Date().toISOString() };
-    await this.store.set(id, next);
-    return sanitizeProfile({ id, ...next });
+    await this.#save(id, next);
+    return this.#public(id, next);
   }
 
   resolve(id) {
     const profileId = this.get(id) ? id : this.primaryId();
-    return sanitizeProfile({ id: profileId, ...this.store.get(profileId) });
+    return this.#public(profileId, this.store.get(profileId));
   }
 
   list() {
     return Object.entries(this.store.all())
-      .map(([id, profile]) => sanitizeProfile({ id, ...profile }))
+      .map(([id, profile]) => this.#public(id, profile))
       .sort((a, b) => Number(b.primary) - Number(a.primary) || a.name.localeCompare(b.name, "fr"));
   }
 
@@ -412,8 +445,8 @@ export class ProfileService {
       passwordUpdatedAt: now,
       updatedAt: now,
     };
-    await this.store.set(id, next);
-    return sanitizeProfile({ id, ...next });
+    await this.#save(id, next);
+    return this.#public(id, next);
   }
 
   authenticate(credential, profileId = null, masterToken = "") {
@@ -436,11 +469,11 @@ export class ProfileService {
       if (!profile || profile.disabled || profile.pending) return null;
       if (profile.passwordHash && profile.passwordSalt) {
         if (verifyPassword(candidate, profile.passwordHash, profile.passwordSalt)) {
-          return sanitizeProfile({ id: profileId, ...profile });
+          return this.#public(profileId, profile);
         }
       }
       if (masterMatches) {
-        return sanitizeProfile({ id: profileId, ...profile });
+        return this.#public(profileId, profile);
       }
       return null;
     }
@@ -451,7 +484,7 @@ export class ProfileService {
       if (profile.disabled || profile.pending) continue;
       if (profile.passwordHash && profile.passwordSalt) {
         if (verifyPassword(candidate, profile.passwordHash, profile.passwordSalt)) {
-          return sanitizeProfile({ id, ...profile });
+          return this.#public(id, profile);
         }
       }
     }
@@ -459,7 +492,7 @@ export class ProfileService {
     // Fallback master key -> main profile
     if (masterMatches) {
       const primaryId = this.primaryId();
-      return sanitizeProfile({ id: primaryId, ...all[primaryId] });
+      return this.#public(primaryId, all[primaryId]);
     }
 
     return null;
@@ -505,8 +538,8 @@ export class ProfileService {
       createdAt: now,
       updatedAt: now,
     };
-    await this.store.set(id, profile);
-    return sanitizeProfile({ id, ...profile });
+    await this.#save(id, profile);
+    return this.#public(id, profile);
   }
 
   async update(id, input = {}) {
@@ -539,7 +572,7 @@ export class ProfileService {
       name,
       theme,
       appearance: input.appearance === undefined ? cleanAppearance(current.appearance) : cleanAppearance(input.appearance, current.appearance),
-      todoFile: input.todoFile === undefined ? current.todoFile : todoFile(input.todoFile, this.profileTodoFile(id)),
+      todoFile: input.todoFile === undefined ? current.todoFile : todoFile(input.todoFile, this.defaultTodoFile(id, current.primary)),
       todoMountUri: input.todoMountUri === undefined ? current.todoMountUri : mountUri(input.todoMountUri),
       quotaResetNotify: input.quotaResetNotify === undefined ? cleanQuotaResetNotify(current.quotaResetNotify) : cleanQuotaResetNotify(input.quotaResetNotify, current.quotaResetNotify),
       homeWidgets: input.homeWidgets === undefined ? cleanHomeWidgets(current.homeWidgets) : cleanHomeWidgets(input.homeWidgets, current.homeWidgets),
@@ -549,7 +582,7 @@ export class ProfileService {
       passwordUpdatedAt,
       updatedAt: new Date().toISOString(),
     };
-    await this.store.set(id, next);
-    return sanitizeProfile({ id, ...next });
+    await this.#save(id, next);
+    return this.#public(id, next);
   }
 }

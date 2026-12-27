@@ -25,6 +25,7 @@ export function useTodosData({ openFolder, selectFolder, setRenamingColumn, setF
   const [storage, setStorage] = useState(tr("common.markdownFile"));
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
+  const [unreachable, setUnreachable] = useState(null);
   const [todoUndo, setTodoUndo] = useState(null);
 
   const seenRef = useRef(new Set());
@@ -75,10 +76,12 @@ export function useTodosData({ openFolder, selectFolder, setRenamingColumn, setF
       const result = await api("/api/todos");
       // A refresh started before a local mutation would return stale state: drop it.
       if (mutation !== mutationRef.current || profileCacheKey("todos") !== scope) return;
+      setUnreachable(null);
       apply(result);
       setStorage(tr(result.storage || "Markdown file"));
       setError("");
     } catch (reason) {
+      if (reason.body?.code === "todo-unreachable") { setUnreachable({ place: reason.body.place, canChange: reason.body.canChange }); return; }
       setError(isNative && nativeOffline ? (cachedView("todos") ? "" : tr("todos.noTasksSyncedDeviceSign")) : reason.message);
     }
   }, [apply]);
@@ -349,6 +352,7 @@ export function useTodosData({ openFolder, selectFolder, setRenamingColumn, setF
   }
 
   return {
+    unreachable,
     todos,
     folders,
     columns,

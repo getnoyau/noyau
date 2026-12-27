@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { execFile } from "node:child_process";
+import platform from "./platform/index.js";
 
 const RESTART_EVERY_MS = 10 * 60_000;
 
@@ -13,7 +14,7 @@ function run(file, args, timeout) {
 
 // gvfsd started while the keyring was still locked (just after boot) can hang every later mount: a timed-out mount
 // restarts it once, at most every ten minutes, then tries again.
-export function createGvfsMount({ exec = run, now = Date.now, timeout = 10_000 } = {}) {
+export function createGvfsMount({ exec = run, now = Date.now, timeout = 10_000, systemd = exec !== run || platform.capabilities.systemd } = {}) {
   let restartedAt = 0;
   const mountOnce = async (uri) => {
     try {
@@ -29,7 +30,7 @@ export function createGvfsMount({ exec = run, now = Date.now, timeout = 10_000 }
       await mountOnce(uri);
     } catch (error) {
       const hung = error.killed || error.signal === "SIGKILL";
-      if (!hung || now() - restartedAt < RESTART_EVERY_MS) throw error;
+      if (!hung || !systemd || now() - restartedAt < RESTART_EVERY_MS) throw error;
       restartedAt = now();
       await exec("/usr/bin/systemctl", ["--user", "restart", "gvfs-daemon.service"], timeout);
       await mountOnce(uri);

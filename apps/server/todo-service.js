@@ -77,7 +77,16 @@ export class TodoService {
     return candidates[0];
   }
 
+  // The folder of the list cannot be reached (NAS away, a place of another computer): never answered with an empty list.
   async ensureDirectory() {
+    try {
+      await this.reachDirectory();
+    } catch (error) {
+      throw Object.assign(new Error(`Task list unreachable: ${error.message}`), { statusCode: 409, publicCode: "todo-unreachable" });
+    }
+  }
+
+  async reachDirectory() {
     const filePath = await this.resolvedFile();
     const directory = path.dirname(filePath);
     try {

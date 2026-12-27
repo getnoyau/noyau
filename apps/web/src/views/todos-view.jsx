@@ -34,6 +34,7 @@ import {
 } from "./todos/todo-helpers.js";
 import { TodoRawView } from "./todos/todo-raw-view.jsx";
 import { TodoSubfolderBar } from "./todos/todo-subfolder-bar.jsx";
+import { TodoUnreachable } from "./todos/todo-unreachable.jsx";
 import { useTodosData } from "./todos/use-todos-data.js";
 import { usePersona } from "../use-persona.js";
 
@@ -346,6 +347,8 @@ export function TodosView({ projects = [], sessions = [], onOpenAgent, onView, o
       <TimelineView items={list} columns={columns} isTodoReadOnly={todoReadOnly} onUpdate={data.update} onCreate={onCreate} onOpenTask={setTodoDetail} />
     </React.Suspense>
   );
+
+  if (data.unreachable) return <div className="page todos-page"><TodoUnreachable {...data.unreachable} onChanged={data.load} /></div>;
 
   if (!active) {
     return (
