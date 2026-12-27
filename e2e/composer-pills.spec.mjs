@@ -14,7 +14,7 @@ const engine = {
   catalogs: { codex: { models: [{ id: "gpt-6", label: "GPT-6", efforts: ["medium", "high"], defaultEffort: "medium" }], defaults: { modelId: "gpt-6" } } },
 };
 
-async function open(page, { width, theme, persona = "developer" }) {
+async function open(page, { width, theme, persona = "developer", current = engine.current }) {
   await page.setViewportSize({ width, height: width < 760 ? 844 : 860 });
   await page.addInitScript(({ engine, persona }) => {
     localStorage.setItem("noyau:lang", "fr");
@@ -24,7 +24,7 @@ async function open(page, { width, theme, persona = "developer" }) {
     window.fixtureEngineCards = [{ id: "claude", label: "Claude", used: 42 }, { id: "codex", label: "Codex", used: 88 }];
     window.fixtureAccounts = [{ id: "team", name: "Équipe", connected: true, identityKnown: true }];
     window.fixtureSession = { usage: { model: "claude-opus-5-5-20261201", contextPercent: 64 } };
-  }, { engine, persona });
+  }, { engine: { ...engine, current }, persona });
   await page.goto(`/e2e/agent-conversation-themed.html?theme=${theme}`);
   const composer = page.getByLabel("Message à l’agent");
   await composer.waitFor();
@@ -32,6 +32,14 @@ async function open(page, { width, theme, persona = "developer" }) {
 }
 
 const pills = (page) => page.locator(".agent-chat-actions .composer-pill");
+
+test("the model pill says which model runs when it is not the one chosen", async ({ page }) => {
+  await open(page, { width: 1280, theme: "noyau", current: { ...engine.current, model: "opus", label: "Sonnet 5.5", differs: true, chosenLabel: "Opus 5.5" } });
+  const model = page.locator(".agent-chat-actions .composer-pill.engine-chip");
+  await expect(model).toHaveText("Sonnet 5.5");
+  await expect(model).toHaveAttribute("title", /Modèle en cours : Sonnet 5\.5\. Modèle choisi : Opus 5\.5/);
+  await expect(model.locator(".engine-chip-differs")).toBeVisible();
+});
 
 for (const width of [1280, 390]) for (const theme of ["noyau", "light"]) {
   test(`model, reasoning and permission pills (${width}px, ${theme})`, async ({ page }) => {
@@ -41,7 +49,9 @@ for (const width of [1280, 390]) for (const theme of ["noyau", "light"]) {
     // Only the model name: the account stays inside the menu.
     await expect(model).toHaveText("Opus 5.5");
     await expect(model.locator(".ny-engine-mark")).toBeVisible();
+    // The exact running id stays readable in the title, with no mark when it is the model chosen.
     await expect(model).toHaveAttribute("title", /En cours : claude-opus-5-5-20261201/);
+    await expect(model.locator(".engine-chip-differs")).toHaveCount(0);
     await expect(effort).toHaveAttribute("aria-label", "Réflexion : Élevé");
     // One row, one height: 28 px on desktop, 40 px touch targets on phone.
     const boxes = await pills(page).evaluateAll((items) => items.map((item) => item.getBoundingClientRect()).map((r) => ({ h: Math.round(r.height), c: Math.round(r.top + r.height / 2) })));

@@ -118,7 +118,7 @@ export function EnginePills({ session, api, engines = [], onEngineSwitch }) {
   const tabList = tab === session.assistant ? models : options.catalogs?.[tab]?.models || [];
   const title = [
     tr(technical ? "engine.modelPillTitle" : "engine.modelPillTitlePlain"),
-    differsNote || (session.assistant !== "claude" && running && running !== current.model ? tr("engine.runningModel", running) : null),
+    differsNote || (running && running !== current.model ? tr("engine.runningModel", running) : null),
   ].filter(Boolean).join("\n");
 
   return <>
