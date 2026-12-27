@@ -24,7 +24,7 @@ const BOOK = {
 };
 const reply = (status, body) => ({ status, ok: status < 300, json: async () => body });
 
-async function setup() {
+async function setup({ writer = null, imageAi = null } = {}) {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-playbook-routes-"));
   await fs.mkdir(path.join(dir, "catalog"));
   await fs.writeFile(path.join(dir, "catalog", "demo.json"), JSON.stringify(BOOK));
@@ -77,7 +77,7 @@ async function setup() {
   }));
   app.use("/api", playbookRoutes({
     playbooks, vault, cloudflareCache: cache, fetchImpl, agentBrowser: (id) => browsers.get(id) || null,
-    brandImages,
+    brandImages, writer, imageAi,
     vaultScope: (id) => `project-${id}`, vaultToken: (request) => request.get("x-noyau-vault"),
     readProject: (request) => (owners[request.params.id] ? request.params.id : failWith("Project not found.", 404)),
     ownerProject: (request) => (owners[request.params.id] === request.profile.id ? request.params.id : failWith("Seul le propriétaire.", 403)),
@@ -338,5 +338,64 @@ test("the default avatar is the project's own logo: chosen, then in its folders,
     await fs.symlink(path.join(agentDir, "logo.png"), path.join(env.project.agentRoots[0], "mark.png"));
     assert.notEqual((await fetch(`${env.base}${book}/source?path=mark.png`)).status, 200);
     assert.equal((await env.call("POST", `${book}/generate`, { kind: "banner", values: { brand: "Rockets", avatar: "mark.png" } })).status, 400);
+  } finally { await env.close(); }
+});
+
+const failure = (statusCode) => Object.assign(new Error("No AI account with quota is available."), { statusCode });
+const YOUTUBE = "/api/projects/p1/playbooks/form/youtube-channel";
+
+test("the bio is written in the form's language within the network's limit, by the owner only", async () => {
+  const asked = [];
+  const env = await setup({ writer: { rewriteBio: async (input) => { asked.push(input); return { bio: "Une bio." }; } } });
+  try {
+    const written = await env.call("POST", `${YOUTUBE}/bio`, { brand: "Acme", bio: "Old", language: "fr", instruction: "plus drôle", tone: "bold" });
+    assert.deepEqual([written.status, written.body], [200, { bio: "Une bio." }]);
+    // YouTube takes 1,000 characters, the form's field 500.
+    assert.deepEqual([asked[0].language, asked[0].max, asked[0].network, asked[0].instruction, asked[0].tone, asked[0].profileId], ["fr", 500, "YouTube", "plus drôle", "bold", "me"]);
+    await env.call("POST", `${YOUTUBE}/bio`, { brand: "Acme", language: "xx", tone: "rude" });
+    assert.deepEqual([asked[1].language, asked[1].tone], ["en", "friendly"]);
+    assert.equal((await env.call("POST", `${YOUTUBE}/bio`, {}, { "x-test-profile": "bob" })).status, 403);
+    assert.equal(asked.length, 2);
+  } finally { await env.close(); }
+});
+
+test("an instruction for generated images goes through the AI, and its refusal leaves the template usable", async () => {
+  const asked = [];
+  let fails = false;
+  const writer = { design: async (input) => { if (fails) throw failure(429); asked.push(input); return { overrides: { accent: "#ff0000" }, tagline: "Une ligne", picture: "a rocket" }; } };
+  const imageAi = { available: async () => false };
+  const env = await setup({ writer, imageAi });
+  try {
+    const values = { brand: "Acme", bio: "The command center.", avatar: "brand/mark.svg", language: "fr" };
+    const plain = await env.call("POST", `${YOUTUBE}/generate`, { kind: "banner", values });
+    assert.deepEqual([plain.status, asked.length, plain.body.tagline, plain.body.picture], [200, 0, "", ""]);
+    const told = await env.call("POST", `${YOUTUBE}/generate`, { kind: "banner", values, instruction: "  rouge,\n avec une fusée " });
+    assert.deepEqual([told.status, asked[0].instruction, asked[0].language, told.body.tagline, told.body.picture, told.body.pictureAvailable], [200, "rouge, avec une fusée", "fr", "Une ligne", "a rocket", false]);
+    await env.call("POST", `${YOUTUBE}/generate`, { kind: "banner", values, translate: true });
+    assert.equal(asked.length, 2, "a new language alone asks for the tagline");
+    assert.equal((await env.call("POST", `${YOUTUBE}/picture`, { kind: "banner", values, picture: "a rocket" })).status, 503);
+    fails = true;
+    assert.equal((await env.call("POST", `${YOUTUBE}/generate`, { kind: "banner", values, instruction: "red" })).status, 429);
+    const kept = await env.call("POST", `${YOUTUBE}/generate`, { kind: "banner", values, translate: true });
+    assert.deepEqual([kept.status, kept.body.textKept, kept.body.images.length], [200, 429, 3]);
+  } finally { await env.close(); }
+});
+
+test("a new AI picture is drawn behind the template once its job is done", async () => {
+  const pixel = await sharp({ create: { width: 32, height: 16, channels: 3, background: "#00f" } }).jpeg().toBuffer();
+  let status = { status: "running" };
+  const submitted = [];
+  const env = await setup({ writer: {}, imageAi: { available: async () => true, submit: async (job) => { submitted.push(job); return "ai-1"; }, result: async () => status } });
+  try {
+    const body = { kind: "banner", seed: 2, values: { brand: "Acme", bio: "Hi.", avatar: "brand/mark.svg" }, picture: "a rocket" };
+    assert.deepEqual((await env.call("POST", `${YOUTUBE}/picture`, body)).body, { job: "ai-1" });
+    assert.match(submitted[0].prompt, /No text, no letters, no logo\. Subject: a rocket$/);
+    assert.deepEqual((await env.call("POST", `${YOUTUBE}/picture/ai-1`, body)).body, { pending: true });
+    status = { status: "done", backdrop: `data:image/jpeg;base64,${pixel.toString("base64")}` };
+    const made = await env.call("POST", `${YOUTUBE}/picture/ai-1`, body);
+    assert.deepEqual([made.status, made.body.images.length, made.body.seed], [200, 3, 2]);
+    status = { status: "failed" };
+    assert.equal((await env.call("POST", `${YOUTUBE}/picture/ai-1`, body)).status, 502);
+    assert.equal((await env.call("POST", `${YOUTUBE}/picture`, body, { "x-test-profile": "bob" })).status, 403);
   } finally { await env.close(); }
 });

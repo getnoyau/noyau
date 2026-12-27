@@ -4,7 +4,8 @@ import express from "express";
 import { SVG_SANDBOX } from "./http/headers.js";
 import { sendConfined } from "./safe-file.js";
 import { cloudflareInventory, verifyAccess } from "./playbook-verify.js";
-import { accountPlan, handleCandidates, validateAccountForm, vaultName } from "../../packages/shared/social-account.js";
+import { ACCOUNT_FORM, accountPlan, handleCandidates, LANGUAGES, NETWORKS, TONES, validateAccountForm, vaultName } from "../../packages/shared/social-account.js";
+import { cleanInstruction } from "./playbook-writing.js";
 import { checkHandle } from "./social-signup.js";
 import { askedStep } from "./playbooks.js";
 import { callbackPage } from "./playbook-oauth.js";
@@ -67,7 +68,7 @@ async function saveFormPassword({ vault, scope, token, network, values, password
 // /api/projects/:id/playbooks… : reading needs project read access; every change is the project owner's, from the interface.
 // agentBrowser(sessionId) = { name, open, ask } for one of the run's agents, as the conversation shows it.
 // playbookEvals = rehearsals ("Run 3 times"); brandImages = playbook-brand-images.js, the images of the brand account form.
-export function playbookRoutes({ playbooks, playbookEvals = null, vault, readProject, ownerProject, vaultScope, vaultToken, cloudflareCache = new Map(), fetchImpl, agentBrowser = () => null, brandImages }) {
+export function playbookRoutes({ playbooks, playbookEvals = null, vault, readProject, ownerProject, vaultScope, vaultToken, cloudflareCache = new Map(), fetchImpl, agentBrowser = () => null, brandImages, writer = null, imageAi = null }) {
   const router = express.Router();
   const handle = (work) => async (request, response, next) => {
     try { response.set("Cache-Control", "no-store").json(await work(request, response)); }
@@ -139,8 +140,18 @@ export function playbookRoutes({ playbooks, playbookEvals = null, vault, readPro
     formBook(request.params.playbook);
     return { assets: await brandImages.made(projectId) };
   }));
-  // Three generated variants of an avatar or a banner, from the form's current answers, at this network's size.
-  router.post(`${P}/form/:playbook/generate`, handle(async (request) => {
+  // The bio, written again in the form's language within the network's limit. Nothing is saved: the form decides.
+  router.post(`${P}/form/:playbook/bio`, handle(async (request) => {
+    const projectId = owner(request);
+    const { network } = formBook(request.params.playbook).form;
+    const input = request.body || {};
+    const language = LANGUAGES.includes(input.language) ? input.language : "en";
+    const tone = TONES.includes(input.tone) ? input.tone : "friendly";
+    const bioMax = ACCOUNT_FORM.find((field) => field.id === "bio").max;
+    return writer.rewriteBio({ profileId: request.profile.id, projectId, brand: input.brand, bio: input.bio, link: input.link, tone, language,
+      instruction: input.instruction, network: NETWORKS[network].label, max: Math.min(NETWORKS[network].bioMax, bioMax) });
+  }));
+  const imageRequest = (request) => {
     const projectId = owner(request);
     const book = formBook(request.params.playbook);
     const kind = request.body?.kind === "avatar" ? "avatar" : "banner";
@@ -149,11 +160,50 @@ export function playbookRoutes({ playbooks, playbookEvals = null, vault, readPro
     const checked = validateAccountForm({ ...input, email: "form@example.com" });
     const fields = ["brand", "bio", "avatar"].filter((id) => checked.errors[id]);
     if (fields.length) throw Object.assign(refuse(checked.errors[fields[0]], 400), { fields: Object.fromEntries(fields.map((id) => [id, checked.errors[id]])) });
-    const plan = accountPlan(book.form.network, checked.values);
+    return { projectId, kind, seed, plan: accountPlan(book.form.network, checked.values) };
+  };
+  const draw = async (projectId, plan, options) => {
     try {
       const inUse = playbooks.runsOf(projectId).flatMap((run) => [run.inputs?.avatar, run.inputs?.banner]).filter(Boolean);
-      return { kind, seed, images: await brandImages.generate(projectId, plan, { kind, seed, inUse }) };
+      return await brandImages.generate(projectId, plan, { ...options, inUse });
     } catch (error) { throw error.statusCode ? error : refuse(error.message, 400); }
+  };
+  // Three generated variants of an avatar or a banner, from the form's current answers, at this network's size.
+  // An instruction, or a banner tagline to write in another language than the bio's, goes through the AI first.
+  router.post(`${P}/form/:playbook/generate`, handle(async (request) => {
+    const { projectId, kind, seed, plan } = imageRequest(request);
+    const instruction = cleanInstruction(request.body?.instruction);
+    let design = null;
+    let textKept = 0;
+    if (instruction || (kind === "banner" && request.body?.translate === true)) {
+      try {
+        design = await writer.design({ profileId: request.profile.id, projectId, kind, brand: plan.brand, bio: plan.bio, language: plan.language, instruction });
+      } catch (error) {
+        // Without an instruction the template still draws, with the bio's own words.
+        if (instruction) throw error;
+        textKept = error.statusCode || 503;
+      }
+    }
+    const images = await draw(projectId, plan, { kind, seed, overrides: design?.overrides, tagline: design?.tagline });
+    const picture = design?.picture || "";
+    return { kind, seed, images, tagline: design?.tagline || "", picture, pictureAvailable: Boolean(picture && await imageAi?.available()), ...(textKept ? { textKept } : {}) };
+  }));
+  // A new background picture for what the template cannot draw: a shared AI job, then the same template over it.
+  router.post(`${P}/form/:playbook/picture`, handle(async (request) => {
+    const { projectId, kind } = imageRequest(request);
+    const description = String(request.body?.picture || "").trim().slice(0, 600);
+    if (!description) throw refuse("Describe the picture.", 400);
+    if (!await imageAi?.available()) throw refuse("No image AI is available.", 503);
+    const shape = kind === "banner" ? "a wide landscape background" : "a square background";
+    return { job: await imageAi.submit({ profileId: request.profile.id, projectId, prompt: `Make ${shape} picture for a brand profile. No text, no letters, no logo. Subject: ${description}` }) };
+  }));
+  router.post(`${P}/form/:playbook/picture/:job`, handle(async (request) => {
+    const { projectId, kind, seed, plan } = imageRequest(request);
+    const state = await imageAi.result({ profileId: request.profile.id, projectId, id: request.params.job });
+    if (state.status === "failed") throw refuse("The picture could not be made.", 502);
+    if (!state.backdrop) return { pending: true };
+    const tagline = String(request.body?.tagline || "").trim().slice(0, 64) || undefined;
+    return { kind, seed, images: await draw(projectId, plan, { kind, seed, tagline, backdrop: state.backdrop }) };
   }));
   router.post(P, handle(async (request, response) => {
     const projectId = owner(request);

@@ -117,6 +117,12 @@ function background(spec, colors, variant, rand, ids) {
   return { defs: defs.join(""), body: parts.join("") };
 }
 
+// A picture made for this account, cropped to the canvas and veiled with the base color so the name stays readable.
+function picture(spec, colors, href, opacity) {
+  const size = `width="${spec.width}" height="${spec.height}"`;
+  return { defs: "", body: `<rect ${size} fill="${colors.base}"/><image href="${escapeXml(href)}" ${size} preserveAspectRatio="xMidYMid slice"/><rect ${size} fill="${colors.base}" fill-opacity="${opacity}"/>` };
+}
+
 // round: a framed logo cut to a disc (its own square never shows inside a round avatar).
 function logoMark({ logo, x, y, size, colors, ids, glow, round: disc = false }) {
   if (!logo) return "";
@@ -140,14 +146,14 @@ function logoMark({ logo, x, y, size, colors, ids, glow, round: disc = false }) 
 
 // The banner SVG. spec = { width, height, safe, overlap }, logo = data URL, variant = 0..2, seed = any integer.
 // framed: the logo brings its own opaque background, so it gets no tile.
-export function composeBanner({ spec, brand = "", tagline = "", logo = "", framed = false, colors: given = {}, variant = 0, seed = 1 }) {
+export function composeBanner({ spec, brand = "", tagline = "", logo = "", framed = false, colors: given = {}, variant = 0, seed = 1, backdrop = "" }) {
   const name = VARIANTS[variant] || VARIANTS[0];
   const colors = { ...palette(given, name), ...(framed ? { tile: null } : {}) };
   const rand = random(seed * 31 + variant);
   const ids = `b${variant}`;
   const { width, height } = spec;
   const box = contentBox(spec);
-  const back = background(spec, colors, name, rand, ids);
+  const back = backdrop ? picture(spec, colors, backdrop, [0.55, 0.7, 0.8][variant] ?? 0.6) : background(spec, colors, name, rand, ids);
   // Sizes from the safe height, then shrunk until the row fits the box.
   let mark = Math.min(box.height * 0.5, box.width * 0.2);
   let title = box.height * 0.28;
@@ -170,13 +176,13 @@ export function composeBanner({ spec, brand = "", tagline = "", logo = "", frame
 }
 
 // The avatar SVG: the logo alone inside the circle crop.
-export function composeAvatar({ spec, logo = "", framed = false, colors: given = {}, variant = 0, seed = 1 }) {
+export function composeAvatar({ spec, logo = "", framed = false, colors: given = {}, variant = 0, seed = 1, backdrop = "" }) {
   const name = VARIANTS[variant] || VARIANTS[0];
   const colors = { ...palette(given, name), ...(framed ? { tile: null } : {}) };
   const rand = random(seed * 17 + variant);
   const ids = `a${variant}`;
   const { width, height } = spec;
-  const back = background(spec, colors, name, rand, ids);
+  const back = backdrop ? picture(spec, colors, backdrop, [0.15, 0.3, 0.45][variant] ?? 0.3) : background(spec, colors, name, rand, ids);
   const size = Math.min(width, height) * (framed ? 0.74 : colors.tile ? 0.42 : 0.58);
   const glow = name === "grid" ? `<radialGradient id="${ids}glow"><stop offset="0" stop-color="${colors.accent}" stop-opacity="0.4"/><stop offset="1" stop-color="${colors.accent}" stop-opacity="0"/></radialGradient>` : "";
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}"><defs>${back.defs}${glow}</defs>${back.body}`

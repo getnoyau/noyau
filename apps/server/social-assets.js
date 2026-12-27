@@ -129,14 +129,14 @@ export async function rasterizer() {
   };
 }
 
-export function composition(kind, plan, kit, { variant = 0, seed = 1, tagline } = {}) {
-  if (kind === "avatar") return composeAvatar({ spec: plan.assets.avatar, logo: kit.logo, framed: kit.framed, colors: kit.colors, variant, seed });
-  return composeBanner({ spec: plan.assets.banner, brand: plan.brand, tagline: tagline ?? taglineFrom(plan.bio), logo: kit.logo, framed: kit.framed, colors: kit.colors, variant, seed });
+export function composition(kind, plan, kit, { variant = 0, seed = 1, tagline, backdrop } = {}) {
+  if (kind === "avatar") return composeAvatar({ spec: plan.assets.avatar, logo: kit.logo, framed: kit.framed, colors: kit.colors, variant, seed, backdrop });
+  return composeBanner({ spec: plan.assets.banner, brand: plan.brand, tagline: tagline ?? taglineFrom(plan.bio), logo: kit.logo, framed: kit.framed, colors: kit.colors, variant, seed, backdrop });
 }
 
 // Three (or the asked) variants of a generated avatar or banner in <root>/.noyau/social/generated.
 // Returns [{ variant, path (relative to the root), file, width, height }].
-export async function generateImages(plan, { projectRoot, locate = (source) => sourceFile(projectRoot, source), kind = "banner", seed = 1, variants = [0, 1, 2], overrides = {}, tagline, raster } = {}) {
+export async function generateImages(plan, { projectRoot, locate = (source) => sourceFile(projectRoot, source), kind = "banner", seed = 1, variants = [0, 1, 2], overrides = {}, tagline, backdrop, raster } = {}) {
   const spec = kind === "avatar" ? plan.assets.avatar : plan.assets.banner;
   if (!spec) throw Object.assign(new Error(`${plan.label} has no ${kind}.`), { statusCode: 400 });
   const kit = await brandKit(plan, locate, overrides);
@@ -148,7 +148,7 @@ export async function generateImages(plan, { projectRoot, locate = (source) => s
     for (const variant of variants) {
       const relative = `${GENERATED_DIR}/${plan.network}-${kind}-${variant + 1}-${seed}.png`;
       const file = path.join(projectRoot, relative);
-      await own.render(composition(kind, plan, kit, { variant, seed, tagline }), spec, file);
+      await own.render(composition(kind, plan, kit, { variant, seed, tagline, backdrop }), spec, file);
       written.push({ variant, path: relative, file, width: spec.width, height: spec.height });
     }
   } finally { if (!raster) await own.close(); }

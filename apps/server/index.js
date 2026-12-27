@@ -155,6 +155,8 @@ import { PlaybookService } from "./playbooks.js";
 import { AccessSetupService } from "./access-setup.js";
 import { accessSetupRoutes, agentAccessSetupRoutes } from "./access-setup-routes.js";
 import { createPlaybookBrandImages } from "./playbook-brand-images.js";
+import { createPlaybookWriter } from "./playbook-writing.js";
+import { createPlaybookImageAi } from "./playbook-image-ai.js";
 import { agentPlaybookRoutes, playbookOAuthCallback, playbookRoutes } from "./playbook-routes.js";
 import { PlaybookEvalService } from "./playbook-evals.js";
 import { CALLBACK_PATH as PLAYBOOK_OAUTH_PATH, PlaybookOAuth } from "./playbook-oauth.js";
@@ -2638,7 +2640,17 @@ app.use("/api", reviewRoutes({
     if (!approved) await tellReviewer(profileId, item, `The founder rejected "${item.title}" (${item.id}). Rework it according to the comments, then submit it again with review --id ${item.id}.`);
   },
 }));
+// The account form's AI texts and pictures (the runner and the workers are declared below).
+const playbookWriter = createPlaybookWriter({
+  proxyUrl: LLM_PROXY_URL,
+  engines: (profileId) => quotaSwitchService.reviewerEngines({ assistant: null, profileId }),
+  // Short texts: the light model is enough on Claude; the other engines keep their own default.
+  run: ({ engine, prompt }) => taskReviewer.run({ engine, model: engine.startsWith("claude") ? "haiku" : null, prompt }),
+  describe: (projectId) => projects.get(projectId)?.description || "",
+  log: (message) => console.warn(message),
+});
 app.use("/api", playbookRoutes({
+  writer: playbookWriter, imageAi: createPlaybookImageAi({ workers: () => aiWorkers }),
   playbooks, playbookEvals, vault, vaultToken, vaultScope, cloudflareCache: playbookCloudflare,
   agentBrowser: async (recorded) => {
     const running = await tmux.list().catch(() => []);

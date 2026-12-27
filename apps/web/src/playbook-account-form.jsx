@@ -4,18 +4,18 @@ import { AppIcon } from "./app-icon.jsx";
 import { LANGUAGE, tr } from "./i18n.js";
 import { LockScreen, vaultSessions } from "./vault-view.jsx";
 import { AvatarPicker } from "./playbook-avatar-picker.jsx";
+import { BioWriter, LANGUAGE_LABEL } from "./playbook-bio-writer.jsx";
 import { fitText, handleCandidates, NETWORKS, validateAccountForm, vaultName } from "../../../packages/shared/social-account.js";
 
-const LANGUAGE_LABEL = { en: "English", fr: "Français", es: "Español", de: "Deutsch" };
 // Field labels and hints come from the shared form (English, also used by the server); the interface shows them translated.
 const fieldText = (field, part) => { const key = `playbooks.field.${field.id}.${part}`; const text = tr(key); return text && text !== key ? text : field[part] || ""; };
 const TONE_LABEL = { friendly: "playbooks.toneFriendly", professional: "playbooks.toneProfessional", playful: "playbooks.tonePlayful", bold: "playbooks.toneBold" };
 
-function Field({ field, value, error, onChange, wide = false }) {
+function Field({ field, value, error, onChange, wide = false, readOnly = false }) {
   const id = `pb-account-${field.id}`;
   const common = { id, name: field.id, value: value ?? "", onChange: (event) => onChange(field.id, event.target.value), "aria-invalid": Boolean(error), "aria-describedby": `${id}-help` };
   let control;
-  if (field.type === "textarea") control = <textarea {...common} rows={3} maxLength={field.max} />;
+  if (field.type === "textarea") control = <textarea {...common} rows={3} maxLength={field.max} readOnly={readOnly} />;
   else if (field.type === "choice") control = <select {...common}>{field.options.map((option) => <option key={option} value={option}>{field.id === "language" ? LANGUAGE_LABEL[option] || option : tr(TONE_LABEL[option] || option)}</option>)}</select>;
   else control = <input {...common} type={field.type === "secret" ? "password" : field.type === "email" ? "email" : field.type === "url" ? "url" : "text"} maxLength={field.max}
     autoComplete={field.type === "secret" ? "new-password" : field.type === "email" ? "email" : "off"} spellCheck={field.type === "textarea"} placeholder={field.type === "secret" ? tr("playbooks.leaveEmptyToGenerate") : field.type === "url" ? "https://" : ""} />;
@@ -37,6 +37,10 @@ export default function AccountForm({ api, card, projects, projectId, onProject,
   const [vault, setVault] = useState(null);
   const [from, setFrom] = useState(null);
   const [checks, setChecks] = useState({});
+  // The language the bio is in, as far as the form knows, and the text a rewrite replaced.
+  const [bioLanguage, setBioLanguage] = useState("");
+  const [previousBio, setPreviousBio] = useState(null);
+  const [isWritingBio, setIsWritingBio] = useState(false);
   // The project's own logo, as the form opened: the picker offers to come back to it.
   const [initialAvatar, setInitialAvatar] = useState("");
   const [isNoyauLogo, setIsNoyauLogo] = useState(false);
@@ -48,9 +52,9 @@ export default function AccountForm({ api, card, projects, projectId, onProject,
   useEffect(() => {
     if (!projectId) return;
     let live = true;
-    setValues(null); setErrors({}); setError(""); setVault(null);
+    setValues(null); setErrors({}); setError(""); setVault(null); setPreviousBio(null); setIsWritingBio(false);
     api(`/api/projects/${encodeURIComponent(projectId)}/playbooks/form/${encodeURIComponent(card.id)}?lang=${encodeURIComponent(LANGUAGE)}`)
-      .then((reply) => { if (live) { setValues({ ...reply.values, password: "" }); setFrom(reply.from || null); setInitialAvatar(reply.proposal?.avatar || reply.values?.avatar || ""); setIsNoyauLogo(Boolean(reply.proposal?.isNoyauLogo)); } })
+      .then((reply) => { if (live) { setValues({ ...reply.values, password: "" }); setBioLanguage(reply.values?.language || "en"); setFrom(reply.from || null); setInitialAvatar(reply.proposal?.avatar || reply.values?.avatar || ""); setIsNoyauLogo(Boolean(reply.proposal?.isNoyauLogo)); } })
       .catch((failure) => { if (live) { setValues({}); setError(failure.message); } });
     return () => { live = false; };
   }, [api, card.id, projectId]);
@@ -60,6 +64,16 @@ export default function AccountForm({ api, card, projects, projectId, onProject,
     bio: fitText(values.bio, network.bioMax),
     entry: vaultName(form.network, values.brand),
   } : null, [values, form.network, network.bioMax]);
+  const written = (bio, language) => {
+    setPreviousBio({ bio: values.bio || "", language: bioLanguage });
+    setBioLanguage(language);
+    change("bio", bio);
+  };
+  const restore = () => {
+    setPreviousBio({ bio: values.bio || "", language: bioLanguage });
+    setBioLanguage(previousBio.language);
+    change("bio", previousBio.bio);
+  };
   // Availability of the first candidates, checked a moment after typing stops.
   const brand = values?.brand || "";
   const wishes = values?.handles || "";
@@ -113,8 +127,11 @@ export default function AccountForm({ api, card, projects, projectId, onProject,
         {/* Two columns: an odd last field takes the whole row rather than sit alone. */}
         {gridFields.map((field, index) => <Field key={field.id} field={field} value={values[field.id]} error={errors[field.id]} onChange={change} wide={gridFields.length % 2 === 1 && index === gridFields.length - 1} />)}
       </div>
-      {form.fields.filter((field) => field.type === "asset" && field.role !== "banner").map((field) => <AvatarPicker key={field.id} api={api} projectId={projectId} playbookId={card.id} network={form.network} values={values} field={field} initial={initialAvatar} isNoyauLogo={isNoyauLogo} error={errors[field.id]} onChange={change} />)}
-      {form.fields.filter((field) => field.type === "textarea").map((field) => <Field key={field.id} field={field} value={values[field.id]} error={errors[field.id]} onChange={change} />)}
+      {form.fields.filter((field) => field.type === "asset" && field.role !== "banner").map((field) => <AvatarPicker key={field.id} api={api} projectId={projectId} playbookId={card.id} network={form.network} values={values} translate={bioLanguage !== values.language} field={field} initial={initialAvatar} isNoyauLogo={isNoyauLogo} error={errors[field.id]} onChange={change} />)}
+      {form.fields.filter((field) => field.type === "textarea").map((field) => <React.Fragment key={field.id}>
+        <Field field={field} value={values[field.id]} error={errors[field.id]} onChange={change} readOnly={field.id === "bio" && isWritingBio} />
+        {field.id === "bio" && projectId && <BioWriter key={projectId} api={api} projectId={projectId} playbookId={card.id} values={values} stale={bioLanguage !== values.language} previous={previousBio ? previousBio.bio : null} isWriting={isWritingBio} onWriting={setIsWritingBio} onWritten={written} onRestore={restore} />}
+      </React.Fragment>)}
       {preview && <dl className="pb-account-preview">
         <div><dt>{tr("playbooks.handlesTried")}</dt><dd className="pb-account-handles">{preview.handles.length ? preview.handles.map((handle) => <span key={handle} className={`pb-handle ${checks[handle] || ""}`} title={checks[handle] === "free" ? tr("playbooks.handleFree") : checks[handle] === "taken" ? tr("playbooks.handleTaken") : tr("playbooks.handleCheckedAtSignUp")}>@{handle}{checks[handle] === "free" ? <AppIcon name="check" size={11} /> : null}</span>) : tr("playbooks.noValidHandle")}</dd></div>
         <div><dt>{tr("playbooks.bioOnNetwork", network.label)}</dt><dd>{preview.bio ? `${preview.bio.length}/${network.bioMax}` : `0/${network.bioMax}`}</dd></div>

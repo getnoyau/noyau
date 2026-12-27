@@ -7,6 +7,7 @@ import { tr } from "./i18n.js";
 import { ProjectImage } from "./app/project-icons.jsx";
 import { ImageCandidateGrid } from "./ui/image-candidate-grid.jsx";
 import { toBase64 } from "./vault-bytes.js";
+import { aiError } from "./playbook-bio-writer.jsx";
 import { textWidth } from "../../../packages/shared/social-banner.js";
 import { accountPlan, isFinishedAsset, NETWORKS } from "../../../packages/shared/social-account.js";
 
@@ -15,6 +16,7 @@ const MAX_UPLOAD_BYTES = 3 * 1024 * 1024;
 const DEFAULT_SOURCE = "docs/brand/logo-dark.svg";
 // The renderer's brand name color, on the brand background whatever the theme.
 const BANNER_INK = "#f4f7f2";
+const PICTURE_POLL_MS = 3000;
 // Share of the safe area the preview's logo and name may take, from the logo's left edge.
 const PREVIEW_ROW = 0.78;
 const percent = (part, whole) => `${(part / whole) * 100}%`;
@@ -74,13 +76,17 @@ function BannerPreview({ banner, src, image, brand, accent, background }) {
   </div>;
 }
 
-export function AvatarPicker({ api, projectId, playbookId, network, values, field, initial, isNoyauLogo = false, error, onChange }) {
+export function AvatarPicker({ api, projectId, playbookId, network, values, translate = false, field, initial, isNoyauLogo = false, error, onChange }) {
   const [isBrowsing, setIsBrowsing] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
   const [uploadError, setUploadError] = useState("");
   const [made, setMade] = useState([]);
-  // { kind, seed, images, busy, error }: the generated variants on show.
+  // { kind, seed, images, busy, error, ... }: the generated variants on show.
   const [generated, setGenerated] = useState(null);
+  const [instruction, setInstruction] = useState("");
+  // The request on show: a slower, older one (or a closed panel) must not come back over it.
+  const requestRef = useRef(0);
+  useEffect(() => () => { requestRef.current += 1; }, []);
   const fileRef = useRef(null);
   const value = values.avatar || DEFAULT_SOURCE;
   const base = `/api/projects/${encodeURIComponent(projectId)}/playbooks/form/${encodeURIComponent(playbookId)}`;
@@ -102,13 +108,37 @@ export function AvatarPicker({ api, projectId, playbookId, network, values, fiel
     return () => { live = false; };
   }, [api, base]);
 
+  const answers = () => ({ brand: values.brand, bio: values.bio, avatar: value, language: values.language });
+
   async function generate(kind, seed = 1) {
+    const request = ++requestRef.current;
     setGenerated({ kind, seed, images: generated?.kind === kind ? generated.images : [], busy: true, error: "" });
     try {
-      const reply = await api(`${base}/generate`, { method: "POST", body: JSON.stringify({ kind, seed, values: { brand: values.brand, bio: values.bio, avatar: value } }) });
-      setGenerated({ kind, seed: reply.seed, images: reply.images || [], busy: false, error: "" });
-    } catch (failure) { setGenerated({ kind, seed, images: [], busy: false, error: failure.message }); }
+      const reply = await api(`${base}/generate`, { method: "POST", body: JSON.stringify({ kind, seed, instruction, translate, values: answers() }) });
+      if (request === requestRef.current) setGenerated({ kind, seed: reply.seed, images: reply.images || [], busy: false, error: "", tagline: reply.tagline, picture: reply.picture, pictureAvailable: reply.pictureAvailable, textKept: reply.textKept });
+    } catch (failure) { if (request === requestRef.current) setGenerated({ kind, seed, images: [], busy: false, error: aiError(failure) }); }
   }
+
+  // The picture is a shared AI job that takes minutes: asked once, then read until it is there.
+  async function makePicture() {
+    const request = ++requestRef.current;
+    const { kind, seed, picture, tagline } = generated;
+    const before = generated;
+    const body = JSON.stringify({ kind, seed: seed + 1, picture, tagline, values: answers() });
+    setGenerated({ ...before, busy: true, isPainting: true, error: "" });
+    try {
+      const { job } = await api(`${base}/picture`, { method: "POST", body });
+      let reply = { pending: true };
+      while (reply.pending) {
+        await new Promise((resolve) => { setTimeout(resolve, PICTURE_POLL_MS); });
+        if (request !== requestRef.current) return;
+        reply = await api(`${base}/picture/${encodeURIComponent(job)}`, { method: "POST", body });
+      }
+      if (request === requestRef.current) setGenerated({ ...before, seed: reply.seed, images: reply.images, busy: false, isPainting: false, picture: "" });
+    } catch (failure) { if (request === requestRef.current) setGenerated({ ...before, busy: false, isPainting: false, pictureError: aiError(failure) }); }
+  }
+
+  const close = () => { requestRef.current += 1; setGenerated(null); };
 
   async function upload(event) {
     const file = event.target.files?.[0];
@@ -136,6 +166,12 @@ export function AvatarPicker({ api, projectId, playbookId, network, values, fiel
       </div>
       {banner && <figure className="pb-avatar-banner-figure"><BannerPreview banner={banner} src={src} image={bannerValue ? srcOf(bannerValue) : ""} brand={plan.brand} accent={accent} background={background} /><figcaption>{tr("playbooks.avatarBanner", plan.label)}{bannerValue ? ` · ${fileName(bannerValue)}` : ""}</figcaption></figure>}
     </div>
+    <label className="pb-ai-field">
+      <span>{tr("playbooks.imageInstruction")}<small>{tr("playbooks.optional")}</small></span>
+      <input type="text" value={instruction} maxLength={200} onChange={(event) => setInstruction(event.target.value)} placeholder={tr("playbooks.imageInstructionExample")} data-testid="pb-image-instruction"
+        onKeyDown={(event) => { if (event.key === "Enter") event.preventDefault(); }} />
+      <small className="pb-muted">{tr(banner ? "playbooks.imageInstructionHelp" : "playbooks.avatarInstructionHelp")}</small>
+    </label>
     <div className="pb-avatar-bar">
       <span className="pb-avatar-name" title={value} data-testid="pb-avatar-name">{name}</span>
       <div className="pb-avatar-actions">
@@ -154,9 +190,15 @@ export function AvatarPicker({ api, projectId, playbookId, network, values, fiel
         <strong>{tr(generated.kind === "avatar" ? "playbooks.generatedAvatars" : "playbooks.generatedBanners")}</strong>
         <div className="pb-avatar-actions">
           <button type="button" className="ghost" onClick={() => generate(generated.kind, (generated.seed || 1) + 1)} disabled={generated.busy} data-testid="pb-generate-again"><AppIcon name="refresh" size={14} />{generated.busy ? tr("playbooks.generating") : tr("playbooks.regenerate")}</button>
-          <button type="button" className="ghost pb-avatar-close" onClick={() => setGenerated(null)} aria-label={tr("common.close")} title={tr("common.close")}><AppIcon name="close" size={14} /></button>
+          <button type="button" className="ghost pb-avatar-close" onClick={close} aria-label={tr("common.close")} title={tr("common.close")}><AppIcon name="close" size={14} /></button>
         </div>
       </header>
+      {generated.textKept && <p className="pb-muted" role="status">{tr(generated.textKept === 429 ? "playbooks.taglineKeptNoQuota" : "playbooks.taglineKept")}</p>}
+      {generated.pictureError && <p className="pb-field-error" role="alert">{generated.pictureError}</p>}
+      {generated.picture && !generated.busy && (generated.pictureAvailable
+        ? <div className="pb-ai-offer"><p className="pb-muted">{tr("playbooks.pictureOffer")}</p><button type="button" className="ghost" onClick={makePicture} data-testid="pb-make-picture"><AppIcon name="sparkle" size={14} />{tr("playbooks.makePicture")}</button></div>
+        : <p className="pb-muted" role="status" data-testid="pb-no-picture">{tr("playbooks.noImageAi")}</p>)}
+      {generated.isPainting && <p className="pb-muted" role="status">{tr("playbooks.makingPicture")}</p>}
       {generated.error ? <p className="pb-field-error" role="alert">{generated.error}</p>
         : <div className={`pb-avatar-choices is-${generated.kind}`}>
           {(generated.busy && !generated.images.length ? [0, 1, 2].map((index) => ({ variant: index })) : generated.images).map((image) => {

@@ -152,8 +152,9 @@ export function createPlaybookBrandImages({ project, roots, chosenLogo, files, l
     for (const file of drafts.slice(KEEP_GENERATED)) await files.deleteFile(projectId, file.name);
   }
 
-  // inUse: sources the project's runs hold. Returns [{ variant, path, width, height }].
-  async function generate(projectId, plan, { kind, seed, inUse = [] }) {
+  // inUse: sources the project's runs hold. look = overrides, tagline, backdrop (see generateImages).
+  // Returns [{ variant, path, width, height }].
+  async function generate(projectId, plan, { kind, seed, inUse = [], ...look }) {
     const locateFile = async (source) => {
       const found = await locate(projectId, source);
       if (!found) throw refuse("The avatar source is no longer in the project. Pick another image.", 400);
@@ -162,11 +163,11 @@ export function createPlaybookBrandImages({ project, roots, chosenLogo, files, l
       return file;
     };
     const root = await writeRoot(projectId);
-    if (root) return (await generateImages(plan, { projectRoot: root, locate: locateFile, kind, seed })).map(({ variant, path: relative, width, height }) => ({ variant, path: relative, width, height }));
+    if (root) return (await generateImages(plan, { projectRoot: root, locate: locateFile, kind, seed, ...look })).map(({ variant, path: relative, width, height }) => ({ variant, path: relative, width, height }));
     const dir = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-brand-"));
     try {
       const images = [];
-      for (const { variant, file, width, height } of await generateImages(plan, { projectRoot: dir, locate: locateFile, kind, seed })) {
+      for (const { variant, file, width, height } of await generateImages(plan, { projectRoot: dir, locate: locateFile, kind, seed, ...look })) {
         images.push({ variant, path: await share(projectId, path.basename(file), await fs.readFile(file)), width, height });
       }
       await pruneShared(projectId, `${plan.network}-${kind}-`, new Set([...inUse, plan.assets.source]));

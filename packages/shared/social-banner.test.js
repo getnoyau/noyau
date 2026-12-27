@@ -40,3 +40,12 @@ test("the tagline is the bio's first sentence, cut at a word", () => {
   assert.equal(taglineFrom("word ".repeat(30), 20), "word word word…");
   assert.equal(taglineFrom(""), "");
 });
+test("a picture made for the account replaces the drawn background, veiled, with the logo and name kept", () => {
+  const spec = { width: 1500, height: 500 };
+  const svg = composeBanner({ spec, brand: "Acme", logo: "data:image/png;base64,AA", backdrop: "data:image/jpeg;base64,BB" });
+  assert.match(svg, /href="data:image\/jpeg;base64,BB"[^>]*slice/);
+  assert.match(svg, /fill-opacity="0.55"/);
+  assert.match(svg, />Acme<\/text>/);
+  assert.doesNotMatch(svg, /feTurbulence/);
+  assert.match(composeAvatar({ spec, logo: "data:image/png;base64,AA", backdrop: "data:image/jpeg;base64,BB", variant: 2 }), /fill-opacity="0.45"/);
+});
