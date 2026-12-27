@@ -142,7 +142,8 @@ html.ny-modal-open, html.ny-modal-open body { overflow: hidden; }
   transition: background var(--ny-duration, 160ms), border-color var(--ny-duration, 160ms), color var(--ny-duration, 160ms);
 }
 .ny-btn { max-width: 100%; }
-.ny-btn-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* The label clips for the ellipsis, so its own line has to hold the descenders; the button keeps its fixed height. */
+.ny-btn-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; line-height: 1.4; }
 .ny-btn:hover:not(:disabled) { background: var(--ny-surface-hover); }
 .ny-btn:disabled { opacity: .5; cursor: default; }
 .ny-btn[aria-busy=true] { cursor: progress; }

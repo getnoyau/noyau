@@ -81,6 +81,14 @@ async function checkDiscard(page) {
 
 const confirm = (page, message, options = {}) => page.evaluate(([message, options]) => import("/src/dialog-host.jsx").then((m) => { window.__answer = m.noyauConfirm(message, options); }), [message, options]);
 
+// A label cuts its overflow for the ellipsis: its line must still be tall enough for g, p and y.
+async function checkDescenders(page) {
+  await confirm(page, "Archiver cet agent ?", { title: "Archiver", confirmLabel: "Copy typography", cancelLabel: "Keep typing" });
+  const labels = page.locator(".ny-modal.ny-dialog .ny-btn-label");
+  await expect(labels).toHaveCount(2);
+  expect(await labels.evaluateAll((list) => list.filter((el) => el.scrollHeight > el.clientHeight).map((el) => `${el.textContent} ${el.scrollHeight}>${el.clientHeight}`))).toEqual([]);
+}
+
 test.describe("desktop", () => {
   test.use({ viewport: { width: 1280, height: 860 } });
 
@@ -155,6 +163,12 @@ test.describe("desktop", () => {
     await expect(dialog).toBeHidden();
   });
 
+  test("button labels keep their descenders", async ({ page }) => {
+    await prepare(page);
+    await boot(page);
+    await checkDescenders(page);
+  });
+
   test("long English text wraps inside a confirmation", async ({ page }) => {
     await prepare(page, { lang: "en", theme: "light" });
     await boot(page);
@@ -225,6 +239,12 @@ test.describe("phone", () => {
     expect(primary.y).toBeGreaterThan(cancel.y);
     expect(primary.height).toBeGreaterThanOrEqual(44);
     expect(await auditUi(page, { scope: ".ny-dialog", touchMin: 40 })).toEqual([]);
+  });
+
+  test("button labels keep their descenders", async ({ page }) => {
+    await prepare(page);
+    await boot(page);
+    await checkDescenders(page);
   });
 
   test("swipe down on the handle closes the sheet", async ({ page }) => {
