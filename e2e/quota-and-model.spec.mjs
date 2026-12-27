@@ -66,6 +66,9 @@ for (const theme of ["noyau", "light"]) for (const width of [390, 1280]) {
     const panel = page.locator(".nyq-panel");
     await expect(panel.locator(".nyq-account.is-old")).toContainText("Read 8 hr. ago");
     await waitForAnimations(panel, { subtree: false });
+    // The sentence wraps inside the panel, at a readable size.
+    expect(await panel.evaluate((node) => node.scrollWidth - node.clientWidth)).toBe(0);
+    await expect(panel.locator(".nyq-account.is-old .nyq-empty")).toHaveCSS("font-size", "12px");
     expect(await auditUi(page, { scope: ".nyq-panel" })).toEqual([]);
     await page.screenshot({ path: `${SHOTS}-rings-${width}-${theme}.png` });
   });
