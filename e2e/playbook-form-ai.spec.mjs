@@ -60,14 +60,14 @@ for (const { width, height } of [{ width: 1280, height: 860 }, { width: 390, hei
       };
 
       await bio.fill("Typed by hand.");
-      await form.locator("#pb-account-language").selectOption("fr");
+      await form.locator("#pb-account-language").selectOption("en");
       // Changing the language only offers.
-      await expect(writer.getByTestId("pb-bio-stale")).toContainText("Français");
+      await expect(writer.getByTestId("pb-bio-stale")).toContainText("English");
       await expect(bio).toHaveValue("Typed by hand.");
       await audit("offer", writer);
       await writer.getByTestId("pb-bio-instruction").fill("mention the free trial");
       await writer.getByTestId("pb-bio-rewrite").click();
-      await expect(bio).toHaveValue(BIOS.French);
+      await expect(bio).toHaveValue(BIOS.English);
       await expect(writer.getByTestId("pb-bio-stale")).toHaveCount(0);
       expect(asked.at(-1).user).toContain("mention the free trial");
       await audit("bio", writer);
