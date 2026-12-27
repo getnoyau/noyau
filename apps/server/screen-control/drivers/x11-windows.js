@@ -108,8 +108,9 @@ export class X11Windows {
     const shown = children.filter((_, index) => isShown[index]);
     const own = this.ownPid();
     if (!own) return shown;
-    // By its process, never by its name, which any program could take to hide from the rules.
-    const isOwn = await Promise.all(shown.map((id) => this.processOf(id).then((pid) => pid === own, () => false)));
+    // By its process, never by its name, which any program could take to hide from the rules. A window can claim a process too:
+    // only one that bypasses the window manager, as the banner does, is left out.
+    const isOwn = await Promise.all(shown.map((id) => Promise.all([this.processOf(id), this.isUnmanaged(id)]).then(([pid, isUnmanaged]) => isUnmanaged && pid === own, () => false)));
     return shown.filter((_, index) => !isOwn[index]);
   }
 
