@@ -1,0 +1,6 @@
+{
+  "kind": "patch",
+  "en": [
+    "A damaged agent memory now always comes back from its latest saved version, even when two were saved in the same instant."
+  ]
+}

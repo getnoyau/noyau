@@ -145,7 +145,9 @@ export class AgentMemoryService {
     const directory = path.join(location.directory, "history");
     await fs.mkdir(directory, { recursive: true, mode: 0o700 });
     const at = new Date().toISOString();
-    const id = `${Date.now()}-${crypto.randomBytes(8).toString("hex")}`;
+    // Versions are restored and pruned in the order of their names: two writes of one millisecond must not tie.
+    this.versionMs = Math.max(Date.now(), (this.versionMs || 0) + 1);
+    const id = `${this.versionMs}-${crypto.randomBytes(8).toString("hex")}`;
     const version = { id, at, day, reason, assistant, author, revision: state.revision, notes: state.notes, noteRecords: state.noteRecords || null, archivedNotes: state.archivedNotes || [] };
     const temporary = path.join(directory, `${id}.tmp`);
     try {

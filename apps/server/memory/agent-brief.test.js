@@ -55,6 +55,14 @@ test("a damaged memory file never stops a launch: the notes come back from the b
   assert.doesNotMatch(await told(), /WARNING/);
 });
 
+test("the latest version comes back even when several were saved in the same millisecond", async (t) => {
+  t.mock.method(Date, "now", () => 1_800_000_000_000);
+  const { memory, told } = await fixture(t);
+  for (let index = 1; index <= 8; index += 1) await memory.writeNotes(id, { text: `Note ${index}.`, append: true });
+  await fs.writeFile(memory.location(id).stateFile, "{");
+  assert.match(await told(), /Note 7\./);
+});
+
 test("a memory that cannot be read at all still lets the agent start", async (t) => {
   const { memory, told } = await fixture(t);
   await fs.mkdir(memory.location(id).stateFile, { recursive: true });
