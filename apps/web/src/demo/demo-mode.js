@@ -23,6 +23,7 @@ import { createPlaybooksDemo } from "./playbooks-demo.js";
 import { createCatalogueDemo } from "./catalogue-demo.js";
 import { demoQuotaStats } from "./quota-stats-demo.js";
 import { createReportsDemo } from "./reports-demo.js";
+import { createMissionsDemo } from "./missions-demo.js";
 import { createPlansDemo } from "./plans-demo.js";
 import { createBrowserDemo } from "./browser-demo.js";
 import { TASK_SCENE_STEPS, TEAM_ID, seededTeam, teamConversation, teamSessions, teamTodos } from "./team-demo.js";
@@ -181,6 +182,7 @@ export function createDemoRouter(data = demoData(), now = () => Date.now()) {
   const playbooksDemo = createPlaybooksDemo({ now, project: (id) => state.projects.find((project) => project.id === id) || null });
   const reportsDemo = createReportsDemo({ now, sessions: () => state.sessions });
   const plansDemo = createPlansDemo({ now });
+  const missionsDemo = createMissionsDemo({ now, projects: () => state.projects });
   const browserDemo = createBrowserDemo({ now });
   // Same counts the server ships with each project card.
   const demoTrackingCounts = (id) => {
@@ -286,6 +288,8 @@ export function createDemoRouter(data = demoData(), now = () => Date.now()) {
     const session = pathname.match(/^\/api\/sessions\/([^/]+)(?:\/([^/]+))?$/);
     // Account deletion shown to the reviewer: nothing is erased, the app goes back to the first screen.
     if (method === "DELETE" && pathname === "/api/auth/account") return { ok: true };
+    const missionAnswer = method === "POST" && pathname.match(/^\/api\/projects\/[^/]+\/tracking\/([^/]+)\/features\/([^/]+)\/answer$/);
+    if (missionAnswer) { missionsDemo.answer(decodeURIComponent(missionAnswer[1]), decodeURIComponent(missionAnswer[2])); return { told: true }; }
     // Face ID in the store demo: the native vault approves, the demo server opens the same profile.
     if (method === "POST" && pathname === "/api/auth/biometric/session") return { profile: state.profile };
     if (method === "GET") {
@@ -301,6 +305,10 @@ export function createDemoRouter(data = demoData(), now = () => Date.now()) {
       const reports = pathname.match(/^\/api\/projects\/([^/]+)\/reports$/);
       if (reports) return reportsDemo(decodeURIComponent(reports[1]));
       if (pathname === "/api/modules") return { modules: [], proposals: [] };
+      if (pathname === "/api/missions") return missionsDemo.list();
+      if (pathname === "/api/missions/attention") return missionsDemo.attention();
+      const board = pathname.match(/^\/api\/projects\/([^/]+)\/tracking\/([^/]+)$/);
+      if (board) return missionsDemo.board(decodeURIComponent(board[1]), decodeURIComponent(board[2]));
       if (pathname === "/api/inbox") return { items: state.inbox };
       if (pathname === "/api/teams") { const projectId = new URL(url, "http://demo.local").searchParams.get("projectId"); return { teams: state.team && (!projectId || projectId === state.team.projectId) ? [state.team] : [] }; }
       const taskGit = pathname.match(/^\/api\/todos\/([^/]+)\/git$/);

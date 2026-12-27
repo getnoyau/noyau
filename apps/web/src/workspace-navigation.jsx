@@ -3,7 +3,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import "./workspace-navigation.css";
 import "./mobile/mobile.css";
 import { AppIcon } from "./app-icon.jsx";
-import { tr } from "./i18n.js";
+import { tr, trCount } from "./i18n.js";
 import { useModules } from "./app-modules.js";
 import { ATTENTION_STATES, sessionState } from "./shell/relative-time.js";
 import { PhoneMenuStatus } from "./shell/use-sidebar-status.jsx";
@@ -49,7 +49,7 @@ function useKeyboardOpen() {
 
 const SCREENS = ["threads", "space"];
 
-export function WorkspaceNavigation({ playbookLeft = 0, api, isAdmin = false, interactions = {}, projects = [], sessions = [], activeId, lastAgentId, view, projectId, onCloseProject, onAgent, onView, onProject, onNewAgent, onLogout, onCloseThread, onUsage, projectIcon, agentIcon, quotas = null, todoUnread = 0, shareCount = 0, profileCount = 1, profileId = "", onWarmSettings }) {
+export function WorkspaceNavigation({ missionQuestions = 0, playbookLeft = 0, api, isAdmin = false, interactions = {}, projects = [], sessions = [], activeId, lastAgentId, view, projectId, onCloseProject, onAgent, onView, onProject, onNewAgent, onLogout, onCloseThread, onUsage, projectIcon, agentIcon, quotas = null, todoUnread = 0, shareCount = 0, profileCount = 1, profileId = "", onWarmSettings }) {
   const modules = useModules();
   const pluginNav = usePluginNav("more");
   const update = useUpdateAvailability();
@@ -208,6 +208,7 @@ export function WorkspaceNavigation({ playbookLeft = 0, api, isAdmin = false, in
     modules.projects !== false && { id: "projects", label: tr("common.projects"), count: projects.length || null, view: "projects", onOpen: () => goView("projects") },
     { id: "agents", label: tr("common.agents"), count: busy ? tr(busy === 1 ? "{0} active" : "native.activePlural", busy) : null, onOpen: () => openThreads(), keywords: [tr("common.threads")] },
     modules.todos !== false && { id: "todos", label: tr("common.tasks"), count: todoUnread || null, view: "todos", onOpen: () => goView("todos") },
+    { id: "missions", label: tr("missions.title"), count: missionQuestions || null, waiting: missionQuestions > 0, view: "missions", onOpen: () => goView("missions") },
     { id: "multichat", label: tr("multichat.title"), view: "multichat", glyph: <AppIcon name="grid" size={20} />, onOpen: () => goView("multichat") },
     modules.notes !== false && { id: "notes", label: tr("common.notes"), view: "notes", onOpen: () => goView("notes") },
     modules.projects !== false && late("files", projects.length > 0) && { id: "files", label: tr("common.files"), onOpen: openFiles },
@@ -236,7 +237,7 @@ export function WorkspaceNavigation({ playbookLeft = 0, api, isAdmin = false, in
   const tabs = [
     { id: "home", label: tr("common.home"), current: here("dashboard"), onClick: () => goView("dashboard"), glyph: <SpaceGlyph name="home" /> },
     { id: "threads", label: attention ? tr("workspace.agentsHandle", attention) : tr("common.agents"), current: screen === "threads" ? "page" : undefined, onClick: () => (screen === "threads" ? setScreen("") : openThreads()), glyph: <NyMark />, dot: attention > 0 },
-    ...pinned.map((tile) => ({ id: `pin-${tile.id}`, pin: tile.id, label: tile.label, current: tile.view ? here(tile.view) : undefined, onClick: tile.onOpen, glyph: <SpaceGlyph name={tile.id} /> })),
+    ...pinned.map((tile) => ({ id: `pin-${tile.id}`, pin: tile.id, label: tile.label, dot: tile.waiting, current: tile.view ? here(tile.view) : undefined, onClick: tile.onOpen, glyph: <SpaceGlyph name={tile.id} /> })),
     { id: "space", label: !updateDot ? tr("common.space") : update.available ? tr("workspace.spaceNoyauAvailable", update.version) : tr("workspace.spacePluginUpdates"), current: screen === "space" ? "page" : undefined, onClick: () => { setSheet(""); setScreen(screen === "space" ? "" : "space"); }, glyph: <SpaceGlyph name="space" />, update: updateDot },
   ];
   const looseCount = sessions.filter((item) => !projects.some((project) => project.id === item.projectId)).length;
@@ -269,6 +270,7 @@ export function WorkspaceNavigation({ playbookLeft = 0, api, isAdmin = false, in
       {sheet === "more" && <PhoneMenuStatus api={api} sessions={sessions} activeId={activeId} onOpen={openThread} />}
       <div className="ny-sheet-list">
         {onNewAgent && <button type="button" className="ny-sheet-row" onClick={() => setSheet("new")}><span className="ny-sheet-row-icon accent"><AppIcon name="plus" size={18} /></span><span className="ny-sheet-row-text"><b>{tr("common.new")}</b><small>{tr("workspace.agentTeamPlaybookTask")}</small></span><svg className="ny-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6" /></svg></button>}
+        {row("missions", <SpaceGlyph name="missions" />, tr("missions.title"), missionQuestions ? trCount(missionQuestions, "missions.questionsBadgeOne", "missions.questionsBadgeMany") : null, () => goView("missions"), { "aria-current": here("missions") })}
         {row("playbooks", <SpaceGlyph name="playbooks" />, tr("common.playbooks"), playbookLeft ? tr("playbooks.toDoCount", playbookLeft) : null, () => goView("playbooks"), { "aria-current": here("playbooks") })}
         {row("plans", <AppIcon name="list" size={18} />, tr("plans.navLabel"), null, () => goView("plans"), { "aria-current": here("plans") })}
         {row("skills", <SpaceGlyph name="skills" />, tr("common.skills"), null, () => goView("skills"), { "aria-current": here("skills") })}

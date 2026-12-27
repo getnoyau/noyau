@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Missions: one card per agent at work, with where the job came from, how far it is, what it said last and what happened.
-import React, { useEffect, useMemo, useState } from "react";
+// Missions: every mission board first, then one card per agent at work, with where its job came from, what it said last and what happened.
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { tr } from "../i18n.js";
 import { api } from "../app/api.js";
 import { AppIcon } from "../app-icon.jsx";
@@ -14,7 +14,10 @@ import { missionLabel } from "./mission-bar.jsx";
 import { StepProgress } from "../ui/step-progress.jsx";
 import { PageActions } from "../shell/page-head.jsx";
 import { Button } from "../ui/button.jsx";
-import { MissionFeatures } from "./mission-features.jsx";
+import { MissionBoardList, missionKey } from "./mission-board-list.jsx";
+import { openQuestions } from "./mission-boards.js";
+import { Segmented } from "../ui/segmented.jsx";
+import { Select } from "../ui/select.jsx";
 import "./missions-view.css";
 
 const POLL_MS = 15_000;
@@ -86,27 +89,27 @@ function MissionProgress({ progress }) {
   );
 }
 
-// Steps of the agent's mission board: the same count, bar and current step as in its conversation.
-function BoardProgress({ mission, showTitle }) {
+// Steps of the agent's mission board, as in its conversation; the whole mission and its questions open in the Missions list.
+function BoardProgress({ mission, showTitle, onOpen }) {
   const { title, done, total, blocked, current } = mission;
   return (
-    <div className="mission-board" data-testid="mission-board-progress">
+    <button type="button" className="mission-board" data-testid="mission-board-progress" title={tr("missions.openMission")} onClick={onOpen}>
       {showTitle && <strong>{title}</strong>}
       <span className="mission-board-count">{tr("missionStrip.steps", done, total)}</span>
       <StepProgress done={done} total={total} label={missionLabel(mission)} />
       {blocked > 0 && <span className="mission-board-blocked">{tr("missionStrip.blocked", blocked)}</span>}
       <span className="mission-board-current">{current ? current.title : tr("missionStrip.allDone")}</span>
-    </div>
+    </button>
   );
 }
 
-function MissionCard({ mission, project, technical, onOpenAgent }) {
+function MissionCard({ mission, project, technical, onOpenAgent, onOpenMission }) {
   const { session, task, output } = mission;
   const openAgent = () => onOpenAgent?.(session.id);
   const git = useTaskGit(task, { enabled: Boolean(task) });
   const state = session.agentStatus?.subagents ? "working" : session.agentStatus?.state || "available";
-  // A question on the card is answered there: the button then only opens the conversation.
-  const asking = Boolean(session.mission?.features?.some((feature) => feature.question?.text));
+  // A question of its mission is answered in the Missions list: the button leads there.
+  const asking = Boolean(session.mission && openQuestions(session.mission).length);
   return (
     <article className="mission-card" data-status={mission.status}>
       <header className="mission-card-head">
@@ -127,8 +130,7 @@ function MissionCard({ mission, project, technical, onOpenAgent }) {
         <span className={`mission-status status-${mission.status}`}><i />{STATUS[mission.status]()}</span>
       </header>
 
-      {session.mission && <BoardProgress mission={session.mission} showTitle={session.mission.title !== mission.title} />}
-      {session.mission?.features && <MissionFeatures mission={session.mission} />}
+      {session.mission && <BoardProgress mission={session.mission} showTitle={session.mission.title !== mission.title} onOpen={() => onOpenMission(session.mission)} />}
 
       {(mission.progress || task) && (
         <div className="mission-work">
@@ -160,16 +162,32 @@ function MissionCard({ mission, project, technical, onOpenAgent }) {
             </ol>
           </details>
         ) : <span />}
-        <button type="button" className={mission.status === "needs-you" && !asking ? "primary" : "ghost"} onClick={openAgent}>
-          {mission.status === "needs-you" && !asking ? tr("common.reply") : asking ? tr("missions.openConversation") : tr("missions.openAgent")}
+        <button type="button" className={mission.status === "needs-you" ? "primary" : "ghost"} onClick={asking ? () => onOpenMission(session.mission) : openAgent}>
+          {asking ? tr("missions.answerQuestion") : mission.status === "needs-you" ? tr("common.reply") : tr("missions.openAgent")}
         </button>
       </footer>
     </article>
   );
 }
 
-export function MissionsView({ sessions = [], projects = [], onOpenAgent, onView }) {
-  const { technical } = usePersona();
+// Read again every few seconds: agents move their boards while the page is open.
+function useMissionBoards() {
+  const [state, setState] = useState({ missions: null, failed: false });
+  const load = useCallback(() => {
+    if (document.visibilityState === "hidden") return;
+    api("/api/missions").then((value) => setState({ missions: value.missions || [], failed: false }), () => setState((last) => ({ ...last, failed: true })));
+  }, []);
+  useEffect(() => {
+    load();
+    const timer = setInterval(load, POLL_MS);
+    document.addEventListener("visibilitychange", load);
+    return () => { clearInterval(timer); document.removeEventListener("visibilitychange", load); };
+  }, [load]);
+  return { ...state, reload: () => { load(); window.dispatchEvent(new Event("noyau:missions")); } };
+}
+
+// The agents at work, one card each: their conversation, task and history.
+function AgentMissions({ sessions, projects, technical, onOpenAgent, onOpenMission, onView }) {
   const { todos, inbox } = useMissionSources();
   const [filter, setFilter] = useState("active");
   const missions = useMemo(() => buildMissions({ sessions, todos: todos || [], inbox: inbox || [] }), [sessions, todos, inbox]);
@@ -179,9 +197,7 @@ export function MissionsView({ sessions = [], projects = [], onOpenAgent, onView
   const loading = todos === null && !missions.length;
 
   return (
-    <div className="page missions-page">
-      {onView && <PageActions><Button variant="secondary" icon={<AppIcon name="board" size={16} />} onClick={() => onView("todos")}>{tr("missions.openBoard")}</Button></PageActions>}
-
+    <>
       <div className="missions-filters" role="tablist" aria-label={tr("missions.filters")}>
         {FILTERS.map(([id, label]) => (
           <button type="button" role="tab" key={id} aria-selected={filter === id} onClick={() => setFilter(id)}>
@@ -193,7 +209,7 @@ export function MissionsView({ sessions = [], projects = [], onOpenAgent, onView
       {loading && <div className="missions-list" aria-busy="true">{[0, 1, 2].map((index) => <div key={index} className="mission-card mission-skeleton" />)}</div>}
       {!loading && shown.length > 0 && (
         <div className="missions-list">
-          {shown.map((mission) => <MissionCard key={mission.id} mission={mission} project={projectOf(mission.session.projectId)} technical={technical} onOpenAgent={onOpenAgent} />)}
+          {shown.map((mission) => <MissionCard key={mission.id} mission={mission} project={projectOf(mission.session.projectId)} technical={technical} onOpenAgent={onOpenAgent} onOpenMission={onOpenMission} />)}
         </div>
       )}
       {!loading && !shown.length && (
@@ -204,6 +220,35 @@ export function MissionsView({ sessions = [], projects = [], onOpenAgent, onView
           {onView && <button type="button" className="primary" onClick={() => onView("todos")}>{tr("missions.openBoard")}</button>}
         </div>
       )}
+    </>
+  );
+}
+
+export function MissionsView({ sessions = [], projects = [], onOpenAgent, onView }) {
+  const { technical } = usePersona();
+  const { missions, failed, reload } = useMissionBoards();
+  // A notification opens /?view=missions&project=…; the tab is only in the address for links.
+  const [tab, setTab] = useState(() => (new URLSearchParams(location.search).get("tab") === "agents" ? "agents" : "missions"));
+  const [projectId, setProjectId] = useState(() => new URLSearchParams(location.search).get("project") || "");
+  const [openKey, setOpenKey] = useState("");
+  const openMission = (mission) => { setProjectId(""); setOpenKey(missionKey(mission)); setTab("missions"); };
+  const names = new Map((missions || []).map((mission) => [mission.projectId, mission.projectName]));
+  // A filter on a project with no mission left would show an empty page with no way to see why.
+  const chosen = names.has(projectId) ? projectId : "";
+
+  return (
+    <div className="page missions-page">
+      {onView && <PageActions><Button variant="secondary" icon={<AppIcon name="board" size={16} />} onClick={() => onView("todos")}>{tr("missions.openBoard")}</Button></PageActions>}
+      <div className="missions-bar">
+        <Segmented label={tr("missions.view")} value={tab} onChange={setTab} options={[{ value: "missions", label: tr("missions.tabBoards") }, { value: "agents", label: tr("missions.tabAgents") }]} />
+        {tab === "missions" && names.size > 1 && (
+          <Select className="missions-project" label={tr("missions.projectFilter")} value={chosen} onChange={setProjectId}
+            options={[{ value: "", label: tr("missions.allProjects") }, ...[...names].sort((a, b) => a[1].localeCompare(b[1])).map(([value, label]) => ({ value, label }))]} />
+        )}
+      </div>
+      {tab === "missions"
+        ? <MissionBoardList missions={missions} failed={failed} projectId={chosen} sessions={sessions} technical={technical} openKey={openKey} onOpenKey={setOpenKey} onOpenAgent={onOpenAgent} onChanged={reload} />
+        : <AgentMissions sessions={sessions} projects={projects} technical={technical} onOpenAgent={onOpenAgent} onOpenMission={openMission} onView={onView} />}
     </div>
   );
 }

@@ -58,7 +58,7 @@ import { createAgentActions } from "./agent-actions.js";
 import { createModuleActions } from "./module-actions.js";
 import { useAgentSort } from "./hooks/use-agent-sort.js";
 import { useAppData, useNativeLiveWidgetSync } from "./hooks/use-app-data.js";
-import { usePlaybookAttention, useShareCount, useTodoUnread } from "./hooks/use-badge-counts.js";
+import { useMissionQuestions, usePlaybookAttention, useShareCount, useTodoUnread } from "./hooks/use-badge-counts.js";
 import { useBootAuth } from "./hooks/use-boot-auth.js";
 import { useClientUpdates, useBundledHomeReturn } from "./hooks/use-client-updates.js";
 import { usePhysicalKeyboardDetection, useUsageRequest } from "./hooks/use-keyboard.js";
@@ -148,6 +148,7 @@ export function App() {
   const { shareCount, setShareCount } = useShareCount({ auth, offlineMode, profileId });
   const todoUnread = useTodoUnread({ auth, profileId });
   const playbookLeft = usePlaybookAttention({ auth, profileId });
+  const missionQuestions = useMissionQuestions({ auth, profileId });
   const { power, isPowerBusy, togglePower } = useSystemPower();
   const { voice, setVoice, muted, toggleVoice, toggleMuted } = useVoice({
     auth, activeIdRef, setActiveId, setView, refresh, registerAgentInteraction, drafts: conversationDrafts,
@@ -511,7 +512,7 @@ export function App() {
       {!offlineMode && auth && <ScreenControlBanner api={api} isEnabled={Boolean(primaryProfile)} onOpen={watchScreen} />}
       <a className="skip-link" href="#main-content">{tr("app.skipContent")}</a>
       {TOUCH_MODE && !offlineMode && <TouchSystemBar sessions={orderedSessions} onHome={() => { setActiveId(null); setView("dashboard"); }} onNew={() => setModal(true)} />}
-      {!offlineMode && <Sidebar playbookLeft={playbookLeft} sessions={orderedSessions} projects={projects} activeId={activeId} view={view} onOpen={openAgentSession} onView={(next) => { setActiveId(null); if (next === "projects") setSelectedProjectId(null); setView(next); setMenu(false); }} onOpenMap={openProjectMap} onNew={() => setModal(true)} onLogout={logout} folded={sidebarFolded && !TOUCH_MODE} onToggleFold={!TOUCH_MODE ? toggleSidebarFold : undefined} open={menu} onClose={() => setMenu(false)} profiles={profiles} profileId={profileId} todoUnread={todoUnread} shareCount={view === "shared" ? Math.max(shareCount, 1) : shareCount} sortMode={agentSortMode} onCycleSort={cycleAgentSort} lastInteractedMap={lastInteractedMap} />}
+      {!offlineMode && <Sidebar missionQuestions={missionQuestions} playbookLeft={playbookLeft} sessions={orderedSessions} projects={projects} activeId={activeId} view={view} onOpen={openAgentSession} onView={(next) => { setActiveId(null); if (next === "projects") setSelectedProjectId(null); setView(next); setMenu(false); }} onOpenMap={openProjectMap} onNew={() => setModal(true)} onLogout={logout} folded={sidebarFolded && !TOUCH_MODE} onToggleFold={!TOUCH_MODE ? toggleSidebarFold : undefined} open={menu} onClose={() => setMenu(false)} profiles={profiles} profileId={profileId} todoUnread={todoUnread} shareCount={view === "shared" ? Math.max(shareCount, 1) : shareCount} sortMode={agentSortMode} onCycleSort={cycleAgentSort} lastInteractedMap={lastInteractedMap} />}
       {sidebarFolded && !TOUCH_MODE && !offlineMode && !menu && <button type="button" className="icon-button ny-sidebar-reopen" onClick={toggleSidebarFold} aria-label={tr("shell.showSidebar")} title={tr("shell.showSidebar")}><AppIcon name="sidebar" size={16} /></button>}
       {menu && !offlineMode && <button className="menu-backdrop" onClick={() => setMenu(false)} aria-label={tr("app.closeMenu")} />}
       <main id="main-content" tabIndex={-1} className="content">
@@ -561,7 +562,7 @@ export function App() {
       </main>
       {modal && <NewSessionModal initialProjectId={newAgentProject} scratch={modal === "scratch"} projects={projects} sessions={orderedSessions} assistants={assistants} quotas={quotas} onClose={() => { setModal(false); setNewAgentProject(null); }} onCreated={(session, meta) => { if (meta?.background) { refresh(); return; } setModal(false); setNewAgentProject(null); registerAgentInteraction(session.id); openAgentSession(session.id); refresh(); }} />}
       {editingSession && <EditSessionModal session={editingSession} projects={projects} onClose={() => setEditingId(null)} onSaved={(next, meta) => { setEditingId(null); if (meta?.switched && next?.id) { if (activeId === editingSession.id) openAgentSession(next.id); } refresh(); }} />}
-      {!offlineMode && <WorkspaceNavigation playbookLeft={playbookLeft} api={api} onWarmSettings={SettingsView.preload} quotas={quotas} todoUnread={todoUnread} shareCount={shareCount} profileCount={profiles.length} profileId={profileId} onUsage={requestUsage} isAdmin={isAdmin} interactions={lastInteractedMap} projects={projects} sessions={orderedSessions} activeId={openThreadId} lastAgentId={lastAgentId} view={view} projectId={selectedProjectId} onCloseProject={() => setSelectedProjectId(null)} onCloseThread={() => setActiveId(null)} onNewAgent={() => setModal(true)} onLogout={logout} onProject={(id) => { setActiveId(null); setSelectedProjectId(id); setView("projects"); setMenu(false); }} projectIcon={renderProjectIcon} agentIcon={renderAgentIcon} onAgent={openAgentSession} onView={(next) => { setActiveId(null); if (next === "projects") setSelectedProjectId(null); setView(next); setMenu(false); }} />}
+      {!offlineMode && <WorkspaceNavigation missionQuestions={missionQuestions} playbookLeft={playbookLeft} api={api} onWarmSettings={SettingsView.preload} quotas={quotas} todoUnread={todoUnread} shareCount={shareCount} profileCount={profiles.length} profileId={profileId} onUsage={requestUsage} isAdmin={isAdmin} interactions={lastInteractedMap} projects={projects} sessions={orderedSessions} activeId={openThreadId} lastAgentId={lastAgentId} view={view} projectId={selectedProjectId} onCloseProject={() => setSelectedProjectId(null)} onCloseThread={() => setActiveId(null)} onNewAgent={() => setModal(true)} onLogout={logout} onProject={(id) => { setActiveId(null); setSelectedProjectId(id); setView("projects"); setMenu(false); }} projectIcon={renderProjectIcon} agentIcon={renderAgentIcon} onAgent={openAgentSession} onView={(next) => { setActiveId(null); if (next === "projects") setSelectedProjectId(null); setView(next); setMenu(false); }} />}
       <CloseAgentHost />
       <HoverTipHost />
       {!offlineMode && <GuideHost api={api} setupCompleted={setupCompleted} view={view} projects={projects} sessions={orderedSessions} prepare={guidePrepare} onAction={guideAction} />}

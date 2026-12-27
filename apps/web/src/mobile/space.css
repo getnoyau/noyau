@@ -80,6 +80,7 @@
   .ny-space-search > .ny-space-glyph { margin-right: var(--ny-space-1); }
 
   .ny-space-tile[data-hue="projects"] { --ny-tile-hue: var(--ny-hue-projects); }
+  .ny-space-tile[data-hue="missions"] { --ny-tile-hue: var(--ny-hue-agents); }
   .ny-space-tile[data-hue="agents"] { --ny-tile-hue: var(--ny-hue-agents); }
   .ny-space-tile[data-hue="todos"] { --ny-tile-hue: var(--ny-hue-todos); }
   .ny-space-tile[data-hue="notes"] { --ny-tile-hue: var(--ny-hue-notes); }

@@ -90,7 +90,7 @@ function boardSummary(board) {
 // What the Missions view shows per feature: its step, and the question waiting for the founder.
 function featureCards(board) {
   const asked = board.watch?.stalled || {};
-  return board.features.slice(0, 30).map(({ id, title, status, question, answer }) => ({ id, title, status, ...(question?.text ? { question: { text: question.text, choices: question.choices || [] } } : {}), ...(answer ? { answer: answer.text } : {}), ...(asked[id] ? { stalled: true } : {}) }));
+  return board.features.filter((feature, index) => index < 30 || (feature.question?.text && feature.status !== "done")).map(({ id, title, status, question, answer }) => ({ id, title, status, ...(question?.text ? { question: { text: question.text, choices: question.choices || [] } } : {}), ...(answer ? { answer: answer.text } : {}), ...(asked[id] ? { stalled: true } : {}) }));
 }
 
 function claim(board, { agentId, agentName } = {}) {
@@ -295,10 +295,17 @@ export class TrackingService {
 
   async #readMissions(projectId) {
     const boards = await this.#readAll(projectId);
-    return boards.filter((board) => board.agentId).map((board) => ({
-      agentId: board.agentId,
+    return boards.map((board) => ({
+      agentId: board.agentId || null,
+      agentName: board.agentName || null,
       mission: { projectId, boardId: board.id, title: board.title, updatedAt: board.updatedAt, isDismissed: Boolean(board.dismissedAt), ...summarizeSteps(missionSteps(board)), features: featureCards(board) },
     }));
+  }
+
+  // Every board of the project that has steps, whether or not an agent still runs it: the Missions page.
+  async overview(projectId) {
+    if (!PROJECT_ID.test(String(projectId || ""))) return [];
+    return (await this.#missions(projectId)).filter((entry) => entry.mission.total).map(({ agentId, agentName, mission }) => ({ ...mission, agentId, agentName }));
   }
 
   // The mission an agent is on now, by its stable id or its session id; null when it has none.

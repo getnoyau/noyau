@@ -12,7 +12,7 @@ async function open(browser, { width, theme = "noyau", persona = "developer", vi
   const context = await browser.newContext({ viewport: { width, height: phone ? 844 : 900 }, isMobile: phone, hasTouch: phone, locale: "en-US", serviceWorkers: "block" });
   const page = await context.newPage();
   await seedDemo(page, { theme, lang: "en" });
-  await page.goto(`/?demo=1&view=${view}&persona=${persona}`);
+  await page.goto(`/?demo=1&view=${view}&tab=agents&persona=${persona}`);
   return { context, page };
 }
 
@@ -76,9 +76,23 @@ test("the review badge is styled without the Tasks stylesheet", async ({ browser
   const page = await context.newPage();
   await page.route(/todos-view\.css/, (route) => route.fulfill({ contentType: "text/javascript", body: "" }));
   await seedDemo(page, { theme: "noyau", lang: "en" });
-  await page.goto("/?demo=1&view=missions&persona=developer");
+  await page.goto("/?demo=1&view=missions&tab=agents&persona=developer");
   const badge = page.getByTestId("task-review-pill").first();
   await expect(badge).toHaveCSS("height", "22px");
   await expect(badge).toHaveCSS("font-size", "10px");
+  await context.close();
+});
+
+test("builder profile reads proofs without commands or commits", async ({ browser }) => {
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, locale: "en-US", serviceWorkers: "block" });
+  const page = await context.newPage();
+  await seedDemo(page, { theme: "light", lang: "en" });
+  await page.goto("/?demo=1&view=missions&persona=builder");
+  const row = page.locator('.mission-row[data-board="one-tap"]');
+  await row.locator(".mission-row-head").click();
+  await expect(row.locator(".nyms-proofs").first()).toContainText("Tested");
+  await expect(row.locator(".nyms-proofs code")).toHaveCount(0);
+  await waitForAnimations(page);
+  expect(await auditUi(page, { scope: ".missions-page", touchMin: 40 })).toEqual([]);
   await context.close();
 });

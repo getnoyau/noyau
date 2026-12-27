@@ -27,7 +27,7 @@ const NEW_MENU_WIDTH = 260;
 
 // Desktop sidebar: actions at the top, views, agent navigator (agent-navigator.jsx), profile at the bottom.
 // Legacy classes (.main-nav, .sidebar-agent-group, .sidebar-team...) stay: themes and tests hook onto them.
-export function ShellSidebar({ playbookLeft = 0, sessions, projects = [], activeId, view, onOpen, onView, onOpenMap, onNew, open, onClose, storageKey = "noyau:agents-collapsed-projects", todoUnread = 0, shareCount = 0, profileCount = 1, sortMode = "recent", onCycleSort, sortLabel, lastInteractedMap = {}, brand, profileSlot, askedId, statusSlot, footerSlot, isAdmin = false, renderAgentIcon, renderProjectIcon, renderTeamGroups, agentLabel, folded = false, onToggleFold }) {
+export function ShellSidebar({ missionQuestions = 0, playbookLeft = 0, sessions, projects = [], activeId, view, onOpen, onView, onOpenMap, onNew, open, onClose, storageKey = "noyau:agents-collapsed-projects", todoUnread = 0, shareCount = 0, profileCount = 1, sortMode = "recent", onCycleSort, sortLabel, lastInteractedMap = {}, brand, profileSlot, askedId, statusSlot, footerSlot, isAdmin = false, renderAgentIcon, renderProjectIcon, renderTeamGroups, agentLabel, folded = false, onToggleFold }) {
   const [newMenu, setNewMenu] = useState(false);
   const newRef = useRef(null);
   const newMenuRef = useRef(null);
@@ -71,6 +71,7 @@ export function ShellSidebar({ playbookLeft = 0, sessions, projects = [], active
     { id: "dashboard", label: tr("common.home"), icon: <span aria-hidden="true"><AppIcon name="home" size={16}/></span> },
     moduleEnabled("projects") && { id: "projects", label: tr("common.projects"), icon: <span className="nav-icon" aria-hidden="true">{NAV_ICONS.projects}</span> },
     moduleEnabled("todos") && { id: "todos", label: tr("common.tasks"), icon: <span aria-hidden="true"><AppIcon name="task" size={16}/></span>, badge: todoUnread > 0 && { count: todoUnread, title: trCount(todoUnread, "common.unreadChange", "common.unreadChanges") } },
+    { id: "missions", label: tr("missions.title"), icon: <span aria-hidden="true"><AppIcon name="flag" size={16}/></span>, badge: missionQuestions > 0 && { count: missionQuestions, title: trCount(missionQuestions, "missions.questionsBadgeOne", "missions.questionsBadgeMany") } },
     { id: "multichat", label: tr("multichat.title"), icon: <span aria-hidden="true"><AppIcon name="grid" size={16}/></span> },
     moduleEnabled("notes") && { id: "notes", label: tr("common.notes"), icon: <span aria-hidden="true"><AppIcon name="note" size={16}/></span> },
     { id: "plans", label: tr("plans.navLabel"), icon: <span aria-hidden="true"><AppIcon name="list" size={16}/></span> },

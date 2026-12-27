@@ -34,6 +34,7 @@ async function openMissions(browser, { width, theme }) {
   session.mission = { projectId: session.projectId, boardId: board.id, title: TITLE, updatedAt: new Date().toISOString(), ...summarizeSteps(missionSteps(board)), features: FEATURES };
   await routeSidebarFixture(page, data);
   const text = `${QUESTION} The full comparison is in docs/computer-control/certificates-for-windows-and-macos.md.`;
+  await page.route("**/api/missions", (route) => route.fulfill({ json: { missions: [{ ...session.mission, projectName: "Atlas", agentName: session.name, sessionId: session.id, isRunning: true, canAnswer: true }] } }));
   await page.route("**/api/inbox", (route) => route.fulfill({ json: { items: [{ sessionId: session.id, kind: "question", text, at: new Date().toISOString() }] } }));
   await page.goto("/?view=missions");
   return { context, page };
@@ -42,10 +43,9 @@ async function openMissions(browser, { width, theme }) {
 for (const [width, theme] of [[1280, "noyau"], [1280, "light"], [390, "noyau"], [390, "light"]]) {
   test(`a long question keeps the mission card inside the screen (${width}px, ${theme})`, async ({ browser }) => {
     const { context, page } = await openMissions(browser, { width, theme });
-    const card = page.locator(".mission-card").filter({ has: page.getByTestId("mission-answer-card") });
-    await expect(card).toHaveAttribute("data-status", "needs-you");
+    const card = page.locator(".mission-row").filter({ has: page.getByTestId("mission-answer-card") });
+    await expect(card).toHaveAttribute("data-state", "needs-you");
     await expect(card.locator(".mission-answer-choices button")).toHaveText(CHOICES);
-    await expect(card.locator(".mission-output p")).toBeVisible();
     await waitForAnimations(page);
     await page.screenshot({ path: shotPath(`missions-phone-overflow-${width}-${theme === "light" ? "light" : "dark"}.png`, process.env.NOYAU_SHOTS_DIR), fullPage: true });
 
@@ -55,12 +55,12 @@ for (const [width, theme] of [[1280, "noyau"], [1280, "light"], [390, "noyau"], 
       return {
         scrollWidth: document.documentElement.scrollWidth,
         innerWidth: window.innerWidth,
-        cards: right(".mission-card"),
-        content: right(".mission-card *"),
+        cards: right(".mission-row"),
+        content: right(".mission-row *"),
         clippedChoices: [...document.querySelectorAll(".mission-answer-choices .nyp-label")].filter((label) => label.scrollWidth > label.clientWidth).length,
         question: size(".mission-answer-question"),
         featureTitle: size(".mission-feature-title"),
-        body: size(".mission-output p"),
+        body: size(".mission-row-step"),
       };
     });
     expect.soft(layout.innerWidth).toBe(width);

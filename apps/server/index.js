@@ -237,6 +237,7 @@ import { inboxRoutes } from "./routes/inbox.js";
 import { todoRoutes } from "./routes/todos.js";
 import { moduleRoutes } from "./routes/modules.js";
 import { projectTrackingRoutes } from "./routes/project-tracking.js";
+import { missionRoutes } from "./routes/missions.js";
 import { projectRoutes } from "./routes/projects.js";
 import { projectMediaRoutes } from "./routes/project-media.js";
 import { fileSortRoutes } from "./routes/file-sort.js";
@@ -3219,6 +3220,7 @@ function requireProject(request, need = "read") {
 
 app.use(projectTrackingRoutes({ projectChat, projectVisible, requireProject, trackingService, onAnswered: (projectId, answered, answer) => { void reminders.dismissTag(primaryProfileId, questionTag(answered.boardId, answered.feature.id)).catch(swallow("missions.inbox")); return tellMissionAgent(projectId, answered.agentId, `[Noyau] The founder answered your question on "${answered.feature.title}" (#${answered.feature.id}, mission ${answered.boardId}): ${answer}. The feature is back in progress: go on.`, { restart: true }); } }));
 
+app.use(missionRoutes({ scopedProjects, projectWritable, sessionVisible, sessions: store, trackingService }));
 app.use(projectRoutes({ adminShareList, announceShares, assertProjectOwned, forbidden, gitRemote, isAdminRequest, normalizeBudgetItem, primaryProfileId, projectInput, projectManager, projectOrderStore, projectPayload, projectVisible, projectWritable, projects, prReviews, removeProjectFolder, scopedProjects, sessionOwned, store, trackingService }));
 app.use(prReviewSettingsRoutes({ service: prReviews, projects, projectVisible, engines: ({ profileId }) => quotaSwitchService.reviewerEngines({ assistant: null, profileId }) }));
 

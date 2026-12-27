@@ -14,9 +14,19 @@ const STATUS = {
   waiting: () => tr("missionStrip.waiting"),
 };
 
-function ProofChips({ proof }) {
+// Plain profiles read that a step was proven, without the command or the commit behind it.
+function ProofChips({ proof, plain }) {
   const { test, commit, capture } = proof;
   if (!test && !commit && !capture) return null;
+  if (plain) {
+    return (
+      <span className="nyms-proofs">
+        {test && <span className="nyms-proof"><em>{tr("missions.proofTested")}</em></span>}
+        {commit && <span className="nyms-proof"><em>{tr("missions.proofSaved")}</em></span>}
+        {capture && <span className="nyms-proof"><em>{tr("missions.proofPicture")}</em>{capture.startsWith("https://") && <a href={capture} target="_blank" rel="noreferrer">{tr("projects.open")}</a>}</span>}
+      </span>
+    );
+  }
   return (
     <span className="nyms-proofs">
       {test && <span className="nyms-proof" title={test}><em>{tr("tracking.proofTest")}</em><code>{test}</code></span>}
@@ -26,7 +36,7 @@ function ProofChips({ proof }) {
   );
 }
 
-export function MissionStepList({ steps }) {
+export function MissionStepList({ steps, plain = false, inProgressLabel = null }) {
   return (
     <ol className="nyms-steps">
       {steps.map((step) => (
@@ -35,9 +45,9 @@ export function MissionStepList({ steps }) {
           <span className="nyms-step-main">
             <strong>{step.title}</strong>
             {step.note && <small>{step.note}</small>}
-            {step.proof && <ProofChips proof={step.proof} />}
+            {step.proof && <ProofChips proof={step.proof} plain={plain} />}
           </span>
-          <span className="nyms-status">{STATUS[step.status]?.()}</span>
+          <span className="nyms-status">{step.status === "inProgress" && inProgressLabel ? inProgressLabel : STATUS[step.status]?.()}</span>
         </li>
       ))}
     </ol>

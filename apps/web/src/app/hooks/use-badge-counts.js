@@ -33,6 +33,22 @@ export function usePlaybookAttention({ auth, profileId }) {
   return left;
 }
 
+// Questions of mission boards the person can answer: the only thing the Missions entry counts.
+export function useMissionQuestions({ auth, profileId }) {
+  const [questions, setQuestions] = useState(0);
+  useEffect(() => {
+    if (!auth) return undefined;
+    let disposed = false;
+    const load = () => { if (!document.hidden) api("/api/missions/attention").then((result) => { if (!disposed) setQuestions(result.questions || 0); }).catch(() => {}); };
+    load();
+    const timer = setInterval(load, TODO_UNREAD_POLL_MS);
+    document.addEventListener("visibilitychange", load);
+    window.addEventListener("noyau:missions", load);
+    return () => { disposed = true; clearInterval(timer); document.removeEventListener("visibilitychange", load); window.removeEventListener("noyau:missions", load); };
+  }, [auth, profileId]);
+  return questions;
+}
+
 export function useTodoUnread({ auth, profileId }) {
   const [todoUnread, setTodoUnread] = useState(0);
   useEffect(() => {
