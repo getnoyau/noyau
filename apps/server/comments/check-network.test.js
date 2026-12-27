@@ -88,7 +88,7 @@ test("Chrome is given back after an answer, an error and a page that never answe
   const stopped = [];
   const sessions = new Map();
   const sent = [];
-  const lentTabs = { extensionPaired: () => true, request: () => ({ read: () => new Promise(() => {}), dispatch: async (action) => { sent.push(action.type); } }), stop: (id) => stopped.push(id) };
+  const lentTabs = { extensionReachable: () => true, request: () => ({ read: () => new Promise(() => {}), dispatch: async (action) => { sent.push(action.type); } }), stop: (id) => stopped.push(id) };
   const browser = createAccountBrowser({ sessions, lentTabs: () => lentTabs, computerBrowser: () => null, holdMs: 20 });
   const who = { projectId: "p1", profileId: "me" };
   assert.equal(await browser.use(who, async () => "done"), "done");
@@ -112,7 +112,7 @@ test("on the screen: a stop ends the check for good, and no key is ever sent", a
   const act = async (_actor, action) => { acts.push(action.type); };
   const tab = { read: async () => ({ url: front }), act, perform: act, dispatch: (action) => act("agent", action) };
   const computer = { route: async ({ body }) => { log.push(body.url); front = body.url; return {}; }, get: (id) => (sessions.has(id) ? tab : null), stop: () => {} };
-  const browser = createAccountBrowser({ sessions, lentTabs: () => ({ extensionPaired: () => false }), computerBrowser: () => computer, retryMs: 0 });
+  const browser = createAccountBrowser({ sessions, lentTabs: () => ({ extensionReachable: () => false }), computerBrowser: () => computer, retryMs: 0 });
   const who = { projectId: "p1", profileId: "me" };
   await browser.use(who, async (page) => { await page.goto("https://x.com/home"); await page.goto("https://x.com/account"); return "match"; }, { closesTab: () => true });
   assert.deepEqual(log, ["https://x.com/home", "https://x.com/account"]);

@@ -59,7 +59,7 @@ export function createAccountBrowser({ sessions, lentTabs, computerBrowser, hold
     // One at a time per call; whatever happens, Chrome is given back. closesTab(result): the page is of no more use to the person. Only the extension closes it.
     // signal: the person closed the window that asked.
     async use({ projectId, profileId }, work, { closesTab = () => false, signal = null, agentSession = null } = {}) {
-      const isPaired = lentTabs().extensionPaired(profileId);
+      const isPaired = lentTabs().extensionReachable(profileId);
       // With the extension the account is read in a tab of its own: the agent's page, and the text typed there, stay as they are.
       const own = Boolean(agentSession) && !isPaired;
       const id = own ? agentSession : `noyau-check-${crypto.randomBytes(6).toString("hex")}`;

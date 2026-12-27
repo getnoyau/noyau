@@ -76,15 +76,16 @@ export function ChromeAgentsPanel({ api }) {
   }
   if (!status) return <div className="nyca nyca-skeleton" aria-busy="true" />;
   const chrome = status.chrome || {};
+  const reachable = chrome.reachable ?? chrome.paired;
   const names = (chrome.browsers || []).map((browser) => browser.name).filter(Boolean);
   return <div className="nyca" data-testid="chrome-agents">
-    <div className="nyca-row" data-testid="chrome-agents-noyau" data-ready={chrome.paired ? "yes" : "no"}>
+    <div className="nyca-row" data-testid="chrome-agents-noyau" data-ready={reachable ? "yes" : "no"}>
       <span className="nyca-icon"><AppIcon name="globe" size={16} /></span>
       <span className="nyca-text">
         <strong>{tr("chromeAgents.noyauForChrome")}</strong>
-        <small><StatusDot ok={chrome.paired} />{chrome.paired ? (names.join(", ") || tr("chromeAgents.connected")) + (chrome.online ? "" : ` · ${tr("chromeAgents.asleep")}`) : tr("chromeAgents.notConnected")}</small>
+        <small><StatusDot ok={reachable} />{chrome.paired ? (names.join(", ") || tr("chromeAgents.connected")) + (chrome.online ? "" : ` · ${tr(reachable ? "chromeAgents.asleep" : "chromeAgents.notAnswering")}`) : tr("chromeAgents.notConnected")}</small>
       </span>
-      {!chrome.paired && <span className="nyca-actions">
+      {!reachable && <span className="nyca-actions">
         <a className="nya-ghost" href={CHROME_EXTENSION_GUIDE_URL} target="_blank" rel="noreferrer"><AppIcon name="external" size={14} />{tr("chromeAgents.install")}</a>
       </span>}
     </div>

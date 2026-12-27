@@ -1,0 +1,6 @@
+{
+  "kind": "patch",
+  "en": [
+    "A playbook no longer shows your Chrome as connected when the only paired browser has stopped answering: it names that browser and when it was last seen."
+  ]
+}

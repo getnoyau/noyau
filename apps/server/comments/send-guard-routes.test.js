@@ -82,7 +82,7 @@ async function startHarness(t, { dir, clock = null, browserHook = {}, allowClose
     },
     stop: (id) => lentOpen.delete(id),
     extensionOnline: () => true,
-    extensionPaired: () => true,
+    extensionReachable: () => true,
     handoverOf: () => null,
     refreshHandoverAsk: () => {},
   };

@@ -20,6 +20,9 @@ const IDLE_STOP_MS = 60_000;
 const ONLINE_MS = 90_000;
 // A hand-over outlives a sleeping Chrome worker (woken by its 30 s alarm): it ends only when the tab is closed or Chrome is gone this long.
 const HANDOVER_IDLE_MS = 3 * 60_000;
+// A paired browser seen within this can still take a page. A running Chrome is seen far more often (25 s long poll, a
+// sleeping worker woken by its 30 s alarm, a stalled listener replaced after 90 s); past it a waiting page is dropped anyway.
+const SEEN_MS = HANDOVER_IDLE_MS;
 // An offered hand-over the extension has not started driving yet is offered again after this long:
 // the long poll that took it may belong to a worker Chrome stopped meanwhile.
 const REOFFER_MS = 8000;
@@ -581,8 +584,11 @@ export class LentTabs {
   // pairedTokens(profileId): ids of the profile's live extension keys, listening or not.
   // onHandBack(sessionId, url): the user handed a lent tab back to its agent after taking it over without an ask.
   // onApproval(tab, site): an agent waits for the user to allow a site, so the user hears it away from Chrome.
-  constructor({ now = () => Date.now(), audit = () => {}, blockedPorts = [], pairedTokens = () => [], onHandBack = () => {}, onApproval = () => {} } = {}) {
-    Object.assign(this, { now, audit, blockedPorts, pairedTokens, onHandBack, onApproval });
+  constructor({ now = () => Date.now(), audit = () => {}, blockedPorts = [], pairedTokens = () => [], pairedBrowsers = null, onHandBack = () => {}, onApproval = () => {} } = {}) {
+    // pairedBrowsers(profileId) -> [{ id, name, lastUsedAt }]: the same keys with what names them. Without it nothing
+    // says when a key was used, so pairing alone counts.
+    const browsers = pairedBrowsers || ((profileId) => pairedTokens(profileId).map((id) => ({ id, name: "Chrome", lastUsedAt: now() })));
+    Object.assign(this, { now, audit, blockedPorts, pairedTokens, pairedBrowsers: browsers, onHandBack, onApproval });
     this.tabs = new Map();
     // sessionId -> LentTab in "handover" mode: separate from lendings, so the agent's own browser keeps its routes.
     this.handovers = new Map();
@@ -616,7 +622,7 @@ export class LentTabs {
   request({ sessionId, profileId, url, agentName = "" }) {
     const clean = cleanPageUrl(url);
     if (!clean) throw fail("Only a web page (http or https) can be opened in Chrome.");
-    if (!this.extensionPaired(profileId)) throw fail("No Chrome is connected to Noyau on this computer. Ask the founder to connect it in Settings > Chrome for agents.", 409, "no-extension");
+    if (!this.extensionReachable(profileId)) throw fail(this.silentNotice(profileId) || "No Chrome is connected to Noyau on this computer. Ask the founder to connect it in Settings > Chrome for agents.", 409, "no-extension");
     this.stop(sessionId, "replaced");
     const tab = new LentTab({ sessionId, profileId, tokenId: this.onlineToken(profileId), url: clean, now: this.now, requested: true });
     tab.opening = { sessionId, url: clean, agentName: text(agentName, 80), drive: "agent" };
@@ -721,6 +727,25 @@ export class LentTabs {
     return this.extensionOnline(profileId) || this.pairedTokens(profileId).length > 0;
   }
 
+  // The paired browser seen last, { name, seenAt }. The key's stored use outlives a restart of Noyau.
+  lastSeen(profileId) {
+    const seen = this.pairedBrowsers(profileId).map(({ id, name, lastUsedAt }) => ({ name, seenAt: Math.max(this.inboxes.get(id)?.seenAtMs || 0, lastUsedAt || 0) || null }));
+    return seen.sort((a, b) => (b.seenAt || 0) - (a.seenAt || 0))[0] || null;
+  }
+
+  // Paired is not enough to start work: a browser must listen now or have been seen a moment ago.
+  extensionReachable(profileId) {
+    return this.extensionOnline(profileId) || (this.lastSeen(profileId)?.seenAt || 0) >= this.now() - SEEN_MS;
+  }
+
+  // Why a paired Chrome cannot be counted on, in one sentence; null when one answers or none is paired.
+  silentNotice(profileId) {
+    const last = this.extensionReachable(profileId) ? null : this.lastSeen(profileId);
+    if (!last) return null;
+    const when = last.seenAt ? `was last seen on ${new Date(last.seenAt).toISOString().slice(0, 16).replace("T", " ")} UTC` : "has never been seen";
+    return `"${last.name}" ${when} and is not answering. Open Chrome there, or connect this computer's Chrome in Settings > Chrome for agents.`;
+  }
+
   // Hand-overs sent while no browser listened go to the first paired one of the profile that polls.
   claimFor(tokenId, profileId) {
     for (const tab of this.openings()) {
@@ -752,7 +777,7 @@ export class LentTabs {
     const clean = cleanPageUrl(url);
     if (!clean) throw fail("Only a web page (http or https) can be opened in Chrome.");
     const tokenId = this.onlineToken(profileId);
-    if (!tokenId && !this.extensionPaired(profileId)) throw fail("Connect Noyau for Chrome on your computer first.", 409, "no-extension");
+    if (!tokenId && !this.extensionReachable(profileId)) throw fail(this.silentNotice(profileId) || "Connect Noyau for Chrome on your computer first.", 409, "no-extension");
     this.endHandover(sessionId, "replaced");
     const tab = new LentTab({ sessionId, profileId, tokenId, url: clean, title: text(title, 300), now: this.now, mode: "handover" });
     tab.relayedAsk = ask ? { id: ask.id, reason: ask.reason, atMs: ask.atMs } : null;

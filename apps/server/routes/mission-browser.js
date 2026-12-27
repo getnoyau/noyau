@@ -101,7 +101,7 @@ export function missionBrowserRoutes({ missionBrowsers, lentTabs = null, compute
 
   // Whether the user can continue in their own Chrome (a paired extension listens), and a hand-over under way.
   // online: listening now; paired: a hand-over can be sent (a sleeping worker picks it up within a minute).
-  const chromeOf = (request, sessionId) => ({ online: Boolean(lentTabs?.extensionOnline(request.profile?.id)), paired: Boolean(lentTabs?.extensionPaired(request.profile?.id)), handover: Boolean(lentTabs?.handoverOf(sessionId)) });
+  const chromeOf = (request, sessionId) => ({ online: Boolean(lentTabs?.extensionOnline(request.profile?.id)), paired: Boolean(lentTabs?.extensionReachable(request.profile?.id)), handover: Boolean(lentTabs?.handoverOf(sessionId)) });
 
   router.get("/api/sessions/:id/browser", handle(async ({ request, sessionId }) => {
     const lent = lentOf(sessionId);

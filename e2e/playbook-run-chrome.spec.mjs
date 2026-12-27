@@ -57,7 +57,7 @@ async function mockServer(page, context, { launched = true, chrome = true } = {}
     if (pathname === "/api/projects/shop/todo-founder") return json({ items: [] });
     if (pathname === `/api/projects/shop/playbooks/${RUN}`) {
       if (request.method() === "PATCH") { server.patches.push(body); if (body.browser) server.browser = body.browser; }
-      return json(runView(BOOK, run()));
+      return json({ ...runView(BOOK, run()), ...(server.silent && !server.chrome ? { chromeSilent: server.silent } : {}) });
     }
     if (pathname === `/api/projects/shop/playbooks/${RUN}/launch`) { server.launches.push(body); server.launchedAt = 9; return json({ run: runView(BOOK, run()) }); }
     if (pathname === `/api/projects/shop/playbooks/${RUN}/browser`) {
@@ -132,6 +132,26 @@ for (const view of VIEWPORTS) {
       });
     });
   }
+}
+
+for (const view of VIEWPORTS) {
+  test.describe(`${view.tag} silent`, () => {
+    test.use({ viewport: { width: view.width, height: view.height }, isMobile: view.phone, hasTouch: view.phone });
+
+    test(`chrome prerequisite ${view.tag}: a paired browser that no longer answers is named, with the way to connect this one`, async ({ page, context }) => {
+      await page.addInitScript(() => { localStorage.setItem("noyau:lang", "en"); });
+      const server = await mockServer(page, context, { launched: false, chrome: false });
+      server.silent = { name: "Chrome on Linux", seenAt: Date.parse("2026-12-26T09:30:00Z") };
+      await page.goto(`/e2e/playbook-run.html?run=${RUN}`);
+      const row = page.getByTestId("playbook-prereq-chrome");
+      await expect(row).toContainText('"Chrome on Linux" was last seen on');
+      await expect(row).toContainText("26");
+      await expect(row.getByTestId("playbook-prereq-chrome-connect")).toBeVisible();
+      await expect(page.getByTestId("playbook-launch")).toBeDisabled();
+      expect(await auditUi(page, { scope: ".pb-run" })).toEqual([]);
+      await page.screenshot({ path: shotPath(`playbook-chrome-silent-${view.tag}.png`), fullPage: true });
+    });
+  });
 }
 
 test("chrome prerequisite: the isolated browser is an explicit choice, and Chrome can be chosen back", async ({ page, context }) => {

@@ -68,7 +68,7 @@ export function registerChromeAgentRoutes(app, { lentTabs, pairing, installed, c
       const local = primary && installer ? await installer.status(profileId) : [];
       const sites = allowedSites ? await allowedSites.list(profileId) : [];
       const askFirst = allowedSites ? await allowedSites.askFirst(profileId) : false;
-      response.set("Cache-Control", "no-store").json({ chrome: { paired: lentTabs.extensionPaired(profileId), online: lentTabs.extensionOnline(profileId), browsers, sites, askFirst }, engines, local });
+      response.set("Cache-Control", "no-store").json({ chrome: { paired: lentTabs.extensionPaired(profileId), online: lentTabs.extensionOnline(profileId), reachable: lentTabs.extensionReachable(profileId), browsers, sites, askFirst }, engines, local });
     } catch (error) { next(error); }
   });
   const owner = (request, response, next) => (isPrimary(request) && installer ? next() : response.status(403).json({ error: "Only the computer owner installs Noyau for Chrome here." }));

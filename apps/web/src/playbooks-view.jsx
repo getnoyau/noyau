@@ -2,7 +2,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AppIcon } from "./app-icon.jsx";
 import { writeClipboard } from "./copy-text.js";
-import { LANGUAGE, tr, trCount } from "./i18n.js";
+import { LANGUAGE, LOCALE, tr, trCount } from "./i18n.js";
 import { LockScreen, vaultSessions } from "./vault-view.jsx";
 import { isQuestion, planCounts } from "../../../packages/shared/playbook-plan.js";
 import AccountForm from "./playbook-account-form.jsx";
@@ -341,7 +341,8 @@ function ChromePrereq({ item, view, onBrowser, busy }) {
   const isolated = view.browser === "chromium";
   return <li key={item.id} className={item.met ? "met" : ""} data-testid="playbook-prereq-chrome" data-ready={item.met ? "yes" : "no"}>
     <span className="pb-check">{item.met ? <AppIcon name="check" size={14} /> : null}</span>
-    <span className="pb-check-text"><strong>{pick(item.title)}</strong><small>{isolated ? tr("playbooks.isolatedChosen") : item.met ? tr("playbooks.chromeReady") : tr("playbooks.chromeMissing")}</small></span>
+    <span className="pb-check-text"><strong>{pick(item.title)}</strong><small>{isolated ? tr("playbooks.isolatedChosen") : item.met ? tr("playbooks.chromeReady") : !view.chromeSilent ? tr("playbooks.chromeMissing")
+      : view.chromeSilent.seenAt ? tr("playbooks.chromeSilent", view.chromeSilent.name, new Date(view.chromeSilent.seenAt).toLocaleString(LOCALE, { dateStyle: "medium", timeStyle: "short" })) : tr("playbooks.chromeNeverSeen", view.chromeSilent.name)}</small></span>
     <span className="pb-prereq-chrome">
       {!item.met && <a className="ghost pb-link" href={CHROME_EXTENSION_GUIDE_URL} target="_blank" rel="noreferrer"><AppIcon name="external" size={14} />{tr("chromeAgents.install")}</a>}
       {!item.met && <button type="button" className="primary" onClick={openChromeSettings} data-testid="playbook-prereq-chrome-connect">{tr("playbooks.chromeConnect")}</button>}

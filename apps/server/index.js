@@ -1699,7 +1699,8 @@ const playbooks = new PlaybookService({
       return connection ? plugins.offerSecret(plugin, connection.id, value, { profileId, admin: profileService.isAdmin(profileId), projectId }) : { ok: false };
     },
     pluginQuery: ({ plugin, query, profileId, projectId }) => plugins.voiceQuery(plugin, query, { project: projectId }, { profileId, admin: profileService.isAdmin(profileId) }),
-    chromeConnected: (profileId) => lentTabs.extensionPaired(profileId),
+    chromeConnected: (profileId, projectId) => canDriveChrome(profileId, projectId),
+    chromeSilent: (profileId) => (lentTabs.silentNotice(profileId) ? { ...lentTabs.lastSeen(profileId), notice: lentTabs.silentNotice(profileId) } : null),
     sitesWaiting: (run) => [...new Set(Object.values(run.agentIds || {}).map((id) => (lentTabs.get(id) || lentTabs.handoverOf(id))?.approval?.site).filter(Boolean))],
     // A run agent's question: the founder's phone rings and the run opens on the card.
     agentState: async (id) => (await threadService.state(id)).state,
@@ -1771,7 +1772,7 @@ const comments = new CommentService({
     // "extension", or "screen" when the check moves the mouse; null: Chrome cannot be reached.
     chromeWay: (projectId) => {
       const profileId = projects.get(projectId)?.profileId || primaryProfileId;
-      return lentTabs.extensionPaired(profileId) ? "extension" : canDriveChrome(profileId, projectId) ? "screen" : null;
+      return lentTabs.extensionReachable(profileId) ? "extension" : canDriveChrome(profileId, projectId) ? "screen" : null;
     },
     checkAccount: ({ projectId, network, wanted, signal }) => accountBrowser.use({ projectId, profileId: projects.get(projectId)?.profileId || primaryProfileId }, (browser) => checkAccount({ network, wanted, browser }), { signal, closesTab: ({ outcome }) => outcome === "match" }),
     useAccount: ({ projectId, network, wanted, sessionId, canSwitch, remember, from }) => accountBrowser.use(
@@ -2577,7 +2578,7 @@ playbookOAuth = new PlaybookOAuth({
 // "Create it for me": an agent creates a service's key in the founder's Chrome, for a playbook run or a plugin.
 // The founder's Chrome is reachable: Noyau for Chrome is paired, or computer control is on for the agents of this project.
 const canDriveChrome = (profileId, projectId) => {
-  if (lentTabs.extensionPaired(profileId)) return true;
+  if (lentTabs.extensionReachable(profileId)) return true;
   const { available, masterEnabled } = screenControl.availability();
   return available && masterEnabled && screenControlEnabled("", { profileId, projectId });
 };
@@ -2748,7 +2749,7 @@ function notifySiteApproval(tab, site) {
   const url = run ? `/?view=playbooks&project=${encodeURIComponent(run.projectId)}&run=${encodeURIComponent(run.id)}&browser=1` : `/?session=${encodeURIComponent(tab.sessionId)}`;
   void inboxNotify(tab.profileId || entry?.profileId, { kind: "agent", title: "Your OK is needed", body: `${entry?.name ? `${entry.name}: ` : ""}allow ${site} in your Chrome`, group: `agent:${tab.sessionId}`, url }).catch(swallow("lent-tabs.notify-approval"));
 }
-const lentTabs = new LentTabs({ onHandBack: tellBrowserHandedBack, onApproval: notifySiteApproval, blockedPorts: [port, httpsPort].filter(Boolean), pairedTokens: (profileId) => apiTokens.list(profileId).filter((token) => token.scope === "extension" && !token.expired).map((token) => token.id), audit: (action, details) => { void adminAudit.record({ actorId: details?.profileId || null, action, targetId: details?.sessionId || null, details }); } });
+const lentTabs = new LentTabs({ onHandBack: tellBrowserHandedBack, onApproval: notifySiteApproval, blockedPorts: [port, httpsPort].filter(Boolean), pairedTokens: (profileId) => apiTokens.list(profileId).filter((token) => token.scope === "extension" && !token.expired).map((token) => token.id), pairedBrowsers: (profileId) => apiTokens.list(profileId).filter((token) => token.scope === "extension" && !token.expired), audit: (action, details) => { void adminAudit.record({ actorId: details?.profileId || null, action, targetId: details?.sessionId || null, details }); } });
 registerChromeExtensionRoutes(app, { pairing: extensionPairing, apiTokens, profileUploadDir, sessionWritable, store, appVersion, onRevoke: (tokenId) => lentTabs.stopForToken(tokenId), seesRequestCodes: (request) => request.profile?.id === primaryProfileId });
 const allowedSites = new AllowedSites({ file: path.join(dataDir, "chrome-allowed-sites.json") });
 registerLentTabRoutes(app, { lentTabs, sessionWritable, allowedSites });
@@ -3534,7 +3535,7 @@ function browserAskOf(id) {
   // A site of the user's Chrome waiting for their OK is an ask too: they can give it from here, away from that Chrome.
   const approval = tab?.approval || null;
   const ask = tab?.askView() || missionBrowsers.get(id)?.askView() || screenControl.get(id)?.askView() || (approval ? { reason: "", lent: true, url: tab.url } : null);
-  return ask && { ...ask, approval, chrome: lentTabs.extensionPaired(store.get(id)?.profileId || primaryProfileId), inChrome: Boolean(lentTabs.handoverOf(id)) };
+  return ask && { ...ask, approval, chrome: lentTabs.extensionReachable(store.get(id)?.profileId || primaryProfileId), inChrome: Boolean(lentTabs.handoverOf(id)) };
 }
 const conversationService = new ConversationService({ browserAsk: browserAskOf, CONTEXT_TRANSITION_MAX_MS, agentMap, autonomousAgents, dataDir, handover, mcpSignInPending, personalClaude, projectVisible, projects, promptWatcher, providerState, recoverExpiredClaude: (id) => claudeSignInRecovery.recoverExpired(id), restartHelpsClaude: (id) => claudeSignInRecovery.restartHelps(id), store, subagentReader, tmux, usage });
 const buildSessionsResponse = createSessionsView({ adminDisabledEngines, engineUpdates, hostQuotas: (profileId, codexState) => quotaSwitchService.hostQuotas(profileId, codexState), installedAssistants, logoUrl, missionOf: async (profileId, session, metadata) => (projectVisible(profileId, session.projectId) ? trackingService.missionOf(session.projectId, [metadata.agentId, session.id]).catch(() => null) : null), primaryProfileId, profileService, projects, promptWatcher, providerState, screenControlEnabled, sessionVisible, sessionWritable, store, subagentReader, subscriptions, threadPins, tmux, usage });

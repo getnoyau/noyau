@@ -387,7 +387,7 @@ test("on the real screen too, read masks the key a page shows and save-secret ta
   assert.ok(!JSON.stringify([reply, tab.state(), tab.screen.steps]).includes(key));
 });
 
-const NO_LENT_TAB = { get: () => null, blockedPorts: [], extensionOnline: () => false, extensionPaired: () => false, handoverOf: () => null, refreshHandoverAsk: () => {} };
+const NO_LENT_TAB = { get: () => null, blockedPorts: [], extensionOnline: () => false, extensionPaired: () => false, extensionReachable: () => false, handoverOf: () => null, refreshHandoverAsk: () => {} };
 
 async function serveBrowser(t, deps) {
   const app = express();

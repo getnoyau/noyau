@@ -636,3 +636,22 @@ test("a lent tab masks the key it shows when the agent reads, and saves it witho
   const none = tab.captureSecret("agent", { name: "Zernio", secret: "ZERNIO_API_KEY" }, async () => assert.fail("nothing to store"));
   await assert.rejects(answer(none, { title: "API keys", text: "No key yet", controls: [] }), /No key is visible/);
 });
+
+test("a paired browser last seen long ago is named, not counted on; one seen lately or listening is", async (t) => {
+  let nowMs = Date.parse("2026-12-27T12:00:00Z");
+  const old = { id: "t1", name: "Chrome on Linux", lastUsedAt: Date.parse("2026-12-26T09:30:00Z") };
+  const tabs = new LentTabs({ now: () => nowMs, pairedTokens: () => ["t1"], pairedBrowsers: () => [old] });
+  t.after(() => tabs.close());
+  assert.deepEqual([tabs.extensionPaired("alex"), tabs.extensionReachable("alex")], [true, false]);
+  assert.match(tabs.silentNotice("alex"), /^"Chrome on Linux" was last seen on 2026-12-26 09:30 UTC and is not answering/);
+  for (const open of [() => tabs.request({ sessionId: "s1", profileId: "alex", url: "https://x.com" }), () => tabs.handover({ sessionId: "s1", profileId: "alex", url: "https://x.com" })]) {
+    assert.throws(open, { code: "no-extension", message: tabs.silentNotice("alex") });
+  }
+  // A sleeping worker: stored use two minutes ago, nothing in memory (Noyau just restarted).
+  old.lastUsedAt = nowMs - 2 * 60_000;
+  assert.deepEqual([tabs.extensionReachable("alex"), tabs.silentNotice("alex")], [true, null]);
+  nowMs += 2 * 60_000;
+  assert.equal(tabs.extensionReachable("alex"), false);
+  await tabs.inboxNext("t1", "alex", 1);
+  assert.equal(tabs.extensionReachable("alex"), true);
+});

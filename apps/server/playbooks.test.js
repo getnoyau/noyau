@@ -53,6 +53,7 @@ async function setup({ vault = { entries: [] }, agents = [], files = {} } = {}) 
     sendAgent: async (profileId, id, message) => { calls.push({ op: "send", id, message }); },
     stopAgent: async (profileId, id) => { calls.push({ op: "stop", id }); },
     chromeConnected: () => Boolean(state.chrome),
+    chromeSilent: () => state.chromeSilent || null,
   };
   const make = async () => { const service = new PlaybookService({ file: path.join(dir, "playbooks.json"), catalogDir, deps, now: () => 1_000 }); await service.load(); return service; };
   return { dir, root, calls, automations, state, make, cleanup: () => fs.rm(dir, { recursive: true, force: true }) };
@@ -494,7 +495,12 @@ test("a brand account playbook works in the founder's Chrome: checked live, laun
     await assert.rejects(service.launch("p1", run.id), (error) => error.statusCode === 409 && /Connect your Chrome/.test(error.message));
     assert.equal(env.calls.filter((call) => call.op === "start").length, 0, "no agent before Chrome is connected");
 
+    env.state.chromeSilent = { name: "Chrome on Linux", seenAt: 5, notice: '"Chrome on Linux" was last seen on 2026-12-26 09:30 UTC and is not answering.' };
+    assert.deepEqual(service.view(service.owned("p1", run.id)).chromeSilent, { name: "Chrome on Linux", seenAt: 5 });
+    await assert.rejects(service.launch("p1", run.id), (error) => error.code === "no-chrome" && error.message === env.state.chromeSilent.notice);
+
     env.state.chrome = true;
+    assert.equal(service.view(service.owned("p1", run.id)).chromeSilent, undefined);
     assert.equal(chromeOf(service.view(service.owned("p1", run.id))).met, true, "a pairing shows at once, no inventory needed");
     const brief = service.brief(service.owned("p1", run.id), service.book("x-account"), service.book("x-account").agents[0]);
     assert.match(brief, /noyau-browser open <url> --chrome/);

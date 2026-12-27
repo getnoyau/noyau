@@ -417,14 +417,17 @@ export class PlaybookService {
     const book = this.book(run.playbookId);
     const chrome = list(book.prerequisites).filter((item) => item.detect?.chrome);
     const view = chrome.length ? runView(book, { ...run, prereqs: { ...run.prereqs, ...Object.fromEntries(chrome.map((item) => [item.id, this.chromeReady(run)])) } }) : runView(book, run);
+    // A paired browser that no longer answers is named on the card.
+    const silent = chrome.length && !this.chromeReady(run) ? this.deps.chromeSilent?.(run.profileId) : null;
+    if (silent) view.chromeSilent = { name: silent.name, seenAt: silent.seenAt };
     // A site an agent of the run waits to have allowed in Chrome is the founder's turn too.
     const sites = run.status === "active" || run.status === "paused" ? list(this.deps.sitesWaiting?.(run)) : [];
     return sites.length ? { ...view, founder: { ...view.founder, left: (view.founder?.left || 0) + sites.length, sites } } : view;
   }
 
-  // Ready = Noyau for Chrome is paired on this computer, or the founder chose the isolated Chromium for this run.
+  // Ready = a paired Noyau for Chrome answers, computer control can drive this computer, or the founder chose the isolated Chromium for this run.
   chromeReady(run) {
-    return run.browser === "chromium" || Boolean(this.deps.chromeConnected?.(run.profileId));
+    return run.browser === "chromium" || Boolean(this.deps.chromeConnected?.(run.profileId, run.projectId));
   }
 
   /** The project's latest run of the playbook that owns this panel, or null. */
@@ -705,7 +708,7 @@ export class PlaybookService {
       const project = this.deps.project?.(projectId) || null;
       const missing = plan(book, run.settings).access.filter((item) => !item.optional && !agentSetupPending(run, item) && !(run.access[item.id]?.present && run.access[item.id]?.ok !== false));
       if (missing.length) throw fail(`Access session incomplete: ${missing.map((item) => item.service).join(", ")}.`, 409);
-      if (list(book.prerequisites).some((item) => item.detect?.chrome) && !this.chromeReady(run)) throw Object.assign(fail("Connect your Chrome first (Settings > Chrome for agents), or choose the isolated browser.", 409), { code: "no-chrome" });
+      if (list(book.prerequisites).some((item) => item.detect?.chrome) && !this.chromeReady(run)) throw Object.assign(fail(this.deps.chromeSilent?.(run.profileId)?.notice || "Connect your Chrome first (Settings > Chrome for agents), or choose the isolated browser.", 409), { code: "no-chrome" });
       const agents = list(await Promise.resolve(this.deps.agents?.(projectId)).catch(() => []));
       const briefed = [];
       for (const role of list(book.agents)) {
