@@ -27,6 +27,11 @@ const NEEDS_TOOLS = "Install the Xcode command line tools (xcode-select --instal
 // scripts/macos-helper-test-build.mjs. It is built from the same source and serves the service only, like the other.
 export const isTestHelper = (env = process.env) => env.NOYAU_MAC_HELPER_TEST === "1";
 
+// A Mac offers screen control like any computer, behind the owner's master switch. NOYAU_MAC_SCREEN=0 takes it away (tests).
+export const isMacScreenOff = (env = process.env) => env.NOYAU_MAC_SCREEN === "0";
+// The helper needs macOS 14, which is Darwin 23.
+export const isMacTooOld = (release = os.release()) => Number.parseInt(release, 10) < 23;
+
 export function appPaths({ home = os.userInfo().homedir, isTest = false } = {}) {
   const id = isTest ? "app.noyau.screen-helper.test" : "app.noyau.screen-helper";
   const app = path.join(home, "Applications", `${APP_NAME}${isTest ? " Test" : ""}.app`);
@@ -194,9 +199,9 @@ export async function reveal({ home, isTest = false, run = execFileAsync } = {})
   await run("/usr/bin/open", ["-R", appPaths({ home, isTest }).app]);
 }
 
-// What the server offers its owner, on a Mac started for screen control only.
-export function screenHelperApp({ platform = process.platform, env = process.env } = {}) {
-  if (platform !== "darwin" || env.NOYAU_MAC_SCREEN !== "1") return null;
+// What the server offers its owner on a Mac.
+export function screenHelperApp({ platform = process.platform, env = process.env, release = os.release() } = {}) {
+  if (platform !== "darwin" || isMacScreenOff(env) || isMacTooOld(release)) return null;
   const isTest = isTestHelper(env);
   return { status: () => status({ isTest }), install: () => install({ isTest }), remove: () => remove({ isTest }), openPane: (grant) => openPane({ grant, isTest }), reveal: () => reveal({ isTest }) };
 }

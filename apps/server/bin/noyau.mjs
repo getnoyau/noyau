@@ -18,7 +18,7 @@ const HELP = `Usage: noyau <command> [options]
   install [options]          Install Noyau on this machine (npx noyau); accepts install.sh options
   start                      Run the server in the foreground
   screen-helper install|status|remove
-                             macOS, development (NOYAU_MAC_SCREEN=1): the application that holds the screen permissions
+                             macOS: the application that holds the screen permissions
   service install            Install and start the service (systemd --user, macOS LaunchAgent)
   service uninstall          Stop and remove the service
   service restart            Restart the service

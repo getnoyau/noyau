@@ -1,6 +1,7 @@
 # macOS screen helper
 
-Screen control on macOS is in development: everything here exists only for a server started with `NOYAU_MAC_SCREEN=1`.
+A Mac (macOS 14 or newer) offers screen control like any computer: off until the owner turns it on in Settings, and after
+installing the helper described here. `NOYAU_MAC_SCREEN=0` takes it away (used by tests).
 
 ## Why a separate application
 
@@ -15,9 +16,8 @@ started by launchd as its own program. Neither the server nor tmux ever holds th
   Permissions are asked and read from Settings only (the command is not served, see below).
 - The card opens the pane of each permission on the Mac, follows its state while one is missing, and shows the app in
   Finder to drag it into a list. It never relies on a dialog of macOS.
-- Install builds the app on the Mac with the Xcode command line tools. A release would ship it built, signed and notarized;
-  that is not done: `.github/workflows/screen-helper.yml` (started by hand, never run yet) builds it
-  universal, signs and notarizes it with the desktop app's Developer ID secrets, and Noyau does not use its artifact yet.
+- Install builds the app on each Mac with the Xcode command line tools; without them it says which command installs them.
+  Releases ship no signed build.
 - It is started on demand and leaves after ten idle minutes. `noyau uninstall` removes it.
 - Permissions: Screen Recording and Accessibility are needed; Input Monitoring is recommended (without it a key pressed
   while the agent types can be missed).
@@ -89,6 +89,10 @@ of Noyau's window and of the Dock. Earlier that day: the program holding the key
 back, Control+Option+Escape turns the agent off, revoking Accessibility stops it, removal leaves nothing. No permission
 dialog was seen for Accessibility, and the app had to be dragged into the Screen Recording list: hence the card's buttons.
 
-**Not tried yet:** the banner on the screen (and that a click goes through it), `open-app`, minimized and hidden windows, other Spaces, a second screen, file and save dialogs, Safari
-and Chrome, the Settings card against a real helper, the real service `dev.noyau.server`, Launchpad and Mission Control,
-the Passwords panel, 1Password, the selected row of System Settings, permissions across a Developer ID update.
+Seen later the same day: opening an application (also by its translated name), Terminal refused, minimized and hidden
+windows, a window on another desktop, a save dialog, the file picker, Safari and Chrome (reading, clicking by name, private
+windows), and the banner (a click goes through it, and it leaves with the session).
+
+**Not tried yet:** a second screen, the banner in another language than English, the Settings card against a real helper, the
+real service `dev.noyau.server`, Launchpad and Mission Control, the Passwords panel, 1Password, the selected row of System
+Settings.

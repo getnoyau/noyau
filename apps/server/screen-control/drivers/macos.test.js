@@ -15,22 +15,23 @@ const withFake = (env = {}) => macosDriver({ env: { ...process.env, ...env }, co
 test("the driver is found by drivers.js and only chosen on macOS with a console user", () => {
   assert.ok(DRIVERS.some((module) => module.info.id === "macos"));
   assert.deepEqual(info.platforms, ["darwin"]);
-  const env = { NOYAU_MAC_SCREEN: "1" };
-  assert.deepEqual(detect({ env, hasConsole: () => true, hasHelper: () => true }), { available: true });
-  assert.deepEqual(detect({ env, hasConsole: () => false }), { available: false, reason: "no-display" });
-  assert.deepEqual(detect({ env, hasConsole: () => true, hasHelper: () => false }), { available: false, reason: "macos-helper" });
+  const env = {};
+  const release = "25.0.0";
+  assert.deepEqual(detect({ env, release, hasConsole: () => true, hasHelper: () => true }), { available: true });
+  assert.deepEqual(detect({ env, release, hasConsole: () => false }), { available: false, reason: "no-display" });
+  assert.deepEqual(detect({ env, release, hasConsole: () => true, hasHelper: () => false }), { available: false, reason: "macos-helper" });
   assert.ok(info.messages["macos-helper"] && !info.messages["no-display"]);
   assert.equal(pickDriver({ platform: "linux", env: {} }).driver?.id === "macos", false);
   assert.equal(typeof create({ env: {} }).capture, "function");
 });
 
-test("without NOYAU_MAC_SCREEN=1 a Mac answers as before: nothing is looked for, built or asked", () => {
+test("turned off with NOYAU_MAC_SCREEN=0, or on a macOS the helper cannot run on, nothing is looked for, built or asked", () => {
   const looked = () => assert.fail("nothing may be looked for");
-  for (const env of [{}, { NOYAU_MAC_SCREEN: "" }, { NOYAU_MAC_SCREEN: "0" }]) {
-    assert.deepEqual(detect({ env, hasConsole: looked, hasHelper: looked }), { available: false, reason: "macos" });
-    assert.deepEqual(pickDriver({ platform: "darwin", env, hasConsole: looked, hasHelper: looked }), { driver: null, reason: "macos" });
-  }
-  assert.equal(UNAVAILABLE.macos, "Screen control is not available yet on macOS.");
+  const off = { NOYAU_MAC_SCREEN: "0" };
+  assert.deepEqual(detect({ env: off, release: "25.0.0", hasConsole: looked, hasHelper: looked }), { available: false, reason: "macos" });
+  assert.deepEqual(pickDriver({ platform: "darwin", env: off, hasConsole: looked, hasHelper: looked }), { driver: null, reason: "macos" });
+  assert.deepEqual(detect({ env: {}, release: "22.6.0", hasConsole: looked, hasHelper: looked }), { available: false, reason: "macos-old" });
+  assert.ok(UNAVAILABLE["macos-old"]);
 });
 
 test("capture returns the raw bytes of the region and size the pixels of the screen", async () => {

@@ -2,11 +2,12 @@
 // Screen driver for macOS: a Swift helper (macos/helper.swift) does ScreenCaptureKit capture, CGEvent input and the
 // Accessibility (AX) tree. It runs as an application of its own (macos/app.js), which alone holds Screen Recording and
 // Accessibility; this file speaks to it over its socket. The contract every driver follows is in drivers/README.md.
-// Development only for now (NOYAU_MAC_SCREEN=1): docs/macos-screen-helper.md.
+// The helper and its permissions: docs/macos-screen-helper.md.
+import os from "node:os";
 import fs from "node:fs";
 import { parseCombo } from "../keys.js";
 import { findApps, openApp } from "./macos/apps.js";
-import { connectHelper, isTestHelper, isInstalled } from "./macos/app.js";
+import { connectHelper, isMacScreenOff, isMacTooOld, isTestHelper, isInstalled } from "./macos/app.js";
 import { HelperClient } from "./macos/helper-client.js";
 
 const READY_TIMEOUT_MS = 10_000;
@@ -178,12 +179,14 @@ export function macosDriver({ env = process.env, command = null, args = [] } = {
 
 // ---------- driver contract (drivers/README.md) ----------
 export const info = { id: "macos", platforms: ["darwin"], priority: 10, keys: KEYS, messages: {
+  "macos-old": "Screen control on a Mac needs macOS 14 or newer.",
   "macos-helper": "Screen control needs its helper app on this Mac: install it in Settings > Agents, or run noyau screen-helper install.",
 } };
 
-export function detect({ env = process.env, hasHelper = (variables) => isInstalled({ isTest: isTestHelper(variables) }), hasConsole = hasConsoleUser } = {}) {
-  // Off unless the server is started with it: said first, so that nothing is looked for or asked.
-  if (env.NOYAU_MAC_SCREEN !== "1") return { available: false, reason: "macos" };
+export function detect({ env = process.env, hasHelper = (variables) => isInstalled({ isTest: isTestHelper(variables) }), hasConsole = hasConsoleUser, release = os.release() } = {}) {
+  // Turned off, or a Mac the helper cannot run on: said first, so that nothing is looked for or asked.
+  if (isMacScreenOff(env)) return { available: false, reason: "macos" };
+  if (isMacTooOld(release)) return { available: false, reason: "macos-old" };
   if (!hasConsole(env)) return { available: false, reason: "no-display" };
   if (!hasHelper(env)) return { available: false, reason: "macos-helper" };
   return { available: true };

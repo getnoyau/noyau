@@ -113,8 +113,8 @@ no id, so the window that shows them, its program and what it contains decide, n
 
 ## Known limits on macOS
 
-- Off unless the server is started with `NOYAU_MAC_SCREEN=1` (development): without it macOS answers "not available yet",
-  and nothing is looked for, built or asked.
+- Needs macOS 14 and the helper application, installed from Settings; off until the owner turns computer control on, like
+  everywhere. `NOYAU_MAC_SCREEN=0` takes it away (tests). The helper only serves Noyau installed as a service.
 - `windows()` lists minimized windows and those of hidden applications (`isMinimized`), and, best effort, titled windows of
   other Spaces: macOS has no public API for Spaces, so `focus` activates the application, which goes there unless the person
   turned that off (Desktop & Dock > "When switching to an application, switch to a Space with open windows").
