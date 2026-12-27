@@ -5,13 +5,16 @@
 // package.json's version (test/changelog.test.js). A release translates it, then takes its notes from it (scripts/release-notes.mjs).
 export const CHANGELOG = [
   {
-    from: "0.367.0", to: "0.369.0", start: "2026-12-26", end: "2026-12-27",
+    from: "0.367.0", to: "0.369.1", start: "2026-12-26", end: "2026-12-27",
     en: { title: "Latest improvements", items: [
       "Comments: each network now says whether it is ready to send, and gives the one thing left to do. Noyau reads which account is signed in to your Chrome, without typing anything, and asks before it keeps it for the project. “Automatic” now means your own computer, the official APIs are an advanced choice, and you can start a round at any time.",
       "Comments: several projects can now comment from one Chrome, each with its own account. Noyau reads the signed-in account again before typing and before sending. If two projects need the same site, the second one waits its turn, and no other agent can act on that site meanwhile. If another account is in front, nothing is sent and the page says which one to choose.",
       "A phone that picks your computer now makes a request appear in Noyau: type the last 3 digits the phone shows to allow it, with nothing to open in Settings first.",
       "The phone app's connection screens are simpler, accept an address like 10.8.0.4:4242, say why a computer cannot be reached and keep several computers to switch between.",
       "The QR code of Connect a phone can carry your VPN address.",
+      "A Noyau moved or restored to another computer, user name or folder now finds its files again, and a task list that cannot be reached offers another place instead of an error.",
+      "Claude quotas show again on a new install, on a Mac in particular: agents on your Claude accounts now report their quota on their own. Restart an agent that was already open once.",
+      "When a phone asks to connect, the window for its code opens in the middle of the screen, larger and ready to type in.",
     ] },
   },
   {
