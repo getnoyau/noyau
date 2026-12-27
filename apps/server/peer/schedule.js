@@ -43,7 +43,7 @@ export class PeerSchedule {
     this.copied = new Map();
     this.slowMs = slowMs;
     this.onBatteryNow = false;
-    /** Copies the schedule started. @type {Map<string, { since: number, suspect: boolean, done: Promise<void> }>} */
+    /** Copies the schedule started. @type {Map<string, { suspect: boolean, slow: boolean, done: Promise<void> }>} */
     this.active = new Map();
     /** Waiting for a slot, in turn. @type {{ id: string, whole: boolean, suspect: boolean, complete?: boolean }[]} */
     this.queue = [];
@@ -100,7 +100,7 @@ export class PeerSchedule {
         if (this.active.size >= MAX_RUNNING) break;
         const running = [...this.active.values()];
         if (entry.complete === undefined) {
-          if (entry.suspect ? running.some((item) => item.suspect) : running.filter((item) => !item.suspect && this.now() - item.since < this.slowMs).length >= slots) continue;
+          if (entry.suspect ? running.some((item) => item.suspect) : running.filter((item) => !item.suspect && !item.slow).length >= slots) continue;
         }
         this.queue.splice(this.queue.indexOf(entry), 1);
         this.#start(entry);
@@ -112,15 +112,17 @@ export class PeerSchedule {
   /** @param {{ id: string, whole: boolean, suspect: boolean, complete?: boolean }} entry */
   #start({ id, whole, suspect, complete }) {
     const since = this.watch.seq;
-    const later = setTimeout(() => this.pump(), this.slowMs);
+    // The timer itself gives up the slot: comparing clocks would miss it when the timer fires a millisecond early.
+    const entry = { suspect, slow: false, done: Promise.resolve() };
+    const later = setTimeout(() => { entry.slow = true; this.pump(); }, this.slowMs);
     later.unref?.();
-    const done = (async () => {
+    entry.done = (async () => {
       const unchanged = whole || !this.copied.has(id) ? new Set() : this.watch.unchangedSince(this.copied.get(id));
       if (!(await this.source.run(id, { unchanged, ...(complete ? { complete } : {}) }))) return;
       this.copied.set(id, since);
       if (whole) await this.source.update(id, { lastFullAt: new Date(this.now()).toISOString() });
     })().catch((error) => this.log(`paired copy: ${error.message}`)).finally(() => { clearTimeout(later); this.active.delete(id); this.pump(); });
-    this.active.set(id, { since: this.now(), suspect, done });
+    this.active.set(id, entry);
   }
 
   /** When every copy started or waiting is over. */

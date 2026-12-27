@@ -143,6 +143,19 @@ test("a failed full pass is not counted as done", async (t) => {
   assert.ok(f.destinations[0].lastFullAt);
 });
 
+test("a slow run gives up its slot on its timer, even if the clock has not reached the delay", async () => {
+  const started = [];
+  const release = [];
+  const source = { busy: () => false, queued: new Set(), run: (id) => { started.push(id); return new Promise((done) => release.push(done)); } };
+  // A clock that stands still: a timer that fires early is the same thing, seen once.
+  const schedule = new PeerSchedule({ source, watch: { pass: async () => {}, take: () => {}, unchangedSince: () => new Set(), seq: 0 }, now: () => 0, battery: async () => false, slowMs: 10 });
+  await schedule.copy(["a", "b", "c", "d"].map((id) => ({ id })));
+  await new Promise((done) => setTimeout(done, 100));
+  assert.deepEqual(started, ["a", "b", "c", "d"]);
+  release.forEach((done) => done(false));
+  await schedule.idle();
+});
+
 test("the age alert does not wait for the copies", async (t) => {
   let alerts = 0;
   const source = { tellRemoved: () => new Promise(() => {}), alerts: async () => { alerts += 1; }, saved: async () => ({ destinations: [] }) };
