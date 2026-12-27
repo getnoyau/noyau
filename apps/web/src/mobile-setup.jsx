@@ -190,7 +190,7 @@ export function NativeServerSetup({ onOffline, onOnline = () => {}, onClose, run
     {screen === "main" && <nav className="native-welcome__links" aria-label={tr("mobile.otherChoices")}>
       {loaded && !server && <button type="button" onClick={() => show("discover")}>{tr("mobile.noNoyauYetShort")}</button>}
       {server && <button type="button" onClick={onOffline}>{tr("mobile.offlineShort")}</button>}
-      <button type="button" onClick={startDemo}>{tr("mobile.demoShort")}</button>
+      <button type="button" onClick={startDemo}>{tr("mobile.tryDemo")}</button>
       {hasHome && <button type="button" onClick={() => show("home")}>{tr("mobile.noyauConnectShort")}</button>}
       {onClose && server === openedWith.current && <button type="button" onClick={onClose}>{tr("common.close")}</button>}
     </nav>}

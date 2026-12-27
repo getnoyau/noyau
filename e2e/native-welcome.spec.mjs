@@ -128,7 +128,7 @@ test("store app without Noyau yet: scan, discover and demo", async ({ page }) =>
   expect(await auditUi(page, { scope: ".native-welcome" })).toEqual([]);
   await page.getByRole("button", { name: "M'envoyer le lien d'installation" }).click(); await expect(page).toHaveTitle(/^share https:\/\/getnoyau\.com\//);
   await page.getByRole("button", { name: "J'ai déjà Noyau" }).click();
-  await page.getByRole("button", { name: "Démo", exact: true }).click(); await expect(page).toHaveTitle("demo");
+  await page.getByRole("button", { name: /Essayer la démo/ }).click(); await expect(page).toHaveTitle("demo");
 });
 
 test("away from home, Noyau Connect stays one small link away", async ({ page }) => {

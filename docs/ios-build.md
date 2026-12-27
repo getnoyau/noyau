@@ -42,7 +42,7 @@ NOYAU_IOS_APP_ID=1234567890 node scripts/build-mobile.mjs ios --prepare-only --s
 
 - `NOYAU_IOS_APP_ID` : identifiant numérique de l'app (App Store Connect > Informations > Apple ID). Sans lui, l'app ne peut pas ouvrir sa fiche : pas de bouton « Mettre à jour » ni « Noter » (la demande de note native reste possible). Le build prévient s'il manque.
 
-- Aucune adresse de serveur intégrée : premier écran « Scanner le QR code », adresse, ou « Essayer la démo » (données fictives, sans serveur).
+- Aucune adresse de serveur intégrée : premier écran « Scanner », adresse, ou « Essayer la démo » (données fictives, sans serveur).
 - `UIBackgroundModes` `location` retiré (App Review 2.5.4) : alertes locales seulement app ouverte. Un build sans `--store` le remet.
 - Téléchargements APK/IPA masqués dans l'app.
 - Archive : Xcode > Product > Archive > Distribute App > App Store Connect (signature automatique de l'équipe).

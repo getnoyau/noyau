@@ -7,9 +7,9 @@ Noyau is the companion app for Noyau, an open source workspace people install on
 
 DEMO SERVER QR CODE (attached image noyau-review-qr.png)
 The QR code is the pairing code a Noyau server shows on the computer (Administration > Remote access). The attached one opens our demo server https://review.getnoyau.com, online at all times for App Review. No computer, approval or local network is needed.
-1. Launch the app. The first screen is "Connect your Noyau server".
-2. Tap "Scan the QR code", allow the camera and point it at the attached image.
-3. The app shows "Noyau is reachable" and review.getnoyau.com. Tap "Connect to Noyau".
+1. Launch the app. The first screen is "Choose your computer".
+2. Tap "Scan", allow the camera and point it at the attached image.
+3. The app shows review.getnoyau.com. Tap "Connect to Noyau".
 4. Sign in: <REVIEWER_EMAIL> / <REVIEWER_PASSWORD>
 5. Home shows the sample projects Atlas and Orbit. Open the agent "One-tap checkout" for a full thread, then Tasks, Notes and Settings. Agents on this demo server are simulated and run no AI model: anything you type gets a short fixed answer. On a user's computer the same thread drives Claude Code, Codex or Gemini.
 6. Settings > My account > Delete my account really deletes this demo account (password asked again). It is recreated automatically within 10 minutes.
@@ -28,7 +28,7 @@ Accounts live on the user's own server, not with us. A member deletes their acco
 
 NOYAU CONNECT SUBSCRIPTION (in-app purchase)
 Optional paid service: a secure address to reach one's own computer from anywhere, with notifications; traffic is end-to-end encrypted. Connecting directly to one's own HTTPS server stays free.
-1. On the first screen, tap "Find my instance with Noyau Connect".
+1. On the first screen, tap "Noyau Connect" at the bottom.
 2. Email <REVIEW_EMAIL>, continue, then code <REVIEW_CODE> (fixed code, no email sent).
 3. You see "Subscription inactive", the Monthly and Yearly auto-renewable subscriptions, "Restore purchases", Terms of Use and Privacy Policy.
 4. After a sandbox purchase: "Subscription active" and "Manage subscription".

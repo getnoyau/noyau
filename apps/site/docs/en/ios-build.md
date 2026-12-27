@@ -42,7 +42,7 @@ NOYAU_IOS_APP_ID=1234567890 node scripts/build-mobile.mjs ios --prepare-only --s
 
 - `NOYAU_IOS_APP_ID`: the app's numeric id (App Store Connect > App Information > Apple ID). Without it the app cannot open its listing: no "Update" or "Rate" button (the native rating prompt still works). The build warns when it is missing.
 
-- No built-in server address: first screen "Scan the QR code", address, or "Try the demo" (sample data, no server).
+- No built-in server address: first screen "Scan", address, or "Try the demo" (sample data, no server).
 - `UIBackgroundModes` `location` removed (App Review 2.5.4): local alerts only while the app is open. A build without `--store` puts it back.
 - APK/IPA downloads hidden in the app.
 - Archive: Xcode > Product > Archive > Distribute App > App Store Connect (automatic team signing).

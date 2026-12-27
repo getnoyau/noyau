@@ -14,7 +14,7 @@ test("native app with no server opens the demo and can leave it", async ({ page 
   await page.addInitScript(() => { window.CapacitorCustomPlatform = { name: "ios", plugins: {} }; });
   // Origin « localhost » like the embedded UI (capacitor://localhost): no server inferred from the address.
   await page.goto(test.info().project.use.baseURL.replace("127.0.0.1", "localhost") + "/");
-  await expect(page.getByRole("heading", { name: "Connecter votre serveur Noyau" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Choisis ton ordinateur" })).toBeVisible();
   await page.getByRole("button", { name: /Essayer la démo/ }).click();
   await expect(page.locator(".content")).toBeVisible();
   const bar = page.getByRole("note", { name: "Mode démo" }); await expect(bar).toContainText("Données fictives");
@@ -32,6 +32,6 @@ test("native app with no server opens the demo and can leave it", async ({ page 
   expect(await auditUi(page, { scope: ".native-demo-bar" })).toEqual([]);
   if (process.env.NATIVE_DEMO_SHOT) await page.screenshot({ path: process.env.NATIVE_DEMO_SHOT });
   await bar.getByRole("button", { name: "Quitter la démo" }).click();
-  await expect(page.getByRole("heading", { name: "Connecter votre serveur Noyau" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Choisis ton ordinateur" })).toBeVisible();
   expect(errors).toEqual([]);
 });
