@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // @ts-check
-// A backup repository in a folder (disk, external drive, mounted NAS). Every file is written once, as ".part" then
-// renamed, and never modified or chmod-ed: that is all a SMB mount and, later, a paired Noyau have to support.
+// A backup repository in a store: a folder (disk, external drive, mounted NAS) or, later, a paired Noyau. Every object
+// is written once, whole or not at all, and never modified: that is all a SMB mount or a network store has to support.
 import crypto from "node:crypto";
 import fs from "node:fs/promises";
 import os from "node:os";
@@ -43,7 +43,59 @@ export class FolderStore {
     return (entries || []).filter((entry) => !entry.name.endsWith(".part")).map((entry) => entry.name).sort();
   }
   async delete(name) { await fs.rm(this.file(name), { force: true }); }
+  /** Moves an object, its bytes untouched, and dates it from `now`. */
+  async move(from, to, now = new Date()) {
+    const target = this.file(to);
+    await fs.mkdir(path.dirname(target), { recursive: true, mode: 0o700 });
+    await fs.rename(this.file(from), target);
+    // Some network disks refuse.
+    await fs.utimes(target, now, now).catch(() => {});
+  }
+  /** When the object was written or moved, in milliseconds, or null. */
+  async modified(name) { return (await fs.stat(this.file(name)).catch(missing))?.mtimeMs ?? null; }
+
+  /** One writer at a time. Returns the function that releases the lock. */
+  async lock({ now = Date.now } = {}) {
+    const file = this.file("lock");
+    const owner = JSON.stringify({ pid: process.pid, host: os.hostname(), token: crypto.randomUUID() });
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      try {
+        await fs.writeFile(file, owner, { flag: "wx", mode: 0o600 });
+        const beat = setInterval(() => { const time = new Date(); fs.utimes(file, time, time).catch(() => {}); }, 30_000);
+        beat.unref();
+        return async () => { clearInterval(beat); if ((await fs.readFile(file, "utf8").catch(missing)) === owner) await fs.rm(file, { force: true }); };
+      } catch (error) {
+        if (error.code !== "EEXIST") throw error;
+        const held = await fs.readFile(file, "utf8").then(JSON.parse).catch(() => null);
+        const stat = await fs.stat(file).catch(missing);
+        let dead = !stat || now() - stat.mtimeMs > LOCK_STALE_MS;
+        if (!dead && held?.host === os.hostname() && held.pid !== process.pid) {
+          try { process.kill(held.pid, 0); } catch (failure) { dead = failure.code === "ESRCH"; }
+        }
+        if (!dead) break;
+        await fs.rm(file, { force: true });
+      }
+    }
+    throw backupError("busy", "Another backup or restore is using this folder.", 409);
+  }
 }
+
+/**
+ * @typedef {object} Store Object names are relative, with "/". `get` and `range` answer null for what is not there.
+ * @property {(name: string, bytes: Buffer | string) => Promise<void>} put
+ * @property {(name: string) => Promise<Buffer | null>} get
+ * @property {(name: string, offset: number, length: number) => Promise<Buffer | null>} range
+ * @property {(dir: string) => Promise<string[]>} list
+ * @property {(name: string) => Promise<void>} delete
+ * @property {(from: string, to: string, now?: Date) => Promise<void>} move
+ * @property {(name: string) => Promise<number | null>} modified
+ * @property {(options?: { now?: () => number }) => Promise<() => Promise<void>>} lock
+ * @property {(names?: string[] | null) => Promise<string[]>} [verify]
+ * @property {Set<string>} [written]
+ */
+
+/** A folder path or a store: callers that only know folders keep passing the path. @returns {Store} */
+const storeOf = (where) => (typeof where === "string" ? new FolderStore(where) : where);
 
 /** Where the repository of one Noyau lives inside the destination chosen by the person. */
 export const repositoryPath = (destination, instanceId) => path.join(destination, "noyau-backup", String(instanceId).replace(/[^\w-]/g, "_"));
@@ -51,6 +103,7 @@ export const repositoryPath = (destination, instanceId) => path.join(destination
 const shard = (folder, id) => `${folder}/${id.slice(0, 2)}/${id}`;
 
 export class Repository {
+  /** @param {Store} store */
   constructor(store, info, key) {
     this.store = store;
     this.info = info;
@@ -66,14 +119,15 @@ export class Repository {
     this.bytesWritten = 0;
   }
 
-  static async describe(root) {
-    const bytes = await new FolderStore(root).get("repo.json");
+  /** @param {string | Store} where */
+  static async describe(where) {
+    const bytes = await storeOf(where).get("repo.json");
     return bytes ? JSON.parse(bytes.toString("utf8")) : null;
   }
 
   /** `key` is the repository key kept on the machine; `recoveryKey` is what a person types on another one. */
-  static async create(root, { key = null, recoveryKey = null, now = new Date() } = {}) {
-    const store = new FolderStore(root);
+  static async create(where, { key = null, recoveryKey = null, now = new Date() } = {}) {
+    const store = storeOf(where);
     if (await store.get("repo.json")) throw backupError("exists", "A backup already exists here.", 409);
     const info = { format: FORMAT, repositoryId: crypto.randomUUID(), createdAt: now.toISOString(), encrypted: Boolean(key), wrapped: null };
     if (key) {
@@ -84,8 +138,9 @@ export class Repository {
     return new Repository(store, info, key);
   }
 
-  static async open(root, { key = null, recoveryKey = null } = {}) {
-    const info = await Repository.describe(root);
+  static async open(where, { key = null, recoveryKey = null } = {}) {
+    const store = storeOf(where);
+    const info = await Repository.describe(store);
     if (!info) throw backupError("not-found", "No Noyau backup in this folder.", 404);
     if (info.format > FORMAT) throw backupError("newer", "This backup was made by a newer Noyau. Update this one first.", 409);
     let secret = null;
@@ -94,7 +149,7 @@ export class Repository {
       else if (key) secret = key;
       else throw backupError("needs-key", "This backup is encrypted: type its recovery key.", 401);
     }
-    const repository = new Repository(new FolderStore(root), info, secret);
+    const repository = new Repository(store, info, secret);
     await repository.loadIndex();
     // The kept key of another repository must not pass for this one.
     if (info.encrypted && !recoveryKey) {
@@ -209,18 +264,15 @@ export class Repository {
 
   /** Moves a damaged snapshot out of the way of the next runs, its bytes untouched: the damage may have been in the reading. */
   async setSnapshotAside(name, now = new Date()) {
-    const to = this.store.file(`damaged/${name}`);
-    await fs.mkdir(path.dirname(to), { recursive: true, mode: 0o700 });
-    await fs.rename(this.store.file(`snapshots/${name}`), to);
-    // Its date says since when it waits. Some network disks refuse.
-    await fs.utimes(to, now, now).catch(() => {});
+    // Its date says since when it waits.
+    await this.store.move(`snapshots/${name}`, `damaged/${name}`, now);
   }
 
   /** Whether a snapshot was set aside recently enough that the data it used must still be there. */
   async keepsForDamaged(now = new Date()) {
     for (const name of await this.store.list("damaged")) {
-      const stat = await fs.stat(this.store.file(`damaged/${name}`)).catch(missing);
-      if (stat && now.getTime() - stat.mtimeMs < DAMAGED_KEEP_MS) return true;
+      const at = await this.store.modified(`damaged/${name}`);
+      if (at !== null && now.getTime() - at < DAMAGED_KEEP_MS) return true;
     }
     return false;
   }
@@ -268,8 +320,12 @@ export class Repository {
     await this.removeBlobs([...this.blobs].filter((id) => !liveBlobs.has(id)));
   }
 
-  /** Reads back from the destination what this run wrote (or everything), and returns the ids that do not match. */
-  async check({ all = false } = {}) {
+  /**
+   * Reads back from the destination what this run wrote (or everything), and returns what does not match. A store across
+   * a network (`verify`) re-reads its own disk and sends hashes; `complete` downloads and decrypts all the same.
+   */
+  async check({ all = false, complete = false } = {}) {
+    if (this.store.verify && !complete) return this.checkByHash({ all });
     const bad = [];
     const ids = all ? [...this.index.keys()] : [...this.newIds].filter((id) => this.index.has(id));
     for (const id of ids) if (!(await this.read(id).catch(() => null))) bad.push(id);
@@ -277,28 +333,17 @@ export class Repository {
     return bad;
   }
 
-  /** One writer at a time. Returns the function that releases the lock. */
-  async lock({ now = Date.now } = {}) {
-    const file = this.store.file("lock");
-    const owner = JSON.stringify({ pid: process.pid, host: os.hostname(), token: crypto.randomUUID() });
-    for (let attempt = 0; attempt < 2; attempt += 1) {
-      try {
-        await fs.writeFile(file, owner, { flag: "wx", mode: 0o600 });
-        const beat = setInterval(() => { const time = new Date(); fs.utimes(file, time, time).catch(() => {}); }, 30_000);
-        beat.unref();
-        return async () => { clearInterval(beat); if ((await fs.readFile(file, "utf8").catch(missing)) === owner) await fs.rm(file, { force: true }); };
-      } catch (error) {
-        if (error.code !== "EEXIST") throw error;
-        const held = await fs.readFile(file, "utf8").then(JSON.parse).catch(() => null);
-        const stat = await fs.stat(file).catch(missing);
-        let dead = !stat || now() - stat.mtimeMs > LOCK_STALE_MS;
-        if (!dead && held?.host === os.hostname() && held.pid !== process.pid) {
-          try { process.kill(held.pid, 0); } catch (failure) { dead = failure.code === "ESRCH"; }
-        }
-        if (!dead) break;
-        await fs.rm(file, { force: true });
-      }
-    }
-    throw backupError("busy", "Another backup or restore is using this folder.", 409);
+  /** Hashes of what the store holds; the full check also decrypts every manifest and a random sample of the data. */
+  async checkByHash({ all = false, sample = 50 } = {}) {
+    const bad = await this.store.verify(all ? null : [...this.store.written]);
+    if (!all) return bad;
+    bad.push(...(await this.readAll()).damaged);
+    const pick = (ids, count) => ids.map((id) => ({ id, order: crypto.randomInt(2 ** 30) })).sort((a, b) => a.order - b.order).slice(0, count).map((item) => item.id);
+    for (const id of pick([...this.index.keys()], sample)) if (!(await this.read(id).catch(() => null))) bad.push(id);
+    for (const id of pick([...this.blobs], Math.ceil(sample / 5))) if (!(await this.read(id, true).catch(() => null))) bad.push(id);
+    return bad;
   }
+
+  /** One writer at a time. Returns the function that releases the lock. */
+  async lock(options) { return this.store.lock(options); }
 }

@@ -219,6 +219,9 @@ import { remindersRoutes } from "./reminders-routes.js";
 import { aiWorkerRoutes } from "./routes/ai-workers.js";
 import { storageRoutes } from "./routes/storage.js";
 import { backupRoutes } from "./routes/backups.js";
+import { createPeers } from "./peer/index.js";
+import { peerKeeperRoutes } from "./peer/keeper-routes.js";
+import { peerRoutes } from "./routes/peers.js";
 import { BackupService } from "./backup/service.js";
 import { applyRestore } from "./backup/apply.js";
 import { createOutgoingHold } from "./backup/outgoing-hold.js";
@@ -2432,6 +2435,16 @@ const syncWifiDiscovery = () => (wifiSettings().visible && wifiOnLan() ? wifiDis
 setInterval(syncWifiDiscovery, 60_000).unref();
 for (const signal of ["SIGTERM", "SIGINT"]) process.prependOnceListener(signal, () => wifiDiscovery.stop());
 registerWifiPairingPublicRoutes(app, { pairing: wifiPairing, address: requestAddress, available: () => Boolean(secureServer) && !serverConfig.behindProxy, allowLoopback: process.env.NOYAU_TEST_PAIRING_LOOPBACK === "1" });
+// Pairing with another Noyau (docs/backup-design.md section 8). Its public side takes a pairing token or nothing.
+const peers = createPeers({
+  dataDir, workspaceRoot, instanceId, spki: serverKeyPin, backup: backupService,
+  addresses: () => (secureServer ? reachableLanAddresses(wifiSecureHost()).map((address) => ({ host: address, port: httpsPort })) : []),
+  projects: () => Object.entries(projects.all()).map(([id, project]) => ({ id, name: project.name, root: project.rootPath })),
+  uploadNames: () => uploadNames.all(), flush: () => flushAllStores(3000), notify: (entry) => reminders.notify(primaryProfileId, entry),
+  audit: (action, details) => { void adminAudit.record({ actorId: null, action, targetId: null, details }); }, log: (message) => console.log(`[peer] ${message}`),
+});
+app.use(peerKeeperRoutes({ keeper: peers.keeper, address: requestAddress, available: () => Boolean(secureServer) && !serverConfig.behindProxy, allowLoopback: process.env.NOYAU_TEST_PAIRING_LOOPBACK === "1" }));
+if (process.env.NOYAU_BACKUP !== "off") outgoing.start("paired-copies", () => peers.schedule.start());
 const extensionPairing = new ExtensionPairing({ apiTokens, audit: (action, details) => { void adminAudit.record({ actorId: details?.profileId || null, action, targetId: details?.tokenId || null, details }); } });
 registerChromeExtensionPublicRoutes(app, {
   pairing: extensionPairing, throttle: createLoginThrottle({ limit: 10 }), requestThrottle: createLoginThrottle({ limit: 6 }), address: requestAddress,
@@ -3057,6 +3070,9 @@ app.use(profileRoutes({ profileService, profileAvatars, primaryProfileId, isAdmi
 app.use(systemRoutes({ adminOnly: primaryProfileOnly, agentCommunication, agentIsolation, agentUser, ownIsolationStatus, setOwnIsolation, archiveSession: (id, current) => sessionReset.archive(id, current), assertSessionOwned, commandSandbox, hardwareService, heavyReads, isAdminRequest, loopbackRequest, powerService, projects, root, sessionOwned, sessionVisible, store, systemResources, tmux }));
 app.use(storageRoutes({ storageUsage, storageMaintenance, categories: STORAGE_CATEGORIES, isAdminRequest, adminAudit }));
 app.use(backupRoutes({ backup: backupService, isOwner: (request) => request.profile?.id === primaryProfileId, adminAudit, restart: restartForRestore }));
+app.use(peerRoutes({ source: peers.source, keeper: peers.keeper, discover: peers.discover, isOwner: (request) => request.profile?.id === primaryProfileId, adminAudit,
+  state: async () => ({ receiving: Boolean(secureServer) && !serverConfig.behindProxy && (process.env.NOYAU_TEST_PAIRING_LOOPBACK === "1" || reachableLanAddresses(wifiSecureHost()).length > 0), addresses: secureServer ? reachableLanAddresses(wifiSecureHost()).map((address) => `${address}:${httpsPort}`) : [] }),
+  scheduleNow: () => { void peers.schedule.tick().catch((error) => console.log(`[peer] ${error.message}`)); } }));
 
 function primaryProfileOnly(request, response, next) {
   if (!isAdminRequest(request)) return response.status(403).json({ error: "Only administrators can run this command." });

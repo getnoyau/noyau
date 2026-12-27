@@ -1,0 +1,6 @@
+{
+  "kind": "minor",
+  "en": [
+    "You can pair two Noyau over your network or VPN: the second one keeps a recent, checked copy of the first, encrypted, either only to store it or ready to take over later. Set it up in Administration, next to the automatic backup."
+  ]
+}

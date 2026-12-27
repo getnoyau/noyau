@@ -1,0 +1,46 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// /api/peers: pairing this Noyau with another, from either side. The owner, signed in in person: never an agent, an API
+// token, the machine key, a plugin or a chat channel, since a pairing sends everything this machine holds or takes it in.
+import express from "express";
+import { isSignedInPerson } from "../http/signed-in-person.js";
+
+export function peerRoutes({ source, keeper, discover, isOwner, adminAudit, state, scheduleNow = () => {} }) {
+  const router = express.Router();
+  const route = (method, path, handler, action = null) => router[method](`/api/peers${path}`, async (request, response, next) => {
+    try {
+      if (!isOwner(request) || !isSignedInPerson(request)) return response.status(403).json({ error: "Only the owner of this Noyau, signed in, manages its pairings." });
+      response.set("Cache-Control", "no-store");
+      const result = await handler(request.body || {}, request.params);
+      if (action) await adminAudit.record({ actorId: request.profile.id, action, targetId: request.params.id || null, details: {} }).catch(() => {});
+      response.json(result);
+    } catch (error) {
+      if (error.statusCode) return response.status(error.statusCode).json({ error: error.message, code: error.code });
+      next(error);
+    }
+  });
+  const status = async () => ({ ...await source.status(), received: await keeper.received(), window: keeper.windowStatus(), pairing: await source.pairStatus(), ...await state() });
+
+  route("get", "", status);
+  route("get", "/discover", async () => ({ found: await discover() }));
+  // This machine receives.
+  route("post", "/window", async (body) => { await keeper.openWindow(body); return status(); }, "peer.window");
+  route("delete", "/window", async () => { keeper.closeWindow(); return status(); });
+  route("post", "/window/confirm", async (body) => { keeper.confirm(body); return status(); }, "peer.accept");
+  route("post", "/received/:id/revoke", async (_body, { id }) => { await keeper.revoke(id); return status(); }, "peer.revoke");
+  route("delete", "/received/:id", async (_body, { id }) => { await keeper.deleteCopy(id); return status(); }, "peer.copy-delete");
+  // This machine is copied.
+  route("post", "/pair/start", async (body) => { await source.pairStart(body); return status(); }, "peer.pair-start");
+  route("post", "/pair/confirm", async (body) => { await source.pairConfirm(body); return status(); });
+  route("post", "/pair/activate", async (body) => { await source.pairActivate(body); scheduleNow(); return status(); }, "peer.pair");
+  route("delete", "/pair", async () => { await source.pairCancel(); return status(); });
+  // Answers at once: the screen follows the progress.
+  route("post", "/destinations/:id/run", async (body, { id }) => { await source.destination(id); void source.run(id, { complete: body.complete === true }).catch(() => {}); return status(); }, "peer.run");
+  route("put", "/destinations/:id", async (body, { id }) => {
+    await source.destination(id);
+    if (typeof body.paused === "boolean") await source.pause(id, body.paused);
+    if (body.alertHours !== undefined) await source.setAlert(id, body.alertHours);
+    return status();
+  }, "peer.settings");
+  route("delete", "/destinations/:id", async (_body, { id }) => { await source.unpair(id); return status(); }, "peer.unpair");
+  return router;
+}

@@ -67,9 +67,12 @@ const reusable = (repository, before, item, single) => before && !before.d && be
  * @param {import("./repository.js").Repository} repository
  * @param {{ dataDir: string, home?: string, workspaceRoot?: string, projects?: { id: string, name?: string, root: string }[],
  *   uploadNames?: Record<string, string>, choice?: any, previous?: any, forget?: string[], suspended?: boolean,
- *   workDir?: string, now?: () => Date, flush?: () => Promise<any>, afterChunk?: (item: any) => any, onProgress?: (done: number, total: number) => void }} options
+ *   workDir?: string, now?: () => Date, flush?: () => Promise<any>, afterChunk?: (item: any) => any, onProgress?: (done: number, total: number) => void,
+ *   skip?: (item: any) => string | null, unchanged?: Set<string>, pace?: () => Promise<any>, extra?: object }} options
+ * `skip` names why an item stays on this machine. `unchanged` holds the roots of repositories to carry over from
+ * `previous` without bundling them again. `pace` is awaited between items. `extra` is written in the manifest.
  */
-export async function runBackup(repository, { dataDir, home = os.homedir(), workspaceRoot = "", projects = [], uploadNames = {}, choice = {}, previous = null, forget = [], suspended = false, workDir = path.join(dataDir, "backup", "work"), now = () => new Date(), flush, afterChunk, onProgress }) {
+export async function runBackup(repository, { dataDir, home = os.homedir(), workspaceRoot = "", projects = [], uploadNames = {}, choice = {}, previous = null, forget = [], suspended = false, workDir = path.join(dataDir, "backup", "work"), now = () => new Date(), flush, afterChunk, onProgress, skip = () => null, unchanged = new Set(), pace, extra = {} }) {
   const encrypted = repository.info.encrypted;
   const chosen = selection(choice, encrypted);
   const startedAt = now();
@@ -77,12 +80,14 @@ export async function runBackup(repository, { dataDir, home = os.homedir(), work
   await fs.rm(workDir, { recursive: true, force: true });
   await fs.mkdir(workDir, { recursive: true, mode: 0o700 });
   const found = await collect({ dataDir, home, projects, uploadNames });
-  const selected = applySelection(found.items, chosen, encrypted);
+  const stays = found.items.map((item) => ({ item, reason: skip(item) })).filter((entry) => entry.reason);
+  const left = new Set(stays.map((entry) => entry.item));
+  const selected = applySelection(found.items.filter((item) => !left.has(item)), chosen, encrypted);
   const { included } = selected;
   /** @type {{ r?: string, p?: string, path?: string, reason: string }[]} */
   const failed = found.errors.map((error) => ({ ...error }));
   /** @type {{ r: string, p: string, name?: string, size: number, k: string, reason: string }[]} */
-  const excluded = selected.excluded;
+  const excluded = [...selected.excluded, ...stays.map(({ item, reason }) => ({ r: item.r, p: item.p, name: item.name, size: item.size, k: item.k, reason }))];
   const before = new Map((previous?.files || []).map((entry) => [keyOf(entry), entry]));
   const files = [];
   const repos = [];
@@ -126,6 +131,7 @@ export async function runBackup(repository, { dataDir, home = os.homedir(), work
   let done = 0;
   for (const item of included) {
     onProgress?.(done++, included.length);
+    await pace?.();
     try { await addFile(item); }
     catch (error) {
       // Deleted between the listing and the read: it is simply not there any more.
@@ -136,6 +142,18 @@ export async function runBackup(repository, { dataDir, home = os.homedir(), work
   if (chosen.has("code")) {
     for (const [index, repo] of found.repositories.entries()) {
       try {
+        await pace?.();
+        // Nothing moved since the last run: its bundle is still the right one.
+        const carried = unchanged.has(repo.root) && previous?.repos?.find((item) => item.root === repo.root);
+        if (carried) {
+          const kept = previous.files.filter((entry) => entry.r === carried.key);
+          if (kept.every((entry) => entry.c.every((id) => repository.has(id)))) {
+            files.push(...kept.map((entry) => ({ ...entry, r: repo.key })));
+            repos.push({ ...carried, projectId: repo.projectId, key: repo.key });
+            excluded.push(...previous.excluded.filter((item) => item.r === carried.key).map((item) => ({ ...item, r: repo.key })));
+            continue;
+          }
+        }
         const captured = await captureRepository(repo.root, path.join(workDir, `repo-${index}.bundle`), { limit: chosen.limit, secret: chosen.has("secrets") ? undefined : (file) => SECRET_FILE.test(file) });
         if (captured.bundle) {
           const read = await readStable(captured.bundle, (chunk) => repository.add(chunk));
@@ -194,7 +212,7 @@ export async function runBackup(repository, { dataDir, home = os.homedir(), work
     choice: { option: choice.option || "everything", custom: choice.custom || null, limitBytes: choice.limitBytes || DEFAULT_LIMIT_BYTES, encrypted },
     status: failed.length ? "incomplete" : "complete",
     projects: projects.map(({ id, name, root }) => ({ id, name, root })),
-    repos, files: kept, excluded, failed, drops, notCovered: NOT_COVERED,
+    repos, files: kept, excluded, failed, drops, notCovered: NOT_COVERED, ...extra,
   };
   const name = await repository.writeSnapshot(manifest);
   const bad = await repository.check();
@@ -211,21 +229,24 @@ export async function runBackup(repository, { dataDir, home = os.homedir(), work
   return { name, manifest, drops, summary: { status: manifest.status, files: kept.length, bytes, written: repository.bytesWritten, failed: failed.length, excluded: excluded.length } };
 }
 
-const bucket = (date, kind) => (kind === "daily" ? date.toISOString().slice(0, 10) : kind === "weekly" ? String(Math.floor((date.getTime() / DAY + 3) / 7)) : date.toISOString().slice(0, 7));
+const bucket = (date, kind) => (kind === "hourly" ? date.toISOString().slice(0, 13) : kind === "daily" ? date.toISOString().slice(0, 10) : kind === "weekly" ? String(Math.floor((date.getTime() / DAY + 3) / 7)) : date.toISOString().slice(0, 7));
 
 /**
  * Snapshots to keep: every one of the last days, then one per day, week and month. The newest complete one stays.
  * @param {{ name: string, createdAt: string, status: string }[]} snapshots
+ * @param {Date} [now]
+ * @param {{ allDays: number, daily: number, weekly: number, monthly: number, latest?: number, hourly?: number }} [rules]
  */
 export function retained(snapshots, now = new Date(), rules = RETENTION) {
   const sorted = [...snapshots].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   const keep = new Set();
   for (const snapshot of sorted) if (now.getTime() - Date.parse(snapshot.createdAt) <= rules.allDays * DAY) keep.add(snapshot.name);
-  for (const kind of /** @type {const} */ (["daily", "weekly", "monthly"])) {
+  for (const snapshot of sorted.slice(0, rules.latest || 0)) keep.add(snapshot.name);
+  for (const kind of /** @type {const} */ (["hourly", "daily", "weekly", "monthly"])) {
     const seen = new Set();
     for (const snapshot of sorted) {
       const id = bucket(new Date(snapshot.createdAt), kind);
-      if (seen.has(id) || seen.size >= rules[kind]) continue;
+      if (seen.has(id) || seen.size >= (rules[kind] || 0)) continue;
       seen.add(id);
       keep.add(snapshot.name);
     }

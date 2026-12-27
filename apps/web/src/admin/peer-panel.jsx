@@ -1,0 +1,215 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+import React, { useCallback, useEffect, useState } from "react";
+import { LOCALE, tr, trKey } from "../i18n.js";
+import { Copy } from "../exposure-panel.jsx";
+import { formatKb } from "../format-kb.js";
+import { MenuSelect } from "../shell/menu-select.jsx";
+import { Banner } from "../ui/banner.jsx";
+import { Button } from "../ui/button.jsx";
+import { Card } from "../ui/card.jsx";
+import { Field, TextInput } from "../ui/field.jsx";
+import { Segmented } from "../ui/segmented.jsx";
+import { SettingsRow } from "../ui/settings-row.jsx";
+import { Switch } from "../ui/switch.jsx";
+import "./backup-panel.css";
+import "./peer-panel.css";
+
+const ROLES = { keep: trKey("peer.role.keep"), takeover: trKey("peer.role.takeover") };
+const ALERTS = [[1, trKey("peer.alert.hour")], [6, trKey("peer.alert.sixHours")], [24, trKey("peer.alert.day")], [168, trKey("peer.alert.week")]];
+const STOPPED = { revoked: trKey("peer.stopped.revoked"), "certificate-changed": trKey("peer.stopped.certificate"), superseded: trKey("peer.stopped.superseded") };
+const GB = 1024 ** 3;
+const date = (value) => (value ? new Date(value).toLocaleString(LOCALE, { dateStyle: "medium", timeStyle: "short" }) : tr("backup.never"));
+const size = (bytes) => formatKb(Math.ceil(Number(bytes || 0) / 1024));
+
+function Problem({ text }) {
+  return text ? <p className="ny-backup-error" role="alert">{text}</p> : null;
+}
+
+function Twice({ label, confirm, busy, onConfirm }) {
+  const [asked, setAsked] = useState(false);
+  return <Button size="sm" variant={asked ? "danger" : "ghost"} busy={busy} onClick={() => { if (asked) onConfirm(); setAsked(!asked); }} onBlur={() => setAsked(false)}>{asked ? confirm : label}</Button>;
+}
+
+/** Half of the code is shown here; the other half is read on the other screen and typed. */
+function Code({ mine, position, label, busy, onSubmit }) {
+  const [digits, setDigits] = useState("");
+  const shown = position === "first" ? `${mine} ···` : `··· ${mine}`;
+  return <form className="ny-peer-step" onSubmit={(event) => { event.preventDefault(); onSubmit(digits); }}>
+    <p className="ny-peer-code">{shown}</p>
+    <Field label={label} hint={tr("peer.code.hint")}>
+      <TextInput value={digits} onChange={(event) => setDigits(event.target.value.replace(/\D/g, "").slice(0, 3))} inputMode="numeric" autoComplete="off" required minLength={3} maxLength={3} />
+    </Field>
+    <div className="ny-backup-actions"><Button variant="primary" type="submit" busy={busy} disabled={digits.length !== 3}>{tr("peer.code.confirm")}</Button></div>
+  </form>;
+}
+
+// The source: find the other machine, choose what it may do, compare the code, keep the recovery key.
+function Send({ status, act, busy, onClose }) {
+  const { pairing } = status;
+  const [address, setAddress] = useState("");
+  const [role, setRole] = useState("keep");
+  const [consent, setConsent] = useState(false);
+  const [typed, setTyped] = useState("");
+  const [found, setFound] = useState([]);
+  const step = pairing?.state || "none";
+  useEffect(() => { if (step === "none" || step === "refused") void act("discover", "/discover").then((value) => setFound(value?.found || [])); }, []);
+  const cancel = () => void act("cancel", "/pair", { method: "DELETE" }).then(onClose);
+  return <Card className="ny-backup-card" title={tr("peer.send.title")} description={tr("peer.send.description")}
+    actions={<Button variant="ghost" size="sm" onClick={cancel}>{tr("common.cancel")}</Button>}>
+    <div className="ny-backup-body">
+      {step === "refused" && <Banner tone="error" title={tr("peer.refused.title")}>{tr("peer.refused.body")}</Banner>}
+      {(step === "none" || step === "refused") && <form className="ny-peer-step" onSubmit={(event) => { event.preventDefault(); void act("start", "/pair/start", { body: { address, role, consent } }); }}>
+        {found.length > 0 && <ul className="ny-backup-versions" aria-label={tr("peer.found")}>
+          {found.map((item) => <li key={item.address}><button type="button" aria-pressed={item.address === address} onClick={() => setAddress(item.address)}>{`${item.name} · ${item.address}`}</button></li>)}
+        </ul>}
+        <Field label={tr("peer.address")} hint={tr("peer.address.hint")}>
+          <TextInput value={address} onChange={(event) => setAddress(event.target.value)} required spellCheck={false} autoCapitalize="off" inputMode="url" />
+        </Field>
+        <Segmented label={tr("peer.role")} value={role} onChange={(value) => { setRole(value); setConsent(false); }} options={Object.entries(ROLES).map(([value, label]) => ({ value, label: tr(label) }))} />
+        {role === "keep" ? <p className="ny-peer-note">{tr("peer.role.keep.hint")}</p> : <>
+          <Banner tone="warning" title={tr("peer.consent.title")}>{tr("peer.consent.body")}</Banner>
+          <SettingsRow className="ny-backup-row" label={tr("peer.consent.agree")}>
+            <Switch label={tr("peer.consent.agree")} checked={consent} onChange={setConsent} />
+          </SettingsRow>
+        </>}
+        <p className="ny-peer-note">{tr("peer.signIns")}</p>
+        <div className="ny-backup-actions"><Button variant="primary" type="submit" busy={busy === "start"} disabled={role === "takeover" && !consent}>{tr("peer.send.start")}</Button></div>
+      </form>}
+      {step === "code" && <Code mine={pairing.code} position="first" label={tr("peer.code.label", pairing.name)} busy={busy === "confirm"} onSubmit={(digits) => void act("confirm", "/pair/confirm", { body: { digits } })} />}
+      {step === "waiting" && <><p className="ny-peer-code">{`${pairing.code} ···`}</p><p role="status">{tr("peer.waiting", pairing.name)}</p></>}
+      {step === "key" && <form className="ny-peer-step" onSubmit={(event) => { event.preventDefault(); void act("activate", "/pair/activate", { body: { confirmation: typed } }).then((value) => { if (value) onClose(); }); }}>
+        <p>{tr("peer.key.keep")}</p>
+        <Copy block>{pairing.recoveryKey}</Copy>
+        <Field label={tr("backup.key.typeGroup", pairing.askGroup)}>
+          <TextInput value={typed} onChange={(event) => setTyped(event.target.value)} maxLength={4} required spellCheck={false} autoCapitalize="characters" autoComplete="off" />
+        </Field>
+        <div className="ny-backup-actions"><Button variant="primary" type="submit" busy={busy === "activate"}>{tr("peer.key.turnOn")}</Button></div>
+      </form>}
+    </div>
+  </Card>;
+}
+
+// The keeper: open a short window, check who asks, type their half of the code.
+function Receive({ status, act, busy, onClose }) {
+  const { window: open, addresses, receiving } = status;
+  const [folder, setFolder] = useState("");
+  const [quota, setQuota] = useState("");
+  const request = open.request;
+  const cancel = () => void act("close", "/window", { method: "DELETE" }).then(onClose);
+  return <Card className="ny-backup-card" title={tr("peer.receive.title")} description={tr("peer.receive.description")}
+    actions={<Button variant="ghost" size="sm" onClick={cancel}>{tr("common.cancel")}</Button>}>
+    <div className="ny-backup-body">
+      {!receiving && <Banner tone="warning" title={tr("peer.unreachable.title")}>{tr("peer.unreachable.body")}</Banner>}
+      {!open.open && open.refused && <Banner tone="error" title={tr("peer.refused.title")}>{tr("peer.refused.body")}</Banner>}
+      {!open.open && <form className="ny-peer-step" onSubmit={(event) => { event.preventDefault(); void act("open", "/window", { body: { folder, quotaBytes: quota ? Math.round(Number(quota) * GB) : 0 } }); }}>
+        <Field label={tr("peer.folder")} hint={tr("peer.folder.hint")}><TextInput value={folder} onChange={(event) => setFolder(event.target.value)} spellCheck={false} autoCapitalize="off" /></Field>
+        <Field label={tr("peer.quota")} hint={tr("peer.quota.hint")}><TextInput value={quota} onChange={(event) => setQuota(event.target.value.replace(/[^\d.]/g, ""))} inputMode="decimal" /></Field>
+        <div className="ny-backup-actions"><Button variant="primary" type="submit" busy={busy === "open"} disabled={!receiving}>{tr("peer.receive.open")}</Button></div>
+      </form>}
+      {open.open && !request && <>
+        <p role="status">{tr("peer.receive.waiting", date(open.expiresAt))}</p>
+        {addresses.map((item) => <Copy key={item} block>{item}</Copy>)}
+        <p className="ny-peer-note">{tr("peer.receive.room", size(open.quotaBytes))}</p>
+      </>}
+      {request && <>
+        <p>{tr(request.role === "takeover" ? "peer.request.takeover" : "peer.request.keep", request.name)}</p>
+        {request.role === "takeover" && <Banner tone="warning" title={tr("peer.holds.title")}>{tr("peer.holds.body", request.name)}</Banner>}
+        {request.confirmed ? <><p className="ny-peer-code">{`··· ${request.code}`}</p><p role="status">{tr("peer.waiting", request.name)}</p></>
+          : <Code mine={request.code} position="last" label={tr("peer.code.label", request.name)} busy={busy === "accept"} onSubmit={(digits) => void act("accept", "/window/confirm", { body: { pairingId: request.id, digits } })} />}
+      </>}
+    </div>
+  </Card>;
+}
+
+function Destination({ item, status, act, busy }) {
+  const running = status.progress?.id === item.id;
+  const [label, level] = running ? [tr("backup.state.running"), ""] : item.stopped ? [tr("peer.state.stopped"), "danger"] : item.paused ? [tr("peer.state.paused"), ""]
+    : item.lastError ? [tr("backup.state.failed"), "danger"] : !item.last ? [tr("backup.state.none"), ""]
+      : item.last.status === "complete" ? [tr("backup.state.complete"), "ok"] : [tr("backup.state.incomplete"), "danger"];
+  const path = `/destinations/${item.id}`;
+  return <li className="ny-peer-item">
+    <div className="ny-peer-head"><strong>{item.name}</strong><span className={`nyadm-badge ${level}`}>{label}</span></div>
+    {item.stopped ? <Banner tone="error" title={tr("peer.state.stopped")}>{tr(STOPPED[item.stopped])}</Banner>
+      : item.lastError && <Banner tone="error" title={tr("backup.failed.title")}>{item.lastError.message}</Banner>}
+    {item.stale && <Banner tone="error" title={tr("backup.stale.title")}>{tr("backup.stale.body", date(item.lastGoodAt))}</Banner>}
+    <dl className="ny-backup-facts">
+      <div><dt>{tr("peer.role")}</dt><dd>{tr(ROLES[item.role])}</dd></div>
+      <div><dt>{tr("backup.lastComplete")}</dt><dd>{date(item.lastGoodAt)}{item.last ? ` · ${size(item.last.bytes)}` : ""}</dd></div>
+    </dl>
+    {running && <p className="ny-backup-progress" role="status">{tr("backup.progress", status.progress.done, status.progress.total)}</p>}
+    {item.last?.failedItems?.length > 0 && <details className="ny-backup-list"><summary>{tr("backup.failedItems", item.last.failedItems.length)}</summary>
+      <ul>{item.last.failedItems.map((entry, index) => <li key={index}><span>{entry.p || entry.path}</span><small>{entry.reason}</small></li>)}</ul></details>}
+    <SettingsRow className="ny-backup-row" label={tr("peer.alert")}>
+      <MenuSelect className="ny-backup-select" label={tr("peer.alert")} value={String(item.alertHours)} options={ALERTS.map(([value, label]) => ({ value: String(value), label: tr(label) }))} onChange={(value) => void act(`alert${item.id}`, path, { method: "PUT", body: { alertHours: Number(value) } })} />
+    </SettingsRow>
+    <div className="ny-backup-actions">
+      <Twice label={tr("peer.unpair")} confirm={tr("peer.unpair.confirm")} busy={busy === `unpair${item.id}`} onConfirm={() => void act(`unpair${item.id}`, path, { method: "DELETE" })} />
+      {!item.stopped && <>
+        <Button size="sm" variant="ghost" busy={busy === `pause${item.id}`} onClick={() => void act(`pause${item.id}`, path, { method: "PUT", body: { paused: !item.paused } })}>{tr(item.paused ? "peer.resume" : "peer.pause")}</Button>
+        <Button size="sm" variant="ghost" disabled={Boolean(status.progress)} onClick={() => void act(`check${item.id}`, `${path}/run`, { body: { complete: true } })}>{tr("peer.check")}</Button>
+        <Button size="sm" busy={running || busy === `run${item.id}`} disabled={Boolean(status.progress)} onClick={() => void act(`run${item.id}`, `${path}/run`, { body: {} })}>{tr("peer.copyNow")}</Button>
+      </>}
+    </div>
+  </li>;
+}
+
+function Received({ item, act, busy }) {
+  const path = `/received/${item.id}`;
+  return <li className="ny-peer-item">
+    <div className="ny-peer-head"><strong>{item.sourceName}</strong><span className={`nyadm-badge ${item.revoked ? "danger" : ""}`}>{item.revoked ? tr("peer.received.revoked") : tr(ROLES[item.role])}</span></div>
+    <dl className="ny-backup-facts">
+      <div><dt>{tr("peer.received.last")}</dt><dd>{date(item.lastWriteAt)}</dd></div>
+      <div><dt>{tr("peer.received.size")}</dt><dd>{item.bytes === null ? tr("peer.received.missing") : tr("peer.received.of", size(item.bytes), size(item.quotaBytes))}</dd></div>
+      <div><dt>{tr("peer.folder")}</dt><dd><code>{item.folder}</code></dd></div>
+    </dl>
+    <div className="ny-backup-actions">
+      <Twice label={tr("peer.received.delete")} confirm={tr("peer.received.delete.confirm")} busy={busy === `delete${item.id}`} onConfirm={() => void act(`delete${item.id}`, path, { method: "DELETE" })} />
+      {!item.revoked && <Twice label={tr("peer.unpair")} confirm={tr("peer.unpair.confirm")} busy={busy === `revoke${item.id}`} onConfirm={() => void act(`revoke${item.id}`, `${path}/revoke`, { body: {} })} />}
+    </div>
+  </li>;
+}
+
+export default function PeerPanel({ api }) {
+  const [status, setStatus] = useState(null);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState("");
+  const [flow, setFlow] = useState("");
+  const load = useCallback(() => api("/api/peers").then((value) => { if (value?.destinations) setStatus(value); }, (failure) => setError(failure.message)), [api]);
+  const act = useCallback(async (name, path, { method, body } = {}) => {
+    setBusy(name);
+    setError("");
+    try {
+      const value = await api(`/api/peers${path}`, method || body ? { method: method || "POST", ...(body ? { body: JSON.stringify(body) } : {}) } : undefined);
+      if (value?.destinations) setStatus(value);
+      return value;
+    } catch (failure) { setError(failure.message); void load(); return null; }
+    finally { setBusy(""); }
+  }, [api, load]);
+  const live = Boolean(status?.progress) || Boolean(flow);
+  useEffect(() => { void load(); }, [load]);
+  useEffect(() => {
+    if (!live) return undefined;
+    const timer = setInterval(load, 1500);
+    return () => clearInterval(timer);
+  }, [live, load]);
+
+  if (!status) return null;
+  const close = () => { setFlow(""); setError(""); void load(); };
+  return <>
+    {flow === "send" ? <Send status={status} act={act} busy={busy} onClose={close} />
+      : flow === "receive" ? <Receive status={status} act={act} busy={busy} onClose={close} />
+        : <Card className="ny-backup-card" title={tr("peer.title")} description={tr("peer.description")}>
+          <div className="ny-backup-body">
+            {status.destinations.length > 0 && <><h4 className="ny-peer-subtitle">{tr("peer.sent")}</h4>
+              <ul className="ny-peer-list">{status.destinations.map((item) => <Destination key={item.id} item={item} status={status} act={act} busy={busy} />)}</ul></>}
+            {status.received.length > 0 && <><h4 className="ny-peer-subtitle">{tr("peer.received")}</h4>
+              <ul className="ny-peer-list">{status.received.map((item) => <Received key={item.id} item={item} act={act} busy={busy} />)}</ul></>}
+            <div className="ny-backup-actions ny-backup-main">
+              <Button onClick={() => setFlow("receive")}>{tr("peer.receive.action")}</Button>
+              <Button onClick={() => setFlow("send")}>{tr("peer.send.action")}</Button>
+            </div>
+          </div>
+        </Card>}
+    <Problem text={error} />
+  </>;
+}

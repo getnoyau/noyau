@@ -34,6 +34,7 @@ import { Switch } from "../ui/switch.jsx";
 import { useUpdateAvailability } from "./update-store.js";
 
 const BackupPanel = React.lazy(() => import("./backup-panel.jsx"));
+const PeerPanel = React.lazy(() => import("./peer-panel.jsx"));
 const PluginManager = React.lazy(() => import("../plugins/manager.jsx"));
 const GatewaySettings = React.lazy(() => import("../gateway-settings.jsx"));
 const ExposurePanel = React.lazy(() => import("../exposure-panel.jsx"));
@@ -416,6 +417,7 @@ export default function AdminPanel({ api: rawApi, profile, profileId, onProfiles
       <div className="nyadm">
         <Card className="nyadm-card nyadm-flat"><StorageDetails api={api} /></Card>
         {lazy(<BackupPanel api={api} />, "rows", 4)}
+        {lazy(<PeerPanel api={api} />, "rows", 2)}
         <PowerModeAdminCard api={api} />
         <ToolImportCard api={api} />
       </div>

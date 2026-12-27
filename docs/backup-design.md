@@ -126,7 +126,7 @@ Words used below: the **source** is the Noyau being copied; the **keeper** recei
 1. The keeper's owner chooses "Receive a copy from another Noyau": a window of 5 minutes, one request. With less than 2 GB free for the copy the window does not open, and the screen says why.
 2. The source's owner picks the keeper (found with `_noyau._tcp` on the same network) or types its address (VPN), and the role.
 3. Same commitment protocol as Wi-Fi phone pairing (`packages/shared/wifi-pairing-protocol.js`, its own label `noyau-peer-v1`), with the source in the phone's place. The source measures the SPKI fingerprint of the certificate itself; role, both instance ids and the machine names are part of the hashed transcript.
-4. Both screens show the same 6 digits. Each owner types the last 3 digits read on the other screen. Nobody can confirm by clicking without looking.
+4. Both sides compute the same 6 digits. The source's screen shows the first 3 and asks for the last 3; the keeper's shows the last 3 and asks for the first 3. No screen shows what it asks for, so nobody can confirm without looking at the other one, and each says which machine to read ("type the 3 digits shown on <name>"). Each side checks what was typed against the code it computed itself. The token leaves the keeper only after both checks passed (the keeper's own, and the source's sealed confirmation), and the repository key leaves the source only after that. A wrong half closes the window and ends the request on both sides, and both screens say that nothing was paired.
 5. After both, the keeper returns the token in the ECDH envelope. In the "can take over" role the source then sends the repository key in an envelope of the same exchange.
 
 A wrong entry, a refusal, a cancel after the reveal or an expiry closes the window: a new attempt needs the keeper's owner again, so a machine in the middle gets one draw per window (1 in 1000 per side).
@@ -172,7 +172,9 @@ Over quota or disk full is refused by name, and pruning still works, so the sour
 - The backup's choice (everything by default), always encrypted. Engine sign-ins (Claude, Codex, Antigravity) are left out of paired copies, and the pairing screen says so: the spec keeps one sign-in per machine, and two machines refreshing one token can invalidate both. The vault and Noyau's own keys are copied.
 - `<data>/peers` (tokens, keys, received copies) is never part of any backup or paired copy, so a restore cannot silently become a second writer and copies never nest.
 - Soon after changes: every 2 minutes a cheap pass compares names, sizes and dates (and Git `HEAD` and status). A change starts a copy once the next pass sees nothing new, 10 minutes after the first change at the latest. Only repositories that changed are bundled again; the others keep their previous entry.
-- The pass has to be unnoticeable on a laptop with many sessions and repositories: one repository at a time, child processes at low priority, a time budget per pass (what is not reached waits for the next one, in turn), and a longer interval on battery or under memory pressure. Its cost is measured on a data folder of that size and the figures are kept here.
+- The pass has to be unnoticeable on a laptop with many sessions and repositories: one repository at a time, child processes at low priority, a time budget per pass (what is not reached waits for the next one, in turn), and a longer interval on battery or under memory pressure. Budget 2 s per pass; every 2 minutes, every 10 on battery or with less than a tenth of the memory free, when no copy starts either.
+
+Measured on 27 December 2026 (Apple M1, warm disk cache) on a made-up folder of 18,880 files, 80 sessions and 30 repositories: a whole pass takes 0.9 s, 0.17 s of CPU in Node and about 0.8 s in the low-priority Git children, so under 1 % of one core at one pass every 2 minutes. A cold disk or a slow machine stops at the budget and goes on next time.
 - A full pass, which trusts no date, runs daily. The full check is weekly.
 - Retention for a paired copy: the last 12 versions, hourly for a day, daily for 14, weekly for 8. Pruning runs once a day.
 - Status is the backup's: complete, incomplete with names, failed, with the age of the last complete copy. Alert after 24 hours without one (adjustable: 1 h, 6 h, 24 h, 7 days), at most once a day.
@@ -200,7 +202,7 @@ Pair, confirm, pause, unpair, delete a received copy, choose folder and quota: t
 
 ## Not built yet
 
-- Pairing and continuous copy (section 8): designed, being built.
+- Paired copies (section 8): no role change and no takeover yet. A "can take over" machine holds the key but nothing uses it.
 - "Delete from the backups too" for one attachment: the service and `POST /api/backups/forget` exist, no button yet.
 - Sandboxed members' Claude project folders are restored under their old folder names when the data folder path changes.
 

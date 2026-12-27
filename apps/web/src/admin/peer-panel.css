@@ -1,0 +1,10 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* Paired Noyau, next to the automatic backup. Cards, rows and facts come from backup-panel.css. */
+.ny-peer-step { display: grid; gap: var(--ny-space-3); }
+.ny-peer-note { margin: 0; color: var(--ny-text-muted); }
+.ny-peer-code { margin: 0; text-align: center; font-family: var(--ny-font-mono, ui-monospace, monospace); font-size: var(--ny-text-2xl, 24px); font-variant-numeric: tabular-nums; letter-spacing: .12em; }
+.ny-peer-subtitle { margin: 0; font-size: var(--ny-text-sm); font-weight: var(--ny-weight-medium); color: var(--ny-text-muted); }
+.ny-peer-list { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--ny-space-3); }
+.ny-peer-item { display: grid; gap: var(--ny-space-2); padding: var(--ny-space-3); border: 1px solid var(--ny-border-subtle); border-radius: var(--ny-radius-md); }
+.ny-peer-head { display: flex; justify-content: space-between; align-items: center; gap: var(--ny-space-3); }
+.ny-peer-head strong { min-width: 0; overflow-wrap: anywhere; }

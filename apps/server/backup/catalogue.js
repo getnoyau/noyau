@@ -37,6 +37,9 @@ const DATA = new Map([
   ["outgoing-hold.json", "never"],
   // Where this machine keeps its files, and the copies made when that changed: a restore maps paths itself.
   ...names("location.json path-moves").map((name) => [name, "never"]),
+  // Pairings, their tokens and keys, and the copies received from other Noyau: never in a copy, so that a restore cannot
+  // become a second writer and copies never nest.
+  ["peers", "never"],
   ...names(`backup backups captures e2e-artifacts e2e-engine-scroll e2e-full.out e2e-results e2e-wireguard-evidence
     last-crash.json launch llm logo-thumbs matrix-logs mission-browser mobile-builds mobile-web net-gate noyau-ios-workdir
     runners scratch screen-control secret-inputs setup-code share-shots site-proto storage-usage.json thumb-cache tmp update
