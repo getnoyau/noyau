@@ -392,11 +392,12 @@ export class Repository {
         if (plain) good.push(plain);
       }
       for (const id of ids) this.index.delete(id);
+      // Written again before anything goes: older versions use chunks no later run could send again.
+      for (const plain of good) await this.add(plain);
+      await this.flush();
       // Index first: one left behind would say the chunks of a deleted pack are there.
       await this.store.delete(`index/${pack}`);
       await this.store.delete(shard("packs", pack));
-      for (const plain of good) await this.add(plain);
-      await this.flush();
     }
   }
 
