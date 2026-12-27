@@ -89,8 +89,8 @@ test("in the Autonomous default a sign-in, a payment or a post still waits for i
   }
 });
 
-test("after a restore, All my agents and the default mode start off; the rest is kept", () => {
+test("after a restore, computer control, All my agents and the default mode start off; the rest is kept", () => {
   const features = { modules: { a: true }, computerControl: { enabled: true, allAgents: true, defaultMode: "autonomous" }, computerControlModes: { x: "autonomous" } };
-  assert.deepEqual(quietState("features.json", features), { modules: { a: true }, computerControl: { enabled: true }, computerControlModes: { x: "autonomous" } });
+  assert.deepEqual(quietState("features.json", features), { modules: { a: true }, computerControl: {}, computerControlModes: { x: "autonomous" } });
   assert.deepEqual(quietState("features.json", { modules: {} }), { modules: {} });
 });
