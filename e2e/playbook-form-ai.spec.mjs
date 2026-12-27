@@ -84,7 +84,7 @@ for (const { width, height } of [{ width: 1280, height: 860 }, { width: 390, hei
 
       await page.route("**/playbooks/form/*/bio", (route) => route.fulfill({ status: 429, contentType: "application/json", body: JSON.stringify({ error: "No AI account with quota is available." }) }));
       await writer.getByTestId("pb-bio-rewrite").click();
-      await expect(writer.getByRole("alert")).toContainText("by hand");
+      await expect(writer.getByRole("alert")).toContainText("à la main");
       await expect(bio).toHaveValue("Typed by hand.");
       await bio.fill("Still typing.");
       await audit("refused", writer);
