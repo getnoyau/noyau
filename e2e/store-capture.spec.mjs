@@ -34,7 +34,7 @@ for (const device of devices.filter((item) => !only.length || only.includes(item
       await page.screenshot({ path: `${dir}/${device.name}-${lang}-${name}.png` });
     };
     await page.goto(`${base}/`);
-    await expect(page.locator(".native-welcome__connect")).toBeVisible();
+    await expect(page.locator(".native-computers__row").first()).toBeVisible();
     await shot("5-connexion");
     await page.evaluate(() => localStorage.setItem("noyau:demo", "1"));
     await page.goto(`${base}/`);
