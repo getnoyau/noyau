@@ -123,7 +123,7 @@ Words used below: the **source** is the Noyau being copied; the **keeper** recei
 
 ### 8.2 Pairing
 
-1. The keeper's owner chooses "Receive a copy from another Noyau": a window of 5 minutes, one request.
+1. The keeper's owner chooses "Receive a copy from another Noyau": a window of 5 minutes, one request. With less than 2 GB free for the copy the window does not open, and the screen says why.
 2. The source's owner picks the keeper (found with `_noyau._tcp` on the same network) or types its address (VPN), and the role.
 3. Same commitment protocol as Wi-Fi phone pairing (`packages/shared/wifi-pairing-protocol.js`, its own label `noyau-peer-v1`), with the source in the phone's place. The source measures the SPKI fingerprint of the certificate itself; role, both instance ids and the machine names are part of the hashed transcript.
 4. Both screens show the same 6 digits. Each owner types the last 3 digits read on the other screen. Nobody can confirm by clicking without looking.
@@ -147,7 +147,7 @@ A wrong entry, a refusal, a cancel after the reveal or an expiry closes the wind
 - A pack whose index never arrived is an orphan, freed by the next pruning.
 - The lock lives on the keeper with an expiry that the source renews, so a source that restarts waits at most 10 minutes.
 - Index files never change, so the source caches them locally instead of fetching all of them at each run.
-- Check after each run: the keeper reads the new objects back from its disk and returns their SHA-256, compared with what was sent. The weekly full check downloads and decrypts everything.
+- The source keeps the SHA-256 of every object it sent. After each run the keeper re-reads the new objects from its disk and returns their hashes. The weekly check does it for every object, and the source downloads and decrypts the manifests and a random sample of the data, never everything over Wi-Fi or a VPN. A complete download and decryption happens only when a person asks.
 
 Layout on the keeper: `<folder>/noyau-backup/<source instance id>/`, the backup's own layout, so the existing restore screen opens it with the recovery key, on the keeper or on a disk moved elsewhere. The folder is `<data>/peers/received/<pairing>` or one the owner chooses (an external disk).
 
@@ -169,9 +169,10 @@ Over quota or disk full is refused by name, and pruning still works, so the sour
 
 ### 8.6 What is copied, and when
 
-- The backup's choice (everything by default), always encrypted. Engine sign-ins (Claude, Codex, Antigravity) are left out of paired copies: the spec keeps one sign-in per machine, and two machines refreshing one token can invalidate both. The vault and Noyau's own keys are copied.
+- The backup's choice (everything by default), always encrypted. Engine sign-ins (Claude, Codex, Antigravity) are left out of paired copies, and the pairing screen says so: the spec keeps one sign-in per machine, and two machines refreshing one token can invalidate both. The vault and Noyau's own keys are copied.
 - `<data>/peers` (tokens, keys, received copies) is never part of any backup or paired copy, so a restore cannot silently become a second writer and copies never nest.
 - Soon after changes: every 2 minutes a cheap pass compares names, sizes and dates (and Git `HEAD` and status). A change starts a copy once the next pass sees nothing new, 10 minutes after the first change at the latest. Only repositories that changed are bundled again; the others keep their previous entry.
+- The pass has to be unnoticeable on a laptop with many sessions and repositories: one repository at a time, child processes at low priority, a time budget per pass (what is not reached waits for the next one, in turn), and a longer interval on battery or under memory pressure. Its cost is measured on a data folder of that size and the figures are kept here.
 - A full pass, which trusts no date, runs daily. The full check is weekly.
 - Retention for a paired copy: the last 12 versions, hourly for a day, daily for 14, weekly for 8. Pruning runs once a day.
 - Status is the backup's: complete, incomplete with names, failed, with the age of the last complete copy. Alert after 24 hours without one (adjustable: 1 h, 6 h, 24 h, 7 days), at most once a day.
