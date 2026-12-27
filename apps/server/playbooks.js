@@ -687,6 +687,14 @@ export class PlaybookService {
     return { run, item };
   }
 
+  // Sends the brief to the first of these agents that can be written to; null when none can.
+  async briefFirst(run, agents, brief) {
+    for (const agent of agents) {
+      try { await this.deps.sendAgent?.(run.profileId, agent.id, brief); return agent; } catch (error) { if (![403, 404].includes(error?.statusCode)) throw error; }
+    }
+    return null;
+  }
+
   // Team and automations, once the access session is complete. Idempotent: an agent or automation already recorded is reused.
   async launch(projectId, runId, { founderLanguage } = {}) {
     return this.serial(projectId, async () => {
@@ -702,18 +710,14 @@ export class PlaybookService {
       const briefed = [];
       for (const role of list(book.agents)) {
         const recorded = run.agentIds[role.role];
-        const alive = recorded && agents.find((agent) => agent.id === recorded || agent.sessionId === recorded);
         const brief = this.brief(run, book, role);
-        if (alive) {
-          await this.deps.sendAgent?.(run.profileId, alive.id, brief);
-          briefed.push({ role: role.role, id: alive.id, name: alive.name, reused: true });
-          continue;
-        }
-        const fit = matchAgent(agents, role.match);
-        if (fit) {
-          run.agentIds[role.role] = fit.id;
-          await this.deps.sendAgent?.(run.profileId, fit.id, brief);
-          briefed.push({ role: role.role, id: fit.id, name: fit.name, reused: true });
+        // The one already on this run, else the one whose name fits. A stopped agent, or another member's, stays listed: the next one is tried.
+        const candidates = agents.filter((agent) => recorded && (agent.id === recorded || agent.sessionId === recorded));
+        for (const agent of agents) if (!candidates.includes(agent) && matchAgent([agent], role.match)) candidates.push(agent);
+        const reused = await this.briefFirst(run, candidates, brief);
+        if (reused) {
+          run.agentIds[role.role] = reused.id;
+          briefed.push({ role: role.role, id: reused.id, name: reused.name, reused: true });
           continue;
         }
         const name = clean(role.name || `${pick(book.title)} · ${pick(role.title) || role.role}`, 60);

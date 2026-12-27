@@ -213,6 +213,28 @@ test("launch refuses an incomplete access session, then reuses agents and create
   } finally { await env.cleanup(); }
 });
 
+test("launch passes over agents that are stopped or out of reach, takes the next one that fits, else starts its own", async () => {
+  const gone = { id: "a-old", name: "Release (old)" };
+  const env = await setup({ agents: [gone, { id: "a-other", name: "Build of a colleague" }, { id: "a-live", name: "Build" }], vault: { entries: [{ service: "x", secrets: ["CLOUDFLARE_API_TOKEN", "GITHUB_TOKEN"], missing: [], files: [] }] } });
+  try {
+    const service = await env.make();
+    const refused = { "a-old": 404, "a-other": 403 }, reached = [];
+    service.deps.sendAgent = async (_profileId, id) => { if (refused[id]) throw Object.assign(new Error(`Agent not found for "${id}".`), { statusCode: refused[id] }); reached.push(id); };
+    const { run } = await service.apply("me", "p1", "demo");
+    assert.deepEqual((await service.launch("p1", run.id)).briefed.map((item) => [item.id, item.reused]), [["a-live", true]]);
+    assert.deepEqual(reached, ["a-live"]);
+
+    // The agent of the run stopped since: the run goes on with one of its own.
+    refused["a-live"] = 404;
+    const [again] = (await service.launch("p1", run.id)).briefed;
+    assert.equal(again.reused, false);
+    assert.equal(service.owned("p1", run.id).agentIds.builder, again.id);
+
+    refused["a-old"] = 500;
+    await assert.rejects(service.launch("p1", run.id), /not found/, "any other failure is told, not hidden");
+  } finally { await env.cleanup(); }
+});
+
 test("launch creates a missing agent; pause and removal act only on what the run created", async () => {
   const env = await setup({ vault: { entries: [{ service: "x", secrets: ["CLOUDFLARE_API_TOKEN", "GITHUB_TOKEN"], missing: [], files: [] }] } });
   try {
