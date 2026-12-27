@@ -80,7 +80,7 @@ test.describe("Stable navigation while loading", () => {
         const again = await barFrames(page);
         expect(again.some((frame) => frame.skeleton), "needless skeleton on return").toBe(false);
         expect(distinct(again), "next visit").toHaveLength(1);
-        expect(again[0].count).toBe(10);
+        expect(again[0].count).toBe(11);
         expect(await auditUi(page, { scope: ".sidebar" })).toEqual([]);
       } finally { await context.close(); }
     });
