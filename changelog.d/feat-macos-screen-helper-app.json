@@ -1,6 +1,0 @@
-{
-  "kind": "patch",
-  "en": [
-    "On macOS, other programs can no longer open the debugger of the Noyau service. Run noyau service install once to apply it."
-  ]
-}

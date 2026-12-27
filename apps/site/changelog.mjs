@@ -5,7 +5,7 @@
 // package.json's version (test/changelog.test.js). A release translates it, then takes its notes from it (scripts/release-notes.mjs).
 export const CHANGELOG = [
   {
-    from: "0.367.0", to: "0.375.0", start: "2026-12-26", end: "2026-12-27",
+    from: "0.367.0", to: "0.376.0", start: "2026-12-26", end: "2026-12-27",
     en: { title: "Latest improvements", items: [
       "Comments: each network now says whether it is ready to send, and gives the one thing left to do. Noyau reads which account is signed in to your Chrome, without typing anything, and asks before it keeps it for the project. “Automatic” now means your own computer, the official APIs are an advanced choice, and you can start a round at any time.",
       "Comments: several projects can now comment from one Chrome, each with its own account. Noyau reads the signed-in account again before typing and before sending. If two projects need the same site, the second one waits its turn, and no other agent can act on that site meanwhile. If another account is in front, nothing is sent and the page says which one to choose.",
@@ -30,6 +30,16 @@ export const CHANGELOG = [
       "Automatic backup, comment posting, import and export, the Missions page and the account form are now translated into French, Spanish and German.",
       "You can pair two Noyau over your network or VPN: the second one keeps a recent, checked copy of the first, encrypted, either only to store it or ready to take over later. Set it up in Administration, next to the automatic backup.",
       "Quota cards show the last reading with its age instead of \"unavailable\", a device clock slightly off no longer hides it, and the model button shows the model an agent is really running.",
+      "Computer control on macOS in development uses the Mac's keyboard shortcuts, opens applications and pages in your default browser, brings back minimized and hidden windows and covers several screens.",
+      "On macOS, other programs can no longer open the debugger of the Noyau service. Run noyau service install once to apply it.",
+      "Playbooks that need a browser now run with full computer control, in your own browser whichever it is, without connecting Chrome. A connected Chrome is still used when you prefer it or when full control is not ready.",
+      "Installing Noyau for Chrome no longer says it worked before the extension answers. For Google Chrome, which does not let Noyau add it, Settings shows the folder to load once.",
+      "An agent that drives the screen can click what it just read on a page, instead of being refused because of an older screenshot.",
+      "On the real screen, a generated password is now typed into a password field only, so it can no longer show up in another field.",
+      "The screen permission that starting a playbook gives to its agents ends when the run is done or removed.",
+      "Settings > Computer control has a new “All my agents” switch, off by default, so you no longer allow agents one by one. It leaves out agents that other people can write to, and agents you turned off.",
+      "A change of Wi-Fi no longer cuts off phones and browsers that had accepted Noyau's certificate. When Noyau cannot be reached, the page says so and one button brings the browser's warning back. Settings guide each device to trust the certificate once.",
+      "The Claude quota of each account is read again when you look at it, so the current figures show instead of an explanation. A read that fails keeps the last figures with their age and says what to do.",
     ] },
   },
   {

@@ -1,6 +1,0 @@
-{
-  "kind": "minor",
-  "en": [
-    "A change of Wi-Fi no longer cuts off phones and browsers that had accepted Noyau's certificate. When Noyau cannot be reached, the page says so and one button brings the browser's warning back. Settings guide each device to trust the certificate once."
-  ]
-}

@@ -1,6 +1,0 @@
-{
-  "kind": "patch",
-  "en": [
-    "The Claude quota of each account is read again when you look at it, so the current figures show instead of an explanation. A read that fails keeps the last figures with their age and says what to do."
-  ]
-}
