@@ -421,6 +421,172 @@ public static class N
         }
     }
 
+    // ---------- the banner on the screen while an agent controls it ----------
+    // A layered and click-through window: windows() (CanTakeClicks) and windowAt leave it out, and it dies with this process.
+    [StructLayout(LayoutKind.Sequential)] struct SIZE { public int cx, cy; }
+    [StructLayout(LayoutKind.Sequential)] struct BLENDFUNCTION { public byte op, flags, alpha, format; }
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr CreateWindowExW(int exStyle, string className, string title, uint style, int x, int y, int w, int h, IntPtr parent, IntPtr menu, IntPtr module, IntPtr param);
+    [DllImport("user32.dll")] static extern bool DestroyWindow(IntPtr h);
+    [DllImport("user32.dll")] static extern bool UpdateLayeredWindow(IntPtr h, IntPtr screen, ref POINT at, ref SIZE size, IntPtr source, ref POINT from, int key, ref BLENDFUNCTION blend, int flags);
+    [DllImport("user32.dll")] static extern bool PeekMessageW(out MSG msg, IntPtr h, uint min, uint max, uint remove);
+    [DllImport("user32.dll")] static extern bool PostThreadMessageW(uint thread, uint message, IntPtr wParam, IntPtr lParam);
+    [DllImport("user32.dll")] static extern IntPtr DispatchMessageW(ref MSG msg);
+    [DllImport("user32.dll")] static extern IntPtr SetTimer(IntPtr h, IntPtr id, uint ms, IntPtr proc);
+    [DllImport("user32.dll")] static extern bool SetWindowDisplayAffinity(IntPtr h, uint affinity);
+    [DllImport("gdi32.dll")] static extern int GetDeviceCaps(IntPtr dc, int index);
+
+    static Thread bannerThread;
+    static uint bannerThreadId;
+    static readonly ManualResetEvent bannerReady = new ManualResetEvent(false);
+    static readonly AutoResetEvent bannerDone = new AutoResetEvent(false);
+    static volatile string bannerName; // null: no banner
+
+    public static string ShowBanner(string name)
+    {
+        bannerName = name.Length > 60 ? name.Substring(0, 60) : name;
+        if (bannerThread == null)
+        {
+            bannerThread = new Thread(BannerLoop);
+            bannerThread.IsBackground = true;
+            bannerThread.Start();
+        }
+        return RedrawBanner();
+    }
+
+    public static string HideBanner()
+    {
+        bannerName = null;
+        return bannerThread == null ? "null" : RedrawBanner();
+    }
+
+    static string RedrawBanner()
+    {
+        if (!bannerReady.WaitOne(2000)) return "null";
+        bannerDone.Reset();
+        PostThreadMessageW(bannerThreadId, 0x8000, IntPtr.Zero, IntPtr.Zero);
+        bannerDone.WaitOne(2000);
+        return "null";
+    }
+
+    // Its own thread: drawing must never hold back the hooks that watch the person's input.
+    static void BannerLoop()
+    {
+        MSG msg;
+        PeekMessageW(out msg, IntPtr.Zero, 0, 0, 0); // Creates the queue before anyone posts to it.
+        bannerThreadId = GetCurrentThreadId();
+        SetTimer(IntPtr.Zero, IntPtr.Zero, 1000, IntPtr.Zero);
+        bannerReady.Set();
+        IntPtr window = IntPtr.Zero;
+        int screenWidth = 0;
+        while (GetMessageW(out msg, IntPtr.Zero, 0, 0) > 0)
+        {
+            bool isChange = msg.hwnd == IntPtr.Zero && msg.message == 0x8000;
+            bool isTick = msg.hwnd == IntPtr.Zero && msg.message == 0x113;
+            if (!isChange && !isTick) { DispatchMessageW(ref msg); continue; }
+            try
+            {
+                string name = bannerName;
+                if (isChange || (name != null && GetSystemMetrics(0) != screenWidth))
+                {
+                    IntPtr old = window;
+                    screenWidth = GetSystemMetrics(0);
+                    window = name == null ? IntPtr.Zero : DrawBanner(name);
+                    if (old != IntPtr.Zero) DestroyWindow(old);
+                }
+                // Back above whatever became topmost since.
+                else if (window != IntPtr.Zero) SetWindowPos(window, new IntPtr(-1), 0, 0, 0, 0, 0x13);
+            }
+            catch (Exception) { } // No banner is better than a dead host: Noyau's own banner and the stop shortcut stay.
+            finally { if (isChange) bannerDone.Set(); }
+        }
+    }
+
+    // A dark pill at the top centre of the primary screen, in the language of the person's Windows.
+    static IntPtr DrawBanner(string name)
+    {
+        string language = System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName;
+        string someone = language == "fr" ? "Un agent" : language == "es" ? "Un agente" : language == "de" ? "Ein Agent" : "An agent";
+        string says = language == "fr" ? " contr\u00f4le cet ordinateur" : language == "es" ? " est\u00e1 controlando este equipo"
+            : language == "de" ? " steuert diesen Computer" : " is controlling this computer";
+        string hint = language == "fr" ? "Ctrl+Alt+\u00c9chap pour arr\u00eater" : language == "es" ? "Ctrl+Alt+Esc para detenerlo"
+            : language == "de" ? "Ctrl+Alt+Esc zum Stoppen" : "Ctrl+Alt+Esc to stop";
+        string[] parts = { "\u25cf", (name.Length > 0 ? name : someone) + says, hint };
+        System.Drawing.Color[] colors = { System.Drawing.Color.FromArgb(0xff, 0x5d, 0x52), System.Drawing.Color.White, System.Drawing.Color.FromArgb(0xc9, 0xc9, 0xd1) };
+
+        IntPtr screen = GetDC(IntPtr.Zero);
+        float scale = GetDeviceCaps(screen, 88) / 96f;
+        ReleaseDC(IntPtr.Zero, screen);
+        float gap = 10 * scale, side = 14 * scale;
+        using (System.Drawing.Font font = new System.Drawing.Font("Segoe UI", 13 * scale, System.Drawing.GraphicsUnit.Pixel))
+        using (System.Drawing.StringFormat format = new System.Drawing.StringFormat(System.Drawing.StringFormat.GenericTypographic))
+        {
+            float[] widths = new float[parts.Length];
+            float width = 2 * side + gap * (parts.Length - 1), line;
+            using (System.Drawing.Bitmap scratch = new System.Drawing.Bitmap(1, 1))
+            using (System.Drawing.Graphics g = System.Drawing.Graphics.FromImage(scratch))
+            {
+                g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
+                for (int n = 0; n < parts.Length; n++) { widths[n] = g.MeasureString(parts[n], font, 4000, format).Width; width += widths[n]; }
+                line = font.GetHeight(g);
+            }
+            int w = (int)Math.Ceiling(width), h = (int)Math.Ceiling(line + 14 * scale);
+            using (System.Drawing.Bitmap picture = new System.Drawing.Bitmap(w, h, System.Drawing.Imaging.PixelFormat.Format32bppPArgb))
+            {
+                using (System.Drawing.Graphics g = System.Drawing.Graphics.FromImage(picture))
+                using (System.Drawing.Drawing2D.GraphicsPath pill = new System.Drawing.Drawing2D.GraphicsPath())
+                using (System.Drawing.SolidBrush back = new System.Drawing.SolidBrush(System.Drawing.Color.FromArgb(0x1f, 0x1f, 0x23)))
+                {
+                    g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+                    g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
+                    pill.AddArc(0, 0, h, h, 90, 180); pill.AddArc(w - h, 0, h, h, 270, 180); pill.CloseFigure();
+                    g.FillPath(back, pill);
+                    float x = side;
+                    for (int n = 0; n < parts.Length; n++)
+                    {
+                        using (System.Drawing.SolidBrush ink = new System.Drawing.SolidBrush(colors[n])) g.DrawString(parts[n], font, ink, x, (h - line) / 2, format);
+                        x += widths[n] + gap;
+                    }
+                }
+                return PutBanner(picture, (GetSystemMetrics(0) - w) / 2, (int)(8 * scale));
+            }
+        }
+    }
+
+    static IntPtr PutBanner(System.Drawing.Bitmap picture, int left, int top)
+    {
+        // Topmost, layered, transparent to clicks, never activated, a tool window (no taskbar entry).
+        const int STYLE = 0x8 | 0x80000 | 0x20 | 0x08000000 | 0x80;
+        IntPtr window = CreateWindowExW(STYLE, "Static", "Noyau screen control", 0x80000000, left, top, picture.Width, picture.Height, IntPtr.Zero, IntPtr.Zero, GetModuleHandleW(null), IntPtr.Zero);
+        if (window == IntPtr.Zero) return window;
+        IntPtr screen = GetDC(IntPtr.Zero), dc = CreateCompatibleDC(screen), bitmap = IntPtr.Zero;
+        bool isDrawn = false;
+        try
+        {
+            bitmap = picture.GetHbitmap(System.Drawing.Color.FromArgb(0));
+            IntPtr old = SelectObject(dc, bitmap);
+            POINT at = new POINT(); at.x = left; at.y = top;
+            POINT from = new POINT();
+            SIZE size = new SIZE(); size.cx = picture.Width; size.cy = picture.Height;
+            BLENDFUNCTION blend = new BLENDFUNCTION(); blend.alpha = 255; blend.format = 1;
+            isDrawn = UpdateLayeredWindow(window, screen, ref at, ref size, dc, ref from, 0, ref blend, 2);
+            SelectObject(dc, old);
+        }
+        finally
+        {
+            if (bitmap != IntPtr.Zero) DeleteObject(bitmap);
+            DeleteDC(dc); ReleaseDC(IntPtr.Zero, screen);
+        }
+        // Out of screen captures (Windows 10 2004 and later), so that the agent sees what is under it.
+        if (Environment.OSVersion.Version.Build >= 19041) SetWindowDisplayAffinity(window, 0x11);
+        // Not ShowWindow: the first one of a hidden process is ignored. No move, no size, no activation, shown.
+        SetWindowPos(window, new IntPtr(-1), 0, 0, 0, 0, 0x53);
+        POINT middle = new POINT(); middle.x = left + picture.Width / 2; middle.y = top + picture.Height / 2;
+        // A banner that would take the clicks is worse than none.
+        if (isDrawn && GetAncestor(WindowFromPoint(middle), 2) != window) return window;
+        DestroyWindow(window);
+        return IntPtr.Zero;
+    }
+
     // ---------- windows ----------
     static string Title(IntPtr h) { StringBuilder t = new StringBuilder(512); GetWindowTextW(h, t, t.Capacity); return t.ToString(); }
 
@@ -1105,6 +1271,7 @@ while ($true) {
       'scan' { [N]::ScanChar([string]$q.text) }
       'text' { [N]::Text([string]$q.text) }
       'release' { [N]::ReleaseAll() }
+      'banner' { if ($q.isShown) { [N]::ShowBanner([string]$q.name) } else { [N]::HideBanner() } }
       'windows' { [N]::Windows() }
       'panel' { [N]::Panel([long]$q.window) }
       'power' { [N]::PowerChoice() }

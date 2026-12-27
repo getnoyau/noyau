@@ -41,6 +41,8 @@ export function windowsDriver({ command = "powershell.exe", args = ["-NoProfile"
   let nextId = 1;
   let onPhysicalInput = null;
   let stderr = "";
+  // What the core wants on the screen: a host that was replaced shows it again.
+  let bannerName = null;
   const pending = new Map();
   // The heading pictures seen steady in the current Settings window, each with the names of its page.
   let steadyPanels = { windowId: null, namesOf: new Map() };
@@ -104,11 +106,16 @@ export function windowsDriver({ command = "powershell.exe", args = ["-NoProfile"
     });
   }
 
+  function sendBanner() {
+    send("banner", bannerName === null ? { isShown: false } : { isShown: true, name: bannerName }).catch(() => {});
+  }
+
   async function connected() {
     if (host) return;
     starting ||= (async () => {
       host = launch();
       try { await send("init", {}, START_TIMEOUT_MS); } catch (error) { host?.kill(); host = null; throw error; }
+      if (bannerName !== null) sendBanner();
     })().finally(() => { starting = null; });
     await starting;
   }
@@ -181,6 +188,12 @@ export function windowsDriver({ command = "powershell.exe", args = ["-NoProfile"
     // With Start open, windows() gives it as the front window: the agent can go on from there.
     isLauncherInFront: true,
 
+    // The pill on the computer's own screen (drivers/README.md). It never starts the host by itself and never throws.
+    banner(info) {
+      bannerName = info ? String(info.name || "") : null;
+      if (host) sendBanner();
+    },
+
     // The core asks for the card on anything but false, an error included.
     powerChoice: () => call("power"),
     async focusWindow(id) { return Boolean(await call("focus", { window: Number(id) })); },
@@ -228,6 +241,7 @@ export function windowsDriver({ command = "powershell.exe", args = ["-NoProfile"
 
     close() {
       onPhysicalInput = null;
+      bannerName = null;
       const child = host;
       host = null;
       failAll(httpError("The screen driver was closed.", 499), child);

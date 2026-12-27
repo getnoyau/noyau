@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Unit tests that run anywhere: the driver talks to a scripted stand-in for windows-host.ps1.
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { test } from "node:test";
 import { isSensitivePanel } from "../settings-panels.js";
 import { create, detect, info, windowsDriver } from "./windows.js";
@@ -213,4 +216,30 @@ test("windowAt asks for whole pixels, and an unreadable program is an error, nev
     assert.deepEqual(await driver.windowAt({ x: 10.6, y: 20.2 }), { id: 9, title: "11,20", app: "vault" });
     await assert.rejects(driver.windowAt({ x: 1, y: 1 }), /which program/);
   });
+});
+
+test("the banner starts no host by itself, follows the core and comes back with a new host", async () => {
+  const seen = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "noyau-banner-")), "seen");
+  const asked = () => (fs.existsSync(seen) ? fs.readFileSync(seen, "utf8").trim().split("\n").map((line) => JSON.parse(line)) : []);
+  const banners = () => asked().filter((q) => q.cmd === "banner").map(({ isShown, name }) => ({ isShown, name }));
+  await withHost(async (driver) => {
+    driver.banner({ name: "Ada" });
+    driver.banner(null);
+    driver.banner({ name: "Zoé" });
+    assert.deepEqual(asked(), []);
+    await driver.open(() => {});
+    await driver.size();
+    driver.banner(null);
+    await driver.size();
+    assert.deepEqual(banners(), [{ isShown: true, name: "Zoé" }, { isShown: false, name: undefined }]);
+    driver.banner({ name: "Ada" });
+    // This page read hangs: the host is replaced, and the next call shows the banner again.
+    await driver.readPage();
+    await driver.size();
+    await driver.size();
+    assert.deepEqual(banners().slice(2), [{ isShown: true, name: "Ada" }, { isShown: true, name: "Ada" }]);
+    driver.close();
+    driver.banner(null);
+  }, { SEEN: seen, HANGS: "1" }, { pageTimeoutMs: 200 });
+  fs.rmSync(path.dirname(seen), { recursive: true, force: true });
 });
