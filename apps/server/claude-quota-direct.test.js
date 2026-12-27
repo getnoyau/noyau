@@ -139,19 +139,61 @@ test("a timeout keeps the last figures", async (t) => {
   assert.equal(quota.readFailed, true);
 });
 
-test("a refused token asks for a reconnection and is not tried again until a new one", async (t) => {
+test("a refused token asks for a reconnection, and a new one is read at once", async (t) => {
   const { quota, state, runs, dir, say } = await service(t, { script: { lines: REFUSED, exit: 1 } });
-  await quota.refresh({ looked: true });
-  state.now += 2 * HOUR;
   await quota.refresh({ looked: true });
   assert.equal(quota.tokenExpired, true);
   assert.equal(quota.readFailed, false);
-  assert.equal((await runs()).length, 1);
   await saveToken(dir, `${TOKEN}y`, { now: START });
   await say({ lines: [event(WINDOWS)] });
   await quota.refresh({ looked: true });
   assert.equal(quota.tokenExpired, false);
   assert.equal(state.quota.sevenDay.remainingPercent, 63);
+  assert.equal((await runs()).length, 2);
+});
+
+test("a refusal that was passing clears by itself, tried again ever less often, an hour apart at most", async (t) => {
+  // A recent reading: the retry does not wait for it to age.
+  const { quota, state, runs, say } = await service(t, { script: { lines: REFUSED, exit: 1 }, stored: reading(START) });
+  const look = async (minutes) => { state.now += minutes * 60_000; await quota.refresh({ looked: true }); return (await runs()).length; };
+  await quota.refresh({ forced: true });
+  assert.deepEqual([await look(0.5), await look(0.6), await look(1), await look(1.1)], [1, 2, 2, 3]);
+  for (const minutes of [5, 9, 17, 33, 61]) await look(minutes);
+  assert.equal((await runs()).length, 8);
+  assert.equal(await look(59), 8);
+  assert.equal(await look(2), 9, "an hour apart at most");
+  await say({ lines: [event(WINDOWS)] });
+  assert.equal(await look(61), 10);
+  assert.equal(quota.tokenExpired, false);
+  assert.equal(state.quota.fiveHour.remainingPercent, 81);
+});
+
+test("a status line reading newer than the refusal clears it", async (t) => {
+  const { quota, state, runs } = await service(t, { script: { lines: REFUSED, exit: 1 }, stored: reading(START - 8 * HOUR) });
+  await quota.refresh({ looked: true });
+  assert.equal(quota.tokenExpired, true);
+  state.now += 60_000;
+  state.quota = reading(state.now);
+  assert.equal(quota.tokenExpired, false, "its agents work: nothing to reconnect");
+  state.now += 2 * 60_000;
+  await quota.refresh({ looked: true });
+  assert.equal((await runs()).length, 1, "and the fresh figures are not read again");
+});
+
+test("a 403 that is not an authentication failure is a failed read", async (t) => {
+  const stored = reading(START - 8 * HOUR);
+  const { quota, state } = await service(t, { script: { lines: [{ type: "result", is_error: true, api_error_status: 403 }], exit: 1 }, stored });
+  await quota.refresh({ looked: true });
+  assert.deepEqual([quota.tokenExpired, quota.readFailed], [false, true]);
+  assert.equal(state.quota, stored);
+});
+
+test("an account at its limit shows 0 % left, not a failed read", async (t) => {
+  const spent = { five_hour: { utilization: 1, resetsAt: (START + HOUR) / 1000 }, seven_day: { utilization: 1, resetsAt: (START + 48 * HOUR) / 1000 } };
+  const { quota, state } = await service(t, { script: { lines: [event(spent), { type: "result", is_error: true, api_error_status: 429 }], exit: 1 } });
+  await quota.refresh({ looked: true });
+  assert.deepEqual([state.quota.fiveHour.remainingPercent, state.quota.sevenDay.remainingPercent], [0, 0]);
+  assert.deepEqual([quota.tokenExpired, quota.readFailed], [false, false]);
 });
 
 test("choosing an account reads an idle one at most hourly", async (t) => {

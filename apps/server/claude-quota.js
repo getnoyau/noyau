@@ -80,12 +80,12 @@ export class ClaudeQuotaService {
     Object.assign(this, { renew, canRenew, running, now, log, cliVersion, onLimitResetsGained, command, readQuota });
     this.renewedAt = 0;
     this.renewFailed = false;
-    this.tokenExpired = false;
+    this.loginExpired = false;
     this.throttledUntil = 0;
     this.throttles = 0;
     this.reading = null;
     this.readToken = null;
-    this.refusedToken = null;
+    this.refusedAt = 0;
     this.failures = 0;
     this.failedAt = 0;
     this.retryAt = 0;
@@ -142,8 +142,8 @@ export class ClaudeQuotaService {
     const renewal = await this.renewIfExpired(credentials.claudeAiOauth);
     const oauth = renewal.oauth;
     // Shown as "Token expired" only when no renewal can bring the token back on its own.
-    this.tokenExpired = Boolean(renewal.expired && renewal.final);
-    if (this.tokenExpired) return this.store.get(this.storeKey);
+    this.loginExpired = Boolean(renewal.expired && renewal.final);
+    if (this.loginExpired) return this.store.get(this.storeKey);
     const token = oauth?.accessToken;
     if (!token && !oauth?.refreshToken) {
       await this.store.set(this.storeKey, { status: "loggedOut", updatedAt: new Date().toISOString() });
@@ -190,6 +190,17 @@ export class ClaudeQuotaService {
     throw new Error(`Claude quota check: HTTP ${response.status}`);
   }
 
+  // Only a reconnection helps: an ordinary sign-in past renewal, or a long-lived token refused by the last read. An
+  // agent's status line that reported figures since then shows the token works.
+  get tokenExpired() {
+    return this.loginExpired || (Boolean(this.refusedAt) && !this.reportedSinceRefusal());
+  }
+
+  reportedSinceRefusal() {
+    const quota = this.store.get(this.storeKey);
+    return quota?.source === "statusline-live" && Date.parse(quota.updatedAt) > this.refusedAt;
+  }
+
   // The last read failed and nothing has been read since (an agent's status line also counts).
   get readFailed() {
     return Boolean(this.failedAt) && !(Date.parse(this.store.get(this.storeKey)?.updatedAt) > this.failedAt);
@@ -202,6 +213,8 @@ export class ClaudeQuotaService {
     const readAt = quota?.fiveHour || quota?.sevenDay ? Date.parse(quota.updatedAt) || 0 : 0;
     const running = !looked && await this.running();
     if (!looked && !choosing && !running) return false;
+    // A refusal may be passing: it is tried again however recent the figures (retryAt spaces the tries).
+    if (this.refusedAt) return true;
     // A window renewed since the reading: its figure says nothing any more.
     const renewed = [quota?.fiveHour, quota?.sevenDay].some((window) => {
       const resetsAt = Date.parse(window?.resetsAt);
@@ -213,11 +226,10 @@ export class ClaudeQuotaService {
 
   async readLongLived(token, { choosing, looked, forced }) {
     // A new sign-in starts over.
-    if (token !== this.readToken) Object.assign(this, { readToken: token, failures: 0, failedAt: 0, retryAt: 0 });
-    // Revoked on claude.ai: only a reconnection helps, or the person asking again.
-    this.tokenExpired = this.refusedToken === token;
+    if (token !== this.readToken) Object.assign(this, { readToken: token, refusedAt: 0, failures: 0, failedAt: 0, retryAt: 0 });
+    if (this.refusedAt && this.reportedSinceRefusal()) Object.assign(this, { refusedAt: 0, failures: 0, retryAt: 0 });
     const previous = this.store.get(this.storeKey);
-    if (!forced && (this.tokenExpired || this.now() < this.retryAt || !(await this.isDue({ choosing, looked })))) return previous;
+    if (!forced && (this.now() < this.retryAt || !(await this.isDue({ choosing, looked })))) return previous;
     // One run at a time, shared by every caller.
     this.reading ||= this.readNow(token).finally(() => { this.reading = null; });
     return this.reading;
@@ -226,22 +238,21 @@ export class ClaudeQuotaService {
   async readNow(token) {
     const result = await this.readQuota(this.setupDir, token, { command: this.command() }).catch(() => ({ status: "failed", reason: "unreadable" }));
     if (result.status === "ok") {
-      Object.assign(this, { refusedToken: null, tokenExpired: false, failures: 0, failedAt: 0, retryAt: 0, failure: null });
+      Object.assign(this, { refusedAt: 0, failures: 0, failedAt: 0, retryAt: 0, failure: null });
       const reading = { ...result.quota, source: "usage-live", updatedAt: new Date(this.now()).toISOString() };
       await this.store.set(this.storeKey, reading);
       return reading;
     }
     if (result.status === "refused") {
-      this.refusedToken = token;
-      this.tokenExpired = true;
+      this.refusedAt = this.now();
     } else {
       this.failedAt = this.now();
-      this.retryAt = this.now() + Math.min(RETRY_FIRST_MS * 2 ** this.failures, HOUR);
-      this.failures += 1;
       // Said once per cause: the card only says the reading failed.
       if (this.failure !== result.reason) this.log.warn?.(`[Claude quota] not read (${this.storeKey}): ${result.reason}`);
       this.failure = result.reason;
     }
+    this.retryAt = this.now() + Math.min(RETRY_FIRST_MS * 2 ** this.failures, HOUR);
+    this.failures += 1;
     return this.store.get(this.storeKey);
   }
 }

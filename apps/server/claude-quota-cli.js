@@ -24,7 +24,7 @@ function parseStream(text) {
     let event;
     try { event = JSON.parse(line); } catch { continue; }
     if (event?.type === "rate_limit_event") windows = event.rate_limit_info?.unifiedWindows || windows;
-    else if (event?.error === "authentication_failed" || (event?.type === "result" && event.is_error && [401, 403].includes(event.api_error_status))) refused = true;
+    else if (event?.error === "authentication_failed" || (event?.type === "result" && event.is_error && event.api_error_status === 401)) refused = true;
   }
   return { windows, refused };
 }
