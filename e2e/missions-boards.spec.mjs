@@ -26,7 +26,7 @@ test.beforeAll(async ({ browser }) => {
   await step(projects.atlas, "checkout", "Pay by card", { status: "done", test: "npm test payment", commit: "4f2a91c0ab" });
   await step(projects.atlas, "checkout", "Refunds", { status: "blocked", question: "Should a late cancellation refund the service fee as well as the price of the booking?", choices: ["Yes, refund both", "No, keep the fee"] });
   await step(projects.atlas, "search", "Index the catalogue", { status: "inProgress" });
-  await step(projects.atlas, "search", "Rank the results", { status: "planned" });
+  await step(projects.atlas, "search", "Rank the results", { status: "blocked" });
   await step(projects.atlas, "emails", "Send the receipts", { status: "done", commit: "abcdef1234" });
   await step(projects.orbit, "cleanup", "Remove the old sign-up form and every link that still leads to it", { status: "inProgress", agentId: "departed", agentName: "Vega" });
   await context.close();
@@ -58,6 +58,7 @@ for (const [width, theme] of [[1280, "noyau"], [390, "light"]]) {
     await expect(row(page, "checkout").getByTestId("mission-answer-card")).toBeVisible();
     await expect(row(page, "cleanup").getByTestId("mission-activity")).toHaveText("No agent is running for this mission");
     await expect(row(page, "cleanup")).toContainText("Orbit");
+    await expect(row(page, "search")).toContainText("Blocked: Rank the results");
     await waitForAnimations(page);
     expect(await audit(page, width)).toEqual([]);
     await shot(page, `missions-list-${width}`);

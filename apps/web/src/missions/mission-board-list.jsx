@@ -55,6 +55,8 @@ function MissionRow({ mission, session, technical, isOpen, onToggle, onOpenAgent
   const reviews = mission.features.filter((feature) => feature.status === "review");
   const shown = isOpen ? [...asked, ...reviews.filter((feature) => !asked.includes(feature))] : asked;
   const agent = session?.name || mission.agentName;
+  // A question says by itself what is stuck; the other blocked steps are named. Boards without features only have the count.
+  const stuck = mission.features.filter((feature) => (feature.status === "blocked" || feature.status === "waiting") && !asked.includes(feature));
   const ref = useRef(null);
   useEffect(() => { if (isOpen) ref.current?.scrollIntoView({ block: "nearest" }); }, [isOpen]);
   return (
@@ -74,9 +76,10 @@ function MissionRow({ mission, session, technical, isOpen, onToggle, onOpenAgent
       <StepProgress done={done} total={total} label={tr("missions.stepsDone", done, total)} />
       {!isOver && (
         <p className="mission-row-now">
-          {current && <span className="mission-row-step">{current.title}</span>}
+          {current && !stuck.some((feature) => feature.title === current.title) && <span className="mission-row-step">{current.title}</span>}
           {activity && <span className="mission-row-activity" data-testid="mission-activity">{ACTIVITY[activity]()}</span>}
-          {blocked > 0 && <span className="mission-row-blocked">{tr("missionStrip.blocked", blocked)}</span>}
+          {stuck.map((feature) => <span key={feature.id} className="mission-row-blocked">{tr("missions.blockedStep", feature.title)}</span>)}
+          {!mission.features.length && blocked > 0 && <span className="mission-row-blocked">{tr("missionStrip.blocked", blocked)}</span>}
         </p>
       )}
       {shown.length > 0 && <MissionFeatures mission={{ ...mission, features: shown }} readOnly={!mission.canAnswer} onChanged={onChanged} />}
