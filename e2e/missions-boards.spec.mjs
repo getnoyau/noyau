@@ -91,6 +91,26 @@ for (const [width, theme] of [[1280, "noyau"], [390, "light"]]) {
   });
 }
 
+for (const width of [390, 1280, 2560]) {
+  test(`the head and the list share their edges (${width}px)`, async ({ browser }) => {
+    const { context, page } = await open(browser, width, "noyau");
+    await expect(page.locator(".mission-entry").first()).toBeVisible();
+    await waitForAnimations(page);
+    const box = (selector) => page.locator(selector).first().evaluate((element) => { const { left, right } = element.getBoundingClientRect(); return { left: Math.round(left), right: Math.round(right) }; });
+    const card = await box(".mission-entry");
+    const button = await box(".content > .ny-page-head button");
+    expect.soft((await box(".content > .ny-page-head .nyp-page-title p")).left, "subtitle").toBe(card.left);
+    expect.soft((await box(".missions-bar")).left, "tabs").toBe(card.left);
+    if (width < 760) expect.soft(button.left, "Task board").toBe(card.left);
+    else {
+      expect.soft((await box(".content > .ny-page-head h1")).left, "title").toBe(card.left);
+      expect.soft(button.right, "Task board").toBe(card.right);
+    }
+    await shot(page, `missions-aligned-${width}`);
+    await context.close();
+  });
+}
+
 test("the menu reaches the page and counts the questions, until they are answered", async ({ browser }) => {
   const phone = await open(browser, 390, "noyau");
   await phone.page.goto(noyau.url);

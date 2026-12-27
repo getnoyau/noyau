@@ -1,6 +1,14 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 /* Missions: a calm list of agent jobs, most urgent first. */
-.missions-page { max-width: 980px; }
+/* The page head and the list share one reading column, so their edges line up at every width. */
+:root { --missions-column: 1028px; }
+.content > .ny-page-head:has(~ .missions-page),
+.content > .page.missions-page { box-sizing: border-box; width: 100%; max-width: var(--missions-column); margin-inline: auto; padding-inline: var(--ny-space-6); }
+/* On a phone the title sits in the bar above, one step further in than the head of other pages. */
+@media (max-width: 759px) {
+  .content > .ny-page-head:has(~ .missions-page),
+  .content > .page.missions-page { padding-inline: var(--ny-space-4); }
+}
 
 .missions-filters { display: flex; gap: 6px; margin-bottom: 16px; overflow-x: auto; scrollbar-width: none; }
 .missions-filters button { display: inline-flex; align-items: center; gap: 8px; flex: none; min-height: 34px; padding: 0 12px; border: 1px solid var(--ny-border-subtle); border-radius: var(--ny-radius-pill); background: transparent; color: var(--ny-text-muted); font: inherit; font-size: var(--ny-text-xs); font-weight: var(--ny-weight-medium); cursor: pointer; }
