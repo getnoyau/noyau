@@ -107,6 +107,8 @@ const FILES = {
   "access key or signing key, nothing stored": ["agent-tokens.js", "index.js", "known-device.js", "security.js"],
 };
 const OWN_KEY = {
+  "backup/format.js": "random key of each backup repository, wrapped by its random recovery key",
+  "backup/repository.js": "the same repository key",
   "build-grant.js": "random key made at start",
   "claude-long-token.js": "random key file next to the accounts",
   "comments/social-reply-senders.js": "random key file per network",
