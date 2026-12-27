@@ -88,8 +88,8 @@ test("builder profile reads proofs without commands or commits", async ({ browse
   const page = await context.newPage();
   await seedDemo(page, { theme: "light", lang: "en" });
   await page.goto("/?demo=1&view=missions&persona=builder");
-  const row = page.locator('.mission-row[data-board="one-tap"]');
-  await row.locator(".mission-row-head").click();
+  const row = page.locator('.mission-entry[data-board="one-tap"]');
+  await row.locator(".mission-entry-head").click();
   await expect(row.locator(".nyms-proofs").first()).toContainText("Tested");
   await expect(row.locator(".nyms-proofs code")).toHaveCount(0);
   await waitForAnimations(page);

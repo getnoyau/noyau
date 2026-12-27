@@ -43,7 +43,7 @@ async function openMissions(browser, { width, theme }) {
 for (const [width, theme] of [[1280, "noyau"], [1280, "light"], [390, "noyau"], [390, "light"]]) {
   test(`a long question keeps the mission card inside the screen (${width}px, ${theme})`, async ({ browser }) => {
     const { context, page } = await openMissions(browser, { width, theme });
-    const card = page.locator(".mission-row").filter({ has: page.getByTestId("mission-answer-card") });
+    const card = page.locator(".mission-entry").filter({ has: page.getByTestId("mission-answer-card") });
     await expect(card).toHaveAttribute("data-state", "needs-you");
     await expect(card.locator(".mission-answer-choices button")).toHaveText(CHOICES);
     await waitForAnimations(page);
@@ -55,12 +55,12 @@ for (const [width, theme] of [[1280, "noyau"], [1280, "light"], [390, "noyau"], 
       return {
         scrollWidth: document.documentElement.scrollWidth,
         innerWidth: window.innerWidth,
-        cards: right(".mission-row"),
-        content: right(".mission-row *"),
+        cards: right(".mission-entry"),
+        content: right(".mission-entry *"),
         clippedChoices: [...document.querySelectorAll(".mission-answer-choices .nyp-label")].filter((label) => label.scrollWidth > label.clientWidth).length,
         question: size(".mission-answer-question"),
         featureTitle: size(".mission-feature-title"),
-        body: size(".mission-row-step"),
+        body: size(".mission-entry-step"),
       };
     });
     expect.soft(layout.innerWidth).toBe(width);

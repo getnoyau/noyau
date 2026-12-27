@@ -44,30 +44,34 @@ async function open(browser, width, theme) {
   return { context, page };
 }
 
-const row = (page, board) => page.locator(`.mission-row[data-board="${board}"]`);
+const row = (page, board) => page.locator(`.mission-entry[data-board="${board}"]`);
 const shot = (page, name) => page.screenshot({ path: shotPath(`${name}.png`, process.env.NOYAU_SHOTS_DIR), fullPage: true });
 const audit = (page, width) => auditUi(page, { scope: ".missions-page", touchMin: width < 760 ? 40 : 24 });
 
 for (const [width, theme] of [[1280, "noyau"], [390, "light"]]) {
   test(`every board is listed, its questions first and its steps one click away (${width}px)`, async ({ browser }) => {
     const { context, page } = await open(browser, width, theme);
-    await expect(page.locator('[data-group="questions"] .mission-row')).toHaveCount(1);
-    await expect(page.locator('[data-group="running"] .mission-row')).toHaveCount(2);
+    await expect(page.locator('[data-group="questions"] .mission-entry')).toHaveCount(1);
+    await expect(page.locator('[data-group="running"] .mission-entry')).toHaveCount(2);
     await expect(page.locator('[data-group="finished"] > summary')).toContainText("1");
     await expect(row(page, "emails")).toBeHidden();
     await expect(row(page, "checkout").getByTestId("mission-answer-card")).toBeVisible();
     await expect(row(page, "cleanup").getByTestId("mission-activity")).toHaveText("No agent is running for this mission");
     await expect(row(page, "cleanup")).toContainText("Orbit");
     await expect(row(page, "search")).toContainText("Blocked: Rank the results");
+    // One column: the current step sits under the bar, and an asked step is named once.
+    const under = async (board, above, below) => (await row(page, board).locator(below).boundingBox()).y >= (await row(page, board).locator(above).boundingBox()).y + 1;
+    expect(await under("search", ".nyms-bar", ".mission-entry-now")).toBe(true);
+    await expect(row(page, "checkout").getByText("Refunds", { exact: true })).toHaveCount(1);
     await waitForAnimations(page);
     expect(await audit(page, width)).toEqual([]);
     await shot(page, `missions-list-${width}`);
 
-    await row(page, "search").locator(".mission-row-head").click();
+    await row(page, "search").locator(".mission-entry-head").click();
     await expect(row(page, "search").locator(".nyms-step")).toHaveCount(2);
     await expect(row(page, "search").getByRole("button", { name: "Open conversation" })).toBeVisible();
     await page.locator('[data-group="finished"] > summary').click();
-    await row(page, "emails").locator(".mission-row-head").click();
+    await row(page, "emails").locator(".mission-entry-head").click();
     await expect(row(page, "emails").locator(".nyms-proof")).toContainText(/Commit|Saved/);
     await waitForAnimations(page);
     expect(await audit(page, width)).toEqual([]);
@@ -82,7 +86,7 @@ for (const [width, theme] of [[1280, "noyau"], [390, "light"]]) {
     expect(await audit(page, width)).toEqual([]);
     await shot(page, `missions-agents-${width}`);
     await page.locator(".mission-card", { hasText: "Nova" }).getByTestId("mission-board-progress").click();
-    await expect(row(page, "search").locator(".mission-row-head")).toHaveAttribute("aria-expanded", "true");
+    await expect(row(page, "search").locator(".mission-entry-head")).toHaveAttribute("aria-expanded", "true");
     await context.close();
   });
 }

@@ -41,7 +41,7 @@ function Steps({ mission, technical, isWorkedOn }) {
   if (!board) return <Skeleton kind="nav" count={3} />;
   return (
     <>
-      {board.objective && <p className="mission-row-objective">{board.objective}</p>}
+      {board.objective && <p className="mission-entry-objective">{board.objective}</p>}
       <MissionStepList steps={missionSteps(board)} plain={!technical} inProgressLabel={isWorkedOn ? null : tr("missions.stepNotWorked")} />
     </>
   );
@@ -60,9 +60,9 @@ function MissionRow({ mission, session, technical, isOpen, onToggle, onOpenAgent
   const ref = useRef(null);
   useEffect(() => { if (isOpen) ref.current?.scrollIntoView({ block: "nearest" }); }, [isOpen]);
   return (
-    <article ref={ref} className="mission-row" data-state={asked.length ? "needs-you" : isOver ? "done" : activity || "unknown"} data-board={mission.boardId}>
-      <button type="button" className="mission-row-head" aria-expanded={isOpen} onClick={onToggle}>
-        <span className="mission-row-title">
+    <article ref={ref} className="mission-entry" data-state={asked.length ? "needs-you" : isOver ? "done" : activity || "unknown"} data-board={mission.boardId}>
+      <button type="button" className="mission-entry-head" aria-expanded={isOpen} onClick={onToggle}>
+        <span className="mission-entry-title">
           <strong>{mission.title}</strong>
           <small>
             <span>{mission.projectName}</span>
@@ -70,21 +70,21 @@ function MissionRow({ mission, session, technical, isOpen, onToggle, onOpenAgent
             {mission.updatedAt && <span>{tr("missions.updated", relativeTime(Date.parse(mission.updatedAt)))}</span>}
           </small>
         </span>
-        <span className="mission-row-count">{tr("missionStrip.steps", done, total)}</span>
+        <span className="mission-entry-count">{tr("missionStrip.steps", done, total)}</span>
         <AppIcon name={isOpen ? "chevron-up" : "chevron-down"} size={16} />
       </button>
       <StepProgress done={done} total={total} label={tr("missions.stepsDone", done, total)} />
       {!isOver && (
-        <p className="mission-row-now">
-          {current && !stuck.some((feature) => feature.title === current.title) && <span className="mission-row-step">{current.title}</span>}
-          {activity && <span className="mission-row-activity" data-testid="mission-activity">{ACTIVITY[activity]()}</span>}
-          {stuck.map((feature) => <span key={feature.id} className="mission-row-blocked">{tr("missions.blockedStep", feature.title)}</span>)}
-          {!mission.features.length && blocked > 0 && <span className="mission-row-blocked">{tr("missionStrip.blocked", blocked)}</span>}
+        <p className="mission-entry-now">
+          {current && ![...stuck, ...asked].some((feature) => feature.title === current.title) && <span className="mission-entry-step">{current.title}</span>}
+          {activity && <span className="mission-entry-activity" data-testid="mission-activity">{ACTIVITY[activity]()}</span>}
+          {stuck.map((feature) => <span key={feature.id} className="mission-entry-blocked">{tr("missions.blockedStep", feature.title)}</span>)}
+          {!mission.features.length && blocked > 0 && <span className="mission-entry-blocked">{tr("missionStrip.blocked", blocked)}</span>}
         </p>
       )}
       {shown.length > 0 && <MissionFeatures mission={{ ...mission, features: shown }} readOnly={!mission.canAnswer} onChanged={onChanged} />}
       {isOpen && (
-        <div className="mission-row-details">
+        <div className="mission-entry-details">
           <Steps mission={mission} technical={technical} isWorkedOn={activity === null || activity === "working"} />
           {session && <Button size="sm" variant="secondary" onClick={() => onOpenAgent?.(session.id)}>{tr("missions.openConversation")}</Button>}
         </div>
