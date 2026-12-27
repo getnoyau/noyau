@@ -29,10 +29,10 @@
     "de": "Deine Social-Media-Konten verbinden"
   },
   "summary": {
-    "en": "For accounts you already have. Tick your networks: an agent creates each key in your Chrome, stores it in the project's vault and connects it to Social.",
-    "fr": "Pour les comptes que tu as déjà. Coche tes réseaux : un agent crée chaque clé dans ton Chrome, la range dans le coffre-fort du projet et la relie à Social.",
-    "es": "Para las cuentas que ya tienes. Marca tus redes: un agente crea cada clave en tu Chrome, la guarda en la bóveda del proyecto y la conecta a Social.",
-    "de": "Für Konten, die du schon hast. Kreuze deine Netzwerke an: Ein Agent erstellt jeden Schlüssel in deinem Chrome, legt ihn im Tresor des Projekts ab und verbindet ihn mit Social."
+    "en": "For accounts you already have. Tick your networks: an agent creates each key in your browser, stores it in the project's vault and connects it to Social.",
+    "fr": "Pour les comptes que tu as déjà. Coche tes réseaux : un agent crée chaque clé dans ton navigateur, la range dans le coffre-fort du projet et la relie à Social.",
+    "es": "Para las cuentas que ya tienes. Marca tus redes: un agente crea cada clave en tu navegador, la guarda en la bóveda del proyecto y la conecta a Social.",
+    "de": "Für Konten, die du schon hast. Kreuze deine Netzwerke an: Ein Agent erstellt jeden Schlüssel in deinem Browser, legt ihn im Tresor des Projekts ab und verbindet ihn mit Social."
   },
   "goal": {
     "en": "The project's existing social accounts are connected to Social, without creating any account.",

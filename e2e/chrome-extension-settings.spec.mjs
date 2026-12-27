@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { test, expect } from "@playwright/test";
+import { shotPath } from "./helpers/shots.mjs";
 import { allowClipboard } from "./helpers/clipboard.mjs";
 import { seedStorage } from "./helpers/storage.mjs";
 import { waitForAnimations } from "./helpers/settle.mjs";
@@ -128,8 +129,7 @@ test("Chrome for agents: one click installs Noyau for Chrome in a browser of thi
   const zone = page.getByTestId("chrome-agents");
   const row = zone.getByTestId("chrome-local-chrome");
   await expect(row).toHaveAttribute("data-installed", "no");
-  await expect(row).toContainText("Google Chrome restarts and reopens your tabs.");
-  await row.getByRole("combobox", { name: "Profile" }).selectOption("Default");
+  await expect(row).toContainText("Google Chrome does not let Noyau add it");
   for (const width of [1280, 390]) {
     await page.setViewportSize({ width, height: 900 });
     // After the light-theme reload the section renders later under load: audit it once it is there.
@@ -138,7 +138,16 @@ test("Chrome for agents: one click installs Noyau for Chrome in a browser of thi
     expect(await auditUi(page, { scope: "[data-testid=chrome-agents]" })).toEqual([]);
   }
   await row.getByTestId("chrome-local-install-chrome").click();
-  await expect(row).toHaveAttribute("data-installed", "yes");
+  // Nothing claims success before the extension answers: the folder to load by hand is shown meanwhile.
+  await expect(row.getByTestId("chrome-local-manual")).toContainText("/chrome-extension/chrome");
+  await expect(row).toContainText("not installed yet: load it in Chrome");
+  await expect(row).toHaveAttribute("data-installed", "no");
+  for (const width of [1280, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    expect(await auditUi(page, { scope: "[data-testid=chrome-agents]" })).toEqual([]);
+    await page.screenshot({ path: shotPath(`chrome-manual-load-${width}.png`), fullPage: true });
+  }
+  await expect(row).toHaveAttribute("data-installed", "yes", { timeout: 20_000 });
   await expect(row).toContainText("Version 0.4.0 · Connected");
   const install = (await page.evaluate(() => window.apiCalls)).find((call) => call.url.endsWith("/install"));
   expect(install.method).toBe("POST");

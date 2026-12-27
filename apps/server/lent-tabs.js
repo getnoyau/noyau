@@ -432,7 +432,7 @@ export class LentTab {
     if (!draft) throw fail(BAD_ENTRY_NAME);
     // Stored before it is typed: an account must never exist whose password lives only in this process.
     const stored = value && store ? await Promise.resolve().then(() => store({ name: draft.name, username: draft.username, email: draft.email, url: draft.url, notes: draft.notes, password: value })).then((result) => ({ pending: Boolean(result?.pending) }), (error) => ({ error: error.message })) : null;
-    if (value) await this.typeSecret(actor, selector, value);
+    if (value) await this.typeSecret(actor, selector, value, { isGenerated: true });
     const saved = Boolean(stored && !stored.error);
     this.draftValue = saved ? null : value;
     this.vaultDraft = saved ? null : draft;

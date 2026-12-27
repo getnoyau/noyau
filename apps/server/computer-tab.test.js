@@ -120,6 +120,11 @@ test("read shows the page's text and controls, click and type use their position
   await assert.rejects(tab.act("agent", { type: "click", selector: "#email" }), /No control named "#email" on this page. It shows: Email \| Password \| Sign up/);
 
   const stored = [];
+  // A generated password goes into a password field only: in any other one the screen would show it to the agent.
+  await assert.rejects(tab.fillSecret("agent", { name: "SHOP_NOYAU", generate: true, selector: "@100,200" }, async () => {}), /not a password field/);
+  await assert.rejects(tab.fillSecret("agent", { name: "SHOP_NOYAU", generate: true }, async () => {}), /not a password field/);
+  assert.equal(driver.calls.filter(([name]) => name === "type").length, 1, "only the e-mail above was typed");
+  driver.isPasswordFocused = async () => true;
   await tab.fillSecret("agent", { name: "SHOP_NOYAU", generate: true, selector: "@100,260" }, async (credential) => { stored.push(credential); });
   assert.equal(stored.length, 1);
   const typed = driver.calls.filter(([name]) => name === "type").map(([, text]) => text);

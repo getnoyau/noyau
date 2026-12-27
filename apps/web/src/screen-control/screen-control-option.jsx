@@ -32,7 +32,7 @@ export function ScreenControlOption({ api, kind = "sessions", id }) {
     <>
       <label className="checkbox-option" data-testid="screen-control-option">
         {!isProject && <input {...toggleProps} />}
-        <span><strong>{tr("screenControl.optionTitle")}</strong><small>{isOffered ? tr(isProject ? "screenControl.projectHint" : "screenControl.optionHint") : status.message}</small></span>
+        <span><strong>{tr("screenControl.optionTitle")}</strong><small>{isOffered ? tr(isProject ? "screenControl.projectHint" : status.source === "all" ? "screenControl.fromAllHint" : "screenControl.optionHint") : status.message}</small></span>
         {isProject && <input {...toggleProps} role="switch" className="project-switch" />}
       </label>
       {error && <p className="form-error" role="alert">{error}</p>}

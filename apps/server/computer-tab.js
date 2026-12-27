@@ -398,6 +398,8 @@ export class ComputerTab extends LentTab {
     if (session.controller === "agent") session.noteLook();
     const before = this.lastRead;
     const page = await this.readPage();
+    // The places it gives are clicked next: that click is compared with this moment, not with an older screenshot.
+    await session.lookAgain();
     const handBack = session.takeHandBack();
     this.lastRead = pageMark(page);
     const shown = shownPage(page);
@@ -447,9 +449,10 @@ export class ComputerTab extends LentTab {
   }
 
   // The value goes from the vault to the keyboard only.
-  async typeSecret(actor, selector, value, { isPasswordOnly = false } = {}) {
+  // On the real screen the agent sees what is typed: a generated password, like a vault sign-in, goes into a password field only.
+  async typeSecret(actor, selector, value, { isPasswordOnly = false, isGenerated = false } = {}) {
     const session = await this.session();
-    await session.fillSecretAt(selector ? (await this.target(selector, FIELD_TAGS)).point : null, value, { isPasswordOnly });
+    await session.fillSecretAt(selector ? (await this.target(selector, FIELD_TAGS)).point : null, value, { isPasswordOnly: isPasswordOnly || isGenerated });
   }
 
   async captureSecret(actor, { name, secret, selector, shape }, store) {
@@ -479,8 +482,8 @@ export class ComputerTab extends LentTab {
 //   otherwise: today's path (Chrome through the extension, else the isolated browser); where the computer would help,
 //   the founder is offered the Enable card, once in a while.
 export class ComputerBrowser {
-  constructor({ screenControl, now = () => Date.now(), notifyEnable = async () => {}, notifyAsk = async () => {} }) {
-    Object.assign(this, { screenControl, now, notifyEnable, notifyAsk });
+  constructor({ screenControl, now = () => Date.now(), notifyEnable = async () => {}, notifyAsk = async () => {}, prefersChrome = () => false }) {
+    Object.assign(this, { screenControl, now, notifyEnable, notifyAsk, prefersChrome });
     this.tabs = new Map();
     this.declined = new Map();
   }
@@ -511,6 +514,8 @@ export class ComputerBrowser {
   async route({ sessionId, profileId, body }) {
     const requested = body?.browser;
     if (requested === "isolated") return null;
+    // The person picked their connected Chrome for this playbook run, although full control could do it.
+    if (requested === "chrome" && this.prefersChrome(sessionId)) return null;
     if (this.usable(sessionId)) {
       const target = missionBrowserUrl(body?.url || "https://www.google.com/", []);
       if (!target) throw fail("Only http(s) addresses are allowed, and never Noyau itself.", 400);

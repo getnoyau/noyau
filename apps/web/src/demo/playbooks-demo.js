@@ -85,7 +85,8 @@ export function createPlaybooksDemo({ books = SHIPPED, now = () => Date.now(), p
     run.updatedAt = now();
     return run;
   };
-  const view = (run) => runView(byId.get(run.playbookId), refresh(run));
+  // The demo computer has full control, so a browser playbook starts on its own screen.
+  const view = (run) => ({ ...runView(byId.get(run.playbookId), refresh(run)), browserUse: run.browser === "chromium" ? "isolated" : "screen" });
   const owned = (projectId, id) => {
     const run = runs.get(id);
     if (!run || run.projectId !== projectId || run.status === "removed") throw fail("Run not found.", 404);

@@ -141,9 +141,12 @@ function normalizeDestination(input = {}) {
 }
 
 export class AutomationService {
-  constructor({ file, threads, secretKey, now = () => Date.now(), timers = { setTimeout, clearTimeout }, log = console, outgoingHeld = () => false }) {
+  constructor({ file, threads, secretKey, now = () => Date.now(), timers = { setTimeout, clearTimeout }, log = console, outgoingHeld = () => false, outsideSource = () => null, markOutside = async () => {} }) {
     this.store = new SessionStore(file);
     Object.assign(this, { threads, secretKey, now, timers, log, outgoingHeld });
+    // outsideSource(task, source): outside text this run brings to its thread ("webhook", "comments"), or null.
+    // markOutside(threadId, outsideInput): kept on an existing thread before the text reaches it.
+    Object.assign(this, { outsideSource, markOutside });
     this.rate = new Map();
     this.coalescing = new Map();
     this.running = new Set();
@@ -388,9 +391,10 @@ export class AutomationService {
     const at = this.now();
     const callerName = `Automatisation · ${task.name}`;
     const { destination } = task;
+    const outsideInput = this.outsideSource(task, source);
     const launch = () => this.threads.start(task.profileId, {
       prompt, project: destination.project, name: task.name, assistant: destination.assistant, model: destination.model,
-      worktree: destination.worktree, yolo: !destination.supervised, callerName, full: true,
+      worktree: destination.worktree, yolo: !destination.supervised, callerName, full: true, ...(outsideInput ? { outsideInput } : {}),
     });
     let run;
     try {
@@ -400,6 +404,7 @@ export class AutomationService {
         ({ thread } = await launch());
       } else if (destination.mode === "continue") {
         try {
+          if (outsideInput) await this.markOutside(task.boundThread.id, outsideInput);
           ({ thread } = await this.threads.send(task.profileId, task.boundThread.id, { message: prompt, callerName, full: true }));
         } catch (error) {
           if (error.statusCode !== 404 && !/introuvable|not found/i.test(error.message)) throw error;

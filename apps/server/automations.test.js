@@ -195,3 +195,15 @@ test("profiles only see and manage their own automations; preview runs nothing",
   await env.service.removeProfile("alex");
   assert.equal(env.service.list("alex").length, 0);
 });
+
+test("a webhook run marks the thread it writes to, before the text reaches it", async () => {
+  const env = await setup();
+  const marked = [];
+  env.service.outsideSource = (_task, source) => (source === "webhook" ? "webhook" : null);
+  env.service.markOutside = async (threadId, outsideInput) => { marked.push([threadId, outsideInput, env.calls.filter((call) => call.op === "send").length]); };
+  const { task } = await env.service.create("owner", { name: "Watch", prompt: "Look", trigger: { type: "webhook" }, destination: { mode: "continue" } });
+  await env.service.fire(env.service.store.get(task.id), { prompt: "from outside", source: "webhook" });
+  assert.equal(env.calls.at(-1).outsideInput, "webhook");
+  await env.service.fire(env.service.store.get(task.id), { prompt: "from outside", source: "webhook" });
+  assert.deepEqual(marked, [["t1", "webhook", 0]]);
+});

@@ -858,7 +858,7 @@ export class TmuxController {
     }
   }
 
-  async create({ customCommand = null, name, description = null, assistant, model = null, engineEffort = undefined, cwd, prompt, migratedFrom, yolo = false, permissionMode = null, codexAccountId = undefined, projectLogo = null, projectId = null, profileId = null, shared = false, favorite = false, threadId = null, agentSessionId = null, transcriptPath = null, replaceId = null, agentId = null, agentAliases = [], autonomy = null, restrictions = undefined, missionParent = null, claudeAccountId = undefined, engineAccountId = undefined, newClaudeSessionId = null, preSpawn = null, forkFrom = null, isolationRequired = undefined, permissionPreset = undefined }) {
+  async create({ customCommand = null, name, description = null, assistant, model = null, engineEffort = undefined, cwd, prompt, migratedFrom, yolo = false, permissionMode = null, codexAccountId = undefined, projectLogo = null, projectId = null, profileId = null, shared = false, favorite = false, threadId = null, agentSessionId = null, transcriptPath = null, replaceId = null, agentId = null, agentAliases = [], autonomy = null, restrictions = undefined, missionParent = null, claudeAccountId = undefined, engineAccountId = undefined, newClaudeSessionId = null, preSpawn = null, forkFrom = null, isolationRequired = undefined, permissionPreset = undefined, screenControl = undefined, outsideInput = undefined }) {
     if (forkFrom && (!["claude", "codex"].includes(assistant) || !/^[0-9a-f-]{8,64}$/i.test(String(forkFrom)) || threadId || agentSessionId)) throw new Error("Cannot fork: only Claude and Codex threads can be forked.");
     if (!launchableAssistant(assistant)) throw new Error("Invalid assistant.");
     this.assertAgentsAllowed(profileId ?? (replaceId ? this.store.get(replaceId)?.profileId : null), assistant);
@@ -926,7 +926,7 @@ export class TmuxController {
       if (["claude", "claude-design"].includes(assistant)) {
         if (assistant === "claude" && launchModel) args.push("--model", String(launchModel));
         if (assistant === "claude") args.push(...level.args);
-        const agent = { ...(previous || {}), projectId: projectId || null, profileId: profileId ?? previous?.profileId ?? null, ...(permissionPreset !== undefined ? { permissionPreset } : {}) };
+        const agent = { ...(previous || {}), projectId: projectId || null, profileId: profileId ?? previous?.profileId ?? null, ...(permissionPreset !== undefined ? { permissionPreset } : {}), ...(screenControl === true ? { screenControl: true } : {}), ...(outsideInput ? { outsideInput } : {}) };
         args.push(...await this.claudeLaunchArgs(id, { assistant, accountId, mode, agent, memoryArgs: memory.args }));
         if (newClaudeSessionId) args.push("--session-id", newClaudeSessionId);
         if (agentSessionId) args.push("--resume", String(agentSessionId));
@@ -988,6 +988,8 @@ export class TmuxController {
       ...(autonomyState ? { autonomy: { ...autonomyState, appliedLevel: recordedLevel(autonomyState) } } : {}),
       ...(restrictionState ? { restrictions: restrictionState } : {}),
       ...(missionParent ? { missionParent: String(missionParent) } : {}),
+      ...(screenControl === true ? { screenControl: true } : {}),
+      ...(outsideInput ? { outsideInput } : {}),
       agentState: prompt || (assistant === "claude-design" && !agentSessionId) ? "working" : "available",
       agentStateUpdatedAt: new Date().toISOString(),
       ...(threadId ? { threadId: String(threadId) } : {}),

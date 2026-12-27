@@ -9,6 +9,7 @@ import { BROWSERS, BrowserInstaller, PRESET_FILE, desktopWithExtension, extensio
 
 const chrome = BROWSERS.find((browser) => browser.id === "chrome");
 
+const chromium = BROWSERS.find((browser) => browser.id === "chromium");
 test("flags: the copy is loaded, the switch kept on, other disabled features kept; removed cleanly", () => {
   assert.deepEqual(withExtensionFlags(["--profile-directory=Profile 1", "--load-extension=/old"], "/x"), ["--profile-directory=Profile 1", "--load-extension=/x", "--disable-features=DisableLoadExtensionCommandLineSwitch"]);
   assert.deepEqual(withExtensionFlags(["--disable-features=Foo"], "/x"), ["--disable-features=Foo,DisableLoadExtensionCommandLineSwitch", "--load-extension=/x"]);
@@ -65,31 +66,31 @@ test("installer: copy, preset key, menu entry, restart; status; remove revokes a
     restart: async (browser, where, options) => { restarts.push([browser.id, options.profile, options.extensionDir ? "with" : "without"]); },
     persist: { add: async (browser) => { if (!persisted.includes(browser.id)) persisted.push(browser.id); return ["launcher"]; }, remove: async (browser) => { persisted.splice(persisted.indexOf(browser.id), 1); } },
   });
-  installer.detect = async () => [{ browser: chrome, where: { exe: "/opt/google/chrome/chrome", dataDir: "/x" }, profiles: [{ dir: "Default", name: "Sam" }, { dir: "Profile 1", name: "work" }] }];
+  installer.detect = async () => [{ browser: chromium, where: { exe: "/usr/bin/chromium", dataDir: "/x" }, profiles: [{ dir: "Default", name: "Sam" }, { dir: "Profile 1", name: "work" }] }];
 
-  assert.deepEqual((await installer.status("alex"))[0], { id: "chrome", name: "Google Chrome", profiles: [{ dir: "Default", name: "Sam" }, { dir: "Profile 1", name: "work" }], installed: false, version: null, latest: "0.4.0", profile: null, connected: false, paired: false });
-  assert.deepEqual(await installer.install("alex", "chrome", { profile: "Profile 1" }), { installed: true, browser: "chrome", profile: "Profile 1" });
-  const copy = path.join(dir, "copies", "chrome");
+  assert.deepEqual((await installer.status("alex"))[0], { id: "chromium", name: "Chromium", profiles: [{ dir: "Default", name: "Sam" }, { dir: "Profile 1", name: "work" }], installed: false, pending: false, version: null, latest: "0.4.0", profile: null, manual: false, connected: false, paired: false });
+  assert.deepEqual(await installer.install("alex", "chromium", { profile: "Profile 1" }), { installed: false, pending: true, browser: "chromium", profile: "Profile 1" });
+  const copy = path.join(dir, "copies", "chromium");
   assert.equal(JSON.parse(await fs.readFile(path.join(copy, "manifest.json"), "utf8")).version, "0.4.0");
   const preset = JSON.parse(await fs.readFile(path.join(copy, PRESET_FILE), "utf8"));
   assert.deepEqual([preset.origin, preset.tokenId, preset.token], ["https://127.0.0.1:4242", "t1", "nyk_t1_s"]);
   assert.equal((await fs.stat(path.join(copy, PRESET_FILE))).mode & 0o077, 0, "the key file is the user's only");
-  assert.deepEqual([persisted, restarts], [["chrome"], [["chrome", "Profile 1", "with"]]]);
+  assert.deepEqual([persisted, restarts], [["chromium"], [["chromium", "Profile 1", "with"]]]);
 
   let [status] = await installer.status("alex");
-  assert.deepEqual([status.installed, status.version, status.paired, status.connected, status.profile], [true, "0.4.0", true, false, "Profile 1"]);
+  assert.deepEqual([status.installed, status.pending, status.version, status.paired, status.connected, status.profile], [false, true, "0.4.0", true, false, "Profile 1"], "nothing is called installed before the extension answered");
   tokens[0].used = true;
   online.add("t1");
   [status] = await installer.status("alex");
-  assert.equal(status.connected, true);
+  assert.deepEqual([status.installed, status.pending, status.connected], [true, false, true]);
   await assert.rejects(fs.stat(path.join(copy, PRESET_FILE)), "the key file goes once the extension used it");
 
-  await installer.install("alex", "chrome", {});
+  await installer.install("alex", "chromium", {});
   assert.deepEqual(revoked, ["t1"], "a new install replaces the key");
-  await installer.remove("alex", "chrome");
+  await installer.remove("alex", "chromium");
   assert.deepEqual(revoked, ["t1", "t2"]);
   assert.deepEqual(persisted, []);
-  assert.deepEqual(restarts.at(-1), ["chrome", "Default", "without"]);
+  assert.deepEqual(restarts.at(-1), ["chromium", "Default", "without"]);
   await assert.rejects(fs.stat(copy));
   await assert.rejects(installer.install("alex", "brave"), /not installed/);
 });
@@ -99,4 +100,33 @@ test("zip for another computer: the shipped files under one folder", async () =>
   assert.ok(files.includes("noyau-for-chrome/manifest.json"));
   assert.ok(files.includes("noyau-for-chrome/src/background.js"));
   assert.equal(files.some((file) => file.includes("/test/") || file.includes(PRESET_FILE)), false);
+});
+
+test("Google Chrome ignores the launch flag: the folder to load by hand, no launcher, no restart, installed only once it answers", async (t) => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-installer-manual-"));
+  t.after(() => fs.rm(dir, { recursive: true, force: true }));
+  const source = path.join(dir, "source");
+  await fs.mkdir(path.join(source, "src"), { recursive: true });
+  await fs.mkdir(path.join(source, "icons"), { recursive: true });
+  await fs.writeFile(path.join(source, "manifest.json"), JSON.stringify({ name: "Noyau for Chrome", version: "0.4.0" }));
+  const done = [];
+  const used = new Set();
+  const installer = new BrowserInstaller({
+    pairing: { list: () => [{ id: "k1", ...(used.has("k1") ? { lastUsedAt: 5 } : {}) }], revoke: async () => true },
+    apiTokens: { createExtension: async () => ({ id: "k1", token: "nyk_k1_s" }) },
+    lentTabs: { tokenOnline: (id) => used.has(id) }, serverOrigin: "https://127.0.0.1:4242", root: path.join(dir, "copies"), source,
+    restart: async () => { done.push("restart"); },
+    persist: { add: async () => { done.push("launcher"); return ["x"]; }, remove: async () => { done.push("unlaunch"); } },
+  });
+  installer.detect = async () => [{ browser: chrome, where: { exe: "/x/chrome", dataDir: "/x" }, profiles: [{ dir: "Default", name: "Sam" }] }];
+  const folder = path.join(dir, "copies", "chrome");
+  assert.deepEqual(await installer.install("alex", "chrome", {}), { installed: false, pending: true, browser: "chrome", profile: "Default", manual: true, folder });
+  assert.deepEqual(done, []);
+  let [status] = await installer.status("alex");
+  assert.deepEqual([status.installed, status.pending, status.manual, status.folder], [false, true, true, folder]);
+  used.add("k1");
+  [status] = await installer.status("alex");
+  assert.deepEqual([status.installed, status.pending, status.folder], [true, false, undefined]);
+  await installer.remove("alex", "chrome");
+  assert.deepEqual(done, []);
 });

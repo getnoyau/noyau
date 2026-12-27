@@ -54,6 +54,8 @@ export class AgentCommunicationService {
   // access: server sharing rules (read, write, ownership, folders). The server always provides it.
   constructor({ tmux, store, projects = null, handover = null, agentStatus = null, workspaceRoot = process.cwd(), projectFiles = null, memory = null, projectSetup = null, access = null, engineQuota = null, modelCatalog = null } = {}) {
     this.tmux = tmux;
+    /** @type {((sessionId: string) => string | null) | null} who outside the owner can write to that agent */
+    this.outsideInputOf = null;
     // modelCatalog(engine) -> { models }: the engine's real model list, so an agent cannot launch an invented model.
     this.modelCatalog = modelCatalog;
     // { probe(engine, { profileId }), allowed(engine) }: picks an engine with quota for new agents.
@@ -313,13 +315,17 @@ export class AgentCommunicationService {
     claudeAccountId = null,
     codexAccountId = null,
     engineAccountId = null,
+    screenControl = false,
+    // Internal only: people outside the owner can write into this agent ("webhook", "comments", "shared").
+    outsideInput = null,
   } = {}) {
     let caller = null;
     // Fork: the new agent resumes the whole thread of an existing agent (same engine, folder and account), then diverges.
-    let parent = null, forkFrom = null;
+    let parent = null, forkFrom = null, forkSourceId = null;
     if (fork) {
       const source = await this.resolve(fork, { profileId, callerSessionId });
       this.assertOwned(source, profileId);
+      forkSourceId = source.sessionId;
       parent = this.store?.get(source.sessionId) || null;
       forkFrom = parent?.assistant === "claude" ? parent.agentSessionId : parent?.assistant === "codex" ? parent.threadId : null;
       if (!forkFrom) throw new Error(`Cannot fork: "${source.name}" does not have a saved Claude or Codex thread yet.`);
@@ -467,6 +473,8 @@ export class AgentCommunicationService {
       ? projectLogo
       : Boolean(targetProjectId || caller?.projectLogo);
 
+    const outside = outsideInput || [callerSessionId, parent && forkSourceId].map((id) => id && this.outsideInputOf?.(id)).find(Boolean) || null;
+
     const launch = () => this.tmux.create({
       name: targetName,
       assistant: targetAssistant,
@@ -486,6 +494,10 @@ export class AgentCommunicationService {
       ...(caller?.isolated ? { isolationRequired: true } : {}),
       ...Object.fromEntries(Object.entries({ claudeAccountId: parent?.claudeAccountId || claudeAccountId, codexAccountId, engineAccountId }).filter(([, value]) => value)),
       ...(inherited ? { restrictions: inherited } : {}),
+      // Given by the person's own launch (a playbook on full control), never over HTTP.
+      ...(screenControl === true ? { screenControl: true } : {}),
+      // What the child is told or resumes can carry what outside people wrote to its creator.
+      ...(outside ? { outsideInput: outside } : {}),
       // Its consumption counts toward the cap of the mission that created it.
       ...(caller?.missionParent || missionActive(caller?.autonomy) ? { missionParent: caller.missionParent || callerSessionId } : {}),
     });

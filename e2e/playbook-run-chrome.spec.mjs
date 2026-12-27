@@ -5,9 +5,10 @@ import { auditUi } from "./ui-audit.mjs";
 import { shotPath } from "./helpers/shots.mjs";
 import { runView, validatePlaybook } from "../packages/shared/playbook-plan.js";
 import { onPageError } from "./helpers/page-errors.mjs";
+import { browserUse } from "../apps/server/playbook-browser.js";
 
-// A brand account run in the founder's own Chrome: the "Chrome connected" prerequisite gates Launch, then the run shows
-// the agent's Chrome tab live, with what it does now, "See in Chrome", and the founder's take-over that pauses the step.
+// A brand account run: full computer control, else the connected Chrome, else one thing to do before Launch. Then the run
+// shows the agent's Chrome tab live, with what it does now, "See in Chrome", and the founder's take-over that pauses the step.
 // A fake API stands for Noyau and the extension; the real refusal and resume message are covered in lent-tabs.test.js.
 test.use({ serviceWorkers: "block", locale: "en-US" });
 test.describe.configure({ mode: "parallel" });
@@ -21,14 +22,14 @@ const TAB_HTML = `<body style="margin:0;font:16px system-ui;background:#000;colo
 <h1>Create your account</h1><input placeholder="Name" style="font-size:18px;padding:10px"><input placeholder="Email" style="font-size:18px;padding:10px">
 <button style="font-size:18px;padding:12px;border-radius:999px;border:0">Next</button></main></body>`;
 
-async function mockServer(page, context, { launched = true, chrome = true } = {}) {
+async function mockServer(page, context, { launched = true, chrome = true, screen = false } = {}) {
   const shot = await context.newPage();
   await shot.setViewportSize({ width: 1280, height: 800 });
   await shot.setContent(TAB_HTML);
   const frame = (await shot.screenshot({ type: "jpeg", quality: 70 })).toString("base64");
   await shot.close();
   const server = {
-    chrome, browser: null, launchedAt: launched ? 2 : null, controller: "agent",
+    chrome, screen, screenReason: "off", holder: null, browser: null, launchedAt: launched ? 2 : null, controller: "agent",
     controls: [], focuses: [], launches: [], patches: [], agentRefusals: 0, agentNotified: [], inventories: 0,
     status: { state: "working", label: "Working", detail: "" },
     conversation: {
@@ -43,6 +44,13 @@ async function mockServer(page, context, { launched = true, chrome = true } = {}
     agentIds: server.launchedAt ? { social: SESSION } : {}, startedAt: 1, updatedAt: 7, launchedAt: server.launchedAt, quizAt: 3, browser: server.browser,
     prereqs: { chrome: server.browser === "chromium" || server.chrome },
   });
+  // What the server adds to the view: the browser that will be used, and why full control is not it.
+  const view = () => {
+    const use = browserUse({ choice: server.browser, screenReady: server.screen, chromePaired: server.chrome });
+    const shown = runView(BOOK, { ...run(), prereqs: { chrome: Boolean(use) } });
+    return { ...shown, browserUse: use, chromePaired: server.chrome, ...(server.screen ? {} : { screenBlocked: { reason: server.screenReason, message: "" } }),
+      ...(server.holder && use === "screen" ? { screenWaits: { name: server.holder } } : {}), ...(server.silent && !use ? { chromeSilent: server.silent } : {}) };
+  };
   const state = () => ({
     lent: true, requested: true, handover: false, url: SIGNUP_URL, title: "Sign up for X", site: "x.com", controller: server.controller, remote: "on",
     widthPx: 1280, heightPx: 800, steps: [{ atMs: 6, actor: "agent", action: "navigate", target: SIGNUP_URL, url: SIGNUP_URL }], canGoBack: true, botCheck: null, ask: null, vaultDraft: null,
@@ -53,13 +61,13 @@ async function mockServer(page, context, { launched = true, chrome = true } = {}
     const body = request.postDataJSON?.() || {};
     const json = (data, status = 200) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(data) });
     if (pathname === "/api/playbooks") return json({ playbooks: [] });
-    if (pathname === "/api/projects/shop/playbooks") return json({ runs: [runView(BOOK, run())] });
+    if (pathname === "/api/projects/shop/playbooks") return json({ runs: [view()] });
     if (pathname === "/api/projects/shop/todo-founder") return json({ items: [] });
     if (pathname === `/api/projects/shop/playbooks/${RUN}`) {
-      if (request.method() === "PATCH") { server.patches.push(body); if (body.browser) server.browser = body.browser; }
-      return json({ ...runView(BOOK, run()), ...(server.silent && !server.chrome ? { chromeSilent: server.silent } : {}) });
+      if (request.method() === "PATCH") { server.patches.push(body); if (body.browser) server.browser = body.browser === "auto" ? null : body.browser; }
+      return json(view());
     }
-    if (pathname === `/api/projects/shop/playbooks/${RUN}/launch`) { server.launches.push(body); server.launchedAt = 9; return json({ run: runView(BOOK, run()) }); }
+    if (pathname === `/api/projects/shop/playbooks/${RUN}/launch`) { server.launches.push(body); server.launchedAt = 9; return json({ run: view() }); }
     if (pathname === `/api/projects/shop/playbooks/${RUN}/browser`) {
       if (!server.launchedAt) return json({ agents: [] });
       const takenOver = server.controller === "user";
@@ -69,7 +77,7 @@ async function mockServer(page, context, { launched = true, chrome = true } = {}
       }] });
     }
     if (pathname === `/api/sessions/${SESSION}/conversation`) return json({ ...server.conversation, total: server.conversation.messages.length });
-    if (pathname === `/api/projects/shop/playbooks/${RUN}/inventory`) { server.inventories += 1; server.steps = { ...server.steps, signup: { state: "done", at: 10 } }; return json(runView(BOOK, run())); }
+    if (pathname === `/api/projects/shop/playbooks/${RUN}/inventory`) { server.inventories += 1; server.steps = { ...server.steps, signup: { state: "done", at: 10 } }; return json(view()); }
     if (pathname === BASE) return json({ open: true, state: state(), recordings: [], chrome: { online: true, paired: true, handover: false } });
     if (pathname === `${BASE}/frame`) return json({ data: frame, widthPx: 1280, heightPx: 800, atMs: 1 });
     if (pathname === `${BASE}/stream`) return route.fulfill({ status: 200, contentType: "text/event-stream", body: `event: state\ndata: ${JSON.stringify(state())}\n\nevent: frame\ndata: ${JSON.stringify({ data: frame, widthPx: 1280, heightPx: 800 })}\n\n` });
@@ -96,39 +104,74 @@ const VIEWPORTS = [
   { tag: "phone", width: 390, height: 844, phone: true },
 ];
 
+async function openPrerequisites(page, context, { query = "", ...options } = {}) {
+  await page.addInitScript(() => {
+    localStorage.setItem("noyau:lang", "en");
+    window.__navigations = [];
+    window.addEventListener("noyau:navigate", (event) => window.__navigations.push(event.detail.url));
+  });
+  const server = await mockServer(page, context, { launched: false, ...options });
+  await page.goto(`/e2e/playbook-run.html?run=${RUN}${query}`);
+  return { server, row: page.getByTestId("playbook-prereq-chrome"), launch: page.getByTestId("playbook-launch") };
+}
+const navigations = (page) => page.evaluate(() => window.__navigations);
+
 for (const view of VIEWPORTS) {
   for (const theme of ["noyau", "light"]) {
     test.describe(`${view.tag} ${theme}`, () => {
       test.use({ viewport: { width: view.width, height: view.height }, isMobile: view.phone, hasTouch: view.phone });
+      const shot = async (page, state) => {
+        expect(await auditUi(page, { scope: ".pb-run" })).toEqual([]);
+        await page.screenshot({ path: shotPath(`playbook-browser-${state}-${view.tag}-${theme}.png`), fullPage: true });
+      };
 
-      test(`chrome prerequisite ${view.tag} ${theme}: Launch waits for Chrome, Connect leads to Settings, launches once connected`, async ({ page, context }) => {
-        await page.addInitScript(() => {
-          localStorage.setItem("noyau:lang", "en");
-          window.__navigations = [];
-          window.addEventListener("noyau:navigate", (event) => window.__navigations.push(event.detail.url));
-        });
+      test(`browser prerequisite ${view.tag} ${theme}: neither is ready, the one thing to do is full control, then it launches on the screen`, async ({ page, context }) => {
         const errors = [];
         onPageError(page, (error) => errors.push(error.message));
-        const server = await mockServer(page, context, { launched: false, chrome: false });
-        await page.goto(`/e2e/playbook-run.html?theme=${theme}&run=${RUN}`);
-        const row = page.getByTestId("playbook-prereq-chrome");
+        const { server, row, launch } = await openPrerequisites(page, context, { query: `&theme=${theme}`, chrome: false });
         await expect(row).toHaveAttribute("data-ready", "no");
-        await expect(row).toContainText("No Chrome connected on this computer");
-        const launch = page.getByTestId("playbook-launch");
+        await expect(row).toContainText("Computer control is off on this computer");
         await expect(launch).toBeDisabled();
-        await expect(launch).toHaveAttribute("title", "Connect your Chrome first, or choose the isolated browser");
-        expect(await auditUi(page, { scope: ".pb-run" })).toEqual([]);
-        await page.screenshot({ path: shotPath(`playbook-chrome-prereq-${view.tag}-${theme}.png`), fullPage: true });
-
-        await row.getByTestId("playbook-prereq-chrome-connect").click();
-        expect(await page.evaluate(() => window.__navigations)).toEqual(["/?view=settings&section=chrome"]);
-        // The founder pairs Chrome in Settings: the run sees it on its own and Launch unlocks.
-        server.chrome = true;
-        await expect(row).toHaveAttribute("data-ready", "yes", { timeout: 8000 });
+        await expect(launch).toHaveAttribute("title", "Choose how the agent reaches a browser first");
+        await expect(row.getByTestId("playbook-prereq-chrome-connect")).toHaveCount(0);
+        await shot(page, "none");
+        await row.getByTestId("playbook-prereq-screen").click();
+        expect(await navigations(page)).toEqual(["/?view=settings&section=agents"]);
+        // Turned on in Settings: the run sees it on its own and Launch unlocks.
+        server.screen = true;
+        await expect(row).toHaveAttribute("data-browser", "screen", { timeout: 8000 });
+        await expect(row).toContainText("Start lets this playbook's agents use the screen");
         await expect(launch).toBeEnabled();
         await launch.click();
         await expect.poll(() => server.launches.at(-1)).toEqual({ founderLanguage: "en" });
         expect(errors).toEqual([]);
+      });
+
+      test(`browser prerequisite ${view.tag} ${theme}: full control first, the connected Chrome stays one tap away`, async ({ page, context }) => {
+        const { server, row, launch } = await openPrerequisites(page, context, { query: `&theme=${theme}`, screen: true });
+        server.holder = "Instagram agent";
+        await expect(row).toHaveAttribute("data-browser", "screen");
+        await expect(launch).toBeEnabled();
+        await shot(page, "screen");
+        await row.getByTestId("playbook-prereq-use-chrome").click();
+        await expect.poll(() => server.patches.at(-1)).toEqual({ browser: "chrome" });
+        await expect(row).toContainText("Your connected Chrome");
+        await shot(page, "chrome");
+        await row.getByTestId("playbook-prereq-use-screen").click();
+        await expect.poll(() => server.patches.at(-1)).toEqual({ browser: "auto" });
+        await expect(row).toContainText("Instagram agent is using the screen", { timeout: 8000 });
+        // Waiting for its turn never hides what Start grants.
+        await expect(row).toContainText("Start lets this playbook's agents use the screen");
+        await shot(page, "waiting");
+      });
+
+      test(`browser prerequisite ${view.tag} ${theme}: without full control the connected Chrome is used by itself`, async ({ page, context }) => {
+        const { row, launch } = await openPrerequisites(page, context, { query: `&theme=${theme}` });
+        await expect(row).toHaveAttribute("data-browser", "chrome");
+        await expect(row).toContainText("Your connected Chrome");
+        await expect(row.getByTestId("playbook-prereq-use-screen")).toHaveCount(0);
+        await expect(launch).toBeEnabled();
+        await shot(page, "fallback");
       });
     });
   }
@@ -141,6 +184,7 @@ for (const view of VIEWPORTS) {
     test(`chrome prerequisite ${view.tag}: a paired browser that no longer answers is named, with the way to connect this one`, async ({ page, context }) => {
       await page.addInitScript(() => { localStorage.setItem("noyau:lang", "en"); });
       const server = await mockServer(page, context, { launched: false, chrome: false });
+      server.screenReason = "unavailable";
       server.silent = { name: "Chrome on Linux", seenAt: Date.parse("2026-12-26T09:30:00Z") };
       await page.goto(`/e2e/playbook-run.html?run=${RUN}`);
       const row = page.getByTestId("playbook-prereq-chrome");
@@ -164,8 +208,8 @@ test("chrome prerequisite: the isolated browser is an explicit choice, and Chrom
   await expect.poll(() => server.patches.at(-1)).toEqual({ browser: "chromium" });
   await expect(row).toContainText("Isolated browser chosen for this run");
   await expect(page.getByTestId("playbook-launch")).toBeEnabled();
-  await row.getByRole("button", { name: "Use my Chrome" }).click();
-  await expect.poll(() => server.patches.at(-1)).toEqual({ browser: "chrome" });
+  await row.getByRole("button", { name: "Use my own browser" }).click();
+  await expect.poll(() => server.patches.at(-1)).toEqual({ browser: "auto" });
   await expect(page.getByTestId("playbook-launch")).toBeDisabled();
 });
 

@@ -106,7 +106,21 @@ export function ChromeAgentsPanel({ api }) {
   </div>;
 }
 
+// Google Chrome loads an extension Noyau did not get from its store only by hand: the steps and the folder to give it.
+function ManualLoad({ folder }) {
+  const [isCopied, setIsCopied] = useState(false);
+  const copy = () => navigator.clipboard.writeText(folder).then(() => { setIsCopied(true); setTimeout(() => setIsCopied(false), 1600); }, () => {});
+  return <div className="nyca-manual" data-testid="chrome-local-manual">
+    <ol className="nyce-steps">
+      <li>{tr("chromeAgents.manualOpen")}</li>
+      <li>{tr("chromeAgents.manualLoad")}</li>
+    </ol>
+    <div className="nya-code"><code>{folder}</code><button type="button" className="nya-ghost" onClick={copy}>{isCopied ? tr("common.copied") : tr("chromeAgents.copyFolder")}</button></div>
+  </div>;
+}
+
 // One click per browser of the computer running Noyau: copy, pair ahead, always loaded, restarted with its tabs.
+// "Installed" only once the extension has answered.
 function LocalBrowsers({ api, browsers, reload }) {
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
@@ -121,25 +135,27 @@ function LocalBrowsers({ api, browsers, reload }) {
     {browsers.map((browser) => {
       const isBusy = busy.startsWith(`${browser.id}:`);
       const outdated = browser.installed && browser.version !== browser.latest;
-      const state = !browser.installed ? tr("chromeAgents.notInstalled")
-        : `${tr("chromeAgents.installedVersion", browser.version || "?")} · ${browser.connected ? tr("chromeAgents.connected") : tr("chromeAgents.waitingStart")}`;
+      const isNew = !browser.installed && !browser.pending;
+      const state = browser.installed ? `${tr("chromeAgents.installedVersion", browser.version || "?")}${browser.connected ? ` · ${tr("chromeAgents.connected")}` : ""}`
+        : browser.pending ? tr(browser.manual ? "chromeAgents.waitingLoad" : "chromeAgents.waitingStart") : tr("chromeAgents.notInstalled");
       return <div key={browser.id} className="nyca-row" data-testid={`chrome-local-${browser.id}`} data-installed={browser.installed ? "yes" : "no"}>
         <span className="nyca-icon"><AppIcon name="globe" size={16} /></span>
         <span className="nyca-text">
           <strong>{browser.name}</strong>
           <small><StatusDot ok={browser.installed && browser.connected} />{state}</small>
-          {!browser.installed && <small>{tr("chromeAgents.restartNote", browser.name)}</small>}
+          {isNew && <small>{tr(browser.manual ? "chromeAgents.manualNote" : "chromeAgents.restartNote", browser.name)}</small>}
         </span>
         <span className="nyca-actions">
-          {!browser.installed && browser.profiles.length > 1 && <select className="nyca-profile" aria-label={tr("chromeAgents.profile")} value={profiles[browser.id] || browser.profiles[0].dir}
+          {isNew && !browser.manual && browser.profiles.length > 1 && <select className="nyca-profile" aria-label={tr("chromeAgents.profile")} value={profiles[browser.id] || browser.profiles[0].dir}
             onChange={(event) => setProfiles((current) => ({ ...current, [browser.id]: event.target.value }))}>
             {browser.profiles.map((profile) => <option key={profile.dir} value={profile.dir}>{profile.name}</option>)}
           </select>}
-          {!browser.installed && <button type="button" className="nya-primary" disabled={isBusy} onClick={() => act(browser.id, "POST", "install")} data-testid={`chrome-local-install-${browser.id}`}>
+          {isNew && <button type="button" className="nya-primary" disabled={isBusy} onClick={() => act(browser.id, "POST", "install")} data-testid={`chrome-local-install-${browser.id}`}>
             {isBusy ? tr("chromeAgents.installing") : tr("chromeAgents.install")}</button>}
           {outdated && <button type="button" className="nya-primary" disabled={isBusy} onClick={() => act(browser.id, "POST", "update")}>{tr("chromeAgents.update")}</button>}
-          {browser.installed && <button type="button" className="nya-ghost" disabled={isBusy} onClick={() => act(browser.id, "DELETE")}>{tr("chromeAgents.remove")}</button>}
+          {!isNew && <button type="button" className="nya-ghost" disabled={isBusy} onClick={() => act(browser.id, "DELETE")}>{tr("chromeAgents.remove")}</button>}
         </span>
+        {browser.pending && browser.folder && <ManualLoad folder={browser.folder} />}
       </div>;
     })}
     {error && <p className="nya-error" role="alert">{error}</p>}

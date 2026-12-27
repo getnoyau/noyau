@@ -11,6 +11,7 @@ import { projectFacts } from "./social-prefill.js";
 import { accessService } from "../../packages/shared/access-services.js";
 import { accountPlan, NETWORKS, prefillAccount, validateAccountForm, vaultName } from "../../packages/shared/social-account.js";
 import { agentSetupPending, blockingCounts, catalogCard, catalogOrder, gateOf, GATES, ownerOf, pick, plan, ready, runView, STEP_STATES, validatePlaybook } from "../../packages/shared/playbook-plan.js";
+import { BROWSER_CHOICES, browserUse, needsBrowser, NO_BROWSER, SCREEN_BROWSER_RULES } from "./playbook-browser.js";
 
 // Founder decision (2026-12-10): agents answer cookie banners and accept sign-up terms on their own.
 export const CONSENT_RULE = "Cookie banners and sign-up terms are yours: refuse the optional cookies when one click does it (\"Reject all\", \"Only necessary\"), otherwise accept, and tick the sign-up terms yourself, without asking. Only captchas, SMS or e-mail codes, phone, face or ID checks and sign-in passwords are the founder's: hand over with noyau-browser ask \"<what to do>\" and wait."
@@ -22,7 +23,6 @@ export const CHROME_RULES = "Browser: noyau-browser is your only browser, and it
 const SCREEN_FALLBACK = `What a page cannot show you (a native file picker, a system dialog or permission prompt, another app): run noyau-screen status. If it says enabled, use noyau-screen for that dialog only, then go back to noyau-browser. ${SCREEN_RULES} If it says off, hand that dialog to the founder with noyau-browser ask; never work around it.`;
 const RUN_STATES = ["active", "paused", "done", "removed"];
 const MAX_NOTE = 1000;
-const BROWSERS = ["chrome", "chromium"];
 const MAX_QUESTION = 500;
 const MAX_OPTION = 60;
 const MAX_OPTIONS = 6;
@@ -165,6 +165,16 @@ export class PlaybookService {
       .sort((a, b) => b.updatedAt - a.updatedAt)[0] || null;
   }
 
+  // The agents and rounds that read what other people post (the comments playbook), removed runs included: their
+  // conversations keep it.
+  commentWork() {
+    const runs = Object.values(this.store.all()).filter((run) => this.books.get(run.playbookId)?.panel === "comments");
+    return {
+      agentIds: runs.flatMap((run) => Object.values(run.agentIds || {})),
+      automationIds: runs.flatMap((run) => list(run.created).filter((item) => item.kind === "automation").map((item) => item.id)),
+    };
+  }
+
   owned(projectId, runId) {
     const run = this.store.get(runId);
     if (!run || run.projectId !== projectId || run.status === "removed") throw fail("Playbook not found in this project.", 404);
@@ -172,6 +182,7 @@ export class PlaybookService {
   }
 
   async save(run) {
+    if (["done", "removed"].includes(run.status) && run.screenGrants) await this.endScreen(run);
     run.updatedAt = this.now();
     await this.store.set(run.id, run);
     return run;
@@ -412,22 +423,57 @@ export class PlaybookService {
 
   owner(run, step) { return ownerOf(run, step); }
 
-  // The user's Chrome is checked live: a pairing made in Settings shows at once, with no inventory in between.
+  // The browser is checked live: a setting or a pairing made in Settings shows at once, with no inventory in between.
   view(run) {
     const book = this.book(run.playbookId);
     const chrome = list(book.prerequisites).filter((item) => item.detect?.chrome);
     const view = chrome.length ? runView(book, { ...run, prereqs: { ...run.prereqs, ...Object.fromEntries(chrome.map((item) => [item.id, this.chromeReady(run)])) } }) : runView(book, run);
-    // A paired browser that no longer answers is named on the card.
-    const silent = chrome.length && !this.chromeReady(run) ? this.deps.chromeSilent?.(run.profileId) : null;
-    if (silent) view.chromeSilent = { name: silent.name, seenAt: silent.seenAt };
+    if (chrome.length) Object.assign(view, this.browserState(run));
     // A site an agent of the run waits to have allowed in Chrome is the founder's turn too.
     const sites = run.status === "active" || run.status === "paused" ? list(this.deps.sitesWaiting?.(run)) : [];
     return sites.length ? { ...view, founder: { ...view.founder, left: (view.founder?.left || 0) + sites.length, sites } } : view;
   }
 
-  // Ready = a paired Noyau for Chrome answers, computer control can drive this computer, or the founder chose the isolated Chromium for this run.
+  browserUse(run) {
+    return browserUse({ choice: run.browser, screenReady: Boolean(this.deps.screen?.status(run.profileId).ready), chromePaired: Boolean(this.deps.chromeConnected?.(run.profileId, run.projectId)) });
+  }
+
+  // What the start screen says: the browser that will be used, and when there is none, why.
+  browserState(run) {
+    const use = this.browserUse(run);
+    const screen = this.deps.screen?.status(run.profileId) || { ready: false };
+    const state = { browserUse: use, chromePaired: Boolean(this.deps.chromeConnected?.(run.profileId, run.projectId)) };
+    if (!screen.ready) state.screenBlocked = { reason: screen.reason || "unavailable", message: screen.message || "" };
+    const holder = use === "screen" && run.status === "active" ? this.deps.screen.holder?.() : null;
+    if (holder && !Object.values(run.agentIds || {}).includes(holder.sessionId)) state.screenWaits = { name: holder.name };
+    // A paired browser that no longer answers is named on the card.
+    const silent = use ? null : this.deps.chromeSilent?.(run.profileId);
+    if (silent) state.chromeSilent = { name: silent.name, seenAt: silent.seenAt };
+    return state;
+  }
+
   chromeReady(run) {
-    return run.browser === "chromium" || Boolean(this.deps.chromeConnected?.(run.profileId, run.projectId));
+    return Boolean(this.browserUse(run));
+  }
+
+  // Launch's own check: full control must really answer now, else the paired Chrome takes over, else it is refused.
+  async launchBrowser(run, book) {
+    let use = this.browserUse(run);
+    let message = "";
+    if (use === "screen") {
+      const probe = await this.deps.screen.probe();
+      if (!probe.ok) {
+        message = `Computer control did not answer: ${probe.message} `;
+        use = this.deps.chromeConnected?.(run.profileId, run.projectId) ? "chrome" : null;
+      }
+    }
+    if (!use && needsBrowser(book)) throw Object.assign(fail(`${message}${this.deps.chromeSilent?.(run.profileId)?.notice || NO_BROWSER}`, 409), { code: "no-browser" });
+    return use;
+  }
+
+  // The rules of the browser this run was launched with.
+  browserRules(run) {
+    return (run.launchMode || this.browserUse(run)) === "screen" ? SCREEN_BROWSER_RULES : `${CHROME_RULES}\n${SCREEN_FALLBACK}`;
   }
 
   /** The project's latest run of the playbook that owns this panel, or null. */
@@ -508,7 +554,9 @@ export class PlaybookService {
         run.confirmed ||= {};
         for (const [id, met] of Object.entries(input.prerequisites)) if (list(book.prerequisites).some((item) => item.id === id)) run.confirmed[id] = Boolean(met);
       }
-      if (BROWSERS.includes(input.browser)) run.browser = input.browser;
+      if (BROWSER_CHOICES.includes(input.browser)) {
+        if (input.browser === "auto") delete run.browser; else run.browser = input.browser;
+      }
       if (input.status === "paused" || input.status === "active") await this.setPaused(run, input.status === "paused");
       if (run.status === "done" && plan(book, run.settings).steps.some((step) => !["done", "skipped"].includes(run.steps[step.id]?.state))) run.status = "active";
       await this.inventory(run);
@@ -691,11 +739,40 @@ export class PlaybookService {
   }
 
   // Sends the brief to the first of these agents that can be written to; null when none can.
-  async briefFirst(run, agents, brief) {
+  // onScreen: an agent is given the screen just before its brief, and only the one that takes it keeps it. One the person
+  // stopped is passed over.
+  async briefFirst(run, agents, brief, onScreen = false) {
     for (const agent of agents) {
-      try { await this.deps.sendAgent?.(run.profileId, agent.id, brief); return agent; } catch (error) { if (![403, 404].includes(error?.statusCode)) throw error; }
+      const grant = onScreen ? await this.deps.screen.allow(agent.id, run.id) : null;
+      if (onScreen && !grant) continue;
+      try {
+        await this.deps.sendAgent?.(run.profileId, agent.id, brief);
+        if (grant?.given) this.recordScreen(run, agent.id);
+        return agent;
+      } catch (error) {
+        if (grant?.given) await this.deps.screen.takeBack(agent.id, run.id);
+        if (![403, 404].includes(error?.statusCode)) throw error;
+      }
     }
     return null;
+  }
+
+  recordScreen(run, agentId) {
+    run.screenGrants = [...new Set([...list(run.screenGrants), agentId])];
+  }
+
+  // What Launch gave ends with the run. An agent another run still has on the screen keeps it until that one ends.
+  async endScreen(run) {
+    const granted = list(run.screenGrants);
+    delete run.screenGrants;
+    for (const id of granted) {
+      const heir = Object.values(this.store.all()).find((other) => other.id !== run.id && ["active", "paused"].includes(other.status) && other.launchMode === "screen" && Object.values(other.agentIds || {}).includes(id));
+      if (!heir) await this.deps.screen?.takeBack(id, run.id);
+      else if (await this.deps.screen?.handOver(id, run.id, heir.id)) {
+        this.recordScreen(heir, id);
+        await this.store.set(heir.id, heir);
+      }
+    }
   }
 
   // Team and automations, once the access session is complete. Idempotent: an agent or automation already recorded is reused.
@@ -708,7 +785,10 @@ export class PlaybookService {
       const project = this.deps.project?.(projectId) || null;
       const missing = plan(book, run.settings).access.filter((item) => !item.optional && !agentSetupPending(run, item) && !(run.access[item.id]?.present && run.access[item.id]?.ok !== false));
       if (missing.length) throw fail(`Access session incomplete: ${missing.map((item) => item.service).join(", ")}.`, 409);
-      if (list(book.prerequisites).some((item) => item.detect?.chrome) && !this.chromeReady(run)) throw Object.assign(fail(this.deps.chromeSilent?.(run.profileId)?.notice || "Connect your Chrome first (Settings > Chrome for agents), or choose the isolated browser.", 409), { code: "no-chrome" });
+      const usesBrowser = needsBrowser(book) || plan(book, run.settings).access.some((item) => item.setup && agentSetupPending(run, item));
+      if (usesBrowser) run.launchMode = await this.launchBrowser(run, book);
+      // Full control: the agents this launch briefs or starts, and only these, may use the screen until the run ends.
+      const onScreen = usesBrowser && run.launchMode === "screen";
       const agents = list(await Promise.resolve(this.deps.agents?.(projectId)).catch(() => []));
       const briefed = [];
       for (const role of list(book.agents)) {
@@ -717,16 +797,20 @@ export class PlaybookService {
         // The one already on this run, else the one whose name fits. A stopped agent, or another member's, stays listed: the next one is tried.
         const candidates = agents.filter((agent) => recorded && (agent.id === recorded || agent.sessionId === recorded));
         for (const agent of agents) if (!candidates.includes(agent) && matchAgent([agent], role.match)) candidates.push(agent);
-        const reused = await this.briefFirst(run, candidates, brief);
+        const reused = await this.briefFirst(run, candidates, brief, onScreen);
         if (reused) {
           run.agentIds[role.role] = reused.id;
           briefed.push({ role: role.role, id: reused.id, name: reused.name, reused: true });
           continue;
         }
         const name = clean(role.name || `${pick(book.title)} · ${pick(role.title) || role.role}`, 60);
-        const started = await this.deps.startAgent?.(run.profileId, { prompt: brief, project: projectId, name });
+        const started = await this.deps.startAgent?.(run.profileId, { prompt: brief, project: projectId, name, ...(onScreen ? { screenControl: true } : {}) });
         const id = started?.thread?.id;
         if (id) {
+          if (onScreen) {
+            await this.deps.screen.mark(id, run.id);
+            this.recordScreen(run, id);
+          }
           run.agentIds[role.role] = id;
           run.created.push({ kind: "agent", id, key: role.role, label: name, at: this.now() });
           briefed.push({ role: role.role, id, name, reused: false });
@@ -829,12 +913,11 @@ export class PlaybookService {
     const redirect = this.deps.oauthRedirect?.() || null;
     return [
       "Publishing access: you create it yourself, nothing is asked of the founder but sign-ins, codes, captchas and accepting terms.",
-      CHROME_RULES,
-      SCREEN_FALLBACK,
+      this.browserRules(run),
       ...items.map((item) => [
         `- ${item.service} (step ${item.setup}, vault entry "${item.service}"): ${list(item.scopes).map((scope) => pick(scope, "en")).join("; ")}.`,
         `  Each key the console shows goes straight to the vault: node ${this.scriptPath.replace(/noyau-playbook\.mjs$/, "noyau-browser.mjs")} save-secret --name "${item.service}" --secret <FIELD> --selector "<css of the field or text>" with FIELD among ${list(item.fields).filter((field) => !item.oauth || ["clientId", "clientSecret"].includes(field.role)).map((field) => field.name).join(", ")}. Never read or print a secret.`,
-        item.oauth ? `  Then: node ${this.scriptPath} connect ${run.id} ${item.id} prints an authorization URL: open it in the same Chrome tab; the founder approves with the brand account; Noyau exchanges the code and stores the tokens itself.${redirect ? ` Redirect URI to register in the app: ${redirect}` : ""}` : null,
+        item.oauth ? `  Then: node ${this.scriptPath} connect ${run.id} ${item.id} prints an authorization URL: open it in the same browser tab; the founder approves with the brand account; Noyau exchanges the code and stores the tokens itself.${redirect ? ` Redirect URI to register in the app: ${redirect}` : ""}` : null,
       ].filter(Boolean).join("\n")),
       "When the access shows present (noyau-playbook status), mark the setup step done with what was created (project, app, client names), never a key.",
     ];
@@ -851,7 +934,7 @@ export class PlaybookService {
       `Full plan: node ${social} plan ${run.id} · images: node ${social} assets ${run.id} (refine: node ${social} ${account.assets.banner ? "banner" : "avatar"} ${run.id} --variant 1-3, design brief: node ${social} spec) · handle check: node ${social} check-handle ${book.form.network} <handle> · assisted sign-up: node ${social} signup ${run.id}`,
       run.browser === "chromium"
         ? "Browser: the founder chose the isolated mission browser for this run: noyau-browser open <url> --isolated."
-        : `${CHROME_RULES}\n${SCREEN_FALLBACK}`,
+        : this.browserRules(run),
       `Rules: one account for this brand on this network, never more; work only in that browser, which the founder can watch; ${CONSENT_RULE} Never solve a captcha, never use a captcha solver.`,
       "Finish with a summary: profile URL, handle, what was set (bio, avatar, banner, link, category, privacy) and what is left.",
     ].join("\n");

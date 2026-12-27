@@ -13,7 +13,7 @@ const httpError = (message, statusCode) => Object.assign(new Error(message), { s
 
 // notifyAsk(sessionId, ask): pushes "Your turn on the screen"; tellAgent(sessionId): the user gave the screen back.
 // setEnabled(sessionId, isEnabled): keeps the setting on the agent; setProjectEnabled(projectId, isEnabled): on the project.
-export function screenControlRoutes({ isCreatingKey = () => false, sendGuard = null, screenControl, store, projects, primaryProfileId, sessionVisible, setEnabled, setProjectEnabled, setMaster = async () => {}, notifyEnable = async () => {}, onDeclined = () => {}, notifyConfirm = async () => {}, notifyAsk = async () => {}, onResult = () => {}, tellAgent = () => {}, audit = () => {}, helperApp = null }) {
+export function screenControlRoutes({ isCreatingKey = () => false, sendGuard = null, screenControl, store, projects, primaryProfileId, sessionVisible, setEnabled, setProjectEnabled, setMaster = async () => {}, permissionOf = () => null, isAllAgents = () => false, setAllAgents = async () => {}, notifyEnable = async () => {}, onDeclined = () => {}, notifyConfirm = async () => {}, notifyAsk = async () => {}, onResult = () => {}, tellAgent = () => {}, audit = () => {}, helperApp = null }) {
   const router = createRouter();
   const isOwner = (request) => !request.agentSessionId && !request.apiTokenId && request.profile?.id === primaryProfileId;
 
@@ -57,7 +57,7 @@ export function screenControlRoutes({ isCreatingKey = () => false, sendGuard = n
 
   const overview = async (sessionId) => {
     const session = screenControl.get(sessionId);
-    return { enabled: screenControl.isEnabled(sessionId), mode: screenControl.modeOf(sessionId), ...screenControl.availability(), open: Boolean(session), state: session?.state() || null };
+    return { enabled: screenControl.isEnabled(sessionId), source: permissionOf(sessionId), mode: screenControl.modeOf(sessionId), ...screenControl.availability(), open: Boolean(session), state: session?.state() || null };
   };
 
   // The banner of every Noyau window: which agent is on the screen now.
@@ -65,7 +65,7 @@ export function screenControlRoutes({ isCreatingKey = () => false, sendGuard = n
     const active = isOwner(request) ? screenControl.active() : null;
     const requests = isOwner(request) ? screenControl.pendingRequests().map(({ id, sessionId }) => ({ id, sessionId, name: store.get(sessionId)?.name || "" })) : [];
     const { available, reason, message, masterEnabled } = screenControl.availability();
-    response.set("Cache-Control", "no-store").json({ active: active && { ...active, name: store.get(active.sessionId)?.name || "" }, ...(isOwner(request) ? { computer: { available, reason, message, enabled: masterEnabled, requests, ...(helperApp ? { hasHelperApp: true } : {}) } } : {}) });
+    response.set("Cache-Control", "no-store").json({ active: active && { ...active, name: store.get(active.sessionId)?.name || "" }, ...(isOwner(request) ? { computer: { available, reason, message, enabled: masterEnabled, allAgents: isAllAgents(), requests, ...(helperApp ? { hasHelperApp: true } : {}) } } : {}) });
   });
 
   // macOS: the helper application that holds the permissions. The owner only, never an agent or an API key.
@@ -118,6 +118,24 @@ export function screenControlRoutes({ isCreatingKey = () => false, sendGuard = n
       }
       audit(isEnabled ? "screen-control.master-enable" : "screen-control.master-disable", { profileId: request.profile.id });
       response.set("Cache-Control", "no-store").json({ enabled: isEnabled, ...screenControl.availability() });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // "All my agents": every agent of the owner that nobody outside can write to, without allowing them one by one.
+  router.put("/api/screen-control/all-agents", async (request, response, next) => {
+    try {
+      if (!isOwner(request)) throw httpError("Screen control is reserved for the computer owner.", 403);
+      const isEnabled = request.body?.enabled === true;
+      if (isEnabled && !screenControl.availability().available) throw httpError(screenControl.availability().message, 409);
+      await setAllAgents(isEnabled);
+      if (isEnabled && screenControl.isMasterOn()) {
+        for (const { sessionId } of screenControl.pendingRequests()) if (screenControl.isEnabled(sessionId)) screenControl.settleRequest(sessionId, "enabled");
+      }
+      if (!isEnabled) await screenControl.closeDisabled();
+      audit(isEnabled ? "screen-control.all-agents-enable" : "screen-control.all-agents-disable", { profileId: request.profile.id });
+      response.set("Cache-Control", "no-store").json({ allAgents: isEnabled });
     } catch (error) {
       next(error);
     }

@@ -9,7 +9,7 @@ const VIEWPORTS = [{ name: "desktop", width: 1280, height: 800 }, { name: "phone
 
 // The server side of the option: off by default, one pending request, then enabled or denied.
 async function mockServer(page, { available = true, confirm = null, active = null } = {}) {
-  const server = { active, modes: [], stopped: 0, enabled: false, requests: confirm ? [] : [{ id: "enable-1", sessionId: "atlas-agent", name: "Atlas checkout" }], puts: [], denies: [], answers: [], confirm };
+  const server = { active, modes: [], stopped: 0, enabled: false, allAgents: false, requests: confirm ? [] : [{ id: "enable-1", sessionId: "atlas-agent", name: "Atlas checkout" }], puts: [], denies: [], answers: [], confirm };
   await page.route("**/api/**", (route) => {
     const request = route.request();
     const { pathname } = new URL(request.url());
@@ -20,12 +20,17 @@ async function mockServer(page, { available = true, confirm = null, active = nul
       if (server.enabled) server.requests = [];
       return json({ enabled: server.enabled });
     }
+    if (pathname === "/api/screen-control/all-agents") {
+      server.puts.push({ allAgents: request.postDataJSON().enabled });
+      server.allAgents = request.postDataJSON().enabled;
+      return json({ allAgents: server.allAgents });
+    }
     if (pathname.endsWith("/deny")) { server.denies.push(pathname); server.requests = []; return json({ ok: true }); }
     if (pathname.endsWith("/answer")) { server.answers.push([pathname, request.postDataJSON()]); server.confirm = null; return json({ status: "approved" }); }
     if (pathname.endsWith("/screen/mode")) { const { mode } = request.postDataJSON(); server.modes.push(mode); server.active = { ...server.active, mode, pendingStop: null }; return json({ mode }); }
     if (pathname.endsWith("/screen/stop-action")) { server.stopped += 1; server.active = { ...server.active, pendingStop: null }; return json({ ok: true }); }
     if (server.active && pathname === "/api/screen-control") return json({ active: server.active, computer: { available, reason: null, message: "", enabled: true, requests: [] } });
-    if (pathname === "/api/screen-control") return json({ active: server.confirm && { sessionId: "atlas-agent", name: "Atlas checkout", controller: "agent", ask: null, confirm: server.confirm }, computer: { available, reason: available ? null : "no-display", message: available ? "" : "This computer has no screen session Noyau can control.", enabled: server.enabled, requests: server.requests } });
+    if (pathname === "/api/screen-control") return json({ active: server.confirm && { sessionId: "atlas-agent", name: "Atlas checkout", controller: "agent", ask: null, confirm: server.confirm }, computer: { available, reason: available ? null : "no-display", message: available ? "" : "This computer has no screen session Noyau can control.", enabled: server.enabled, allAgents: server.allAgents, requests: server.requests } });
     return json({});
   });
   return server;
@@ -62,6 +67,26 @@ for (const viewport of VIEWPORTS) {
     await page.getByTestId("computer-control-setting").getByRole("switch").click();
     await page.getByTestId("computer-control-setting").getByRole("switch").click();
     expect(server.puts).toEqual([{ enabled: true }, { enabled: false }]);
+  });
+
+  test(`computer control ${viewport.name}: All my agents is off by default, needs computer control, and turns on and off`, async ({ page }) => {
+    await page.setViewportSize({ width: viewport.width, height: viewport.height });
+    const server = await mockServer(page);
+    await page.goto("/e2e/computer-control.html");
+    await page.getByTestId("computer-control-request-deny").click();
+    const row = page.getByTestId("computer-control-all-agents");
+    const all = row.getByRole("switch");
+    await expect(all).toHaveAttribute("aria-checked", "false");
+    await expect(all).toBeDisabled();
+    await expect(row).toContainText("Not included: shells, other members' agents");
+    await page.getByTestId("computer-control-setting").getByRole("switch").click();
+    await all.click();
+    await expect(all).toHaveAttribute("aria-checked", "true");
+    expect(await auditUi(page, { scope: ".settings-list" })).toEqual([]);
+    await page.screenshot({ path: shotPath(`computer-control-all-agents-${viewport.name}.png`), animations: "disabled" });
+    await all.click();
+    await expect(all).toHaveAttribute("aria-checked", "false");
+    expect(server.puts).toEqual([{ enabled: true }, { allAgents: true }, { allAgents: false }]);
   });
 
   test(`computer control ${viewport.name}: a headless computer is not offered the option`, async ({ page }) => {

@@ -24,7 +24,8 @@ const succeeds = (file, args, timeout) => execFileAsync(file, args, { timeout, k
 // Per platform: where the browser lives, where its profiles are, and (Linux) the menu entries that start it.
 export const BROWSERS = [
   {
-    id: "chrome", name: "Google Chrome",
+    // Official Google Chrome ignores --load-extension since version 137: only the person can load the folder.
+    id: "chrome", name: "Google Chrome", manual: true,
     linux: { exes: ["/opt/google/chrome/chrome"], data: ".config/google-chrome", desktop: ["google-chrome.desktop", "com.google.Chrome.desktop"] },
     darwin: { app: "Google Chrome", data: "Library/Application Support/Google/Chrome" },
     win32: { exe: ["ProgramFiles", "Google\\Chrome\\Application\\chrome.exe"], data: ["LOCALAPPDATA", "Google\\Chrome\\User Data"] },
@@ -319,11 +320,13 @@ export class BrowserInstaller {
       const install = installs[browser.id] || null;
       const version = install ? (await readJson(path.join(this.dirOf(browser.id), "manifest.json")))?.version || null : null;
       const token = install && tokens.get(install.tokenId);
-      // The key reached the extension: it no longer needs to wait in the copy's folder.
-      if (token?.lastUsedAt) await fs.rm(path.join(this.dirOf(browser.id), PRESET_FILE), { force: true });
+      // Only an extension that answered counts as installed; the key then no longer needs to wait in the copy's folder.
+      const answered = Boolean(token?.lastUsedAt);
+      if (answered) await fs.rm(path.join(this.dirOf(browser.id), PRESET_FILE), { force: true });
       browsers.push({
         id: browser.id, name: browser.name, profiles,
-        installed: Boolean(install), version, latest, profile: install?.profile || null,
+        installed: answered, pending: Boolean(install) && !answered, version, latest, profile: install?.profile || null,
+        manual: Boolean(browser.manual), ...(browser.manual && install && !answered ? { folder: this.dirOf(browser.id) } : {}),
         connected: Boolean(token && this.lentTabs.tokenOnline(install.tokenId)),
         paired: Boolean(token),
       });
@@ -344,12 +347,15 @@ export class BrowserInstaller {
     if (previous?.tokenId) await this.pairing.revoke(profileId, previous.tokenId).catch(() => false);
     const token = await this.apiTokens.createExtension(profileId, { name: `${browser.name} · ${os.hostname()}` });
     await fs.writeFile(path.join(dir, PRESET_FILE), JSON.stringify({ origin: this.serverOrigin, token: token.token, tokenId: token.id, name: `${browser.name} on ${os.hostname()}` }), { mode: 0o600 });
-    const launchers = await this.persist.add(browser, where, dir);
+    // A launcher an earlier version left for a browser that ignores it goes away; nothing is restarted for nothing.
+    if (browser.manual && previous?.launchers?.length) await this.persist.remove(browser, where);
+    const launchers = browser.manual ? [] : await this.persist.add(browser, where, dir);
     installs[browser.id] = { profile: chosen, tokenId: token.id, installedAt: Date.now(), launchers };
     await this.saveInstalls(installs);
     this.audit("chrome-extension.installed", { profileId, browser: browser.id, tokenId: token.id });
-    await this.restart(browser, where, { profile: chosen, extensionDir: dir, platform: this.platform });
-    return { installed: true, browser: browser.id, profile: chosen };
+    if (!browser.manual) await this.restart(browser, where, { profile: chosen, extensionDir: dir, platform: this.platform });
+    // Not installed yet: only the extension's first answer says so (status).
+    return { installed: false, pending: true, browser: browser.id, profile: chosen, ...(browser.manual ? { manual: true, folder: dir } : {}) };
   }
 
   // The files only: the extension reloads itself when it sees the new version.
@@ -364,12 +370,12 @@ export class BrowserInstaller {
     const installs = await this.installs();
     const install = installs[id];
     if (!install) throw Object.assign(new Error("Noyau for Chrome is not installed in this browser."), { statusCode: 404 });
-    if (detected) await this.persist.remove(detected.browser, detected.where);
+    if (detected && (!detected.browser.manual || install.launchers?.length)) await this.persist.remove(detected.browser, detected.where);
     if (install.tokenId) await this.pairing.revoke(profileId, install.tokenId).catch(() => false);
     delete installs[id];
     await this.saveInstalls(installs);
     this.audit("chrome-extension.removed", { profileId, browser: id });
-    if (detected) await this.restart(detected.browser, detected.where, { profile: install.profile, extensionDir: null, platform: this.platform });
+    if (detected && !detected.browser.manual) await this.restart(detected.browser, detected.where, { profile: install.profile, extensionDir: null, platform: this.platform });
     await fs.rm(this.dirOf(id), { recursive: true, force: true });
     return { removed: true };
   }

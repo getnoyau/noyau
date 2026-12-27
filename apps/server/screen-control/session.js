@@ -672,7 +672,7 @@ export class ScreenSession {
     }
     if (actor === "agent" && type === "read") {
       // The places it gives are of this moment: a click on one is compared with this picture, not with an older screenshot.
-      if (!action.isInternal && this.looked) this.looked = { capture: await this.driver.capture(), area: null };
+      if (!action.isInternal) await this.lookAgain();
       const page = noteShown(this, await this.driver.readPage?.()) || { note: "Reading pages is not available on this computer: use screenshots." };
       const controls = (page.controls || []).map((control) => ({ ...control, ...toViewBox({ x: control.x - control.width / 2, y: control.y - control.height / 2, width: control.width, height: control.height }, view) }));
       return { action: "read", fields: {}, result: { page: action.isInternal ? { ...page, controls } : shownPage({ ...page, controls }) } };
@@ -756,6 +756,11 @@ export class ScreenSession {
     let at = 0;
     while (at < wanted.length && wanted[at] === shown[at]) at += 1;
     throw httpError(`The field does not show exactly what was typed (it has ${shown.length} characters, ${wanted.length} expected; first difference at ${at}: "${shown.slice(at, at + 12)}" instead of "${wanted.slice(at, at + 12)}"). Take a screenshot, look at the field, then clear it and type again in shorter parts, or run ask \"<what to fix>\".`, 409);
+  }
+
+  // What a later click is compared with becomes the screen of this moment. Nothing to refresh before a first screenshot.
+  async lookAgain() {
+    if (this.looked) this.looked = { capture: await this.driver.capture(), area: null };
   }
 
   // A click or drag start made from a screenshot: the region under it must still look like the screenshot (a page that shifted

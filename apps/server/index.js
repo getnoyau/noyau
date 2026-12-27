@@ -150,7 +150,8 @@ import { ClaudeDesignTool } from "./claude-design-tool.js";
 import { canonicalPath, insidePath, realInside } from "./real-path.js";
 import { createMemberRoot } from "./member-transcripts.js";
 import { AgentCommunicationService } from "./agent-tools.js";
-import platform, { openUrl } from "./platform/index.js";
+import platform from "./platform/index.js";
+import { openInDefaultBrowser } from "./screen-control/open-page.js";
 import { openApp } from "./screen-control/drivers/macos/apps.js";
 import { VaultService } from "./vault.js";
 import { VaultTransfer } from "./vault-transfer/service.js";
@@ -264,7 +265,8 @@ import { ScreenControl } from "./screen-control/manager.js";
 import { ComputerBrowser } from "./computer-tab.js";
 import { ComputerTasks } from "./computer-tasks.js";
 import { computerTaskRoutes } from "./routes/computer-tasks.js";
-import { screenPermission } from "./screen-control/permission.js";
+import { screenPermission, screenGrants } from "./screen-control/permission.js";
+import { createOutsideReach } from "./screen-control/outside-reach.js";
 import { sessionMigrateRoutes } from "./routes/session-migrate.js";
 import { neverHibernate, startAgentMemoryGuard } from "./system/agent-memory-guard.js";
 import { memoryStatus } from "./system/memory-status.js";
@@ -1074,12 +1076,14 @@ const googleTools = new GoogleTools({ connect: googleConnect, onApproval: (appro
 // launching: the details of an agent being created, whose record is saved only once it runs.
 // Browser sessions Noyau itself opens for a few seconds after a person's click (an account check): id -> { profileId, projectId }.
 const noyauBrowserSessions = new Map();
-const screenControlEnabled = (sessionId, launching = null) => {
-  const entry = store.get(sessionId) || noyauBrowserSessions.get(sessionId) || launching;
-  return Boolean(screenPermission(entry, projects.get(entry?.projectId), primaryProfileId));
-};
+// Who outside the owner can write into an agent: "All my agents" leaves those out. Set once its sources exist, below.
+let screenReach = (_sessionId, _entry) => null;
+const isAllAgents = () => featureStore.get("computerControl")?.allAgents === true;
+const permissionOfEntry = (sessionId, entry) => screenPermission(entry, projects.get(entry?.projectId), primaryProfileId, { allAgents: isAllAgents(), isOutside: () => Boolean(screenReach(sessionId, entry)) });
+const screenPermissionOf = (sessionId, launching = null) => permissionOfEntry(sessionId, store.get(sessionId) || noyauBrowserSessions.get(sessionId) || launching);
+const screenControlEnabled = (sessionId, launching = null) => Boolean(screenPermissionOf(sessionId, launching));
 // Created before the agents are restored: their launch and their instructions ask it. What it calls is defined further down.
-const setScreenControl = (sessionId, isEnabled) => store.set(sessionId, { ...store.get(sessionId), screenControl: isEnabled });
+const setScreenControl = (sessionId, isEnabled) => store.set(sessionId, { ...store.get(sessionId), screenControl: isEnabled, screenControlRun: undefined });
 const screenControl = new ScreenControl({
   dataDir, isEnabled: screenControlEnabled, isMasterOn: () => featureStore.get("computerControl")?.enabled === true,
   canRequest: (sessionId) => store.get(sessionId)?.screenControl !== false && store.get(sessionId)?.assistant !== "shell",
@@ -1093,10 +1097,10 @@ const screenControl = new ScreenControl({
     const url = missionBrowserUrl(address, [port, httpsPort].filter(Boolean));
     if (!url) throw Object.assign(new Error("Only http(s) addresses are allowed, and never Noyau itself."), { statusCode: 400 });
     const accountId = store.get(sessionId)?.claudeAccountId;
-    // macOS: the browser the person uses, whichever it is.
-    if (platform.name === "darwin") {
-      if (!await (browser ? openApp(browser, url.toString()).then(() => true, () => false) : openUrl(url.toString()))) throw Object.assign(new Error("The page could not be opened on this computer."), { statusCode: 503 });
-    } else await chromeProfiles.openPage(await claudeAccountEmail(accountId && accountId !== "primary" ? claudeAccounts.configFor(accountId) : null), url.toString());
+    // The browser the person uses, whichever it is; on macOS they may name another.
+    const openChromeProfile = async (target) => chromeProfiles.openPage(await claudeAccountEmail(accountId && accountId !== "primary" ? claudeAccounts.configFor(accountId) : null), target);
+    const opened = browser && platform.name === "darwin" ? openApp(browser, url.toString()).then(() => true, () => false) : openInDefaultBrowser(url.toString(), { platformName: platform.name, openChromeProfile });
+    if (!await opened) throw Object.assign(new Error("The page could not be opened on this computer."), { statusCode: 503 });
     return url.origin;
   },
 });
@@ -1674,7 +1678,16 @@ const threadService = new ThreadService({
   agents: agentCommunication, store, tmux, agentStatus: agentToolsStatus,
   resolveProject: (profileId, raw) => agentCommunication.visibleProjectId(raw, profileId),
 });
-const automations = new AutomationService({ file: path.join(dataDir, "automations.json"), threads: threadService, secretKey: automationSecretKey(accessToken), outgoingHeld: () => outgoing.held() });
+const automations = new AutomationService({ file: path.join(dataDir, "automations.json"), threads: threadService, secretKey: automationSecretKey(accessToken), outgoingHeld: () => outgoing.held(),
+  // playbooks is created further down, called at run time.
+  outsideSource: (task, source) => (source === "webhook" ? "webhook" : playbooks.commentWork().automationIds.includes(task.id) ? "comments" : null),
+  markOutside: async (threadId, outsideInput) => {
+    const found = Object.entries(store.all()).find(([id, entry]) => [id, entry.agentId, ...(entry.agentAliases || [])].includes(threadId));
+    if (!found) return;
+    await store.set(found[0], { ...found[1], outsideInput });
+    await screenControl.closeDisabled();
+  },
+});
 await automations.load();
 outgoing.start("automations", () => automations.start());
 // Playbooks: Cloudflare names are cached per project once a token verified, so the inventory never re-reads the vault.
@@ -1683,6 +1696,28 @@ const reviews = new ReviewService({ file: path.join(dataDir, "reviews.json") });
 await reviews.load();
 // Where providers send the founder back after an approval: the public address when set, else this computer.
 const playbookOAuthRedirect = () => `${serverConfig.publicUrl ? serverConfig.publicUrl.replace(/\/+$/, "") : `https://localhost:${port}`}${PLAYBOOK_OAUTH_PATH}`;
+// Full computer control, as playbooks see it: the owner's screen only, and it must answer.
+const playbookGrants = screenGrants({
+  get: (sessionId) => store.get(sessionId),
+  set: (sessionId, entry) => store.set(sessionId, entry),
+  allows: (entry, sessionId) => Boolean(permissionOfEntry(sessionId, entry)),
+});
+const playbookScreen = {
+  status: (profileId) => {
+    const { available, message, masterEnabled } = screenControl.availability();
+    if (profileId !== primaryProfileId) return { ready: false, reason: "not-owner" };
+    if (!available) return { ready: false, reason: "unavailable", message };
+    if (!masterEnabled) return { ready: false, reason: "off" };
+    const silence = screenControl.silence();
+    return silence ? { ready: false, reason: "silent", message: silence } : { ready: true };
+  },
+  probe: () => screenControl.probe(),
+  holder: () => { const active = screenControl.active(); return active?.controller === "agent" ? { sessionId: active.sessionId, name: store.get(active.sessionId)?.name || "" } : null; },
+  ...playbookGrants,
+  takeBack: async (sessionId, runId) => {
+    if (await playbookGrants.takeBack(sessionId, runId) && !screenControlEnabled(sessionId)) await screenControl.close(sessionId);
+  },
+};
 // Minutes by default; the *_MS variables let a test watch a run stall in seconds.
 const playbookTimings = (env) => Object.fromEntries([["idleMs", env.NOYAU_PLAYBOOK_IDLE_MS], ["stuckMs", env.NOYAU_PLAYBOOK_STUCK_MS], ["reopenGapMs", env.NOYAU_PLAYBOOK_REOPEN_MS], ["tickMs", env.NOYAU_PLAYBOOK_TICK_MS]].filter(([, value]) => Number(value) > 0).map(([key, value]) => [key, Number(value)]));
 const playbookBrandImages = createPlaybookBrandImages({
@@ -1717,7 +1752,8 @@ const playbooks = new PlaybookService({
       return connection ? plugins.offerSecret(plugin, connection.id, value, { profileId, admin: profileService.isAdmin(profileId), projectId }) : { ok: false };
     },
     pluginQuery: ({ plugin, query, profileId, projectId }) => plugins.voiceQuery(plugin, query, { project: projectId }, { profileId, admin: profileService.isAdmin(profileId) }),
-    chromeConnected: (profileId, projectId) => canDriveChrome(profileId, projectId),
+    chromeConnected: (profileId) => lentTabs.extensionReachable(profileId),
+    screen: playbookScreen,
     chromeSilent: (profileId) => (lentTabs.silentNotice(profileId) ? { ...lentTabs.lastSeen(profileId), notice: lentTabs.silentNotice(profileId) } : null),
     sitesWaiting: (run) => [...new Set(Object.values(run.agentIds || {}).map((id) => (lentTabs.get(id) || lentTabs.handoverOf(id))?.approval?.site).filter(Boolean))],
     // A run agent's question: the founder's phone rings and the run opens on the card.
@@ -1739,6 +1775,11 @@ const playbooks = new PlaybookService({
   },
 });
 await playbooks.load();
+screenReach = createOutsideReach({
+  primaryProfileId, profileIds: () => profileService.list().map((profile) => profile.id), sessionWritable, projectWritable, isStored: (sessionId) => Boolean(store.get(sessionId)),
+  automations: () => Object.values(automations.store.all()), commentWork: () => playbooks.commentWork(),
+});
+agentCommunication.outsideInputOf = (sessionId) => screenReach(sessionId, store.get(sessionId));
 // Useful comments: the playbook's run is the pause button; a round that leaves something to send tells the owner once.
 const commentsDir = path.join(dataDir, "comments");
 const youtubeCommentSender = new YouTubeCommentSender({ dir: commentsDir });
@@ -3909,7 +3950,7 @@ const computerTasks = new ComputerTasks({
   createAgent: async ({ name, prompt, projectId, profileId }) => (await agentCommunication.create({ name, prompt, projectId, pickByQuota: true, callerName: "Computer task", profileId })).agent.sessionId,
   enable: async (sessionId) => setScreenControl(sessionId, true),
 });
-const computerBrowser = new ComputerBrowser({ screenControl, notifyEnable: notifyEnableCard, notifyAsk: notifyScreenAsk });
+const computerBrowser = new ComputerBrowser({ screenControl, notifyEnable: notifyEnableCard, notifyAsk: notifyScreenAsk, prefersChrome: (sessionId) => playbooks.runOfAgent(sessionId)?.launchMode === "chrome" });
 setInterval(async () => {
   if (!screenControl.sessions.size) return;
   const live = await tmux.list().catch(() => null);
@@ -3924,7 +3965,9 @@ app.use(screenControlRoutes({
   screenControl, store, projects, primaryProfileId, sessionVisible, setEnabled: setScreenControl,
   setProjectEnabled: (projectId, isEnabled) => projects.set(projectId, { ...projects.get(projectId), screenControl: isEnabled }),
   onDeclined: (sessionId) => computerBrowser.noteDeclined(sessionId),
-  setMaster: (isEnabled) => featureStore.set("computerControl", { enabled: isEnabled }),
+  setMaster: (isEnabled) => featureStore.set("computerControl", { ...featureStore.get("computerControl"), enabled: isEnabled }),
+  permissionOf: screenPermissionOf, isAllAgents,
+  setAllAgents: (allAgents) => featureStore.set("computerControl", { ...featureStore.get("computerControl"), allAgents }),
   notifyConfirm: (sessionId, confirmation) => {
     const entry = store.get(sessionId);
     return inboxNotify(primaryProfileId, { kind: "agent", title: "Approve with one tap", body: `${entry?.name ? `${entry.name}: ` : ""}${confirmation.summary || confirmation.kind}`, group: `agent:${sessionId}:confirm`, url: `/?session=${encodeURIComponent(sessionId)}&screen=1` });

@@ -336,19 +336,39 @@ function Quiz({ view, card, onSave, onSkip, busy, startAt = null, unsaved = null
   </section>;
 }
 
-// The run's Chrome: checked live by the server; the isolated browser only when the founder picks it.
-function ChromePrereq({ item, view, onBrowser, busy }) {
-  const isolated = view.browser === "chromium";
-  return <li key={item.id} className={item.met ? "met" : ""} data-testid="playbook-prereq-chrome" data-ready={item.met ? "yes" : "no"}>
+const openComputerControl = () => window.dispatchEvent(new CustomEvent("noyau:navigate", { detail: { url: "/?view=settings&section=agents" } }));
+// Full control could drive this computer once something is done in Settings: that comes before connecting Chrome.
+const fixesScreen = (view) => ["off", "silent"].includes(view.screenBlocked?.reason);
+
+function browserNote(view) {
+  if (view.browserUse === "isolated") return tr("playbooks.isolatedChosen");
+  if (view.browserUse === "screen") return [tr("playbooks.screenReady"), view.screenWaits && tr("playbooks.screenWaits", view.screenWaits.name)].filter(Boolean).join(" ");
+  if (view.browserUse === "chrome") return tr("playbooks.chromeReady");
+  if (view.screenBlocked?.reason === "off") return tr("playbooks.screenOff");
+  if (view.screenBlocked?.reason === "silent") return tr("playbooks.screenSilent", view.screenBlocked.message);
+  if (!view.chromeSilent) return tr("playbooks.chromeMissing");
+  const { name, seenAt } = view.chromeSilent;
+  return seenAt ? tr("playbooks.chromeSilent", name, new Date(seenAt).toLocaleString(LOCALE, { dateStyle: "medium", timeStyle: "short" })) : tr("playbooks.chromeNeverSeen", name);
+}
+
+// The browser of the run, decided and checked live by the server: full computer control first, a connected Chrome else,
+// the isolated browser only when the founder picks it.
+function BrowserPrereq({ item, view, onBrowser, busy }) {
+  const use = view.browserUse;
+  const choose = (browser, label, testid) => <button type="button" className="ghost" disabled={busy} onClick={() => onBrowser(browser)} data-testid={testid}>{label}</button>;
+  return <li className={item.met ? "met" : ""} data-testid="playbook-prereq-chrome" data-ready={item.met ? "yes" : "no"} data-browser={use || "none"}>
     <span className="pb-check">{item.met ? <AppIcon name="check" size={14} /> : null}</span>
-    <span className="pb-check-text"><strong>{pick(item.title)}</strong><small>{isolated ? tr("playbooks.isolatedChosen") : item.met ? tr("playbooks.chromeReady") : !view.chromeSilent ? tr("playbooks.chromeMissing")
-      : view.chromeSilent.seenAt ? tr("playbooks.chromeSilent", view.chromeSilent.name, new Date(view.chromeSilent.seenAt).toLocaleString(LOCALE, { dateStyle: "medium", timeStyle: "short" })) : tr("playbooks.chromeNeverSeen", view.chromeSilent.name)}</small></span>
+    <span className="pb-check-text"><strong>{pick(item.title)}</strong><small>{browserNote(view)}</small></span>
     <span className="pb-prereq-chrome">
-      {!item.met && <a className="ghost pb-link" href={CHROME_EXTENSION_GUIDE_URL} target="_blank" rel="noreferrer"><AppIcon name="external" size={14} />{tr("chromeAgents.install")}</a>}
-      {!item.met && <button type="button" className="primary" onClick={openChromeSettings} data-testid="playbook-prereq-chrome-connect">{tr("playbooks.chromeConnect")}</button>}
-      {isolated
-        ? <button type="button" className="ghost" disabled={busy} onClick={() => onBrowser("chrome")}>{tr("playbooks.useMyChrome")}</button>
-        : !item.met && <button type="button" className="ghost" disabled={busy} onClick={() => onBrowser("chromium")} data-testid="playbook-prereq-isolated">{tr("playbooks.useIsolatedBrowser")}</button>}
+      {!use && fixesScreen(view) && <button type="button" className="primary" onClick={openComputerControl} data-testid="playbook-prereq-screen">{tr(view.screenBlocked.reason === "off" ? "playbooks.turnOnScreen" : "playbooks.openScreenSettings")}</button>}
+      {!use && !fixesScreen(view) && <>
+        <a className="ghost pb-link" href={CHROME_EXTENSION_GUIDE_URL} target="_blank" rel="noreferrer"><AppIcon name="external" size={14} />{tr("chromeAgents.install")}</a>
+        <button type="button" className="primary" onClick={openChromeSettings} data-testid="playbook-prereq-chrome-connect">{tr("playbooks.chromeConnect")}</button>
+      </>}
+      {use === "screen" && view.chromePaired && choose("chrome", tr("playbooks.useMyChrome"), "playbook-prereq-use-chrome")}
+      {use === "chrome" && !view.screenBlocked && choose("auto", tr("playbooks.useFullControl"), "playbook-prereq-use-screen")}
+      {use === "isolated" && choose("auto", tr("playbooks.useMyBrowser"), "playbook-prereq-use-own")}
+      {!use && choose("chromium", tr("playbooks.useIsolatedBrowser"), "playbook-prereq-isolated")}
     </span>
   </li>;
 }
@@ -360,7 +380,7 @@ function Prerequisites({ view, onConfirm, onStart, onBrowser, busy }) {
   return <section className="pb-prereqs">
     <h3>{tr("playbooks.beforeStart")}</h3>
     <ul className="pb-checklist">
-      {prereqs.map((item) => item.detect?.chrome ? <ChromePrereq key={item.id} item={item} view={view} onBrowser={onBrowser} busy={busy} /> : <li key={item.id} className={item.met ? "met" : ""}>
+      {prereqs.map((item) => item.detect?.chrome ? <BrowserPrereq key={item.id} item={item} view={view} onBrowser={onBrowser} busy={busy} /> : <li key={item.id} className={item.met ? "met" : ""}>
         <span className="pb-check">{item.met ? <AppIcon name="check" size={14} /> : null}</span>
         <span className="pb-check-text"><strong>{pick(item.title)}</strong><small>{item.met ? tr("playbooks.alreadyPlace") : tr("playbooks.missing")}</small></span>
         {!item.met && item.url && <a className="ghost pb-link" href={item.url} target="_blank" rel="noreferrer"><AppIcon name="external" size={14} />{tr("common.open")}</a>}
@@ -372,7 +392,7 @@ function Prerequisites({ view, onConfirm, onStart, onBrowser, busy }) {
       </li>)}
     </ul>
     <footer>
-      <span className="pb-muted">{missing.some((item) => item.detect?.chrome) ? tr("playbooks.connectChromeFirst") : missing.length ? trCount(missing.length, "playbooks.itemMissingCanStartAnyway", "playbooks.itemsMissingCanStartAnyway") : tr("common.everythingPlace")}</span>
+      <span className="pb-muted">{missing.some((item) => item.detect?.chrome) ? tr("playbooks.browserFirst") : missing.length ? trCount(missing.length, "playbooks.itemMissingCanStartAnyway", "playbooks.itemsMissingCanStartAnyway") : tr("common.everythingPlace")}</span>
       <button type="button" className="primary" onClick={onStart}>{tr("playbooks.startLaunch")}</button>
     </footer>
   </section>;
@@ -617,13 +637,14 @@ function RunScreen({ api, project, runId, card, initial, focus, focusBrowser = f
   const [check, setCheck] = useState(null);
   const browserAskOf = (stepId) => browsers.find((agent) => agent.ask?.stepId === stepId)?.ask || null;
   const pausedOf = (stepId) => browsers.some((agent) => agent.takenOver && agent.pausedStepId === stepId);
-  // The Chrome prerequisite is live: read the run again while it waits, so Launch unlocks once Chrome connects.
-  const waitsChrome = Boolean(view && !view.launchedAt && list(view.prerequisites).some((item) => item.detect?.chrome && !item.met));
+  // The browser prerequisite is live: read the run again while it waits, so Launch unlocks once a browser can be used.
+  const waitsBrowser = Boolean(view && !view.launchedAt && list(view.prerequisites).some((item) => item.detect?.chrome && !item.met));
+  const watchesBrowser = waitsBrowser || Boolean(view?.screenWaits);
   useEffect(() => {
-    if (!waitsChrome) return undefined;
+    if (!watchesBrowser) return undefined;
     const timer = setInterval(() => { if (!document.hidden) api(base).then(setView).catch(() => {}); }, 5000);
     return () => clearInterval(timer);
-  }, [api, base, waitsChrome]);
+  }, [api, base, watchesBrowser]);
   // An ask answered or a new one: the agent moves its steps around it, so the plan is read again.
   const askKey = browsers.map((agent) => agent.ask?.id || "").join(",");
   const lastAskKey = useRef(askKey);
@@ -701,7 +722,9 @@ function RunScreen({ api, project, runId, card, initial, focus, focusBrowser = f
   const hasComments = view.playbook.panel === "comments";
   const missingPrereqs = list(view.prerequisites).some((item) => !item.met);
   // Shown once, the prerequisites stay put while one turns green (Chrome connecting): the founder moves on with Start.
-  const screen = tab || (quizCount && !view.quizAt ? "quiz" : (missingPrereqs || sawPrereqs.current) && !view.launchedAt && !readAck(view.id) ? "prereqs" : hasComments ? "comments" : "plan");
+  // A run that needs a browser shows them even when all is met: which browser is used, and what Start grants, are said there.
+  const showPrereqs = missingPrereqs || sawPrereqs.current || list(view.prerequisites).some((item) => item.detect?.chrome);
+  const screen = tab || (quizCount && !view.quizAt ? "quiz" : showPrereqs && !view.launchedAt && !readAck(view.id) ? "prereqs" : hasComments ? "comments" : "plan");
   if (screen === "prereqs") sawPrereqs.current = true;
   // Refused answers: the reason shows beside the button that sends them, as the top of the page may be out of sight.
   const isQuizError = Boolean(error) && screen === "quiz" && cache.unsavedAnswers.get(runId)?.error === error;
@@ -731,7 +754,7 @@ function RunScreen({ api, project, runId, card, initial, focus, focusBrowser = f
         <p className="pb-muted">{project.name}{view.status === "paused" ? ` · ${tr("common.paused")}` : view.status === "done" ? ` · ${tr("common.done")}` : ""}</p>
       </div>
       <div className="pb-run-actions">
-        {view.status === "active" && !view.launchedAt && <button type="button" className="primary" disabled={busy || accessMissing.length > 0 || waitsChrome} title={waitsChrome ? tr("playbooks.connectChromeFirst") : accessMissing.length ? tr("playbooks.finishAccessSessionFirst") : ""} data-testid="playbook-launch" onClick={() => act(() => api(`${base}/launch`, { method: "POST", body: JSON.stringify({ founderLanguage: LANGUAGE }) }).then((reply) => reply.run || reply))}>{tr("playbooks.startAgents")}</button>}
+        {view.status === "active" && !view.launchedAt && <button type="button" className="primary" disabled={busy || accessMissing.length > 0 || waitsBrowser} title={waitsBrowser ? tr("playbooks.browserFirst") : accessMissing.length ? tr("playbooks.finishAccessSessionFirst") : ""} data-testid="playbook-launch" onClick={() => act(() => api(`${base}/launch`, { method: "POST", body: JSON.stringify({ founderLanguage: LANGUAGE }) }).then((reply) => reply.run || reply))}>{tr("playbooks.startAgents")}</button>}
         <button type="button" className="ghost" disabled={busy} aria-busy={check?.busy || false} data-testid="playbook-recheck" onClick={async () => {
           const before = foundCount(view);
           setCheck({ busy: true });

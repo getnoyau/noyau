@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
+import { screenGrants, screenPermission } from "./screen-control/permission.js";
 import { PlaybookService, applies, blockingCounts, catalogOrder, depths, detectStep, plan, validatePlaybook } from "./playbooks.js";
 import { defaultSettings } from "../../packages/shared/playbook-plan.js";
 import { SOCIAL_CONNECT_BOOKS, withSocialConnect } from "../../packages/shared/social-connect.js";
@@ -490,14 +491,14 @@ test("a brand account playbook works in the founder's Chrome: checked live, laun
     const proposal = await service.prefill("p1", "x-account");
     const { run } = await service.apply("me", "p1", "x-account", { inputs: { ...proposal.values, email: "hi@projet.test" } });
     const chromeOf = (view) => view.prerequisites.find((item) => item.id === "chrome");
-    assert.equal(run.browser, "chrome", "the founder's Chrome by default");
+    assert.equal(run.browser, "auto", "Noyau picks the browser until the person does");
     assert.deepEqual([chromeOf(run).met, chromeOf(run).settings], [false, "chrome"]);
-    await assert.rejects(service.launch("p1", run.id), (error) => error.statusCode === 409 && /Connect your Chrome/.test(error.message));
+    await assert.rejects(service.launch("p1", run.id), (error) => error.statusCode === 409 && /connect your Chrome/.test(error.message));
     assert.equal(env.calls.filter((call) => call.op === "start").length, 0, "no agent before Chrome is connected");
 
     env.state.chromeSilent = { name: "Chrome on Linux", seenAt: 5, notice: '"Chrome on Linux" was last seen on 2026-12-26 09:30 UTC and is not answering.' };
     assert.deepEqual(service.view(service.owned("p1", run.id)).chromeSilent, { name: "Chrome on Linux", seenAt: 5 });
-    await assert.rejects(service.launch("p1", run.id), (error) => error.code === "no-chrome" && error.message === env.state.chromeSilent.notice);
+    await assert.rejects(service.launch("p1", run.id), (error) => error.code === "no-browser" && error.message === env.state.chromeSilent.notice);
 
     env.state.chrome = true;
     assert.equal(service.view(service.owned("p1", run.id)).chromeSilent, undefined);
@@ -648,4 +649,188 @@ test("validatePlaybook accepts create only for a service an agent can do, with i
   assert.throws(() => check({ verify: "present" }), /needs verify "zernio"/);
   assert.throws(() => check({ fields: [{ name: "ZERNIO_API_KEY" }, { name: "ZERNIO_ACCOUNT_ID" }] }), /gives ZERNIO_API_KEY only/);
   assert.throws(() => check({ setup: "s" }), /exclude each other/);
+});
+
+const BOOK_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "playbooks");
+
+// A brand account run on a computer whose full control can be switched on, broken and taken by another agent.
+async function screenRun(id = "youtube-channel") {
+  const env = await setup();
+  await fs.writeFile(path.join(env.dir, "catalog", `${id}.json`), await fs.readFile(path.join(BOOK_DIR, `${id}.json`), "utf8"));
+  Object.assign(env.state, { screen: { ready: true }, answers: { ok: true }, stopped: new Set(), holder: null });
+  // The agents' records, as the server keeps them: the screen permission is the real one.
+  env.records = new Map();
+  const record = (agent) => env.records.get(agent) || { profileId: "me", projectId: "p1" };
+  const grants = screenGrants({
+    get: (agent) => (env.state.stopped.has(agent) ? { ...record(agent), screenControl: false } : record(agent)),
+    set: async (agent, entry) => { env.records.set(agent, entry); },
+    allows: (entry) => Boolean(screenPermission(entry, null, "me")),
+  });
+  env.hasScreen = (agent) => record(agent).screenControl === true;
+  // The person's own switch in the agent's settings.
+  env.person = (agent, isEnabled) => { env.records.set(agent, { ...record(agent), screenControl: isEnabled, screenControlRun: undefined }); };
+  const make = async () => {
+    const service = await env.make();
+    const start = service.deps.startAgent;
+    service.deps.startAgent = async (profileId, input) => {
+      const started = await start(profileId, input);
+      if (input.screenControl) env.records.set(started.thread.id, { ...record(started.thread.id), screenControl: true });
+      return started;
+    };
+    service.deps.screen = {
+      status: () => env.state.screen,
+      probe: async () => { env.calls.push({ op: "probe" }); return env.state.answers; },
+      holder: () => env.state.holder,
+      ...grants,
+    };
+    return service;
+  };
+  const service = await make();
+  const proposal = await service.prefill("p1", id);
+  const { run } = await service.apply("me", "p1", id, { inputs: { ...proposal.values, email: "hi@projet.test" } });
+  return { env, make, service, run };
+}
+const prereqOf = (view) => view.prerequisites.find((item) => item.id === "chrome");
+const started = (env) => env.calls.filter((call) => call.op === "start");
+
+test("full control launches a browser playbook with no Chrome: the agents may use the screen and are told how", async () => {
+  const { env, service, run } = await screenRun();
+  try {
+    assert.deepEqual([run.browserUse, prereqOf(run).met, run.chromePaired, run.screenBlocked], ["screen", true, false, undefined]);
+    await service.launch("p1", run.id);
+    assert.ok(env.calls.some((call) => call.op === "probe"), "launch checks that the screen answers");
+    assert.ok(started(env).length && started(env).every((call) => call.input.screenControl === true));
+    const brief = started(env)[0].input.prompt;
+    assert.match(brief, /drive this computer's real screen, in the person's default browser/);
+    assert.match(brief, /system file picker/);
+    assert.match(brief, /fill-secret/);
+    assert.match(brief, /Only one agent uses the screen at a time/);
+    assert.doesNotMatch(brief, /--chrome|founder's own Chrome|Settings > Chrome for agents|Drive Chrome|Noyau for Chrome/, "no Chrome-only order on the screen");
+  } finally { await env.cleanup(); }
+});
+
+test("control on but not answering: launch is refused with the reason, and the paired Chrome takes over when there is one", async () => {
+  const { env, service, run } = await screenRun();
+  try {
+    env.state.answers = { ok: false, message: "Screen Recording is not allowed." };
+    await assert.rejects(service.launch("p1", run.id), (error) => error.statusCode === 409 && error.code === "no-browser" && /did not answer: Screen Recording is not allowed/.test(error.message));
+    assert.equal(started(env).length, 0);
+    env.state.chrome = true;
+    await service.launch("p1", run.id);
+    assert.equal(service.owned("p1", run.id).launchMode, "chrome");
+    assert.equal(started(env)[0].input.screenControl, undefined);
+    assert.match(started(env)[0].input.prompt, /--chrome/);
+  } finally { await env.cleanup(); }
+});
+
+test("full control is first; without it the paired Chrome is used by itself; neither names why", async () => {
+  const { env, service, run } = await screenRun();
+  try {
+    env.state.chrome = true;
+    assert.equal(service.view(service.owned("p1", run.id)).browserUse, "screen");
+    env.state.screen = { ready: false, reason: "off" };
+    assert.equal(service.view(service.owned("p1", run.id)).browserUse, "chrome");
+    env.state.chrome = false;
+    const none = service.view(service.owned("p1", run.id));
+    assert.deepEqual([none.browserUse, prereqOf(none).met, none.screenBlocked], [null, false, { reason: "off", message: "" }]);
+  } finally { await env.cleanup(); }
+});
+
+test("the person's browser choice is kept after a restart, and Automatic goes back to full control", async () => {
+  const { env, make, service, run } = await screenRun();
+  try {
+    env.state.chrome = true;
+    assert.equal((await service.update("p1", run.id, { browser: "chrome" })).browserUse, "chrome");
+    const restarted = await make();
+    const kept = restarted.view(restarted.owned("p1", run.id));
+    assert.deepEqual([kept.browser, kept.browserUse], ["chrome", "chrome"]);
+    const auto = await restarted.update("p1", run.id, { browser: "auto" });
+    assert.deepEqual([auto.browser, auto.browserUse], ["auto", "screen"]);
+    assert.equal((await restarted.update("p1", run.id, { browser: "chromium" })).browserUse, "isolated");
+    assert.equal((await make()).owned("p1", run.id).browser, "chromium");
+  } finally { await env.cleanup(); }
+});
+
+test("an agent the person stopped is not given the screen again, and a taken screen is said to wait", async () => {
+  const { env, service, run } = await screenRun();
+  try {
+    env.state.agents = [{ id: "old", name: "Community manager", description: "social" }];
+    const role = service.book("youtube-channel").agents[0];
+    service.owned("p1", run.id).agentIds[role.role] = "old";
+    env.state.stopped.add("old");
+    env.state.holder = { sessionId: "other", name: "Instagram agent" };
+    assert.deepEqual(service.view(service.owned("p1", run.id)).screenWaits, { name: "Instagram agent" });
+    await service.launch("p1", run.id);
+    assert.equal(env.calls.filter((call) => call.op === "send" && call.id === "old").length, 0);
+    assert.equal(started(env).length, 1, "another agent does the work");
+  } finally { await env.cleanup(); }
+});
+
+const social = (id) => ({ id, name: `Social ${id}`, description: "social community manager" });
+const finish = async (service, run) => {
+  for (const step of service.view(service.owned("p1", run.id)).steps) await service.setStep("p1", run.id, step.id, { state: "done" });
+};
+
+test("only the agent that takes the brief is given the screen: a refused one gets its permission back", async () => {
+  const { env, service, run } = await screenRun();
+  try {
+    env.state.agents = [social("one"), social("two"), social("three")];
+    const send = service.deps.sendAgent;
+    service.deps.sendAgent = async (profileId, id, message) => {
+      if (id === "one") throw Object.assign(new Error("not yours"), { statusCode: 403 });
+      return send(profileId, id, message);
+    };
+    await service.launch("p1", run.id);
+    assert.deepEqual(["one", "two", "three"].map(env.hasScreen), [false, true, false]);
+    assert.equal(env.records.get("one")?.screenControl, undefined, "removed, not stopped");
+  } finally { await env.cleanup(); }
+});
+
+test("the permission ends with the run, unless the agent already had it or the person allowed it since", async () => {
+  for (const [label, arrange, end, kept] of [
+    ["done", () => {}, finish, undefined],
+    ["removed", () => {}, (service, run) => service.remove("p1", run.id), undefined],
+    ["had it before", (env) => env.person("one", true), finish, true],
+    ["allowed since", () => {}, async (service, run, env) => { env.person("one", true); await finish(service, run); }, true],
+    ["stopped since", () => {}, async (service, run, env) => { env.person("one", false); await finish(service, run); }, false],
+  ]) {
+    const { env, service, run } = await screenRun();
+    try {
+      env.state.agents = [social("one")];
+      arrange(env);
+      await service.launch("p1", run.id);
+      assert.equal(env.hasScreen("one"), true, label);
+      await end(service, run, env);
+      assert.equal(env.records.get("one").screenControl, kept, label);
+    } finally { await env.cleanup(); }
+  }
+});
+
+test("an agent Launch started loses the screen with the run, also after a server restart", async () => {
+  const { env, make, service, run } = await screenRun();
+  try {
+    await service.launch("p1", run.id);
+    const [id] = Object.values(service.owned("p1", run.id).agentIds);
+    assert.equal(env.hasScreen(id), true);
+    const restarted = await make();
+    await restarted.remove("p1", run.id);
+    assert.equal(env.records.get(id).screenControl, undefined);
+  } finally { await env.cleanup(); }
+});
+
+test("an agent that works on two runs keeps the screen until the last one ends", async () => {
+  const { env, service, run } = await screenRun();
+  try {
+    await fs.writeFile(path.join(env.dir, "catalog", "x-account.json"), await fs.readFile(path.join(BOOK_DIR, "x-account.json"), "utf8"));
+    await service.load();
+    const proposal = await service.prefill("p1", "x-account");
+    const second = (await service.apply("me", "p1", "x-account", { inputs: { ...proposal.values, email: "hi@projet.test" } })).run;
+    env.state.agents = [social("one")];
+    await service.launch("p1", run.id);
+    await service.launch("p1", second.id);
+    await service.remove("p1", run.id);
+    assert.equal(env.hasScreen("one"), true, "the other run still works");
+    await service.remove("p1", second.id);
+    assert.equal(env.records.get("one").screenControl, undefined);
+  } finally { await env.cleanup(); }
 });

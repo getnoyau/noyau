@@ -14,6 +14,9 @@ const HAND_BACK_KEPT_MS = 30 * 60_000;
 const SWEEP_INTERVAL_MS = 10_000;
 // Before starting: is someone using this computer right now?
 const PRESENCE_CHECK_MS = 600;
+// How long a screen that did not answer counts as silent, and how long an answer is waited for.
+const SILENT_KEPT_MS = 60_000;
+const PROBE_TIMEOUT_MS = 60_000;
 const MAX_HISTORY = 100;
 
 export const NEEDS_ENABLE = "Screen control is off. The founder must turn it on: the Noyau client asks them for you and waits; do not work around it.";
@@ -27,8 +30,10 @@ export class ScreenControl {
   // mouse; openPage(sessionId, url): see ScreenSession.
   // isMasterOn(): the computer owner's global "Computer control" option (off by default); canRequest(sessionId): this
   // agent may ask for it (an agent the owner stopped may not).
-  constructor({ dataDir, isEnabled, isMasterOn = () => true, canRequest = () => true, turnOff = async () => {}, chromeHolder = () => null, openPage = null, pick = pickDriver, nameOf = () => "", getMode = null, saveMode = () => {}, now = () => Date.now(), presenceCheckMs = PRESENCE_CHECK_MS }) {
-    Object.assign(this, { root: path.join(dataDir, "screen-control"), isEnabled, isMasterOn, canRequest, turnOff, chromeHolder, openPage, pick, nameOf, saveMode, now, presenceCheckMs });
+  constructor({ dataDir, isEnabled, isMasterOn = () => true, canRequest = () => true, turnOff = async () => {}, chromeHolder = () => null, openPage = null, pick = pickDriver, nameOf = () => "", getMode = null, saveMode = () => {}, now = () => Date.now(), presenceCheckMs = PRESENCE_CHECK_MS, probeTimeoutMs = PROBE_TIMEOUT_MS }) {
+    Object.assign(this, { root: path.join(dataDir, "screen-control"), isEnabled, isMasterOn, canRequest, turnOff, chromeHolder, openPage, pick, nameOf, saveMode, now, presenceCheckMs, probeTimeoutMs });
+    this.silent = null;
+    this.probing = null;
     this.modes = new Map();
     this.getMode = getMode || ((sessionId) => this.modes.get(sessionId) || "supervised");
     this.requests = new Map();
@@ -59,6 +64,38 @@ export class ScreenControl {
     // keys: what an agent must know before it presses anything on this system.
     const keys = driver ? DRIVERS.find((module) => module.info.id === driver.id)?.info.keys : undefined;
     return { available: Boolean(driver), reason, message: reason ? UNAVAILABLE[reason] : "", masterEnabled: this.isMasterOn(), ...(keys ? { keys } : {}) };
+  }
+
+  // Whether the screen really answers, not only that a driver exists: opens it, reads its size and closes it again.
+  async probe() {
+    if ([...this.sessions.values()].some((session) => !session.isClosed)) return { ok: true };
+    this.probing ||= this.tryScreen().finally(() => { this.probing = null; });
+    return this.probing;
+  }
+
+  async tryScreen() {
+    const { driver, reason } = this.pick();
+    if (!driver) return { ok: false, message: UNAVAILABLE[reason] };
+    let timer;
+    try {
+      await Promise.race([
+        (async () => { await driver.open(() => {}); await driver.size(); })(),
+        new Promise((_, reject) => { timer = setTimeout(() => reject(new Error("It did not answer in time.")), this.probeTimeoutMs); }),
+      ]);
+      this.silent = null;
+      return { ok: true };
+    } catch (error) {
+      this.silent = { message: error.message, atMs: this.now() };
+      return { ok: false, message: error.message };
+    } finally {
+      clearTimeout(timer);
+      driver.close();
+    }
+  }
+
+  // The reason of a screen that just failed to answer, or null.
+  silence() {
+    return this.silent && this.now() - this.silent.atMs < SILENT_KEPT_MS ? this.silent.message : null;
   }
 
   // Whether this agent drives the owner's Chrome through the screen, and so gets no other way to it: Claude in Chrome would
@@ -141,6 +178,7 @@ export class ScreenControl {
     this.assertEnabled(sessionId);
     const existing = this.sessions.get(sessionId);
     if (existing && !existing.isClosed) return existing;
+    if (this.probing) await this.probing;
     if (this.busyWith(sessionId) || (this.opening && this.opening.sessionId !== sessionId)) throw httpError("Another agent has the screen. Wait for it to finish, then try again.", 409);
     const chromeHolder = this.chromeHolder();
     if (chromeHolder && chromeHolder !== sessionId) throw httpError("Another agent is using Chrome on this screen. Wait for it to finish, then try again.", 409);
@@ -161,8 +199,10 @@ export class ScreenControl {
     });
     try {
       await session.start();
+      this.silent = null;
       await pause(this.presenceCheckMs);
     } catch (error) {
+      this.silent = { message: error.message, atMs: this.now() };
       await session.close();
       throw httpError(`Noyau cannot reach this computer's screen: ${error.message}`, 503);
     }

@@ -16,6 +16,7 @@ let tokens = [{ id: "a1b2c3d4e5f60718", name: "Chrome · Work laptop with a rath
 let requests = new URLSearchParams(location.search).get("requests") ? [{ id: "req1", code: "K7Q-2MX", name: "Chrome on Linux", createdAt: Date.now(), expiresAt: Date.now() + 10 * 60_000 }] : [];
 window.apiCalls = [];
 let chromeInstalled = false;
+let chromePending = false;
 let codexReady = false;
 let askFirst = false;
 // ?accounts=year: every Claude account is connected for a year.
@@ -32,13 +33,13 @@ async function api(url, options = {}) {
   if (url === "/api/chrome-agents") {
     const paired = new URLSearchParams(location.search).get("chrome") !== "0" && tokens.length > 0;
     const local = [
-      { id: "chrome", name: "Google Chrome", profiles: [{ dir: "Profile 1", name: "work" }, { dir: "Default", name: "Personal" }], installed: chromeInstalled, version: chromeInstalled ? "0.4.0" : null, latest: "0.4.0", profile: chromeInstalled ? "Profile 1" : null, connected: chromeInstalled, paired: chromeInstalled },
-      { id: "brave", name: "Brave", profiles: [{ dir: "Default", name: "Default" }], installed: false, version: null, latest: "0.4.0", profile: null, connected: false, paired: false },
+      { id: "chrome", name: "Google Chrome", profiles: [{ dir: "Profile 1", name: "work" }, { dir: "Default", name: "Personal" }], installed: chromeInstalled, pending: chromePending, manual: true, ...(chromePending ? { folder: "/opt/noyau/chrome-extension/chrome" } : {}), version: chromeInstalled || chromePending ? "0.4.0" : null, latest: "0.4.0", profile: chromeInstalled ? "Profile 1" : null, connected: chromeInstalled, paired: chromeInstalled || chromePending },
+      { id: "brave", name: "Brave", profiles: [{ dir: "Default", name: "Default" }], installed: false, pending: false, manual: false, version: null, latest: "0.4.0", profile: null, connected: false, paired: false },
     ];
     return { local, chrome: { paired, online: paired, browsers: paired ? tokens.map(({ id, name }) => ({ id, name })) : [], sites, askFirst }, engines: [{ id: "claude", ready: claudeAccounts.some((account) => account.chrome === "ready"), via: "Claude in Chrome", action: null, accounts: claudeAccounts }, { id: "codex", ready: codexReady, via: codexReady ? "chrome-devtools" : "Chrome DevTools MCP", action: codexReady ? null : { kind: "configure" } }, { id: "antigravity", ready: true, via: "Antigravity browser", action: null }] };
   }
-  if (url === "/api/chrome-agents/browsers/chrome/install") { chromeInstalled = true; return { installed: true }; }
-  if (url === "/api/chrome-agents/browsers/chrome") { chromeInstalled = false; return { removed: true }; }
+  if (url === "/api/chrome-agents/browsers/chrome/install") { chromePending = true; setTimeout(() => { chromePending = false; chromeInstalled = true; }, 6000); return { installed: false, pending: true, manual: true }; }
+  if (url === "/api/chrome-agents/browsers/chrome") { chromeInstalled = false; chromePending = false; return { removed: true }; }
   if (url === "/api/chrome-agents/sites" && method === "DELETE") { const { site } = JSON.parse(options.body); sites = sites.filter((entry) => entry.site !== site); return { site, removed: true }; }
   if (url === "/api/chrome-agents/ask-first" && method === "PUT") { askFirst = JSON.parse(options.body).askFirst === true; return { askFirst }; }
   if (url === "/api/setup/accounts/claude/year/login") {

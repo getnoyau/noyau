@@ -87,7 +87,7 @@ export class ThreadService {
     };
   }
 
-  async start(profileId, { prompt, project = null, cwd = null, name = null, assistant = null, model = null, worktree = false, yolo = null, callerName = null, full = false } = {}) {
+  async start(profileId, { prompt, project = null, cwd = null, name = null, assistant = null, model = null, worktree = false, yolo = null, callerName = null, full = false, screenControl = false, outsideInput = null } = {}) {
     const text = String(prompt || "").trim();
     if (!text) throw fail("Instructions are required to start a thread.");
     // Only the projects the profile can see: agent creation itself accepts any project.
@@ -98,6 +98,8 @@ export class ThreadService {
       // Limited token: the thread will ask for permission before each action, whatever the default.
       yolo: full ? (typeof yolo === "boolean" ? yolo : null) : false,
       worktree: Boolean(worktree), callerName: callerName || null, profileId,
+      ...(full && screenControl === true ? { screenControl: true } : {}),
+      ...(outsideInput ? { outsideInput } : {}),
       description: `Started by ${callerName || "a script"}: ${text.slice(0, 100)}`,
     });
     const agent = created.agent;

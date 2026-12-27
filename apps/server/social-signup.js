@@ -63,7 +63,7 @@ export async function runSignup(actions, driver, { plan = {}, log = () => {} } =
     const control = findControl(await driver.controls(), action);
     if (!control) {
       if (action.optional) { log(`no ${action.field} field, skipped`); continue; }
-      return stop(`No ${action.field || action.type} control found on this page: continue by hand (noyau-browser read).`);
+      return stop(`No ${action.field || action.type} control found on this page: continue by hand (noyau-browser read, or a screenshot when the page cannot be read).`);
     }
     if (action.type === "fill") {
       if (!action.value) { if (action.optional) continue; return stop(`No value for ${action.field}.`); }

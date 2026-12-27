@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import test from "node:test";
 import assert from "node:assert/strict";
+import { ComputerTab } from "../computer-tab.js";
 import { ScreenSession } from "./session.js";
 
 const SCREEN = { widthPx: 400, heightPx: 300 };
@@ -57,5 +58,23 @@ test("a drag start is checked too; no screenshot, a click from a fresh read, or 
   await assert.rejects(session.act("agent", { type: "drag", from: { x: 200, y: 120 }, to: { x: 300, y: 120 }, fromShot: true }), /screen changed under the target/);
   await session.act("agent", { type: "click", x: 200, y: 120 });
   assert.equal(clicks(driver), 2, "a click without fromShot (coordinates from a fresh page read) is not compared");
+  await session.close();
+});
+
+// `noyau-browser read` prints places (@x,y) that the agent then clicks: they are of the moment of that read.
+test("a click on a place given by the browser's page read is not compared with an older screenshot", async () => {
+  const driver = pagedDriver();
+  const session = await open(driver);
+  const tab = new ComputerTab({ sessionId: "agent", profileId: "admin", url: "", now: Date.now, screenControl: { acquire: async () => session, get: () => session } });
+  await session.screenshot();
+  // The page changed since (the agent opened the sign-up), then the agent reads it.
+  driver.shifted = true;
+  await tab.read();
+  await session.act("agent", { type: "click", x: 200, y: 180, fromShot: true });
+  assert.equal(clicks(driver), 1);
+  // The guard stays: a page that moves after the read still refuses the click.
+  driver.shifted = false;
+  await assert.rejects(session.act("agent", { type: "click", x: 200, y: 180, fromShot: true }), /screen changed under the target/);
+  assert.equal(clicks(driver), 1);
   await session.close();
 });
