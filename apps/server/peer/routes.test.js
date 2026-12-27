@@ -1,7 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // The wired server: who may manage pairings, and what the public side answers when nothing is open.
 import assert from "node:assert/strict";
+import crypto from "node:crypto";
+import fs from "node:fs/promises";
+import path from "node:path";
 import test from "node:test";
+import { applyRestore } from "../backup/apply.js";
+import { Repository } from "../backup/repository.js";
+import { describeSnapshot, stage } from "../backup/restore.js";
 import { hasTmux, request, startServer } from "../test-support/real-server.js";
 
 test("pairings are the signed-in owner's alone, and the public side says nothing without a window", { skip: !hasTmux, timeout: 120_000 }, async (t) => {
@@ -19,4 +25,79 @@ test("pairings are the signed-in owner's alone, and the public side says nothing
   assert.equal(open.status, 403);
   const stranger = await request(server.port, null, "GET", "/api/peer/v1/repositories/abc/list?dir=index", { headers: { authorization: `Noyau-Peer ${"x".repeat(43)}` } });
   assert.ok([401, 403].includes(stranger.status), String(stranger.status));
+});
+
+async function signedIn(server) {
+  await server.alex("POST", "/api/profiles/alex/password", { json: { password: "motdepasse-test-1" } });
+  const session = await request(server.port, null, "POST", "/api/auth", { json: { profileId: "alex", password: "motdepasse-test-1" } });
+  const owner = server.anyone(session.data.token);
+  return async (method, url, json) => {
+    const answer = await owner(method, `/api/peers${url}`, json ? { json } : undefined);
+    assert.equal(answer.status, 200, `${method} ${url}: ${JSON.stringify(answer.data)}`);
+    return answer.data;
+  };
+}
+
+async function bytes(dir) {
+  let total = 0;
+  for (const entry of await fs.readdir(dir, { withFileTypes: true, recursive: true })) if (entry.isFile()) total += (await fs.stat(path.join(entry.parentPath, entry.name))).size;
+  return total;
+}
+
+test("two real servers: pair, copy, change, copy again, restore elsewhere and compare", { skip: !hasTmux, timeout: 240_000 }, async (t) => {
+  const env = { NOYAU_TEST_PAIRING_LOOPBACK: "1" };
+  const [keeperServer, sourceServer] = [await startServer(t, { env }), await startServer(t, { env })];
+  const [keeper, source] = [await signedIn(keeperServer), await signedIn(sourceServer)];
+  const write = async (relative, content) => {
+    const file = path.join(sourceServer.data, relative);
+    await fs.mkdir(path.dirname(file), { recursive: true });
+    await fs.writeFile(file, content);
+  };
+  await write("conversation-history/a.jsonl", '{"n":1}\n');
+  await write("uploads/a-1-abc.png", crypto.randomBytes(2 * 1024 * 1024));
+
+  await keeper("POST", "/window", {});
+  const started = await source("POST", "/pair/start", { address: `127.0.0.1:${keeperServer.port}`, role: "keep" });
+  const asked = (await keeper("GET", "")).window.request;
+  await keeper("POST", "/window/confirm", { pairingId: asked.id, digits: started.pairing.code });
+  const { pairing } = await source("POST", "/pair/confirm", { digits: asked.code });
+  await source("POST", "/pair/activate", { confirmation: pairing.recoveryKey.split("-")[pairing.askGroup - 1] });
+
+  const settled = async (after = "") => {
+    for (const deadline = Date.now() + 90_000; Date.now() < deadline; await new Promise((done) => setTimeout(done, 200))) {
+      const status = await source("GET", "");
+      const [destination] = status.destinations;
+      if (!status.progress && destination.lastRunAt > after) return destination;
+    }
+    throw new Error("the copy did not finish");
+  };
+  const first = await settled();
+  assert.equal(first.lastError, null);
+  assert.equal(first.last.status, "complete");
+  const received = path.join(keeperServer.data, "peers", "received");
+  const before = await bytes(received);
+  assert.ok(before > 2 * 1024 * 1024);
+
+  await write("conversation-history/a.jsonl", '{"n":1}\n{"n":2}\n');
+  await source("POST", `/destinations/${first.id}/run`, {});
+  const second = await settled(first.lastRunAt);
+  assert.equal(second.lastError, null);
+  assert.ok(await bytes(received) - before < 500_000, "the unchanged upload did not travel again");
+
+  const root = (await keeper("GET", "")).received[0].folder;
+  const repository = await Repository.open(root, { recoveryKey: pairing.recoveryKey });
+  const latest = (await repository.readAll()).snapshots.sort((a, b) => a.manifest.createdAt.localeCompare(b.manifest.createdAt)).at(-1);
+  const home = path.join(sourceServer.dir, "elsewhere");
+  const target = { home, dataDir: path.join(home, "data"), workspaceRoot: path.join(home, "code") };
+  await fs.mkdir(target.dataDir, { recursive: true });
+  await stage(repository, await describeSnapshot(repository, latest.name), { type: "all" }, target, { signIns: true });
+  assert.deepEqual((await applyRestore(target.dataDir, { home })).failed, []);
+  for (const name of ["conversation-history/a.jsonl", "uploads/a-1-abc.png"]) {
+    assert.deepEqual(await fs.readFile(path.join(target.dataDir, name)), await fs.readFile(path.join(sourceServer.data, name)), name);
+  }
+  // A restore writes JSON files back in its own layout: same content.
+  for (const name of ["projects.json", "sessions.json"]) {
+    const [restored, original] = await Promise.all([target.dataDir, sourceServer.data].map(async (dir) => JSON.parse(await fs.readFile(path.join(dir, name), "utf8"))));
+    assert.deepEqual(Object.keys(restored).sort(), Object.keys(original).sort(), name);
+  }
 });
