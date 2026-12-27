@@ -116,14 +116,17 @@ export class WifiPairing {
   }
 
   // version: phones before 2 do not know "paused"; "no-window" makes them say to open "Connect a phone" and wait.
+  #notPaused(ip, device, version) {
+    if (this.pausedUntil <= this.now()) return;
+    this.audit("wifi-pairing.refused", { ip, device, reason: "paused" });
+    throw new PairingError(403, Number(version) >= 2 ? "paused" : "no-window", "New requests are paused. Wait, or open Connect a phone in Noyau.");
+  }
+
   async start({ phoneKey, device, ip, version = 1 }) {
     this.#expire();
     const label = cleanDevice(device);
     if (!this.enabled()) { this.audit("wifi-pairing.refused", { ip, device: label, reason: "disabled" }); throw new PairingError(403, "pairing-disabled", "Wi-Fi pairing is disabled on this server."); }
-    if (this.pausedUntil > this.now()) {
-      this.audit("wifi-pairing.refused", { ip, device: label, reason: "paused" });
-      throw new PairingError(403, Number(version) >= 2 ? "paused" : "no-window", "New requests are paused. Wait, or open Connect a phone in Noyau.");
-    }
+    this.#notPaused(ip, label, version);
     const limited = this.#limit(ip);
     if (limited) { this.audit("wifi-pairing.rate-limited", { ip, device: label, scope: limited }); throw new PairingError(429, "rate-limited", "Too many attempts. Try again later."); }
     this.#free(ip, label);
@@ -138,7 +141,9 @@ export class WifiPairing {
     const serverNonce = randomNonce();
     const id = crypto.randomBytes(16).toString("hex");
     const commit = await commitment({ serverNonce, spki, phoneKey, serverKey: server.publicKey });
-    // Checked again after the awaits: two starts at once must not overwrite each other.
+    // Checked again after the awaits: two starts at once must not overwrite each other, nor slip past a pause.
+    this.#expire();
+    this.#notPaused(ip, label, version);
     this.#free(ip, label);
     this.request = {
       id, device: label, ip, spki, phoneKey, serverKey: server.publicKey, serverPrivate: server.privateKey, serverNonce,

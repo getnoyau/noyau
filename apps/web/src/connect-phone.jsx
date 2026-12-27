@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import qrcode from "qrcode-generator";
 import { AppIcon } from "./app-icon.jsx";
 import { tr } from "./i18n.js";
@@ -29,15 +29,31 @@ export default function ConnectPhone({ api }) {
   const load = useCallback(async () => {
     try { setStatus(await api("/api/pairing/window")); } catch (failure) { setError(failure?.message || tr("common.actionFailed")); }
   }, [api]);
-  // Opening this panel says a phone is expected: it lifts the pause that follows a refused or abandoned request.
+  // Seeing this block, or asking for the QR code, says a phone is expected: it lifts the pause that follows a refused
+  // or abandoned request. Being mounted says nothing: on a wide screen Settings mounts every section, hidden.
   const resume = useCallback(async () => {
     try { await api("/api/pairing/resume", { method: "POST" }); } catch { /* an older server has no pause */ }
     await load();
   }, [api, load]);
-  useEffect(() => { void resume(); }, [resume]);
-  // A request refused while the panel stays open pauses again: the panel says so.
+  const [block, setBlock] = useState(null);
+  const visible = useRef(false);
+  useEffect(() => { void load(); }, [load]);
   useEffect(() => {
-    const timer = setInterval(() => { if (!document.hidden) void load(); }, 5000);
+    if (!block) return undefined;
+    let pending = false;
+    const lift = () => { if (pending && !document.hidden) { pending = false; void resume(); } };
+    const observer = new IntersectionObserver(([entry]) => {
+      pending = entry.isIntersecting && !visible.current;
+      visible.current = entry.isIntersecting;
+      lift();
+    });
+    observer.observe(block);
+    document.addEventListener("visibilitychange", lift);
+    return () => { observer.disconnect(); document.removeEventListener("visibilitychange", lift); visible.current = false; };
+  }, [block, resume]);
+  // A request refused while the block stays on screen pauses again: it says so.
+  useEffect(() => {
+    const timer = setInterval(() => { if (visible.current && !document.hidden) void load(); }, 5000);
     return () => clearInterval(timer);
   }, [load]);
 
@@ -54,7 +70,7 @@ export default function ConnectPhone({ api }) {
   };
 
   return <>
-    <article className="nycp-head" data-testid="connect-phone">
+    <article ref={setBlock} className="nycp-head" data-testid="connect-phone">
       <span className="setting-symbol" aria-hidden="true"><AppIcon name="phone" /></span>
       <div>
         <strong>{tr("connect.connectPhone")}</strong>

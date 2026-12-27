@@ -110,6 +110,25 @@ test("reveal, cancel, new request: refused", async () => {
   await expect(ask("127.0.0.3")).rejects.toMatchObject({ code: "paused" });
 });
 
+// A wide screen mounts every Settings section, hidden: only seeing "Connect a phone" lifts the pause.
+test("Settings opened on another section leaves the pause; showing Connect a phone lifts it", async ({ browser }) => {
+  const page = await signedIn(browser, "sam", 1280);
+  const pairing = await ask("127.0.0.2");
+  await cancelPairing({ call: phone("127.0.0.2"), pairing });
+  const paused = async () => (await server.sam("GET", "/api/pairing/request")).data.paused;
+  const base = `https://127.0.0.1:${server.port}`;
+  await page.goto(`${base}/?view=settings&section=chrome`);
+  await expect(page.getByTestId("connect-phone")).toBeAttached();
+  await expect(page.getByTestId("connect-phone")).toBeHidden();
+  // Longer than the block takes to load its status and, if it wrongly did, to lift the pause.
+  await page.waitForTimeout(1500);
+  expect(await paused()).toBe(true);
+  await page.goto(`${base}/?view=settings&section=general`);
+  await expect(page.getByTestId("connect-phone")).toBeAttached();
+  await page.getByTestId("connect-phone").scrollIntoViewIfNeeded();
+  await expect.poll(paused).toBe(false);
+});
+
 test("the sixth request from one address in ten minutes is rate limited", async () => {
   for (let attempt = 0; attempt < 5; attempt++) {
     const pairing = await ask("127.0.0.4");

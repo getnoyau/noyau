@@ -116,6 +116,14 @@ test("two starts at the same moment do not overwrite each other", async () => {
   assert.deepEqual(results.map((item) => item.status).sort(), ["fulfilled", "rejected"]);
 });
 
+test("a pause that starts while a request is being prepared still refuses it", async () => {
+  let other = null;
+  const { pairing } = setup({ spki: async () => { other?.(); return SPKI; } });
+  other = () => { pairing.pausedUntil = 2_000_000; };
+  await assert.rejects(pairing.start({ phoneKey: (await generateKeyPair()).publicKey, device: "x", ip: "192.168.1.20", version: 2 }), { code: "paused" });
+  assert.equal(pairing.request, null);
+});
+
 test("a request that never reveals is dropped after ten seconds, without a pause", async () => {
   const { pairing, tick } = setup();
   const keys = await generateKeyPair();
