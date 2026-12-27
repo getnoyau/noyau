@@ -39,6 +39,8 @@ test("refreshLocalTls reissues with the same key and authority, and leaves an ad
   execFileSync("openssl", ["req", "-new", "-key", key, "-out", csr, "-subj", "/CN=Noyau"]);
   await fs.writeFile(ext, "subjectAltName=DNS:localhost,IP:127.0.0.1\n");
   execFileSync("openssl", ["x509", "-req", "-in", csr, "-CA", path.join(dir, "tls", "ca-cert.cer"), "-CAkey", path.join(dir, "tls", "ca-key.pem"), "-CAcreateserial", "-out", env.NOYAU_TLS_CERT, "-days", "825", "-extfile", ext], { stdio: "ignore" });
+  // An install from before certificates were kept has no history.
+  await fs.rm(path.join(dir, "tls", "issued"), { recursive: true });
   const hasLan = Object.values(os.networkInterfaces()).flat().some((item) => item?.family === "IPv4" && !item.internal);
   if (!hasLan) return;
   assert.equal(await refreshLocalTls(dir, env), true);

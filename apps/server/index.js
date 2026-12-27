@@ -8,7 +8,7 @@ import { httpErrorStatus, logHttpError, publicError, publicErrorMessage } from "
 import { errorKeys } from "./error-keys.js";
 import { NotQuestionsStore } from "./not-questions.js";
 import { PromptTriage } from "./todos/prompt-triage.js";
-import { ensureLocalTls, refreshLocalTls } from "./local-tls.js";
+import { createLocalTlsServer, ensureLocalTls, refreshLocalTls } from "./local-tls.js";
 import { DevicePresence } from "./device-presence.js";
 import { followMove } from "./data-move.js";
 import { geminiPrivacySettings } from "./engine-privacy.js";
@@ -4142,19 +4142,16 @@ if (process.env.NODE_ENV === "production") {
 }
 
 const server = http.createServer(app);
-const secureServer = !serverConfig.behindProxy && process.env.NOYAU_TLS_CERT && process.env.NOYAU_TLS_KEY
-  ? https.createServer({
-      cert: await fs.readFile(process.env.NOYAU_TLS_CERT),
-      key: await fs.readFile(process.env.NOYAU_TLS_KEY),
-      minVersion: "TLSv1.2",
-    }, app)
+const localTls = !serverConfig.behindProxy && process.env.NOYAU_TLS_CERT && process.env.NOYAU_TLS_KEY
+  ? await createLocalTlsServer(app, dataDir)
   : null;
+const secureServer = localTls?.server || null;
 if (process.env.NOYAU_TLS_CERT) runnerPinValue = certificatePin(await fs.readFile(process.env.NOYAU_TLS_CERT, "utf8").catch(() => ""));
 // A VPN or network joined after startup gets an address the local certificate must name, or phones refuse wss:// on it.
 if (secureServer) setInterval(() => {
   void refreshLocalTls(dataDir).then(async (reissued) => {
     if (!reissued) return;
-    secureServer.setSecureContext({ cert: await fs.readFile(process.env.NOYAU_TLS_CERT), key: await fs.readFile(process.env.NOYAU_TLS_KEY), minVersion: "TLSv1.2" });
+    await localTls.reload();
     console.log("Local HTTPS certificate reissued for the machine's new addresses.");
   }).catch((error) => console.warn(`Local HTTPS certificate not reissued: ${error.message}`));
 }, 5 * 60_000).unref();

@@ -2,9 +2,11 @@
 import { execFile } from "node:child_process";
 import crypto from "node:crypto";
 import fs from "node:fs/promises";
+import https from "node:https";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
+import tls from "node:tls";
 import { promisify } from "node:util";
 
 const run = promisify(execFile);
@@ -62,7 +64,7 @@ nameConstraints = critical, ${permitted.join(", ")}
 const RENEW_BEFORE_MS = 30 * 86_400_000;
 const files = (dataDir) => {
   const dir = path.join(dataDir, "tls");
-  return { dir, ca: path.join(dir, "ca-cert.cer"), caKey: path.join(dir, "ca-key.pem"), cert: path.join(dir, "server-cert.pem"), key: path.join(dir, "server-key.pem") };
+  return { dir, issued: path.join(dir, "issued"), ca: path.join(dir, "ca-cert.cer"), caKey: path.join(dir, "ca-key.pem"), cert: path.join(dir, "server-cert.pem"), key: path.join(dir, "server-key.pem") };
 };
 
 // Why the local certificate must be reissued: an address it does not name (a VPN or network added after install) or a near expiry.
@@ -76,26 +78,104 @@ export function staleReason(pem, interfaces = os.networkInterfaces(), hostname =
 }
 
 // Same key, so the runner's public-key pin and devices trusting the local authority keep working.
-async function issueServerCert({ dir, ca, caKey, cert, key }, newKey) {
+async function issueServerCert({ dir, ca, caKey, cert, key }, newKey, network) {
   const csr = path.join(dir, "server.csr"), ext = path.join(dir, "server.ext");
   await run("openssl", ["req", "-new", ...(newKey ? ["-newkey", "rsa:2048", "-nodes", "-keyout", key] : ["-key", key]), "-out", csr, "-subj", "/CN=Noyau"]);
-  await fs.writeFile(ext, `subjectAltName=${localAltNames()}\nextendedKeyUsage=serverAuth\n`);
+  await fs.writeFile(ext, `subjectAltName=${localAltNames(network?.interfaces, network?.hostname)}\nextendedKeyUsage=serverAuth\n`);
   await run("openssl", ["x509", "-req", "-in", csr, "-CA", ca, "-CAkey", caKey, "-CAcreateserial", "-out", cert, "-days", "825", "-sha256", "-extfile", ext]);
   await Promise.all([fs.chmod(key, 0o600), fs.rm(csr, { force: true }), fs.rm(ext, { force: true })]);
 }
 
-/** Reissues Noyau's own server certificate when it no longer covers this machine; false for a certificate the admin provided. */
-export async function refreshLocalTls(dataDir, env = process.env) {
+const isLocalInstall = async (paths, env) => env.NOYAU_TLS_CERT === paths.cert && (await exists(paths.caKey));
+
+// A browser may hold a hand-made exception for any certificate served: none is thrown away while it is still good.
+async function keepCertificate({ issued }, pem) {
+  await fs.mkdir(issued, { recursive: true, mode: 0o700 });
+  const names = await fs.readdir(issued);
+  for (const name of names) if ((await fs.readFile(path.join(issued, name), "utf8")) === pem) return;
+  // Names sort in the order of issue, also within one millisecond.
+  const last = Math.max(0, ...names.map((name) => Number.parseInt(name, 10) || 0));
+  await fs.writeFile(path.join(issued, `${String(Math.max(Date.now(), last + 1)).padStart(15, "0")}.pem`), pem);
+}
+
+/** The certificates still good to serve, oldest first: same authority, same key, not near their expiry. */
+export async function issuedCertificates(dataDir, env = process.env, now = Date.now()) {
   const paths = files(dataDir);
-  if (env.NOYAU_TLS_CERT !== paths.cert || !(await exists(paths.caKey))) return false;
+  if (!(await isLocalInstall(paths, env))) return [];
+  const authority = new crypto.X509Certificate(await fs.readFile(paths.ca)).publicKey;
+  const key = crypto.createPrivateKey(await fs.readFile(paths.key));
+  const names = (await fs.readdir(paths.issued).catch(() => [])).sort();
+  const current = await fs.readFile(paths.cert, "utf8");
+  const kept = await Promise.all(names.map((name) => fs.readFile(path.join(paths.issued, name), "utf8")));
+  return [...new Set([...kept, current])].flatMap((pem) => {
+    try {
+      const x509 = new crypto.X509Certificate(pem);
+      const usable = Date.parse(x509.validTo) - now >= RENEW_BEFORE_MS && x509.verify(authority) && x509.checkPrivateKey(key);
+      return usable ? [{ pem, x509 }] : [];
+    } catch { return []; }
+  });
+}
+
+// The oldest certificate naming what the client asked for: the name when it sends one, else the address it reached (none does).
+export function certificateFor(certificates, { address = "", servername = "" }) {
+  const ip = address.replace(/^::ffff:/, "");
+  return certificates.find(({ x509 }) => (servername ? x509.checkHost(servername) : net.isIP(ip) && x509.checkIP(ip)));
+}
+
+/**
+ * Reissues Noyau's own server certificate for an address no certificate still good names, or near expiry.
+ * False when nothing was issued, and always for a certificate the admin provided.
+ */
+export async function refreshLocalTls(dataDir, env = process.env, { network, now = Date.now() } = {}) {
+  const paths = files(dataDir);
+  if (!(await isLocalInstall(paths, env))) return false;
   const pem = await fs.readFile(paths.cert, "utf8").catch(() => "");
-  if (!staleReason(pem)) return false;
-  await issueServerCert(paths, false);
+  const reason = staleReason(pem, network?.interfaces, network?.hostname, now);
+  if (pem && reason !== "unreadable") await keepCertificate(paths, pem);
+  if (!reason) return false;
+  if (reason.startsWith("missing")) {
+    const certificates = await issuedCertificates(dataDir, env, now);
+    const addresses = localAltNames(network?.interfaces, network?.hostname).split(",").filter((entry) => entry.startsWith("IP:")).map((entry) => entry.slice(3));
+    // Back on a network an earlier certificate already covers.
+    if (addresses.every((address) => certificateFor(certificates, { address }))) return false;
+  }
+  await issueServerCert(paths, false, network);
+  await keepCertificate(paths, await fs.readFile(paths.cert, "utf8"));
   return true;
 }
 
+/**
+ * The HTTPS server. With Noyau's own certificate, each connection gets the one its client may already have accepted;
+ * an administrator's certificate is served as it is. `reload` reads the certificates again.
+ */
+export async function createLocalTlsServer(app, dataDir, env = process.env) {
+  let certificates = [], contexts = new Map(), key, served;
+  const context = ({ pem }) => contexts.get(pem) || contexts.set(pem, tls.createSecureContext({ cert: pem, key, minVersion: "TLSv1.2" })).get(pem);
+  const read = async () => {
+    const options = { cert: await fs.readFile(env.NOYAU_TLS_CERT), key: await fs.readFile(env.NOYAU_TLS_KEY), minVersion: "TLSv1.2" };
+    certificates = await issuedCertificates(dataDir, env);
+    contexts = new Map(); key = options.key; served = null;
+    return options;
+  };
+  const server = https.createServer({
+    ...(await read()),
+    SNICallback: (servername, done) => {
+      const match = certificateFor(certificates, { servername });
+      done(null, match && context(match));
+    },
+  }, app);
+  // Runs before Node's own listener, which takes the certificate in place at this instant.
+  server.prependListener("connection", (socket) => {
+    const chosen = certificateFor(certificates, { address: socket.localAddress }) || certificates.at(-1);
+    if (!chosen || chosen.pem === served) return;
+    server.setSecureContext({ cert: chosen.pem, key, minVersion: "TLSv1.2" });
+    served = chosen.pem;
+  });
+  return { server, reload: async () => server.setSecureContext(await read()) };
+}
+
 // The terminal, push and PWA features need HTTPS: a fresh install gets its own local authority.
-export async function ensureLocalTls(dataDir, env = process.env, { extraNames = [] } = {}) {
+export async function ensureLocalTls(dataDir, env = process.env, { extraNames = [], network } = {}) {
   if (env.NOYAU_TLS_CERT && env.NOYAU_TLS_KEY) return { generated: false, configured: true };
   const paths = files(dataDir);
   const { dir, ca, caKey, cert, key } = paths;
@@ -103,16 +183,16 @@ export async function ensureLocalTls(dataDir, env = process.env, { extraNames = 
   if (generated) {
     await fs.mkdir(dir, { recursive: true, mode: 0o700 });
     const config = path.join(dir, "ca.cnf");
-    await fs.writeFile(config, caConfig(localCaPermitted(os.networkInterfaces(), os.hostname(), extraNames)));
+    await fs.writeFile(config, caConfig(localCaPermitted(network?.interfaces, network?.hostname, extraNames)));
     try {
       await run("openssl", ["req", "-x509", "-newkey", "rsa:2048", "-nodes", "-keyout", caKey, "-out", ca, "-days", "3650", "-config", config]);
     } finally { await fs.rm(config, { force: true }); }
-    await issueServerCert(paths, true);
+    await issueServerCert(paths, true, network);
     await fs.chmod(caKey, 0o600);
   }
   env.NOYAU_TLS_CERT = cert;
   env.NOYAU_TLS_KEY = key;
   env.NOYAU_CA_CERT = ca;
-  const reissued = !generated && await refreshLocalTls(dataDir, env);
+  const reissued = await refreshLocalTls(dataDir, env, { network }) && !generated;
   return { generated, reissued, configured: true };
 }
