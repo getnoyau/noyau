@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { composeModel, currentSelection, defaultModelEntry, parseAntigravityModels, parseCodexModels, transcriptModel } from "../apps/server/engine-catalog.js";
+import { composeModel, currentSelection, defaultModelEntry, parseAntigravityModels, parseCodexModels, transcriptTurn } from "../apps/server/engine-catalog.js";
 import { compareVersions, EngineUpdates, parseVersion, processStartMs, startedBeforeInstall } from "../apps/server/engine-updates.js";
 import { launchPlan } from "../apps/server/agent-restrictions.js";
 
@@ -12,7 +12,7 @@ test("groups Antigravity models by effort encoded in their id", () => {
   const models = parseAntigravityModels("Fetching available models...\ngemini-4-argon-high\tGemini 4 Argon (High)\ngemini-4-argon-low\tGemini 4 Argon (Low)\ngemini-4-argon-medium\tGemini 4 Argon (Medium)\ngpt-oss-120b-medium\tGPT-OSS 120B (Medium)\n");
   assert.deepEqual(models.map((model) => [model.id, model.label, model.efforts]), [["gemini-4-argon", "Gemini 4 Argon", ["low", "medium", "high"]], ["gpt-oss-120b", "GPT-OSS 120B", ["medium"]]]);
   assert.equal(composeModel(models[0], "high"), "gemini-4-argon-high");
-  assert.deepEqual(currentSelection(models, { model: "gemini-4-argon-low" }, "antigravity"), { model: "gemini-4-argon", effort: "low", label: "Gemini 4 Argon" });
+  assert.deepEqual(currentSelection(models, { model: "gemini-4-argon-low" }, "antigravity"), { model: "gemini-4-argon", effort: "low", label: "Gemini 4 Argon", differs: false });
 });
 
 test("keeps only listed Codex models with their own effort levels", () => {
@@ -70,9 +70,14 @@ test("reads the model Claude really used and matches a default by name", async (
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "transcript-"));
   t.after(() => fs.rm(dir, { recursive: true, force: true }));
   const file = path.join(dir, "t.jsonl");
-  await fs.writeFile(file, '{"message":{"model":"claude-sonnet-5-5"}}\n{"message":{"model":"<synthetic>"}}\n{"message":{"model":"claude-opus-5-5"}}\n{"message":{"model":"<synthetic>"}}\n');
-  assert.equal(await transcriptModel(file), "claude-opus-5-5");
-  assert.equal(await transcriptModel(path.join(dir, "absent.jsonl")), null);
+  const line = (model, extra = {}) => `${JSON.stringify({ type: "assistant", timestamp: "2026-12-27T10:00:00.000Z", message: { model }, ...extra })}\n`;
+  await fs.writeFile(file, [
+    line("claude-sonnet-5-5"), line("claude-opus-5-5"), line("<synthetic>"),
+    // A sub-agent and a line that is not a reply do not say what the agent runs.
+    line("claude-haiku-5-5", { isSidechain: true }), line("claude-fable-5-2", { type: "user" }),
+  ].join(""));
+  assert.deepEqual(await transcriptTurn(file), { model: "claude-opus-5-5", at: Date.parse("2026-12-27T10:00:00.000Z") });
+  assert.equal(await transcriptTurn(path.join(dir, "absent.jsonl")), null);
   assert.equal(defaultModelEntry([{ id: "opus", label: "Opus 5.5" }, { id: "gpt-a", label: "A" }], { label: "Opus 5.5" }).id, "opus");
   assert.equal(defaultModelEntry([{ id: "opus", label: "Opus 5.5" }], { label: null }), null);
 });
