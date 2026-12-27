@@ -266,6 +266,8 @@ test("after a lock: nobody waits long for a request, and closing meanwhile leave
   const { driver, live, keys } = await lockedDriver(t, { reopenPatienceMs: 300 });
   live("asking");
   await assert.rejects(driver.capture(), (error) => /asks the person again/.test(error.message) && error.isForAgent === true);
+  // On a busy machine the answer to the agent comes before the new helper has started: the last line is then the first one's.
+  await until(() => keys().length === 2, "the helper that asks the person again");
   const [pid] = keys().at(-1);
   assert.ok(isAlive(pid));
   const waiting = assert.rejects(driver.capture());
