@@ -12,7 +12,8 @@ const HEX = /^#[0-9a-f]{6}$/i;
 
 const refuse = (message, statusCode) => Object.assign(new Error(message), { statusCode });
 const clip = (value, max) => String(value ?? "").trim().slice(0, max);
-// The image engine runs with every permission: a picture's description reaches it as plain words only.
+// Tidies a picture's description into plain words. Not a protection: a plain sentence can still instruct the image
+// engine, which runs with every permission; the owner reading it and clicking is what stands between the two.
 export const pictureWords = (value) => clip(String(value ?? "").replace(/[^\p{L}\p{M}\p{N} ,'-]+/gu, " ").replace(/\s+/g, " "), 300);
 export const cleanInstruction = (value) => clip(String(value ?? "").replace(/\s+/g, " "), INSTRUCTION_MAX);
 

@@ -92,3 +92,40 @@ for (const { width, height } of [{ width: 1280, height: 860 }, { width: 390, hei
     } finally { await context.close(); }
   });
 }
+
+test("an answer that arrives after the project changed stays out of the other project's form", async ({ browser }) => {
+  const context = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1280, height: 860 } });
+  try {
+    await noyau.login(context);
+    const make = async (name) => { const created = await noyau.api(context, "POST", "/api/projects", { name }); return (created.project || created).id; };
+    const [first, second] = [await make("Switch A"), await make("Switch B")];
+    await context.addInitScript((value) => {
+      localStorage.setItem("noyau:playbooks-project", value);
+      localStorage.setItem("noyau:guide", JSON.stringify({ tourDone: true, tourSeen: true }));
+    }, first);
+    const page = await context.newPage();
+    await page.goto(`${noyau.url}/?view=playbooks&project=${first}`);
+    await page.locator(".pb-card:not(.pb-skeleton)").filter({ hasText: /YouTube/ }).first().click();
+    const form = page.locator(".pb-account");
+    const bio = form.locator("#pb-account-bio");
+    // Both answers are held until the other project's form is on screen.
+    const held = [];
+    await page.route(/\/playbooks\/form\/[^/]+\/(bio|source)$/, (route) => (route.request().method() === "POST" ? held.push(route) : route.continue()));
+    await form.getByTestId("pb-bio-rewrite").click();
+    await form.getByTestId("pb-avatar-file").setInputFiles({ name: "late.png", mimeType: "image/png", buffer: Buffer.from("late") });
+    await expect.poll(() => held.length).toBe(2);
+    await form.locator("#pb-account-project").selectOption(second);
+    await expect(bio).toBeVisible();
+    await bio.fill("Second project's bio.");
+    const logo = await form.getByTestId("pb-avatar-name").textContent();
+    for (const route of held) {
+      const answered = page.waitForResponse(route.request().url());
+      await route.fulfill({ contentType: "application/json", body: JSON.stringify(route.request().url().endsWith("/bio") ? { bio: "First project's bio." } : { path: ".noyau/files/late.png" }) });
+      await (await answered).finished();
+    }
+    await expect(form.getByTestId("pb-bio-rewrite")).toBeEnabled();
+    await expect(form.getByTestId("pb-bio-restore")).toHaveCount(0);
+    await expect(bio).toHaveValue("Second project's bio.");
+    await expect(form.getByTestId("pb-avatar-name")).toHaveText(logo);
+  } finally { await context.close(); }
+});

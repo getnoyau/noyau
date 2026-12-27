@@ -1,0 +1,6 @@
+{
+  "kind": "patch",
+  "en": [
+    "Changing project while the social account form waits for an answer no longer puts it in the other project's form."
+  ]
+}

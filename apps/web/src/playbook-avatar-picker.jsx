@@ -7,7 +7,7 @@ import { tr } from "./i18n.js";
 import { ProjectImage } from "./app/project-icons.jsx";
 import { ImageCandidateGrid } from "./ui/image-candidate-grid.jsx";
 import { toBase64 } from "./vault-bytes.js";
-import { aiError } from "./playbook-bio-writer.jsx";
+import { aiError, useMounted } from "./playbook-bio-writer.jsx";
 import { textWidth } from "../../../packages/shared/social-banner.js";
 import { accountPlan, isFinishedAsset, NETWORKS } from "../../../packages/shared/social-account.js";
 
@@ -86,6 +86,7 @@ export function AvatarPicker({ api, projectId, playbookId, network, values, tran
   const [instruction, setInstruction] = useState("");
   // The request on show: a slower, older one (or a closed panel) must not come back over it.
   const requestRef = useRef(0);
+  const mounted = useMounted();
   useEffect(() => () => { requestRef.current += 1; }, []);
   const fileRef = useRef(null);
   const value = values.avatar || DEFAULT_SOURCE;
@@ -148,6 +149,7 @@ export function AvatarPicker({ api, projectId, playbookId, network, values, tran
     setIsUploading(true); setUploadError("");
     try {
       const reply = await api(`${base}/source`, { method: "POST", body: JSON.stringify({ name: file.name, mime: file.type, data: toBase64(await file.arrayBuffer()) }) });
+      if (!mounted.current) return;
       onChange(field.id, reply.path);
       setIsBrowsing(false);
     } catch (failure) { setUploadError(failure.message); } finally { setIsUploading(false); }
