@@ -95,12 +95,6 @@ function mergeSharedHooks(hooks, shared) {
   }
 }
 
-// True for an agent whose launch settings report no quota (started before the status line was added to them).
-export async function lacksQuotaReport(runtimeFile) {
-  const settings = await fs.readFile(runtimeFile, "utf8").then(JSON.parse).catch(() => null);
-  return Boolean(settings) && !String(settings.statusLine?.command || "").includes("claude-statusline");
-}
-
 /**
  * Settings for an agent on a named Claude account. Any doubt about its hooks or provider cancels the launch:
  * an account switch must never start an agent that Noyau cannot follow, or that talks to another provider.

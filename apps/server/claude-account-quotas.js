@@ -22,13 +22,12 @@ export class ClaudeAccountQuotas {
   // accountInUse(id): an agent runs on that account, so its token is left to that agent.
   // accountRunning(id): any agent runs on that account, sandboxed ones included.
   // onLimitResetsGained(name, left): the account named was granted more limit resets than last read.
-  constructor({ accounts, store, primaryQuota, quotaFactory, interval = 5 * 60_000, now = () => Date.now(), accountInUse = async () => true, accountRunning = async () => false, silentAgents = async () => 0, cliVersion, onLimitResetsGained = () => {} }) {
-    Object.assign(this, { accounts, store, primaryQuota, interval, now, silentAgents });
-    this.silent = new Map();
+  constructor({ accounts, store, primaryQuota, quotaFactory, interval = 5 * 60_000, now = () => Date.now(), accountInUse = async () => true, accountRunning = async () => false, cliVersion, command, onLimitResetsGained = () => {} }) {
+    Object.assign(this, { accounts, store, primaryQuota, interval, now });
     this.quotaFactory = quotaFactory || ((id) => new ClaudeQuotaService({
       setupDir: accounts.configFor(id), store, storeKey: `claude-account:${id}`, credentialsFile: path.join(accounts.configFor(id), ".credentials.json"),
       renew: accounts.renewToken ? () => accounts.renewToken(id) : null, canRenew: async () => !(await accountInUse(id)), running: () => accountRunning(id),
-      cliVersion, onLimitResetsGained: (left) => onLimitResetsGained(this.entries().find((entry) => entry.id === id)?.name || id, left),
+      cliVersion, command, onLimitResetsGained: (left) => onLimitResetsGained(this.entries().find((entry) => entry.id === id)?.name || id, left),
     }));
     this.statuses = new Map(); this.services = new Map(); this.inspected = new Map(); this.checkedAt = null; this.pending = null; this.choosing = null; this.choseAt = 0; this.identityPending = null; this.timer = null; this.identityTimer = null;
   }
@@ -44,22 +43,30 @@ export class ClaudeAccountQuotas {
     })().finally(() => { this.choseAt = this.now(); this.choosing = null; });
     return this.choosing;
   }
-  async refresh({ includePrimary = false, choosing = false } = {}) {
+  // looked: a screen shows the quota. forced: the refresh button, which does not settle for a reading under way.
+  async refresh({ includePrimary = false, choosing = false, looked = false, forced = false } = {}) {
+    while (forced && this.pending) await this.pending.catch(() => {});
     if (this.pending) return this.pending;
     this.pending = (async () => {
       await this.refreshIdentities();
-      const entries = this.entries();
       if (includePrimary) await this.primaryQuota.refresh().catch(() => {});
-      for (const account of entries.slice(1)) {
-        if (account.router) continue;
-        try {
-          if (!this.services.has(account.id)) this.services.set(account.id, this.quotaFactory(account.id));
-          await this.services.get(account.id).refresh({ choosing: choosing && account.enabled !== false });
-        } catch (error) { logSwallowed(`claude-quota.${account.id}`, error, { repeatMs: HOURLY }); /* A missing or expired profile must not break the others. */ }
-      }
+      await this.read(() => true, { choosing, looked, forced });
       return this.view();
     })().finally(() => { this.pending = null; });
     return this.pending;
+  }
+  // Someone looks at the quotas: each account whose reading is due is read again (ClaudeQuotaService.isDue).
+  look(wanted = () => true) { return this.read(wanted, { looked: true }); }
+  async read(wanted, { choosing = false, looked = false, forced = false }) {
+    await Promise.all(this.entries().slice(1).filter((account) => !account.router && wanted(account.id)).map(async (account) => {
+      try {
+        await this.service(account.id).refresh({ choosing: choosing && account.enabled !== false, looked, forced });
+      } catch (error) { logSwallowed(`claude-quota.${account.id}`, error, { repeatMs: HOURLY }); /* A missing or expired profile must not break the others. */ }
+    }));
+  }
+  service(id) {
+    if (!this.services.has(id)) this.services.set(id, this.quotaFactory(id));
+    return this.services.get(id);
   }
   // Asked every 15 s: re-inspects an account only when its credentials changed, or every IDENTITY_MAX_AGE in any case.
   async inspectAccount(id) {
@@ -84,16 +91,12 @@ export class ClaudeAccountQuotas {
           changed.push(account.id);
         }
         statuses.set(account.id, status);
-        this.silent.set(account.id, await this.silentAgents(account.id).catch(() => 0));
       }
       this.statuses = statuses; this.checkedAt = new Date(this.now()).toISOString();
       for (const id of changed) {
         try {
           if (id === "primary") await this.primaryQuota.refresh();
-          else {
-            if (!this.services.has(id)) this.services.set(id, this.quotaFactory(id));
-            await this.services.get(id).refresh();
-          }
+          else await this.service(id).refresh({ looked: true });
         } catch { /* Leave the old quota cleared until a new reading succeeds. */ }
       }
       return this.view();
@@ -137,12 +140,12 @@ export class ClaudeAccountQuotas {
       const safeQuota = effectiveQuota ? { fiveHour: window(refreshExpiredWindow(effectiveQuota.fiveHour, this.now())), sevenDay: window(refreshExpiredWindow(effectiveQuota.sevenDay, this.now())), updatedAt: typeof effectiveQuota.updatedAt === "string" ? effectiveQuota.updatedAt : null, status: effectiveQuota.status === "loggedOut" ? "loggedOut" : null, source: ["usage-live", "statusline-live", "usage-poll-throttled"].includes(effectiveQuota.source) ? effectiveQuota.source : null, ...(effectiveQuota.limitResets ? { limitResets: effectiveQuota.limitResets, limitResetsUpdatedAt: effectiveQuota.limitResetsUpdatedAt } : {}) } : null;
       if (router) return { id, name, connected, plan: planBadge(router.preset || "api", router.label), router, identityKnown: false, duplicateOf: null, quota: null, checkedAt: this.statuses.has(id) ? this.checkedAt : null };
       const service = id === "primary" ? this.primaryQuota : this.services.get(id);
-      return { id, name, ...(loginExpiresAt ? { loginExpiresAt } : {}), ...(enabled === false ? { enabled: false } : {}), connected, plan: plan || null, identityKnown: Boolean(identity), duplicateOf, quota: safeQuota, checkedAt: this.statuses.has(id) ? this.checkedAt : null, ...(this.silent.get(id) ? { silentAgents: this.silent.get(id) } : {}), ...(service?.tokenExpired || (!connected && sessionLost) ? { tokenExpired: true } : {}) };
+      return { id, name, ...(loginExpiresAt ? { loginExpiresAt } : {}), ...(enabled === false ? { enabled: false } : {}), connected, plan: plan || null, identityKnown: Boolean(identity), duplicateOf, quota: safeQuota, checkedAt: this.statuses.has(id) ? this.checkedAt : null, ...(service?.isReading ? { reading: true } : {}), ...(service?.readFailed ? { readFailed: true } : {}), ...(service?.tokenExpired || (!connected && sessionLost) ? { tokenExpired: true } : {}) };
     });
   }
   start() {
     if (this.timer) return;
-    void this.refresh().catch(() => {});
+    void this.refresh({ looked: true }).catch(() => {});
     this.timer = setInterval(() => { void this.refresh().catch(() => {}); }, this.interval);
     this.timer.unref?.();
     this.identityTimer = setInterval(() => { void this.refreshIdentities().catch(() => {}); }, 15_000);

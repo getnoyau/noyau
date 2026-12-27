@@ -7,7 +7,6 @@ import path from "node:path";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { readToken, saveToken, tokenFile, withToken } from "./claude-long-token.js";
-import { ClaudeQuotaService } from "./claude-quota.js";
 import { ClaudeAccounts } from "./claude-accounts.js";
 import { createEngineLoginAdapters } from "./setup/engine-login-adapters.js";
 import { TmuxController } from "./tmux.js";
@@ -181,100 +180,4 @@ test("the account keeps its identity and plan, and a wrong login shows as the sa
   assert.equal((await accounts.inspect(ID)).identity, ordinary.identity);
   await accounts.renewToken(ID);
   assert.ok(renewals[0].token === FAKE && !renewals[0].args.join().includes("sk-ant-"));
-});
-
-test("quota: usage endpoint, else the headers of a tiny request, else a reconnection", async (t) => {
-  const { dir } = await fixture(t);
-  await saveToken(dir, FAKE);
-  let reading, requests = [], usage = 200, messages = 200, now = Date.now();
-  const service = new ClaudeQuotaService({
-    setupDir: dir, now: () => now, store: { get: () => reading, set: (_key, value) => { assert.ok(!JSON.stringify(value).includes("sk-ant-")); reading = value; } },
-    fetchImpl: async (url, options) => {
-      requests.push(url);
-      assert.equal(options.headers.authorization, `Bearer ${FAKE}`);
-      if (url.includes("/usage")) return usage === 200 ? Response.json({ five_hour: { utilization: 12 }, seven_day: { utilization: 25 } }) : new Response(null, { status: usage });
-      assert.equal(JSON.parse(options.body).max_tokens, 1);
-      return messages === 200 ? new Response("{}", { headers: { "anthropic-ratelimit-unified-5h-utilization": "0.14", "anthropic-ratelimit-unified-5h-reset": "1797428400", "anthropic-ratelimit-unified-7d-utilization": "0.26", "anthropic-ratelimit-unified-7d-reset": "1797796800" } }) : new Response(null, { status: messages });
-    },
-  });
-  await service.refresh();
-  assert.deepEqual([reading.fiveHour.remainingPercent, reading.sevenDay.remainingPercent, requests.length], [88, 75, 1]);
-
-  // user:inference only: refused by the usage endpoint.
-  usage = 403; reading = undefined; requests = [];
-  await service.refresh();
-  assert.deepEqual([reading.fiveHour.remainingPercent, reading.sevenDay.remainingPercent, requests.length], [86, 74, 2]);
-  assert.equal(reading.fiveHour.resetsAt, new Date(1797428400 * 1000).toISOString());
-  assert.equal(reading.source, "usage-live");
-  await service.refresh();
-  assert.equal(requests.filter((url) => url.endsWith("/v1/messages")).length, 1, "a recent reading is not asked again");
-
-  messages = 401; now += 10 * 60_000;
-  await service.refresh();
-  assert.equal(service.tokenExpired, true);
-});
-
-test("quota: a throttled usage endpoint does not hide a long-lived account's quota, and an answer without one is logged once", async (t) => {
-  const { dir } = await fixture(t);
-  await saveToken(dir, FAKE);
-  let now = Date.now(), reading, headers = {}, usageCalls = 0;
-  const warnings = [];
-  const service = new ClaudeQuotaService({
-    setupDir: dir, now: () => now, log: { warn: (line) => warnings.push(line) }, store: { get: () => reading, set: (_key, value) => { reading = value; } },
-    fetchImpl: async (url) => {
-      if (url.includes("/usage")) { usageCalls += 1; return new Response(null, { status: 429, headers: { "retry-after": "3600" } }); }
-      return new Response("{}", { headers });
-    },
-  });
-  await service.refresh(); now += 10 * 60_000; await service.refresh();
-  assert.equal(reading, undefined);
-  assert.equal(warnings.length, 1);
-  assert.match(warnings[0], /HTTP 200/);
-  assert.ok(!warnings[0].includes("sk-ant-"));
-  headers = { "anthropic-ratelimit-unified-5h-utilization": "0.5", "anthropic-ratelimit-unified-5h-reset": "1797428400" };
-  now += 10 * 60_000; await service.refresh();
-  assert.equal(reading.fiveHour.remainingPercent, 50);
-  assert.equal(usageCalls, 1, "the usage endpoint keeps its pause");
-});
-
-test("quota: probed every 10 min under a running agent, at most hourly on an idle account and only to choose one", async (t) => {
-  const { dir } = await fixture(t);
-  await saveToken(dir, FAKE);
-  let now = Date.now(), running = true, reading, probes = 0, status = 200;
-  const create = () => new ClaudeQuotaService({
-    setupDir: dir, now: () => now, running: async () => running, store: { get: () => reading, set: (_key, value) => { reading = value; } },
-    fetchImpl: async (url) => {
-      if (url.includes("/usage")) return new Response(null, { status: 403 });
-      probes += 1;
-      return new Response("{}", { status, headers: status === 200 ? { "anthropic-ratelimit-unified-5h-utilization": "0.5", "anthropic-ratelimit-unified-5h-reset": "1797428400" } : {} });
-    },
-  });
-  let service = create();
-  const after = async (minutes, options) => {
-    now += minutes * 60_000;
-    const before = probes, stored = reading;
-    await service.refresh(options);
-    if (reading !== stored) reading = { ...reading, updatedAt: new Date(now).toISOString() };
-    return probes - before;
-  };
-  assert.deepEqual([await after(0), await after(5), await after(5), await after(5, { choosing: true })], [1, 0, 1, 0]);
-
-  running = false;
-  assert.equal(await after(24 * 60), 0, "an idle account is not read for its card");
-  assert.equal(await after(0, { choosing: true }), 1);
-  assert.equal(await after(50, { choosing: true }), 0);
-  service = create();
-  assert.equal(await after(5, { choosing: true }), 0, "still counted after a restart");
-  assert.equal(await after(5, { choosing: true }), 1);
-
-  reading = { ...reading, source: "statusline-live" };
-  assert.equal(await after(30, { choosing: true }), 0);
-  running = true;
-  assert.equal(await after(0), 1, "an agent starts on it");
-
-  status = 401;
-  assert.equal(await after(10), 1);
-  assert.equal(service.tokenExpired, true);
-  assert.equal(await after(5), 0);
-  assert.equal(service.tokenExpired, true, "still refused between two probes");
 });

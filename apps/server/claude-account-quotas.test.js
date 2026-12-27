@@ -140,13 +140,28 @@ test("choosing an account also measures idle ones, once for callers arriving tog
   assert.equal(asked.length, 6);
 });
 
-test("an account says how many of its running agents report no quota, and forgets once they restarted", async () => {
-  let silent = 2;
-  const accounts = { list: () => [{ id: "one", name: "Premier" }], inspect: async () => ({ connected: true, identity: "x" }) };
-  const service = new ClaudeAccountQuotas({ accounts, store: { get: () => null }, primaryQuota: { refresh: async () => {} }, quotaFactory: () => ({ refresh: async () => {} }), silentAgents: async (id) => (id === "one" ? silent : 0) });
+test("looking at the quotas reads the accounts the person can use, and the card says a read under way or failed", async () => {
+  const asked = [];
+  const accounts = { list: () => [{ id: "one", name: "Premier" }, { id: "two", name: "Second" }], inspect: async () => ({ connected: true, identity: null }) };
+  const quotaFactory = (id) => ({ isReading: id === "one", readFailed: id === "two", refresh: async ({ looked }) => { asked.push([id, looked]); } });
+  const service = new ClaudeAccountQuotas({ accounts, store: { get: () => null }, primaryQuota: { refresh: async () => {} }, quotaFactory });
+  await service.look((id) => id !== "two");
+  assert.deepEqual(asked, [["one", true]]);
+  await service.look();
   await service.refreshIdentities();
-  assert.equal(service.view()[0].silentAgents, 2);
-  silent = 0;
-  await service.refreshIdentities();
-  assert.equal(service.view()[0].silentAgents, undefined);
+  assert.deepEqual(service.view().map((account) => [account.reading, account.readFailed]), [[true, undefined], [undefined, true]]);
+});
+
+test("the refresh button does not settle for a reading already under way", async () => {
+  const asked = [];
+  let release;
+  const accounts = { list: () => [{ id: "one" }], inspect: async () => ({ connected: true, identity: null }) };
+  const quotaFactory = () => ({ refresh: async ({ forced }) => { asked.push(forced); if (!forced) await new Promise((resolve) => { release = resolve; }); } });
+  const service = new ClaudeAccountQuotas({ accounts, store: { get: () => null }, primaryQuota: { refresh: async () => {} }, quotaFactory });
+  const background = service.refresh();
+  const button = service.refresh({ forced: true });
+  while (!release) await new Promise((resolve) => setImmediate(resolve));
+  release();
+  await Promise.all([background, button]);
+  assert.deepEqual(asked, [false, true]);
 });

@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import { parseClaudeLimitResets, parseClaudeRateLimits } from "./usage.js";
 import { claudePlan } from "./subscription-plan.js";
 import { readToken } from "./claude-long-token.js";
+import { readClaudeQuota } from "./claude-quota-cli.js";
 
 const PRIMARY_CREDENTIALS = path.join(os.homedir(), ".claude", ".credentials.json");
 
@@ -19,10 +20,13 @@ const USAGE_URL = "https://api.anthropic.com/api/oauth/usage?cedar_ember=1&skip_
 const MESSAGES_URL = "https://api.anthropic.com/v1/messages";
 const FALLBACK_CLI_VERSION = "2.1.0";
 const REQUEST_TIMEOUT_MS = 8000;
-// A long-lived token's quota costs a (one-token) request. While an agent runs on the account: every 10 min, with room for timer drift.
-// On an idle account: only when an account has to be chosen, at most once an hour.
-const PROBE_EVERY_MS = 9 * 60_000;
-const IDLE_PROBE_EVERY_MS = HOUR;
+// A long-lived token's quota is read by running Claude Code once (claude-quota-cli.js). Under a running agent: every
+// 10 min, with room for timer drift. Looked at on a screen: past 10 min. To choose an idle account: at most hourly.
+const BUSY_MAX_AGE = 9 * 60_000;
+const LOOKED_MAX_AGE = 10 * 60_000;
+const IDLE_MAX_AGE = HOUR;
+// After a failure: 1 min, then twice as long each time, up to an hour.
+const RETRY_FIRST_MS = 60_000;
 // Renew ahead of CredentialMirror's 10 min warning window so shared accounts refresh silently.
 const RENEW_AHEAD = 20 * 60_000;
 
@@ -43,26 +47,18 @@ const oauthHeaders = (token, cliVersion) => ({
 });
 
 /**
- * Smallest possible request with a setup token, which only has the user:inference scope (the usage endpoint wants user:profile):
- * the answer's headers give the 5 h and 7 d windows and the organization the token belongs to.
+ * Smallest possible request with a setup token, at sign-in: whether Anthropic refuses it, and whose subscription it is.
+ * The quota is not read this way (claude-quota-cli.js).
  */
-export async function probeClaudeToken(token, { fetchImpl = fetch, cliVersion = null } = {}) {
+export async function probeClaudeToken(token, { fetchImpl = fetch } = {}) {
   const response = await fetchImpl(MESSAGES_URL, {
     method: "POST",
-    headers: { ...oauthHeaders(token, cliVersion), "anthropic-version": "2023-06-01" },
+    headers: { ...oauthHeaders(token), "anthropic-version": "2023-06-01" },
     body: JSON.stringify({ model: "claude-haiku-5-5", max_tokens: 1, messages: [{ role: "user", content: "ok" }] }),
     signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
   });
   await response.body?.cancel();
-  const window = (name) => {
-    const field = (key) => response.headers.get(`anthropic-ratelimit-unified-${name}-${key}`);
-    return field("utilization") === null ? null : { utilization: Number(field("utilization")) * 100, resets_at: field("reset") };
-  };
-  return {
-    status: response.status,
-    organizationId: response.headers.get("anthropic-organization-id"),
-    quota: parseClaudeRateLimits({ five_hour: window("5h"), seven_day: window("7d") }, { utilizationPercent: true }),
-  };
+  return { status: response.status, organizationId: response.headers.get("anthropic-organization-id") };
 }
 
 export class ClaudeQuotaService {
@@ -70,7 +66,8 @@ export class ClaudeQuotaService {
   // setupDir: account folder that may hold a long-lived token, which then wins over credentialsFile.
   // running: whether an agent, of any kind, runs on the account.
   // renew: has Claude Code itself renew an expired access token; canRenew says the account is idle.
-  constructor({ setupDir = null, store, credentialsFile = PRIMARY_CREDENTIALS, profileFile = null, fetchImpl = fetch, interval = 5 * 60 * 1000, storeKey = "claude", renew = null, canRenew = async () => true, running = async () => true, now = () => Date.now(), log = console, cliVersion = () => null, onLimitResetsGained = null }) {
+  // readQuota: how a long-lived token's figures are read; command: the Claude Code to run for it.
+  constructor({ setupDir = null, store, credentialsFile = PRIMARY_CREDENTIALS, profileFile = null, fetchImpl = fetch, interval = 5 * 60 * 1000, storeKey = "claude", renew = null, canRenew = async () => true, running = async () => true, now = () => Date.now(), log = console, cliVersion = () => null, onLimitResetsGained = null, command = () => ["claude"], readQuota = readClaudeQuota }) {
     this.setupDir = setupDir;
     this.store = store;
     const credentialsPath = credentialsFile instanceof URL ? fileURLToPath(credentialsFile) : String(credentialsFile);
@@ -80,15 +77,19 @@ export class ClaudeQuotaService {
     this.fetch = fetchImpl;
     this.interval = interval;
     this.timer = null;
-    Object.assign(this, { renew, canRenew, running, now, log, cliVersion, onLimitResetsGained });
+    Object.assign(this, { renew, canRenew, running, now, log, cliVersion, onLimitResetsGained, command, readQuota });
     this.renewedAt = 0;
     this.renewFailed = false;
     this.tokenExpired = false;
     this.throttledUntil = 0;
     this.throttles = 0;
-    this.probedAt = 0;
+    this.reading = null;
+    this.readToken = null;
     this.refusedToken = null;
-    this.probeStatus = null;
+    this.failures = 0;
+    this.failedAt = 0;
+    this.retryAt = 0;
+    this.failure = null;
   }
 
   start() {
@@ -126,8 +127,9 @@ export class ClaudeQuotaService {
     return this.renewFailed ? { oauth: renewed || oauth, expired: true, final: true } : { oauth: renewed, expired: false, renewed: true };
   }
 
-  // choosing: an account is being chosen now, so an idle one may be measured too.
-  async refresh({ choosing = false } = {}) {
+  // choosing: an account is being chosen now, so an idle one may be measured too. looked: a screen shows the quota.
+  // forced: the refresh button.
+  async refresh({ choosing = false, looked = false, forced = false } = {}) {
     let credentials;
     try {
       credentials = await this.credentials();
@@ -135,6 +137,8 @@ export class ClaudeQuotaService {
       await this.store.set(this.storeKey, { status: "loggedOut", updatedAt: new Date().toISOString() });
       return;
     }
+    // Only a long-lived token is read for whoever looks: the usage endpoint of an ordinary sign-in keeps its own pace.
+    if (looked && !credentials.longLived) return this.store.get(this.storeKey);
     const renewal = await this.renewIfExpired(credentials.claudeAiOauth);
     const oauth = renewal.oauth;
     // Shown as "Token expired" only when no renewal can bring the token back on its own.
@@ -146,13 +150,12 @@ export class ClaudeQuotaService {
       return;
     }
     if (!token) return this.store.get(this.storeKey);
+    // The usage endpoint refuses a long-lived token's scope: its figures come from Claude Code.
+    if (credentials.longLived) return this.readLongLived(token, { choosing, looked, forced });
     if (renewal.renewed) this.throttledUntil = 0;
-    // A long-lived token has another way to its quota: throttling of the usage endpoint must not hide it.
-    const unread = () => (credentials.longLived ? this.refreshFromProbe(token, choosing) : this.store.get(this.storeKey));
-    if (this.now() < this.throttledUntil) return unread();
+    if (this.now() < this.throttledUntil) return this.store.get(this.storeKey);
 
     const response = await this.fetch(USAGE_URL, { headers: oauthHeaders(token, this.cliVersion()), signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
-    if (credentials.longLived && [401, 403].includes(response.status)) return unread();
     if (response.ok) {
       this.throttles = 0;
       const body = await response.json();
@@ -174,7 +177,7 @@ export class ClaudeQuotaService {
       this.throttles += 1;
       const wait = retryAfterMs(response.headers?.get?.("retry-after"), this.now()) ?? this.interval * 2 ** (this.throttles - 1);
       this.throttledUntil = this.now() + Math.min(wait, 6 * HOUR);
-      return unread();
+      return this.store.get(this.storeKey);
     }
     if (response.status === 401 || response.status === 403) {
       const previous = this.store.get(this.storeKey);
@@ -187,26 +190,58 @@ export class ClaudeQuotaService {
     throw new Error(`Claude quota check: HTTP ${response.status}`);
   }
 
-  async refreshFromProbe(token, choosing) {
-    const previous = this.store.get(this.storeKey);
-    // Revoked on claude.ai: only a reconnection helps.
+  // The last read failed and nothing has been read since (an agent's status line also counts).
+  get readFailed() {
+    return Boolean(this.failedAt) && !(Date.parse(this.store.get(this.storeKey)?.updatedAt) > this.failedAt);
+  }
+
+  get isReading() { return Boolean(this.reading); }
+
+  async isDue({ choosing, looked }) {
+    const quota = this.store.get(this.storeKey);
+    const readAt = quota?.fiveHour || quota?.sevenDay ? Date.parse(quota.updatedAt) || 0 : 0;
+    const running = !looked && await this.running();
+    if (!looked && !choosing && !running) return false;
+    // A window renewed since the reading: its figure says nothing any more.
+    const renewed = [quota?.fiveHour, quota?.sevenDay].some((window) => {
+      const resetsAt = Date.parse(window?.resetsAt);
+      return readAt < resetsAt && resetsAt <= this.now();
+    });
+    const maxAge = looked ? LOOKED_MAX_AGE : running ? BUSY_MAX_AGE : IDLE_MAX_AGE;
+    return renewed || this.now() - readAt >= maxAge;
+  }
+
+  async readLongLived(token, { choosing, looked, forced }) {
+    // A new sign-in starts over.
+    if (token !== this.readToken) Object.assign(this, { readToken: token, failures: 0, failedAt: 0, retryAt: 0 });
+    // Revoked on claude.ai: only a reconnection helps, or the person asking again.
     this.tokenExpired = this.refusedToken === token;
-    const running = await this.running();
-    if (!running && !choosing) return previous;
-    const readAt = previous?.fiveHour || previous?.sevenDay ? Date.parse(previous.updatedAt) || 0 : 0;
-    // The stored reading of an earlier probe still counts after a restart; one from an agent's status line cost nothing.
-    const probedAt = Math.max(this.probedAt, previous?.source === "usage-live" ? readAt : 0);
-    if (this.now() - readAt < PROBE_EVERY_MS || this.now() - probedAt < (running ? PROBE_EVERY_MS : IDLE_PROBE_EVERY_MS)) return previous;
-    this.probedAt = this.now();
-    const { status, quota } = await probeClaudeToken(token, { fetchImpl: this.fetch, cliVersion: this.cliVersion() });
-    this.refusedToken = status === 401 ? token : null;
-    this.tokenExpired = status === 401;
-    // Said once per answer: the card alone cannot tell why there is no figure.
-    if (!quota && this.probeStatus !== status) this.log.warn?.(`[Claude quota] no quota in the answer (${this.storeKey}): HTTP ${status}`);
-    this.probeStatus = quota ? null : status;
-    if (!quota) return previous;
-    const reading = { ...quota, source: "usage-live" };
-    await this.store.set(this.storeKey, reading);
-    return reading;
+    const previous = this.store.get(this.storeKey);
+    if (!forced && (this.tokenExpired || this.now() < this.retryAt || !(await this.isDue({ choosing, looked })))) return previous;
+    // One run at a time, shared by every caller.
+    this.reading ||= this.readNow(token).finally(() => { this.reading = null; });
+    return this.reading;
+  }
+
+  async readNow(token) {
+    const result = await this.readQuota(this.setupDir, token, { command: this.command() }).catch(() => ({ status: "failed", reason: "unreadable" }));
+    if (result.status === "ok") {
+      Object.assign(this, { refusedToken: null, tokenExpired: false, failures: 0, failedAt: 0, retryAt: 0, failure: null });
+      const reading = { ...result.quota, source: "usage-live", updatedAt: new Date(this.now()).toISOString() };
+      await this.store.set(this.storeKey, reading);
+      return reading;
+    }
+    if (result.status === "refused") {
+      this.refusedToken = token;
+      this.tokenExpired = true;
+    } else {
+      this.failedAt = this.now();
+      this.retryAt = this.now() + Math.min(RETRY_FIRST_MS * 2 ** this.failures, HOUR);
+      this.failures += 1;
+      // Said once per cause: the card only says the reading failed.
+      if (this.failure !== result.reason) this.log.warn?.(`[Claude quota] not read (${this.storeKey}): ${result.reason}`);
+      this.failure = result.reason;
+    }
+    return this.store.get(this.storeKey);
   }
 }

@@ -99,9 +99,19 @@ test("a window whose reset has passed is not shown as an old figure", () => {
   assert.deepEqual(view.lastWindows.map((window) => window.label), ["7 j"]);
   const passed = claudeAccountView(readAgo(8 * 3_600_000, { fiveHour: { remainingPercent: 3, resetsAt: "2026-01-01T11:00:00Z" } }), now);
   assert.deepEqual(passed.lastWindows, []);
-  assert.equal(passed.notice, "renewedSince");
+  assert.equal(passed.notice, "unavailable", "the server reads it again: nothing to explain");
 });
 
-test("the card knows how many agents of the account report no quota", () => {
-  assert.equal(claudeAccountView({ ...readAgo(8 * 3_600_000, { sevenDay: later }), silentAgents: 2 }, now).silentAgents, 2);
+test("a read under way keeps the last figures, and says so only when none is current", () => {
+  const old = claudeAccountView({ ...readAgo(8 * 3_600_000, { sevenDay: later }), reading: true }, now);
+  assert.deepEqual([old.notice, old.isReading, old.lastWindows.length], ["reading", true, 1]);
+  const current = claudeAccountView({ ...readAgo(11 * 60_000, { sevenDay: later }), reading: true }, now);
+  assert.deepEqual([current.notice, current.isReading, current.windows.length], [null, true, 1]);
+});
+
+test("a failed read is said with the age of the figures kept", () => {
+  const view = claudeAccountView({ ...readAgo(11 * 60_000, { sevenDay: later }), readFailed: true }, now);
+  assert.deepEqual([view.notice, view.readAgeMs, view.windows.length], ["readFailed", 11 * 60_000, 1]);
+  const never = claudeAccountView({ ...account, quota: null, readFailed: true }, now);
+  assert.deepEqual([never.notice, never.readAgeMs], ["readFailed", null]);
 });

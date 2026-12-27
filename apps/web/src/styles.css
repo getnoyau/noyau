@@ -2774,6 +2774,9 @@ html.native-platform, html.native-platform body { overscroll-behavior-y: none; b
 .quota-board-windows { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 4px 16px; min-width: 0; }
 .quota-board-window { display: grid; grid-template-columns: 22px minmax(30px, 1fr) 34px minmax(44px, auto); align-items: center; gap: 7px; min-width: 0; font: 11px/1.2 "JetBrains Mono", ui-monospace, monospace; }
 .is-old .quota-board-window, .mobile-home-quotas article.is-old > div:not(.quota-account-heading) { opacity: .55; filter: grayscale(1); }
+.is-reading .quota-board-window, .mobile-home-quotas article.is-reading > div:not(.quota-account-heading) { animation: quota-reading .8s ease-in-out infinite alternate; }
+@keyframes quota-reading { to { opacity: .3; } }
+@media (prefers-reduced-motion: reduce) { .is-reading .quota-board-window, .mobile-home-quotas article.is-reading > div:not(.quota-account-heading) { animation: none; } }
 .quota-board-window > span { color: var(--c-8b9690); font-size: 10px; }
 .quota-board-window > b { position: relative; height: 5px; border-radius: 3px; background: var(--c-252d28); overflow: hidden; }
 .quota-board-window > b > em { position: absolute; inset: 0 auto 0 0; width: calc(var(--quota) * 1%); border-radius: inherit; background: var(--green); }

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { antigravityShown } from "../../../../packages/shared/antigravity-family.js";
-import { tr, trCount, LOCALE } from "../i18n.js";
+import { tr, LOCALE } from "../i18n.js";
 import { claudeAccountView, freshClaudeLimitResets, sameClaudeAccountAs, visibleClaudeAccounts } from "../claude-account-view.js";
 
 export function providerQuota(quotas, assistant) {
@@ -117,21 +117,20 @@ export function readingAge(ageMs) {
 
 // What a Claude account card says under its name.
 export function claudeAccountNotice(account) {
-  const text = {
+  return {
     checking: () => tr("app.checkingAccount"), disconnected: () => tr("common.signPending"), identityUnknown: () => tr("app.identityCouldNotVerified"),
     router: () => tr("app.apiProviderQuotaNotTracked"), duplicate: () => tr("common.reconnectionRequired"), unavailable: () => tr("common.noReadingYet"),
     resetPending: () => tr("app.resetNeedsVerification"), tokenExpired: () => tr("common.tokenExpired"),
-    old: () => tr("quota.readAgo", readingAge(account.readAgeMs)), renewedSince: () => tr("quota.renewedSinceRead", readingAge(account.readAgeMs)),
+    old: () => tr("quota.readAgo", readingAge(account.readAgeMs)), reading: () => tr("app.reading"),
+    readFailed: () => [tr("quota.readFailed"), account.readAgeMs === null ? "" : tr("quota.readAgo", readingAge(account.readAgeMs))].filter(Boolean).join(" "),
   }[account.notice]?.() || "";
-  const explains = ["old", "renewedSince", "unavailable"].includes(account.notice) && account.silentAgents > 0;
-  return explains ? `${text}. ${trCount(account.silentAgents, "quota.silentAgent", "quota.silentAgents")}` : text;
 }
 
 // The windows a card draws: the current ones, otherwise the last ones read, marked old.
 const shownClaudeRow = (row) => (row.windows.length || !row.lastWindows.length ? row : { ...row, windows: row.lastWindows, isOld: true });
 
 // A single account keeps its card quiet unless the figures need their age or a reason.
-export const oldNotice = (row) => (["old", "renewedSince"].includes(row?.notice) || (row?.notice === "unavailable" && row.silentAgents > 0) ? claudeAccountNotice(row) : "");
+export const oldNotice = (row) => (["old", "reading", "readFailed"].includes(row?.notice) ? claudeAccountNotice(row) : "");
 
 // Readings per engine as the home board shows them: 7-day Codex label, Antigravity windows, Claude accounts.
 export function quotaSources(quotas = {}) {
@@ -157,8 +156,8 @@ export function quotaAccounts(quotas = {}, { codexAccounts = [], installed = () 
     { key: "codex", provider: "codex", name: codexAccounts.length ? tr("app.codexMain") : tr("common.codex"), plan: quotas.codex?.plan, windows: codexWindows },
     ...codexAccounts.filter((account) => account.connected !== false).map((account) => ({ key: `codex-${account.id}`, provider: "codex", name: `Codex · ${account.name}`, plan: account.plan, windows: account.quota || [], empty: account.quota ? "" : tr("app.reading") })),
     ...(multiClaude
-      ? claudeRows.map((account) => ({ key: `claude-${account.id}`, provider: "claude", name: account.label, plan: account.plan, limitResets: account.limitResets, windows: account.windows || [], isOld: account.isOld, notice: claudeAccountNotice(account), noticeKind: account.notice || null, account }))
-      : [{ key: "claude", provider: "claude", name: tr("common.claude"), plan: claudePlan, limitResets: singleLimitResets, windows: claudeWindows, isOld: claudeRows[0]?.isOld, notice: oldNotice(claudeRows[0]), empty: quotas.claude?.status === "loggedOut" ? tr("app.signedOutReconnectClaude") : tr("common.unknownReset") }]),
+      ? claudeRows.map((account) => ({ key: `claude-${account.id}`, provider: "claude", name: account.label, plan: account.plan, limitResets: account.limitResets, windows: account.windows || [], isOld: account.isOld, isReading: account.isReading, notice: claudeAccountNotice(account), noticeKind: account.notice || null, account }))
+      : [{ key: "claude", provider: "claude", name: tr("common.claude"), plan: claudePlan, limitResets: singleLimitResets, windows: claudeWindows, isOld: claudeRows[0]?.isOld, isReading: claudeRows[0]?.isReading, notice: oldNotice(claudeRows[0]), empty: quotas.claude?.status === "loggedOut" ? tr("app.signedOutReconnectClaude") : tr("common.unknownReset") }]),
     { key: "antigravity", provider: "antigravity", name: tr("common.antigravity"), plan: quotas.antigravity?.plan, windows: antigravityWindows, notice: antigravityNotice(quotas.antigravity) },
   ].filter((row) => installed(row.provider));
 }

@@ -406,7 +406,7 @@ import { googleAdminRoutes, googleCallback, googleRoutes } from "./routes/google
 import { mcpSignInPending } from "./mcp-oauth.js";
 import { OWN_LAUNCH_HANDLING, SendLedger, TERMINAL_WRITE_TYPES, blockedScreen } from "./submit-confirm.js";
 import { engineSetupPending, signInBlocking } from "./engine-setup.js";
-import { lacksQuotaReport, repairSharedHookPaths } from "./claude-agent-settings.js";
+import { repairSharedHookPaths } from "./claude-agent-settings.js";
 import { EngineProviders } from "./engine-providers.js";
 import { registerEngineProviderRoutes } from "./engine-provider-routes.js";
 import { EngineEnablement } from "./engine-enablement.js";
@@ -778,18 +778,11 @@ await applyCoreAgent();
 const claudeCliVersion = () => engineUpdates.view("claude")?.installed;
 const notifyLimitResets = (name, left) => quotaNotifier.notifyLimitResets({ name, left });
 const claudeQuota = new ClaudeQuotaService({ store: providerState, cliVersion: claudeCliVersion, onLimitResetsGained: (left) => notifyLimitResets("Primary account", left) });
-const claudeAccountQuotas = new ClaudeAccountQuotas({ accounts: claudeAccounts, store: providerState, primaryQuota: claudeQuota, accountInUse: claudeAccountInUse, accountRunning: async (id) => (await claudeAgentsOn(id).catch(() => [])).length > 0, cliVersion: claudeCliVersion, silentAgents: claudeSilentAgentsOn, onLimitResetsGained: notifyLimitResets });
+const claudeAccountQuotas = new ClaudeAccountQuotas({ accounts: claudeAccounts, store: providerState, primaryQuota: claudeQuota, accountInUse: claudeAccountInUse, accountRunning: async (id) => (await claudeAgentsOn(id).catch(() => [])).length > 0, cliVersion: claudeCliVersion, command: () => [claudeAccounts.binary || "claude"], onLimitResetsGained: notifyLimitResets });
 // Live agents of an account, sandboxed ones included.
 async function claudeAgentsOn(accountId) {
   const live = new Set((await tmux.list()).map((session) => session.id));
   return Object.entries(store.all()).filter(([id, entry]) => entry?.assistant === "claude" && entry.claudeAccountId === accountId && live.has(id)).map(([id, entry]) => ({ ...entry, id }));
-}
-// Running agents of an added account that were started without the status line: they report no quota until restarted.
-async function claudeSilentAgentsOn(accountId) {
-  if (accountId === "primary") return 0;
-  const awake = (await claudeAgentsOn(accountId)).filter((entry) => !entry.hibernatedAt);
-  const lacking = await Promise.all(awake.map((entry) => lacksQuotaReport(path.join(agentSettingsRoot, `${entry.id}.account-runtime.json`))));
-  return lacking.filter(Boolean).length;
 }
 // Token renewal leaves alone an account a non-sandboxed agent runs on, or one a switch is moving to; unknown counts as in use.
 // Sandboxed agents (members', or isolated ones) only read the credential mirror and cannot renew the host file themselves.
@@ -3045,7 +3038,7 @@ app.use(setupProgressRoutes({ featureStore, isAdminRequest }));
 
 
 
-app.use(presenceRoutes({ presence, powerService, loopbackRequest, validSessionId }));
+app.use(presenceRoutes({ presence, powerService, loopbackRequest, validSessionId, onLooked: (profileId) => void claudeAccountQuotas.look((id) => canUseSubscription(profileId, `claude:${id}`)).catch(swallow("claude-quotas.look")) }));
 
 // Remove account access, tokens, automations, and linked data, but leave the profile directory on disk.
 // Everything that would let a removed account (or its linked services) keep acting, whichever screen removed it.

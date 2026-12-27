@@ -37,6 +37,8 @@ export function claudeAccountView(account, now = Date.now()) {
   const isOld = usable && ageMs > QUOTA_FRESH_FOR_MS;
   const lastWindows = isOld ? readings(account.quota, (value) => !value.renewed && !(Date.parse(value.resetsAt || "") <= serverNow)) : [];
   const wasRead = isOld && readings(account.quota, () => true).length > 0;
+  // A failed read keeps the last figures: their age is then said, however recent.
+  const failed = Boolean(account?.readFailed) && usable && readings(account.quota, () => true).length > 0;
   let notice = null;
   if (!checked) notice = "checking";
   else if (!account.connected) notice = account.tokenExpired ? "tokenExpired" : "disconnected";
@@ -44,15 +46,18 @@ export function claudeAccountView(account, now = Date.now()) {
   else if (account.tokenExpired) notice = "tokenExpired";
   else if (!account.identityKnown) notice = "identityUnknown";
   else if (account.duplicateOf) notice = "duplicate";
-  else if (wasRead) notice = lastWindows.length ? "old" : "renewedSince";
+  // A read under way is said only when there is no current figure to show meanwhile.
+  else if (account.reading && !windows.length) notice = "reading";
+  else if (account.readFailed) notice = "readFailed";
+  else if (lastWindows.length) notice = "old";
   else if (!windows.length) notice = "unavailable";
   else if (windows.some((value) => value.remainingPercent === 0 && Number.isFinite(Date.parse(value.resetsAt || "")) && Date.parse(value.resetsAt) <= serverNow)) notice = "resetPending";
   const sameOwner = account?.connected && !account.tokenExpired && !account.router && account.identityKnown;
   return {
     windows,
     lastWindows: sameOwner ? lastWindows : [],
-    readAgeMs: wasRead ? ageMs : null,
-    silentAgents: account?.silentAgents || 0,
+    readAgeMs: wasRead || failed ? ageMs : null,
+    isReading: Boolean(account?.reading),
     notice,
     limitResets: checked && fresh && sameOwner ? freshClaudeLimitResets(account.quota, serverNow) : null,
   };
