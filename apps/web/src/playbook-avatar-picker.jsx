@@ -196,7 +196,7 @@ export function AvatarPicker({ api, projectId, playbookId, network, values, tran
       {generated.textKept && <p className="pb-muted" role="status">{tr(generated.textKept === 429 ? "playbooks.taglineKeptNoQuota" : "playbooks.taglineKept")}</p>}
       {generated.pictureError && <p className="pb-field-error" role="alert">{generated.pictureError}</p>}
       {generated.picture && !generated.busy && (generated.pictureAvailable
-        ? <div className="pb-ai-offer"><p className="pb-muted">{tr("playbooks.pictureOffer")}</p><button type="button" className="ghost" onClick={makePicture} data-testid="pb-make-picture"><AppIcon name="sparkle" size={14} />{tr("playbooks.makePicture")}</button></div>
+        ? <div className="pb-ai-offer"><p className="pb-muted">{tr("playbooks.pictureOffer", generated.picture)}</p><button type="button" className="ghost" onClick={makePicture} data-testid="pb-make-picture"><AppIcon name="sparkle" size={14} />{tr("playbooks.makePicture")}</button></div>
         : <p className="pb-muted" role="status" data-testid="pb-no-picture">{tr("playbooks.noImageAi")}</p>)}
       {generated.isPainting && <p className="pb-muted" role="status">{tr("playbooks.makingPicture")}</p>}
       {generated.error ? <p className="pb-field-error" role="alert">{generated.error}</p>

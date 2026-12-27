@@ -5,7 +5,7 @@ import { SVG_SANDBOX } from "./http/headers.js";
 import { sendConfined } from "./safe-file.js";
 import { cloudflareInventory, verifyAccess } from "./playbook-verify.js";
 import { ACCOUNT_FORM, accountPlan, handleCandidates, LANGUAGES, NETWORKS, TONES, validateAccountForm, vaultName } from "../../packages/shared/social-account.js";
-import { cleanInstruction } from "./playbook-writing.js";
+import { cleanInstruction, pictureWords } from "./playbook-writing.js";
 import { checkHandle } from "./social-signup.js";
 import { askedStep } from "./playbooks.js";
 import { callbackPage } from "./playbook-oauth.js";
@@ -177,7 +177,7 @@ export function playbookRoutes({ playbooks, playbookEvals = null, vault, readPro
     let textKept = 0;
     if (instruction || (kind === "banner" && request.body?.translate === true)) {
       try {
-        design = await writer.design({ profileId: request.profile.id, projectId, kind, brand: plan.brand, bio: plan.bio, language: plan.language, instruction });
+        design = await writer.design({ profileId: request.profile.id, kind, brand: plan.brand, bio: plan.bio, language: plan.language, instruction });
       } catch (error) {
         // Without an instruction the template still draws, with the bio's own words.
         if (instruction) throw error;
@@ -191,7 +191,7 @@ export function playbookRoutes({ playbooks, playbookEvals = null, vault, readPro
   // A new background picture for what the template cannot draw: a shared AI job, then the same template over it.
   router.post(`${P}/form/:playbook/picture`, handle(async (request) => {
     const { projectId, kind } = imageRequest(request);
-    const description = String(request.body?.picture || "").trim().slice(0, 600);
+    const description = pictureWords(request.body?.picture);
     if (!description) throw refuse("Describe the picture.", 400);
     if (!await imageAi?.available()) throw refuse("No image AI is available.", 503);
     const shape = kind === "banner" ? "a wide landscape background" : "a square background";

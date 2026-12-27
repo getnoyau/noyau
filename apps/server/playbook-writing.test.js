@@ -42,9 +42,9 @@ test("no account with quota and a silent AI are refused apart", async () => {
 });
 
 test("a design keeps only real colors, a short tagline and the picture asked for", async () => {
-  const writer = createPlaybookWriter({ proxyUrl: "x", fetchImpl: async () => completion('Here: {"accent":"#112233","accent2":"blue","background":"","tagline":"Une ligne. Et deux","picture":"a rocket"}') });
+  const writer = createPlaybookWriter({ proxyUrl: "x", fetchImpl: async () => completion('Here: {"accent":"#112233","accent2":"blue","background":"","tagline":"Une ligne. Et deux","picture":"a rocket; `rm -rf /` now."}') });
   assert.deepEqual(await writer.design({ profileId: "me", kind: "banner", brand: "Acme", bio: "Hi", language: "fr", instruction: "rocket" }),
-    { overrides: { accent: "#112233" }, tagline: "Une ligne, Et deux", picture: "a rocket" });
+    { overrides: { accent: "#112233" }, tagline: "Une ligne, Et deux", picture: "a rocket rm -rf now" });
   assert.equal((await writer.design({ profileId: "me", kind: "avatar", brand: "Acme", language: "fr", instruction: "rocket" })).tagline, undefined);
   const garbled = createPlaybookWriter({ proxyUrl: "x", fetchImpl: async () => completion("no json") });
   await assert.rejects(garbled.design({ kind: "banner", language: "en" }), { statusCode: 503 });

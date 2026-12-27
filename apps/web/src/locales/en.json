@@ -6095,7 +6095,7 @@
   "playbooks.imageInstructionExample": "Deep blue, calmer",
   "playbooks.imageInstructionHelp": "Sets the colours and the banner's line of text. For an object or a scene, an AI picture is offered.",
   "playbooks.avatarInstructionHelp": "Sets the colours. For an object or a scene, an AI picture is offered.",
-  "playbooks.pictureOffer": "Colours and text cannot draw all of this. An AI picture can go behind your logo.",
+  "playbooks.pictureOffer": "Colours and text cannot draw all of this. An AI picture can go behind your logo: {0}.",
   "playbooks.makePicture": "Make an AI picture",
   "playbooks.makingPicture": "Making the picture. This can take a few minutes.",
   "playbooks.noImageAi": "No image AI is available here: only the colours and the text follow the instruction.",
