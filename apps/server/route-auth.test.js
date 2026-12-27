@@ -24,7 +24,7 @@ const PUBLIC = new Set([
   "GET /api/oauth/playbook/callback", // OAuth state (192-bit, single-use, 20 min, bound to the playbook run)
   "GET /api/plugins/:id/return/*path", "GET /api/finance/banking/callback", // only a page sending the browser on, same-site, to a declared plugin route
   "GET /api/exposure/probe",
-  "POST /api/pairing/ready", "POST /api/pairing/start", "POST /api/pairing/reveal", "POST /api/pairing/poll", // LAN, TLS, no browser
+  "POST /api/pairing/ready", "POST /api/pairing/start", "POST /api/pairing/reveal", "POST /api/pairing/poll", "POST /api/pairing/cancel", // LAN, TLS, no browser
   "GET /api/runners/install.sh", "GET /api/runners/install.ps1", "GET /api/runners/files/:name", "POST /api/runners/pair", // one-time code, throttled
   "POST /api/extension/pair", // one-time code from Settings, hashed, 10 min, throttled
   "POST /api/extension/pair-request", "POST /api/extension/pair-request/status", // throttled request; key only after a signed-in approval, to the 256-bit secret holder

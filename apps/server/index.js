@@ -2351,7 +2351,7 @@ const wifiPairing = new WifiPairing({
   enabled: () => wifiSettings().pairing,
   // Signed-in pages show the request at once; the notification reaches the owner's devices when no page is open.
   // It carries no code: the one to compare is read on the Noyau screen itself.
-  notify: ({ device }) => void push.send({ title: "A phone asks to connect", body: `${device} is waiting. Open Noyau to compare its code.`, kind: "waiting", tag: "wifi-pairing-request", url: "/" }, primaryProfileId, null, { everywhere: true }).catch(() => {}),
+  notify: ({ device }) => void push.send({ title: "A phone asks to connect", body: `${device} is waiting. Open Noyau and type the last 3 digits it shows.`, kind: "waiting", tag: "wifi-pairing-request", url: "/" }, primaryProfileId, null, { everywhere: true }).catch(() => {}),
   audit: (action, details) => { void adminAudit.record({ actorId: details?.profileId || null, action, targetId: details?.profileId || null, details }); },
   // Same kind of entry as a remembered sign-in: listed and revocable in the account's devices and in Administration.
   issue: async (profileId, { device, ip }) => {
@@ -2367,7 +2367,7 @@ const syncWifiDiscovery = () => (wifiSettings().visible && wifiOnLan() ? wifiDis
 // A Wi-Fi joined after startup starts the announce; a quiet failure (no multicast) is retried at the same pace.
 setInterval(syncWifiDiscovery, 60_000).unref();
 for (const signal of ["SIGTERM", "SIGINT"]) process.prependOnceListener(signal, () => wifiDiscovery.stop());
-registerWifiPairingPublicRoutes(app, { pairing: wifiPairing, address: requestAddress, available: () => Boolean(secureServer) && !serverConfig.behindProxy });
+registerWifiPairingPublicRoutes(app, { pairing: wifiPairing, address: requestAddress, available: () => Boolean(secureServer) && !serverConfig.behindProxy, allowLoopback: process.env.NOYAU_TEST_PAIRING_LOOPBACK === "1" });
 const extensionPairing = new ExtensionPairing({ apiTokens, audit: (action, details) => { void adminAudit.record({ actorId: details?.profileId || null, action, targetId: details?.tokenId || null, details }); } });
 registerChromeExtensionPublicRoutes(app, {
   pairing: extensionPairing, throttle: createLoginThrottle({ limit: 10 }), requestThrottle: createLoginThrottle({ limit: 6 }), address: requestAddress,
@@ -2885,7 +2885,8 @@ registerExposureRoutes(app, {
   security: () => ({ auth: authSettings(), admins: profileService.activeAdminIds().map((id) => ({ name: profileService.get(id)?.name || id, passkeys: passkeyAuth.list(id).length })) }),
 });
 registerWifiPairingRoutes(app, {
-  pairing: wifiPairing, isAdmin: isAdminRequest,
+  pairing: wifiPairing, isAdmin: isAdminRequest, address: requestAddress,
+  account: (request) => { const { name, avatarUrl = null } = profileService.getPublic(request.profile.id); return { name, avatarUrl }; },
   settings: {
     get: wifiSettings,
     set: async (changes, request) => {

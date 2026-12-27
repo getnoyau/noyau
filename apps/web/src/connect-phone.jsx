@@ -5,7 +5,7 @@ import { AppIcon } from "./app-icon.jsx";
 import { tr } from "./i18n.js";
 import "./connect-phone.css";
 
-// Settings > Connect a phone. Nothing to open first: a phone that picks this computer makes a popup appear
+// Settings > Connect a phone. Nothing to open first: a phone that picks this computer makes a card appear
 // (phone-approval.jsx). Here: the QR code, with the choice of the address it carries when there is a VPN.
 const KINDS = { lan: "connect.addressLan", vpn: "connect.addressVpn", default: "connect.addressDefault" };
 
@@ -29,7 +29,17 @@ export default function ConnectPhone({ api }) {
   const load = useCallback(async () => {
     try { setStatus(await api("/api/pairing/window")); } catch (failure) { setError(failure?.message || tr("common.actionFailed")); }
   }, [api]);
-  useEffect(() => { void load(); }, [load]);
+  // Opening this panel says a phone is expected: it lifts the pause that follows a refused or abandoned request.
+  const resume = useCallback(async () => {
+    try { await api("/api/pairing/resume", { method: "POST" }); } catch { /* an older server has no pause */ }
+    await load();
+  }, [api, load]);
+  useEffect(() => { void resume(); }, [resume]);
+  // A request refused while the panel stays open pauses again: the panel says so.
+  useEffect(() => {
+    const timer = setInterval(() => { if (!document.hidden) void load(); }, 5000);
+    return () => clearInterval(timer);
+  }, [load]);
 
   if (!status) return error ? <article className="nycp-row"><p className="form-error" role="alert">{error}</p></article> : null;
   const choices = status.link?.choices || [];
@@ -51,9 +61,13 @@ export default function ConnectPhone({ api }) {
         <small>{status.enabled ? tr("connect.tapThisComputerThenAllow") : tr("connect.wifiOffUseQr")}</small>
       </div>
       <span className="nycp-buttons">
-        {link && <button type="button" className="ghost" aria-expanded={showQr} onClick={() => setShowQr((value) => !value)}>{showQr ? tr("connect.hideQr") : tr("connect.qrCode")}</button>}
+        {link && <button type="button" className="ghost" aria-expanded={showQr} onClick={() => { if (!showQr) void resume(); setShowQr((value) => !value); }}>{showQr ? tr("connect.hideQr") : tr("connect.qrCode")}</button>}
       </span>
     </article>
+    {status.paused && <article className="nycp-row nycp-offlan">
+      <p className="nycp-note">{tr("connect.requestsPaused")}</p>
+      <button type="button" className="ghost" onClick={resume}>{tr("connect.allowRequests")}</button>
+    </article>}
     {offLan && <article className="nycp-row nycp-offlan" data-testid="connect-phone-offlan">
       <p className="nycp-note">{status.listen.nextLan ? <>{tr("common.savedRestartNoyauApply")} <code>{status.listen.restartCommand}</code></> : tr("connect.noyauOnlyListensComputerPhone")}</p>
       {!status.listen.nextLan && (status.admin && !status.listen.lockedByEnv

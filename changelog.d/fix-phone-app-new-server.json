@@ -1,7 +1,7 @@
 {
   "kind": "minor",
   "en": [
-    "A phone that picks your computer now makes a popup appear in Noyau with a code to compare: nothing to open in Settings first.",
+    "A phone that picks your computer now makes a request appear in Noyau: type the last 3 digits the phone shows to allow it, with nothing to open in Settings first.",
     "The phone app's connection screens are simpler, accept an address like 10.8.0.4:4242, say why a computer cannot be reached and keep several computers to switch between.",
     "The QR code of Connect a phone can carry your VPN address."
   ]

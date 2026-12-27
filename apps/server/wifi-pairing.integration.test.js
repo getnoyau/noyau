@@ -22,10 +22,16 @@ function phone(port, headers = {}) {
   });
 }
 
-test("a phone on the private network is allowed from a signed-in page, into that person's account", { skip: !hasTmux && "tmux missing", timeout: 120_000 }, async (t) => {
+test("a phone on this machine is refused without the test switch", { skip: !hasTmux && "tmux missing", timeout: 120_000 }, async (t) => {
   const server = await startServer(t);
+  await assert.rejects(beginPairing({ call: phone(server.port), device: "x" }), { code: "not-lan" });
+});
+
+test("a phone on the private network is allowed from a signed-in page, into that person's account", { skip: !hasTmux && "tmux missing", timeout: 120_000 }, async (t) => {
+  const server = await startServer(t, { env: { NOYAU_TEST_PAIRING_LOOPBACK: "1" } });
   const call = phone(server.port);
 
+  assert.equal((await phone(server.port, { "x-forwarded-for": "203.0.113.9" })("/api/pairing/start", {})).body.code, "forwarded");
   assert.equal((await phone(server.port, { origin: "https://evil.example" })("/api/pairing/start", {})).body.code, "browser", "browser pages cannot drive the protocol");
   assert.equal((await server.sam("GET", "/api/pairing/request")).data.request, null);
   const settings = await server.sam("GET", "/api/pairing/window");
@@ -34,16 +40,19 @@ test("a phone on the private network is allowed from a signed-in page, into that
   const pairing = await beginPairing({ call, device: "Pixel test" });
   for (const person of [server.sam, server.kim]) {
     const view = await person("GET", "/api/pairing/request");
-    assert.equal(view.data.request.code, pairing.code, "the same code on every signed-in page");
-    assert.equal(view.data.request.device, "Pixel test");
+    assert.equal(view.data.request.device, "Pixel test", "on every signed-in page");
+    assert.equal(JSON.stringify(view.data).includes(pairing.code.slice(-3) + '"'), false, "the page is never told the code");
   }
   assert.equal((await server.alex("GET", "/api/pairing/request")).data.code, "person-only", "the access key is not a person");
+  assert.equal((await server.kim("GET", "/api/pairing/request")).data.account.name, "Kim", "each page names its own account");
   const { id } = (await server.sam("GET", "/api/pairing/request")).data.request;
+  const digits = pairing.code.slice(-3);
   assert.deepEqual(await pollPairing({ call, pairing }), { state: "pending" }, "no token before approval");
 
-  assert.equal((await server.alex("POST", "/api/pairing/decide", { json: { pairingId: id, approve: true } })).status, 403, "nor may it allow a phone");
-  assert.equal((await server.sam("POST", "/api/pairing/decide", { json: { pairingId: id, approve: true } })).status, 200);
-  assert.equal((await server.kim("POST", "/api/pairing/decide", { json: { pairingId: id, approve: true } })).status, 404, "answered once");
+  assert.equal((await server.alex("POST", "/api/pairing/decide", { json: { pairingId: id, approve: true, digits } })).status, 403, "nor may it allow a phone");
+  assert.equal((await server.sam("POST", "/api/pairing/decide", { json: { pairingId: id, approve: true } })).data.code, "digits-required");
+  assert.equal((await server.sam("POST", "/api/pairing/decide", { json: { pairingId: id, approve: true, digits } })).status, 200);
+  assert.equal((await server.kim("POST", "/api/pairing/decide", { json: { pairingId: id, approve: true, digits } })).status, 404, "answered once");
   const done = await pollPairing({ call, pairing });
   assert.equal(done.state, "approved");
   assert.equal(done.profile.id, "sam");

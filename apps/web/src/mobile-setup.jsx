@@ -13,7 +13,7 @@ import { noteLocalConnection } from "./noyau-home-offer.js";
 import { WifiPairing } from "./mobile/wifi-setup.jsx";
 import { ComputerList } from "./mobile/computer-list.jsx";
 import { AddressScreen } from "./mobile/address-screen.jsx";
-import { certificateProblem, nativePairing, pinFromScan } from "./wifi-pairing-native.js";
+import { certificateProblem, isPrivateAddress, nativePairing, pinFromScan } from "./wifi-pairing-native.js";
 import { knownServer, rememberServer } from "./known-servers.js";
 import { rememberSessionToken } from "./session-token.js";
 import { Modal } from "./ui/modal.jsx";
@@ -152,8 +152,9 @@ export function NativeServerSetup({ onOffline, onOnline = () => {}, onClose, run
     if (result?.reachable) onOnline(result); else check(serverRef.current);
   }, [runtime, onOnline, check, pairingWith]);
   const pair = (value) => { setError(""); setPairingWith(value); setScreen("pair"); };
-  // A computer already verified is used again at once; a new one, or this failing one, goes through the code.
-  const pick = (computer) => { if (computer.origin !== server && knownServer(computer.origin)?.pin) setTarget(computer.origin); else if (runtime.pairing) pair(computer); else setTarget(computer.origin); };
+  // The code only works on a private address: any other one is used as it is. A computer already verified is used
+  // again at once; a new one, or this failing one, goes through the code.
+  const pick = (computer) => { if (!runtime.pairing || !isPrivateAddress(computer.origin) || (computer.origin !== server && knownServer(computer.origin)?.pin)) setTarget(computer.origin); else pair(computer); };
   const show = (name) => { setError(""); setScreen(name); };
   const install = () => Promise.resolve(runtime.openLink?.(installPageUrl())).catch((reason) => setError(reason.message));
   // A cancelled share sheet is not an error.

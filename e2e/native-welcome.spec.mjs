@@ -28,6 +28,7 @@ for (const [width, height] of [...PHONES, [1280, 800]]) for (const theme of ["no
   await expect(page.getByRole("heading", { name: "Autorise ce téléphone sur ton Noyau" })).toBeVisible();
   await settled(page, `code-${theme}-${width}`);
   await page.getByRole("button", { name: "Annuler" }).click();
+  await page.getByRole("button", { name: "Retour" }).click();
   await page.getByRole("button", { name: "Autre adresse" }).click();
   await settled(page, `address-${theme}-${width}`);
 });
@@ -87,6 +88,24 @@ for (const [width, height] of PHONES) test(`many computers scroll inside the lis
   await page.getByRole("button", { name: "Oublier Computer 1" }).click();
   await expect(page.locator(".native-computers__row")).toHaveCount(6);
   await settled(page, `editing-${width}`);
+});
+
+for (const name of ["Public", "Connect", "Tailscale"]) test(`a saved ${name} computer without a pin is used as it is, without the code`, async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 }); await page.goto("/e2e/native-welcome.html?store=1&wifi=none&public=1");
+  await page.getByRole("button", { name: new RegExp(`^${name}`) }).click();
+  await expect(page.getByRole("heading", { name, exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Se connecter à Noyau/ })).toBeVisible();
+  expect(await page.evaluate(() => window.pairingCalls)).toEqual([]);
+});
+
+test("cancelling once the code is shown says how to ask again", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 667 }); await page.goto("/e2e/native-welcome.html?store=1&wifi=1");
+  await page.getByRole("button", { name: /Bureau/ }).click();
+  await expect(page.locator(".native-pair__code mark")).toHaveText(/^\d{3}$/);
+  await page.getByRole("button", { name: "Annuler" }).click();
+  await expect(page.getByRole("alert")).toContainText("ouvre Connecter un téléphone");
+  await settled(page, "cancelled-375");
+  expect(await page.evaluate(() => window.pairingCalls.at(-1))).toBe("/api/pairing/cancel");
 });
 
 test("a server from before the popup: the phone waits for its connection window", async ({ page }) => {

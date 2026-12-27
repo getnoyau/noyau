@@ -27,6 +27,7 @@ function fakeWifi(found, closed) {
     transport: () => async (path, body) => {
       window.pairingCalls.push(path);
       if (path === "/api/pairing/ready") return { status: 200, spki: SPKI, body: { open } };
+      if (path === "/api/pairing/cancel") return { status: 200, spki: SPKI, body: { paused: true } };
       if (path === "/api/pairing/start" && !open) return { status: 403, spki: SPKI, body: { code: "no-window", error: "no window" } };
       if (path === "/api/pairing/start") {
         const keys = await generateKeyPair();
@@ -45,6 +46,8 @@ function fakeWifi(found, closed) {
 const query = new URLSearchParams(location.search);
 // ?saved=4: that many computers used before. ?theme=light and ?big=1 (200 % text) check the layout.
 const saved = Array.from({ length: Number(query.get("saved") || 0) }, (_, index) => ({ origin: `https://10.0.0.${index + 2}:4242`, name: `Computer ${index + 1}`, pin: null }));
+// &public=1: computers on addresses the code cannot reach.
+if (query.has("public")) saved.push(...[["Public", "https://noyau.example.com"], ["Connect", "https://nm4150n0002.noyau-home.example"], ["Tailscale", "https://100.101.102.103:4242"]].map(([name, origin]) => ({ origin, name, pin: null })));
 localStorage.setItem("noyau:known-servers", JSON.stringify(saved));
 if (query.get("theme")) document.documentElement.dataset.theme = query.get("theme");
 if (query.has("big")) for (const [token, size] of [["2xs", 22], ["xs", 24], ["sm", 26], ["md", 30], ["lg", 34], ["xl", 40]]) document.documentElement.style.setProperty(`--ny-text-${token}`, `${size}px`);

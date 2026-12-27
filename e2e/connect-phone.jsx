@@ -19,11 +19,17 @@ if (new URLSearchParams(location.search).has("vpn")) link.choices = [{ url: link
 let status = { enabled: true, link, listen, admin: offlan !== "member" };
 let request = null;
 window.decisions = [];
-window.phoneArrives = () => { request = { id: "p1", device: "Pixel 9 Pro", code: "123456", expiresAt: Date.now() + 120_000 }; };
+window.phoneArrives = () => { request = { id: "p1", device: "Pixel 9 Pro", expiresAt: Date.now() + 120_000 }; };
 const api = async (path, options = {}) => {
-  if (path === "/api/pairing/request") return { enabled: true, request };
+  if (path === "/api/pairing/request") return { enabled: true, request, account: { name: "Sam", avatarUrl: null } };
+  if (path === "/api/pairing/resume") { status = { ...status, paused: false }; return { paused: false }; }
   if (path === "/api/exposure/listen") { window.opened = JSON.parse(options.body); status = { ...status, listen: { ...status.listen, nextLan: true, restartRequired: true } }; return {}; }
-  if (path === "/api/pairing/decide") { window.decisions.push(JSON.parse(options.body)); request = null; return { ok: true }; }
+  if (path === "/api/pairing/decide") {
+    const answer = JSON.parse(options.body); window.decisions.push(answer); request = null;
+    const wrong = answer.approve && answer.digits !== "456";
+    if (wrong || !answer.approve) status = { ...status, paused: true };
+    return wrong ? { state: "refused", reason: "wrong-digits" } : { state: answer.approve ? "approved" : "refused" };
+  }
   return status;
 };
 window.addEventListener("noyau:phone-paired", () => { window.paired = true; });

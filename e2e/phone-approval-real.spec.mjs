@@ -6,13 +6,13 @@ import { test, expect } from "@playwright/test";
 import { auditUi } from "./ui-audit.mjs";
 import { shotPath } from "./helpers/shots.mjs";
 import { hasTmux, startServer } from "../apps/server/test-support/real-server.js";
-import { beginPairing, pollPairing } from "../packages/shared/wifi-pairing-phone.js";
+import { beginPairing, cancelPairing, pollPairing } from "../packages/shared/wifi-pairing-phone.js";
 
 test.skip(!hasTmux, "tmux missing");
 test.setTimeout(240_000);
 
 let server, cleanups;
-test.beforeEach(async () => { cleanups = []; server = await startServer({ after: (fn) => cleanups.push(fn) }, { env: { NODE_ENV: "production" } }); });
+test.beforeEach(async () => { cleanups = []; server = await startServer({ after: (fn) => cleanups.push(fn) }, { env: { NODE_ENV: "production", NOYAU_TEST_PAIRING_LOOPBACK: "1" } }); });
 test.afterEach(async () => { for (const cleanup of cleanups) await cleanup(); });
 
 // The phone: the real protocol, the certificate key measured by the client. Each loopback address counts as one phone.
@@ -32,7 +32,9 @@ function phone(address) {
 }
 const ask = (address, device = "iPhone test") => beginPairing({ call: phone(address), device });
 const poll = (address, pairing) => pollPairing({ call: phone(address), pairing });
-const spaced = (code) => `${code.slice(0, 3)} ${code.slice(3)}`;
+const last = (pairing) => pairing.code.slice(-3);
+const wrong = (pairing) => String((Number(last(pairing)) + 1) % 1000).padStart(3, "0");
+const digits = (page) => popup(page).getByLabel("Type the last 3 digits shown on the phone");
 
 async function signedIn(browser, profileId, width) {
   const context = await browser.newContext({ ignoreHTTPSErrors: true, locale: "en-US", viewport: { width, height: width < 500 ? 844 : 800 }, serviceWorkers: "block" });
@@ -46,18 +48,24 @@ async function signedIn(browser, profileId, width) {
 }
 const popup = (page) => page.getByRole("dialog", { name: "Allow this phone?" });
 
-test("two signed-in pages show the same code; Allow signs the phone into that account and closes both", async ({ browser }) => {
+test("two signed-in pages show the request without its code; typing the digits signs the phone into that account", async ({ browser }) => {
   const desktop = await signedIn(browser, "sam", 1280);
   const mobile = await signedIn(browser, "kim", 390);
+  // Someone is writing: the card arrives without taking the keyboard.
+  await desktop.evaluate(() => { const field = document.createElement("textarea"); field.id = "typing"; document.querySelector(".content").prepend(field); field.focus(); });
   const pairing = await ask("127.0.0.2");
-  for (const page of [desktop, mobile]) {
-    await expect(popup(page)).toContainText(spaced(pairing.code));
+  for (const [page, name] of [[desktop, "Sam"], [mobile, "Kim"]]) {
     await expect(popup(page)).toContainText("iPhone test");
-    await expect(popup(page).getByRole("button", { name: "Allow", exact: true })).toBeEnabled();
+    await expect(popup(page)).toContainText(`It will sign in as ${name}`);
+    await expect(popup(page)).not.toContainText(last(pairing));
+    await expect(digits(page)).toBeEnabled();
+    await expect(digits(page)).not.toBeFocused();
     expect(await auditUi(page, { scope: ".phone-approval" })).toEqual([]);
     await page.screenshot({ path: shotPath(`real-popup-${page.viewportSize().width}.png`) });
   }
-  await popup(mobile).getByRole("button", { name: "Allow", exact: true }).click();
+  await desktop.keyboard.type("still writing");
+  await expect(desktop.locator("#typing")).toHaveValue("still writing");
+  await digits(mobile).pressSequentially(last(pairing));
   await expect(popup(mobile)).toBeHidden();
   await expect(popup(desktop)).toBeHidden();
   const answer = await poll("127.0.0.2", pairing);
@@ -66,23 +74,47 @@ test("two signed-in pages show the same code; Allow signs the phone into that ac
   expect(session.data.profile.name).toBe("Kim");
 });
 
-test("a second request: another phone waits, the same phone replaces its own; Deny refuses and quiets", async ({ browser }) => {
+test("wrong digits refuse the request and pause new ones until Connect a phone is opened", async ({ browser }) => {
   const page = await signedIn(browser, "sam", 390);
   const first = await ask("127.0.0.2");
-  await expect(popup(page)).toContainText(spaced(first.code));
-  await expect(ask("127.0.0.3")).rejects.toMatchObject({ code: "busy" });
-  const again = await ask("127.0.0.2");
-  await expect(popup(page)).toContainText(spaced(again.code));
+  await expect(digits(page)).toBeEnabled();
+  await digits(page).pressSequentially(wrong(first));
+  const notice = page.getByRole("dialog", { name: "Request refused" });
+  await expect(notice).toContainText("Connect a phone");
+  expect(await auditUi(page, { scope: ".phone-approval" })).toEqual([]);
+  await page.screenshot({ path: shotPath("real-refused-390.png") });
+  expect((await poll("127.0.0.2", first)).state).toBe("refused");
+  await expect(ask("127.0.0.3")).rejects.toMatchObject({ code: "paused" });
+  expect((await server.sam("POST", "/api/pairing/resume")).status).toBe(200);
+  await ask("127.0.0.3");
+});
+
+test("a second request waits; Not my phone refuses and blocks that address", async ({ browser }) => {
+  const page = await signedIn(browser, "sam", 1280);
+  const first = await ask("127.0.0.2");
+  await expect(popup(page)).toBeVisible();
+  for (const address of ["127.0.0.3", "127.0.0.2"]) await expect(ask(address)).rejects.toMatchObject({ code: "busy" });
   await expect(page.getByRole("dialog")).toHaveCount(1);
-  await popup(page).getByRole("button", { name: "Deny" }).click();
+  await popup(page).getByRole("button", { name: "Not my phone" }).click();
   await expect(popup(page)).toBeHidden();
-  expect((await poll("127.0.0.2", again)).state).toBe("refused");
+  expect((await poll("127.0.0.2", first)).state).toBe("refused");
+  await expect(ask("127.0.0.3")).rejects.toMatchObject({ code: "paused" });
+  await server.sam("POST", "/api/pairing/resume");
   await expect(ask("127.0.0.2")).rejects.toMatchObject({ status: 429 });
-  await expect(ask("127.0.0.3")).rejects.toMatchObject({ code: "busy" });
+});
+
+test("reveal, cancel, new request: refused", async () => {
+  const pairing = await ask("127.0.0.2");
+  expect((await cancelPairing({ call: phone("127.0.0.2"), pairing })).paused).toBe(true);
+  await expect(ask("127.0.0.3")).rejects.toMatchObject({ code: "paused" });
 });
 
 test("the sixth request from one address in ten minutes is rate limited", async () => {
-  for (let attempt = 0; attempt < 5; attempt++) await ask("127.0.0.4");
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const pairing = await ask("127.0.0.4");
+    await cancelPairing({ call: phone("127.0.0.4"), pairing });
+    await server.sam("POST", "/api/pairing/resume");
+  }
   await expect(ask("127.0.0.4")).rejects.toMatchObject({ code: "rate-limited", status: 429 });
 });
 
@@ -90,7 +122,7 @@ test("only an administrator switches pairing off, and nothing then reaches the p
   const admin = await signedIn(browser, "alex", 1280);
   expect((await server.sam("PUT", "/api/pairing/settings", { json: { pairing: false } })).status).toBe(403);
   const pairing = await ask("127.0.0.5");
-  await expect(popup(admin)).toContainText(spaced(pairing.code));
+  await expect(popup(admin)).toBeVisible();
   expect((await server.alex("PUT", "/api/pairing/settings", { json: { pairing: false } })).status).toBe(200);
   await expect(popup(admin)).toBeHidden();
   await expect(ask("127.0.0.6")).rejects.toMatchObject({ code: "pairing-disabled" });
@@ -102,9 +134,10 @@ test("an unanswered request expires: the popup leaves and it can no longer be al
   test.skip(!process.env.VERIFY_EXPIRY, "waits for the two-minute expiry");
   const page = await signedIn(browser, "sam", 1280);
   const pairing = await ask("127.0.0.7");
-  await expect(popup(page)).toContainText(spaced(pairing.code));
+  await expect(popup(page)).toBeVisible();
   const { id } = (await server.sam("GET", "/api/pairing/request")).data.request;
   await expect(popup(page)).toBeHidden({ timeout: 135_000 });
-  expect((await server.sam("POST", "/api/pairing/decide", { json: { pairingId: id, approve: true } })).status).toBe(404);
+  expect((await server.sam("POST", "/api/pairing/decide", { json: { pairingId: id, approve: true, digits: last(pairing) } })).status).toBe(404);
+  await expect(ask("127.0.0.8")).rejects.toMatchObject({ code: "paused" });
   expect((await poll("127.0.0.7", pairing)).state).toBe("expired");
 });

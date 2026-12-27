@@ -80,6 +80,8 @@
 .native-wifi__spinner { width: 14px; height: 14px; flex: none; border-radius: 50%; border: 2px solid var(--ny-accent-soft); border-top-color: var(--ny-accent); animation: native-wifi-spin .9s linear infinite; }
 @keyframes native-wifi-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .native-wifi__spinner { animation: none; } }
+.native-pair__code span { opacity: .55; }
+.native-pair__code mark { padding: 0 .12em; border-radius: var(--ny-radius-sm); background: transparent; color: inherit; border-bottom: 4px solid var(--ny-accent); }
 .native-pair__code { margin: 0; padding: var(--ny-space-4) 0; border-radius: var(--ny-radius-lg); background: var(--ny-accent-soft); text-align: center; font-family: var(--ny-font-mono); font-size: 48px; font-weight: 600; letter-spacing: .06em; line-height: 1.2; font-variant-numeric: tabular-nums; color: var(--ny-text); }
 /* Full-screen scanner: video, aiming frame, help panel at the bottom. */
 .native-scan { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; background: #000; color: #fff; font-family: var(--ny-font-sans); }

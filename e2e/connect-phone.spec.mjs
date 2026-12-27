@@ -19,30 +19,41 @@ for (const [width, theme] of [[1280, "noyau"], [1280, "light"], [390, "noyau"], 
   await page.evaluate(() => window.phoneArrives());
   const dialog = page.getByRole("dialog", { name: "Autoriser ce téléphone ?" });
   await expect(dialog).toBeVisible();
-  await expect(dialog).toContainText("123 456");
   await expect(dialog).toContainText("Pixel 9 Pro");
-  const allow = dialog.getByRole("button", { name: "Autoriser" });
-  await expect(allow).not.toBeFocused();
+  await expect(dialog).toContainText("Il sera connecté au compte Sam");
+  const field = dialog.getByLabel("Saisis les 3 derniers chiffres affichés sur le téléphone");
+  await expect(field).not.toBeFocused();
+  await expect(field).toHaveAttribute("inputmode", "numeric");
   // Escape is not an answer.
   await page.keyboard.press("Escape");
   await expect(dialog).toBeVisible();
   const box = await dialog.boundingBox();
   expect(box.x).toBeGreaterThanOrEqual(0); expect(box.x + box.width).toBeLessThanOrEqual(width);
-  await expect(allow).toBeEnabled();
+  await expect(field).toBeEnabled();
   expect(await auditUi(page, { scope: ".phone-approval" })).toEqual([]);
   await page.screenshot({ path: shotPath(`phone-popup-${width}-${theme}.png`) });
-  await allow.click();
+  await field.pressSequentially("456");
   await expect(dialog).toBeHidden();
-  expect(await page.evaluate(() => [window.decisions, window.paired])).toEqual([[{ pairingId: "p1", approve: true }], true]);
+  expect(await page.evaluate(() => [window.decisions, window.paired])).toEqual([[{ pairingId: "p1", approve: true, digits: "456" }], true]);
 });
 
-test("A phone asks: Deny refuses it", async ({ page }) => {
+test("A phone asks: Not my phone refuses it", async ({ page }) => {
   await page.goto("/e2e/connect-phone.html");
   await expect(page.getByTestId("connect-phone")).toBeVisible();
   await page.evaluate(() => window.phoneArrives());
-  await page.getByRole("dialog").getByRole("button", { name: "Refuser" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Ce n'est pas mon téléphone" }).click();
   await expect(page.getByRole("dialog")).toBeHidden();
   expect(await page.evaluate(() => [window.decisions, window.paired ?? false])).toEqual([[{ pairingId: "p1", approve: false }], false]);
+});
+
+test("A wrong entry says how to go on, and the panel can let phones ask again", async ({ page }) => {
+  await page.goto("/e2e/connect-phone.html");
+  await expect(page.getByTestId("connect-phone")).toBeVisible();
+  await page.evaluate(() => window.phoneArrives());
+  await page.getByLabel("Saisis les 3 derniers chiffres affichés sur le téléphone").pressSequentially("999");
+  await expect(page.getByRole("dialog", { name: "Demande refusée" })).toContainText("Connecter un téléphone");
+  await page.getByRole("button", { name: "Accepter les demandes" }).click({ timeout: 8000 });
+  await expect(page.getByRole("button", { name: "Accepter les demandes" })).toHaveCount(0);
 });
 
 for (const [width, theme] of [[1280, "noyau"], [1280, "light"], [390, "noyau"], [390, "light"]]) test(`Settings › Connect a phone: Noyau limited to this computer (${width}px, ${theme})`, async ({ page }) => {
