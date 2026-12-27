@@ -46,7 +46,9 @@ for (const [width, height] of PHONES) test(`a typed address without https:// tha
   await page.getByRole("button", { name: "Autre adresse" }).click();
   await page.getByLabel("Ou saisissez l'adresse de votre serveur").fill("10.8.0.4:4242");
   await page.getByRole("button", { name: "Connecter", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Pas encore vérifié" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "10.8.0.4 n'est pas encore vérifié" })).toBeVisible();
+  // The screen is about this computer: it is not offered a second time under the button.
+  await expect(page.locator(".native-computers__row")).toHaveCount(0);
   await expect(page.getByRole("button", { name: /Se connecter à Noyau/ })).toHaveCount(0);
   await settled(page, `unverified-${width}`);
   await page.getByRole("button", { name: "Comparer un code" }).click();
@@ -75,6 +77,16 @@ test("a reachable computer opens in one tap, and the address screen refuses a pl
   await page.getByRole("button", { name: "Retour" }).click();
   await page.getByRole("button", { name: /Se connecter à Noyau/ }).click();
   await expect(page.getByRole("heading", { name: "Connexion demandée" })).toBeVisible();
+});
+
+for (const [width, height] of PHONES) test(`many computers scroll inside the list, and Edit removes a saved one (${width}px)`, async ({ page }) => {
+  await page.setViewportSize({ width, height }); await page.goto("/e2e/native-welcome.html?store=1&wifi=1&saved=5");
+  await expect(page.locator(".native-computers__row")).toHaveCount(7);
+  await settled(page, `many-${width}`);
+  await page.getByRole("button", { name: "Modifier" }).click();
+  await page.getByRole("button", { name: "Oublier Computer 1" }).click();
+  await expect(page.locator(".native-computers__row")).toHaveCount(6);
+  await settled(page, `editing-${width}`);
 });
 
 test("a server from before the popup: the phone waits for its connection window", async ({ page }) => {

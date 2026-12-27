@@ -82,8 +82,8 @@ function describe({ server, outcome, network }) {
   if (!server) return { title: tr("mobile.chooseYourComputer"), text: tr("mobile.computerRunningNoyau") };
   if (!outcome) return { title: tr("mobile.connecting", nameOf(server)), text: server.replace(/^https:\/\//, "") };
   if (outcome.reachable) return { title: nameOf(server), text: server.replace(/^https:\/\//, "") };
-  if (outcome.problem === "changed") return { title: tr("mobile.identityChangedTitle"), text: tr("mobile.identityChangedText") };
-  if (outcome.problem === "unknown") return { title: tr("mobile.identityUnverifiedTitle"), text: tr("mobile.identityUnverifiedText") };
+  if (outcome.problem === "changed") return { title: tr("mobile.identityChangedTitle", nameOf(server)), text: tr("mobile.identityChangedText") };
+  if (outcome.problem === "unknown") return { title: tr("mobile.identityUnverifiedTitle", nameOf(server)), text: tr("mobile.identityUnverifiedText") };
   return { title: tr("mobile.unreachableTitle", nameOf(server)), text: new URL(server).port ? tr("mobile.unreachableText") : tr("mobile.unreachableAddPort") };
 }
 
@@ -172,7 +172,7 @@ export function NativeServerSetup({ onOffline, onOnline = () => {}, onClose, run
     {outcome?.reachable && <button type="button" className="native-welcome__primary" disabled={checking} onClick={() => onOnline(outcome)}>{outcome.authenticated ? tr("mobile.openNoyau") : tr("mobile.connectNoyau")}</button>}
     {outcome?.problem && <button type="button" className="native-welcome__primary" onClick={() => pair({ origin: server, name: nameOf(server) })}><AppIcon name="lock" size={20} /><span>{tr("mobile.compareCode")}</span></button>}
     {outcome && !outcome.reachable && !outcome.problem && <button type="button" className="native-welcome__primary" disabled={checking} onClick={() => check()}>{checking ? tr("mobile.checkingConnection") : tr("common.retry")}</button>}
-    {loaded && <ComputerList pairing={runtime.pairing} current={server} onPick={pick} />}
+    {loaded && <ComputerList pairing={runtime.pairing} current={server} hidden={outcome?.problem ? server : ""} onPick={pick} />}
     <div className="native-welcome__pair">
       <button type="button" className="native-welcome__secondary" onClick={() => show("scan")}><AppIcon name="scan" size={18} /><span>{tr("mobile.scanQrShort")}</span></button>
       <button type="button" className="native-welcome__secondary" onClick={() => show("address")}><AppIcon name="globe" size={18} /><span>{tr("mobile.otherAddress")}</span></button>

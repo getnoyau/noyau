@@ -12,6 +12,7 @@
 .native-welcome__head p { margin: var(--ny-space-2) 0 0; font-size: var(--ny-text-sm); line-height: 1.45; color: var(--ny-text-muted); overflow-wrap: anywhere; }
 .native-welcome__primary, .native-welcome__secondary { display: flex; align-items: center; justify-content: center; gap: var(--ny-space-2); width: 100%; min-height: 48px; padding: 0 var(--ny-space-3); border: 1px solid var(--ny-border); border-radius: var(--ny-radius-md); background: transparent; color: var(--ny-text); font: inherit; font-size: var(--ny-text-sm); font-weight: var(--ny-weight-medium); cursor: pointer; }
 .native-welcome__primary { border-color: var(--ny-accent); background: var(--ny-accent); color: var(--ny-accent-contrast); font-weight: var(--ny-weight-strong); }
+.native-welcome__primary svg, .native-welcome__secondary svg, .native-computers__row svg { flex: none; }
 .native-welcome__primary:disabled { opacity: .5; cursor: default; }
 .native-welcome__pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--ny-space-2); }
 .native-welcome__stack { display: grid; gap: var(--ny-space-2); }
@@ -19,15 +20,17 @@
 .native-welcome__vpn { display: flex; align-items: center; justify-content: center; gap: var(--ny-space-2); min-height: 44px; font-size: var(--ny-text-sm); color: var(--ny-text-muted); cursor: pointer; }
 .native-welcome__vpn input { appearance: auto; width: 18px; height: 18px; margin: 0; accent-color: var(--ny-accent); }
 .native-computers { display: grid; gap: var(--ny-space-2); }
-.native-computers ul, .native-welcome__saved { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--ny-space-2); }
+/* Past three and a half rows the list scrolls by itself: the screen never does. */
+.native-computers ul { margin: 0; padding: 0; list-style: none; display: grid; grid-auto-rows: max-content; gap: var(--ny-space-2); max-height: 220px; overflow-y: auto; overscroll-behavior: contain; }
+.native-computers li { display: flex; align-items: center; gap: var(--ny-space-1); min-width: 0; }
+.native-computers .native-computers__edit { justify-self: end; font-size: var(--ny-text-xs); min-width: 44px; margin-bottom: calc(-1 * var(--ny-space-2)); }
+.native-computers__forget { display: grid; place-items: center; flex: none; width: 44px; height: 44px; border: 0; border-radius: var(--ny-radius-md); background: transparent; color: var(--ny-text-muted); cursor: pointer; }
 .native-computers__row { display: flex; align-items: center; gap: var(--ny-space-3); width: 100%; min-height: 56px; padding: var(--ny-space-2) var(--ny-space-3); text-align: left; border: 1px solid var(--ny-border); border-radius: var(--ny-radius-md); background: var(--ny-surface-raised, var(--ny-surface)); color: var(--ny-text); font: inherit; cursor: pointer; }
-.native-computers__row > span, .native-welcome__saved span { display: grid; gap: 2px; min-width: 0; flex: 1; }
-.native-computers__row strong, .native-welcome__saved strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--ny-text-sm); font-weight: var(--ny-weight-strong); }
-.native-computers__row small, .native-welcome__saved small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--ny-text-xs); color: var(--ny-text-muted); }
+.native-computers__row > span { display: grid; gap: 2px; min-width: 0; flex: 1; }
+.native-computers__row strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--ny-text-sm); font-weight: var(--ny-weight-strong); }
+.native-computers__row small { overflow-wrap: anywhere; font-size: var(--ny-text-xs); color: var(--ny-text-muted); }
 .native-computers__status { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0 var(--ny-space-3); min-height: 44px; margin: 0; font-size: var(--ny-text-xs); color: var(--ny-text-muted); text-align: center; }
 .native-computers__status .native-wifi__spinner { margin-right: calc(-1 * var(--ny-space-1)); }
-.native-welcome__saved li { display: flex; align-items: center; gap: var(--ny-space-2); min-height: 48px; }
-.native-welcome__saved button { display: grid; place-items: center; flex: none; width: 44px; height: 44px; border: 0; border-radius: var(--ny-radius-md); background: transparent; color: var(--ny-text-muted); cursor: pointer; }
 .native-welcome__dot { width: 8px; height: 8px; flex: none; border-radius: 50%; background: var(--ny-state-waiting); }
 .native-welcome__dot.online { background: var(--ny-state-available); }
 .native-welcome__links { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 var(--ny-space-5, 24px); }

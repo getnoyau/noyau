@@ -42,7 +42,13 @@ function fakeWifi(found, closed) {
   };
 }
 
-const query = new URLSearchParams(location.search); // ?server=: the address the app already knows.
+const query = new URLSearchParams(location.search);
+// ?saved=4: that many computers used before. ?theme=light and ?big=1 (200 % text) check the layout.
+const saved = Array.from({ length: Number(query.get("saved") || 0) }, (_, index) => ({ origin: `https://10.0.0.${index + 2}:4242`, name: `Computer ${index + 1}`, pin: null }));
+localStorage.setItem("noyau:known-servers", JSON.stringify(saved));
+if (query.get("theme")) document.documentElement.dataset.theme = query.get("theme");
+if (query.has("big")) for (const [token, size] of [["2xs", 22], ["xs", 24], ["sm", 26], ["md", 30], ["lg", 34], ["xl", 40]]) document.documentElement.style.setProperty(`--ny-text-${token}`, `${size}px`);
+// ?server=: the address the app already knows.
 let selected = new URLSearchParams(location.search).get("server") || ""; const offline = query.has("offline") || query.has("cert"); const store = query.has("store"); const wifi = query.get("wifi");
 const runtime = {
   store,
