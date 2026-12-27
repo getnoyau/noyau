@@ -150,5 +150,5 @@ html[data-demo-tour] .native-demo-bar { display: none; }
 .nhf > h2 { text-align: center; font-size: var(--ny-text-xl); }
 .nhf .native-welcome__address { gap: var(--ny-space-2); text-align: center; }
 .nhf .native-welcome__address div { flex-direction: column; }
-.nhf .native-welcome__address input { flex: none; width: 100%; height: 48px; text-align: center; }
-.nhf .native-welcome__address button { height: 48px; border-color: var(--ny-accent); background: var(--ny-accent); color: var(--ny-accent-contrast); font-weight: var(--ny-weight-strong); }
+.nhf .native-welcome__address input { flex: none; width: 100%; height: 3rem; text-align: center; }
+.nhf .native-welcome__address button { height: 3rem; border-color: var(--ny-accent); background: var(--ny-accent); color: var(--ny-accent-contrast); font-weight: var(--ny-weight-strong); }
