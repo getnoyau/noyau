@@ -641,7 +641,9 @@ test("a paired browser last seen long ago is named, not counted on; one seen lat
   let nowMs = Date.parse("2026-12-27T12:00:00Z");
   const old = { id: "t1", name: "Chrome on Linux", lastUsedAt: Date.parse("2026-12-26T09:30:00Z") };
   const tabs = new LentTabs({ now: () => nowMs, pairedTokens: () => ["t1"], pairedBrowsers: () => [old] });
-  t.after(() => tabs.close());
+  // The inbox timers do not hold the process open: this one does, for the short poll below.
+  const keepAlive = setInterval(() => {}, 1000);
+  t.after(() => { clearInterval(keepAlive); tabs.close(); });
   assert.deepEqual([tabs.extensionPaired("alex"), tabs.extensionReachable("alex")], [true, false]);
   assert.match(tabs.silentNotice("alex"), /^"Chrome on Linux" was last seen on 2026-12-26 09:30 UTC and is not answering/);
   for (const open of [() => tabs.request({ sessionId: "s1", profileId: "alex", url: "https://x.com" }), () => tabs.handover({ sessionId: "s1", profileId: "alex", url: "https://x.com" })]) {
