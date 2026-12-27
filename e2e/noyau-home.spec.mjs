@@ -121,7 +121,7 @@ test("Noyau Connect admin : chargement en squelette, captures", async ({ page })
     await page.screenshot({ path: `${process.env.NH_SHOTS}/nh-pairing-${width}.png` });
     await page.evaluate(() => window.approvePairing()); await expect(page.getByRole("status").filter({ hasText: "Actif" })).toBeVisible({ timeout: 8000 });
     await page.screenshot({ path: `${process.env.NH_SHOTS}/nh-online-${width}.png` });
-    await page.goto("/e2e/noyau-home.html?view=app&store=1"); await page.getByRole("button", { name: /Trouver mon instance/ }).click();
+    await page.goto("/e2e/noyau-home.html?view=app&store=1"); await page.getByRole("button", { name: "Noyau Connect" }).click();
     await page.screenshot({ path: `${process.env.NH_SHOTS}/nh-app-email-${width}.png` });
   }
   expect(await auditUi(page, { scope: ".native-welcome, #noyau-home, .xp" })).toEqual([]);

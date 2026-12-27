@@ -38,6 +38,7 @@ for (const [width, theme] of [[1280, "noyau"], [1280, "light"], [390, "noyau"], 
 
 test("A phone asks: Deny refuses it", async ({ page }) => {
   await page.goto("/e2e/connect-phone.html");
+  await expect(page.getByTestId("connect-phone")).toBeVisible();
   await page.evaluate(() => window.phoneArrives());
   await page.getByRole("dialog").getByRole("button", { name: "Refuser" }).click();
   await expect(page.getByRole("dialog")).toBeHidden();

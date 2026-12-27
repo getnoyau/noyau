@@ -184,14 +184,14 @@ for (const [platform, width, button] of [["ios", 390, "Voir WireGuard dans l’A
     await expect(home(page)).toBeVisible();
     await expect(shortcut).toHaveCount(0);
     await page.getByRole("button", { name: /Réglages de connexion|Paramètres de connexion/ }).click();
-    await page.getByRole("button", { name: "Options de connexion" }).click();
+    await page.getByRole("button", { name: "Autre adresse" }).click();
     const wireGuard = page.getByRole("checkbox", { name: "J’utilise WireGuard pour accéder à ce serveur" });
     await expect(wireGuard).not.toBeChecked();
     await wireGuard.check();
     await page.screenshot({ path: shotPath(`wireguard-settings-${platform}.png`) });
     expect(await auditUi(page, { scope: ".native-welcome__vpn", ignore: ["input[type=checkbox]"] })).toEqual([]);
-    await page.getByRole("button", { name: "Utiliser cette adresse" }).click();
-    await page.getByRole("button", { name: "Continuer hors ligne" }).click();
+    await page.getByRole("button", { name: "Connecter", exact: true }).click();
+    await page.getByRole("button", { name: "Hors ligne", exact: true }).click();
     await expect(shortcut).toBeVisible();
     await page.reload();
     await expect(shortcut).toBeVisible();

@@ -80,8 +80,11 @@ const nameOf = (origin) => knownServer(origin)?.name || new URL(origin).hostname
 function describe({ server, outcome, network }) {
   if (network && !network.connected) return { title: tr("mobile.noNetworkTitle"), text: tr("mobile.turnOnWiFiOrVpn") };
   if (!server) return { title: tr("mobile.chooseYourComputer"), text: tr("mobile.computerRunningNoyau") };
-  if (!outcome) return { title: tr("mobile.connecting", nameOf(server)), text: server.replace(/^https:\/\//, "") };
-  if (outcome.reachable) return { title: nameOf(server), text: server.replace(/^https:\/\//, "") };
+  // A computer without a name is named after its address: not shown twice.
+  const address = server.replace(/^https:\/\//, "");
+  const detail = address === nameOf(server) ? "" : address;
+  if (!outcome) return { title: tr("mobile.connecting", nameOf(server)), text: detail };
+  if (outcome.reachable) return { title: nameOf(server), text: detail };
   if (outcome.problem === "changed") return { title: tr("mobile.identityChangedTitle", nameOf(server)), text: tr("mobile.identityChangedText") };
   if (outcome.problem === "unknown") return { title: tr("mobile.identityUnverifiedTitle", nameOf(server)), text: tr("mobile.identityUnverifiedText") };
   return { title: tr("mobile.unreachableTitle", nameOf(server)), text: new URL(server).port ? tr("mobile.unreachableText") : tr("mobile.unreachableAddPort") };
@@ -167,7 +170,7 @@ export function NativeServerSetup({ onOffline, onOnline = () => {}, onClose, run
   else if (screen === "discover") body = <DiscoverNoyau onShare={shareLink} onDemo={startDemo} onSite={install} onBack={() => setScreen("main")} />;
   else if (screen === "address") body = <AddressScreen server={server} store={isStoreBuild} home={home} platform={runtime.platform()} error={error} onSubmit={setTarget} onBack={() => show("main")} onShareCertificate={() => runtime.shareCertificate().catch((reason) => setError(reason.message))} />;
   else body = <>
-    <header className="native-welcome__head" role="status"><h1>{loaded ? title : tr("common.noyau")}</h1>{loaded && <p>{text}</p>}</header>
+    <header className="native-welcome__head" role="status"><h1>{loaded ? title : tr("common.noyau")}</h1>{loaded && text && <p>{text}</p>}</header>
     {server && <HomeE2eStatus server={server} onRetry={() => check()} />}
     {outcome?.reachable && <button type="button" className="native-welcome__primary" disabled={checking} onClick={() => onOnline(outcome)}>{outcome.authenticated ? tr("mobile.openNoyau") : tr("mobile.connectNoyau")}</button>}
     {outcome?.problem && <button type="button" className="native-welcome__primary" onClick={() => pair({ origin: server, name: nameOf(server) })}><AppIcon name="lock" size={20} /><span>{tr("mobile.compareCode")}</span></button>}

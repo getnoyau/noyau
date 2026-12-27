@@ -104,10 +104,10 @@ for (const [width, height] of SIZES) {
 
     test("phone app welcome: title, one sentence, the actions", async ({ page }) => {
       await page.goto("/e2e/native-welcome.html?store=1");
-      await expect(page.getByRole("heading", { name: /Connect/ })).toBeVisible();
+      await expect(page.getByRole("heading", { name: "Choose your computer" })).toBeVisible();
       await check(page, "native-first", ".native-welcome", { width, height });
       await page.goto("/e2e/native-welcome.html");
-      await expect(page.getByRole("button", { name: /Continue offline/ })).toBeVisible();
+      await expect(page.getByRole("button", { name: "Offline", exact: true })).toBeVisible();
       await check(page, "native-status", ".native-welcome", { width, height });
     });
   });

@@ -24,7 +24,7 @@
 .native-computers ul { margin: 0; padding: 0; list-style: none; display: grid; grid-auto-rows: max-content; gap: var(--ny-space-2); max-height: 220px; overflow-y: auto; overscroll-behavior: contain; }
 .native-computers li { display: flex; align-items: center; gap: var(--ny-space-1); min-width: 0; }
 .native-computers .native-computers__edit { justify-self: end; font-size: var(--ny-text-xs); min-width: 44px; margin-bottom: calc(-1 * var(--ny-space-2)); }
-.native-computers__forget { display: grid; place-items: center; flex: none; width: 44px; height: 44px; border: 0; border-radius: var(--ny-radius-md); background: transparent; color: var(--ny-text-muted); cursor: pointer; }
+.native-computers__forget { display: grid; place-items: center; flex: none; align-self: stretch; width: 44px; border: 0; border-radius: var(--ny-radius-md); background: transparent; color: var(--ny-text-muted); cursor: pointer; }
 .native-computers__row { display: flex; align-items: center; gap: var(--ny-space-3); width: 100%; min-height: 56px; padding: var(--ny-space-2) var(--ny-space-3); text-align: left; border: 1px solid var(--ny-border); border-radius: var(--ny-radius-md); background: var(--ny-surface-raised, var(--ny-surface)); color: var(--ny-text); font: inherit; cursor: pointer; }
 .native-computers__row > span { display: grid; gap: 2px; min-width: 0; flex: 1; }
 .native-computers__row strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--ny-text-sm); font-weight: var(--ny-weight-strong); }
