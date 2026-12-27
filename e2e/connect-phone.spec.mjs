@@ -50,7 +50,9 @@ test("A wrong entry says how to go on, and the panel can let phones ask again", 
   await page.goto("/e2e/connect-phone.html");
   await expect(page.getByTestId("connect-phone")).toBeVisible();
   await page.evaluate(() => window.phoneArrives());
-  await page.getByLabel("Saisis les 3 derniers chiffres affichés sur le téléphone").pressSequentially("999");
+  const field = page.getByLabel("Saisis les 3 derniers chiffres affichés sur le téléphone");
+  await expect(field).toBeEnabled();
+  await field.pressSequentially("999");
   await expect(page.getByRole("dialog", { name: "Demande refusée" })).toContainText("Connecter un téléphone");
   await page.getByRole("button", { name: "Accepter les demandes" }).click({ timeout: 8000 });
   await expect(page.getByRole("button", { name: "Accepter les demandes" })).toHaveCount(0);

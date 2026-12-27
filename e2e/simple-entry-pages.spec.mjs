@@ -83,9 +83,11 @@ for (const [width, height] of SIZES) {
       await page.getByRole("button", { name: "QR code" }).click();
       await expect(page.getByText("Scan with your phone's camera")).toBeVisible();
       await check(page, "connect-phone", ".settings-list", { width, height });
-      // The phone shows up: its code is compared in a popup, then the popup leaves.
+      // The phone shows up: its last three digits are typed in the card, then the card leaves.
       await page.evaluate(() => window.phoneArrives());
-      await page.getByRole("dialog").getByRole("button", { name: "Allow" }).click();
+      const digits = page.getByRole("dialog").getByLabel("Type the last 3 digits shown on the phone");
+      await expect(digits).toBeEnabled();
+      await digits.pressSequentially("456");
       await expect(page.getByRole("dialog")).toBeHidden();
     });
 
