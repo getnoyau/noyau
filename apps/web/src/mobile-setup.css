@@ -143,3 +143,10 @@ html[data-demo-tour] .native-demo-bar { display: none; }
 /* Native app downloads ("Noyau apps" dialog). */
 .native-downloads-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 0 0 12px; }
 .native-downloads-row .ny-btn { text-decoration: none; }
+
+/* Noyau Connect finder: same centred column as the screens around it, one field and one button per step. */
+.nhf > h2 { text-align: center; font-size: var(--ny-text-xl); }
+.nhf .native-welcome__address { gap: var(--ny-space-2); text-align: center; }
+.nhf .native-welcome__address div { flex-direction: column; }
+.nhf .native-welcome__address input { flex: none; width: 100%; height: 48px; text-align: center; }
+.nhf .native-welcome__address button { height: 48px; border-color: var(--ny-accent); background: var(--ny-accent); color: var(--ny-accent-contrast); font-weight: var(--ny-weight-strong); }
