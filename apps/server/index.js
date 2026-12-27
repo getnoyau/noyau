@@ -1073,6 +1073,7 @@ const screenControl = new ScreenControl({
   getMode: (sessionId) => (noyauBrowserSessions.has(sessionId) ? "autonomous" : featureStore.get("computerControlModes")?.[sessionId]),
   saveMode: (sessionId, mode) => featureStore.set("computerControlModes", { ...(featureStore.get("computerControlModes") || {}), [sessionId]: mode }),
   chromeHolder: () => chromeLock.status(null).holder,
+  nameOf: (sessionId) => store.get(sessionId)?.name,
   openPage: async (sessionId, address) => {
     const url = missionBrowserUrl(address, [port, httpsPort].filter(Boolean));
     if (!url) throw Object.assign(new Error("Only http(s) addresses are allowed, and never Noyau itself."), { statusCode: 400 });

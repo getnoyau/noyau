@@ -318,6 +318,10 @@ class Helper:
     def focus(self, wid):
         return bool(self.shell_call("Focus", GLib.Variant("(s)", (str(wid),)))[0])
 
+    def banner(self, is_shown, name):
+        """The shell draws it; an extension older than version 7 has none, and the call then fails."""
+        self.shell_call("Banner", GLib.Variant("(bs)", (bool(is_shown), str(name))))
+
     def power_choice(self):
         """Whether GNOME itself shows a choice to shut down, restart or log out, once it has seen what was just pressed."""
         time.sleep(max(0.0, max(self.last_own["key"], self.last_own["button"]) + OWN_INPUT_SEEN_S - time.monotonic()))
@@ -508,6 +512,8 @@ def handle(helper, req):
         return {"chars": helper.lacking(req["chars"])}
     if op == "paste":
         helper.paste(req["text"]); return {}
+    if op == "banner":
+        helper.banner(req["show"], req.get("name", "")); return {}
     if op == "release":
         helper.release_all(); return {}
     if op == "windows":

@@ -27,8 +27,8 @@ export class ScreenControl {
   // mouse; openPage(sessionId, url): see ScreenSession.
   // isMasterOn(): the computer owner's global "Computer control" option (off by default); canRequest(sessionId): this
   // agent may ask for it (an agent the owner stopped may not).
-  constructor({ dataDir, isEnabled, isMasterOn = () => true, canRequest = () => true, turnOff = async () => {}, chromeHolder = () => null, openPage = null, pick = pickDriver, getMode = null, saveMode = () => {}, now = () => Date.now(), presenceCheckMs = PRESENCE_CHECK_MS }) {
-    Object.assign(this, { root: path.join(dataDir, "screen-control"), isEnabled, isMasterOn, canRequest, turnOff, chromeHolder, openPage, pick, saveMode, now, presenceCheckMs });
+  constructor({ dataDir, isEnabled, isMasterOn = () => true, canRequest = () => true, turnOff = async () => {}, chromeHolder = () => null, openPage = null, pick = pickDriver, nameOf = () => "", getMode = null, saveMode = () => {}, now = () => Date.now(), presenceCheckMs = PRESENCE_CHECK_MS }) {
+    Object.assign(this, { root: path.join(dataDir, "screen-control"), isEnabled, isMasterOn, canRequest, turnOff, chromeHolder, openPage, pick, nameOf, saveMode, now, presenceCheckMs });
     this.modes = new Map();
     this.getMode = getMode || ((sessionId) => this.modes.get(sessionId) || "supervised");
     this.requests = new Map();
@@ -178,6 +178,7 @@ export class ScreenControl {
     this.unread.delete(sessionId);
     if (left && this.now() - left.handBack.atMs < HAND_BACK_KEPT_MS) Object.assign(session, left);
     this.sessions.set(sessionId, session);
+    session.showBanner(this.nameOf(sessionId) || "");
     return session;
   }
 

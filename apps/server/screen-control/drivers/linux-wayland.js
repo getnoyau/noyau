@@ -83,6 +83,12 @@ export function linuxWaylandDriver({ env = process.env, tokenFile = null, comman
   let heardAtMs = -Infinity;
   const row = { strokes: 0, sinceMs: 0, lastMs: 0 }; // what is typed without a break
   const pending = new Map(); // id -> { id, child, resolve, reject, timer }
+  let shown = null; // the banner asked for: a helper opened again after a lock shows it again
+  // Drawn by the shell extension. One that cannot be shown (an older extension) never stops the agent.
+  function banner(info) {
+    shown = info;
+    if (child && !opening) call("banner", { show: Boolean(info), name: info?.name || "" }).catch(() => {});
+  }
 
   function settle(id, message) {
     const entry = pending.get(id);
@@ -168,6 +174,7 @@ export function linuxWaylandDriver({ env = process.env, tokenFile = null, comman
     if (child !== helper) throw fail("The screen is not open.", 404);
     if (isReopening) quietFromMs = Date.now();
     isReopening = false;
+    if (shown) call("banner", { show: true, name: shown.name || "" }).catch(() => {});
   }
 
   function refusalOf(error, helper) {
@@ -248,6 +255,7 @@ export function linuxWaylandDriver({ env = process.env, tokenFile = null, comman
   async function strike(events) { await call("keys", { events, gap: KEY_GAP_S }); }
 
   const driver = {
+    banner,
     id: "linux-wayland",
 
     async open(listener) {
@@ -320,6 +328,7 @@ export function linuxWaylandDriver({ env = process.env, tokenFile = null, comman
 
     close() {
       onPhysicalInput = null;
+      shown = null; // the shell takes it down when the helper is gone
       isClosed = true;
       isReopening = false;
       quietFromMs = null;

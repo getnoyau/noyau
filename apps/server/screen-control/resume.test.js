@@ -212,3 +212,14 @@ test("over the API: a screenshot carries what was left, and giving back from eit
   const again = await client.screenshot();
   assert.equal(again.handBack?.personNote, "Still here");
 });
+
+test("the computer's own screen says who controls it, only while the agent does", async (t) => {
+  const { driver, screenControl, session, handOver } = await setup(t);
+  const shown = [];
+  driver.banner = (info) => { shown.push(info?.name ?? null); };
+  screenControl.nameOf = () => "Ada";
+  session.showBanner(screenControl.nameOf(AGENT));
+  handOver("");
+  await screenControl.close(AGENT);
+  assert.deepEqual(shown, ["Ada", null, "Ada", null]);
+});

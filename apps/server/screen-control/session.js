@@ -113,6 +113,8 @@ export class ScreenSession {
     this.looked = null;
     this.staleRefusals = 0;
     this.controller = "agent";
+    // null until the session is kept: nothing is announced during the check that nobody is at the computer.
+    this.agentName = null;
     // Why the user drives: "noyau" (Take back), "input" (real mouse or keyboard), "ask" (the agent asked).
     this.takenBy = null;
     this.steps = [];
@@ -204,6 +206,13 @@ export class ScreenSession {
   }
 
   // isSeen: the caller has read the screen itself since the person acted (a captcha that is gone).
+  // On the computer's own screen, for whoever looks at it: only while the agent is the one acting. Optional per driver.
+  showBanner(name = this.agentName) {
+    this.agentName = name;
+    if (this.isClosed || name === null) return;
+    this.driver.banner?.(this.controller === "agent" ? { name } : null);
+  }
+
   setController(controller, { note = "", takenBy = "noyau", isSeen = false } = {}) {
     if (!["agent", "user"].includes(controller)) throw httpError("Unknown controller.");
     const isChange = controller !== this.controller;
@@ -224,6 +233,7 @@ export class ScreenSession {
       this.heldPointer = null;
       this.powerGuard.stop();
       this.driver.releaseAll().catch(() => {});
+      this.showBanner();
     }
     if (controller === "agent") {
       this.graceUntilMs = this.now() + HAND_BACK_GRACE_MS;
@@ -1092,6 +1102,7 @@ export class ScreenSession {
   async close() {
     if (this.isClosed) return;
     this.isClosed = true;
+    this.driver.banner?.(null);
     this.turn += 1;
     clearTimeout(this.frameTimer);
     const hadAsk = Boolean(this.ask);

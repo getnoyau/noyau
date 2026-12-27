@@ -172,3 +172,51 @@ test("Chrome waits for a locked password store: the person is asked once, types 
   assert.deepEqual([asked.length, tab.ask, tab.controller], [1, null, "agent"]);
   await tab.act("agent", { type: "click", selector: "Open the shop" });
 });
+
+const hasGtk = () => { try { execFileSync("python3", ["-I", "-c", "import gi; gi.require_version('Gtk', '3.0'); from gi.repository import Gtk"], { stdio: "ignore" }); return true; } catch { return false; } };
+
+// A window over the whole screen that reports each press it gets: what the banner covers must still be clickable.
+const UNDER = `import gi
+gi.require_version("Gtk", "3.0")
+gi.require_version("Gdk", "3.0")
+from gi.repository import Gdk, Gtk
+window = Gtk.Window(type=Gtk.WindowType.POPUP)
+window.add_events(Gdk.EventMask.BUTTON_PRESS_MASK)
+window.connect("button-press-event", lambda _w, event: print("pressed", int(event.y_root), flush=True))
+window.resize(1024, 768)
+window.show_all()
+print("ready", flush=True)
+Gtk.main()
+`;
+
+test("the banner shows at the top of the screen, lets clicks through and goes away", { skip: (process.platform !== "linux" || !has("Xvfb") || !has("xwininfo") || !hasGtk()) && "needs Xvfb, xwininfo and GTK", timeout: 60_000 }, async (t) => {
+  const server = spawn("Xvfb", ["-displayfd", "3", "-screen", "0", "1024x768x24", "-nolisten", "tcp"], { stdio: ["ignore", "ignore", "ignore", "pipe"] });
+  const [line] = await once(server.stdio[3], "data");
+  const env = { ...process.env, DISPLAY: `:${String(line).trim()}`, XAUTHORITY: "/dev/null", GDK_BACKEND: "x11", LC_ALL: "C.UTF-8", NO_AT_BRIDGE: "1" };
+  delete env.WAYLAND_DISPLAY;
+  const driver = linuxX11Driver({ env });
+  let under = null;
+  t.after(async () => { driver.close(); under?.kill(); server.kill(); await once(server, "exit"); });
+  await driver.open(() => {});
+  under = spawn("python3", ["-I", "-c", UNDER], { env, stdio: ["ignore", "pipe", "ignore"] });
+  let output = "";
+  under.stdout.on("data", (chunk) => { output += chunk; });
+  await until(() => output.includes("ready"), "the window under the banner");
+  const tree = () => execFileSync("xwininfo", ["-root", "-tree"], { env, encoding: "utf8" });
+  driver.banner({ name: "Ada" });
+  const place = await until(() => tree().match(/"Noyau screen control".*?(\d+)x(\d+)\+\d+\+\d+ {2}\+(\d+)\+(\d+)/), "the banner");
+  const [width, height, x, y] = place.slice(1).map(Number);
+  assert.equal(y, 0);
+  assert.ok(Math.abs(x + width / 2 - 512) <= 2 && width > 200 && height < 60, place[0]);
+  assert.ok(!(await driver.windows()).some((window) => window.title === "Noyau screen control"));
+  await driver.move({ x: 512, y: Math.floor(height / 2) });
+  await driver.button("left", true);
+  await driver.button("left", false);
+  await until(() => output.includes("pressed"), "the click reaches what is under the banner");
+  if (process.env.BANNER_CAPTURE) {
+    const shot = await driver.capture();
+    await fs.writeFile(process.env.BANNER_CAPTURE, shot.data);
+  }
+  driver.banner(null);
+  await until(() => !tree().includes("Noyau screen control"), "the banner is taken down");
+});

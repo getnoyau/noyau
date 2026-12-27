@@ -25,7 +25,9 @@ const words = (...values) => {
 const programOf = (className) => className.toString("latin1").split("\0")[1] || "";
 
 export class X11Windows {
-  constructor(client) {
+  // ownPid(): the process of Noyau's own banner, which is no window of the screen's.
+  constructor(client, { ownPid = () => 0 } = {}) {
+    this.ownPid = ownPid;
     this.client = client;
     this.atoms = new Map();
   }
@@ -103,7 +105,12 @@ export class X11Windows {
     }
     children.reverse();
     const isShown = await Promise.all(children.map((id) => this.client.request(REQUEST.getAttributes, 0, words(id)).then((reply) => reply[26] === VIEWABLE, () => false)));
-    return children.filter((_, index) => isShown[index]);
+    const shown = children.filter((_, index) => isShown[index]);
+    const own = this.ownPid();
+    if (!own) return shown;
+    // By its process, never by its name, which any program could take to hide from the rules.
+    const isOwn = await Promise.all(shown.map((id) => this.processOf(id).then((pid) => pid === own, () => false)));
+    return shown.filter((_, index) => !isOwn[index]);
   }
 
   // The child of the root that holds the window with the keyboard, 0 when there is none or it cannot be read.

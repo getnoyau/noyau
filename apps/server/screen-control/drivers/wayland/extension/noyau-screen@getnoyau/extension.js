@@ -7,6 +7,7 @@ import GLib from "gi://GLib";
 import Clutter from "gi://Clutter";
 import Meta from "gi://Meta";
 import Shell from "gi://Shell";
+import St from "gi://St";
 import { Extension } from "resource:///org/gnome/shell/extensions/extension.js";
 import * as Main from "resource:///org/gnome/shell/ui/main.js";
 import { powerChoice } from "./power.js";
@@ -21,11 +22,12 @@ const IFACE = `<node><interface name="${NAME}">
   <method name="Warp"><arg type="i" direction="in" name="x"/><arg type="i" direction="in" name="y"/><arg type="b" direction="out"/></method>
   <method name="IsLocked"><arg type="b" direction="out"/></method>
   <method name="PowerChoice"><arg type="b" direction="out"/></method>
+  <method name="Banner"><arg type="b" direction="in" name="show"/><arg type="s" direction="in" name="name"/><arg type="b" direction="out"/></method>
   <signal name="Input"><arg type="s"/><arg type="s"/></signal>
 </interface></node>`;
 // Method name -> type of its reply. Each one goes through _guard.
-const GUARDED = { Windows: "(s)", Focus: "(b)", Pointer: "(iiu)", Warp: "(b)", IsLocked: "(b)", PowerChoice: "(b)" };
-const VERSION = 6;
+const GUARDED = { Windows: "(s)", Focus: "(b)", Pointer: "(iiu)", Warp: "(b)", IsLocked: "(b)", PowerChoice: "(b)", Banner: "(b)" };
+const VERSION = 7;
 const TICKET_LIFE_S = 10;
 const LOOK_EVERY_MS = 100;
 const [SEARCH_EVERY_MS, SEARCH_WAIT_MS] = [25, 1000];
@@ -37,6 +39,14 @@ const SECRET_MIN_CHARS = 64;
 const STOP_BINDING = "cycle-panels";
 const TYPES = new Set([Meta.WindowType.NORMAL, Meta.WindowType.DIALOG, Meta.WindowType.MODAL_DIALOG, Meta.WindowType.UTILITY]);
 const CTRL_ALT = Clutter.ModifierType.CONTROL_MASK | Clutter.ModifierType.MOD1_MASK;
+
+// The screen belongs to the person at it: their language, not the agent's. The same words as ../../../banner.py.
+const BANNER_TEXTS = {
+  en: ["%s is controlling this computer", "An agent", "Ctrl+Alt+Esc to stop"],
+  fr: ["%s contrôle cet ordinateur", "Un agent", "Ctrl+Alt+Échap pour arrêter"],
+  es: ["%s está controlando este equipo", "Un agente", "Ctrl+Alt+Esc para detenerlo"],
+  de: ["%s steuert diesen Computer", "Ein Agent", "Ctrl+Alt+Esc zum Stoppen"],
+};
 
 export default class NoyauScreen extends Extension {
   enable() {
@@ -95,6 +105,7 @@ export default class NoyauScreen extends Extension {
 
   _withdraw() {
     this._stopListening();
+    this._hideBanner();
     if (this._ticketTimer) GLib.source_remove(this._ticketTimer);
     this._ticketTimer = 0;
     this._dbus?.unexport();
@@ -361,6 +372,34 @@ export default class NoyauScreen extends Extension {
         return GLib.SOURCE_REMOVE;
       });
     });
+  }
+
+  // At the top of the primary screen while an agent controls it: the shell's own, so no window, above full screen ones too.
+  // Not reactive and out of the input region, every click goes to what is under it.
+  Banner(isShown, name) {
+    if (!isShown) { this._hideBanner(); return true; }
+    const [title, someone, hint] = BANNER_TEXTS[GLib.get_language_names()[0].slice(0, 2)] ?? BANNER_TEXTS.en;
+    if (!this._banner) {
+      const box = new St.BoxLayout({ style: "background-color: #1f1f23; color: #ffffff; font-size: 13px; padding: 7px 14px; spacing: 10px;" });
+      for (const style of ["color: #ff5d52;", "", "color: #c9c9d1;"]) box.add_child(new St.Label({ style }));
+      Main.layoutManager.addTopChrome(box); // defaults: no space reserved, kept over full screen windows
+      const place = () => {
+        const monitor = Main.layoutManager.primaryMonitor;
+        if (monitor) box.set_position(monitor.x + Math.max(0, Math.round((monitor.width - box.get_preferred_size()[2]) / 2)), monitor.y);
+      };
+      this._banner = { box, place, monitors: Main.layoutManager.connect("monitors-changed", place) };
+    }
+    const texts = ["●", title.replace("%s", () => String(name).slice(0, 60) || someone), hint];
+    this._banner.box.get_children().forEach((label, index) => label.set_text(texts[index]));
+    this._banner.place();
+    return true;
+  }
+
+  _hideBanner() {
+    if (!this._banner) return;
+    Main.layoutManager.disconnect(this._banner.monitors);
+    this._banner.box.destroy();
+    this._banner = null;
   }
 
   // The mode changes first, before the lock screen shows; `locked` comes later.

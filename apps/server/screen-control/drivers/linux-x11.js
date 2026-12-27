@@ -8,6 +8,7 @@ import { KeyMap, keysymsOf } from "../keys.js";
 import { X11Client, displayNumber } from "./x11-client.js";
 import { windowAt } from "../scale.js";
 import { X11Windows } from "./x11-windows.js";
+import { createBanner } from "./banner.js";
 import { SHORTCUTS_SCHEMA, isPowerShortcut } from "./wayland/power-shortcuts.js";
 
 const run = promisify(execFile);
@@ -88,6 +89,7 @@ export function linuxX11Driver({ env = process.env, connect = (options) => X11Cl
   let onPhysicalInput = null;
   const heldKeys = new Set();
   const heldButtons = new Set();
+  const banner = createBanner({ env: { ...env, DISPLAY: display } });
 
   async function connected() {
     if (client && !client.isClosed) return client;
@@ -105,7 +107,7 @@ export function linuxX11Driver({ env = process.env, connect = (options) => X11Cl
         throw Object.assign(new Error(info.messages.wayland), { statusCode: 503 });
       }
       client = next;
-      windows = new X11Windows(next);
+      windows = new X11Windows(next, { ownPid: banner.pid });
       return next;
     }).finally(() => { connecting = null; });
     return connecting;
@@ -156,6 +158,7 @@ export function linuxX11Driver({ env = process.env, connect = (options) => X11Cl
 
   return {
     id: "linux-x11",
+    banner,
 
     async open(listener) {
       onPhysicalInput = listener;
@@ -358,6 +361,7 @@ export function linuxX11Driver({ env = process.env, connect = (options) => X11Cl
 
     close() {
       onPhysicalInput = null;
+      banner(null);
       client?.close();
       client = null;
     },

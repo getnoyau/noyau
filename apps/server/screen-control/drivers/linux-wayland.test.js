@@ -522,6 +522,52 @@ test("the real driver on a headless GNOME: windows, typing, the person's input t
   assert.ok((await session.screenshot()).data.length > 1000);
 });
 
+// A full screen window that changes its title when it is pressed: what the banner covers must still be clickable.
+const PRESSED_WINDOW = `
+import gi
+gi.require_version("Gtk", "4.0")
+from gi.repository import GLib, Gtk
+Gtk.init()
+window = Gtk.Window(title="Under")
+window.set_child(Gtk.Box())
+click = Gtk.GestureClick(); click.connect("pressed", lambda *_: window.set_title("Under pressed")); window.get_child().add_controller(click)
+window.get_child().set_hexpand(True); window.get_child().set_vexpand(True)
+window.fullscreen(); window.present()
+GLib.MainLoop().run()
+`;
+
+test("the banner shows over a full screen window, is in no window list, lets the click through and goes with the session", { skip: skipReason(), timeout: 120_000 }, async (t) => {
+  const { env, tokenFile, cleanups } = await startDesktop(t);
+  const driver = linuxWaylandDriver({ env, tokenFile });
+  await driver.open(() => {});
+  cleanups.push(() => driver.close());
+  const under = spawn("python3", ["-I", "-W", "ignore", "-c", PRESSED_WINDOW], { env, stdio: "ignore" });
+  cleanups.push(() => under.kill());
+  const full = await until(async () => (await driver.windows()).find((item) => item.title === "Under" && item.width > 600), "the full screen window");
+  await pause(1000);
+  const middle = { x: Math.round((await driver.size()).widthPx / 2), y: 10 };
+  // Blue, green, red of a point of the banner's own background, above its words.
+  const colour = async () => [...(await driver.capture({ x: middle.x, y: 2, width: 1, height: 1 })).data.subarray(0, 3)].join(",");
+  const before = await colour();
+  driver.banner({ name: "Ada" });
+  await until(async () => await colour() === "35,31,31", `the banner on the picture, was ${before}`);
+  if (process.env.BANNER_CAPTURE) fs.writeFileSync(process.env.BANNER_CAPTURE, (await driver.capture()).data);
+  assert.deepEqual((await driver.windows()).map((item) => item.title), ["Under"]);
+  await driver.move(middle);
+  await driver.button("left", true);
+  await driver.button("left", false);
+  await until(async () => (await driver.windows()).find((item) => item.id === full.id)?.title === "Under pressed", "the click under the banner");
+  driver.banner(null);
+  await until(async () => await colour() === before, "the banner taken down");
+  driver.banner({ name: "Ada" });
+  await until(async () => await colour() === "35,31,31", "the banner back");
+  driver.close();
+  const next = linuxWaylandDriver({ env, tokenFile });
+  await next.open(() => {});
+  cleanups.push(() => next.close());
+  await until(async () => [...(await next.capture({ x: middle.x, y: 2, width: 1, height: 1 })).data.subarray(0, 3)].join(",") === before, "no banner left after the session ended");
+});
+
 test("the first click of a session lands", { skip: skipReason(), timeout: 90_000 }, async (t) => {
   const { env, tokenFile, cleanups } = await startDesktop(t);
   const form = spawn("zenity", ["--forms", "--title=Two fields", "--text=Fill", "--add-entry=First", "--add-entry=Second"], { env, stdio: ["ignore", "pipe", "ignore"] });

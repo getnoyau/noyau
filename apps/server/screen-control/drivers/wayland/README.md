@@ -22,6 +22,9 @@ extension to `~/.local/share/gnome-shell/extensions/` and adds it to the enabled
 update. Noyau never runs it by itself: `open()` gives the person this command. To remove it:
 `gnome-extensions uninstall noyau-screen@getnoyau`.
 
+The banner that says an agent is controlling the computer needs version 7 of the extension: with an older one, screen control
+works and no banner shows. Install it again and log in again to get it.
+
 ## Limits
 
 - GTK 4 applications (most of GNOME) report wrong places for their controls: `readPage()` lists those controls in `text`,
