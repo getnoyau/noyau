@@ -9,7 +9,7 @@ import "./space.css";
 export const NyMark = ({ className = "" }) => <svg className={`ny-mark-glyph ${className}`} viewBox="88 88 336 336" aria-hidden="true"><circle cx="256" cy="256" r="64" /><g transform="rotate(-35 256 256)"><path d="M256 108a148 148 0 0 1 128 222" /><path d="M256 404a148 148 0 0 1-128-222" /></g></svg>;
 
 const PATHS = {
-  missions: <path d="M6 21V4M6 5h12l-2.6 4 2.6 4H6" />,
+  missions: <path d="M5 21V3.5M5 4.5h14l-3 4.5 3 4.5H5" />,
   projects: <path d="M3 7.2A2.2 2.2 0 0 1 5.2 5h3.6l2.2 2.4h7.8A2.2 2.2 0 0 1 21 9.6v8.2a2.2 2.2 0 0 1-2.2 2.2H5.2A2.2 2.2 0 0 1 3 17.8z" />,
   todos: <><rect x="3.5" y="3.5" width="17" height="17" rx="5" /><path d="m8 12.2 2.8 2.8L16.2 9" /></>,
   notes: <><path d="M6.5 3.5h8L19 8v11a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 5 19V5a1.5 1.5 0 0 1 1.5-1.5" /><path d="M9 12.5h6M9 16h4" /></>,

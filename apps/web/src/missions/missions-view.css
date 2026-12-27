@@ -154,5 +154,6 @@ button.mission-board:hover > .mission-board-current { color: var(--ny-text); tex
 
 @media (max-width: 759px) {
   .mission-row { padding: var(--ny-space-3); }
+  .missions-bar .nyp-segmented > button { min-height: var(--ny-control-touch); }
   .mission-row-details > .nyp-button { width: 100%; min-height: var(--ny-control-touch); }
 }

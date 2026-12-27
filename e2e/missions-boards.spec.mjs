@@ -74,13 +74,15 @@ for (const [width, theme] of [[1280, "noyau"], [390, "light"]]) {
     await shot(page, `missions-open-${width}`);
 
     await page.getByRole("radio", { name: "Agents" }).click();
+    // The agent is not busy: its card is under "All", as before.
+    await page.getByRole("tab", { name: /All/ }).click();
     await expect(page.locator(".mission-card", { hasText: "Nova" })).toBeVisible();
     await expect(page.getByTestId("mission-answer-card")).toHaveCount(0);
     await waitForAnimations(page);
     expect(await audit(page, width)).toEqual([]);
     await shot(page, `missions-agents-${width}`);
-    await page.locator(".mission-card", { hasText: "Nova" }).getByRole("button", { name: "Answer" }).click();
-    await expect(page.getByTestId("mission-answer-card")).toBeVisible();
+    await page.locator(".mission-card", { hasText: "Nova" }).getByTestId("mission-board-progress").click();
+    await expect(row(page, "search").locator(".mission-row-head")).toHaveAttribute("aria-expanded", "true");
     await context.close();
   });
 }
