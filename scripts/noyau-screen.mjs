@@ -19,12 +19,15 @@ const USAGE = `Usage: node scripts/noyau-screen.mjs <command>
   move <x> <y>
   drag <x1> <y1> <x2> <y2>
   type <text>              type in the focused field (never a password: ask the user)
-  press <key>              Enter, Tab, Escape, ArrowDown, F5, Control+l, Alt+F4, Meta...
+  press <key>              Enter, Tab, Escape, ArrowDown, F5, Control+l, Alt+F4, Meta... (on a Mac, see status)
   scroll <deltaY> [<x> <y>]  scroll by pixels (negative = up), over a point when given
   wait <seconds>           wait up to 10 seconds, stopped at once if the user takes the screen back
   windows                  the open windows, front one first: id, title, app and place
   focus <id>               bring a window to the front and give it the keyboard
-  open <url>               open a page in the user's Chrome, in the profile already signed in to their accounts
+  open <url> [--browser <name>]
+                           open a page: Linux and Windows, in the user's Chrome, in the profile signed in to their accounts;
+                           macOS, in their default browser or the one named
+  open-app <name>          macOS: open or bring up an application by its name or bundle id (off-limits ones are refused)
   ask "<what to do>" [--timeout <minutes>]   (one short sentence: the user reads it on a phone)
                            look at the result of your last action first, and say exactly what to do
                            hand the screen to the user (password, code, permission) and wait until they give it
@@ -130,7 +133,8 @@ async function main([command, ...rest]) {
       return print(handBack ? { handBack, windows } : windows);
     }
     case "focus": return action({ type: "focus", id: numbers(rest, ["id"])[0] });
-    case "open": return action({ type: "open", url: rest[0] });
+    case "open": { const browser = option("--browser"); return action({ type: "open", url: rest[0], ...(browser ? { browser } : {}) }); }
+    case "open-app": return action({ type: "open-app", name: rest.join(" ") });
     case "ask": {
       const minutes = Number(option("--timeout")) || DEFAULT_ASK_MINUTES;
       return ask(rest, minutes);

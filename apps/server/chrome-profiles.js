@@ -26,11 +26,18 @@ export async function bridgeSockets(directory = BRIDGE_DIR) {
   return alive.filter(Boolean);
 }
 
+// Where Chrome keeps its profiles and how it is started. macOS: through open, so that Chrome is its own program for the
+// system (its permissions are not those of Noyau); a running Chrome takes the arguments over.
+export function chromeInstall(platformName = platform.name, home = os.homedir()) {
+  if (platformName === "darwin") return { localState: path.join(home, "Library", "Application Support", "Google", "Chrome", "Local State"), binary: "/usr/bin/open", launchArgs: ["-n", "-a", "Google Chrome", "--args"] };
+  return { localState: path.join(home, ".config", "google-chrome", "Local State"), binary: "google-chrome", launchArgs: [] };
+}
+
 // Claude in Chrome only sees browsers whose extension is connected to the same claude.ai account:
 // so each Noyau Claude account uses the Chrome profile connected to the same address.
 export class ChromeProfiles {
-  constructor({ localState = path.join(os.homedir(), ".config", "google-chrome", "Local State"), binary = "google-chrome", spawn = heavySpawn("user-browser"), env = process.env, now = Date.now, sockets = bridgeSockets, sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)), graceMs = BRIDGE_GRACE_MS } = {}) {
-    Object.assign(this, { localState, binary, spawn, env, now, sockets, sleep, graceMs });
+  constructor({ install = chromeInstall(), localState = install.localState, binary = install.binary, launchArgs = install.launchArgs, spawn = heavySpawn("user-browser"), env = process.env, now = Date.now, sockets = bridgeSockets, sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)), graceMs = BRIDGE_GRACE_MS } = {}) {
+    Object.assign(this, { localState, binary, launchArgs, spawn, env, now, sockets, sleep, graceMs });
     this.opened = new Map();
   }
 
@@ -61,9 +68,11 @@ export class ChromeProfiles {
     return new Promise((resolve) => {
       // Accessibility on: page text for screen control. It applies when Chrome starts here, not to one already running.
       try {
-        const child = this.spawn(this.binary, ["--force-renderer-accessibility", `--profile-directory=${profile.directory}`, target], { env, detached: true, stdio: "ignore" });
+        const child = this.spawn(this.binary, [...this.launchArgs, "--force-renderer-accessibility", `--profile-directory=${profile.directory}`, target], { env, detached: true, stdio: "ignore" });
         child.once?.("error", () => resolve(false));
-        child.once?.("spawn", () => resolve(true));
+        // open starts whatever it is asked and only its exit says that there is no such application.
+        if (this.launchArgs.length && child.once) child.once("exit", (code) => resolve(code === 0));
+        else child.once?.("spawn", () => resolve(true));
         child.unref?.();
         if (!child.once) resolve(true);
       } catch { resolve(false); }

@@ -3,7 +3,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { AdminAudit } from "../admin-audit.js";
-import { pickDriver, UNAVAILABLE } from "./drivers.js";
+import { pickDriver, UNAVAILABLE, DRIVERS } from "./drivers.js";
 import { MODES, ScreenSession } from "./session.js";
 
 const IDLE_CLOSE_MS = 2 * 60_000;
@@ -56,7 +56,9 @@ export class ScreenControl {
 
   availability() {
     const { driver, reason } = this.pick();
-    return { available: Boolean(driver), reason, message: reason ? UNAVAILABLE[reason] : "", masterEnabled: this.isMasterOn() };
+    // keys: what an agent must know before it presses anything on this system.
+    const keys = driver ? DRIVERS.find((module) => module.info.id === driver.id)?.info.keys : undefined;
+    return { available: Boolean(driver), reason, message: reason ? UNAVAILABLE[reason] : "", masterEnabled: this.isMasterOn(), ...(keys ? { keys } : {}) };
   }
 
   // Whether this agent drives the owner's Chrome through the screen, and so gets no other way to it: Claude in Chrome would
@@ -154,7 +156,7 @@ export class ScreenControl {
       sessionId, driver, now: this.now, mode: this.modeOf(sessionId),
       onMode: (mode) => { this.modes.set(sessionId, mode); this.saveMode(sessionId, mode); },
       onStop: () => { void this.stop(sessionId); },
-      openPage: this.openPage && ((url) => this.openPage(sessionId, url)),
+      openPage: this.openPage && ((url, browser) => this.openPage(sessionId, url, browser)),
       onStep: ({ atMs: _atMs, actor, action, ...details }) => { if (isStarted) void this.logOf(sessionId).record({ actorId: actor, action, details }); },
     });
     try {

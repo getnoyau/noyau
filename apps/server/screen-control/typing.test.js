@@ -93,3 +93,13 @@ test("text that ends with Enter is not read back: the field it filled is gone", 
   assert.equal(reads, 1, "only the read before typing");
   await session.close();
 });
+
+test("the retype selects all with the driver's own chord: on a Mac Control+a would leave the text and paste beside it", async () => {
+  const field = composer({ glitch: true });
+  const press = async (combo) => { field.calls.push(["press", combo]); if (combo === "Meta+a") field.text = ""; };
+  const session = await open(Object.assign(field, { shortcuts: { selectAll: "Meta+a" }, press }));
+  const result = await session.act("agent", { type: "type", text: "keep every letter please" });
+  assert.equal(result.typed.check, "retyped");
+  assert.equal(field.text, "keep every letter please");
+  assert.deepEqual(field.calls.filter(([name]) => name === "press"), [["press", "Meta+a"]]);
+});

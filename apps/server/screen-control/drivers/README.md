@@ -39,7 +39,7 @@ Coordinates are screen pixels, origin top left, of the whole desktop (primary sc
 | `type(text, beforeEach)` | string, optional async callback called before each character (the core uses it to stop typing into a password field) | type the text as keystrokes, any Unicode |
 | `releaseAll()` | none | release every key and button this driver holds (always safe, called after every action) |
 | `close()` | sync | disconnect and free everything |
-| `windows()` | none | `[{ id, title, app, x, y, width, height, isActive, isMinimized?, takesKeyboard? }]` top-level windows in stacking order, the topmost first (the core looks for the one under a click; the active window is not always on top); `isMinimized: true` for one that is not on the screen (reduced, other workspace); `takesKeyboard: true` only for one that surely has the keyboard without being the active window: over a window that is off limits, Escape may then close a log out dialog; `app` = process or WM class (the deny list reads it); add `appId` when `app` is a translated name (macOS: the bundle id) |
+| `windows()` | none | `[{ id, title, app, x, y, width, height, isActive, isMinimized?, takesKeyboard? }]` top-level windows in stacking order, the topmost first (the core looks for the one under a click; the active window is not always on top); `isMinimized: true` for one that is not on the screen (reduced, other workspace; macOS adds `isElsewhere: true` for another desktop); `takesKeyboard: true` only for one that surely has the keyboard without being the active window: over a window that is off limits, Escape may then close a log out dialog; `app` = process or WM class (the deny list reads it); add `appId` when `app` is a translated name (macOS: the bundle id) |
 | `focusWindow(id)` | window id | boolean: raised and focused; `false` when the system refused or the window is gone (the core tells which) |
 | `windowAt({x,y})` (optional) | screen pixels | `{ id, title, app, appId? }` of the top-level window that the system itself would give a click there, listed by `windows()` or not; `null` when there is none; throws when unknown. For systems where a window on top can let clicks through (Windows: a see-through overlay). The core judges it as well as the first listed one |
 | `settingsPanel(window)` (optional) | a window of a system settings app: the front one, or one a click would land on | the id of the panel shown, the same in every display language (GNOME: `privacy`), `null` when it cannot be read (the core then asks for the card), `undefined` when this app has no such id (the core falls back on panel names). `settings-panels.js` says which ids are sensitive. Windows has no page id: it gives the `<Category>_<Setting>` names of the page's controls, joined by a space, and a page with a category that is not on the list of harmless ones asks for the card |
@@ -47,6 +47,8 @@ Coordinates are screen pixels, origin top left, of the whole desktop (primary sc
 | `powerTakesKeyboard` (optional) | property | `true` when what `powerChoice()` reports always has the keyboard, whatever window `windows()` calls active (GNOME's shell grabs it). Over a window that is off limits, a terminal for example, Escape then passes when `powerChoice()` answers a plain `true`, and again 300 ms later (one that fades out has already given the keyboard back). Leave it out when a choice can stay on the screen without the keyboard (Windows): Escape would reach the terminal and stop the agent there |
 | `isLauncherInFront` (optional) | property | `true` when the launcher opened by the Super (Windows) key alone becomes the active window of `windows()` (Windows: Start). The agent may then leave a settings page that asks for the card with that key, as it may everywhere with Alt+F4 |
 | `asksPowerInWindows` (optional) | property | `true` when a desktop of this system can ask to log out in a window of its session manager: the core then looks at `windows()` for 20 s after each press of the agent, and closes such a dialog with Escape if the founder did not approve it |
+| `shortcuts` (optional) | property | `{ selectAll, back, forward, reload, closeWindow }`: the chords that do this here, when they are not `Control+a`, `Alt+Left`, `Alt+Right`, `F5`, `Alt+F4` (macOS). `fileDialogHint` says what to type in the file dialog, and `info.keys` what an agent must know about the keys (shown by `status`) |
+| `keepsOwnTerminalsOff` (optional) | property | `true` when a terminal stays off limits even if the agent opened it (macOS: it may hold grants the agent lacks); elsewhere the agent may use the terminals it started |
 | `banner(info)` (optional, sync) | `{ name }` or `null` | shows on the computer's own screen that `name` is controlling it, with the stop shortcut, in the language of the person's system; `null` takes it down. It takes no focus, lets clicks through, is in neither `windows()` nor `readPage()`, ends with the process, and never throws. The core shows it only while the agent is the one acting |
 | `paste(text)` (optional) | string | put the text on the clipboard, press the paste shortcut, give the person's clipboard back; the core uses it for long or non-ASCII text (typing it key by key loses or doubles characters) |
 | `fieldValue()` (optional) | none | the text of the focused editable field, or `null` when nothing can say; the core reads it back after typing and retypes once through `paste` on a mismatch |
@@ -108,6 +110,30 @@ no id, so the window that shows them, its program and what it contains decide, n
   window, and tooltips.
 - Not covered: the results of the search in Start cannot be read, so Enter there does not ask. The first result for "shut down",
   "shutdown", "restart", "reboot", "sign out" and "log off" was a web search or a page of Settings, never the action itself.
+
+## Known limits on macOS
+
+- Off unless the server is started with `NOYAU_MAC_SCREEN=1` (development): without it macOS answers "not available yet",
+  and nothing is looked for, built or asked.
+- `windows()` lists minimized windows and those of hidden applications (`isMinimized`), and, best effort, titled windows of
+  other Spaces: macOS has no public API for Spaces, so `focus` activates the application, which goes there unless the person
+  turned that off (Desktop & Dock > "When switching to an application, switch to a Space with open windows").
+- Several screens are one desktop at the main screen's scale; a screen left of or above the main one has its own place in
+  it, and areas no screen covers are black. Not tried with a second screen yet.
+- Spotlight, Alfred, Raycast, the Dock and the list of applications (Launchpad) are off limits by bundle id (`deny.js`): what
+  they run, no window rule sees. The agent uses `focus`, `open` (web addresses) and `open-app`, which judges the application
+  found, by bundle id and names, and refuses AppleScript applets and script bundles. Escape alone closes a launcher.
+  Script Editor, Automator and Shortcuts run commands: off limits too, with the terminals' message.
+- This list lowers the risk, it is not a boundary: other applications run code as well (an editor with a built-in
+  terminal, a browser's developer tools), and an application opened from the Finder, the Apple menu or a shortcut is only
+  judged by its own window. Unlike elsewhere, a terminal the agent opened that way stays off limits.
+- Shutting down, restarting and logging out: the card is asked for an open Apple menu (any of its entries), for a window of
+  `loginwindow` and for Command+Shift+Q. Results typed into Spotlight are not read.
+- Screen Recording and Accessibility belong to "Noyau Screen Helper.app" alone, never to the server or its agents:
+  `docs/macos-screen-helper.md`, which also says what that does not protect against.
+- Without Input Monitoring the person is seen by polling: a key or click in the 150 ms around one of the agent's is missed.
+- System consent dialogs are never typed or clicked into (`consentPrograms` in `macos/helper.swift`). macOS shows one for
+  screen recording again from time to time, over the person's work.
 
 ## Errors
 

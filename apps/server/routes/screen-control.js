@@ -13,7 +13,7 @@ const httpError = (message, statusCode) => Object.assign(new Error(message), { s
 
 // notifyAsk(sessionId, ask): pushes "Your turn on the screen"; tellAgent(sessionId): the user gave the screen back.
 // setEnabled(sessionId, isEnabled): keeps the setting on the agent; setProjectEnabled(projectId, isEnabled): on the project.
-export function screenControlRoutes({ isCreatingKey = () => false, sendGuard = null, screenControl, store, projects, primaryProfileId, sessionVisible, setEnabled, setProjectEnabled, setMaster = async () => {}, notifyEnable = async () => {}, onDeclined = () => {}, notifyConfirm = async () => {}, notifyAsk = async () => {}, onResult = () => {}, tellAgent = () => {}, audit = () => {} }) {
+export function screenControlRoutes({ isCreatingKey = () => false, sendGuard = null, screenControl, store, projects, primaryProfileId, sessionVisible, setEnabled, setProjectEnabled, setMaster = async () => {}, notifyEnable = async () => {}, onDeclined = () => {}, notifyConfirm = async () => {}, notifyAsk = async () => {}, onResult = () => {}, tellAgent = () => {}, audit = () => {}, helperApp = null }) {
   const router = createRouter();
   const isOwner = (request) => !request.agentSessionId && !request.apiTokenId && request.profile?.id === primaryProfileId;
 
@@ -65,8 +65,41 @@ export function screenControlRoutes({ isCreatingKey = () => false, sendGuard = n
     const active = isOwner(request) ? screenControl.active() : null;
     const requests = isOwner(request) ? screenControl.pendingRequests().map(({ id, sessionId }) => ({ id, sessionId, name: store.get(sessionId)?.name || "" })) : [];
     const { available, reason, message, masterEnabled } = screenControl.availability();
-    response.set("Cache-Control", "no-store").json({ active: active && { ...active, name: store.get(active.sessionId)?.name || "" }, ...(isOwner(request) ? { computer: { available, reason, message, enabled: masterEnabled, requests } } : {}) });
+    response.set("Cache-Control", "no-store").json({ active: active && { ...active, name: store.get(active.sessionId)?.name || "" }, ...(isOwner(request) ? { computer: { available, reason, message, enabled: masterEnabled, requests, ...(helperApp ? { hasHelperApp: true } : {}) } } : {}) });
   });
+
+  // macOS: the helper application that holds the permissions. The owner only, never an agent or an API key.
+  const handleHelper = (work) => async (request, response, next) => {
+    try {
+      if (!isOwner(request)) throw httpError("Screen control is reserved for the computer owner.", 403);
+      if (!helperApp) throw httpError("This computer has no screen helper application.", 404);
+      response.set("Cache-Control", "no-store").json(await work(request));
+    } catch (error) {
+      next(error);
+    }
+  };
+  router.get("/api/screen-control/helper", handleHelper(() => helperApp.status()));
+  router.post("/api/screen-control/helper", handleHelper(async (request) => {
+    await screenControl.closeAll();
+    const result = await helperApp.install();
+    audit("screen-control.helper-install", { profileId: request.profile.id });
+    return result;
+  }));
+  router.delete("/api/screen-control/helper", handleHelper(async (request) => {
+    await screenControl.closeAll();
+    const result = await helperApp.remove();
+    audit("screen-control.helper-remove", { profileId: request.profile.id });
+    return result;
+  }));
+  router.post("/api/screen-control/helper/permissions", handleHelper(async (request) => {
+    await helperApp.openPane(String(request.body?.grant || ""));
+    audit("screen-control.helper-permissions", { profileId: request.profile.id });
+    return { ok: true };
+  }));
+  router.post("/api/screen-control/helper/reveal", handleHelper(async () => {
+    await helperApp.reveal();
+    return { ok: true };
+  }));
 
   // The owner's global option. Turning it on from an agent's request also allows that agent.
   router.put("/api/screen-control/enabled", async (request, response, next) => {

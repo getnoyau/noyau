@@ -187,3 +187,60 @@ for (const viewport of VIEWPORTS) {
     });
   }
 }
+
+// macOS: the card of the helper application, from "not installed" to allowed and removed.
+for (const viewport of VIEWPORTS) {
+  test(`computer control ${viewport.name}: the macOS helper is installed, allowed and removed from the setting`, async ({ page }) => {
+    await page.setViewportSize({ width: viewport.width, height: viewport.height });
+    await mockServer(page);
+    const calls = [];
+    let helper = { installed: false, outdated: false, permissions: null, problem: "", lostAfterUpdate: false };
+    const missing = { accessibility: false, screen: false, input: false };
+    await page.route("**/api/screen-control", (route) => route.fulfill({ json: { active: null, computer: { available: helper.installed, reason: helper.installed ? null : "macos-helper", message: helper.installed ? "" : "Screen control needs its helper app on this Mac.", enabled: false, requests: [], hasHelperApp: true } } }));
+    await page.route("**/api/screen-control/helper**", (route) => {
+      const method = route.request().method();
+      const permissions = new URL(route.request().url()).pathname.endsWith("/permissions");
+      const isReveal = new URL(route.request().url()).pathname.endsWith("/reveal");
+      if (method !== "GET") calls.push(permissions ? `permissions:${route.request().postDataJSON().grant}` : isReveal ? "reveal" : method);
+      if (method === "POST" && !permissions && !isReveal) helper = { ...helper, installed: true, permissions: missing };
+      if (method === "DELETE") helper = { ...helper, installed: false, permissions: null };
+      return route.fulfill({ json: method === "GET" ? helper : { ok: true } });
+    });
+    await page.goto("/e2e/computer-control.html");
+    const card = page.getByTestId("screen-helper");
+    const shoot = async (name) => {
+      expect(await auditUi(page, { scope: ".settings-list" })).toEqual([]);
+      await page.screenshot({ path: shotPath(`computer-control-helper-${name}-${viewport.name}.png`) });
+    };
+    await expect(card).toContainText("needs a small helper application");
+    await shoot("missing");
+    await card.getByRole("button", { name: "Install the helper" }).click();
+    await expect(card).toContainText("Allow Screen Recording and Accessibility");
+    await shoot("allow");
+    await card.getByRole("button", { name: "Open the setting: Screen Recording" }).click();
+    await card.getByRole("button", { name: "Show in Finder" }).click();
+    // The state follows by itself while a permission is missing.
+    helper = { ...helper, permissions: { ...missing, screen: true } };
+    await expect(card.locator('[data-grant="screen"]')).toContainText("Allowed");
+    await expect(card.locator('[data-grant="accessibility"]')).toContainText("Not allowed");
+    await shoot("partly");
+
+    helper = { ...helper, outdated: true, lostAfterUpdate: true };
+    await card.getByRole("button", { name: "Check again" }).click();
+    await expect(card).toContainText("The update removed the permissions");
+    await expect(card).toContainText("A newer helper is available");
+    await shoot("lost");
+
+    helper = { ...helper, outdated: false, permissions: null, problem: "refused" };
+    await card.getByRole("button", { name: "Check again" }).click();
+    await expect(card).toContainText("installed as a service");
+
+    helper = { ...helper, problem: "", permissions: { accessibility: true, screen: true, input: true } };
+    await card.getByRole("button", { name: "Check again" }).click();
+    await expect(card).toContainText("installed and allowed");
+    await expect(card.getByRole("button", { name: /^Open the setting/ })).toHaveCount(0);
+    await card.getByRole("button", { name: "Remove the helper" }).click();
+    await expect(card).toContainText("needs a small helper application");
+    expect(calls).toEqual(["POST", "permissions:screen", "reveal", "DELETE"]);
+  });
+}

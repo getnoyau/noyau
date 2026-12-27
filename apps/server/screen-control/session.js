@@ -5,7 +5,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import crypto from "node:crypto";
 import { Confirmations, confirmNeeded, wrongIntent } from "./confirm.js";
 import { isSettingsApp } from "./settings-panels.js";
-import { DENIED_SITE, DENIED_WINDOW, deniedSite, deniedWindow, PASSWORD_ASKED, isPasswordPrompt } from "./deny.js";
+import { DENIED_SITE, DENIED_WINDOW, LAUNCHER_WINDOW, deniedSite, deniedWindow, PASSWORD_ASKED, isPasswordPrompt, DENIED_APP } from "./deny.js";
 import { BrowserAsks, MAX_NOTE_CHARS } from "../mission-browser/ask.js";
 import { encodeScreen } from "./image.js";
 import { CHANGED_FRACTION, STALE_TARGET, changedFraction, hasChanged, targetBox } from "./steady.js";
@@ -79,13 +79,17 @@ const BROWSERS = /chrom|firefox|msedge|microsoft.edge|brave|opera|vivaldi|safari
 const STOP_SLICE_MS = 100;
 export const PLAN_NEEDED = "Supervised mode: show your plan first. Run noyau-screen plan \"1. first step\" \"2. second step\" (or noyau-browser confirm plan \"...\"), wait for the founder's approval, then act. In Autonomous mode there is no plan to approve.";
 
+// What a driver does not name is as on Linux and Windows.
+const SHORTCUTS = { selectAll: "Control+a", back: "Alt+Left", forward: "Alt+Right", reload: "F5", closeWindow: "Alt+F4" };
 const httpError = (message, statusCode = 400) => Object.assign(new Error(message), { statusCode });
 const pause = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
 export const TAKEN_OVER = "The user has taken the screen back (taken over). Stop acting on it and do not retry: wait, without working on this step, for the message saying they gave it back; then take a new screenshot before acting.";
 // GNOME fades its dialogs in 100 ms and its menus in 150 ms.
 const POWER_FADE_MS = 300;
 // Actions that touch nothing: listing windows, switching to one, waiting.
-const UNGUARDED = new Set(["windows", "focus", "wait", "release", "open"]);
+const UNGUARDED = new Set(["windows", "focus", "wait", "release", "open", "open-app"]);
+// Actions that bring something up on the screen: they wait for a resumed session, like a press.
+const OPENING = new Set(["open", "open-app"]);
 const LOCKED = "The screen is locked. Never type its password: run ask \"Unlock the screen\" and wait.";
 
 export const PASSWORD_FIELD = "This is a password field: nothing was typed. Never type a password or a code: run ask \"<what to fill in>\" and wait.";
@@ -347,12 +351,14 @@ export class ScreenSession {
     const targets = [...new Set([front, ...pressed.flat()])].filter(Boolean);
     const opened = this.trackOpenedWindows(windows);
     this.powerGuard.seen(windows);
-    const reason = targets.map((window) => deniedWindow(window, { ownTerminal: opened.has(window.id) })).find(Boolean);
+    const reasons = targets.map((window) => deniedWindow(window, { ownTerminal: !this.driver.keepsOwnTerminalsOff && opened.has(window.id) })).filter(Boolean);
+    // The most protected one names the refusal. Escape on a launcher alone only closes it.
+    const reason = reasons.find((found) => found !== "launcher") || (isCancel(action) ? null : reasons[0]);
     // Escape is for a log out choice only when that choice surely has the keyboard: in a terminal it would stop an agent.
     if (reason && !(isCancel(action) && await this.hasPowerKeyboard(windows))) {
       this.logStep("agent", "denied", { reason });
       const dialog = windows.find(isPowerDialog);
-      throw httpError(`${DENIED_WINDOW}${dialog ? focusToCancel(dialog) : ""}`, 403);
+      throw httpError(`${reason === "launcher" ? LAUNCHER_WINDOW : DENIED_WINDOW}${dialog ? focusToCancel(dialog) : ""}`, 403);
     }
     // A drag can touch two windows that need different approvals: it takes both.
     const judged = action ? await Promise.all(targets.map((window) => this.withPanel(window))) : [];
@@ -360,7 +366,7 @@ export class ScreenSession {
     kinds.delete(null);
     const shown = front ? judged[0] : null;
     // Once for a window: if the page is still there afterwards, the same key again asks.
-    const chord = this.confirmations.leavingChord(action, shown, { isLauncherInFront: this.driver.isLauncherInFront });
+    const chord = this.confirmations.leavingChord(action, shown, { isLauncherInFront: this.driver.isLauncherInFront, closeWindow: this.shortcut("closeWindow") });
     const exit = chord && `${front.id} ${chord}`;
     const isLeaving = Boolean(exit) && exit !== this.lastExit;
     if (isLeaving) kinds.delete("system");
@@ -384,7 +390,8 @@ export class ScreenSession {
     const missing = [...kinds].find((kind) => !this.confirmations.isApproved(kind));
     if (missing) {
       this.logStep("agent", "confirm-needed", { kind: missing });
-      const leave = missing === "system" && !isOffered ? this.confirmations.exitOf(shown) : null;
+      const exitable = missing === "system" && !isOffered ? this.confirmations.exitOf(shown) : null;
+      const leave = exitable && { ...exitable, chord: this.shortcut("closeWindow") };
       throw httpError(`${confirmNeeded(missing, { leave })}${isOffered ? CANCEL_POWER : ""}`, 403);
     }
     if (isRehearsal || !action) return { isForEnter };
@@ -468,17 +475,17 @@ export class ScreenSession {
         const type = String(action?.type || "");
         // Trying to look is enough, even when it is then refused or fails: the agent must still be able to ask for help.
         if (type === "read" || type === "windows") { if (action.isInternal) this.isUnseen = false; else this.noteLook(); }
-        if (MUTATING.has(type) || type === "open") this.assertResumed();
+        if (MUTATING.has(type) || OPENING.has(type)) this.assertResumed();
         const notice = this.confirmations.canPress(action) ? this.powerGuard.takeNotice() : "";
         // The way to close it is not refused.
         if (notice && !(notice === POWER_STILL_OPEN && isCancel(action))) throw httpError(notice, 409);
         // Before the checks, which hold for the moment of the click.
         if (type === "click") await pause(Math.max(0, this.lastPressAtMs + CLICK_GAP_MS - performance.now()));
-        await this.superviseThenGuard(`${type}${action?.text ? ` "${String(action.text).slice(0, 30)}"` : ""}${action?.key ? ` ${action.key}` : ""}`, UNGUARDED.has(type) ? null : async (options) => {
+        await this.superviseThenGuard(`${type}${action?.text ? ` "${String(action.text).slice(0, 30)}"` : ""}${action?.key ? ` ${action.key}` : ""}${type === "open-app" ? ` "${String(action.name || "").slice(0, 30)}"` : ""}`, UNGUARDED.has(type) ? null : async (options) => {
           // Before the last check, so that nothing comes between it and the key.
           if (type === "press" && !options?.isRehearsal) await this.rememberScreen(actor, action);
           verdict = await this.assertNotDenied(action, null, options);
-        }, { isMutating: MUTATING.has(type) });
+        }, { isMutating: MUTATING.has(type) || type === "open-app" });
       }
       this.screen = await this.driver.size();
       const check = () => { if (this.turn !== turn || this.isClosed) throw httpError(actor === "agent" ? TAKEN_OVER : "The agent has the screen again.", 409); };
@@ -506,7 +513,7 @@ export class ScreenSession {
       if (actor === "agent") {
         this.isUnseen = false;
         const type = String(action?.type || "");
-        if ((MUTATING.has(type) || type === "open") && running.turn !== null && running.turn !== this.turn) this.noteInterrupted(`${type} ${action.text || action.key || action.url || ""}`, running.isStarted);
+        if ((MUTATING.has(type) || OPENING.has(type)) && running.turn !== null && running.turn !== this.turn) this.noteInterrupted(`${type} ${action.text || action.key || action.url || action.name || ""}`, running.isStarted);
       }
       throw error;
     });
@@ -677,7 +684,7 @@ export class ScreenSession {
     }
     if (actor === "agent" && type === "focus") {
       const window = (await this.driver.windows()).find((item) => item.id === Number(action.id));
-      const gone = () => httpError("This window is not open any more: list the windows again.", 404);
+      const gone = () => httpError("This window is not open any more, or is minimized or on another desktop: list the windows again.", 404);
       if (!window) throw gone();
       if (!await this.driver.focusWindow(window.id)) {
         if (!(await this.driver.windows()).some((item) => item.id === window.id)) throw gone();
@@ -688,7 +695,15 @@ export class ScreenSession {
     if (actor === "agent" && type === "open") {
       if (!this.openPage) throw httpError("Opening a page is not available here.", 503);
       if (deniedSite(String(action.url || ""))) { this.logStep("agent", "denied", { reason: "site" }); throw httpError(DENIED_SITE, 403); }
-      return { action: "open", fields: { site: await this.openPage(String(action.url || "")) } };
+      // A browser the person names, else the one this computer uses.
+      const browser = action.browser ? await this.allowedApp(action.browser) : null;
+      if (browser && !BROWSERS.test(`${browser.name} ${browser.bundleId}`)) throw httpError(`${browser.name} is not a web browser.`, 400);
+      return { action: "open", fields: { site: await this.openPage(String(action.url || ""), browser) } };
+    }
+    if (actor === "agent" && type === "open-app") {
+      const app = await this.allowedApp(action.name);
+      await this.driver.openApp(app);
+      return { action: "open-app", fields: { title: app.name.slice(0, MAX_LOGGED_CHARS) } };
     }
     // The remote view lost focus mid-shortcut: releaseAll runs after every action.
     if (type === "release") return { silent: true };
@@ -734,7 +749,7 @@ export class ScreenSession {
     if (first) return { check: "matched" };
     if (!flat(before) && this.driver.paste) {
       check();
-      await this.driver.press("Control+a");
+      await this.driver.press(this.shortcut("selectAll"));
       if (await this.driver.paste(text).then(() => true, () => false) && await matches()) return { check: "retyped" };
     }
     const wanted = flat(text);
@@ -846,6 +861,32 @@ export class ScreenSession {
       await pause(DRAG_STEP_MS);
     }
     await this.driver.button("left", false);
+  }
+
+  // The application that goes by this name, judged as its windows would be: by what was found, not by what was typed.
+  async allowedApp(name) {
+    const wanted = String(name || "").trim();
+    if (!this.driver.findApps) throw httpError("Opening an application by name is not available on this computer: use its launcher.", 503);
+    if (!wanted) throw httpError("Say which application to open.");
+    const apps = await this.driver.findApps(wanted);
+    if (!apps.length) throw httpError(`No application is called "${wanted}" on this computer.`, 404);
+    const isDenied = apps.some((app) => app.isScript || [app.name, ...(app.aliases || [])].some((title) => deniedWindow({ app: title, appId: app.bundleId, title })));
+    if (isDenied) {
+      this.logStep("agent", "denied", { reason: "app" });
+      throw httpError(DENIED_APP, 403);
+    }
+    if (apps.length > 1) throw httpError(`Several applications are called "${wanted}": ${apps.map((app) => app.bundleId).join(", ")}. Use one of these ids.`, 409);
+    return apps[0];
+  }
+
+  // The chord that does this on the system being controlled.
+  shortcut(name) {
+    return this.driver.shortcuts?.[name] || SHORTCUTS[name];
+  }
+
+  // What to type in the system's file dialog once it is open.
+  fileDialogHint() {
+    return this.driver.fileDialogHint || "in the dialog press Control+l, type the file's full path and press Enter";
   }
 
   // The agent's eyes: refused while the user drives (they may be typing a password) and on the lock screen.

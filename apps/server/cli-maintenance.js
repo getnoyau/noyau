@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // `noyau update` and `noyau uninstall`. Commands go through `run` (injectable): nothing runs in tests.
+import { remove as removeScreenHelper } from "./screen-control/drivers/macos/app.js";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -110,6 +111,12 @@ export async function uninstall({ appDir, implementation, home = os.homedir(), e
     for (const { pid } of await strayServers(appDir, processes)) {
       try { kill(pid, "SIGTERM"); done.push(`server (process ${pid})`); } catch { /* already stopped */ }
     }
+  }
+  // macOS: the screen helper application goes with Noyau, with its permissions. Nothing to do when it was never installed.
+  if (implementation.service.kind === "launchd") {
+    const result = await removeScreenHelper({ home }).catch((error) => ({ error }));
+    if (result.error) log(`Screen helper left in place: ${result.error.message}`);
+    else if (result.removed) done.push("screen helper application");
   }
   const link = path.join(home, ".local", "bin", "noyau");
   if (await installerLink(link, appDir)) {

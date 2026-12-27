@@ -409,6 +409,9 @@ test("windows and sites off limits for agents are refused and logged", async () 
   for (const app of ["org.gnome.TextEditor", "warpinator", "footnote", "terminal-velocity-game", "steam", "google-chrome"]) assert.equal(deniedWindow({ app, title: "~" }), null, app);
   assert.equal(deniedWindow({ app: "ターミナル", appId: "com.apple.Terminal", title: "zsh" }), "terminal", "a translated name does not hide the app's id");
   assert.equal(deniedWindow({ app: "Trousseaux d'accès", appId: "com.bitwarden.desktop", title: "x" }), "password manager");
+  for (const [app, appId] of [["Mots de passe", "com.apple.Passwords"], ["Mots de passe", "com.apple.Passwords.MenuBarExtra"], ["Trousseaux d'accès", "com.apple.keychainaccess"]]) assert.equal(deniedWindow({ app, appId, title: app }), "password manager", appId);
+  assert.equal(deniedWindow({ app: "Safari", appId: "com.apple.Safari", title: "Mots de passe" }), null, "a page about passwords");
+  assert.equal(deniedWindow({ app: "Mots de passe", appId: "com.example.notes", title: "Trousseaux d'accès" }), null, "only Apple's ids");
   assert.equal(deniedWindow({ app: "ptyxis", title: "~" }, { ownTerminal: true }), null);
   assert.equal(deniedWindow({ app: "Bitwarden", title: "Vault" }), "password manager");
   assert.equal(deniedWindow({ app: "google-chrome", title: "Noyau" }), "Noyau");
@@ -709,4 +712,54 @@ for (const { shape, key, around, isCreator } of SHOWN_KEYS) test(`a click by nam
   const found = await click("Copy");
   assert.equal(found.status, 200);
   assert.match(found.body.step.control.label, /^Copy \[secret hidden/);
+});
+
+test("macOS launchers are off limits by bundle id, and the refusal says how to go on", async () => {
+  const { deniedWindow } = await import("./deny.js");
+  for (const appId of ["com.apple.Spotlight", "com.apple.apps.launcher", "com.apple.launchpad.launcher", "com.apple.dock", "com.runningwithcrayons.Alfred", "com.raycast.macos"]) assert.equal(deniedWindow({ app: "x", appId, title: "x" }), "launcher", appId);
+  for (const appId of ["com.apple.finder", "com.apple.TextEdit", "com.apple.docker", "com.example.dock"]) assert.equal(deniedWindow({ app: "Dock", appId, title: "Spotlight" }), null, appId);
+
+  const driver = fakeDriver();
+  const spotlight = { id: 0, title: "Spotlight", app: "Spotlight", appId: "com.apple.Spotlight", isActive: true };
+  driver.windows = async () => [spotlight];
+  const session = new ScreenSession({ sessionId: OWN, driver, mode: "autonomous" });
+  await session.start();
+  for (const action of [{ type: "press", key: "Enter" }, { type: "type", text: "terminal" }, { type: "click", x: 5, y: 5 }]) await assert.rejects(session.act("agent", action), { statusCode: 403, message: /focus <id>.*open <url>/ }, action.type);
+  await session.act("agent", { type: "press", key: "Escape" });
+  // A terminal under the launcher stays protected from Escape too.
+  driver.windows = async () => [{ ...spotlight, appId: "com.apple.Terminal", app: "Terminal", title: "zsh" }];
+  await assert.rejects(session.act("agent", { type: "press", key: "Escape" }), { statusCode: 403 });
+  await session.close();
+});
+
+test("macOS tools that run commands are off limits like terminals, a document named after them is not", async () => {
+  const { deniedWindow, DENIED_WINDOW } = await import("./deny.js");
+  for (const appId of ["com.apple.ScriptEditor2", "com.apple.Automator", "com.apple.shortcuts"]) {
+    for (const ownTerminal of [false, true]) assert.equal(deniedWindow({ app: "Raccourcis", appId, title: "x" }, { ownTerminal }), "terminal", appId);
+  }
+  for (const title of ["Shortcuts", "Automator", "Script Editor"]) assert.equal(deniedWindow({ app: "TextEdit", appId: "com.apple.TextEdit", title }), null, title);
+
+  const driver = fakeDriver();
+  driver.windows = async () => [{ id: 1, title: "Sans titre", app: "Éditeur de script", appId: "com.apple.ScriptEditor2", isActive: true }];
+  const session = new ScreenSession({ sessionId: OWN, driver, mode: "autonomous" });
+  await session.start();
+  await assert.rejects(session.act("agent", { type: "type", text: "do shell script" }), { statusCode: 403, message: DENIED_WINDOW });
+  await session.close();
+});
+
+test("on macOS a terminal stays off limits even when the agent opened it; other systems are unchanged", async () => {
+  const browser = { id: 1, title: "Files", app: "Finder", appId: "com.apple.finder", isActive: true };
+  const terminal = { id: 9, title: "zsh", app: "Terminal", appId: "com.apple.Terminal", isActive: true };
+  for (const keepsOwnTerminalsOff of [true, false]) {
+    const driver = { ...fakeDriver(), keepsOwnTerminalsOff };
+    driver.windows = async () => [browser];
+    const session = new ScreenSession({ sessionId: OWN, driver, mode: "autonomous" });
+    await session.start();
+    await session.act("agent", { type: "click", x: 5, y: 5 });
+    driver.windows = async () => [terminal, { ...browser, isActive: false }];
+    const click = session.act("agent", { type: "click", x: 5, y: 5 });
+    if (keepsOwnTerminalsOff) await assert.rejects(click, { statusCode: 403 });
+    else await click;
+    await session.close();
+  }
 });

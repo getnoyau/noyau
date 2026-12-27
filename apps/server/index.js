@@ -150,7 +150,8 @@ import { ClaudeDesignTool } from "./claude-design-tool.js";
 import { canonicalPath, insidePath, realInside } from "./real-path.js";
 import { createMemberRoot } from "./member-transcripts.js";
 import { AgentCommunicationService } from "./agent-tools.js";
-import platform from "./platform/index.js";
+import platform, { openUrl } from "./platform/index.js";
+import { openApp } from "./screen-control/drivers/macos/apps.js";
 import { VaultService } from "./vault.js";
 import { VaultTransfer } from "./vault-transfer/service.js";
 import { PlaybookService } from "./playbooks.js";
@@ -258,6 +259,7 @@ import { MissionBrowsers } from "./mission-browser/manager.js";
 import { missionBrowserUrl } from "./mission-browser/session.js";
 import { maskForAgent } from "./mission-browser/secret-mask.js";
 import { screenControlRoutes } from "./routes/screen-control.js";
+import { screenHelperApp } from "./screen-control/drivers/macos/app.js";
 import { ScreenControl } from "./screen-control/manager.js";
 import { ComputerBrowser } from "./computer-tab.js";
 import { ComputerTasks } from "./computer-tasks.js";
@@ -1087,11 +1089,14 @@ const screenControl = new ScreenControl({
   saveMode: (sessionId, mode) => featureStore.set("computerControlModes", { ...(featureStore.get("computerControlModes") || {}), [sessionId]: mode }),
   chromeHolder: () => chromeLock.status(null).holder,
   nameOf: (sessionId) => store.get(sessionId)?.name,
-  openPage: async (sessionId, address) => {
+  openPage: async (sessionId, address, browser = null) => {
     const url = missionBrowserUrl(address, [port, httpsPort].filter(Boolean));
     if (!url) throw Object.assign(new Error("Only http(s) addresses are allowed, and never Noyau itself."), { statusCode: 400 });
     const accountId = store.get(sessionId)?.claudeAccountId;
-    await chromeProfiles.openPage(await claudeAccountEmail(accountId && accountId !== "primary" ? claudeAccounts.configFor(accountId) : null), url.toString());
+    // macOS: the browser the person uses, whichever it is.
+    if (platform.name === "darwin") {
+      if (!await (browser ? openApp(browser, url.toString()).then(() => true, () => false) : openUrl(url.toString()))) throw Object.assign(new Error("The page could not be opened on this computer."), { statusCode: 503 });
+    } else await chromeProfiles.openPage(await claudeAccountEmail(accountId && accountId !== "primary" ? claudeAccounts.configFor(accountId) : null), url.toString());
     return url.origin;
   },
 });
@@ -3913,6 +3918,7 @@ setInterval(async () => {
 for (const signal of ["SIGTERM", "SIGINT"]) process.prependOnceListener(signal, () => screenControl.closeAll());
 app.use(computerTaskRoutes({ tasks: computerTasks, primaryProfileId }));
 app.use(screenControlRoutes({
+  helperApp: screenHelperApp(),
   isCreatingKey,
   sendGuard: commentSendGuard,
   screenControl, store, projects, primaryProfileId, sessionVisible, setEnabled: setScreenControl,

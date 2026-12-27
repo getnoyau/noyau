@@ -219,6 +219,8 @@ test("macOS service: LaunchAgent generated and loaded by launchctl", async () =>
   const plist = launchd.render({ nodePath: "/opt/homebrew/bin/node", appDir: "/Users/x/.noyau/app", port: 4242, home });
   assert.match(plist, /<key>Label<\/key><string>dev\.noyau\.server<\/string>/);
   assert.match(plist, /\/opt\/homebrew\/bin/);
+  // SIGUSR1 must not open the debugger of the running service.
+  if (process.allowedNodeEnvironmentFlags.has("--disable-sigusr1")) assert.match(plist, /<string>--disable-sigusr1<\/string><string>server\/index\.js<\/string>/);
   const result = await launchd.install({ appDir: "/Users/x/.noyau/app" }, { run, home });
   assert.equal(result.file, path.join(home, "Library/LaunchAgents/dev.noyau.server.plist"));
   assert.ok(run.calls.some((call) => call.startsWith("launchctl bootstrap gui/")));

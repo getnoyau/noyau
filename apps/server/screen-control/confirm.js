@@ -19,9 +19,9 @@ const MAX_SUMMARY_CHARS = 300;
 const MAX_SHORT_CHARS = 160;
 const MAX_PLAN_CHARS = 1200;
 
-export const confirmNeeded = (kind, { leave = null } = {}) => `This needs the founder's one-tap confirmation first (${kind}): run noyau-screen confirm ${kind} "<what will happen>", wait for the approval, then repeat the action with --intent ${kind}.${leave ? howToLeave(leave.byKey) : ""}`;
+export const confirmNeeded = (kind, { leave = null } = {}) => `This needs the founder's one-tap confirmation first (${kind}): run noyau-screen confirm ${kind} "<what will happen>", wait for the approval, then repeat the action with --intent ${kind}.${leave ? howToLeave(leave) : ""}`;
 
-const howToLeave = (byKey) => ` To leave this settings page instead, no confirmation is needed: focus another window (noyau-screen windows, then focus <id>)${byKey ? ", or press Alt+F4" : ""}.`;
+const howToLeave = ({ byKey, chord = CLOSES_WINDOW }) => ` To leave this settings page instead, no confirmation is needed: focus another window (noyau-screen windows, then focus <id>)${byKey ? `, or press ${chord}` : ""}.`;
 
 // What closes the front window, or opens the system's launcher, and presses nothing in the page. The launcher's key only where the
 // launcher becomes the front window: GNOME still gives the page under its overview, so everything after it would be refused.
@@ -105,11 +105,11 @@ export class Confirmations {
   }
 
   // The chord that leaves it, exactly; an action that declares what it does is judged like any other.
-  leavingChord(action, front, { isLauncherInFront = false } = {}) {
+  leavingChord(action, front, { isLauncherInFront = false, closeWindow = CLOSES_WINDOW } = {}) {
     if (action?.type !== "press" || action.intent || !this.exitOf(front)?.byKey) return null;
     const { modifiers, key } = parseCombo(action.key);
     const chord = [...modifiers, key].join("+");
-    return chord === CLOSES_WINDOW || (isLauncherInFront && chord === OPENS_LAUNCHER) ? chord : null;
+    return chord === closeWindow || (isLauncherInFront && chord === OPENS_LAUNCHER) ? chord : null;
   }
 
   // An unknown intent, or the plan's, declares nothing.

@@ -17,6 +17,8 @@ const HELP = `Usage: noyau <command> [options]
 
   install [options]          Install Noyau on this machine (npx noyau); accepts install.sh options
   start                      Run the server in the foreground
+  screen-helper install|status|remove
+                             macOS, development (NOYAU_MAC_SCREEN=1): the application that holds the screen permissions
   service install            Install and start the service (systemd --user, macOS LaunchAgent)
   service uninstall          Stop and remove the service
   service restart            Restart the service
@@ -183,6 +185,11 @@ export async function main(argv = process.argv.slice(2), { log = console.log } =
     }
     if (sub === "status" || !sub) { const state = await service.status(); log(`${state.kind || "none"} : ${state.installed ? "installed" : "not installed"}, ${state.state}`); return state.active ? 0 : 3; }
     log(HELP); return 1;
+  }
+  if (command === "screen-helper") {
+    if (process.platform !== "darwin") { log("The screen helper is for macOS only."); return 1; }
+    const { runScreenHelper } = await import("../screen-control/drivers/macos/cli.js");
+    return runScreenHelper({ action: sub, log });
   }
   if (command === "status") {
     const [state, url] = await Promise.all([platform.service.status().catch(() => null), probe(portOf(options))]);

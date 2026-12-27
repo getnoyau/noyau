@@ -1,0 +1,94 @@
+# macOS screen helper
+
+Screen control on macOS is in development: everything here exists only for a server started with `NOYAU_MAC_SCREEN=1`.
+
+## Why a separate application
+
+macOS gives Screen Recording and Accessibility to the program responsible for a process, and every process it starts
+inherits them. A server holding them hands them to its agents' terminals, which could then capture and click with none of
+Noyau's rules (measured on macOS 26.1). So they go to one small application, `~/Applications/Noyau Screen Helper.app`,
+started by launchd as its own program. Neither the server nor tmux ever holds them.
+
+## Use
+
+- Install, allow, check, remove: Settings > Agents > Computer control, or `noyau screen-helper install|status|remove`.
+  Permissions are asked and read from Settings only (the command is not served, see below).
+- The card opens the pane of each permission on the Mac, follows its state while one is missing, and shows the app in
+  Finder to drag it into a list. It never relies on a dialog of macOS.
+- Install builds the app on the Mac with the Xcode command line tools. A release would ship it built, signed and notarized;
+  that is not done: `.github/workflows/screen-helper.yml` (started by hand, never run yet) builds it
+  universal, signs and notarizes it with the desktop app's Developer ID secrets, and Noyau does not use its artifact yet.
+- It is started on demand and leaves after ten idle minutes. `noyau uninstall` removes it.
+- Permissions: Screen Recording and Accessibility are needed; Input Monitoring is recommended (without it a key pressed
+  while the agent types can be missed).
+
+## Updates and permissions
+
+The app is signed ad hoc, so macOS ties its permissions to that exact build. A Noyau update never rebuilds it by itself:
+Settings says a newer helper exists. Updating it loses the permissions; System Settings may still show the switch on, and
+the app has to be removed from the list and allowed again. With a Developer ID signature the permissions would follow the
+team and bundle id across updates (Apple's rule, not verified here).
+
+## The "bypass the private window picker" dialog
+
+Recent macOS versions also warn that the helper "is requesting to bypass the system private window picker and directly
+access your screen and audio". Only the person answers it (Allow). Seen on macOS 26.1: it appeared at the first captures,
+and captures went on while it was unanswered. Third parties report that it comes back about monthly; Apple states no
+interval, nor what ignoring it does.
+
+Signing and notarizing are not known to change it. Apple names two ways out: its entitlement
+`com.apple.developer.persistent-content-capture` (made for remote desktop apps, requested with a
+[form](https://developer.apple.com/contact/request/persistent-content-capture/), needs a provisioning profile; whether it is
+granted for Developer ID distribution is not stated) or the system's own window picker, which an agent cannot use. A managed
+Mac can suppress it with the MDM key `forceBypassScreenCaptureAlert`.
+
+## Who it serves
+
+The socket is `~/Library/Application Support/Noyau/screen-helper/helper.sock` (folder 0700, socket 0600). The app accepts a
+connection only from the process launchd reports as the service `dev.noyau.server` of this user. It takes no argument and no
+environment variable for this, because whoever starts it gets an application that holds its permissions. A server started by
+hand (`noyau start`, `npm run dev`) is refused.
+
+## What this does not protect against
+
+Agents run as the same macOS user as Noyau. The check keeps out a script that just opens the socket or starts the app. It is
+not a boundary against an agent that sets out to get the screen:
+
+- It can change Noyau's code or its LaunchAgent and restart the service, or replace the service `dev.noyau.server` with one of
+  its own. Its program is then the one served.
+- It can read the owner's access token in the data folder and act as the owner: turn screen control on for itself and approve
+  its own cards. This does not depend on the helper.
+- Node opens its debugger to any process of the user on `SIGUSR1`. The service is started with `--disable-sigusr1`, and the
+  helper refuses a server started without it: after an update from an older Noyau run `noyau service install` once. Node
+  older than 22.14 has no such option, so the helper does not serve it. `NODE_OPTIONS` set in launchd followed by a
+  restart still reaches the server, as changing its LaunchAgent does.
+- A native debugger attached to the running server might do the same, where macOS allows it (not checked).
+
+Whoever is served can capture the whole screen, move the pointer, click, type, and read windows and fields. The helper itself
+only refuses to type or click into the system's consent dialogs: the deny list, the cards, the password field rule and the
+take-over are the server's. A real boundary needs agents under another user account, which Noyau only has on Linux.
+
+The server's list of off-limits applications (terminals, password managers, launchers, Script Editor, Automator,
+Shortcuts) lowers the risk and is not a boundary either: other applications run code too, such as an editor with a built-in
+terminal.
+
+There is one build, and it serves the service only: `build.sh` takes no compile option and the source has no switch for it.
+
+## Trying a checkout on a Mac
+
+`scripts/macos-helper-test-build.mjs` (kept out of the public export) installs "Noyau Screen Helper Test.app", with its own
+permissions, serving the launchd service named on its command line in place of `dev.noyau.server`. Whoever can create that
+service is served: remove the test app after the test (`remove`). A server uses it with `NOYAU_MAC_HELPER_TEST=1`.
+
+## State of the tests on a Mac
+
+Seen on macOS 26.1 on 2026-12-27 through the separate helper, with real permissions: screenshots (screen and region),
+clicks by place and by label, double and right click, drag, scroll, typing with accents on a French keyboard, a long paste
+with the clipboard given back, reading windows, the default browser opened and a private window driven (Firefox), refusals
+of Noyau's window and of the Dock. Earlier that day: the program holding the keyboard is named, real input takes the screen
+back, Control+Option+Escape turns the agent off, revoking Accessibility stops it, removal leaves nothing. No permission
+dialog was seen for Accessibility, and the app had to be dragged into the Screen Recording list: hence the card's buttons.
+
+**Not tried yet:** the banner on the screen (and that a click goes through it), `open-app`, minimized and hidden windows, other Spaces, a second screen, file and save dialogs, Safari
+and Chrome, the Settings card against a real helper, the real service `dev.noyau.server`, Launchpad and Mission Control,
+the Passwords panel, 1Password, the selected row of System Settings, permissions across a Developer ID update.

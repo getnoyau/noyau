@@ -17,6 +17,9 @@ export const unitPath = ({ home = os.homedir() } = {}) => path.join(home, "Libra
 const domain = () => `gui/${os.userInfo().uid}`;
 const xml = (value) => String(value).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
+// SIGUSR1 would open Node's debugger to any process of the user, the agents included. Node 22.13 has no such option.
+const HARDENING = ["--disable-sigusr1"].filter((flag) => process.allowedNodeEnvironmentFlags.has(flag));
+
 export function render({ nodePath = process.execPath, appDir, port, host, dataDir, home = os.homedir() }) {
   // launchd starts with a minimal PATH: Homebrew (tmux, git) must be in it.
   const pathEnv = [path.dirname(nodePath), ...toolDirs(), "/opt/homebrew/bin", "/usr/local/bin", path.join(home, ".local/bin"), "/usr/bin", "/bin", "/usr/sbin", "/sbin"];
@@ -30,7 +33,7 @@ ${MARKER}
 <dict>
   <key>Label</key><string>${LABEL}</string>
   <key>ProgramArguments</key>
-  <array><string>${xml(nodePath)}</string><string>server/index.js</string></array>
+  <array>${[nodePath, ...HARDENING, "server/index.js"].map((argument) => `<string>${xml(argument)}</string>`).join("")}</array>
   <key>WorkingDirectory</key><string>${xml(appDir)}</string>
   <key>EnvironmentVariables</key>
   <dict>

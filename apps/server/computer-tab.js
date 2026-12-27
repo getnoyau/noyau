@@ -144,7 +144,7 @@ export class ComputerTab extends LentTab {
       for (const attempt of [0, 1, 2]) {
         const session = await this.session();
         // A key shown a single time would be lost with a reload.
-        if (attempt === 2 && !showsSecret(read)) await session.act("agent", { type: "press", key: "F5", skipsEffect: true });
+        if (attempt === 2 && !showsSecret(read)) await session.act("agent", { type: "press", key: session.shortcut("reload"), skipsEffect: true });
         await pause(attempt === 2 ? 2000 : 800);
         read = await this.readPage();
         if (controlsNamed(read.controls, name, tags).length || isUnplaced(read, [], name)) return this.find(name, { tags, page: read });
@@ -318,7 +318,7 @@ export class ComputerTab extends LentTab {
         const shown = point && control ? await session.readValueAt(point) : "";
         // A field that shows another text than the one typed is retried once the other way (select all, then type).
         if (point && shown && control.type !== "password" && !shown.includes(String(action.text ?? "").trim()) && String(action.text ?? "").length) {
-          await step({ type: "press", key: "Control+a", skipsEffect: true });
+          await step({ type: "press", key: session.shortcut("selectAll"), skipsEffect: true });
           await step({ type: "type", text: String(action.text ?? "") });
         }
         return done;
@@ -327,9 +327,9 @@ export class ComputerTab extends LentTab {
       case "wait-text": return this.waitText(session, action);
       case "press": return step({ type: "press", key: String(action.key || ""), ...(action.intent ? { intent: action.intent } : {}) });
       case "scroll": return step({ type: "scroll", deltaY: Math.max(-MAX_SCROLL_PX, Math.min(MAX_SCROLL_PX, Number(action.deltaY) || 0)) });
-      case "back": return step({ type: "press", key: "Alt+Left" });
-      case "forward": return step({ type: "press", key: "Alt+Right" });
-      case "reload": return step({ type: "press", key: "F5", skipsEffect: true });
+      case "back": return step({ type: "press", key: session.shortcut("back") });
+      case "forward": return step({ type: "press", key: session.shortcut("forward") });
+      case "reload": return step({ type: "press", key: session.shortcut("reload"), skipsEffect: true });
       default: throw fail("Unknown browser action.", 400);
     }
   }
@@ -464,7 +464,8 @@ export class ComputerTab extends LentTab {
   }
 
   async upload() {
-    throw fail("Pick the file with the page's own file dialog: click the upload control, then in the dialog press Control+l, type the file's full path and press Enter (noyau-screen).", 409);
+    const session = await this.session();
+    throw fail(`Pick the file with the page's own file dialog: click the upload control, then ${session.fileDialogHint()} (noyau-screen).`, 409);
   }
 
   stop() {

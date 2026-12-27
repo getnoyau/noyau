@@ -1,0 +1,197 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Screen driver for macOS: a Swift helper (macos/helper.swift) does ScreenCaptureKit capture, CGEvent input and the
+// Accessibility (AX) tree. It runs as an application of its own (macos/app.js), which alone holds Screen Recording and
+// Accessibility; this file speaks to it over its socket. The contract every driver follows is in drivers/README.md.
+// Development only for now (NOYAU_MAC_SCREEN=1): docs/macos-screen-helper.md.
+import fs from "node:fs";
+import { parseCombo } from "../keys.js";
+import { findApps, openApp } from "./macos/apps.js";
+import { connectHelper, isTestHelper, isInstalled } from "./macos/app.js";
+import { HelperClient } from "./macos/helper-client.js";
+
+const READY_TIMEOUT_MS = 10_000;
+const PANE = "System Settings > Privacy & Security";
+const KEYS = "This computer is a Mac: use Meta (Command) where you would use Control (Meta+a, Meta+c, Meta+v, Meta+l, Meta+t, Meta+w, Meta+r). Back is Meta+ArrowLeft, except in Safari, where it is Meta+[ (forward Meta+]). open-app <name> opens an application; a minimized or hidden window is listed, and focus brings it back. In a file dialog, Meta+Shift+g then type the path.";
+
+// Command+Shift+Q logs out (with Option too, at once): nothing shows on the screen before it.
+function isLogOutChord(combo) {
+  try {
+    const { modifiers, key } = parseCombo(combo);
+    return key.toLowerCase() === "q" && modifiers.includes("Meta") && modifiers.includes("Shift");
+  } catch { return false; }
+}
+
+// BGRA rows of `stride` pixels -> the box of them.
+function crop(data, stride, { x, y, width, height }) {
+  const cut = Buffer.alloc(width * height * 4);
+  for (let row = 0; row < height; row += 1) data.copy(cut, row * width * 4, ((y + row) * stride + x) * 4, ((y + row) * stride + x + width) * 4);
+  return cut;
+}
+
+const withTimeout = (promise, ms, message) => Promise.race([promise, new Promise((_, reject) => { setTimeout(() => reject(new Error(message)), ms).unref(); })]);
+
+export function macosDriver({ env = process.env, command = null, args = [] } = {}) {
+  let helper = null;
+  let starting = null;
+  let onPhysicalInput = null;
+  let permissions = null;
+
+  const onEvent = (event) => { if (event.event === "input") onPhysicalInput?.(event.kind); else if (event.event === "watchLost") onPhysicalInput?.("key"); };
+  // A command given: a helper started as a child, for tests. Else the installed app.
+  async function open() {
+    if (!command) return connectHelper({ isTest: isTestHelper(env), onEvent });
+    const client = new HelperClient({ command, args, env, onEvent });
+    const hello = await withTimeout(client.ready, READY_TIMEOUT_MS, "The macOS screen helper did not start.").catch((error) => { client.close(); throw error; });
+    return { client, hello };
+  }
+
+  async function connected() {
+    if (helper && !helper.isClosed) return helper;
+    starting ||= (async () => {
+      const opened = await open().catch((error) => {
+        if (error.code !== "refused") throw error;
+        throw Object.assign(new Error("The screen helper only serves Noyau installed as a service (noyau service install)."), { isForAgent: true, statusCode: 503 });
+      });
+      permissions = opened.hello;
+      helper = opened.client;
+      return helper;
+    })().finally(() => { starting = null; });
+    return starting;
+  }
+
+  const ask = async (cmd, fields) => (await (await connected()).request(cmd, fields));
+  const result = async (cmd, fields) => (await ask(cmd, fields)).result;
+  // The last window list named nobody with the keyboard: keys must not go to an unknown target.
+  let noActiveWindow = false;
+  // Safari does not take Command+Left as Back, and Firefox does not take Command+[ on every keyboard: the browser in front decides.
+  let isSafariInFront = false;
+  const needKeyboardOwner = () => { if (noActiveWindow) throw new Error("No window has the keyboard, so nothing can be typed."); };
+
+  return {
+    id: "macos",
+    // Command does on a Mac what Control does elsewhere: Control+A goes to the start of the line, F5 does nothing in Chrome.
+    shortcuts: {
+      selectAll: "Meta+a", reload: "Meta+r", closeWindow: "Meta+w",
+      get back() { return isSafariInFront ? "Meta+[" : "Meta+ArrowLeft"; },
+      get forward() { return isSafariInFront ? "Meta+]" : "Meta+ArrowRight"; },
+    },
+    fileDialogHint: "in the dialog press Meta+Shift+g, type the file's full path, press Enter, then Enter again",
+    // Terminal may hold grants the agent lacks (Full Disk Access, Automation), and the agent has its own shell already.
+    keepsOwnTerminalsOff: true,
+    findApps,
+    openApp,
+
+    // On the screen itself: { name } while that agent controls it, null to take it down. Never throws.
+    banner(info) {
+      if (!helper || helper.isClosed) return;
+      helper.request("banner", info ? { name: String(info.name || "") } : {}).catch(() => {});
+    },
+
+    // Missing permission is said now, in the words of the pane the owner must open.
+    async open(listener) {
+      onPhysicalInput = listener;
+      // Asked again: the person may have allowed it since the helper started.
+      permissions = await result("permissions");
+      if (!permissions.screen) throw new Error(`Screen Recording is not allowed for Noyau Screen Helper: ${PANE} > Screen & System Audio Recording, switch it on. After an update of the helper, remove it from that list first.`);
+      if (!permissions.accessibility) throw new Error(`Accessibility is not allowed for Noyau Screen Helper: ${PANE} > Accessibility, switch it on. After an update of the helper, remove it from that list first.`);
+    },
+
+    async size() {
+      const { widthPx, heightPx } = await result("size");
+      return { widthPx, heightPx };
+    },
+
+    isLocked: () => result("locked"),
+    isPasswordFocused: () => result("passwordFocused"),
+    isPasswordAsked: () => result("passwordAsked"),
+    async powerChoice({ press } = {}) { return (Boolean(press) && isLogOutChord(press)) || result("powerChoice"); },
+
+    // ScreenCaptureKit moves a region that does not start on a whole point (odd pixels of a Retina screen) by a pixel, so
+    // that text no longer compares with the full picture: ask for whole points and cut the region out.
+    async capture(region) {
+      if (!region) {
+        const { result: shape, bytes } = await ask("capture", {});
+        return { data: bytes, widthPx: shape.widthPx, heightPx: shape.heightPx };
+      }
+      const { scale = 1 } = await result("size");
+      const x = Math.floor(region.x / scale) * scale;
+      const y = Math.floor(region.y / scale) * scale;
+      const wide = { x, y, width: Math.ceil((region.x + region.width) / scale) * scale - x, height: Math.ceil((region.y + region.height) / scale) * scale - y };
+      const { result: shape, bytes } = await ask("capture", { region: wide });
+      if (shape.widthPx === region.width && shape.heightPx === region.height) return { data: bytes, widthPx: shape.widthPx, heightPx: shape.heightPx };
+      return { data: crop(bytes, shape.widthPx, { x: region.x - x, y: region.y - y, width: region.width, height: region.height }), widthPx: region.width, heightPx: region.height };
+    },
+
+    pointer: () => result("pointer"),
+    async move({ x, y }) { await result("move", { x, y }); },
+    async button(name, isDown) { await result("button", { name, down: Boolean(isDown) }); },
+    async wheel(direction) { await result("wheel", { direction }); },
+    async press(combo) { needKeyboardOwner(); await result("press", { combo }); },
+
+    // beforeEach throws to stop between two characters (the person took the screen back).
+    async type(text, beforeEach) {
+      needKeyboardOwner();
+      for (const char of text) {
+        await beforeEach?.();
+        await result("type", { text: char });
+      }
+    },
+
+    async releaseAll() {
+      if (!helper || helper.isClosed) return;
+      await result("releaseAll").catch(() => {});
+    },
+
+    close() {
+      onPhysicalInput = null;
+      helper?.close();
+      helper = null;
+    },
+
+    async windows() {
+      const list = await result("windows");
+      const active = list.find((window) => window.isActive);
+      noActiveWindow = !active;
+      isSafariInFront = active?.appId === "com.apple.Safari";
+      return list;
+    },
+    async focusWindow(id) { return Boolean(await result("focus", { window: id })); },
+    // The id of the System Settings pane shown, the same in every display language; null when unreadable, undefined for other apps.
+    async settingsPanel(window) {
+      const answer = await result("settingsPanel", { window: window?.id ?? window });
+      return answer.isSettings ? answer.panel ?? null : undefined;
+    },
+    // What this macOS exposes as ids in a window (to learn the pane ids on a real machine).
+    settingsDump: (window) => result("settingsDump", { window: window?.id ?? window }),
+    windowAt: ({ x, y }) => result("windowAt", { x, y }),
+    // Slot comparison only: the accessibility hit test.
+    windowAtAccessibility: ({ x, y }) => result("windowAtAccessibility", { x, y }),
+    focusProbe: () => result("focusProbe"),
+    async paste(text) { needKeyboardOwner(); await result("paste", { text: String(text) }); },
+    async fieldValue() { return result("fieldValue"); },
+    readPage: () => result("readPage"),
+    chromeWindows: () => result("browserWindows"),
+    readPageOf: (title) => result("readPageOf", { title: String(title) }),
+    async readValueAt({ x, y }) { return String(await result("valueAt", { x, y }) || ""); },
+  };
+}
+
+// ---------- driver contract (drivers/README.md) ----------
+export const info = { id: "macos", platforms: ["darwin"], priority: 10, keys: KEYS, messages: {
+  "macos-helper": "Screen control needs its helper app on this Mac: install it in Settings > Agents, or run noyau screen-helper install.",
+} };
+
+export function detect({ env = process.env, hasHelper = (variables) => isInstalled({ isTest: isTestHelper(variables) }), hasConsole = hasConsoleUser } = {}) {
+  // Off unless the server is started with it: said first, so that nothing is looked for or asked.
+  if (env.NOYAU_MAC_SCREEN !== "1") return { available: false, reason: "macos" };
+  if (!hasConsole(env)) return { available: false, reason: "no-display" };
+  if (!hasHelper(env)) return { available: false, reason: "macos-helper" };
+  return { available: true };
+}
+
+// /dev/console belongs to the person signed in at the screen (root at the login window).
+function hasConsoleUser() {
+  try { return fs.statSync("/dev/console").uid === process.getuid(); } catch { return false; }
+}
+
+export const create = ({ env = process.env } = {}) => macosDriver({ env });

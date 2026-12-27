@@ -34,7 +34,9 @@ export const unplacedRefusal = (page, name) => `${page.note} Nothing was clicked
 // Signing in to an account takes the founder's approval, whichever way its button is pressed.
 export const isSignIn = (control, controls) => SIGN_IN.test(String(control.label || "").trim()) && controls.some((item) => item.type === "password");
 
-export const labelsSeen = (controls) => controls.map((control) => control.label).filter(Boolean).slice(0, MAX_LISTED).join(" | ");
+// The window's own controls first: on a Mac the menu bar alone would fill the list, and hide what the page holds.
+const isMenuBar = (control) => control.tag === "menuitem" && !control.inMenu;
+export const labelsSeen = (controls) => [...controls].sort((a, b) => isMenuBar(a) - isMenuBar(b)).map((control) => control.label).filter(Boolean).slice(0, MAX_LISTED).join(" | ");
 
 // What the agent is given to read: a busy window would fill its memory. The others can still be clicked by their text.
 export function shownPage(page) {

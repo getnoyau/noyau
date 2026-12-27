@@ -77,3 +77,16 @@
 .nyds-mode { height: 2rem; min-height: 2rem; padding: 0 var(--ny-space-2); border: 1px solid var(--ny-border); border-radius: var(--ny-radius-md); background: var(--ny-surface); color: inherit; font: inherit; }
 .nyds-request .nyds-banner-text small { white-space: pre-line; }
 @media (max-width: 1023px) { .nyds-mode, .nyds-banner[data-controller] .ny-btn, .nyds-supervision .ny-btn { height: 2.75rem; min-height: 2.75rem; } }
+
+/* macOS helper application, inside the Computer control setting. */
+.settings-page .settings-list article .screen-helper { display: flex; flex-direction: column; gap: var(--ny-space-2); margin-top: var(--ny-space-3); }
+.settings-page .settings-list article .screen-helper small { margin: 0; }
+.settings-page .settings-list article .screen-helper-grants { display: flex; flex-direction: column; gap: var(--ny-space-2); margin: 0; padding: 0; list-style: none; }
+.settings-page .settings-list article .screen-helper-grants li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--ny-space-2); }
+.settings-page .settings-list article .screen-helper-grants li small:first-child { flex: 1; }
+.settings-page .settings-list article .screen-helper-grants .is-allowed { color: var(--ny-state-available); }
+.settings-page .settings-list article .screen-helper-grants .is-missing { color: var(--ny-state-waiting); }
+.settings-page .settings-list article .screen-helper-grants button { margin: 0; }
+.settings-page .settings-list article .screen-helper-actions { display: flex; flex-wrap: wrap; gap: var(--ny-space-2); }
+.settings-page .settings-list article .screen-helper-actions button { margin: 0; }
+@media (max-width: 640px) { .settings-page .settings-list article .screen-helper-grants button, .settings-page .settings-list article .screen-helper-actions button { min-height: var(--ny-touch-target); } }
