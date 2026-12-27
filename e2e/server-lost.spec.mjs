@@ -44,7 +44,7 @@ for (const [label, viewport] of [["desktop", { width: 1280, height: 800 }], ["ph
       await expect(banner).toBeVisible({ timeout: 25_000 });
       down = false;
       const reload = page.waitForEvent("load");
-      await banner.getByRole("button", { name: "Se reconnecter" }).click();
+      await banner.getByRole("button", { name: "Reconnecter" }).click();
       await reload;
       expect(new URL(page.url()).searchParams.get("session")).toBe(id);
       expect(new URL(page.url()).searchParams.has("reconnect")).toBe(true);
@@ -62,7 +62,7 @@ test("server lost on the phone's list of threads: the button is not covered by i
   await expect(page.locator(".ny-m-screen")).toBeVisible({ timeout: 30_000 });
   await page.route("**/version.json", (route) => route.abort("connectionrefused"));
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
-  const button = page.locator(".nysl").getByRole("button", { name: "Se reconnecter" });
+  const button = page.locator(".nysl").getByRole("button", { name: "Reconnecter" });
   await expect(button).toBeVisible({ timeout: 25_000 });
   // A covered button cannot be clicked: trial checks what receives the tap.
   await button.click({ trial: true, timeout: 5_000 });

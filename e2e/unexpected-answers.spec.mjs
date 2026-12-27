@@ -73,7 +73,7 @@ for (const viewport of [{ width: 1280, height: 800 }, { width: 390, height: 844 
     const banner = page.locator(".nysl");
     await expect(banner).toBeVisible({ timeout: 25_000 });
     // A real click: visible is not enough when the message box of the phone's Home covers the banner.
-    await banner.getByRole("button", { name: "Réessayer maintenant" }).click();
+    await banner.getByRole("button", { name: "Reconnecter" }).click({ trial: true });
     await expect(banner).toBeVisible();
     await expect(page.locator(".ny-boundary-actions")).toHaveCount(0);
     await waitForAnimations(page);

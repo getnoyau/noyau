@@ -1,5 +1,5 @@
 {
-  "app.checkAgainAcceptWarning": "Ton appareil est en ligne. Si cet ordinateur a changé de réseau, ton navigateur doit revérifier Noyau : touche Se reconnecter et accepte son avertissement.",
+  "app.checkAgainAcceptWarning": "Ton appareil est en ligne. Si cet ordinateur a changé de réseau, ton navigateur doit revérifier Noyau : touche Reconnecter et accepte son avertissement.",
   "app.serverSilent": "Noyau ne répond pas",
   "connect.allowRequests": "Accepter les demandes",
   "connect.requestsPaused": "Les nouvelles demandes de téléphone sont en pause.",
