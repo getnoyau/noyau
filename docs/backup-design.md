@@ -105,15 +105,101 @@ When a category that held at least 10 files loses more than half of them between
 - Restored agents start stopped and restored automations paused, until the person turns them on: a copy must not post or commit twice.
 - Administrators only, since a backup holds every member's data.
 
-## 8. Another Noyau as destination: staged
+## 8. Another Noyau: pairing and continuous copy
 
-1. This branch: folder, external disk and mounted NAS, behind a small destination interface (put, get, list, delete).
-2. Next branch: pairing. The receiving Noyau opens a short window, both screens show the same code (the commitment protocol of Wi-Fi phone pairing), then the sender gets a token limited to one repository and pins the certificate. Encryption is mandatory, so the receiver cannot read the content.
-3. Step 3 of the spec reuses that pairing for continuous copy.
+Words used below: the **source** is the Noyau being copied; the **keeper** receives the copy. The keeper stays passive: it stores files and answers requests. It starts no agent, schedule or send from what it holds. Takeover is not built here.
+
+### 8.1 Roles, chosen at pairing
+
+| Role | The keeper holds | It can |
+|---|---|---|
+| Keeps my copy | encrypted files only | store them; it cannot open them |
+| Can take over | the files and the repository key | open the copy (used by the takeover step) |
+
+- Every pairing has a repository of its own with a new key and a new recovery key, shown once on the source and confirmed like the backup's. Unpairing or losing one machine never exposes the disk or NAS backup.
+- "Can take over" needs a consent on the source that says so plainly: that machine will hold the vault, the keys and every member's data, and whoever administers it (its agents running without a sandbox included) can read them. The key leaves the source once, sealed, after that consent. The keeper shows the same statement before accepting.
+- A role never changes in place: unpair, pair again.
+- "Keeps my copy": no code path gives the keeper the key, so its disk and memory never hold one. A test opens its files with everything the keeper has and fails.
+
+### 8.2 Pairing
+
+1. The keeper's owner chooses "Receive a copy from another Noyau": a window of 5 minutes, one request.
+2. The source's owner picks the keeper (found with `_noyau._tcp` on the same network) or types its address (VPN), and the role.
+3. Same commitment protocol as Wi-Fi phone pairing (`packages/shared/wifi-pairing-protocol.js`, its own label `noyau-peer-v1`), with the source in the phone's place. The source measures the SPKI fingerprint of the certificate itself; role, both instance ids and the machine names are part of the hashed transcript.
+4. Both screens show the same 6 digits. Each owner types the last 3 digits read on the other screen. Nobody can confirm by clicking without looking.
+5. After both, the keeper returns the token in the ECDH envelope. In the "can take over" role the source then sends the repository key in an envelope of the same exchange.
+
+A wrong entry, a refusal, a cancel after the reveal or an expiry closes the window: a new attempt needs the keeper's owner again, so a machine in the middle gets one draw per window (1 in 1000 per side).
+
+### 8.3 Token and certificate
+
+- One token per pairing: 256 random bits, valid for one repository. The keeper stores only its SHA-256. It is accepted on `/api/peer/v1/repositories/<id>/…` and nowhere else; a session, agent or API token is refused there, and the peer token is refused everywhere else. It travels in a header, never in a URL or a log.
+- Revocable from either side, at once. Keeper: the hash is deleted, the next request gets 401 and the source shows "removed on the other machine". Source: it deletes its token and key and tells the keeper when it can reach it; the stored copy stays until the keeper's owner deletes it.
+- The source pins the SPKI fingerprint. The check happens on each new TLS connection before any byte of the request is written, so the token never reaches another server. Noyau reissues its own certificate with the same key, so a new address keeps the pin. A certificate supplied by the person and renewed with a new key stops the copy with "the certificate changed: pair again". There is no "trust anyway".
+- Local network and VPN only: the source dials private addresses only (RFC 1918, 100.64/10, ULA, link-local), and the keeper refuses other addresses, relayed requests (Noyau Connect) and proxy headers. Receiving needs Noyau's own HTTPS listening on the network; the screen says so when it does not.
+- Address changes: the source keeps the addresses the keeper gave over the pinned channel, then looks the keeper up again on the network. Any candidate must present the pinned key.
+
+### 8.4 Remote store
+
+`Repository` takes a store instead of a folder path: `put`, `get`, `range`, `list`, `delete`, plus `move` (set a damaged version aside), `age` (its date there) and `lock`. `FolderStore` implements it as today; `PeerStore` over HTTPS.
+
+- Objects are written once. The keeper writes `.part`, checks the announced length and SHA-256, then renames. A cut leaves nothing half-written; the next run lists what is there and sends only what is missing (16 MiB at most is sent twice). The snapshot is still written last.
+- A pack whose index never arrived is an orphan, freed by the next pruning.
+- The lock lives on the keeper with an expiry that the source renews, so a source that restarts waits at most 10 minutes.
+- Index files never change, so the source caches them locally instead of fetching all of them at each run.
+- Check after each run: the keeper reads the new objects back from its disk and returns their SHA-256, compared with what was sent. The weekly full check downloads and decrypts everything.
+
+Layout on the keeper: `<folder>/noyau-backup/<source instance id>/`, the backup's own layout, so the existing restore screen opens it with the recovery key, on the keeper or on a disk moved elsewhere. The folder is `<data>/peers/received/<pairing>` or one the owner chooses (an external disk).
+
+### 8.5 Limits on the keeper
+
+Everything from the source is outside input.
+
+| Limit | Value |
+|---|---|
+| Names | only `repo.json`, `packs/xx/<32 hex>`, `index/<32 hex>`, `blobs/xx/<64 hex>`, `snapshots/<name>`, `damaged/<name>`; anything else is refused before it becomes a path |
+| Object size | 20 MiB; manifests 128 MiB |
+| Objects | 1,000,000 per pairing |
+| Requests | 4 at once and 1,200 a minute per pairing |
+| Quota | chosen by the keeper's owner; proposed: half the free space, 50 GB at most |
+| Free space | checked before accepting; 2 GB always stay free on that disk |
+| Pairings | 5 |
+
+Over quota or disk full is refused by name, and pruning still works, so the source can free space and finish.
+
+### 8.6 What is copied, and when
+
+- The backup's choice (everything by default), always encrypted. Engine sign-ins (Claude, Codex, Antigravity) are left out of paired copies: the spec keeps one sign-in per machine, and two machines refreshing one token can invalidate both. The vault and Noyau's own keys are copied.
+- `<data>/peers` (tokens, keys, received copies) is never part of any backup or paired copy, so a restore cannot silently become a second writer and copies never nest.
+- Soon after changes: every 2 minutes a cheap pass compares names, sizes and dates (and Git `HEAD` and status). A change starts a copy once the next pass sees nothing new, 10 minutes after the first change at the latest. Only repositories that changed are bundled again; the others keep their previous entry.
+- A full pass, which trusts no date, runs daily. The full check is weekly.
+- Retention for a paired copy: the last 12 versions, hourly for a day, daily for 14, weekly for 8. Pruning runs once a day.
+- Status is the backup's: complete, incomplete with names, failed, with the age of the last complete copy. Alert after 24 hours without one (adjustable: 1 h, 6 h, 24 h, 7 days), at most once a day.
+- A paired Noyau is one more destination: the disk or NAS choice, its schedule and its status are untouched. Runs never overlap; the disk or NAS goes first.
+
+### 8.7 Active machine number (for takeover)
+
+Each pairing carries `{ instance id, epoch }`. The epoch starts at 1, is written in every manifest and sent with every write. The keeper remembers the highest it has seen for a source and refuses writes with a lower one (`superseded`). Nothing raises it in this step; takeover will, and a source that comes back late then stops writing instead of overwriting the newer history.
+
+### 8.8 Failures
+
+| Event | Result |
+|---|---|
+| Link cut, keeper restarted | the run fails by name, the last good copy stays readable, the next run finishes |
+| Source restarted | same; its lock expires |
+| Keeper unreachable | retried with a growing delay (2 to 30 minutes), alert at the age limit |
+| Revoked, role removed | copy stops, shown on both screens, no retry |
+| Certificate changed | copy stops, nothing is sent |
+| Keeper full or over quota | run fails by name, previous copies kept |
+| Source's key or token lost (reinstall) | pair again; the old copy opens with its recovery key |
+
+### 8.9 Who may act
+
+Pair, confirm, pause, unpair, delete a received copy, choose folder and quota: the owner of the installation, signed in in person. Agent tokens, API tokens, the access key, plugins and chat channels are refused. Every action is in the admin audit log, without codes, keys or tokens.
 
 ## Not built yet
 
-- Pairing with another Noyau (section 8, step 2): next branch.
+- Pairing and continuous copy (section 8): designed, being built.
 - "Delete from the backups too" for one attachment: the service and `POST /api/backups/forget` exist, no button yet.
 - Sandboxed members' Claude project folders are restored under their old folder names when the data folder path changes.
 
