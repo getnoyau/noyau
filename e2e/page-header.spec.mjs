@@ -13,7 +13,7 @@ const PAGES = [
   { view: "notes", ready: "[class*='nyn-']" },
   { view: "shared", ready: ".nysw" },
   { view: "playbooks", ready: ".pb-view" },
-  { view: "missions", ready: ".missions-filters" },
+  { view: "missions", ready: ".missions-bar" },
   { view: "plans", ready: ".npl" },
 ];
 const VIEWPORTS = [{ width: 1280, height: 800 }, { width: 768, height: 1024 }, { width: 390, height: 844 }];

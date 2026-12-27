@@ -5018,7 +5018,6 @@
   "missions.projectFilter": "Project",
   "missions.noBoards": "No mission yet",
   "missions.noBoardsHint": "When an agent plans work in several steps, it shows here with how far it is.",
-  "missions.blockedStep": "Blocked: {0}",
   "missions.stepsDone": "{0} of {1} steps done",
   "missions.updated": "Updated {0}",
   "missions.boardWorking": "Agent working",

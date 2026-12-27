@@ -56,8 +56,9 @@ test("an idle agent is nudged, a blocked feature asks the founder, and the answe
       const inReview = page.locator('.mission-feature[data-state="review"]').first();
       const [badge, button] = [await inReview.getByTestId("mission-feature-state").boundingBox(), await inReview.getByRole("button").boundingBox()];
       expect(button.x, "the button stays on the row of its state").toBeGreaterThan(badge.x + badge.width);
-      // One way to answer: the card. The footer button only opens the conversation.
+      // One way to answer: the card. Opening the mission adds its steps and the way to its conversation.
       await expect(page.getByRole("button", { name: "Reply", exact: true })).toHaveCount(0);
+      await page.locator(".mission-entry-head").click();
       await expect(page.getByRole("button", { name: "Open conversation" })).toHaveCount(1);
       expect(await auditUi(page, { scope: ".missions-page" }), `${width}px`).toEqual([]);
       await page.screenshot({ path: shotPath(`mission-answer-${width}.png`, process.env.NOYAU_SHOTS_DIR), fullPage: true });

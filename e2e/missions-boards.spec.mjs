@@ -58,7 +58,8 @@ for (const [width, theme] of [[1280, "noyau"], [390, "light"]]) {
     await expect(row(page, "checkout").getByTestId("mission-answer-card")).toBeVisible();
     await expect(row(page, "cleanup").getByTestId("mission-activity")).toHaveText("No agent is running for this mission");
     await expect(row(page, "cleanup")).toContainText("Orbit");
-    await expect(row(page, "search")).toContainText("Blocked: Rank the results");
+    await expect(row(page, "search").locator(".mission-feature")).toContainText(["Rank the results"]);
+    await expect(row(page, "search").getByTestId("mission-feature-state")).toHaveText("Blocked");
     // One column: the current step sits under the bar, and an asked step is named once.
     const under = async (board, above, below) => (await row(page, board).locator(below).boundingBox()).y >= (await row(page, board).locator(above).boundingBox()).y + 1;
     expect(await under("search", ".nyms-bar", ".mission-entry-now")).toBe(true);

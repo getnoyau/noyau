@@ -14,6 +14,7 @@ import { StepProgress } from "../ui/step-progress.jsx";
 import { agentActivity, groupMissions, openQuestions } from "./mission-boards.js";
 import { MissionFeatures } from "./mission-features.jsx";
 import { MissionStepList } from "./mission-step-list.jsx";
+import { featureState } from "./missions-model.js";
 
 const ACTIVITY = {
   working: () => tr("missions.boardWorking"),
@@ -52,11 +53,9 @@ function MissionRow({ mission, session, technical, isOpen, onToggle, onOpenAgent
   const { done, total, blocked, current } = mission;
   const isOver = done >= total;
   const asked = openQuestions(mission);
-  const reviews = mission.features.filter((feature) => feature.status === "review");
-  const shown = isOpen ? [...asked, ...reviews.filter((feature) => !asked.includes(feature))] : asked;
+  // Seen without opening the mission: the steps that wait for someone (a question, blocked, stalled, in review).
+  const shown = mission.features.filter((feature) => ["waiting", "stalled", "review"].includes(featureState(feature)));
   const agent = session?.name || mission.agentName;
-  // A question says by itself what is stuck; the other blocked steps are named. Boards without features only have the count.
-  const stuck = mission.features.filter((feature) => (feature.status === "blocked" || feature.status === "waiting") && !asked.includes(feature));
   const ref = useRef(null);
   useEffect(() => { if (isOpen) ref.current?.scrollIntoView({ block: "nearest" }); }, [isOpen]);
   return (
@@ -76,9 +75,8 @@ function MissionRow({ mission, session, technical, isOpen, onToggle, onOpenAgent
       <StepProgress done={done} total={total} label={tr("missions.stepsDone", done, total)} />
       {!isOver && (
         <p className="mission-entry-now">
-          {current && ![...stuck, ...asked].some((feature) => feature.title === current.title) && <span className="mission-entry-step">{current.title}</span>}
+          {current && !shown.some((feature) => feature.title === current.title) && <span className="mission-entry-step">{current.title}</span>}
           {activity && <span className="mission-entry-activity" data-testid="mission-activity">{ACTIVITY[activity]()}</span>}
-          {stuck.map((feature) => <span key={feature.id} className="mission-entry-blocked">{tr("missions.blockedStep", feature.title)}</span>)}
           {!mission.features.length && blocked > 0 && <span className="mission-entry-blocked">{tr("missionStrip.blocked", blocked)}</span>}
         </p>
       )}

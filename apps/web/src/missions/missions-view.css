@@ -1,9 +1,9 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 /* Missions: a calm list of agent jobs, most urgent first. */
-/* The page head and the list share one reading column, so their edges line up at every width. */
+/* The page head and the list share one reading column, so their edges line up; it starts where every page title does. */
 :root { --missions-column: 1028px; }
 .content > .ny-page-head:has(~ .missions-page),
-.content > .page.missions-page { box-sizing: border-box; width: 100%; max-width: var(--missions-column); margin-inline: auto; padding-inline: var(--ny-space-6); }
+.content > .page.missions-page { box-sizing: border-box; width: 100%; max-width: var(--missions-column); margin-inline: 0; padding-inline: var(--ny-space-6); }
 /* On a phone the title sits in the bar above, one step further in than the head of other pages. */
 @media (max-width: 759px) {
   .content > .ny-page-head:has(~ .missions-page),
@@ -117,7 +117,7 @@
 .mission-feature[data-state="waiting"] .mission-feature-state { background: color-mix(in srgb, var(--ny-state-waiting) 18%, transparent); color: var(--ny-state-waiting); }
 .mission-feature[data-state="stalled"] .mission-feature-state { background: color-mix(in srgb, var(--ny-state-error) 16%, transparent); color: var(--ny-state-error); }
 .mission-feature[data-state="working"] .mission-feature-state { background: color-mix(in srgb, var(--ny-state-working) 16%, transparent); color: var(--ny-state-working); }
-.mission-answer { flex: 1 1 100%; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--ny-space-2); padding: var(--ny-space-3); border: 1px solid color-mix(in srgb, var(--ny-state-waiting) 45%, var(--ny-border-subtle)); border-radius: var(--ny-radius-md); background: color-mix(in srgb, var(--ny-state-waiting) 6%, transparent); }
+.mission-answer { flex: 1 1 100%; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--ny-space-2); padding: var(--ny-space-3); border-left: 2px solid var(--ny-state-waiting); border-radius: 0 var(--ny-radius-md) var(--ny-radius-md) 0; background: color-mix(in srgb, var(--ny-state-waiting) 6%, transparent); }
 .mission-answer-question { margin: 0; color: var(--ny-text); font-size: var(--ny-text-xs); line-height: 1.5; overflow-wrap: anywhere; }
 .mission-answer-choices { display: flex; flex-wrap: wrap; gap: var(--ny-space-2); }
 /* A choice is read in full before it is picked: it wraps instead of being cut. */
@@ -154,7 +154,7 @@ button.mission-board:hover > .mission-board-current { color: var(--ny-text); tex
 .mission-entry-step { min-width: 0; color: var(--ny-text); overflow-wrap: anywhere; }
 .mission-entry-activity { color: var(--ny-text-muted); }
 .mission-entry[data-state="working"] .mission-entry-activity { color: var(--ny-state-working); }
-.mission-entry-blocked { min-width: 0; overflow-wrap: anywhere; color: var(--ny-state-waiting); font-weight: var(--ny-weight-medium); }
+.mission-entry-blocked { color: var(--ny-state-waiting); font-weight: var(--ny-weight-medium); }
 .mission-entry-details { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: start; gap: var(--ny-space-2); padding-top: var(--ny-space-2); border-top: 1px solid var(--ny-border-subtle); }
 .mission-entry-details > .nyms-steps { width: 100%; padding: 0; overflow: visible; }
 .mission-entry-objective { margin: 0; color: var(--ny-text-muted); font-size: var(--ny-text-xs); white-space: pre-line; overflow-wrap: anywhere; }

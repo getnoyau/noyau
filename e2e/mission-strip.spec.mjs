@@ -97,7 +97,7 @@ for (const [width, theme] of [[1280, "noyau"], [1280, "light"], [390, "noyau"], 
     expect(await auditUi(page, { scope: phone ? ".ny-m-thread" : ".ny-agent-nav" })).toEqual([]);
     await shot(page, `list-${width}-${theme}`);
 
-    await page.goto("/?view=missions");
+    await page.goto("/?view=missions&tab=agents");
     const card = page.locator(".mission-card").filter({ has: page.getByTestId("mission-board-progress") });
     await expect(card).toHaveCount(1);
     await expect(card.getByTestId("mission-board-progress")).toContainText("3/8 steps");
@@ -108,7 +108,7 @@ for (const [width, theme] of [[1280, "noyau"], [1280, "light"], [390, "noyau"], 
     await shot(page, `cards-${width}-${theme}`);
     await card.getByRole("button", { name: AGENT }).click();
     await expect(strip(page)).toBeVisible();
-    await page.goto("/?view=missions");
+    await page.goto("/?view=missions&tab=agents");
     await card.locator(".mission-avatar").click();
     await expect(strip(page)).toBeVisible();
   });

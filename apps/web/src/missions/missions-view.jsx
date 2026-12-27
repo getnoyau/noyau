@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Missions: every mission board first, then one card per agent at work, with where its job came from, what it said last and what happened.
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { tr } from "../i18n.js";
 import { api } from "../app/api.js";
 import { AppIcon } from "../app-icon.jsx";
@@ -171,7 +171,7 @@ function MissionCard({ mission, project, technical, onOpenAgent, onOpenMission }
 }
 
 // Read again every few seconds: agents move their boards while the page is open.
-function useMissionBoards() {
+function useMissionBoards(sessions) {
   const [state, setState] = useState({ missions: null, failed: false });
   const load = useCallback(() => {
     if (document.visibilityState === "hidden") return;
@@ -183,6 +183,14 @@ function useMissionBoards() {
     document.addEventListener("visibilitychange", load);
     return () => { clearInterval(timer); document.removeEventListener("visibilitychange", load); };
   }, [load]);
+  // A board that moves reaches the session list first: the page follows it without waiting for its own timer.
+  const moved = JSON.stringify(sessions.map((session) => session.mission && [session.mission.boardId, session.mission.updatedAt, session.mission.features]));
+  const seen = useRef(moved);
+  useEffect(() => {
+    if (seen.current === moved) return;
+    seen.current = moved;
+    load();
+  }, [moved, load]);
   return { ...state, reload: () => { load(); window.dispatchEvent(new Event("noyau:missions")); } };
 }
 
@@ -226,7 +234,7 @@ function AgentMissions({ sessions, projects, technical, onOpenAgent, onOpenMissi
 
 export function MissionsView({ sessions = [], projects = [], onOpenAgent, onView }) {
   const { technical } = usePersona();
-  const { missions, failed, reload } = useMissionBoards();
+  const { missions, failed, reload } = useMissionBoards(sessions);
   // A notification opens /?view=missions&project=…; the tab is only in the address for links.
   const [tab, setTab] = useState(() => (new URLSearchParams(location.search).get("tab") === "agents" ? "agents" : "missions"));
   const [projectId, setProjectId] = useState(() => new URLSearchParams(location.search).get("project") || "");

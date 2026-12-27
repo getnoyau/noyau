@@ -73,7 +73,7 @@ export function MissionFeatures({ mission, readOnly = false, onChanged }) {
         return (
           <li key={feature.id} className="mission-feature" data-state={state || "planned"}>
             <span className="mission-feature-title">{feature.title}</span>
-            {state && <span className="mission-feature-state" data-testid="mission-feature-state">{STATE[state]()}</span>}
+            {state && <span className="mission-feature-state" data-testid="mission-feature-state">{state === "stalled" && feature.status === "blocked" ? tr("missions.statusBlocked") : STATE[state]()}</span>}
             {feature.question?.text && !readOnly && <AnswerCard mission={mission} feature={feature} onAnswered={settle} />}
             {feature.question?.text && readOnly && <div className="mission-answer"><p className="mission-answer-question">{feature.question.text}</p><small>{tr("missions.readOnly")}</small></div>}
             {state === "review" && !readOnly && <CloseButton mission={mission} feature={feature} onClosed={settle} />}
