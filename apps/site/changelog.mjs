@@ -5,7 +5,7 @@
 // package.json's version (test/changelog.test.js). A release translates it, then takes its notes from it (scripts/release-notes.mjs).
 export const CHANGELOG = [
   {
-    from: "0.367.0", to: "0.372.0", start: "2026-12-26", end: "2026-12-27",
+    from: "0.367.0", to: "0.373.0", start: "2026-12-26", end: "2026-12-27",
     en: { title: "Latest improvements", items: [
       "Comments: each network now says whether it is ready to send, and gives the one thing left to do. Noyau reads which account is signed in to your Chrome, without typing anything, and asks before it keeps it for the project. “Automatic” now means your own computer, the official APIs are an advanced choice, and you can start a round at any time.",
       "Comments: several projects can now comment from one Chrome, each with its own account. Noyau reads the signed-in account again before typing and before sending. If two projects need the same site, the second one waits its turn, and no other agent can act on that site meanwhile. If another account is in front, nothing is sent and the page says which one to choose.",
@@ -25,6 +25,7 @@ export const CHANGELOG = [
       "A Missions page in the menu lists every mission across your projects, even when its agent is stopped: questions waiting for you come first, and each one opens to its steps and proofs.",
       "While an agent controls a Windows computer, a small banner at the top of that computer's screen now says which agent it is and how to stop it.",
       "The Missions page lines up with its title at every screen width.",
+      "You can save chosen agents, skills and automations to a file and load them into another Noyau. Every item is shown before it leaves and before it is imported. Noyau blocks what looks like a secret, but read the file before sharing it. Imported agents never get full access, and imported skills cannot grant themselves any.",
     ] },
   },
   {
