@@ -33,7 +33,7 @@ import { TOUCH_MODE, confirmAction, wantsOnScreenKeyboard } from "../app/prefere
 import { ProjectFilesSection } from "../app/project-files-section.jsx";
 import { AgentIcon } from "../app/project-icons.jsx";
 import { projectManagerAction } from "../app/project-manager.js";
-import { providerQuota } from "../app/quotas.js";
+import { providerQuota, readingAge } from "../app/quotas.js";
 import { TodoDetailOverlay } from "../app/todo-detail-overlay.jsx";
 import { ViewBoundary } from "../app/view-boundary.jsx";
 import { startDictation, stopVoice } from "../app/voice-control.js";
@@ -528,8 +528,11 @@ export function LoadedTerminalView({ session, sessions, projects = [], onOpenMap
 
   const engineValue = session.assistant === "claude" && engineClaudeAccounts.length > 1 ? `claude:${currentClaudeOption}` : session.assistant;
   const claudeAccountQuotaDetail = (account) => {
-    const windows = claudeAccountView(account).windows;
-    return windows.length ? tr("terminal.quotaLeft", Math.min(...windows.map((w) => w.remainingPercent))) : "";
+    const { windows, lastWindows, readAgeMs } = claudeAccountView(account);
+    const shown = windows.length ? windows : lastWindows;
+    if (!shown.length) return "";
+    const left = tr("terminal.quotaLeft", Math.min(...shown.map((w) => w.remainingPercent)));
+    return windows.length ? left : `${left} · ${tr("quota.readAgo", readingAge(readAgeMs))}`;
   };
   const engineOptions = ["codex", "claude", "antigravity"]
     .filter((id) => id === session.assistant || (engineOffered(assistants, id) && (!session.restrictions || session.restrictions.engines.includes(id))))

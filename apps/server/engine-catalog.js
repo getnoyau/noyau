@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
+import { launchPlan } from "./agent-restrictions.js";
 
 const execFileAsync = promisify(execFile);
 const CACHE_MS = 30 * 60 * 1000;
@@ -89,7 +90,8 @@ export function defaultModelEntry(models, defaults) {
 const TRANSCRIPT_TAIL_BYTES = 256 * 1024;
 
 // Claude publishes its default model nowhere: the agent's last turn says which one it really uses.
-export async function transcriptModel(file) {
+// Sub-agents run other models: their lines are not the agent's.
+export async function transcriptTurn(file) {
   if (!file) return null;
   const handle = await fs.open(file, "r").catch(() => null);
   if (!handle) return null;
@@ -97,7 +99,14 @@ export async function transcriptModel(file) {
     const { size } = await handle.stat();
     const length = Math.min(size, TRANSCRIPT_TAIL_BYTES);
     const { buffer } = await handle.read(Buffer.alloc(length), 0, length, size - length);
-    return [...buffer.toString("utf8").matchAll(/"model":"(claude-[^"]+)"/g)].at(-1)?.[1] || null;
+    for (const line of buffer.toString("utf8").split("\n").reverse()) {
+      if (!line.includes('"model":"claude-')) continue;
+      let entry;
+      try { entry = JSON.parse(line); } catch { continue; }
+      const model = entry.message?.model;
+      if (entry.type === "assistant" && !entry.isSidechain && String(model).startsWith("claude-")) return { model, at: Date.parse(entry.timestamp) };
+    }
+    return null;
   } finally {
     await handle.close();
   }
@@ -130,18 +139,44 @@ export function composeModel(entry, effort) {
   return entry?.composed && effort ? `${entry.id}-${effort}` : entry?.id || null;
 }
 
-// Recovers model and effort from what is stored on the agent.
-export function currentSelection(models, session, assistant, defaults) {
-  const stored = session?.model ? String(session.model) : null;
-  const effort = session?.engineEffort?.engine === assistant ? session.engineEffort.level : null;
-  if (!stored) return { model: null, effort, label: defaultModelEntry(models, defaults)?.label || defaults?.label || null, defaultEffort: defaults?.effort || null };
-  const exact = models.find((model) => model.id === stored);
-  if (exact) return { model: exact.id, effort, label: exact.label };
-  const match = stored.match(EFFORT_SUFFIX);
+// The model the next launch passes: the one kept, unless the autonomy level or a restriction decides. Launch and display share it.
+function launchModel(session, assistant) {
+  try {
+    return launchPlan({ assistant, model: session?.model || null, autonomy: session?.autonomy, restrictions: session?.restrictions }).model;
+  } catch {
+    return session?.model || null;
+  }
+}
+
+function describeModel(models, id) {
+  const exact = models.find((model) => model.id === id);
+  if (exact) return { model: exact.id, label: exact.label };
+  const match = id.match(EFFORT_SUFFIX);
   const composed = match && models.find((model) => model.composed && model.id === match[1]);
   if (composed) return { model: composed.id, effort: match[2], label: composed.label };
-  const family = models.find((model) => stored.toLowerCase().includes(model.family || model.id));
-  return { model: family?.id || stored, effort, label: family?.label || stored };
+  const family = models.find((model) => id.toLowerCase().includes(model.family || model.id));
+  return { model: family?.id || id, label: family?.label || id };
+}
+
+// The model of a Claude turn, named from its own id: an older version keeps its number.
+function turnModel(models, turn) {
+  const named = claudeModelsFrom(turn.model).find((model) => turn.model.includes(model.family));
+  return named && models.some((model) => model.family === named.family) ? named : null;
+}
+
+// Model and effort of an agent: the choice the next launch passes, and, when its last turn is newer than that
+// choice, the model really running. "differs" marks the two not agreeing.
+export function currentSelection(models, session, assistant, defaults, turn = null) {
+  const kept = launchModel(session, assistant);
+  const effort = session?.engineEffort?.engine === assistant ? session.engineEffort.level : null;
+  const chosen = kept
+    ? { effort, ...describeModel(models, String(kept)) }
+    : { model: null, effort, label: defaultModelEntry(models, defaults)?.label || defaults?.label || null, defaultEffort: defaults?.effort || null };
+  const isStale = kept && turn && turn.at < Date.parse(session?.modelSince || "");
+  const running = turn && !isStale ? turnModel(models, turn) : null;
+  if (!running) return { ...chosen, differs: false };
+  const differs = Boolean(kept) && !chosen.model.includes(running.family);
+  return { ...chosen, label: running.label, differs, ...(differs ? { chosenLabel: chosen.label } : {}) };
 }
 
 export class EngineCatalog {

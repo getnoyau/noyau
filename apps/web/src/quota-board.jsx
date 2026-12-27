@@ -41,7 +41,7 @@ export function QuotaBoard({ rows, reset, onOpen }) {
   return (
     <div ref={box} onScroll={measure} className={`quota-board${more ? " has-more" : ""}`} role="list" aria-label={tr("quota.subscriptions")}>
       {rows.map((row) => (
-        <div className={`quota-board-row quota-board-${row.provider}${onOpen ? " is-clickable" : ""}`} role="listitem" key={row.key} tabIndex={onOpen ? 0 : undefined} title={onOpen ? tr("common.usageDetails", row.name) : undefined} onClick={onOpen ? () => onOpen(row) : undefined} onKeyDown={onOpen ? (event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); onOpen(row); } } : undefined}>
+        <div className={`quota-board-row quota-board-${row.provider}${onOpen ? " is-clickable" : ""}${row.isOld ? " is-old" : ""}`} role="listitem" key={row.key} tabIndex={onOpen ? 0 : undefined} title={onOpen ? tr("common.usageDetails", row.name) : undefined} onClick={onOpen ? () => onOpen(row) : undefined} onKeyDown={onOpen ? (event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); onOpen(row); } } : undefined}>
           <div className="quota-board-name">
             {hasEngineLogo(row.provider) ? <EngineLogo id={row.provider} size={14} className="quota-board-logo"/> : <i aria-hidden="true" />}
             <span title={row.name}>{row.name}</span>

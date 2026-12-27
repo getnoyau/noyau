@@ -4,7 +4,7 @@ import { engineOf, modelAllowed } from "../agent-restrictions.js";
 import { applyAntigravityLiveModel } from "../antigravity-live-model.js";
 import { applyClaudeLiveModel } from "../claude-live-model.js";
 import { applyCodexLiveModel } from "../codex-live-model.js";
-import { composeModel, currentSelection, defaultModelEntry, transcriptModel, unknownModelMessage } from "../engine-catalog.js";
+import { composeModel, currentSelection, defaultModelEntry, transcriptTurn, unknownModelMessage } from "../engine-catalog.js";
 import { validSessionId } from "../tmux.js";
 
 export function sessionEngineRoutes({ engineCatalog, engineUpdates, inputGate, liveModelBlocker, primaryProfileId, relaunchAgent, relaunchBlocker, sessionVisible, sessionWritable, store, tmux }) {
@@ -49,7 +49,7 @@ export function sessionEngineRoutes({ engineCatalog, engineUpdates, inputGate, l
       const active = catalogs[engine] || await loadCatalog(engine);
       const selection = requestedEngine && requestedEngine !== engineOf(current?.assistant)
         ? { model: null, effort: active.defaults?.effort || null, label: defaultModelEntry(active.models, active.defaults)?.label || active.defaults?.label || null, defaultEffort: active.defaults?.effort || null }
-        : currentSelection(active.models, current, engine, active.defaults);
+        : currentSelection(active.models, current, engine, active.defaults, engine === "claude" ? await transcriptTurn(current.transcriptPath).catch(() => null) : null);
       response.json({ models: active.models, defaults: active.defaults, catalogs, current: { ...selection, ...(engine === "claude" ? { accountId: current.claudeAccountId || null, autoClaudeSwitch: current.autoClaudeSwitch !== false } : {}) } });
     } catch (error) { next(error); }
   });
@@ -80,7 +80,7 @@ export function sessionEngineRoutes({ engineCatalog, engineUpdates, inputGate, l
             if (blocker) throw new Error(blocker);
             if (inputGate.busy(id)) throw new Error("Input in progress. Try again shortly.");
             await applyClaudeLiveModel({ tmux, id, model, effort: level });
-            await store.set(id, { ...store.get(id), model, engineEffort: level ? { engine, level } : null });
+            await store.set(id, { ...store.get(id), ...chosenModel(model, engine, level) });
           });
         } catch (error) { return response.status(409).json({ error: error.message }); }
         return response.json({ ok: true, restarted: false });
@@ -96,14 +96,14 @@ export function sessionEngineRoutes({ engineCatalog, engineUpdates, inputGate, l
             if (inputGate.busy(id)) throw new Error("Input in progress. Try again shortly.");
             const effort = level || (!wanted && base.efforts.includes(defaults.effort) ? defaults.effort : base.defaultEffort);
             await applyCodexLiveModel({ tmux, id, model: base.id, label: base.label, effort });
-            await store.set(id, { ...store.get(id), model, engineEffort: level ? { engine, level } : null });
+            await store.set(id, { ...store.get(id), ...chosenModel(model, engine, level) });
           });
         } catch (error) { return response.status(409).json({ error: error.message }); }
         return response.json({ ok: true, restarted: false });
       }
       // A sleeping Antigravity agent picks the model up when it wakes: no relaunch just for that.
       if (engine === "antigravity" && current.hibernatedAt) {
-        await store.set(id, { ...current, model, engineEffort: level ? { engine, level } : null });
+        await store.set(id, { ...current, ...chosenModel(model, engine, level) });
         return response.json({ ok: true, restarted: false });
       }
       // Antigravity running: same live switch as typing /model, the conversation and its context stay.
@@ -114,14 +114,14 @@ export function sessionEngineRoutes({ engineCatalog, engineUpdates, inputGate, l
             const blocker = await modelBlocker(id);
             if (blocker) throw new Error(blocker);
             await applyAntigravityLiveModel({ tmux, id, model, label: (wanted || base)?.label });
-            await store.set(id, { ...store.get(id), model, engineEffort: level ? { engine, level } : null });
+            await store.set(id, { ...store.get(id), ...chosenModel(model, engine, level) });
           });
         } catch (error) { return response.status(409).json({ error: error.message }); }
         return response.json({ ok: true, restarted: false });
       }
       const blocker = await relaunchBlocker(id);
       if (blocker) return response.status(409).json({ error: blocker });
-      await store.set(id, { ...current, model, engineEffort: level ? { engine, level } : null });
+      await store.set(id, { ...current, ...chosenModel(model, engine, level) });
       response.json({ ok: true, ...await relaunchAgent(id) });
     } catch (error) { next(error); }
   });
@@ -142,9 +142,12 @@ export function sessionEngineRoutes({ engineCatalog, engineUpdates, inputGate, l
   return router;
 }
 
+// modelSince dates the choice: older turns of the transcript no longer speak for the model.
+const chosenModel = (model, engine, level) => ({ model, modelSince: new Date().toISOString(), engineEffort: level ? { engine, level } : null });
+
 // The catalog model whose id appears in the model the transcript last used.
 async function transcriptFamily(session, models) {
-  const used = await transcriptModel(session.transcriptPath).catch(() => null);
+  const used = (await transcriptTurn(session.transcriptPath).catch(() => null))?.model;
   if (!used) return null;
   return models.find((model) => used.includes(model.id)) || null;
 }

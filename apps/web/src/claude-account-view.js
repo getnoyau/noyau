@@ -2,9 +2,12 @@
 const FRESH_FOR_MS = 15 * 60_000;
 // Anthropic's usage endpoint can throttle (HTTP 429) for up to 6 hours; keep the last real reading instead of showing "No reading yet".
 const QUOTA_FRESH_FOR_MS = 6 * 60 * 60_000;
-function isFresh(timestamp, now, maxAge = FRESH_FOR_MS) {
+// Both dates are stamped by the server while the device clock judges them: it may run a little early (lead) or late.
+const SMALL_LEAD_MS = 5 * 60_000;
+const DEVICE_LAG_MS = 10 * 60_000;
+function isFresh(timestamp, now, maxAge = FRESH_FOR_MS, lead = SMALL_LEAD_MS) {
   const ageMs = now - Date.parse(timestamp);
-  return ageMs >= 0 && ageMs <= maxAge;
+  return ageMs >= -lead && ageMs <= maxAge;
 }
 
 export function freshClaudeLimitResets(quota, now = Date.now()) {
@@ -15,13 +18,25 @@ export function freshClaudeLimitResets(quota, now = Date.now()) {
   return grants?.length ? { grants, left: grants.reduce((sum, grant) => sum + grant.left, 0) } : null;
 }
 
-// Never present an expired, missing or future-dated reading as current quota.
+const readings = (quota, keep) => [["5 h", quota?.fiveHour], ["7 j", quota?.sevenDay]]
+  .filter(([, value]) => Number.isFinite(value?.remainingPercent) && keep(value))
+  .map(([label, value]) => ({ label, ...value }));
+
+// An old or missing reading is never current quota: windows stays empty. lastWindows keeps what was last read,
+// for display with its age, without the windows that renewed since.
 export function claudeAccountView(account, now = Date.now()) {
-  const checked = isFresh(account?.checkedAt, now, FRESH_FOR_MS);
-  const fresh = isFresh(account?.quota?.updatedAt, now, QUOTA_FRESH_FOR_MS);
-  const raw = [["5 h", account?.quota?.fiveHour], ["7 j", account?.quota?.sevenDay]];
+  const checked = isFresh(account?.checkedAt, now, FRESH_FOR_MS, DEVICE_LAG_MS);
+  // The server checked the account at checkedAt: a device running late cannot date "now" before that.
+  const serverNow = checked ? Math.max(now, Date.parse(account.checkedAt)) : now;
+  const updatedAt = account?.quota?.updatedAt;
+  const fresh = isFresh(updatedAt, serverNow, QUOTA_FRESH_FOR_MS);
   const trusted = ["usage-live", "statusline-live"].includes(account?.quota?.source);
-  const windows = account?.connected && checked && fresh && trusted ? raw.filter(([, value]) => Number.isFinite(value?.remainingPercent)).map(([label, value]) => ({ label, ...value })) : [];
+  const usable = account?.connected && checked && trusted;
+  const windows = usable && fresh ? readings(account.quota, () => true) : [];
+  const ageMs = serverNow - Date.parse(updatedAt);
+  const isOld = usable && ageMs > QUOTA_FRESH_FOR_MS;
+  const lastWindows = isOld ? readings(account.quota, (value) => !value.renewed && !(Date.parse(value.resetsAt || "") <= serverNow)) : [];
+  const wasRead = isOld && readings(account.quota, () => true).length > 0;
   let notice = null;
   if (!checked) notice = "checking";
   else if (!account.connected) notice = account.tokenExpired ? "tokenExpired" : "disconnected";
@@ -29,9 +44,18 @@ export function claudeAccountView(account, now = Date.now()) {
   else if (account.tokenExpired) notice = "tokenExpired";
   else if (!account.identityKnown) notice = "identityUnknown";
   else if (account.duplicateOf) notice = "duplicate";
-  else if (!trusted || !fresh || !windows.length) notice = "unavailable";
-  else if (windows.some((value) => value.remainingPercent === 0 && Number.isFinite(Date.parse(value.resetsAt || "")) && Date.parse(value.resetsAt) <= now)) notice = "resetPending";
-  return { windows, notice, limitResets: checked && fresh && account.connected && !account.tokenExpired && !account.router && account.identityKnown ? freshClaudeLimitResets(account.quota, now) : null };
+  else if (wasRead) notice = lastWindows.length ? "old" : "renewedSince";
+  else if (!windows.length) notice = "unavailable";
+  else if (windows.some((value) => value.remainingPercent === 0 && Number.isFinite(Date.parse(value.resetsAt || "")) && Date.parse(value.resetsAt) <= serverNow)) notice = "resetPending";
+  const sameOwner = account?.connected && !account.tokenExpired && !account.router && account.identityKnown;
+  return {
+    windows,
+    lastWindows: sameOwner ? lastWindows : [],
+    readAgeMs: wasRead ? ageMs : null,
+    silentAgents: account?.silentAgents || 0,
+    notice,
+    limitResets: checked && fresh && sameOwner ? freshClaudeLimitResets(account.quota, serverNow) : null,
+  };
 }
 
 // The primary CLI profile can be the same login as a named extra profile.

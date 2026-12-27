@@ -22,8 +22,9 @@ export class ClaudeAccountQuotas {
   // accountInUse(id): an agent runs on that account, so its token is left to that agent.
   // accountRunning(id): any agent runs on that account, sandboxed ones included.
   // onLimitResetsGained(name, left): the account named was granted more limit resets than last read.
-  constructor({ accounts, store, primaryQuota, quotaFactory, interval = 5 * 60_000, now = () => Date.now(), accountInUse = async () => true, accountRunning = async () => false, cliVersion, onLimitResetsGained = () => {} }) {
-    Object.assign(this, { accounts, store, primaryQuota, interval, now });
+  constructor({ accounts, store, primaryQuota, quotaFactory, interval = 5 * 60_000, now = () => Date.now(), accountInUse = async () => true, accountRunning = async () => false, silentAgents = async () => 0, cliVersion, onLimitResetsGained = () => {} }) {
+    Object.assign(this, { accounts, store, primaryQuota, interval, now, silentAgents });
+    this.silent = new Map();
     this.quotaFactory = quotaFactory || ((id) => new ClaudeQuotaService({
       setupDir: accounts.configFor(id), store, storeKey: `claude-account:${id}`, credentialsFile: path.join(accounts.configFor(id), ".credentials.json"),
       renew: accounts.renewToken ? () => accounts.renewToken(id) : null, canRenew: async () => !(await accountInUse(id)), running: () => accountRunning(id),
@@ -83,6 +84,7 @@ export class ClaudeAccountQuotas {
           changed.push(account.id);
         }
         statuses.set(account.id, status);
+        this.silent.set(account.id, await this.silentAgents(account.id).catch(() => 0));
       }
       this.statuses = statuses; this.checkedAt = new Date(this.now()).toISOString();
       for (const id of changed) {
@@ -131,11 +133,11 @@ export class ClaudeAccountQuotas {
       const effectiveQuota = this.freshestQuota({ identity, quota }, accounts);
       const canonical = identity ? canonicalByIdentity.get(identity) : null;
       const duplicateOf = canonical && canonical.id !== id ? canonical.id : null;
-      const window = (value) => value && typeof value === "object" ? { remainingPercent: Number.isFinite(value.remainingPercent) && value.remainingPercent >= 0 && value.remainingPercent <= 100 ? value.remainingPercent : null, resetsAt: typeof value.resetsAt === "string" ? value.resetsAt : null } : null;
+      const window = (value) => value && typeof value === "object" ? { remainingPercent: Number.isFinite(value.remainingPercent) && value.remainingPercent >= 0 && value.remainingPercent <= 100 ? value.remainingPercent : null, resetsAt: typeof value.resetsAt === "string" ? value.resetsAt : null, ...(value.renewed ? { renewed: true } : {}) } : null;
       const safeQuota = effectiveQuota ? { fiveHour: window(refreshExpiredWindow(effectiveQuota.fiveHour, this.now())), sevenDay: window(refreshExpiredWindow(effectiveQuota.sevenDay, this.now())), updatedAt: typeof effectiveQuota.updatedAt === "string" ? effectiveQuota.updatedAt : null, status: effectiveQuota.status === "loggedOut" ? "loggedOut" : null, source: ["usage-live", "statusline-live", "usage-poll-throttled"].includes(effectiveQuota.source) ? effectiveQuota.source : null, ...(effectiveQuota.limitResets ? { limitResets: effectiveQuota.limitResets, limitResetsUpdatedAt: effectiveQuota.limitResetsUpdatedAt } : {}) } : null;
       if (router) return { id, name, connected, plan: planBadge(router.preset || "api", router.label), router, identityKnown: false, duplicateOf: null, quota: null, checkedAt: this.statuses.has(id) ? this.checkedAt : null };
       const service = id === "primary" ? this.primaryQuota : this.services.get(id);
-      return { id, name, ...(loginExpiresAt ? { loginExpiresAt } : {}), ...(enabled === false ? { enabled: false } : {}), connected, plan: plan || null, identityKnown: Boolean(identity), duplicateOf, quota: safeQuota, checkedAt: this.statuses.has(id) ? this.checkedAt : null, ...(service?.tokenExpired || (!connected && sessionLost) ? { tokenExpired: true } : {}) };
+      return { id, name, ...(loginExpiresAt ? { loginExpiresAt } : {}), ...(enabled === false ? { enabled: false } : {}), connected, plan: plan || null, identityKnown: Boolean(identity), duplicateOf, quota: safeQuota, checkedAt: this.statuses.has(id) ? this.checkedAt : null, ...(this.silent.get(id) ? { silentAgents: this.silent.get(id) } : {}), ...(service?.tokenExpired || (!connected && sessionLost) ? { tokenExpired: true } : {}) };
     });
   }
   start() {

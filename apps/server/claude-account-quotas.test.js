@@ -139,3 +139,14 @@ test("choosing an account also measures idle ones, once for callers arriving tog
   await service.refreshToChoose();
   assert.equal(asked.length, 6);
 });
+
+test("an account says how many of its running agents report no quota, and forgets once they restarted", async () => {
+  let silent = 2;
+  const accounts = { list: () => [{ id: "one", name: "Premier" }], inspect: async () => ({ connected: true, identity: "x" }) };
+  const service = new ClaudeAccountQuotas({ accounts, store: { get: () => null }, primaryQuota: { refresh: async () => {} }, quotaFactory: () => ({ refresh: async () => {} }), silentAgents: async (id) => (id === "one" ? silent : 0) });
+  await service.refreshIdentities();
+  assert.equal(service.view()[0].silentAgents, 2);
+  silent = 0;
+  await service.refreshIdentities();
+  assert.equal(service.view()[0].silentAgents, undefined);
+});

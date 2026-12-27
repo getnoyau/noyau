@@ -21,7 +21,7 @@ import { profileCacheKey } from "./profile.js";
 import { api } from "./api.js";
 import { AgentIcon, ProjectIcon } from "./project-icons.jsx";
 import { DashboardAgentCard, AgentArchives } from "./dashboard-cards.jsx";
-import { antigravityNotice, formatReset, quotaAccounts, quotaSources, resetShort, resetCountdown } from "./quotas.js";
+import { antigravityNotice, claudeAccountNotice, oldNotice, formatReset, quotaAccounts, quotaSources, resetShort, resetCountdown } from "./quotas.js";
 import { AGENT_SORT_TOOLTIPS } from "./agent-list.jsx";
 import { ResourcesPanel } from "./resources-panel.jsx";
 
@@ -98,7 +98,6 @@ export function Dashboard({ primaryProfile = false, sessions, projects, onProjec
   const favoriteCount = sessions.filter((session) => session.favorite).length;
 
   const { antigravityWindows, codexWindows, claudeRows, multiClaude, claudePlan, singleLimitResets, claudeWindows } = quotaSources(quotas);
-  const claudeNotice = (kind) => ({ checking: tr("app.checkingAccount"), disconnected: tr("common.signPending"), identityUnknown: tr("app.identityCouldNotVerified"), router: tr("app.apiProviderQuotaNotTracked"), duplicate: tr("common.reconnectionRequired"), unavailable: tr("app.quotaUnavailableOutdated"), resetPending: tr("app.resetNeedsVerification"), tokenExpired: tr("common.tokenExpired") })[kind] || "";
 
   // Codex accounts: main profile route; a member got a 403 every minute.
   const codexAccountRows = useCodexAccountRows(api, primaryProfile);
@@ -112,12 +111,11 @@ export function Dashboard({ primaryProfile = false, sessions, projects, onProjec
   const quotaRows = quotaAccounts(quotas, { codexAccounts: codexAccountRows, installed: installedEngine }).map((row) => ({
     ...row,
     ...(row.key === "codex" ? { limitResets: codexResets, onResetUsed: afterReset } : {}),
-    notice: row.noticeKind ? claudeNotice(row.noticeKind) : row.notice || "",
     action: RECONNECT_NOTICES.has(row.noticeKind) ? { label: tr("common.reconnect"), onClick: () => setReconnecting(row.account) } : null,
     empty: row.empty || tr("common.noReadingYet"),
     emptyHint: tr("common.readingAppearsOnceAgentEngine"),
   }));
-  const quotaList = [{name:tr("common.codex"),provider:"codex",plan:quotas.codex?.plan,limitResets:codexResets,onResetUsed:afterReset,windows:codexWindows},{name:tr("common.antigravity"),provider:"antigravity",plan:quotas.antigravity?.plan,windows:antigravityWindows,notice:antigravityNotice(quotas.antigravity)},...(multiClaude ? claudeRows.map((account) => ({ name: account.label, provider: "claude", plan: account.plan, limitResets: account.limitResets, windows: account.windows, notice: claudeNotice(account.notice), reconnect: RECONNECT_NOTICES.has(account.notice), onReconnect: () => setReconnecting(account), account })) : [{name:tr("common.claude"),provider:"claude",plan:claudePlan,limitResets:singleLimitResets,windows:claudeWindows}])].filter((quota) => installedEngine(quota.provider));
+  const quotaList = [{name:tr("common.codex"),provider:"codex",plan:quotas.codex?.plan,limitResets:codexResets,onResetUsed:afterReset,windows:codexWindows},{name:tr("common.antigravity"),provider:"antigravity",plan:quotas.antigravity?.plan,windows:antigravityWindows,notice:antigravityNotice(quotas.antigravity)},...(multiClaude ? claudeRows.map((account) => ({ name: account.label, provider: "claude", plan: account.plan, limitResets: account.limitResets, windows: account.windows, notice: claudeAccountNotice(account), isOld: account.isOld, reconnect: RECONNECT_NOTICES.has(account.notice), onReconnect: () => setReconnecting(account), account })) : [{name:tr("common.claude"),provider:"claude",plan:claudePlan,limitResets:singleLimitResets,windows:claudeWindows,isOld:claudeRows[0]?.isOld,notice:oldNotice(claudeRows[0])}])].filter((quota) => installedEngine(quota.provider));
   const connectEngine = () => { openSettingsSection("moteurs"); onView("settings"); };
 
   const projectGroups = useMemo(() => {

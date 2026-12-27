@@ -30,9 +30,12 @@ test("real tmux switches providers in place on an isolated socket", async (t) =>
   const first = await controller.create({ name: "Test", assistant: "claude", cwd: directory });
   await memory.writeNotes(first.id, { text: "shared-memory-test-marker" });
   for (const assistant of ["codex", "antigravity", "claude"]) {
+    // An effort kept for the engine being left must not follow the agent.
+    await store.set(first.id, { ...store.get(first.id), engineEffort: { engine: store.get(first.id).assistant, level: "medium" } });
     // Long handoff: beyond the tmux limit, the launch goes through a script.
     const replaced = await controller.create({ name: "Test", replaceId: first.id, assistant, cwd: directory, prompt: `handover 'quote' ${"é".repeat(12_000)} end-marker` });
     assert.equal(replaced.id, first.id);
+    assert.equal(store.get(first.id).engineEffort, null);
     assert.equal(replaced.agentId, first.agentId);
     const sessions = await controller.list();
     assert.equal(sessions.length, 1);

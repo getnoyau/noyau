@@ -124,7 +124,7 @@ function AccountRow({ row, technical }) {
   const tight = tightestWindow(row.windows);
   const windows = row.windows.filter(hasReading);
   return (
-    <li className="nyq-account">
+    <li className={`nyq-account${row.isOld ? " is-old" : ""}`}>
       <Ring percent={tight ? percentOf(tight) : null} provider={row.provider} size={30} stroke={3}/>
       <div className="nyq-account-main">
         <div className="nyq-account-head">

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { AdminSkeleton } from "./admin/admin-skeleton.jsx";
 import { Modal } from "./ui/modal.jsx";
 import { AppIcon } from "./app-icon.jsx";
@@ -51,6 +51,13 @@ export function useEngineOptions(session, api) {
     setOptions(null);
     if (available) load().catch(() => {});
   }, [session.id, session.assistant, available]);
+  // A turn that ends may have run another model (/model typed in the terminal): read it again.
+  const isWorking = session.agentStatus?.state === "working";
+  const wasWorking = useRef(isWorking);
+  useEffect(() => {
+    if (available && wasWorking.current && !isWorking) load().catch(() => {});
+    wasWorking.current = isWorking;
+  }, [isWorking]);
   return { available, options, load, setOptions };
 }
 

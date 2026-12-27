@@ -68,6 +68,7 @@ export function EnginePills({ session, api, engines = [], onEngineSwitch }) {
   const account = session.assistant === "claude" && severalAccounts ? accountName(accounts, current.accountId) : null;
   const modelLabel = current.label || tr("common.default");
   const running = session.usage?.model;
+  const differsNote = current.differs ? tr("engine.runningNotChosen", current.label, current.chosenLabel) : "";
   const cards = onEngineSwitch && engines.length > 1 ? engines.filter((item) => item.id === session.assistant || options.catalogs?.[item.id]?.models?.length) : [];
   const card = (id) => engines.find((item) => item.id === id);
   const tab = cards.some((item) => item.id === shownEngine) ? shownEngine : session.assistant;
@@ -117,14 +118,15 @@ export function EnginePills({ session, api, engines = [], onEngineSwitch }) {
   const tabList = tab === session.assistant ? models : options.catalogs?.[tab]?.models || [];
   const title = [
     tr(technical ? "engine.modelPillTitle" : "engine.modelPillTitlePlain"),
-    running && running !== current.model ? tr("engine.runningModel", running) : null,
+    differsNote || (session.assistant !== "claude" && running && running !== current.model ? tr("engine.runningModel", running) : null),
   ].filter(Boolean).join("\n");
 
   return <>
     <span className="composer-pill-wrap" ref={modelAnchor}>
-      <button type="button" className="agent-chat-tool composer-pill engine-chip" aria-haspopup="menu" aria-expanded={menu === "model"} aria-label={tr("engine.modelEffort2", modelLabel)} title={title} onClick={() => setMenu(menu === "model" ? "" : "model")}>
+      <button type="button" className="agent-chat-tool composer-pill engine-chip" aria-haspopup="menu" aria-expanded={menu === "model"} aria-label={[tr("engine.modelEffort2", modelLabel), differsNote].filter(Boolean).join(". ")} title={title} onClick={() => setMenu(menu === "model" ? "" : "model")}>
         <EngineMark id={session.assistant} size={14} />
         <span>{modelLabel}</span>
+        {current.differs && <i className="engine-chip-differs" aria-hidden="true" />}
       </button>
     </span>
     <DropUp anchor={modelAnchor} open={menu === "model"} onClose={close} label={tr("common.model")} width={320} className="ny-dropup-models">
@@ -140,6 +142,7 @@ export function EnginePills({ session, api, engines = [], onEngineSwitch }) {
         </div>
       ) : <p className="ny-dropup-title"><EngineMark id={session.assistant} size={14} />{card(session.assistant)?.label || session.assistant}{quotaNote(card(session.assistant))}</p>}
       {tab !== session.assistant && <p className="ny-dropup-note">{tr("engine.switchEngineHint", card(tab)?.label || tab)}</p>}
+      {differsNote && tab === session.assistant && <p className="ny-dropup-note">{differsNote}</p>}
       <div className="ny-dropup-list">
         {tab === session.assistant && row(session.assistant, null, !current.model, () => pickModel(null), `${tr("common.default")}${options.defaults?.label ? ` · ${models.find((item) => item.id === options.defaults?.modelId)?.label || options.defaults.label}` : ""}`)}
         {ordered(tab, tabList).map((item) => tab === session.assistant

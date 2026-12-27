@@ -65,3 +65,6 @@
   .ny-dropup-engines button { height: var(--ny-touch-target); }
   .ny-dropup-model .ny-dropup-star { display: grid; place-items: center; width: var(--ny-touch-target); height: var(--ny-touch-target); margin-block: calc(-1 * var(--ny-space-1)); padding: 0; }
 }
+
+/* The model running is not the one chosen: a dot beside its name, explained in the menu. */
+.engine-chip-differs { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--ny-warning, var(--orange)); }

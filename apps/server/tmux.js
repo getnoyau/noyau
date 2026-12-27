@@ -3,7 +3,7 @@
 import { effectivePermissionMode, permissionArgs, permissionModeOf } from "../../packages/shared/permission-modes.js";
 import { copyClaudeTranscript } from "./claude-transcript-move.js";
 import { canonicalPath } from "./real-path.js";
-import { launchPlan, normalizeRestrictions } from "./agent-restrictions.js";
+import { engineOf, launchPlan, normalizeRestrictions } from "./agent-restrictions.js";
 import { recordedLevel } from "./autonomy.js";
 import { withToken } from "./claude-long-token.js";
 import { commandEnv } from "./sandbox.js";
@@ -850,7 +850,7 @@ export class TmuxController {
       this.deliverWhenReady(id, generic?.typed);
       if (entry.assistant !== "shell") void this.acceptTrustPrompt(id).catch(() => {});
       const latest = this.store.get?.(id) || entry;
-      await this.store.set(id, { ...latest, ...(latest.autonomy ? { autonomy: { ...latest.autonomy, appliedLevel: entry.autonomy ? recordedLevel(entry.autonomy) : latest.autonomy.appliedLevel } } : {}), runningYolo: Boolean(entry.yolo), agentState: "available", agentStateUpdatedAt: latest.agentState === "available" && latest.agentStateUpdatedAt ? latest.agentStateUpdatedAt : new Date().toISOString(), restoredAt: new Date().toISOString(), restoreError: null });
+      await this.store.set(id, { ...latest, ...(latest.autonomy ? { autonomy: { ...latest.autonomy, appliedLevel: entry.autonomy ? recordedLevel(entry.autonomy) : latest.autonomy.appliedLevel } } : {}), runningYolo: Boolean(entry.yolo), agentState: "available", agentStateUpdatedAt: latest.agentState === "available" && latest.agentStateUpdatedAt ? latest.agentStateUpdatedAt : new Date().toISOString(), restoredAt: new Date().toISOString(), modelSince: new Date().toISOString(), restoreError: null });
       return true;
     } catch (error) {
       if (entry) await this.store.set(id, { ...(this.store.get?.(id) || entry), restoreError: error.message, restoreFailedAt: new Date().toISOString() });
@@ -882,7 +882,9 @@ export class TmuxController {
     // A switch keeps the restriction: only the dedicated route can lift it.
     const restrictionState = normalizeRestrictions(restrictions ?? previous?.restrictions ?? null);
     const autonomyState = autonomy || previous?.autonomy || null;
-    const resolvedEffort = engineEffort !== undefined ? engineEffort : previous?.engineEffort;
+    const keptEffort = engineEffort !== undefined ? engineEffort : previous?.engineEffort;
+    // A switch does not carry the other engine's effort along.
+    const resolvedEffort = previous && keptEffort && keptEffort.engine !== engineOf(assistant) ? null : keptEffort;
     const level = assistant === "shell" && !restrictionState ? { model: null, args: [] } : launchPlan({ assistant, model, autonomy: autonomyState, restrictions: restrictionState, strict: true, effort: resolvedEffort });
     const launchModel = level.model;
     const memory = await this.memoryLaunch(id, { ...(previous || {}), agentId: agentId || previous?.agentId || id, assistant, cwd: resolvedCwd, profileId, projectId, claudeAccountId: accountId });
@@ -961,6 +963,7 @@ export class TmuxController {
       engineAccountId: engineAccount,
       ...(custom ? { customCommand: custom } : {}),
       accountSessionGuard: Boolean(newClaudeSessionId),
+      modelSince: new Date().toISOString(),
       ...(model ? { model: String(model) } : previous ? { model: null } : {}),
       cwd: resolvedCwd,
       createdAt: previous?.createdAt || new Date().toISOString(),
@@ -1335,7 +1338,9 @@ export class TmuxController {
     void this.acceptTrustPrompt(id).catch(() => {});
     const latest = this.store.get?.(id);
     const launched = recordedLevel(metadata.autonomy);
-    if (latest?.autonomy && metadata.autonomy && latest.autonomy.appliedLevel !== launched) await this.store.set(id, { ...latest, autonomy: { ...latest.autonomy, appliedLevel: launched } });
+    const isLevelNew = latest?.autonomy && metadata.autonomy && latest.autonomy.appliedLevel !== launched;
+    // Turns written by the process just replaced no longer speak for the model.
+    if (latest) await this.store.set(id, { ...latest, modelSince: new Date().toISOString(), ...(isLevelNew ? { autonomy: { ...latest.autonomy, appliedLevel: launched } } : {}) });
   }
 
   async clearHistory(id) {

@@ -1,0 +1,6 @@
+{
+  "kind": "patch",
+  "en": [
+    "Quota cards show the last reading with its age instead of \"unavailable\", a device clock slightly off no longer hides it, and the model button shows the model an agent is really running."
+  ]
+}
