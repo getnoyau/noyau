@@ -112,7 +112,7 @@ Les secrets locaux vont dans `relay/.dev.vars` (ignoré par git).
 
 | Drapeau | Effet |
 |---|---|
-| `VITE_NOYAU_HOME=1` | Affiche « Trouver mon instance avec Noyau Connect » (désactivé par défaut) |
+| `VITE_NOYAU_HOME=1` | Affiche « Noyau Connect » (désactivé par défaut) |
 | `VITE_NOYAU_HOME_RELAY` | Adresse du relais (défaut `https://relay.getnoyau.com`) |
 | `VITE_NOYAU_STORE=1` | Build des stores : ni prix ni lien d'achat ou de gestion ; état « Abonnement actif/inactif » et « Supprimer mon compte Noyau Connect » (`{relais}/#delete`) |
 

@@ -14,7 +14,7 @@ test("review notes fit App Store Connect's 4,000-character Notes field, QR steps
   const notes = (await read("docs/store/review-notes.md")).match(/```text\n([\s\S]*?)```/)[1];
   // Placeholders become an email, a password and a code: keep room for them.
   assert.ok(notes.length <= 3900, `${notes.length} characters`);
-  assert.match(notes, /Scan the QR code/); assert.match(notes, /review\.getnoyau\.com/); assert.match(notes, /Try the demo/);
+  assert.match(notes, /QR code/); assert.match(notes, /Tap "Scan"/); assert.match(notes, /Tap "Connect to Noyau"/); assert.match(notes, /review\.getnoyau\.com/); assert.match(notes, /Try the demo/);
 });
 
 test("QR code: HTTPS address shown by Noyau or noyau:// link, nothing else", () => {
