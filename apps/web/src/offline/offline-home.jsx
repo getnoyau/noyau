@@ -161,7 +161,7 @@ function useSecondsUntil(at) {
 }
 
 // Start with no server response: says why (network or server), which address was tried and when Noyau retries.
-export function OfflineConnect({ detail = "", attempts = 0, native = false, address = "", online: forcedOnline, nextRetryAt = 0, wireGuardError = "", wireGuardStore = false, onRetry, onEnterOffline, onWireGuard, onReset, onSettings }) {
+export function OfflineConnect({ detail = "", attempts = 0, native = false, address = "", online: forcedOnline, nextRetryAt = 0, wireGuardError = "", wireGuardStore = false, onRetry, onEnterOffline, onWireGuard, onReset, onSettings, onReconnect }) {
   const live = useOnline();
   const online = forcedOnline ?? live;
   const state = connectionState({ online, native, store: STORE_BUILD, address }, tr);
@@ -179,9 +179,11 @@ export function OfflineConnect({ detail = "", attempts = 0, native = false, addr
       </dl>
       {detail && <details className="ny-offline-details"><summary>{tr("offline.technicalDetails")}</summary><p>{detail}</p></details>}
       <p className="ny-offline-hint">{tr("offline.tasksCalendarGroceriesSavedDevice")}</p>
+      {onReconnect && online && <p className="ny-offline-hint">{tr("app.checkAgainAcceptWarning")}</p>}
     </section>
     <footer className="ny-offline-actions">
       <button type="button" className="ny-offline-primary" onClick={onRetry}>{tr("offline.retryNow")}</button>
+      {onReconnect && online && <button type="button" className="ny-offline-secondary" onClick={onReconnect}>{tr("common.reconnect")}</button>}
       {native && onSettings && <button type="button" className="ny-offline-secondary" onClick={onSettings}>{tr("common.connectionSettings")}</button>}
       {native && onWireGuard && <button type="button" className="ny-offline-secondary" onClick={onWireGuard}>{wireGuardStore ? tr("offline.viewWireguardAppStore") : tr("offline.openWireguard")}</button>}
       {onWireGuard && wireGuardError && <p className="ny-offline-hint" role="status">{wireGuardError}</p>}

@@ -5,6 +5,7 @@ import { OfflineConnect } from "../offline/offline-home.jsx";
 import { tr } from "../i18n.js";
 import { NoyauLoader, NoyauLoading } from "../noyau-loader.jsx";
 import { authServerHost } from "./auth-screens.jsx";
+import { reconnect } from "./client-reload.js";
 
 export function Boot({ percent, step, offline, detail, attempts, nextRetryAt, onRetry, onReset, onEnterOffline }) {
   const [vpnError, setVpnError] = useState("");
@@ -16,7 +17,7 @@ export function Boot({ percent, step, offline, detail, attempts, nextRetryAt, on
     // Lightning-fast startup: no curtain, it would delay the app for nothing.
     return () => { if (shownAt.current && Date.now() - shownAt.current > 250) window.dispatchEvent(new Event("noyau:boot-done")); };
   }, [offline]);
-  if (offline) return <div className="ny-offline-screen"><OfflineConnect detail={detail} attempts={attempts} native={isNative} address={authServerHost()} nextRetryAt={nextRetryAt} onSettings={isNative ? () => window.dispatchEvent(new Event("noyau:configure-native")) : undefined} wireGuardError={vpnError} onRetry={onRetry} onReset={onReset} onEnterOffline={onEnterOffline} wireGuardStore={wireGuardOpensStore()} onWireGuard={nativeWireGuardConfigured() ? () => { setVpnError(""); openWireGuard().catch((error) => setVpnError(error.message)); } : undefined} /></div>;
+  if (offline) return <div className="ny-offline-screen"><OfflineConnect detail={detail} attempts={attempts} native={isNative} address={authServerHost()} nextRetryAt={nextRetryAt} onSettings={isNative ? () => window.dispatchEvent(new Event("noyau:configure-native")) : undefined} wireGuardError={vpnError} onRetry={onRetry} onReconnect={isNative ? undefined : () => reconnect()} onReset={onReset} onEnterOffline={onEnterOffline} wireGuardStore={wireGuardOpensStore()} onWireGuard={nativeWireGuardConfigured() ? () => { setVpnError(""); openWireGuard().catch((error) => setVpnError(error.message)); } : undefined} /></div>;
   return (
     <div className="boot">
       <BootContent step={step} percent={percent} />

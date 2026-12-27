@@ -41,7 +41,7 @@ import { TOUCH_MODE } from "./preferences.js";
 import { cachedView, cachedAt, notesCache } from "./view-cache.js";
 import { PROFILE_KEY, activeProfileId, SIGNED_IN_KEY, profileCacheKey, deviceId, isAdminProfile } from "./profile.js";
 import { offline, api, setNativeOffline } from "./api.js";
-import { appPath, purgeClient, hardReset, reloadLatest } from "./client-reload.js";
+import { appPath, hardReset, reloadLatest } from "./client-reload.js";
 import { Boot, LazyViewLoading } from "./boot-screens.jsx";
 import { authServerHost, Login } from "./auth-screens.jsx";
 import { ProjectFilesSection } from "./project-files-section.jsx";
@@ -502,7 +502,7 @@ export function App() {
       {isNative && nativeDemoActive() && <NativeDemoBar />}
       {teamLaunch && <React.Suspense fallback={null}><TeamLaunchDialog engineStatus={(id) => engineCardStatus(id, assistants, quotas)} renderProjectIcon={renderProjectIcon} project={projects.find((item) => item.id === teamLaunch.projectId) || null} projects={projects} api={api} onClose={() => setTeamLaunch(null)} onCreated={() => refresh?.()} /></React.Suspense>}
       {workflowsOpen && <React.Suspense fallback={null}><WorkflowsModal api={api} onClose={() => setWorkflowsOpen(false)} /></React.Suspense>}
-      {serverLost && !updateReady && <ServerLostBanner onRetry={checkForUpdate} onReload={async () => { await purgeClient(); location.reload(); }} />}
+      {serverLost && !updateReady && <ServerLostBanner sessionId={activeId} view={view} />}
       {updateReady && <button type="button" className="update-ready" onClick={applyUpdate} title={tr("app.willApplyOwnWhenTab")}><AppIcon name="refresh" size={14} /><span>{tr("app.newVersionReady")}</span><b>{tr("common.reload")}</b></button>}
       {!offlineMode && <NotificationToasts api={api} sessions={orderedSessions} projects={projects} renderProjectIcon={renderProjectIcon} renderAgentIcon={renderAgentIcon} onOpenAgent={openAgentSession} />}
       {!offlineMode && auth && <UpdateAvailabilityWatch admin={isAdmin} profileId={profileId} />}

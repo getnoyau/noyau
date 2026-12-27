@@ -79,3 +79,29 @@ test("Settings › Connect a phone: a member is sent to an administrator", async
   await expect(notice).toContainText("Demande à un administrateur d'ouvrir Noyau au réseau local.");
   await expect(notice.getByRole("button")).toHaveCount(0);
 });
+
+for (const [width, theme] of [[1280, "noyau"], [1280, "light"], [390, "noyau"], [390, "light"]]) test(`Settings guide each device to trust the certificate once (${width}px, ${theme})`, async ({ page }) => {
+  await page.setViewportSize({ width, height: 900 });
+  await page.route("**/noyau-ca.cer", (route) => route.fulfill({ status: 200, contentType: "application/x-x509-ca-cert", body: "certificate" }));
+  await page.goto(`/e2e/connect-phone.html?theme=${theme}`);
+  await page.evaluate((value) => { document.documentElement.dataset.theme = value; }, theme);
+  const head = page.getByTestId("trust-certificate");
+  await head.getByRole("button", { name: "Configurer" }).click();
+  await expect(page.getByRole("link", { name: "Télécharger le certificat" })).toHaveAttribute("href", "/noyau-ca.cer");
+  for (const [system, words] of [["ios", "Réglages des certificats"], ["android", "certificat CA"], ["mac", "Toujours approuver"], ["windows", "racines de confiance"]]) {
+    await page.getByLabel("Appareil à configurer").selectOption(system);
+    await expect(page.locator(".nytc-steps")).toContainText(words);
+    expect(await auditUi(page, { scope: ".settings-list" })).toEqual([]);
+  }
+  await page.getByLabel("Appareil à configurer").selectOption("ios");
+  await page.screenshot({ path: shotPath(`trust-certificate-${width}-${theme}.png`), fullPage: true });
+  // The vite page is served in clear over 127.0.0.1: a secure context whose service worker registers.
+  await page.getByRole("button", { name: "Vérifier ce navigateur" }).click();
+  await expect(page.locator(".nytc-result")).toBeVisible();
+});
+
+test("Without a certificate of its own, Noyau offers nothing to install", async ({ page }) => {
+  await page.goto("/e2e/connect-phone.html");
+  await expect(page.getByTestId("connect-phone")).toBeVisible();
+  await expect(page.getByTestId("trust-certificate")).toHaveCount(0);
+});

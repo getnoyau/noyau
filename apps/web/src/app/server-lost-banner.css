@@ -4,7 +4,8 @@
   position: fixed;
   right: var(--ny-space-4);
   bottom: calc(var(--ny-space-4) + env(safe-area-inset-bottom, 0px));
-  z-index: 90;
+  /* Over the phone's full-screen lists (90), under its bottom bar and sheets. */
+  z-index: 94;
   align-items: center;
   max-width: min(640px, calc(100vw - 2 * var(--ny-space-4)));
   background: linear-gradient(var(--ny-warning-surface), var(--ny-warning-surface)) var(--ny-surface-raised);
@@ -14,6 +15,8 @@
   .nyp-banner.nysl { left: var(--ny-space-4); flex-wrap: wrap; bottom: calc(70px + env(safe-area-inset-bottom, 0px)); }
   /* The message box of Home (56px) floats above this banner. */
   body:has(.ny-home-composer) .nyp-banner.nysl { bottom: calc(var(--ny-home-dock) + 56px + var(--ny-space-3)); }
+  /* In a thread the message box keeps the bottom: the banner goes under the header. */
+  body:has(.ny-dock.in-thread) .nyp-banner.nysl { top: calc(var(--ny-safe-top, env(safe-area-inset-top, 0px)) + 64px); bottom: auto; }
   .nysl .nyp-actions { flex: 1 0 100%; flex-wrap: nowrap; }
   .nysl .nyp-button { flex: 1; }
 }

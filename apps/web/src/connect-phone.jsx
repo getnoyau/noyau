@@ -4,6 +4,7 @@ import qrcode from "qrcode-generator";
 import { AppIcon } from "./app-icon.jsx";
 import { tr } from "./i18n.js";
 import "./connect-phone.css";
+import TrustCertificate from "./trust-certificate.jsx";
 
 // Settings > Connect a phone. Nothing to open first: a phone that picks this computer makes a card appear
 // (phone-approval.jsx). Here: the QR code, with the choice of the address it carries when there is a VPN.
@@ -104,5 +105,6 @@ export default function ConnectPhone({ api }) {
       </div>}
       {error && <p className="form-error" role="alert">{error}</p>}
     </article>}
+    <TrustCertificate />
   </>;
 }

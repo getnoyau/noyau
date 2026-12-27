@@ -29,6 +29,13 @@ export async function purgeClient() {
   } catch { /* ignore */ }
 }
 
+// Loads the page past the service worker: the browser asks the server itself and can show its certificate warning.
+// Caches stay, so what is kept offline is not lost if the server turns out to be simply down.
+export async function reconnect(url) {
+  try { await Promise.all(((await navigator.serviceWorker?.getRegistrations?.()) || []).map((registration) => registration.unregister())); } catch { /* reloaded all the same */ }
+  if (url) location.replace(url); else location.reload();
+}
+
 export async function hardReset() {
   await purgeClient();
   try { localStorage.removeItem(VERSION_KEY); } catch { /* ignore */ }
