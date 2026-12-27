@@ -1,6 +1,0 @@
-{
-  "kind": "patch",
-  "en": [
-    "Playbooks: starting one no longer fails with “Agent not found” when an older agent with a matching name is stopped. Noyau takes one that is running, or creates it."
-  ]
-}
