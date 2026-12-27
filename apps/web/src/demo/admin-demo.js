@@ -116,7 +116,7 @@ const applySettings = (current, body) => {
 // Answers administration routes; undefined = unknown route, left to the rest of the demo.
 export function adminDemo(state, method, url, body = {}, now = () => Date.now()) {
   const { pathname, searchParams } = new URL(url, "http://demo.local");
-  const isAdminRoute = /^\/api\/(admin|engines|plugins|exposure|server-config|config\/modules|system\/storage|system\/agent-user|system\/agent-isolation|shares|shareable|health)(\/|$)/.test(pathname);
+  const isAdminRoute = /^\/api\/(admin|engines|plugins|exposure|server-config|config\/modules|system\/storage|system\/agent-user|system\/agent-isolation|shares|shareable|health|backups)(\/|$)/.test(pathname);
   if (!isAdminRoute) return undefined;
   const admin = (state.admin ||= createAdminState(now));
   const log = (action, targetId, details) => { admin.audit.unshift({ at: now(), actorId: "demo", action, targetId, details }); };
@@ -224,6 +224,7 @@ export function adminDemo(state, method, url, body = {}, now = () => Date.now())
     const next = { port: 4242, httpsPort: 4243, host: "0.0.0.0", behindProxy: false, publicUrl: "", trustProxy: "loopback", exposure: "vpn", tlsCert: "", tlsKey: "" };
     return { running: next, saved: {}, next, lockedByEnv: [], restartRequired: false, restartCommand: "noyau service restart" };
   }
+  if (pathname.startsWith("/api/backups")) return backupDemo(method, pathname, now);
   if (pathname === "/api/system/storage") return {
     disk: { usedKb: 412 * 1048576, totalKb: 512 * 1048576, availableKb: 100 * 1048576 },
     scanning: false, scannedAt: now() - 20 * 60_000,
@@ -289,4 +290,17 @@ function updateDemo(admin, method, pathname, body, now, log) {
     return { status: status() };
   }
   return undefined;
+}
+
+function backupDemo(method, pathname, now) {
+  const at = new Date(now() - 3 * 3_600_000).toISOString();
+  if (pathname === "/api/backups/estimate") return { bytes: 640 * 1024 * 1024, files: 4210, repositories: 3, totals: {} };
+  if (pathname === "/api/backups/snapshots") return [{ name: "demo", createdAt: at, status: "complete", files: 4210, bytes: 640 * 1024 * 1024 }];
+  return {
+    settings: { enabled: true, destination: "/mnt/nas/backups", encrypted: true, option: "everything", custom: {}, intervalHours: 24, retention: { allDays: 2, daily: 14, weekly: 8, monthly: 6 } },
+    progress: null, available: true, sameDisk: false, lastRunAt: at, lastGoodAt: at, lastError: null, stale: false, pruneSuspended: false, drops: [],
+    last: { status: "complete", files: 4210, bytes: 640 * 1024 * 1024, written: 12 * 1024 * 1024, failedItems: [], excludedItems: [] },
+    outgoingPaused: null, setAside: [], pendingRestore: null, restoreReport: null,
+    notCovered: ["ssh", "gitCredentials", "lfs", "keychain", "submodules", "ignoredFiles", "caches"],
+  };
 }

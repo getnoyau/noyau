@@ -1,95 +1,83 @@
 # Sauvegardes
 
-Noyau ne sauvegarde pas encore tout seul. Tout ce qui compte tient dans un seul dossier : copiez-le ailleurs régulièrement (autre disque, NAS, stockage en ligne). Cette page indique quoi copier et comment.
+Noyau se sauvegarde lui-même dans un dossier, un disque externe ou un NAS monté comme un dossier. Tout est inclus par défaut, et une restauration remet tout en place sur la même machine ou sur une neuve.
 
-## Ce qu'il faut sauvegarder
+## L'activer
 
-| Quoi | Où | Comment le protéger |
-|---|---|---|
-| Données de Noyau | Le dossier de données | Une archive du dossier, voir plus bas |
-| Code de vos projets | Le dépôt Git de chaque projet | Poussez-le sur un serveur distant |
-| Moteurs et leurs comptes | Votre dossier personnel (`~/.claude`, `~/.codex`...), ou le volume `noyau-home` avec Docker | Reconnectez-vous après une restauration, ou sauvegardez le volume |
+Ouvrez **Administration > Stockage et sauvegardes**. Seul le propriétaire de l'installation y a accès.
 
-Le dossier de données contient les comptes, réglages, conversations, notes, tâches, fichiers partagés et clés d'accès. Le code de vos projets reste dans leurs dépôts Git : poussez-les sur un serveur distant.
+1. Donnez le chemin complet d'un dossier existant sur la machine qui fait tourner Noyau. Un autre disque ou un NAS est préférable : Noyau vous prévient quand le dossier est sur le même disque que vos données.
+2. Laissez le chiffrement activé. Noyau affiche une clé de récupération et vous demande d'en retaper un groupe. Gardez la clé ailleurs : sans elle, personne ne peut ouvrir la sauvegarde sur une autre machine.
+3. Choisissez la fréquence (chaque jour par défaut), la durée de conservation et le contenu : tout, sans les gros fichiers, ou personnalisé.
 
-## Trouver le dossier de données
+Chaque exécution ne copie que ce qui a changé, puis le relit depuis le dossier. Une sauvegarde est **incomplète**, avec les noms, quand un élément choisi n'a pas pu être lu. Une alerte arrive quand la dernière sauvegarde complète est trop ancienne.
 
-Le chemin exact est affiché dans Administration > Stockage et sauvegardes, sous « Dossier de données ». Par défaut :
+## Ce qui est inclus
 
-| Installation | Dossier de données |
+| Contenu | Remarque |
 |---|---|
-| Installeur (`install.sh`, `install.ps1`) | `~/.noyau/data` |
-| Depuis un clone (`node apps/server/bin/noyau.mjs start`) | `.data/` dans le clone |
-| Docker | `/data` dans le conteneur, conservé dans le volume `noyau-data` |
-| Personnalisé | La valeur de `NOYAU_DATA_DIR`, ou `--data <dossier>` |
+| Réglages, comptes, projets, agents, tâches, notes, mémoire | Toujours |
+| Conversations, y compris celles que Claude Code, Codex et les autres moteurs gardent dans votre dossier personnel | Pour les moteurs autres que Claude Code, Codex et Antigravity, le dossier est restauré sans garantie de reprise |
+| Pièces jointes et fichiers de projet | |
+| Code jamais poussé et modifications en cours | Votre dépôt n'est pas touché |
+| Coffre, clés, connexions et fichiers `.env` | Sauvegardes chiffrées uniquement |
 
-## Créer une archive
+Non inclus : clés SSH (`~/.ssh`), identifiants Git, objets Git LFS, contenu des sous-modules, connexions gardées dans le trousseau macOS, autres fichiers ignorés par Git, caches, modèles et builds.
 
-La même section donne une commande prête à copier avec votre vrai chemin, sous « Archive datée, à lancer sur la machine (Noyau peut rester allumé) : ». Avec le chemin par défaut de l'installeur, elle s'écrit :
+## Pièces jointes
 
-```bash
-tar czf "noyau-backup-$(date +%F).tar.gz" -C ~/.noyau data
-```
+- Une pièce jointe supprimée reste récupérable 30 jours, puis quitte toutes les versions.
+- Une pièce jointe dont le nom annonce un secret (mot de passe, jeton, identifiant...) n'est jamais sauvegardée.
+- Une pièce jointe qui peut contenir un secret (petits fichiers `.txt`, `.json`, `.csv`, `.env`, `.pem` ou `.key`, ou noms évoquant des clés et des connexions) n'est sauvegardée que chiffrée, et quitte toutes les versions dès la sauvegarde suivant sa suppression.
 
-Déplacez ensuite l'archive hors de la machine : autre disque, NAS ou stockage en ligne. Une archive restée sur le même disque ne protège pas d'une panne de ce disque.
+Les fichiers écartés sont listés par leur nom après chaque sauvegarde.
 
-### La planifier
+## Si beaucoup de fichiers disparaissent
 
-Noyau ne planifie pas les sauvegardes. Vous pouvez utiliser le planificateur du système, par exemple une entrée cron sous Linux ou macOS :
-
-```bash
-crontab -e
-# chaque jour à 03:00, archive dans ~/sauvegardes
-0 3 * * * tar czf "$HOME/sauvegardes/noyau-backup-$(date +\%F).tar.gz" -C "$HOME/.noyau" data
-```
-
-Supprimez de temps en temps les anciennes archives pour ne pas remplir le disque. La section Stockage et sauvegardes indique la place occupée par Noyau.
-
-## Garder l'archive privée
-
-Le dossier de données contient des secrets : les empreintes des mots de passe, la clé d'accès du serveur (`access-token`), les clés d'accès et la clé privée du certificat HTTPS local (`tls/`). Traitez l'archive comme un fichier de mots de passe :
-
-- rangez-la dans un endroit que vous seul pouvez lire,
-- chiffrez-la si elle quitte votre réseau (disque chiffré, stockage en ligne chiffré),
-- ne la versionnez jamais dans un dépôt Git.
-
-## Docker
-
-Avec Docker, les données vivent dans des volumes nommés. `noyau-data` contient les réglages, les conversations et le certificat ; `noyau-home` contient les moteurs et leurs comptes. Les projets sont dans `./workspace` sur l'hôte. Une façon d'archiver le volume de données (adaptez le nom du volume) :
-
-```bash
-docker run --rm -v noyau-data:/data -v "$PWD":/backup alpine \
-  tar czf "/backup/noyau-backup-$(date +%F).tar.gz" -C / data
-```
-
-Vérifiez les noms exacts avec `docker volume ls` : Compose peut les préfixer du nom du projet.
+Quand un type de contenu perd plus de la moitié de ses fichiers d'une sauvegarde à l'autre, Noyau vous alerte et ne retire plus rien des sauvegardes tant que vous n'avez pas confirmé que c'était voulu.
 
 ## Restaurer
 
-Noyau n'a pas de commande de restauration. Restaurer revient à copier des fichiers, Noyau arrêté :
+La carte **Restore** liste vos sauvegardes. Cliquez-en une, ou **Restore…**, puis choisissez tout, un projet, une conversation ou un fichier. **Preview** montre ce qui serait ajouté et remplacé. **Restore** prépare les fichiers ; ils sont mis en place au redémarrage de Noyau.
 
-1. Arrêtez Noyau :
+Une restauration s'applique en entier ou pas du tout. Noyau vérifie d'abord la place libre ; en cas d'échec, ou si la machine s'arrête en route, vos fichiers actuels sont remis. S'ils ne peuvent pas l'être, Noyau ne démarre pas et dit quoi faire.
 
-   | Installation | Arrêter | Redémarrer |
-   |---|---|---|
-   | Service Linux ou WSL2 | `systemctl --user stop noyau.service` | `systemctl --user start noyau.service` |
-   | Service macOS | `noyau service uninstall` | `noyau service install` |
-   | Premier plan (`noyau start`) | Ctrl C | `noyau start` |
-   | Docker | `docker compose stop` | `docker compose start` |
+Ce qu'une restauration remplace est mis de côté, pas supprimé. La carte affiche chacun de ces dossiers avec sa taille ; vous les supprimez quand vous n'en avez plus besoin.
 
-2. Mettez le dossier de données actuel de côté au lieu de le supprimer, par exemple `mv ~/.noyau/data ~/.noyau/data.ancien`.
-3. Extrayez l'archive dans le dossier parent :
+Après une restauration complète, ou celle d'un fichier de réglages, **les actions sortantes sont en pause** : rien n'est publié, envoyé, planifié ou lancé tout seul tant que vous n'avez pas appuyé sur **Turn on** en haut de la page. La machine d'origine fait peut-être encore le même travail. Noyau Connect reste actif, pour que vous puissiez toujours joindre la machine. Les agents restaurés restent aussi endormis et les automatisations coupées.
 
-   ```bash
-   tar xzf noyau-backup-2026-11-28.tar.gz -C ~/.noyau
-   ```
+Les connexions des moteurs ne sont restaurées que si vous le demandez : deux machines utilisant la même connexion peuvent se déconnecter l'une l'autre.
 
-4. Redémarrez Noyau avec la commande du tableau.
-5. Connectez-vous et vérifiez vos comptes, conversations et fichiers. Une fois tout en place, supprimez l'ancien dossier.
+Une restauration n'écrit que dans les dossiers de vos moteurs, les données de Noyau et vos dossiers de projet. Les liens qui sortent de leur dossier, les fichiers dans `.git` et les adresses de dépôt autres que HTTPS, SSH ou un dossier local sont écartés.
 
-Avec Docker, les étapes 2 et 3 se font dans le volume : lancez le même conteneur `alpine` que pour la sauvegarde, avec `tar xzf /backup/<archive> -C /` au lieu de `tar czf`, pendant que le conteneur Noyau est arrêté.
+Pour retirer une pièce jointe de toutes les sauvegardes, choisissez **File** dans la restauration, sélectionnez-la, puis **Delete from backups too**.
 
-Restaurer sur la même version de Noyau, ou sur une version plus récente, reste le choix le plus sûr. Les connexions des moteurs enregistrées hors du dossier de données peuvent demander une nouvelle connexion sur une nouvelle machine.
+### Sur une machine neuve
+
+1. Installez Noyau et ouvrez-le.
+2. Dans la carte de restauration, indiquez le dossier de la sauvegarde et la clé de récupération.
+3. Aperçu, restauration, redémarrage.
+
+Les chemins sont adaptés au nouveau nom d'utilisateur et au système (Linux ou macOS). Les dépôts sont clonés depuis leur distant, puis le travail non poussé est remis.
+
+Depuis un terminal, même Noyau arrêté :
+
+```bash
+noyau backup status
+noyau backup run
+noyau backup list --from /chemin/du/dossier
+noyau backup restore --from /chemin/du/dossier
+```
+
+La commande demande la clé de récupération, ou la lit dans `NOYAU_RECOVERY_KEY`.
+
+## Sauvegardes non chiffrées
+
+Vous pouvez désactiver le chiffrement. La sauvegarde laisse alors de côté le coffre, les clés, les connexions, les empreintes de mots de passe, vos serveurs MCP et les fichiers secrets comme `.env`. Elle contient toujours vos conversations et fichiers, avec tout secret que vous y auriez tapé, et ce que vous avez validé ou mis de côté (stash) dans Git. À la restauration, les comptes reviennent sans leurs mots de passe.
+
+## Docker
+
+La destination doit être un dossier monté dans le conteneur Noyau, par exemple `./backups:/backups` sous `volumes`.
 
 ## Pages liées
 

@@ -46,8 +46,8 @@ const CONTRIBUTION_CHECKS = {
 };
 
 export class PluginService {
-  constructor({ pluginsDir, dataDir, version, legacyModules = () => ({}), onLegacyChange = async () => {}, noyauApi = null, openProjectFile = async () => { throw fail("Project files unavailable.", 503); }, notify = async () => {}, adminIds = () => [], accounts = () => [], primaryProfileId = () => null, runtime = null, sdkDir = SDK_DIR, pinnedFetch = pinnedHttpsRequest, lookup = (host) => dns.lookup(host, { all: true }), clock = () => Date.now(), audit = async () => {}, registry = {}, videoReader = readVideo, capture = capturePage, aiComplete = null, aiEngines = async () => [] }) {
-    Object.assign(this, { pluginsDir, dataDir, version, legacyModules, onLegacyChange, noyauApi, openProjectFile, notify, adminIds, accounts, primaryProfileId, sdkDir, pinnedFetch, lookup, clock, audit, videoReader, capture, aiComplete, aiEngines });
+  constructor({ pluginsDir, dataDir, version, legacyModules = () => ({}), onLegacyChange = async () => {}, noyauApi = null, openProjectFile = async () => { throw fail("Project files unavailable.", 503); }, notify = async () => {}, adminIds = () => [], accounts = () => [], primaryProfileId = () => null, runtime = null, sdkDir = SDK_DIR, pinnedFetch = pinnedHttpsRequest, lookup = (host) => dns.lookup(host, { all: true }), clock = () => Date.now(), audit = async () => {}, registry = {}, videoReader = readVideo, capture = capturePage, aiComplete = null, aiEngines = async () => [], outgoingHeld = () => false }) {
+    Object.assign(this, { outgoingHeld, pluginsDir, dataDir, version, legacyModules, onLegacyChange, noyauApi, openProjectFile, notify, adminIds, accounts, primaryProfileId, sdkDir, pinnedFetch, lookup, clock, audit, videoReader, capture, aiComplete, aiEngines });
     this.robots = new Map();
     this.returnStates = new Map();
     this.budgets = new Map();
@@ -488,7 +488,7 @@ export class PluginService {
 
   async dispatchHook(event, payload, { ownerId, ownerAdmin = false, actorId = ownerId }) {
     if (!HOOKS.includes(event)) throw fail(`Unknown hook: ${event}.`);
-    if (!ownerId || (actorId && actorId !== ownerId)) return [];
+    if (this.outgoingHeld() || !ownerId || (actorId && actorId !== ownerId)) return [];
     const results = [];
     for (const [id, { manifest }] of this.thirdParty) {
       if (!(manifest.contributes.agents?.hooks || []).includes(event) || !this.granted(id).includes(HOOK_PERMISSION[event]) || !this.availableTo(id, { admin: ownerAdmin })) continue;
@@ -543,6 +543,7 @@ export class PluginService {
   }
 
   async runSchedule(id, scheduleId) {
+    if (this.outgoingHeld()) return;
     const startedAt = this.clock();
     let outcome;
     try {

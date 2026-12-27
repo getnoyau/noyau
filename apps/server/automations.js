@@ -141,9 +141,9 @@ function normalizeDestination(input = {}) {
 }
 
 export class AutomationService {
-  constructor({ file, threads, secretKey, now = () => Date.now(), timers = { setTimeout, clearTimeout }, log = console }) {
+  constructor({ file, threads, secretKey, now = () => Date.now(), timers = { setTimeout, clearTimeout }, log = console, outgoingHeld = () => false }) {
     this.store = new SessionStore(file);
-    Object.assign(this, { threads, secretKey, now, timers, log });
+    Object.assign(this, { threads, secretKey, now, timers, log, outgoingHeld });
     this.rate = new Map();
     this.coalescing = new Map();
     this.running = new Set();
@@ -375,6 +375,8 @@ export class AutomationService {
 
   // Sends the instruction to the chosen destination. Never two simultaneous runs of the same task.
   async fire(task, { prompt, source }) {
+    // Only a person asking for this run goes through while outgoing actions are paused.
+    if (this.outgoingHeld() && source !== "manual") return { status: "paused" };
     if (this.running.has(task.id)) return { status: "busy" };
     this.running.add(task.id);
     const at = this.now();
@@ -455,6 +457,7 @@ export class AutomationService {
       if (!verifySignature({ ...signature, secret }, lowered, rawBody)) return answer(401, "rejected", { reason: "Missing or invalid signature." });
     }
     if (!task.enabled) return answer(409, "paused", { reason: "Automation paused." });
+    if (this.outgoingHeld()) return answer(409, "paused", { reason: "Outgoing actions are paused since a restore." });
     const failed = (task.webhook.filters || []).find((filter) => !filterMatches(filter, request));
     if (failed) return answer(202, "filtered", { reason: `${failed.path} ${failed.op} ${failed.value}`.trim() });
     if (task.webhook.dedupKey) {

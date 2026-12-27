@@ -34,6 +34,7 @@ const HELP = `Usage: noyau <command> [options]
                              --main to follow the main branch, --no-restart to skip restarting)
   uninstall                  Remove the service, command, and app; keep data unless --purge is used
   version                    Show the installed version
+  backup …                   Back up and restore: noyau backup --help
   thread …                   Start and manage threads (agents): noyau thread --help
   connect [status|pair|…]     Manage the Noyau Connect tunnel (status, pairing, QR code, disconnect)
   workflow …                 Manage durable workflows: list, start, runs, resume, cancel, signal
@@ -136,6 +137,12 @@ export async function main(argv = process.argv.slice(2), { log = console.log } =
   if (argv[0] === "install") {
     if (process.platform === "win32") return runInherit("powershell.exe", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", path.join(appDir, "scripts", "install.ps1")]);
     return runInherit("bash", [path.join(appDir, "scripts", "install.sh"), ...argv.slice(1)]);
+  }
+  if (argv[0] === "backup") {
+    const { runBackupCommand } = await import("../cli-backup.js");
+    const flags = parseArgs(argv.filter((arg) => arg === "--data" || argv[argv.indexOf(arg) - 1] === "--data" || arg.startsWith("--data=")));
+    const rest = argv.slice(1).filter((arg, index, all) => arg !== "--data" && all[index - 1] !== "--data" && !arg.startsWith("--data="));
+    return runBackupCommand({ args: rest, dataDir: dataOf(flags), serverRunning: async () => Boolean(await probe(portOf(flags))), log });
   }
   const options = parseArgs(argv);
   const [command, sub] = options._;

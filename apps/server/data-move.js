@@ -24,6 +24,7 @@ export const OTHER_PATH_STATE = Object.freeze({
   "storage-usage.json": "cache, measured again",
   "quota-stats/": "cache, rebuilt from the engine logs",
   "prompt-recaps.json": "text of messages",
+  "backup/restore-report.json": "what the last restore did, as it was then",
 });
 
 /** State that holds no absolute path. A new state file is declared in one of the three lists (data-move.test.js). */
@@ -39,7 +40,8 @@ export const PATHLESS_STATE = Object.freeze([
   "plugins/updates.json", "power-state.json", "profile-activity.json", "project-order.json", "provider-state.json",
   "push-subscriptions.json", "recipe-import-jobs.json", "retired-profiles.json", "server.json",
   "storage-maintenance.json", "subscription-shares.json", "subscriptions.json", "teams.json", "thread-pins.json",
-  "todo-boards.json", "todo-seen.json", "update/check.json", "update/status.json", "usage-prices.json", "vapid.json",
+  "todo-boards.json", "todo-seen.json", "update/check.json", "update/status.json", "upload-names.json", "usage-prices.json",
+  "vapid.json",
 ]);
 
 export const LOCATION_FILE = "location.json";

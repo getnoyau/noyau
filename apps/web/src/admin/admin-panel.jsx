@@ -22,7 +22,7 @@ import { StorageDetails } from "../storage-details.jsx";
 import { formatKb } from "../format-kb.js";
 import { Copy } from "../exposure-panel.jsx";
 import { friendlyError, withFriendlyErrors } from "./friendly-error.js";
-import { accountSummary, agentSummary, backupCommand, diskSummary, formatUptime, quotaSummary } from "./admin-summary.js";
+import { accountSummary, agentSummary, diskSummary, formatUptime, quotaSummary } from "./admin-summary.js";
 import { APP_VERSION as RUNNING_VERSION } from "../app-version.js";
 import { UpdateBanner, UpdatePanel } from "./noyau-update.jsx";
 import { PluginUpdatesCard } from "./plugin-updates.jsx";
@@ -33,6 +33,7 @@ import { SettingsRow } from "../ui/settings-row.jsx";
 import { Switch } from "../ui/switch.jsx";
 import { useUpdateAvailability } from "./update-store.js";
 
+const BackupPanel = React.lazy(() => import("./backup-panel.jsx"));
 const PluginManager = React.lazy(() => import("../plugins/manager.jsx"));
 const GatewaySettings = React.lazy(() => import("../gateway-settings.jsx"));
 const ExposurePanel = React.lazy(() => import("../exposure-panel.jsx"));
@@ -230,19 +231,6 @@ function PasskeysNote() {
   </Card>;
 }
 
-function BackupCard({ api }) {
-  const { data } = useJson(api, "/api/admin/system");
-  const command = backupCommand(data?.dataDir);
-  return <Card className="nyadm-card" title={tr("common.backups")} description={tr("admin.noyauDoesNotBackItself")}>
-    <dl className="nyadm-facts">
-      <div><dt>{tr("admin.dataFolder")}</dt><dd><code>{data?.dataDir || "…"}</code></dd></div>
-      <div><dt>{tr("admin.holds")}</dt><dd>{tr("admin.accountsSettingsConversationsNotesTasks")}</dd></div>
-      <div><dt>{tr("admin.separately")}</dt><dd>{tr("admin.projectsCodeStaysTheirGit")}</dd></div>
-    </dl>
-    {command && <div className="nyadm-backup-command"><small>{tr("admin.datedArchiveRunMachineNoyau")}</small><Copy block>{command}</Copy></div>}
-  </Card>;
-}
-
 // Agents run under a separate Unix user: status only, enabling needs root once (scripts/enable-agent-user.sh).
 const AGENT_USER_STATE = {
   active: [trKey("common.active"), "ok"],
@@ -427,7 +415,7 @@ export default function AdminPanel({ api: rawApi, profile, profileId, onProfiles
     <SettingsSection id="stockage" group={group.system} title={tr("admin.storageBackups")} description={tr("admin.diskSpaceUsedWhatBack")} bare>
       <div className="nyadm">
         <Card className="nyadm-card nyadm-flat"><StorageDetails api={api} /></Card>
-        <BackupCard api={api} />
+        {lazy(<BackupPanel api={api} />, "rows", 4)}
         <PowerModeAdminCard api={api} />
         <ToolImportCard api={api} />
       </div>

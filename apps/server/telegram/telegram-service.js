@@ -11,8 +11,8 @@ const ACTIVITY_SHOWN = 12;
 const fail = (message, statusCode = 400) => Object.assign(new Error(message), { statusCode });
 
 export class TelegramService {
-  constructor({ dir, noyauFor, transcribe = null, agentFiles = null, profileAllowed = () => true, publicUrl = () => null, fetchFn = fetch, baseUrl = undefined, sleep = undefined, now = () => Date.now(), logger = console }) {
-    Object.assign(this, { noyauFor, transcribe, agentFiles, profileAllowed, publicUrl, fetchFn, baseUrl, sleep, now, logger });
+  constructor({ dir, noyauFor, transcribe = null, agentFiles = null, profileAllowed = () => true, publicUrl = () => null, fetchFn = fetch, baseUrl = undefined, sleep = undefined, now = () => Date.now(), logger = console , held = () => false}) {
+    Object.assign(this, { held, noyauFor, transcribe, agentFiles, profileAllowed, publicUrl, fetchFn, baseUrl, sleep, now, logger });
     this.store = new TelegramStore({ dir, now });
     this.audit = new AdminAudit({ file: path.join(dir, "audit.jsonl"), now });
     this.bots = new Map();
@@ -20,10 +20,15 @@ export class TelegramService {
 
   async load() {
     await this.store.load();
-    for (const profileId of this.store.profiles()) {
-      if (this.profileAllowed(profileId)) this.startBot(profileId);
-    }
+    this.startAll();
     return this;
+  }
+
+  /** Starts the bot of every linked account; none while outgoing actions are paused. */
+  startAll() {
+    for (const profileId of this.store.profiles()) {
+      if (this.profileAllowed(profileId) && !this.bots.has(profileId)) this.startBot(profileId);
+    }
   }
 
   apiFor(token) {
@@ -32,7 +37,7 @@ export class TelegramService {
 
   startBot(profileId) {
     const token = this.store.token(profileId);
-    if (!token) return null;
+    if (!token || this.held()) return null;
     const bot = new TelegramBot({
       profileId,
       api: this.apiFor(token),

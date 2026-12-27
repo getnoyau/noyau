@@ -45,13 +45,3 @@ export function diskSummary(disk) {
   const percent = Math.round((disk.usedKb / disk.totalKb) * 100);
   return { percent, availableKb: disk.availableKb, totalKb: disk.totalKb, level: percent >= 90 ? "danger" : percent >= 75 ? "warn" : "ok" };
 }
-
-// Backup command for the data folder (dated archive next to the folder).
-export function backupCommand(dataDir) {
-  if (!dataDir) return "";
-  const clean = String(dataDir).replace(/\/+$/, "");
-  const parent = clean.slice(0, clean.lastIndexOf("/")) || "/";
-  const name = clean.slice(clean.lastIndexOf("/") + 1);
-  const quote = (value) => (/^[\w./-]+$/.test(value) ? value : `'${value.replace(/'/g, "'\\''")}'`);
-  return `tar czf "noyau-backup-$(date +%F).tar.gz" -C ${quote(parent)} ${quote(name)}`;
-}

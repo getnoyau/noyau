@@ -1,0 +1,6 @@
+{
+  "kind": "minor",
+  "en": [
+    "Noyau now backs itself up, encrypted and on a schedule, to a folder, disk or NAS, and restores all of it or just one project, conversation or file."
+  ]
+}

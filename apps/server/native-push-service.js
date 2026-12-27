@@ -94,7 +94,7 @@ export function heldNotice(payload = {}) {
 
 export class NotificationGateway {
   // activeDevice(profileId): the attended screen, if any; onHeld(payload, profileId): shows an alert held for that screen in its in-app feed.
-  constructor(web, native, background = null, { contentFree = () => false, activeDevice = () => null, onHeld = null } = {}) { Object.assign(this, { web, native, background, contentFree, activeDevice, onHeld }); }
+  constructor(web, native, background = null, { contentFree = () => false, activeDevice = () => null, onHeld = null, muted = () => false } = {}) { Object.assign(this, { web, native, background, contentFree, activeDevice, onHeld, muted }); }
   publicKey() { return this.web.publicKey(); }
   subscribe(...args) { return this.web.subscribe(...args); }
   unsubscribe(...args) { return this.web.unsubscribe(...args); }
@@ -103,6 +103,8 @@ export class NotificationGateway {
   // keeps the phones quiet and shows it in-app instead. everywhere: alerts that must reach every device (pairing codes, tests).
   // inFeed: the caller already put it in the in-app feed.
   async send(payload, profileId = null, activeDeviceId = null, { everywhere = false, inFeed = false } = {}) {
+    // A restored copy stays silent on other devices until the person turns outgoing actions on; a test or a pairing code still goes.
+    if (!everywhere && this.muted()) return 0;
     const active = everywhere ? null : activeDeviceId || this.activeDevice(profileId);
     if (active && !this.reachable(profileId, active)) {
       console.info(`[push] held for profile ${profileId}: device ${deviceRef(active)} is in use and shows it in-app`);

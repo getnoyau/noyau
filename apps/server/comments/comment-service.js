@@ -66,9 +66,9 @@ export class CommentService {
   // useAccount({ projectId, network, wanted, sessionId, remember }) puts an account already signed in in front, readAccount({ projectId, network, sessionId }) reads the one the agent acts with, canRestoreAlone(profileId): Chrome can be reached with no agent,
   // onRoundEnded({ projectId, round, waiting }), onProgress(projectId)
   // senders: { youtube?: YouTubeCommentSender }; checker: async (...) => { ok, verdict, code, reason }; sendGuard: CommentSendGuard; leases: AccountLeases
-  constructor({ file, deps = {}, senders = {}, checker = null, ownAnswerChecker = null, sendGuard = null, leases = null, now = () => Date.now(), readyModes = READY_COMMENT_MODES }) {
+  constructor({ file, deps = {}, senders = {}, checker = null, ownAnswerChecker = null, sendGuard = null, leases = null, now = () => Date.now(), readyModes = READY_COMMENT_MODES, outgoingHeld = () => false }) {
     this.store = new SessionStore(file);
-    Object.assign(this, { deps, senders, checker, ownAnswerChecker, sendGuard, leases, now, readyModes });
+    Object.assign(this, { outgoingHeld, deps, senders, checker, ownAnswerChecker, sendGuard, leases, now, readyModes });
     this.chains = new Map();
     // `${projectId}:${network}` -> the account a person just saw in Chrome, so that keeping it does not need a second look.
     this.seenAccounts = new Map();
@@ -779,8 +779,13 @@ export class CommentService {
   }
 
   // Crash-safe 3-phase server send: reserve slot on disk first -> call external API -> record outcome.
+  assertOutgoing() {
+    if (this.outgoingHeld()) throw fail("Outgoing actions are paused since a restore. Turn them on in Administration > Storage and backups.", 409, "paused");
+  }
+
   // Supports both comments on others' posts (sender.send) and answers under own posts (sender.reply).
   async executeServerSend(projectId, cardId, { allowedModes, isAutomatic = false, by, throwOnPreSendError }) {
+    this.assertOutgoing();
     const job = await this.change(projectId, (state) => {
       const card = state.cards.find((item) => item.id === cardId);
       if (!card) throw fail("Comment not found.", 404);
@@ -879,6 +884,7 @@ export class CommentService {
 
   // Automatic server send: skips quietly when waiting on spacing, backoff, stopped error, or missing sender.
   async trySendAuto(projectId, cardId) {
+    if (this.outgoingHeld()) return this.state(projectId).cards.find((item) => item.id === cardId) || null;
     try {
       return await this.executeServerSend(projectId, cardId, { allowedModes: ["auto"], isAutomatic: true, by: "Noyau (automatic)", throwOnPreSendError: false });
     } catch (error) {
@@ -923,6 +929,7 @@ export class CommentService {
   // Reserve one ready comment for automatic browser sending. Only allowed when the owner explicitly enabled browserAuto for this network.
   // The Chrome is held for this comment first, then the project's account is put in front: another project's comment waits its turn.
   async claimCard(projectId, cardId, by = {}) {
+    this.assertOutgoing();
     let lease = null;
     let claim;
     try {

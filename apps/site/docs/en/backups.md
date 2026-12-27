@@ -1,95 +1,83 @@
 # Backups
 
-Noyau does not back itself up yet. Everything that matters lives in a single folder: copy it elsewhere regularly (another disk, a NAS, online storage). This page explains what to copy and how.
+Noyau backs itself up to a folder, an external disk or a NAS mounted as a folder. Everything is included by default, and a restore brings it back on the same machine or on a new one.
 
-## What to back up
+## Turn it on
 
-| What | Where | How to protect it |
-|---|---|---|
-| Noyau data | The data folder | An archive of the folder, see below |
-| Your projects' code | Each project's Git repository | Push to a remote server |
-| Engines and their accounts | Your home folder (`~/.claude`, `~/.codex`...), or the `noyau-home` volume with Docker | Sign in again after a restore, or back up the volume |
+Open **Administration > Storage and backups**. Only the owner of the installation sees this.
 
-The data folder holds accounts, settings, conversations, notes, tasks, shared files and passkeys. Your projects' code stays in their Git repositories: push them to a remote server.
+1. Give the full path of an existing folder on the machine that runs Noyau. Another disk or a NAS is best: Noyau warns you when the folder is on the same disk as your data.
+2. Keep **Encrypt the backup** on. Noyau shows a recovery key and asks you to type one of its groups. Keep the key somewhere else: without it, nobody can open the backup on another machine.
+3. Choose how often (every day by default), how long to keep old versions, and what to include: **Everything**, **Without large files** or **Custom**.
 
-## Find the data folder
+Each run copies only what changed, then reads it back from the folder. A run is **Incomplete**, with the names, when something you chose could not be read. You get an alert when the last complete backup is too old.
 
-The exact path is shown in **Administration > Storage and backups**, under **Data folder**. By default:
+## What is included
 
-| Installation | Data folder |
+| Content | Note |
 |---|---|
-| Installer (`install.sh`, `install.ps1`) | `~/.noyau/data` |
-| From a clone (`node apps/server/bin/noyau.mjs start`) | `.data/` in the clone |
-| Docker | `/data` in the container, stored in the `noyau-data` volume |
-| Custom | The value of `NOYAU_DATA_DIR`, or `--data <folder>` |
+| Settings, accounts, projects, agents, tasks, notes, memory | Always |
+| Conversations, including those Claude Code, Codex and other engines keep in your home folder | For engines other than Claude Code, Codex and Antigravity, the folder is restored but resuming is not guaranteed |
+| Attachments and project files | |
+| Code that was never pushed and uncommitted changes | Your project's repository is not touched |
+| Vault, keys, sign-ins and `.env` files | Encrypted backups only |
 
-## Make an archive
+Not included: SSH keys (`~/.ssh`), Git credentials, Git LFS objects, the content of submodules, sign-ins kept in the macOS Keychain, other files ignored by Git, caches, models and builds.
 
-The same section gives a ready-to-copy command with your real path, under "Dated archive, to run on the machine (Noyau can keep running)". With the default installer path, it is:
+## Attachments
 
-```bash
-tar czf "noyau-backup-$(date +%F).tar.gz" -C ~/.noyau data
-```
+- An attachment you delete stays recoverable for 30 days, then leaves every version.
+- One whose name says it is a secret (password, token, credential...) is never saved.
+- One that may hold a secret (small `.txt`, `.json`, `.csv`, `.env`, `.pem` or `.key` files, or names about keys and logins) is saved in encrypted backups only, and leaves every version at the first run after you delete it.
 
-Then move the archive off the machine: another disk, a NAS or online storage. An archive that stays on the same disk does not protect you from a disk failure.
+The files left out are listed by name after each run.
 
-### Schedule it
+## If many files disappear
 
-Noyau does not schedule backups. You can use your system's scheduler, for example a cron entry on Linux or macOS:
-
-```bash
-crontab -e
-# every day at 03:00, archive into ~/backups
-0 3 * * * tar czf "$HOME/backups/noyau-backup-$(date +\%F).tar.gz" -C "$HOME/.noyau" data
-```
-
-Remove old archives from time to time so they do not fill the disk. The **Storage and backups** section shows how much disk space Noyau uses.
-
-## Keep the archive private
-
-The data folder contains secrets: password hashes, the server's access key (`access-token`), passkeys and the private key of the local HTTPS certificate (`tls/`). Treat the archive like a password file:
-
-- store it in a place only you can read,
-- encrypt it if it leaves your network (for example with an encrypted disk or an encrypted online storage),
-- never commit it to a Git repository.
-
-## Docker
-
-With Docker, the data lives in named volumes. `noyau-data` holds settings, conversations and the certificate; `noyau-home` holds the engines and their accounts. Projects live in `./workspace` on the host. One way to archive the data volume (adjust the volume name):
-
-```bash
-docker run --rm -v noyau-data:/data -v "$PWD":/backup alpine \
-  tar czf "/backup/noyau-backup-$(date +%F).tar.gz" -C / data
-```
-
-Check the exact volume names with `docker volume ls`: Compose may prefix them with the project name.
+When a kind of content loses more than half of its files between two runs, Noyau alerts you and removes nothing from the backups until you confirm it was expected.
 
 ## Restore
 
-Noyau has no restore command. A restore is a plain file copy, done while Noyau is stopped:
+The **Restore** card lists your backups. Click one, or **Restore…**, then choose all, one project, one conversation or one file. **Preview** shows what would be added and replaced. **Restore** prepares the files; they are put in place when Noyau restarts.
 
-1. Stop Noyau:
+A restore is applied entirely or not at all. Noyau checks the free space first; if anything fails, or the machine stops halfway, your current files are put back. If they cannot be, Noyau does not start and says what to do.
 
-   | Setup | Stop | Start again |
-   |---|---|---|
-   | Linux or WSL2 service | `systemctl --user stop noyau.service` | `systemctl --user start noyau.service` |
-   | macOS service | `noyau service uninstall` | `noyau service install` |
-   | Foreground (`noyau start`) | Ctrl C | `noyau start` |
-   | Docker | `docker compose stop` | `docker compose start` |
+What a restore replaces is set aside, not deleted. The card shows each of these folders with its size, and you delete them when you no longer need them.
 
-2. Move the current data folder aside instead of deleting it, for example `mv ~/.noyau/data ~/.noyau/data.old`.
-3. Extract the archive in the parent folder:
+After a full restore, or the restore of a settings file, **outgoing actions are paused**: nothing is published, sent, scheduled or started on its own until you press **Turn on** at the top of the page. The machine you restored from may still be doing the same work. Noyau Connect stays on, so that you can still reach the machine. Restored agents also stay asleep and automations off.
 
-   ```bash
-   tar xzf noyau-backup-2026-11-28.tar.gz -C ~/.noyau
-   ```
+Engine sign-ins are restored only if you ask: two machines using the same sign-in can sign each other out.
 
-4. Start Noyau again with the command from the table.
-5. Sign in and check your accounts, conversations and files. Once everything is in place, delete the old folder.
+A restore only writes into your engine folders, Noyau's data and your project folders. Links that lead out of their folder, files inside `.git`, and repository addresses other than HTTPS, SSH or a local folder are left out.
 
-With Docker, steps 2 and 3 happen inside the volume: run the same `alpine` container as for the backup, with `tar xzf /backup/<archive> -C /` instead of `tar czf`, while the Noyau container is stopped.
+To remove one attachment from every backup, choose **File** in the restore, pick it, then **Delete from backups too**.
 
-Restoring onto the same Noyau version, or a newer one, is the safest choice. Engine sign-ins stored outside the data folder may need a new sign-in on a new machine.
+### On a new machine
+
+1. Install Noyau and open it.
+2. In **Restore**, choose the folder that holds the backup and type the recovery key.
+3. Preview, restore, restart.
+
+Paths are adapted to the new user name and system (Linux or macOS). Repositories are cloned again from their remote, then your unpushed work is put back.
+
+From a terminal, also when Noyau is stopped:
+
+```bash
+noyau backup status
+noyau backup run
+noyau backup list --from /path/to/folder
+noyau backup restore --from /path/to/folder
+```
+
+The command asks for the recovery key, or reads it from `NOYAU_RECOVERY_KEY`.
+
+## Unencrypted backups
+
+You can turn encryption off. The backup then leaves out the vault, keys, sign-ins, password hashes, your MCP servers and secret files such as `.env`. It still contains your conversations and files, with anything secret you typed in them, and what you committed or stashed in Git. Restoring it brings accounts back without their passwords.
+
+## Docker
+
+The destination must be a folder mounted into the Noyau container, for example `./backups:/backups` under `volumes`.
 
 ## Related pages
 

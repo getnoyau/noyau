@@ -1,0 +1,54 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* Administration > Storage and backups: the backup cards. Rows come from ui/settings-row. */
+.ny-backup-card.nyp-card { display: block; }
+.ny-backup-body { display: grid; gap: var(--ny-space-3); padding: var(--ny-space-4) var(--ny-settings-pad, var(--ny-space-5)); }
+.ny-backup-body p { margin: 0; }
+.ny-backup-source { display: grid; gap: var(--ny-space-3); justify-items: stretch; }
+.ny-backup-card .ny-menu-select.ny-backup-more { width: var(--ny-control-md); min-width: 0; }
+.ny-backup-card .ny-backup-more .ny-menu-select-trigger { min-width: 0; justify-content: center; width: var(--ny-control-md); height: var(--ny-control-md); padding: 0; }
+.ny-backup-more .ny-menu-select-trigger > svg { display: none; }
+.ny-backup-more .ny-menu-select-trigger > span { display: flex; }
+.ny-backup-versions { margin: 0; padding: 0; list-style: none; max-height: 13rem; overflow: auto; border: 1px solid var(--ny-border-subtle); border-radius: var(--ny-radius-md); }
+.ny-backup-versions li + li { border-top: 1px solid var(--ny-border-subtle); }
+.ny-backup-versions button { width: 100%; min-height: var(--ny-control-md); padding: var(--ny-space-2) var(--ny-space-3); border: 0; background: transparent; color: var(--ny-text); font: inherit; font-variant-numeric: tabular-nums; text-align: left; cursor: pointer; }
+.ny-backup-versions button:hover { background: var(--ny-surface-hover); }
+.ny-backup-versions button[aria-pressed="true"] { background: var(--ny-surface-hover); font-weight: var(--ny-weight-medium); }
+.ny-backup-fold > summary { cursor: pointer; display: flex; align-items: center; min-height: var(--ny-control-lg); padding-inline: var(--ny-settings-pad, var(--ny-space-5)); }
+.ny-backup-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--ny-space-2); }
+.ny-backup-row.nyp-row { padding-inline: 0; }
+.ny-backup-sub.nyp-row { padding-left: calc(var(--ny-settings-pad, var(--ny-space-5)) + var(--ny-space-4)); }
+.ny-backup-select, .ny-backup-target { min-width: 0; max-width: 100%; }
+.ny-backup-facts { display: grid; margin: 0; }
+.ny-backup-facts > div { display: flex; justify-content: space-between; align-items: baseline; gap: var(--ny-space-4); padding-block: var(--ny-space-2); border-bottom: 1px solid var(--ny-border-subtle); }
+.ny-backup-facts dd { min-width: 0; margin: 0; text-align: right; color: var(--ny-text-muted); overflow-wrap: anywhere; }
+.ny-backup-facts code { font-family: var(--ny-font-mono, ui-monospace, monospace); font-size: var(--ny-text-xs); }
+.ny-backup-error { margin: 0; padding: var(--ny-space-2) var(--ny-space-3); border-radius: var(--ny-radius-md); background: var(--ny-error-surface); color: var(--ny-state-error); }
+.ny-backup-card > .ny-backup-error { margin: var(--ny-space-3) var(--ny-settings-pad, var(--ny-space-5)); }
+.ny-backup-progress { color: var(--ny-text-muted); font-variant-numeric: tabular-nums; }
+.ny-backup-list > summary { cursor: pointer; min-height: var(--ny-control-md); display: flex; align-items: center; }
+.ny-backup-list ul { margin: 0; padding: 0; list-style: none; max-height: 15rem; overflow: auto; }
+.ny-backup-list li { display: flex; justify-content: space-between; gap: var(--ny-space-3); padding-block: var(--ny-space-1); }
+.ny-backup-list li span { min-width: 0; overflow-wrap: anywhere; }
+.ny-backup-list li small { flex: none; color: var(--ny-text-muted); }
+.ny-backup-preview { display: grid; gap: var(--ny-space-1); padding: var(--ny-space-3); border: 1px solid var(--ny-border); border-radius: var(--ny-radius-md); }
+.ny-backup-preview small { color: var(--ny-text-muted); overflow-wrap: anywhere; }
+.ny-backup-not { margin: 0; padding: var(--ny-space-3) var(--ny-settings-pad, var(--ny-space-5)) var(--ny-space-4) calc(var(--ny-settings-pad, var(--ny-space-5)) + var(--ny-space-4)); display: grid; gap: var(--ny-space-1); color: var(--ny-text-muted); }
+@media (max-width: 600px) {
+  .ny-backup-facts > div { flex-direction: column; align-items: stretch; gap: var(--ny-space-1); }
+  .ny-backup-facts dd { text-align: left; }
+  .ny-backup-list li { flex-direction: column; gap: 0; }
+  /* One main action across the card; the rest sits in the menu or under it. */
+  .ny-backup-main > .nyp-button { flex: 1 1 100%; }
+  .ny-backup-card .ny-backup-main > .ny-menu-select.ny-backup-more { flex: none; width: var(--ny-touch-target); }
+  .ny-backup-main > .ny-backup-more + .nyp-button { flex: 1 1 0; }
+  .ny-backup-versions button, .ny-backup-more .ny-menu-select-trigger { min-height: var(--ny-touch-target); }
+  .ny-backup-card .ny-backup-more .ny-menu-select-trigger { width: var(--ny-touch-target); height: var(--ny-touch-target); }
+}
+/* The recovery key is read and copied by hand: all of it shows, on a phone too. */
+.ny-backup-body .xp-copy pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+/* Two actions beside a sentence leave it a few letters wide on a phone: they go under it. */
+@media (max-width: 600px) {
+  .ny-backup-body .nyp-banner { flex-wrap: wrap; }
+  .ny-backup-body .nyp-banner-body { flex: 1 1 70%; }
+  .ny-backup-body .nyp-banner .nyp-actions { flex: 1 1 100%; justify-content: flex-end; }
+}

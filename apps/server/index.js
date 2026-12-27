@@ -22,7 +22,7 @@ import { listenSecure } from "./secure-listeners.js";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { execFile } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import { promisify } from "node:util";
 import express from "express";
 import multer from "multer";
@@ -216,6 +216,10 @@ import { RemindersService } from "./reminders.js";
 import { remindersRoutes } from "./reminders-routes.js";
 import { aiWorkerRoutes } from "./routes/ai-workers.js";
 import { storageRoutes } from "./routes/storage.js";
+import { backupRoutes } from "./routes/backups.js";
+import { BackupService } from "./backup/service.js";
+import { applyRestore } from "./backup/apply.js";
+import { createOutgoingHold } from "./backup/outgoing-hold.js";
 import { powerRoutes } from "./routes/power.js";
 import { presenceRoutes } from "./routes/presence.js";
 import { voiceRoutes } from "./routes/voice.js";
@@ -431,6 +435,16 @@ if (testInstance) {
   exitWithParent();
 }
 const crashFile = path.join(dataDir, "last-crash.json");
+// A restore staged from the app is put in place here, before anything reads the state it replaces.
+// It only throws when today's files could not be put back: nothing may read, or recreate, half a state.
+const restored = await applyRestore(dataDir).catch((error) => {
+  logEvent("error", "restore_stuck", { message: error.message });
+  console.error(error.message);
+  process.exit(1);
+});
+if (restored) logEvent(restored.status !== "restored" || restored.failed.length ? "warn" : "info", "restore_applied", { status: restored.status, reason: restored.reason, files: restored.files, failed: restored.failed.length });
+// After a restore, nothing acts outward on its own until the person turns it on.
+const outgoing = createOutgoingHold(dataDir, { log: (label, error) => logEvent("error", "outgoing_start_failed", { service: label, message: error.message }) });
 // Monitor only: Node's default handler still prints the stack and exits, systemd restarts the service.
 process.on("uncaughtExceptionMonitor", (error, origin) => {
   logEvent("error", "uncaught_exception", { origin, message: String(error?.message || error), stack: String(error?.stack || "") });
@@ -539,6 +553,9 @@ await initializeAgentIdentities(store);
 const projects = new SessionStore(path.join(dataDir, "projects.json"));
 await projects.load();
 const moduleStore = new SessionStore(path.join(dataDir, "modules.json"));
+// What an attachment was called on the sender's device: backups leave out the ones named after a secret.
+const uploadNames = new SessionStore(path.join(dataDir, "upload-names.json"));
+await uploadNames.load();
 await moduleStore.load();
 const knowledgeConfigStore = new SessionStore(path.join(dataDir, "knowledge-config.json"));
 await knowledgeConfigStore.load();
@@ -557,6 +574,7 @@ const plugins = new PluginService({
   pluginsDir: path.join(root, "plugins"),
   dataDir,
   version: appVersion,
+  outgoingHeld: () => outgoing.held(),
   legacyModules: () => resolveModules(featureStore.get("modules")),
   onLegacyChange: (module, enabled) => featureStore.set("modules", { ...resolveModules(featureStore.get("modules")), [module]: enabled }),
   // Third-party plugins call the API only on behalf of the calling profile.
@@ -575,7 +593,7 @@ const plugins = new PluginService({
   audit: async ({ action, pluginId, profileId, ...details }) => adminAudit.record({ actorId: profileId, action, targetId: pluginId, details }),
 });
 await plugins.load();
-plugins.startSchedules();
+outgoing.start("plugins", () => plugins.startSchedules());
 for (const problem of plugins.problems) logEvent("warn", "plugin_skipped", { directory: problem.dir, message: problem.error });
 await projectOrderStore.load();
 const providerState = new SessionStore(path.join(dataDir, "provider-state.json"));
@@ -777,6 +795,7 @@ await backgroundAlerts.load();
 // Presence tracks the attended device and which agent it is viewing.
 const presence = new DevicePresence();
 const push = new NotificationGateway(webPush, nativePush, backgroundAlerts, {
+  muted: () => outgoing.held(),
   contentFree: (profileId) => Boolean(profileService.get(profileId || primaryProfileId)?.privateNotifications),
   activeDevice: (profileId) => presence.active(profileId || primaryProfileId),
   // An alert held for a screen in use lands in its feed, which raises the in-app toast there.
@@ -1064,7 +1083,7 @@ const screenControl = new ScreenControl({
 });
 const projectFacts = new ProjectFacts({ root: path.join(dataDir, "project-memory"), redact: redactMemory, checkEvidence: createEvidenceCheck({ folderOf: (projectId) => projects.get(projectId)?.rootPath || null }) });
 const agentMemory = new AgentMemoryService({ root: path.join(dataDir, "agent-memory"), store, handover, facts: projectFacts, budgets: () => memoryBudgets(featureStore.get("memoryLevel")?.level), readConversation: async (metadata) => (await readAgentConversation(metadata, { handover, agentMap })).messages, script: path.join(root, "scripts/noyau-agent.mjs"), compactor: compactMemoryText, terse: () => featureStore.get("terseReplies")?.enabled === true, googleTools: (metadata) => Boolean(metadata?.profileId && googleConnect.status(metadata.profileId).account), screenControl: screenControlEnabled, replacesChrome: (sessionId, launching) => screenControl.replacesChrome(sessionId, launching), lacksChrome: (metadata) => lacksChrome(metadata?.claudeAccountId), screenRequestable: (sessionId, launching) => { const entry = store.get(sessionId) || launching; return Boolean(entry) && (entry.profileId || primaryProfileId) === primaryProfileId && entry.assistant !== "shell" && entry.screenControl !== false && screenControl.availability().available; }, missionProgress: async (projectId, agentIds) => renderProgress(await trackingService.progressOf(projectId, agentIds)) });
-setInterval(() => { void agentMemory.autoCompact().catch(swallow("agent-memory.auto-compact", { repeatMs: HOURLY })); }, 30 * 60_000).unref();
+setInterval(() => { if (!outgoing.held()) void agentMemory.autoCompact().catch(swallow("agent-memory.auto-compact", { repeatMs: HOURLY })); }, 30 * 60_000).unref();
 // Daily snapshots cover persisted agent memories, including agents currently stopped.
 const backupMemories = () => backgroundTasks.run("memory-backup", () => agentMemory.backupDailyAll(), { label: "Memory backup" });
 void backupMemories();
@@ -1574,7 +1593,9 @@ const telegram = await new TelegramService({
   publicUrl: () => serverConfig.publicUrl,
   // A self-hosted Bot API server (telegram-bot-api) instead of api.telegram.org.
   baseUrl: process.env.NOYAU_TELEGRAM_API_URL || undefined,
+  held: () => outgoing.held(),
 }).load();
+outgoing.start("telegram", () => telegram.startAll());
 for (const signal of ["SIGTERM", "SIGINT"]) process.prependOnceListener(signal, () => { void telegram.stopAll(); });
 const notifyChannels = (event) => telegram.notify({ ...event, profileId: event.profileId || primaryProfileId });
 
@@ -1624,8 +1645,8 @@ const projectSetup = new ProjectSetupService({
   pathAllowed: (projectId, dir) => { const owner = projects.get(projectId)?.profileId || primaryProfileId; return profileService.isAdmin(owner) || directoryAllowed(owner, dir); },
 });
 projectSetup.autoPull = new AutoPullService({ projects: () => projectSetup.autoPullTargets(), onPulled: ({ projectId, results }) => console.log(`[pull auto] ${projects.get(projectId)?.name || projectId} : ${results.filter((item) => item.status === "pulled").map((item) => `${path.basename(item.path)} +${item.commits}`).join(", ")}`) });
-projectSetup.autoPull.start();
-const { memoryGuard } = startAgentMemoryGuard({ localLlm, promptWatcher, relaunchAgent, store, tmux });
+outgoing.start("auto-pull", () => projectSetup.autoPull.start());
+const { memoryGuard } = startAgentMemoryGuard({ localLlm, promptWatcher, relaunchAgent, store, tmux, held: () => outgoing.held() });
 
 const agentToolsStatus = { status: (id, pane, session, metadata) => agentStatus(session, metadata, promptWatcher.isWaiting(id), Date.now(), pane) };
 const threadPins = await new ThreadPinStore(path.join(dataDir, "thread-pins.json")).load();
@@ -1634,9 +1655,9 @@ const threadService = new ThreadService({
   agents: agentCommunication, store, tmux, agentStatus: agentToolsStatus,
   resolveProject: (profileId, raw) => agentCommunication.visibleProjectId(raw, profileId),
 });
-const automations = new AutomationService({ file: path.join(dataDir, "automations.json"), threads: threadService, secretKey: automationSecretKey(accessToken) });
+const automations = new AutomationService({ file: path.join(dataDir, "automations.json"), threads: threadService, secretKey: automationSecretKey(accessToken), outgoingHeld: () => outgoing.held() });
 await automations.load();
-automations.start();
+outgoing.start("automations", () => automations.start());
 // Playbooks: Cloudflare names are cached per project once a token verified, so the inventory never re-reads the vault.
 const playbookCloudflare = new Map();
 const reviews = new ReviewService({ file: path.join(dataDir, "reviews.json") });
@@ -1730,6 +1751,7 @@ const commentRoundTask = (projectId) => {
 };
 const comments = new CommentService({
   file: path.join(dataDir, "comments.json"),
+  outgoingHeld: () => outgoing.held(),
   senders: { youtube: youtubeCommentSender, instagram: instagramReplySender, facebook: facebookReplySender, threads: threadsReplySender, tiktok: tiktokReplySender },
   checker: createProxyChecker(),
   ownAnswerChecker: createOwnAnswerProxyChecker(),
@@ -1796,9 +1818,11 @@ const comments = new CommentService({
   },
 });
 await comments.load();
+outgoing.start("comments", () => {
 setInterval(() => { void comments.verifySenders().catch(swallow("comments.verify")); }, 30 * 60_000).unref();
 setInterval(() => { void comments.recoverLeases().catch(swallow("comments.leases")); }, 5 * 60_000).unref();
 setInterval(() => { void comments.flushAuto().catch(swallow("comments.flush")); }, 60_000).unref();
+});
 // "Run 3 times" on a playbook: rehearsals on the owner's engines with quota, through the headless reviewer runner (declared below).
 const playbookEvals = new PlaybookEvalService({
   file: path.join(dataDir, "playbook-evals.json"),
@@ -1822,13 +1846,13 @@ const noteFiles = new NoteFiles({ dir: dataDir, notes });
 notes.attachmentTexts = (body) => noteFiles.attachmentTexts(body);
 notes.citable = (profileId, body, previous) => noteFiles.citable(profileId, body, previous);
 await noteFiles.load();
-noteFiles.start();
+outgoing.start("noteFiles", () => noteFiles.start());
 const onenote = new OneNoteSync({ dir: dataDir, notes, files: noteFiles, secretKey: oneNoteSecretKey(accessToken) });
 await onenote.load();
-onenote.start();
+outgoing.start("onenote", () => onenote.start());
 const obsidian = new ObsidianSync({ dir: dataDir, notes, files: noteFiles, isAdmin: (id) => profileService.isAdmin(id), dataDir, appRoot: root });
 await obsidian.load();
-obsidian.start();
+outgoing.start("obsidian", () => obsidian.start());
 // Send note and task reminders to each profile's inbox, then via Web Push and APNs.
 // Lazy lookups: the task view and the project helpers are defined further down.
 const reminderTarget = createReminderTarget({ notes, profileService, todosView: (profile) => todosView(profile), projects: { get: (id) => projects.get(id) }, projectVisible: (profileId, id) => projectVisible(profileId, id) });
@@ -1843,7 +1867,7 @@ function inboxNotify(profileId, entry) { return reminders.notify(profileId || pr
 // Their tag names the source, so a new alert replaces the last one instead of piling up.
 function inboxSink(defaults) { return { send: async ({ tag, ...payload }, profileId) => ((await inboxNotify(profileId, { ...payload, group: tag, ...defaults })) ? 1 : 0) }; }
 await reminders.load();
-reminders.start();
+outgoing.start("reminders", () => reminders.start());
 credentialNotify = (entry) => reminders.notify(primaryProfileId, entry);
 for (const pending of pendingCredentialAlerts.splice(0)) credentialNotify(pending.entry).then(pending.resolve, pending.reject);
 const mapScanStore = new MapScanStore({ file: path.join(dataDir, "map-scan.json"), overridesFile: path.join(dataDir, "map-overrides.json"), providersFile: path.join(dataDir, "map-providers.json") });
@@ -2118,6 +2142,25 @@ if (powerEnabled) setInterval(() => {
 const hardwareService = new HardwareService();
 const heavyReads = new SwrCache();
 const storageUsage = new StorageUsage({ file: path.join(dataDir, "storage-usage.json") });
+const backupService = new BackupService({
+  dataDir,
+  workspaceRoot,
+  projects: () => Object.entries(projects.all()).map(([id, project]) => ({ id, name: project.name, root: project.rootPath })),
+  uploadNames: () => uploadNames.all(),
+  flush: () => flushAllStores(3000),
+  notify: (entry) => reminders.notify(primaryProfileId, entry),
+  log: (message) => console.log(`[backup] ${message}`),
+  outgoing,
+});
+if (process.env.NOYAU_BACKUP !== "off") backupService.start();
+if (outgoing.held()) void reminders.notify(primaryProfileId, { kind: "info", level: "alert", title: "Outgoing actions are paused", body: "This Noyau was restored. Turn them on in Administration > Storage and backups.", tag: `backup-outgoing-${outgoing.current()?.since}`, url: "/?view=admin&section=stockage" });
+// The restart that applies a restore; only the installed service can bring itself back, and a test instance never touches it.
+const restartForRestore = async () => {
+  const command = platform.service.restartCommand?.();
+  if (testInstance || !command || !(await platform.service.status().catch(() => null))?.installed) return false;
+  setTimeout(() => spawn(command[0], command[1], { detached: true, stdio: "ignore" }).unref(), 500);
+  return true;
+};
 void storageUsage.load();
 const systemResources = new SystemResourcesService({
   listPanes: async () => {
@@ -2170,7 +2213,8 @@ await repairSharedHookPaths().then((fixed) => { if (fixed) logEvent("warn", "cla
 await tmux.applyScrollDefaults();
 const restorePlan = await tmux.initializeRestorePlan();
 // Suspend agents after 30 minutes idle if no autonomous task is running; wake them on the next message.
-tmux.restoreAsleep = (id, entry) => !neverHibernate(entry) && entry.agentState === "available" && Date.now() - Date.parse(entry.agentStateUpdatedAt || 0) > 30 * 60_000
+// While outgoing actions are paused every agent comes back asleep: it wakes when a person writes to it.
+tmux.restoreAsleep = (id, entry) => outgoing.held() || !neverHibernate(entry) && entry.agentState === "available" && Date.now() - Date.parse(entry.agentStateUpdatedAt || 0) > 30 * 60_000
   && !(entry.autonomy?.enabled && missionActive(entry.autonomy) && !entry.autonomy.paused);
 const restoreResult = await tmux.restorePersisted();
 // Sessions that outlived the server (tmux kept them) still carry the token issued by the previous run.
@@ -2206,7 +2250,7 @@ for (const [id, entry] of Object.entries(store.all())) {
   if (entry.migrationState === "summarizing") await store.set(id, { ...entry, migrationState: null, migrationTarget: null });
 }
 
-await switchJournal.recover();
+if (outgoing.held()) outgoing.start("switch-journal", () => switchJournal.recover()); else await switchJournal.recover();
 
 const sessionReaper = new SessionReaper({
   tmux,
@@ -2684,7 +2728,7 @@ app.use("/api", playbookRoutes({
 
 // Shared AI workers: agents drop jobs, Noyau picks the worker (GPU PC, local, agy as fallback).
 const aiWorkers = new AiWorkers({ dataDir, defaultProfileId: () => primaryProfileId });
-aiWorkers.start();
+outgoing.start("ai-workers", () => aiWorkers.start());
 for (const signal of ["SIGTERM", "SIGINT"]) process.prependOnceListener(signal, () => aiWorkers.stop());
 app.use(aiWorkerRoutes({ aiWorkers, sessions: store, projects, isAdmin: (profileId) => profileService.isAdmin(profileId), validSessionId, sessionOwned, svgSandbox: SVG_SANDBOX }));
 app.use("/api/auth/passkeys", noApiToken, passkeyManageRoutes({ service: passkeyAuth, profiles: profileService, secret: accessToken, signingSecret, throttle: createLoginThrottle() }));
@@ -2815,10 +2859,10 @@ const plans = new PlanService({
   },
 });
 await plans.load();
-plans.start();
+outgoing.start("plans", () => plans.start());
 app.use("/api/plans", planRoutes({ plans, planEngines, canFullAccess: (profileId) => profileService.can(profileId, "fullAccess"), projectVisible, projectWritable }));
 const workflowEngine = new WorkflowEngine({ dataDir });
-void workflowEngine.init().then(() => workflowEngine.resumeInterrupted()).catch(swallow("workflows.resume"));
+void workflowEngine.init().then(() => outgoing.start("workflows", () => workflowEngine.resumeInterrupted())).catch(swallow("workflows.resume"));
 registerWorkflowRoutes(app, { engine: workflowEngine, isPrimary: (request) => request.profile?.id === primaryProfileId });
 registerCopilotRoutes(app, {
   agentCommunication,
@@ -2998,6 +3042,7 @@ app.use(profileRoutes({ profileService, profileAvatars, primaryProfileId, isAdmi
 
 app.use(systemRoutes({ adminOnly: primaryProfileOnly, agentCommunication, agentIsolation, agentUser, ownIsolationStatus, setOwnIsolation, archiveSession: (id, current) => sessionReset.archive(id, current), assertSessionOwned, commandSandbox, hardwareService, heavyReads, isAdminRequest, loopbackRequest, powerService, projects, root, sessionOwned, sessionVisible, store, systemResources, tmux }));
 app.use(storageRoutes({ storageUsage, storageMaintenance, categories: STORAGE_CATEGORIES, isAdminRequest, adminAudit }));
+app.use(backupRoutes({ backup: backupService, isOwner: (request) => request.profile?.id === primaryProfileId, adminAudit, restart: restartForRestore }));
 
 function primaryProfileOnly(request, response, next) {
   if (!isAdminRequest(request)) return response.status(403).json({ error: "Only administrators can run this command." });
@@ -3178,7 +3223,7 @@ app.use(prReviewSettingsRoutes({ service: prReviews, projects, projectVisible, e
 app.use(projectMediaRoutes({ projectMediaFiles, projectImages, projectLogos, projectVisible, projects }));
 app.use(fileSortRoutes({ agentArchiveService, agentCommunication, fileSortService, projectFilesService, projects, requireProject, root, store, tmux }));
 app.use(projectFileRoutes({ adminShareList, agentCommunication, announceShares, buildGrantSecret, dataDir, fileAccess, fileSortService, fileUpload, folderSharing, primaryProfileId, profileService, projectFilesService, projectVisible, projects, requireProject, serveProjectFile, store }));
-app.use(uploadRoutes({ fileUpload, store, tmux, primaryProfileId, profileUploadDir, sessionVisible, sessionWritable, sendStoredFile }));
+app.use(uploadRoutes({ uploadNames, fileUpload, store, tmux, primaryProfileId, profileUploadDir, sessionVisible, sessionWritable, sendStoredFile }));
 
 app.use(notificationRoutes({ push, tmux, projects, sessionVisible, notificationIcon, recordNotification: (profileId, entry) => reminders.notify(profileId, entry, { push: false }) }));
 
@@ -3658,7 +3703,7 @@ const claudeSignInRecovery = createClaudeSignInRecovery({
   },
 });
 setupLogins.onConnected = ({ engine }) => { if (engine === "claude") claudeAccountSwitchService.reconcileClaudeAccounts().catch(swallow("claude-accounts.signed-in")); };
-claudeAccountSwitchService.start();
+outgoing.start("claude-account-switch", () => claudeAccountSwitchService.start());
 
 app.use(sessionClaudeAccountRoutes({ canUseSubscription, claudeAccountQuotas, claudeAccounts, claudeAccountsStore, primaryProfileId, sessionOwned, store, subscriptions, switchClaudeAccountInPlace, tmux }));
 app.use(inboxRoutes({ tmux, store, handover, agentMap, promptWatcher, heavyReads, sessionVisible, notQuestionsFor }));
@@ -3691,7 +3736,7 @@ const prWatcher = new PrWatcher({
   links: prLinks, cwdOf: (id) => store.get(id)?.cwd || null, notify: (id, text) => tmux.submit(id, text), intervalMs: prWatchInterval,
   providerOf: providerWatchResolver({ accounts: gitAccounts, projectOf: (id) => projects.get(id), sessionOf: (id) => store.get(id) }),
 });
-prWatcher.start();
+outgoing.start("prWatcher", () => prWatcher.start());
 // A PR opened or linked on a session carries its tasks; the watcher's MERGED/CLOSED reaches them right away.
 const linkPr = prLinks.link.bind(prLinks);
 prLinks.link = async (sessionId, pr) => {
@@ -3708,6 +3753,8 @@ prLinks.update = async (sessionId, prNumber, patch) => {
 };
 const taskReconcileMs = process.env.NODE_ENV === "test" && Number(process.env.NOYAU_TASK_RECONCILE_MS) > 0 ? Number(process.env.NOYAU_TASK_RECONCILE_MS) : 10 * 60_000;
 setInterval(() => {
+  // Moving tasks leads to writing them back to Jira.
+  if (outgoing.held()) return;
   void taskLifecycle.reconcile().catch((error) => console.warn(`Task lifecycle: ${error.message}`)).then(syncAllJira);
 }, taskReconcileMs).unref?.();
 const turnSnapshots = new Map();
@@ -3949,7 +3996,7 @@ const engineAccountRoutes = registerEngineAccountRoutes(app, {
 // On quota exhaustion, prefer accounts on the same engine before switching engines if allowed.
 const quotaSwitchService = createQuotaSwitchService({ adminDisabledEngines, canUseSubscription, claudeAccountQuotas, claudeAccountSwitching, claudeAccounts, codexAccountRoutes, codexAccounts, engineAccountRoutes, engineProviders, inputGate, installedAssistants, memberSharesSubscription: (profileId) => memberAccess(authSettingsStore, profileId) === "subscription" && !profileService.get(profileId)?.disabled, migrations, primaryProfileId, projects, providerState, notify: inboxNotify, relaunchAgent, sessionHandover, store, subscriptions, tmux });
 const { subscriptionItems } = quotaSwitchService;
-quotaSwitchService.start();
+outgoing.start("quotaSwitchService", () => quotaSwitchService.start());
 
 app.use(subscriptionRoutes({ subscriptions, subscriptionItems, primaryProfileId, claudeAccounts, engineAccounts }));
 app.use(subscriptionShareRoutes({ shares: subscriptionShares, subscriptionItems, profiles: profileService, canManage: canManageSubscriptions, canUse: canUseSubscription }));
@@ -3961,7 +4008,7 @@ setInterval(() => { threads.sweep().catch((error) => console.warn(`[fils] balaya
 
 app.use(engineRoutes({ engineProviders, engineUpdates, isAdminRequest, outdatedAgents, relaunchBlocker, relaunchAgent }));
 
-startEngineMaintenance({ agentCommunication, claudeAccountHandover, engineUpdates, featureStore, outdatedAgents, promptWatcher, relaunchAgent, store, tmux });
+outgoing.start("engine-maintenance", () => startEngineMaintenance({ agentCommunication, claudeAccountHandover, engineUpdates, featureStore, outdatedAgents, promptWatcher, relaunchAgent, store, tmux }));
 
 const historyFolders = createHistoryFolders({
   isSandboxed: (profileId) => Boolean(tmux.sandbox?.applies(profileId)),
@@ -4066,9 +4113,9 @@ ready.catch((error) => {
 // Browsers here load an unpacked Noyau for Chrome: give them this version (they reload themselves).
 if (process.env.NODE_ENV !== "test") void syncExtensionCopies({ log: (result) => logEvent(result.error ? "warn" : "info", "chrome_extension_synced", result) });
 // After every dependency of the playbooks (the vault, the threads) exists: the first pass tells agents where to resume.
-playbooks.startWatchdog();
+outgoing.start("playbooks", () => playbooks.startWatchdog());
 const missionEnv = (name) => (Number(process.env[name]) > 0 ? Number(process.env[name]) : undefined);
-new MissionWatchdog({
+const missionWatchdog = new MissionWatchdog({
   timings: Object.fromEntries(Object.entries({ idleMs: missionEnv("NOYAU_MISSION_IDLE_MS"), stallMs: missionEnv("NOYAU_MISSION_STALL_MS"), tickMs: missionEnv("NOYAU_MISSION_TICK_MS") }).filter(([, value]) => value)),
   deps: {
     projectIds: () => Object.keys(projects.all()),
@@ -4087,7 +4134,8 @@ new MissionWatchdog({
     clearQuestion: (_projectId, board, featureId) => reminders.dismissTag(primaryProfileId, questionTag(board.id, featureId)),
     notifyStalled: (projectId, board, feature, { reason }) => inboxNotify(primaryProfileId, { kind: "agent", title: "A mission is stuck", body: `${board.title}: ${reason === "idle" ? "no progress for a day" : "the agent did not move after several reminders"} at "${feature.title}".`, tag: `mission-stalled-${board.id}`, url: `/?view=missions&project=${encodeURIComponent(projectId)}` }),
   },
-}).start();
+});
+outgoing.start("missions", () => missionWatchdog.start());
 frontDoor.listen(port, host, () => {
   noyauHome.localPort = frontDoor.address()?.port ?? port;
   void noyauHome.load().catch((error) => console.warn(`Noyau Connect not started: ${error.message}`));
@@ -4113,11 +4161,11 @@ void claudeAccountQuotas.refresh().catch(swallow("claude-quotas.refresh"));
 antigravityQuota.start();
 codexQuota.start();
 quotaNotifier.start();
-codexCapacityRetry.start();
-autonomousAgents.start();
+outgoing.start("codexCapacityRetry", () => codexCapacityRetry.start());
+outgoing.start("autonomousAgents", () => autonomousAgents.start());
 quotaStats.start();
 usageWatch.start();
-contextAutoFresh.start();
-contextAutoCompact.start();
+outgoing.start("context-auto-fresh", () => contextAutoFresh.start());
+outgoing.start("context-auto-compact", () => contextAutoCompact.start());
 void removeOrphanFolders().then((count) => { if (count) logEvent("info", "orphan_todo_folders_removed", { count }); });
-startBackgroundSchedulers({ agentMap, ensureProfileRuntime, profileService, projectVisible, projects, remindersService: reminders });
+outgoing.start("background-schedulers", () => startBackgroundSchedulers({ agentMap, ensureProfileRuntime, profileService, projectVisible, projects, remindersService: reminders }));

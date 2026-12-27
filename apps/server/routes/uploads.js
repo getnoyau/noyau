@@ -7,7 +7,7 @@ import sharp from "sharp";
 import { validSessionId } from "../tmux.js";
 
 // /api/uploads : files and pictures attached to a message, kept in the agent owner's upload folder.
-export function uploadRoutes({ fileUpload, store, tmux, primaryProfileId, profileUploadDir, sessionVisible, sessionWritable, sendStoredFile }) {
+export function uploadRoutes({ uploadNames = null, fileUpload, store, tmux, primaryProfileId, profileUploadDir, sessionVisible, sessionWritable, sendStoredFile }) {
   const router = express.Router();
   const sessionOwnerProfile = (id) => store.get(id)?.profileId || primaryProfileId;
   async function saveUpload(request, response, next) {
@@ -37,6 +37,7 @@ export function uploadRoutes({ fileUpload, store, tmux, primaryProfileId, profil
       } else {
         await fs.writeFile(target, request.file.buffer, { mode: 0o600 });
       }
+      await uploadNames?.set(filename, request.file.originalname.slice(0, 200)).catch(() => {});
       response.status(201).json({ path: target, name: request.file.originalname.slice(0, 120), image });
     } catch (error) {
       next(error);

@@ -65,7 +65,7 @@ test("desktop: overview, sections, search, modules by role", async ({ page }) =>
   await admin.getByRole("combobox", { name: "Rechercher dans l'administration" }).fill("sauvegarde");
   await admin.locator(".ny-settings-results [role=option]").first().click();
   await expect(admin.locator("#reglages-stockage")).toBeVisible();
-  await expect(admin.locator("#reglages-stockage")).toContainText("tar czf");
+  await expect(admin.locator("#reglages-stockage")).toContainText("Automatic backup");
 
   await expect(admin).not.toContainText(RAW);
 });

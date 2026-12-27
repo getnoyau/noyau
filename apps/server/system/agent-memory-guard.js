@@ -34,6 +34,7 @@ export function startAgentMemoryGuard({
   relaunchAgent,
   store,
   tmux,
+  held = () => false,
 }) {
   let hibernating = false;
 
@@ -123,6 +124,8 @@ export function startAgentMemoryGuard({
 
   // Wake any non-hibernatable agent (e.g. Noyau) that may have been hibernated before this rule existed.
   const wakeCoreTimer = setTimeout(() => {
+    // After a restore every agent stays asleep until a person writes to it.
+    if (held()) return;
     for (const [id, metadata] of Object.entries(store.all())) {
       if (metadata?.hibernatedAt && neverHibernate(metadata)) {
         tmux.wakeIfAsleep(id).catch((error) => logEvent("warn", "agent_wake_failed", { sessionId: id, message: error.message }));

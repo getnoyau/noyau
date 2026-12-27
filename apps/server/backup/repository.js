@@ -1,0 +1,304 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// @ts-check
+// A backup repository in a folder (disk, external drive, mounted NAS). Every file is written once, as ".part" then
+// renamed, and never modified or chmod-ed: that is all a SMB mount and, later, a paired Noyau have to support.
+import crypto from "node:crypto";
+import fs from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { backupError, createCodec, FORMAT, unwrapKey, wrapKey } from "./format.js";
+
+const PACK_BYTES = 16 * 1024 * 1024;
+const LOCK_STALE_MS = 10 * 60_000;
+const DAMAGED_KEEP_MS = 30 * 86_400_000;
+const missing = (error) => { if (error.code !== "ENOENT" && error.code !== "ENOTDIR") throw error; return null; };
+
+export class FolderStore {
+  constructor(root) { this.root = root; }
+  file(name) { return path.join(this.root, ...name.split("/")); }
+  async put(name, bytes) {
+    const file = this.file(name);
+    await fs.mkdir(path.dirname(file), { recursive: true, mode: 0o700 });
+    const part = `${file}.part`;
+    const handle = await fs.open(part, "w", 0o600);
+    try {
+      await handle.writeFile(bytes);
+      // Some SMB mounts refuse fsync; the read-back check after the run covers them.
+      await handle.sync().catch(() => {});
+    } finally { await handle.close(); }
+    await fs.rename(part, file);
+  }
+  async get(name) { return fs.readFile(this.file(name)).catch(missing); }
+  async range(name, offset, length) {
+    const handle = await fs.open(this.file(name), "r").catch(missing);
+    if (!handle) return null;
+    try {
+      const buffer = Buffer.alloc(length);
+      const { bytesRead } = await handle.read(buffer, 0, length, offset);
+      return bytesRead === length ? buffer : null;
+    } finally { await handle.close(); }
+  }
+  async list(dir) {
+    const entries = await fs.readdir(this.file(dir), { withFileTypes: true }).catch(missing);
+    return (entries || []).filter((entry) => !entry.name.endsWith(".part")).map((entry) => entry.name).sort();
+  }
+  async delete(name) { await fs.rm(this.file(name), { force: true }); }
+}
+
+/** Where the repository of one Noyau lives inside the destination chosen by the person. */
+export const repositoryPath = (destination, instanceId) => path.join(destination, "noyau-backup", String(instanceId).replace(/[^\w-]/g, "_"));
+
+const shard = (folder, id) => `${folder}/${id.slice(0, 2)}/${id}`;
+
+export class Repository {
+  constructor(store, info, key) {
+    this.store = store;
+    this.info = info;
+    this.key = key;
+    this.codec = createCodec(key, info.repositoryId);
+    /** @type {Map<string, { pack: string, offset: number, length: number }>} */
+    this.index = new Map();
+    this.blobs = new Set();
+    this.pending = [];
+    this.pendingBytes = 0;
+    this.pendingIds = new Set();
+    this.newIds = new Set();
+    this.bytesWritten = 0;
+  }
+
+  static async describe(root) {
+    const bytes = await new FolderStore(root).get("repo.json");
+    return bytes ? JSON.parse(bytes.toString("utf8")) : null;
+  }
+
+  /** `key` is the repository key kept on the machine; `recoveryKey` is what a person types on another one. */
+  static async create(root, { key = null, recoveryKey = null, now = new Date() } = {}) {
+    const store = new FolderStore(root);
+    if (await store.get("repo.json")) throw backupError("exists", "A backup already exists here.", 409);
+    const info = { format: FORMAT, repositoryId: crypto.randomUUID(), createdAt: now.toISOString(), encrypted: Boolean(key), wrapped: null };
+    if (key) {
+      if (!recoveryKey) throw backupError("no-recovery-key", "An encrypted backup needs a recovery key.");
+      info.wrapped = wrapKey(recoveryKey, info.repositoryId, key);
+    }
+    await store.put("repo.json", JSON.stringify(info, null, 2));
+    return new Repository(store, info, key);
+  }
+
+  static async open(root, { key = null, recoveryKey = null } = {}) {
+    const info = await Repository.describe(root);
+    if (!info) throw backupError("not-found", "No Noyau backup in this folder.", 404);
+    if (info.format > FORMAT) throw backupError("newer", "This backup was made by a newer Noyau. Update this one first.", 409);
+    let secret = null;
+    if (info.encrypted) {
+      if (recoveryKey) secret = unwrapKey(recoveryKey, info.repositoryId, info.wrapped);
+      else if (key) secret = key;
+      else throw backupError("needs-key", "This backup is encrypted: type its recovery key.", 401);
+    }
+    const repository = new Repository(new FolderStore(root), info, secret);
+    await repository.loadIndex();
+    // The kept key of another repository must not pass for this one.
+    if (info.encrypted && !recoveryKey) {
+      const { snapshots, damaged } = await repository.readAll({ first: true });
+      if (!snapshots.length && damaged.length) throw backupError("wrong-key", "The key kept on this machine does not open this backup.");
+    }
+    return repository;
+  }
+
+  async rewrap(recoveryKey) {
+    this.info = { ...this.info, wrapped: wrapKey(recoveryKey, this.info.repositoryId, this.key) };
+    await this.store.put("repo.json", JSON.stringify(this.info, null, 2));
+  }
+
+  async loadIndex() {
+    this.index.clear();
+    this.blobs.clear();
+    for (const pack of await this.store.list("index")) {
+      const rows = JSON.parse((await this.codec.open(await this.store.get(`index/${pack}`), `index:${pack}`)).toString("utf8"));
+      for (const [id, offset, length] of rows) this.index.set(id, { pack, offset, length });
+    }
+    for (const folder of await this.store.list("blobs")) for (const id of await this.store.list(`blobs/${folder}`)) this.blobs.add(id);
+  }
+
+  has(id, single = false) { return single ? this.blobs.has(id) : this.index.has(id) || this.pendingIds.has(id); }
+
+  /**
+   * Stores a chunk once and returns its id. `single` gives it a file of its own, so it can be removed for good
+   * without rewriting anything else (attachments).
+   * @param {Buffer} plain
+   */
+  async add(plain, { single = false } = {}) {
+    const id = this.codec.id(plain, single ? "single" : "");
+    if (this.has(id, single)) return id;
+    const box = await this.codec.seal(plain, `chunk:${id}`);
+    this.newIds.add(id);
+    if (single) {
+      await this.store.put(shard("blobs", id), box);
+      this.blobs.add(id);
+      this.bytesWritten += box.length;
+      return id;
+    }
+    this.pending.push({ id, box });
+    this.pendingIds.add(id);
+    this.pendingBytes += box.length;
+    if (this.pendingBytes >= PACK_BYTES) await this.flush();
+    return id;
+  }
+
+  async flush() {
+    if (!this.pending.length) return;
+    const entries = this.pending;
+    this.pending = [];
+    this.pendingBytes = 0;
+    const pack = crypto.randomBytes(16).toString("hex");
+    let offset = 0;
+    const rows = entries.map(({ id, box }) => { const row = [id, offset, box.length]; offset += box.length; return row; });
+    await this.store.put(shard("packs", pack), Buffer.concat(entries.map((entry) => entry.box)));
+    await this.store.put(`index/${pack}`, await this.codec.seal(Buffer.from(JSON.stringify(rows)), `index:${pack}`));
+    for (const [id, at, length] of rows) { this.index.set(id, { pack, offset: at, length }); this.pendingIds.delete(id); }
+    this.bytesWritten += offset;
+  }
+
+  /** The chunk, checked against its id, or null when the repository does not hold it (any more). */
+  async read(id, single = false) {
+    // An id names a file: one from a crafted manifest must not name another.
+    if (!/^[0-9a-f]+$/.test(id)) return null;
+    const at = single ? null : this.index.get(id);
+    if (!single && !at) return null;
+    const box = single ? await this.store.get(shard("blobs", id)) : await this.store.range(shard("packs", at.pack), at.offset, at.length);
+    if (!box) return null;
+    const plain = await this.codec.open(box, `chunk:${id}`);
+    if (this.codec.id(plain, single ? "single" : "") !== id) throw backupError("damaged", "A part of this backup is damaged or was changed.");
+    return plain;
+  }
+
+  /** Written last: until then nothing of this run counts, and the previous snapshots are untouched. */
+  async writeSnapshot(manifest) {
+    await this.flush();
+    const name = `${manifest.createdAt.replace(/[-:]/g, "").replace(/\.\d+/, "")}-${crypto.randomBytes(3).toString("hex")}`;
+    await this.store.put(`snapshots/${name}`, await this.codec.seal(Buffer.from(JSON.stringify(manifest)), `snapshot:${name}`));
+    return name;
+  }
+
+  async listSnapshots() { return this.store.list("snapshots"); }
+
+  async readSnapshot(name) {
+    if (!/^[\w-]+$/.test(String(name))) throw backupError("not-found", "Unknown backup.", 404);
+    const box = await this.store.get(`snapshots/${name}`);
+    if (!box) throw backupError("not-found", "Unknown backup.", 404);
+    return JSON.parse((await this.codec.open(box, `snapshot:${name}`)).toString("utf8"));
+  }
+
+  /**
+   * Every snapshot that reads, oldest first, and the names of those whose content is damaged. A disk that fails to
+   * answer is not damage: that error is thrown. `first` stops at one that reads, newest first.
+   */
+  async readAll({ first = false } = {}) {
+    const snapshots = [];
+    const damaged = [];
+    const names = await this.listSnapshots();
+    for (const name of first ? names.reverse() : names) {
+      try { snapshots.push({ name, manifest: await this.readSnapshot(name) }); }
+      catch (error) {
+        if (error.code && error.code !== "damaged") throw error;
+        damaged.push(name);
+      }
+      if (first && snapshots.length) break;
+    }
+    return { snapshots, damaged };
+  }
+
+  /** Moves a damaged snapshot out of the way of the next runs, its bytes untouched: the damage may have been in the reading. */
+  async setSnapshotAside(name, now = new Date()) {
+    const to = this.store.file(`damaged/${name}`);
+    await fs.mkdir(path.dirname(to), { recursive: true, mode: 0o700 });
+    await fs.rename(this.store.file(`snapshots/${name}`), to);
+    // Its date says since when it waits. Some network disks refuse.
+    await fs.utimes(to, now, now).catch(() => {});
+  }
+
+  /** Whether a snapshot was set aside recently enough that the data it used must still be there. */
+  async keepsForDamaged(now = new Date()) {
+    for (const name of await this.store.list("damaged")) {
+      const stat = await fs.stat(this.store.file(`damaged/${name}`)).catch(missing);
+      if (stat && now.getTime() - stat.mtimeMs < DAMAGED_KEEP_MS) return true;
+    }
+    return false;
+  }
+
+  async deleteSnapshot(name) { await this.store.delete(`snapshots/${name}`); }
+
+  async removeBlobs(ids) {
+    for (const id of ids) {
+      await this.store.delete(shard("blobs", id));
+      this.blobs.delete(id);
+    }
+  }
+
+  /**
+   * Frees what no snapshot uses: dead packs go, packs mostly dead are rewritten. `live` holds every chunk id and
+   * `liveBlobs` every single-blob id still referenced.
+   */
+  async collect(live, liveBlobs) {
+    const packs = new Map();
+    for (const [id, at] of this.index) {
+      const pack = packs.get(at.pack) || { total: 0, live: 0, ids: [] };
+      pack.total += at.length;
+      if (live.has(id)) { pack.live += at.length; pack.ids.push(id); }
+      packs.set(at.pack, pack);
+    }
+    // Packs left by an interrupted run have no index: nothing can point to them.
+    for (const folder of await this.store.list("packs")) {
+      for (const name of await this.store.list(`packs/${folder}`)) {
+        if (packs.has(name)) continue;
+        // Index first: one left behind would say the chunks of a deleted pack are there.
+        await this.store.delete(`index/${name}`);
+        await this.store.delete(`packs/${folder}/${name}`);
+      }
+    }
+    for (const [name, pack] of packs) {
+      if (pack.live >= pack.total / 2 && pack.live) continue;
+      const moved = [];
+      for (const id of pack.ids) moved.push({ id, plain: await this.read(id) });
+      for (const [id, at] of this.index) if (at.pack === name) this.index.delete(id);
+      for (const { plain } of moved) await this.add(plain);
+      await this.flush();
+      await this.store.delete(`index/${name}`);
+      await this.store.delete(shard("packs", name));
+    }
+    await this.removeBlobs([...this.blobs].filter((id) => !liveBlobs.has(id)));
+  }
+
+  /** Reads back from the destination what this run wrote (or everything), and returns the ids that do not match. */
+  async check({ all = false } = {}) {
+    const bad = [];
+    const ids = all ? [...this.index.keys()] : [...this.newIds].filter((id) => this.index.has(id));
+    for (const id of ids) if (!(await this.read(id).catch(() => null))) bad.push(id);
+    for (const id of all ? this.blobs : [...this.newIds].filter((item) => this.blobs.has(item))) if (!(await this.read(id, true).catch(() => null))) bad.push(id);
+    return bad;
+  }
+
+  /** One writer at a time. Returns the function that releases the lock. */
+  async lock({ now = Date.now } = {}) {
+    const file = this.store.file("lock");
+    const owner = JSON.stringify({ pid: process.pid, host: os.hostname(), token: crypto.randomUUID() });
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      try {
+        await fs.writeFile(file, owner, { flag: "wx", mode: 0o600 });
+        const beat = setInterval(() => { const time = new Date(); fs.utimes(file, time, time).catch(() => {}); }, 30_000);
+        beat.unref();
+        return async () => { clearInterval(beat); if ((await fs.readFile(file, "utf8").catch(missing)) === owner) await fs.rm(file, { force: true }); };
+      } catch (error) {
+        if (error.code !== "EEXIST") throw error;
+        const held = await fs.readFile(file, "utf8").then(JSON.parse).catch(() => null);
+        const stat = await fs.stat(file).catch(missing);
+        let dead = !stat || now() - stat.mtimeMs > LOCK_STALE_MS;
+        if (!dead && held?.host === os.hostname() && held.pid !== process.pid) {
+          try { process.kill(held.pid, 0); } catch (failure) { dead = failure.code === "ESRCH"; }
+        }
+        if (!dead) break;
+        await fs.rm(file, { force: true });
+      }
+    }
+    throw backupError("busy", "Another backup or restore is using this folder.", 409);
+  }
+}
