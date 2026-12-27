@@ -214,6 +214,29 @@ test("quota: usage endpoint, else the headers of a tiny request, else a reconnec
   assert.equal(service.tokenExpired, true);
 });
 
+test("quota: a throttled usage endpoint does not hide a long-lived account's quota, and an answer without one is logged once", async (t) => {
+  const { dir } = await fixture(t);
+  await saveToken(dir, FAKE);
+  let now = Date.now(), reading, headers = {}, usageCalls = 0;
+  const warnings = [];
+  const service = new ClaudeQuotaService({
+    setupDir: dir, now: () => now, log: { warn: (line) => warnings.push(line) }, store: { get: () => reading, set: (_key, value) => { reading = value; } },
+    fetchImpl: async (url) => {
+      if (url.includes("/usage")) { usageCalls += 1; return new Response(null, { status: 429, headers: { "retry-after": "3600" } }); }
+      return new Response("{}", { headers });
+    },
+  });
+  await service.refresh(); now += 10 * 60_000; await service.refresh();
+  assert.equal(reading, undefined);
+  assert.equal(warnings.length, 1);
+  assert.match(warnings[0], /HTTP 200/);
+  assert.ok(!warnings[0].includes("sk-ant-"));
+  headers = { "anthropic-ratelimit-unified-5h-utilization": "0.5", "anthropic-ratelimit-unified-5h-reset": "1797428400" };
+  now += 10 * 60_000; await service.refresh();
+  assert.equal(reading.fiveHour.remainingPercent, 50);
+  assert.equal(usageCalls, 1, "the usage endpoint keeps its pause");
+});
+
 test("quota: probed every 10 min under a running agent, at most hourly on an idle account and only to choose one", async (t) => {
   const { dir } = await fixture(t);
   await saveToken(dir, FAKE);

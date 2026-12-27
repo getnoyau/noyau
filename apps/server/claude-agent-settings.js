@@ -114,7 +114,8 @@ export async function accountSettingsArgs({ file, runtimeFile, dirMode, fileMode
   // Without the shared SessionStart hook and status line, Noyau binds the thread only after the first turn.
   const shared = await readSharedSettings();
   mergeSharedHooks(hooks, shared);
-  if (!settings.statusLine && shared?.statusLine) settings = { ...settings, statusLine: shared.statusLine };
+  // The status line reports the account's quota: a machine without ~/.claude/settings.json needs it too.
+  if (!settings.statusLine) settings = { ...settings, statusLine: shared?.statusLine || defaultStatusLine() };
   for (const [event, script] of NOYAU_HOOKS) {
     if (hooks[event] && !Array.isArray(hooks[event])) throw new Error("Could not read the agent hooks. Account switch canceled.");
     const command = hookCommand(script);

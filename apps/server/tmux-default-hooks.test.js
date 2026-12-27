@@ -28,6 +28,16 @@ test("new install: the default Claude account gets the Noyau hooks and the statu
   } finally { await restore(); }
 });
 
+test("an agent on a named account reports its quota on a machine without ~/.claude/settings.json; a status line of one's own is kept", async () => {
+  for (const [shared, expected] of [[null, /^\/bin\/bash .*claude-statusline\.sh/], [{ statusLine: { type: "command", command: "mine" } }, /^mine$/]]) {
+    const { tmux, restore } = await setup(shared);
+    try {
+      const settings = JSON.parse(await fs.readFile((await tmux.agentSettingsArgs("agent-1", "claude-0123456789abcdef01234567"))[1], "utf8"));
+      assert.match(settings.statusLine.command, expected);
+    } finally { await restore(); }
+  }
+});
+
 test("hooks already in ~/.claude/settings.json: nothing is added twice", async () => {
   const notify = { hooks: [{ type: "command", command: "/usr/bin/node /srv/noyau/server/notify-hook.js claude" }] };
   const { tmux, restore } = await setup({ hooks: { SessionStart: [notify], Stop: [notify], Notification: [notify], UserPromptSubmit: [{ hooks: [{ type: "command", command: "node /srv/noyau/server/todo-track-hook.js" }] }] }, statusLine: { type: "command", command: "x" } });

@@ -1,0 +1,7 @@
+{
+  "kind": "patch",
+  "en": [
+    "Claude quotas show again on a new install, on a Mac in particular: agents on your Claude accounts now report their quota on their own. Restart an agent that was already open once.",
+    "When a phone asks to connect, the window for its code opens in the middle of the screen, larger and ready to type in."
+  ]
+}

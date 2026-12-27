@@ -51,7 +51,7 @@ const popup = (page) => page.getByRole("dialog", { name: "Allow this phone?" });
 test("two signed-in pages show the request without its code; typing the digits signs the phone into that account", async ({ browser }) => {
   const desktop = await signedIn(browser, "sam", 1280);
   const mobile = await signedIn(browser, "kim", 390);
-  // Someone is writing: the card arrives without taking the keyboard.
+  // Someone is writing: what they go on typing neither answers the phone nor changes their text.
   await desktop.evaluate(() => { const field = document.createElement("textarea"); field.id = "typing"; document.querySelector(".content").prepend(field); field.focus(); });
   const pairing = await ask("127.0.0.2");
   for (const [page, name] of [[desktop, "Sam"], [mobile, "Kim"]]) {
@@ -59,11 +59,12 @@ test("two signed-in pages show the request without its code; typing the digits s
     await expect(popup(page)).toContainText(`It will sign in as ${name}`);
     await expect(popup(page)).not.toContainText(last(pairing));
     await expect(digits(page)).toBeEnabled();
-    await expect(digits(page)).not.toBeFocused();
+    await (page === desktop ? expect(digits(page)).not.toBeFocused() : expect(digits(page)).toBeFocused());
     expect(await auditUi(page, { scope: ".phone-approval" })).toEqual([]);
   }
-  await desktop.keyboard.type("still writing");
-  await expect(desktop.locator("#typing")).toHaveValue("still writing");
+  await desktop.keyboard.type("2026");
+  await expect(digits(desktop)).toHaveValue("");
+  await expect(popup(desktop)).toBeVisible();
   await desktop.locator("#typing").evaluate((field) => field.remove());
   for (const page of [desktop, mobile]) await page.screenshot({ path: shotPath(`real-popup-${page.viewportSize().width}.png`) });
   await digits(mobile).pressSequentially(last(pairing));

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import path from "node:path";
 import { ClaudeQuotaService } from "./claude-quota.js";
+import { HOURLY, logSwallowed } from "./observability.js";
 import { refreshExpiredWindow } from "./usage.js";
 import { planBadge } from "./subscription-plan.js";
 
@@ -53,7 +54,7 @@ export class ClaudeAccountQuotas {
         try {
           if (!this.services.has(account.id)) this.services.set(account.id, this.quotaFactory(account.id));
           await this.services.get(account.id).refresh({ choosing: choosing && account.enabled !== false });
-        } catch { /* A missing or expired profile must not break the others. */ }
+        } catch (error) { logSwallowed(`claude-quota.${account.id}`, error, { repeatMs: HOURLY }); /* A missing or expired profile must not break the others. */ }
       }
       return this.view();
     })().finally(() => { this.pending = null; });

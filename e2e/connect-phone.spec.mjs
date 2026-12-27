@@ -22,17 +22,18 @@ for (const [width, theme] of [[1280, "noyau"], [1280, "light"], [390, "noyau"], 
   await expect(dialog).toContainText("Pixel 9 Pro");
   await expect(dialog).toContainText("Il sera connecté au compte Sam");
   const field = dialog.getByLabel("Saisis les 3 derniers chiffres affichés sur le téléphone");
-  await expect(field).not.toBeFocused();
   await expect(field).toHaveAttribute("inputmode", "numeric");
   // Escape is not an answer.
   await page.keyboard.press("Escape");
   await expect(dialog).toBeVisible();
   const box = await dialog.boundingBox();
   expect(box.x).toBeGreaterThanOrEqual(0); expect(box.x + box.width).toBeLessThanOrEqual(width);
+  if (width > 760) expect(Math.abs(box.x + box.width / 2 - width / 2) + Math.abs(box.y + box.height / 2 - 410)).toBeLessThan(4);
   await expect(field).toBeEnabled();
+  await expect(field).toBeFocused();
   expect(await auditUi(page, { scope: ".phone-approval" })).toEqual([]);
   await page.screenshot({ path: shotPath(`phone-popup-${width}-${theme}.png`) });
-  await field.pressSequentially("456");
+  await page.keyboard.type("456");
   await expect(dialog).toBeHidden();
   expect(await page.evaluate(() => [window.decisions, window.paired])).toEqual([[{ pairingId: "p1", approve: true, digits: "456" }], true]);
 });
@@ -54,6 +55,7 @@ test("A wrong entry says how to go on, and the panel can let phones ask again", 
   await expect(field).toBeEnabled();
   await field.pressSequentially("999");
   await expect(page.getByRole("dialog", { name: "Demande refusée" })).toContainText("Connecter un téléphone");
+  await page.getByRole("dialog").getByRole("button", { name: "Fermer" }).last().click();
   await page.getByRole("button", { name: "Accepter les demandes" }).click({ timeout: 8000 });
   await expect(page.getByRole("button", { name: "Accepter les demandes" })).toHaveCount(0);
 });

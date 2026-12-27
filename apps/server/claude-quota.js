@@ -88,6 +88,7 @@ export class ClaudeQuotaService {
     this.throttles = 0;
     this.probedAt = 0;
     this.refusedToken = null;
+    this.probeStatus = null;
   }
 
   start() {
@@ -146,10 +147,12 @@ export class ClaudeQuotaService {
     }
     if (!token) return this.store.get(this.storeKey);
     if (renewal.renewed) this.throttledUntil = 0;
-    if (this.now() < this.throttledUntil) return this.store.get(this.storeKey);
+    // A long-lived token has another way to its quota: throttling of the usage endpoint must not hide it.
+    const unread = () => (credentials.longLived ? this.refreshFromProbe(token, choosing) : this.store.get(this.storeKey));
+    if (this.now() < this.throttledUntil) return unread();
 
     const response = await this.fetch(USAGE_URL, { headers: oauthHeaders(token, this.cliVersion()), signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
-    if (credentials.longLived && [401, 403].includes(response.status)) return this.refreshFromProbe(token, choosing);
+    if (credentials.longLived && [401, 403].includes(response.status)) return unread();
     if (response.ok) {
       this.throttles = 0;
       const body = await response.json();
@@ -171,7 +174,7 @@ export class ClaudeQuotaService {
       this.throttles += 1;
       const wait = retryAfterMs(response.headers?.get?.("retry-after"), this.now()) ?? this.interval * 2 ** (this.throttles - 1);
       this.throttledUntil = this.now() + Math.min(wait, 6 * HOUR);
-      return this.store.get(this.storeKey);
+      return unread();
     }
     if (response.status === 401 || response.status === 403) {
       const previous = this.store.get(this.storeKey);
@@ -198,6 +201,9 @@ export class ClaudeQuotaService {
     const { status, quota } = await probeClaudeToken(token, { fetchImpl: this.fetch, cliVersion: this.cliVersion() });
     this.refusedToken = status === 401 ? token : null;
     this.tokenExpired = status === 401;
+    // Said once per answer: the card alone cannot tell why there is no figure.
+    if (!quota && this.probeStatus !== status) this.log.warn?.(`[Claude quota] no quota in the answer (${this.storeKey}): HTTP ${status}`);
+    this.probeStatus = quota ? null : status;
     if (!quota) return previous;
     const reading = { ...quota, source: "usage-live" };
     await this.store.set(this.storeKey, reading);
