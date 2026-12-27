@@ -162,6 +162,7 @@ button.mission-board:hover > .mission-board-current { color: var(--ny-text); tex
 
 @media (max-width: 759px) {
   .mission-entry { padding: var(--ny-space-3); }
+  .mission-answer-form input { min-height: var(--ny-control-touch); }
   .missions-bar .nyp-segmented > button { min-height: var(--ny-control-touch); }
   button.mission-board { min-height: var(--ny-control-touch); }
   .mission-entry-details > .nyp-button { width: 100%; min-height: var(--ny-control-touch); }
