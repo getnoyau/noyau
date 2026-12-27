@@ -92,5 +92,5 @@ test("a write the secure store refuses falls back to localStorage, and the next 
 });
 
 test("the secure keys cover every token and cookie jar of the app", () => {
-  assert.deepEqual([...SECURE_KEYS].sort(), ["noyau:home-cookies", "noyau:home-token", "noyau:token", "token"]);
+  assert.deepEqual([...SECURE_KEYS].sort(), ["noyau:home-cookies", "noyau:home-token", "noyau:server-tokens", "noyau:token", "token"]);
 });

@@ -82,13 +82,11 @@ for (const [width, height] of SIZES) {
       await page.goto("/e2e/connect-phone.html");
       await page.getByRole("button", { name: "QR code" }).click();
       await expect(page.getByText("Scan with your phone's camera")).toBeVisible();
-      await page.getByRole("button", { name: "Connect", exact: true }).click();
-      await expect(page.getByTestId("connect-phone-state")).toContainText("Waiting for a phone");
       await check(page, "connect-phone", ".settings-list", { width, height });
-      // The phone shows up: the code is compared in a dialog, then the state says it is connected.
+      // The phone shows up: its code is compared in a popup, then the popup leaves.
       await page.evaluate(() => window.phoneArrives());
       await page.getByRole("dialog").getByRole("button", { name: "Allow" }).click();
-      await expect(page.getByRole("status").filter({ hasText: "is connected" })).toBeVisible();
+      await expect(page.getByRole("dialog")).toBeHidden();
     });
 
     test("setup guide: each step fits, the quota choice folds away", async ({ page }) => {

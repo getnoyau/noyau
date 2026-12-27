@@ -30,6 +30,21 @@ export function pinFromScan(text) {
   try { const pin = new URL(String(text || "").trim()).searchParams.get("pin"); return isSpkiPin(pin) ? pin : null; } catch { return null; }
 }
 
+// Only these can be probed, pinned or paired: the native side refuses any other host.
+export function isPrivateAddress(origin) {
+  try { return PRIVATE_V4.test(new URL(origin).hostname); } catch { return false; }
+}
+
+// Why a server that did not answer cannot be trusted: "changed" (not the key pinned before), "unknown" (a key this
+// phone never pinned), or null (nothing answers, or the key is the pinned one). The probe sends no HTTP request.
+export async function certificateProblem({ origin, pin, pairing }) {
+  if (!pairing?.measure || !isPrivateAddress(origin)) return null;
+  let spki;
+  try { spki = await pairing.measure(origin); } catch { return null; }
+  if (!isSpkiPin(spki) || spki === pin) return null;
+  return pin ? "changed" : "unknown";
+}
+
 export function createNativePairing(native = plugin) {
   return {
     async discover({ timeoutMs = 4000 } = {}) {
@@ -47,6 +62,8 @@ export function createNativePairing(native = plugin) {
         return { status: Number(answer.status), body: parsed, spki: answer.spki || null };
       };
     },
+    // TLS handshake only, to tell an untrusted certificate from a server that is away.
+    measure: async (origin) => (await native.probe({ url: origin })).spki,
     // Native only stores a pin it measured itself on this origin during this session.
     pin: (origin, spki) => native.pin({ origin, spki }),
     // QR path: measure the key now, pin only if it matches what the computer screen showed.

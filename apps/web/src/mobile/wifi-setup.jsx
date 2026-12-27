@@ -1,34 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import React, { useCallback, useEffect, useRef, useState } from "react";
-import { AppIcon } from "../app-icon.jsx";
+import React, { useEffect, useRef, useState } from "react";
 import { tr, trKey } from "../i18n.js";
 import { beginPairing, pairingWindowOpen, pollPairing } from "../../../../packages/shared/wifi-pairing-phone.js";
 import { formatCode } from "../../../../packages/shared/wifi-pairing-protocol.js";
-
-// Setup screen: computers announcing Noyau on this Wi-Fi come first, QR code and address after.
-export function WifiServers({ pairing, onPick }) {
-  const [servers, setServers] = useState([]);
-  const [searching, setSearching] = useState(true);
-  const [failed, setFailed] = useState(false);
-  const search = useCallback(async () => {
-    setSearching(true); setFailed(false);
-    try { setServers(await pairing.discover()); } catch { setFailed(true); setServers([]); } finally { setSearching(false); }
-  }, [pairing]);
-  useEffect(() => { void search(); }, [search]);
-  return <section className="native-wifi" aria-labelledby="native-wifi-title" aria-busy={searching}>
-    <h3 id="native-wifi-title">{tr("mobile.wiFi")}</h3>
-    {servers.length > 0 && <ul className="native-wifi__list">{servers.map((server) => <li key={server.id}>
-      <button type="button" className="native-wifi__server" onClick={() => onPick(server)}>
-        <AppIcon name="globe" size={20} />
-        <span><strong>{tr("mobile.noyauFound", server.name)}</strong><small>{server.origin.replace(/^https:\/\//, "")}</small></span>
-        <b>{tr("common.connect")}<AppIcon name="chevron" size={16} /></b>
-      </button>
-    </li>)}</ul>}
-    {searching && servers.length === 0 && <p className="native-wifi__status" role="status"><span className="native-wifi__spinner" aria-hidden="true" />{tr("mobile.lookingNoyauWiFi")}</p>}
-    {!searching && servers.length === 0 && <p className="native-wifi__status">{failed ? tr("mobile.searchFailedAllowLocalNetwork") : tr("mobile.noNoyauFoundWiFi")}</p>}
-    {!searching && <button type="button" className="native-welcome__inline native-wifi__again" onClick={search}>{tr("mobile.searchAgain")}</button>}
-  </section>;
-}
 
 const PROBLEMS = {
   "no-window": trKey("misc.computerOpenNoyauSettingsMy"),
@@ -99,21 +73,18 @@ export function WifiPairing({ server, pairing, onPaired, onBack }) {
     return () => { alive.current = false; clearTimeout(timer); };
   }, [server, pairing]);
 
-  return <section className="native-welcome__connect native-pair" aria-labelledby="native-pair-title">
-    <h2 id="native-pair-title">{tr("mobile.connecting", server.name)}</h2>
-    {state.step === "waiting" && <>
-      <p className="native-pair__check">{state.reason === "busy"
-        ? <><strong>{tr("mobile.anotherPhoneAlreadyConnecting")}</strong>{tr("mobile.codeWillShowUpHere")}</>
-        : <><strong>{tr("mobile.openConnectionComputer")}</strong>{tr("mobile.noyauSettingsMyAccountConnect")}</>}</p>
-      <p className="native-wifi__status" role="status"><span className="native-wifi__spinner" aria-hidden="true" />{tr("mobile.waitingComputer")}</p>
-    </>}
-    {state.step === "start" && <p className="native-wifi__status" role="status"><span className="native-wifi__spinner" aria-hidden="true" />{tr("mobile.connectingComputer")}</p>}
-    {state.code && <>
-      <p className="native-pair__code" aria-label={tr("common.code2", state.code.split("").join(" "))}>{formatCode(state.code)}</p>
-      <p className="native-pair__check"><strong>{tr("mobile.checkComputerShowsSameCode")}</strong>{tr("mobile.thenClickAllowComputerIf")}</p>
-      <p className="native-wifi__status" role="status"><span className="native-wifi__spinner" aria-hidden="true" />{state.step === "saving" ? tr("mobile.connectionAllowedOpening") : tr("mobile.waitingComputer")}</p>
-    </>}
-    {state.step === "stopped" && <p className="native-welcome__error" role="alert">{state.text}</p>}
-    <button type="button" className="native-welcome__demo native-pair__back" onClick={onBack}><AppIcon name="chevron-left" size={18} /><span><strong>{state.step === "stopped" ? tr("common.back") : tr("common.cancel")}</strong></span></button>
-  </section>;
+  const stopped = state.step === "stopped";
+  const busy = state.step === "waiting" && state.reason === "busy";
+  // A server from before the popup still needs its connection window opened by hand.
+  const oldServer = state.step === "waiting" && state.reason !== "busy";
+  const title = stopped ? tr("mobile.notConnectedTitle") : busy ? tr("mobile.anotherPhoneAlreadyConnecting") : oldServer ? tr("mobile.openConnectionComputer") : tr("mobile.allowPhoneOnNoyau");
+  const text = busy ? tr("mobile.codeWillShowUpHere") : oldServer ? tr("mobile.noyauSettingsMyAccountConnect") : state.code ? tr("mobile.sameCodeOn", server.name) : "";
+
+  return <>
+    <header className="native-welcome__head"><h1>{title}</h1>{!stopped && text && <p>{text}</p>}</header>
+    {state.code && !stopped && <p className="native-pair__code" aria-label={tr("common.code2", state.code.split("").join(" "))}>{formatCode(state.code)}</p>}
+    {!stopped && <p className="native-wifi__status" role="status"><span className="native-wifi__spinner" aria-hidden="true" />{state.step === "saving" ? tr("mobile.connectionAllowedOpening") : state.step === "start" ? tr("mobile.connectingComputer") : tr("mobile.waitingComputer")}</p>}
+    {stopped && <p className="native-welcome__error" role="alert">{state.text}</p>}
+    <button type="button" className="native-welcome__secondary" onClick={onBack}>{stopped ? tr("common.back") : tr("common.cancel")}</button>
+  </>;
 }

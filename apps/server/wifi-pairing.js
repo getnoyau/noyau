@@ -1,16 +1,17 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Wi-Fi phone pairing: a person opens a 2-minute window from their own settings, a phone on the LAN runs the
-// commitment protocol (packages/shared/wifi-pairing-protocol.js), the person compares the code and approves on the computer.
-// One window and one request at a time for the whole server, so a phone can never land on another account.
+// Phone pairing: a phone on the private network runs the commitment protocol
+// (packages/shared/wifi-pairing-protocol.js), every signed-in Noyau page shows its name and code, and the person who
+// allows it, after comparing the code, signs the phone in to their own account. One request at a time.
 import crypto from "node:crypto";
 import { commitment, comparisonCode, envelopeKey, generateKeyPair, importPublicKey, randomNonce, seal, transcriptHash, fromBase64Url, NONCE_BYTES } from "../../packages/shared/wifi-pairing-protocol.js";
 
-const WINDOW_MS = 2 * 60 * 1000;
 const REQUEST_MS = 2 * 60 * 1000;
 const LIMIT_WINDOW_MS = 10 * 60 * 1000;
 const PER_IP_LIMIT = 5;
 const GLOBAL_LIMIT = 20;
 const REFUSED_BLOCK_MS = 10 * 60 * 1000;
+// After a refusal nobody may ask for a minute: changing address must not bring the popup straight back.
+const REFUSED_QUIET_MS = 60 * 1000;
 // A waiting phone asks every 2 s; a minute's budget stays well above that and far below anything useful for scanning.
 const READY_LIMIT_PER_MINUTE = 60;
 const SEEN_KEYS_MAX = 500;
@@ -23,9 +24,9 @@ const cleanDevice = (value) => String(value || "").replace(/[\u0000-\u001f\u007f
 const keyFingerprint = (key) => crypto.createHash("sha256").update(String(key)).digest("hex");
 
 export class WifiPairing {
-  constructor({ spki, issue, audit = () => {}, enabled = () => true, now = Date.now, windowMs = WINDOW_MS, requestMs = REQUEST_MS, perIpLimit = PER_IP_LIMIT, globalLimit = GLOBAL_LIMIT } = {}) {
-    Object.assign(this, { spki, issue, audit, enabled, now, windowMs, requestMs, perIpLimit, globalLimit });
-    this.window = null;
+  constructor({ spki, issue, audit = () => {}, enabled = () => true, notify = () => {}, now = Date.now, requestMs = REQUEST_MS, perIpLimit = PER_IP_LIMIT, globalLimit = GLOBAL_LIMIT } = {}) {
+    Object.assign(this, { spki, issue, audit, enabled, notify, now, requestMs, perIpLimit, globalLimit });
+    this.quietUntil = 0;
     this.request = null;
     this.attempts = [];
     this.blocked = new Map();
@@ -37,50 +38,22 @@ export class WifiPairing {
   #expire() {
     const at = this.now();
     if (this.request && this.request.expiresAt <= at) {
-      this.audit("wifi-pairing.expired", { profileId: this.request.profileId, device: this.request.device, ip: this.request.ip });
+      this.audit("wifi-pairing.expired", { device: this.request.device, ip: this.request.ip });
       this.request = null;
-      if (this.window && this.window.expiresAt <= at) this.window = null;
     }
-    // A pending request keeps its window alive until it is settled or expires itself.
-    if (this.window && this.window.expiresAt <= at && !this.request) this.window = null;
     this.attempts = this.attempts.filter((item) => item.at > at - LIMIT_WINDOW_MS);
     for (const [ip, until] of this.blocked) if (until <= at) this.blocked.delete(ip);
     for (const [key, until] of this.seenKeys) if (until <= at) this.seenKeys.delete(key);
     for (const [id, item] of this.delivered) if (item.until <= at) this.delivered.delete(id);
   }
 
-  openWindow({ profileId, sessionId = null }) {
-    if (!this.enabled()) throw new PairingError(403, "pairing-disabled", "Wi-Fi phone pairing is disabled by an administrator.");
+  // What every signed-in page shows: the request waiting for an answer, if any.
+  status() {
     this.#expire();
-    if (this.window && this.window.profileId !== profileId) throw new PairingError(409, "window-busy", "Another account is already pairing a phone. Try again in two minutes.");
-    if (this.request && this.request.profileId === profileId) throw new PairingError(409, "request-pending", "A phone is already waiting for your confirmation.");
-    this.window = { profileId, sessionId, openedAt: this.now(), expiresAt: this.now() + this.windowMs };
-    this.audit("wifi-pairing.window-open", { profileId });
-    return this.status(profileId);
-  }
-
-  closeWindow({ profileId }) {
-    this.#expire();
-    if (!this.window || this.window.profileId !== profileId) return this.status(profileId);
-    if (this.request && this.request.profileId === profileId && this.request.state !== "approved") {
-      this.audit("wifi-pairing.denied", { profileId, device: this.request.device, ip: this.request.ip, reason: "window-closed" });
-      this.request = null;
-    }
-    this.window = null;
-    this.audit("wifi-pairing.window-closed", { profileId });
-    return this.status(profileId);
-  }
-
-  // What the owner's settings panel shows; any other profile only learns whether it can open a window.
-  status(profileId) {
-    this.#expire();
-    const own = this.window?.profileId === profileId;
-    const request = own && this.request?.profileId === profileId ? this.request : null;
+    const request = this.request;
     return {
       enabled: Boolean(this.enabled()),
-      busy: Boolean(this.window && !own),
-      window: own ? { expiresAt: this.window.expiresAt } : null,
-      request: request ? { id: request.id, device: request.device, state: request.state, code: request.state === "awaiting" ? request.code : null, expiresAt: request.expiresAt } : null,
+      request: request?.state === "awaiting" ? { id: request.id, device: request.device, code: request.code, expiresAt: request.expiresAt } : null,
     };
   }
 
@@ -93,7 +66,7 @@ export class WifiPairing {
     return null;
   }
 
-  // Waiting phone: is a window open for a new request? Does not spend the start attempts, and never says whose window it is.
+  // Waiting phone: may a new request start? Does not spend the start attempts.
   ready({ ip }) {
     this.#expire();
     if (!this.enabled()) throw new PairingError(403, "pairing-disabled", "Wi-Fi pairing is disabled on this server.");
@@ -103,7 +76,7 @@ export class WifiPairing {
     hits.push(at);
     this.readyHits.set(ip, hits);
     if (this.readyHits.size > SEEN_KEYS_MAX) this.readyHits.delete(this.readyHits.keys().next().value);
-    return { open: Boolean(this.window && !this.request) };
+    return { open: !this.request && this.quietUntil <= at };
   }
 
   async start({ phoneKey, device, ip }) {
@@ -112,8 +85,9 @@ export class WifiPairing {
     if (!this.enabled()) { this.audit("wifi-pairing.refused", { ip, device: label, reason: "disabled" }); throw new PairingError(403, "pairing-disabled", "Wi-Fi pairing is disabled on this server."); }
     const limited = this.#limit(ip);
     if (limited) { this.audit("wifi-pairing.rate-limited", { ip, device: label, scope: limited }); throw new PairingError(429, "rate-limited", "Too many attempts. Try again later."); }
-    if (!this.window) { this.audit("wifi-pairing.refused", { ip, device: label, reason: "no-window" }); throw new PairingError(403, "no-window", "On the computer, open Settings › Connect a phone, then try again."); }
-    if (this.request) { this.audit("wifi-pairing.refused", { ip, device: label, reason: "busy", profileId: this.window.profileId }); throw new PairingError(409, "busy", "Another request is in progress. Try again in two minutes."); }
+    // A phone asking again replaces its own pending request; another one waits its turn.
+    if (this.request && (this.request.ip !== ip || this.request.state === "deciding")) { this.audit("wifi-pairing.refused", { ip, device: label, reason: "busy" }); throw new PairingError(409, "busy", "Another request is in progress. Try again in two minutes."); }
+    if (this.quietUntil > this.now()) { this.audit("wifi-pairing.refused", { ip, device: label, reason: "quiet" }); throw new PairingError(409, "busy", "A request was just declined. Try again in a minute."); }
     try { await importPublicKey(phoneKey); } catch { this.audit("wifi-pairing.refused", { ip, device: label, reason: "bad-key" }); throw new PairingError(400, "bad-key", "Invalid phone key."); }
     const seen = keyFingerprint(phoneKey);
     if (this.seenKeys.has(seen)) { this.audit("wifi-pairing.refused", { ip, device: label, reason: "replay" }); throw new PairingError(409, "replay", "Request already used. Start again from the phone."); }
@@ -125,10 +99,10 @@ export class WifiPairing {
     const serverNonce = randomNonce();
     const id = crypto.randomBytes(16).toString("hex");
     this.request = {
-      id, profileId: this.window.profileId, device: label, ip, spki, phoneKey, serverKey: server.publicKey, serverPrivate: server.privateKey, serverNonce,
+      id, device: label, ip, spki, phoneKey, serverKey: server.publicKey, serverPrivate: server.privateKey, serverNonce,
       phoneNonce: null, code: null, state: "committed", createdAt: this.now(), expiresAt: this.now() + this.requestMs,
     };
-    this.audit("wifi-pairing.request", { profileId: this.request.profileId, device: label, ip });
+    this.audit("wifi-pairing.request", { device: label, ip });
     return { pairingId: id, commitment: await commitment({ serverNonce, spki, phoneKey, serverKey: server.publicKey }), serverKey: server.publicKey, expiresAt: this.request.expiresAt };
   }
 
@@ -143,38 +117,44 @@ export class WifiPairing {
   async reveal({ pairingId, phoneNonce, ip }) {
     const request = this.#current(pairingId, ip);
     if (!request) throw new PairingError(404, "unknown", "Request expired. Start again from the phone.");
-    if (request.state !== "committed") { this.audit("wifi-pairing.refused", { ip, reason: "replay", profileId: request.profileId }); throw new PairingError(409, "replay", "Step already completed."); }
+    if (request.state !== "committed") { this.audit("wifi-pairing.refused", { ip, reason: "replay" }); throw new PairingError(409, "replay", "Step already completed."); }
     try { fromBase64Url(phoneNonce, { length: NONCE_BYTES }); } catch { throw new PairingError(400, "bad-nonce", "Invalid nonce."); }
     request.phoneNonce = phoneNonce;
     request.code = await comparisonCode({ spki: request.spki, phoneKey: request.phoneKey, serverKey: request.serverKey, phoneNonce, serverNonce: request.serverNonce });
     request.state = "awaiting";
+    this.notify({ id: request.id, device: request.device });
     return { serverNonce: request.serverNonce };
   }
 
-  // Only the person who opened the window decides, from one of their own sessions.
+  // The first person to answer decides; an approved phone joins their account (the routes only accept a person).
   async decide({ profileId, pairingId, approve }) {
     this.#expire();
     const request = this.request;
-    if (!request || request.id !== pairingId || request.profileId !== profileId) throw new PairingError(404, "unknown", "Cette demande n'existe plus.");
+    if (!request || request.id !== pairingId || request.state === "deciding") throw new PairingError(404, "unknown", "This request no longer exists.");
     if (request.state !== "awaiting") throw new PairingError(409, "not-ready", "The phone has not displayed its code yet.");
     if (!approve) {
       this.audit("wifi-pairing.denied", { profileId, device: request.device, ip: request.ip });
       this.blocked.set(request.ip, this.now() + REFUSED_BLOCK_MS);
-      request.state = "refused";
-      this.delivered.set(request.id, { state: "refused", ip: request.ip, until: this.now() + this.requestMs });
+      this.quietUntil = this.now() + REFUSED_QUIET_MS;
       this.request = null;
-      this.window = null;
+      this.delivered.set(request.id, { state: "refused", ip: request.ip, until: this.now() + this.requestMs });
       return { state: "refused" };
     }
-    const issued = await this.issue(profileId, { device: request.device, ip: request.ip });
-    const transcript = await transcriptHash({ pairingId: request.id, spki: request.spki, phoneKey: request.phoneKey, serverKey: request.serverKey, phoneNonce: request.phoneNonce, serverNonce: request.serverNonce });
-    const key = await envelopeKey({ privateKey: request.serverPrivate, peerKey: request.phoneKey, transcript });
-    const { sessionId = null, ...payload } = issued;
-    const envelope = await seal(key, payload);
-    this.audit("wifi-pairing.approved", { profileId, device: request.device, ip: request.ip, sessionId });
-    this.delivered.set(request.id, { state: "approved", envelope, ip: request.ip, until: this.now() + this.requestMs });
-    this.request = null;
-    this.window = null;
+    // Set before the first await: a second answer from another page finds nothing left to decide.
+    request.state = "deciding";
+    try {
+      const issued = await this.issue(profileId, { device: request.device, ip: request.ip });
+      const transcript = await transcriptHash({ pairingId: request.id, spki: request.spki, phoneKey: request.phoneKey, serverKey: request.serverKey, phoneNonce: request.phoneNonce, serverNonce: request.serverNonce });
+      const key = await envelopeKey({ privateKey: request.serverPrivate, peerKey: request.phoneKey, transcript });
+      const { sessionId = null, ...payload } = issued;
+      const envelope = await seal(key, payload);
+      this.audit("wifi-pairing.approved", { profileId, device: request.device, ip: request.ip, sessionId });
+      this.delivered.set(request.id, { state: "approved", envelope, ip: request.ip, until: this.now() + this.requestMs });
+    } catch (error) {
+      request.state = "awaiting";
+      throw error;
+    }
+    if (this.request === request) this.request = null;
     return { state: "approved" };
   }
 

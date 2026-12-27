@@ -22,39 +22,35 @@ function phone(port, headers = {}) {
   });
 }
 
-test("a non-admin pairs a phone over the LAN, only through their own window", { skip: !hasTmux && "tmux missing", timeout: 120_000 }, async (t) => {
+test("a phone on the private network is allowed from a signed-in page, into that person's account", { skip: !hasTmux && "tmux missing", timeout: 120_000 }, async (t) => {
   const server = await startServer(t);
   const call = phone(server.port);
 
-  await assert.rejects(beginPairing({ call, device: "Pixel test" }), { code: "no-window" }, "no window open: refused, nobody asked");
   assert.equal((await phone(server.port, { origin: "https://evil.example" })("/api/pairing/start", {})).body.code, "browser", "browser pages cannot drive the protocol");
-
-  const opened = await server.sam("POST", "/api/pairing/window");
-  assert.equal(opened.status, 200, JSON.stringify(opened.data));
-  assert.ok(opened.data.window.expiresAt > Date.now());
-  assert.match(opened.data.link.url, /^https:\/\//);
-  assert.equal((await server.kim("POST", "/api/pairing/window")).data.code, "window-busy", "one window for the whole server");
+  assert.equal((await server.sam("GET", "/api/pairing/request")).data.request, null);
+  const settings = await server.sam("GET", "/api/pairing/window");
+  assert.match(settings.data.link.url, /^https:\/\//);
 
   const pairing = await beginPairing({ call, device: "Pixel test" });
-  const samView = await server.sam("GET", "/api/pairing/window");
-  assert.equal(samView.data.request.code, pairing.code, "the same code on the computer and the phone");
-  assert.equal(samView.data.request.device, "Pixel test");
-  const kimView = await server.kim("GET", "/api/pairing/window");
-  assert.equal(kimView.data.request, null, "another account never sees the request");
-  assert.equal((await server.alex("GET", "/api/pairing/window")).data.request, null, "not even an admin");
-
-  assert.equal((await server.kim("POST", "/api/pairing/decide", { json: { pairingId: samView.data.request.id, approve: true } })).status, 404, "nobody approves for another profile");
-  assert.equal((await server.alex("POST", "/api/pairing/decide", { json: { pairingId: samView.data.request.id, approve: true } })).status, 404);
+  for (const person of [server.sam, server.kim]) {
+    const view = await person("GET", "/api/pairing/request");
+    assert.equal(view.data.request.code, pairing.code, "the same code on every signed-in page");
+    assert.equal(view.data.request.device, "Pixel test");
+  }
+  assert.equal((await server.alex("GET", "/api/pairing/request")).data.code, "person-only", "the access key is not a person");
+  const { id } = (await server.sam("GET", "/api/pairing/request")).data.request;
   assert.deepEqual(await pollPairing({ call, pairing }), { state: "pending" }, "no token before approval");
 
-  assert.equal((await server.sam("POST", "/api/pairing/decide", { json: { pairingId: samView.data.request.id, approve: true } })).status, 200);
+  assert.equal((await server.alex("POST", "/api/pairing/decide", { json: { pairingId: id, approve: true } })).status, 403, "nor may it allow a phone");
+  assert.equal((await server.sam("POST", "/api/pairing/decide", { json: { pairingId: id, approve: true } })).status, 200);
+  assert.equal((await server.kim("POST", "/api/pairing/decide", { json: { pairingId: id, approve: true } })).status, 404, "answered once");
   const done = await pollPairing({ call, pairing });
   assert.equal(done.state, "approved");
   assert.equal(done.profile.id, "sam");
   assert.deepEqual(await pollPairing({ call, pairing }), { state: "expired" }, "delivered once");
 
   const session = await server.anyone(done.token)("GET", "/api/auth/session");
-  assert.equal(session.data.profile.name, "Sam", "the token is for the profile that approved");
+  assert.equal(session.data.profile.name, "Sam", "the token is for the person who allowed it");
   const own = await server.sam("GET", "/api/auth/sessions");
   const device = own.data.sessions.find((item) => item.device === "Pixel test");
   assert.ok(device, "listed in the account's own devices");
@@ -68,7 +64,5 @@ test("a non-admin pairs a phone over the LAN, only through their own window", { 
   assert.equal(off.status, 200);
   assert.equal(off.data.pairing, false);
   assert.equal(off.data.announcing, false);
-  assert.equal((await server.sam("POST", "/api/pairing/window")).data.code, "pairing-disabled");
-  await server.alex("PUT", "/api/pairing/settings", { json: { pairing: true } });
-  assert.equal((await server.kim("POST", "/api/pairing/window")).status, 200, "the window closed after one phone");
+  await assert.rejects(beginPairing({ call, device: "Pixel test" }), { code: "pairing-disabled" });
 });

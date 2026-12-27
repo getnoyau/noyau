@@ -2,16 +2,19 @@
 import { AppIcon } from "./app-icon.jsx";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { isNative, nativeServer, saveNativeServer, openRetailer, nativeNetworkStatus, shareNativeCertificate, downloadNativeRelease } from "./native-mobile.js";
-import { loadBundledHome, networkLabel, probeNoyau, wireGuardConfigured } from "./native-connection.js";
+import { loadBundledHome, probeNoyau } from "./native-connection.js";
 import { Capacitor } from "@capacitor/core";
 import { PROJECT_URL, STORE_BUILD, serverFromScan, startNativeDemo } from "./native-store.js";
 import { QrScanner } from "./mobile/qr-scanner.jsx";
 import { NOYAU_HOME_APP, NoyauHomeFinder } from "./noyau-home-finder.jsx";
 import { HomeE2eStatus } from "./noyau-home-e2e-status.jsx";
-import { homeKeyFromScan, isHomeServer, markHomeServer, pinHomeKey } from "./noyau-home-e2e.js";
+import { homeKeyFromScan, markHomeServer, pinHomeKey } from "./noyau-home-e2e.js";
 import { noteLocalConnection } from "./noyau-home-offer.js";
-import { WifiPairing, WifiServers } from "./mobile/wifi-setup.jsx";
-import { nativePairing, pinFromScan } from "./wifi-pairing-native.js";
+import { WifiPairing } from "./mobile/wifi-setup.jsx";
+import { ComputerList } from "./mobile/computer-list.jsx";
+import { AddressScreen } from "./mobile/address-screen.jsx";
+import { certificateProblem, nativePairing, pinFromScan } from "./wifi-pairing-native.js";
+import { knownServer, rememberServer } from "./known-servers.js";
 import { rememberSessionToken } from "./session-token.js";
 import { Modal } from "./ui/modal.jsx";
 import "./mobile-setup.css";
@@ -43,26 +46,6 @@ async function shareInstallLink(text, url) {
 
 const defaultRuntime = { readServer: nativeServer, saveServer: saveNativeServer, loadHome: loadBundledHome, network: nativeNetworkStatus, probe: probeNoyau, shareCertificate: shareNativeCertificate, platform: () => Capacitor.getPlatform(), startDemo: () => startNativeDemo(), openLink: openRetailer, share: shareInstallLink, pairing: nativePairing(), rememberToken: rememberSessionToken };
 
-// First launch with no known server (store app): QR code or address, serverless demo, install link.
-function ConnectFirst({ onScan, onSubmit, onDemo, onDiscover, onHome = null, wifi = null }) {
-  const [address, setAddress] = useState("");
-  return <section className="native-welcome__connect" aria-labelledby="native-connect-title">
-    <h2 id="native-connect-title">{tr("mobile.connectNoyauServer")}</h2>
-    <p className="native-welcome__lead">{tr("mobile.connectLead")}</p>
-    {wifi}
-    <button type="button" className="native-welcome__primary" onClick={onScan}><AppIcon name="scan" size={20} /><span>{tr("mobile.scanQrCode")}</span></button>
-    <details className="native-welcome__more">
-      <summary>{tr("mobile.useServerAddress")}</summary>
-      <form className="native-welcome__address" onSubmit={(event) => { event.preventDefault(); onSubmit(address); }}>
-        <div><input id="native-first-server" aria-label={tr("mobile.enterServerAddress")} type="url" inputMode="url" value={address} onChange={(event) => setAddress(event.target.value)} placeholder="https://noyau.example.com" autoCapitalize="none" autoCorrect="off" spellCheck={false} /><button type="submit" disabled={!address.trim()}>{tr("common.connect")}</button></div>
-      </form>
-    </details>
-    {onHome && <button type="button" className="native-welcome__demo" onClick={onHome}><AppIcon name="home" size={18} /><span><strong>{tr("mobile.findMyInstanceNoyauConnect")}</strong><small>{tr("mobile.emailSignNoVpn")}</small></span></button>}
-    <button type="button" className="native-welcome__demo" onClick={onDemo}><AppIcon name="play" size={18} /><span><strong>{tr("mobile.tryDemo")}</strong><small>{tr("mobile.sampleDataNoServerAccount")}</small></span></button>
-    <button type="button" className="native-welcome__inline native-welcome__discover-link" onClick={onDiscover}>{tr("mobile.noNoyauComputerYet")}</button>
-  </section>;
-}
-
 const DOWNLOAD_PATHS = { fr: "/fr/telecharger/", es: "/es/descargar/", de: "/de/download/", en: "/download/" };
 export const installPageUrl = (language = currentLanguage()) => `${PROJECT_URL}${DOWNLOAD_PATHS[language] || DOWNLOAD_PATHS.en}`;
 
@@ -91,17 +74,38 @@ function DiscoverNoyau({ onShare, onDemo, onSite, onBack }) {
   </section>;
 }
 
+const nameOf = (origin) => knownServer(origin)?.name || new URL(origin).hostname;
+
+// What the main screen says about the server in use: a title, one sentence, and at most one button.
+function describe({ server, outcome, network }) {
+  if (network && !network.connected) return { title: tr("mobile.noNetworkTitle"), text: tr("mobile.turnOnWiFiOrVpn") };
+  if (!server) return { title: tr("mobile.chooseYourComputer"), text: tr("mobile.computerRunningNoyau") };
+  if (!outcome) return { title: tr("mobile.connecting", nameOf(server)), text: server.replace(/^https:\/\//, "") };
+  if (outcome.reachable) return { title: nameOf(server), text: server.replace(/^https:\/\//, "") };
+  if (outcome.problem === "changed") return { title: tr("mobile.identityChangedTitle"), text: tr("mobile.identityChangedText") };
+  if (outcome.problem === "unknown") return { title: tr("mobile.identityUnverifiedTitle"), text: tr("mobile.identityUnverifiedText") };
+  return { title: tr("mobile.unreachableTitle", nameOf(server)), text: new URL(server).port ? tr("mobile.unreachableText") : tr("mobile.unreachableAddPort") };
+}
+
 export function NativeServerSetup({ onOffline, onOnline = () => {}, onClose, runtime = defaultRuntime, startWithHome = false }) {
-  const [home, setHome] = useState(null); const [server, setServer] = useState(""); const [network, setNetwork] = useState(null); const [connection, setConnection] = useState(null); const [checking, setChecking] = useState(true); const [loaded, setLoaded] = useState(false); const [advanced, setAdvanced] = useState(false); const [scanning, setScanning] = useState(false); const [url, setUrl] = useState(""); const [error, setError] = useState(""); const [finding, setFinding] = useState(startWithHome); const [discovering, setDiscovering] = useState(false); const [pairingWith, setPairingWith] = useState(null);
-  const [wireGuardChoice, setWireGuardChoice] = useState(null);
-  const sequence = useRef(0); const serverRef = useRef(""); const homeRef = useRef(null);
+  const [home, setHome] = useState(null); const [server, setServer] = useState(""); const [network, setNetwork] = useState(null); const [checking, setChecking] = useState(true); const [loaded, setLoaded] = useState(false); const [error, setError] = useState("");
+  // The last finished check of this server, kept while the next one runs so the screen does not blink.
+  const [outcome, setOutcome] = useState(null);
+  // One screen at a time: "main", "address", "scan", "home" (Noyau Connect), "discover" or "pair".
+  const [screen, setScreen] = useState(startWithHome ? "home" : "main"); const [pairingWith, setPairingWith] = useState(null);
+  const sequence = useRef(0); const serverRef = useRef(""); const homeRef = useRef(null); const openedWith = useRef("");
   const check = useCallback(async (target = serverRef.current) => {
     const current = ++sequence.current; setChecking(true); setError("");
     try {
       const status = await runtime.network(); if (current !== sequence.current) return; setNetwork(status);
-      if (!target) { setConnection(null); return; }
-      const result = await runtime.probe(target); if (current === sequence.current) setConnection(result);
-    } catch { if (current === sequence.current) setConnection(null); }
+      if (!target) { setOutcome(null); return; }
+      const result = await runtime.probe(target); if (current !== sequence.current) return;
+      setOutcome(result); rememberServer(target);
+    } catch (failure) {
+      if (current !== sequence.current) return;
+      const problem = failure?.answered ? null : await certificateProblem({ origin: target, pin: knownServer(target)?.pin, pairing: runtime.pairing });
+      if (current === sequence.current) setOutcome({ reachable: false, problem });
+    }
     finally { if (current === sequence.current) setChecking(false); }
   }, [runtime]);
   useEffect(() => {
@@ -110,47 +114,82 @@ export function NativeServerSetup({ onOffline, onOnline = () => {}, onClose, run
       let bundled = null; try { bundled = await runtime.loadHome(); } catch { /* manual setup remains available */ } if (disposed) return; homeRef.current = bundled; setHome(bundled);
       let current = runtime.readServer() || "";
       if (!current && bundled?.homeUrl) { try { runtime.saveServer(bundled.homeUrl); current = bundled.homeUrl; } catch { /* manual setup remains available */ } }
-      serverRef.current = current; setServer(current); setUrl(current); setLoaded(true); await check(current);
+      if (current) { try { rememberServer(current); } catch { /* an old address that is not HTTPS */ } }
+      openedWith.current = current; serverRef.current = current; setServer(current); setLoaded(true); await check(current);
     })();
     const retry = () => check(); window.addEventListener("noyau:network-return", retry); window.addEventListener("online", retry); window.addEventListener("offline", retry);
     return () => { disposed = true; sequence.current++; window.removeEventListener("noyau:network-return", retry); window.removeEventListener("online", retry); window.removeEventListener("offline", retry); };
   }, [runtime, check]);
-  const setTarget = (value, options) => { try { runtime.saveServer(value, options); setWireGuardChoice(null); serverRef.current = runtime.readServer(); setServer(serverRef.current); setUrl(serverRef.current); setAdvanced(false); check(serverRef.current); } catch (reason) { setError(tr(reason.message)); } };
+  const setTarget = useCallback((value, options) => {
+    try {
+      runtime.saveServer(value, options); setError(""); setOutcome(null); setScreen("main");
+      serverRef.current = runtime.readServer(); setServer(serverRef.current); check(serverRef.current);
+    } catch (reason) { setError(tr(reason.message)); }
+  }, [runtime, check]);
   // A QR code from Administration › Noyau Connect carries the instance key: pinned before the first connection.
   // A LAN QR code may carry the certificate key: pinned only if the phone measures the same key, no local CA needed.
-  const scanned = useCallback(async (text) => { setScanning(false); try { const origin = serverFromScan(text); const key = homeKeyFromScan(text); if (key) pinHomeKey(origin, key); else noteLocalConnection(); const pin = pinFromScan(text); if (pin && runtime.pairing) await runtime.pairing.pinScanned(origin, pin); setTarget(origin); } catch (reason) { setError(tr(reason.message)); } }, [runtime]);
-  // Wi-Fi pairing approved on the computer: pin the measured key, keep the device token, open Noyau.
+  const scanned = useCallback(async (text) => {
+    setScreen("main");
+    try {
+      const origin = serverFromScan(text); const key = homeKeyFromScan(text);
+      if (key) pinHomeKey(origin, key); else noteLocalConnection();
+      const pin = pinFromScan(text);
+      if (pin && runtime.pairing) { await runtime.pairing.pinScanned(origin, pin); rememberServer(origin, { pin }); }
+      setTarget(origin);
+    } catch (reason) { setError(tr(reason.message)); }
+  }, [runtime, setTarget]);
+  // Pairing allowed on the computer: pin the measured key, keep the device token, open Noyau.
   const paired = useCallback(async ({ origin, spki, token }) => {
     await runtime.pairing.pin(origin, spki);
-    runtime.saveServer(origin); runtime.rememberToken?.(token); noteLocalConnection();
-    serverRef.current = runtime.readServer(); setServer(serverRef.current); setUrl(serverRef.current); setPairingWith(null); setAdvanced(false);
-    let result = null; try { result = await runtime.probe(serverRef.current); } catch { /* shown by the status card */ }
+    rememberServer(origin, { name: pairingWith?.name, pin: spki });
+    // The session kept for this server is restored first: the new token then replaces it.
+    runtime.saveServer(origin); runtime.rememberToken?.(token); noteLocalConnection(); setOutcome(null);
+    serverRef.current = runtime.readServer(); setServer(serverRef.current); setPairingWith(null); setScreen("main");
+    let result = null; try { result = await runtime.probe(serverRef.current); } catch { /* shown by the main screen */ }
     if (result?.reachable) onOnline(result); else check(serverRef.current);
-  }, [runtime, onOnline, check]);
-  const wifi = runtime.pairing ? <WifiServers pairing={runtime.pairing} onPick={(value) => { setError(""); setPairingWith(value); }} /> : null;
+  }, [runtime, onOnline, check, pairingWith]);
+  const pair = (value) => { setError(""); setPairingWith(value); setScreen("pair"); };
+  // A computer already verified is used again at once; a new one, or this failing one, goes through the code.
+  const pick = (computer) => { if (computer.origin !== server && knownServer(computer.origin)?.pin) setTarget(computer.origin); else if (runtime.pairing) pair(computer); else setTarget(computer.origin); };
+  const show = (name) => { setError(""); setScreen(name); };
   const install = () => Promise.resolve(runtime.openLink?.(installPageUrl())).catch((reason) => setError(reason.message));
   // A cancelled share sheet is not an error.
   const shareLink = () => Promise.resolve(runtime.share?.(tr("mobile.installNoyauMyComputer"), installPageUrl())).catch((reason) => { if (reason?.name !== "AbortError" && !/cancel/i.test(reason?.message || "")) setError(tr("mobile.sharingFailedOpenComputer", installPageUrl())); });
   const startDemo = () => runtime.startDemo?.();
-  if (scanning) return <QrScanner onResult={scanned} onClose={() => setScanning(false)} />;
-  const openHome = (runtime.noyauHome ?? NOYAU_HOME_APP) ? () => { setError(""); setFinding(true); } : null;
-  const firstRun = loaded && !server;
+  if (screen === "scan") return <QrScanner onResult={scanned} onClose={() => setScreen("main")} />;
+  const hasHome = Boolean(runtime.noyauHome ?? NOYAU_HOME_APP);
   const isStoreBuild = runtime.store ?? STORE_BUILD;
+  const { title, text } = describe({ server, outcome, network });
+
+  let body;
+  if (screen === "pair") body = <WifiPairing server={pairingWith} pairing={runtime.pairing} onPaired={paired} onBack={() => setScreen("main")} />;
+  else if (screen === "home") body = <NoyauHomeFinder store={isStoreBuild} client={runtime.noyauHomeClient || null} billing={runtime.billing} nativeBilling={runtime.nativeBilling} openLink={runtime.openLink} onPick={(value) => { markHomeServer(value); setTarget(value); }} onClose={() => setScreen("main")} />;
+  else if (screen === "discover") body = <DiscoverNoyau onShare={shareLink} onDemo={startDemo} onSite={install} onBack={() => setScreen("main")} />;
+  else if (screen === "address") body = <AddressScreen server={server} store={isStoreBuild} home={home} platform={runtime.platform()} error={error} onSubmit={setTarget} onBack={() => show("main")} onShareCertificate={() => runtime.shareCertificate().catch((reason) => setError(reason.message))} />;
+  else body = <>
+    <header className="native-welcome__head" role="status"><h1>{loaded ? title : tr("common.noyau")}</h1>{loaded && <p>{text}</p>}</header>
+    {server && <HomeE2eStatus server={server} onRetry={() => check()} />}
+    {outcome?.reachable && <button type="button" className="native-welcome__primary" disabled={checking} onClick={() => onOnline(outcome)}>{outcome.authenticated ? tr("mobile.openNoyau") : tr("mobile.connectNoyau")}</button>}
+    {outcome?.problem && <button type="button" className="native-welcome__primary" onClick={() => pair({ origin: server, name: nameOf(server) })}><AppIcon name="lock" size={20} /><span>{tr("mobile.compareCode")}</span></button>}
+    {outcome && !outcome.reachable && !outcome.problem && <button type="button" className="native-welcome__primary" disabled={checking} onClick={() => check()}>{checking ? tr("mobile.checkingConnection") : tr("common.retry")}</button>}
+    {loaded && <ComputerList pairing={runtime.pairing} current={server} onPick={pick} />}
+    <div className="native-welcome__pair">
+      <button type="button" className="native-welcome__secondary" onClick={() => show("scan")}><AppIcon name="scan" size={18} /><span>{tr("mobile.scanQrShort")}</span></button>
+      <button type="button" className="native-welcome__secondary" onClick={() => show("address")}><AppIcon name="globe" size={18} /><span>{tr("mobile.otherAddress")}</span></button>
+    </div>
+  </>;
+
   return <main className="native-welcome"><section className="native-welcome__card">
-    <div className="native-welcome__brand"><img src="/icon.svg" alt="" /><h1>{tr("common.noyau")}</h1></div>
-    {pairingWith ? <WifiPairing server={pairingWith} pairing={runtime.pairing} onPaired={paired} onBack={() => setPairingWith(null)} /> : finding ? <NoyauHomeFinder store={isStoreBuild} client={runtime.noyauHomeClient || null} billing={runtime.billing} nativeBilling={runtime.nativeBilling} openLink={runtime.openLink} onPick={(value) => { setFinding(false); markHomeServer(value); setTarget(value); }} onClose={() => setFinding(false)} /> : firstRun && discovering ? <DiscoverNoyau onShare={shareLink} onDemo={startDemo} onSite={install} onBack={() => setDiscovering(false)} /> : firstRun ? <ConnectFirst onScan={() => { setError(""); setScanning(true); }} onSubmit={setTarget} onDemo={startDemo} onDiscover={() => { setError(""); setDiscovering(true); }} onHome={openHome} wifi={wifi} /> : <>
-      <div className="native-welcome__status" role="status"><span className={`native-welcome__dot ${connection?.reachable ? "online" : ""}`} /><div><strong>{checking ? tr("mobile.checkingConnection") : connection?.reachable ? tr("mobile.noyauReachable") : tr("mobile.noyauOffline")}</strong><small>{network ? tr(networkLabel(network)) : tr("mobile.checkingNetwork")}{!isStoreBuild && <>{" "}{tr("mobile.vpnStatusCannotVerified")}</>}</small></div><button type="button" onClick={() => check()} disabled={checking} aria-label={tr("mobile.checkConnection")}>↻</button></div>
-      {server && <p className="native-welcome__server" title={server}>{server.replace(/^https:\/\//, "")}</p>}
-      {server && <HomeE2eStatus server={server} onRetry={() => check()} />}
-      <div className="native-welcome__actions"><button type="button" className="native-welcome__online" disabled={!connection?.reachable || checking} onClick={() => onOnline(connection)}><span><AppIcon name="home"/></span><span><strong>{connection?.authenticated ? tr("mobile.openNoyau") : tr("mobile.connectNoyau")}</strong><small>{tr(isStoreBuild ? "mobile.privateServerHttpsAddress" : "mobile.homeVpn")}</small></span><b>→</b></button><button type="button" className="native-welcome__offline" onClick={onOffline}><span><AppIcon name="folder"/></span><span><strong>{tr("common.continueOffline")}</strong><small>{tr("mobile.groceriesTasksCalendarSaved")}</small></span><b>→</b></button></div>
-      {!checking && !connection?.reachable && <p className="native-welcome__hint">{tr(isStoreBuild ? "mobile.checkServerAddressAndConnection" : "mobile.connectHomeWiFiTurn")}</p>}
-      {!checking && !connection?.reachable && openHome && !isHomeServer(server) && <div className="native-welcome__actions native-welcome__home-offer"><button type="button" className="native-welcome__offline" onClick={openHome}><span><AppIcon name="home"/></span><span><strong>{tr("mobile.awayHomeTryNoyauConnect")}</strong><small>{tr(isStoreBuild ? "mobile.connectFromAnywhere" : "common.reachComputerAnywhereWithoutVpn")}</small></span><b>→</b></button></div>}
-      {home?.hasCertificate && !connection?.reachable && <details className="native-welcome__help"><summary>{tr("mobile.cantConnectSecurely")}</summary><p>{tr("mobile.newDevicePublicCertificate")}{" "}<strong>{tr("mobile.noyauLocalCa")}</strong>{" "}{tr("mobile.mayNeededInstallOnlyIf")}</p>{home.caFingerprint && <small>{tr("mobile.sha256Fingerprint")}{" "}{home.caFingerprint}</small>}<button type="button" onClick={() => runtime.shareCertificate().catch((reason) => setError(reason.message))}>{tr("mobile.shareNoyauCertificate")}</button><p>{runtime.platform() === "ios" ? tr("mobile.saveCertificateFilesOpenThen") : tr("mobile.saveCertificateThenInstallAndroid")}{" "}{tr("mobile.comeBackHereCheckAgain")}</p></details>}
-      <div className="native-welcome__links"><button type="button" onClick={() => check()} disabled={checking}>{tr("common.retry")}</button><button type="button" onClick={() => setAdvanced(!advanced)}>{advanced ? tr("mobile.hideOptions") : tr("mobile.connectionOptions")}</button><button type="button" onClick={startDemo}>{tr("mobile.tryDemo")}</button>{onClose && <button type="button" onClick={onClose}>{tr("common.close")}</button>}</div>
-      {advanced && wifi}
-      {advanced && <form className="native-welcome__advanced" onSubmit={(event) => { event.preventDefault(); setTarget(url, isStoreBuild ? undefined : { wireGuard: wireGuardChoice ?? wireGuardConfigured(url) }); }}><label htmlFor="native-server">{tr("mobile.privateServerHttpsAddress")}</label><input id="native-server" type="url" value={url} onChange={(event) => { setUrl(event.target.value); setWireGuardChoice(null); }} placeholder="https://serveur:4242" autoCapitalize="none" autoCorrect="off" />{!isStoreBuild && <label className="native-welcome__vpn"><input type="checkbox" checked={wireGuardChoice ?? wireGuardConfigured(url)} onChange={(event) => setWireGuardChoice(event.target.checked)} />{tr("mobile.iUseWireguardReachServer")}</label>}<button type="submit">{tr("mobile.useAddress")}</button><button type="button" onClick={() => { setError(""); setScanning(true); }}>{tr("mobile.scanQrCode")}</button>{home?.homeUrl && home.homeUrl !== server && <button type="button" onClick={() => setTarget(homeRef.current.homeUrl)}>{tr("mobile.useHomeAddress")}</button>}{openHome && <button type="button" onClick={openHome}>{tr("mobile.findMyInstanceNoyauConnect")}</button>}</form>}
-    </>}
-    {error && <p className="native-welcome__error" role="alert">{error}</p>}
+    <img className="native-welcome__logo" src="/icon.svg" alt={tr("common.noyau")} />
+    {body}
+    {error && screen !== "address" && <p className="native-welcome__error" role="alert">{error}</p>}
+    {screen === "main" && <nav className="native-welcome__links" aria-label={tr("mobile.otherChoices")}>
+      {loaded && !server && <button type="button" onClick={() => show("discover")}>{tr("mobile.noNoyauYetShort")}</button>}
+      {server && <button type="button" onClick={onOffline}>{tr("mobile.offlineShort")}</button>}
+      <button type="button" onClick={startDemo}>{tr("mobile.demoShort")}</button>
+      {hasHome && <button type="button" onClick={() => show("home")}>{tr("mobile.noyauConnectShort")}</button>}
+      {onClose && server === openedWith.current && <button type="button" onClick={onClose}>{tr("common.close")}</button>}
+    </nav>}
   </section></main>;
 }
 

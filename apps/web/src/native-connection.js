@@ -8,6 +8,12 @@ export function validateNativeServer(value) {
   return url.origin;
 }
 
+// "10.8.0.4:4242" is an address: HTTPS is the only scheme the app speaks.
+export function addressFromInput(value) {
+  const text = String(value).trim();
+  return /^[a-z][a-z0-9+.-]*:\/\//i.test(text) ? text : `https://${text}`;
+}
+
 const WIREGUARD_SERVER_KEY = "noyau:wireguard-server";
 
 export function wireGuardConfigured(server, storage = globalThis.localStorage) {
@@ -32,9 +38,11 @@ export async function probeNoyau(server, { fetcher = fetch, timeoutMs = 5000 } =
   const origin = validateNativeServer(server);
   const response = await fetcher(`${origin}/api/auth/session`, { credentials: "include", cache: "no-store", signal: AbortSignal.timeout(timeoutMs) });
   if (response.status === 401) return { reachable: true, authenticated: false };
-  if (!response.ok) throw new Error(tr("native.noyauServerError", response.status));
-  const data = await response.json();
-  if (typeof data?.authenticated !== "boolean") throw new Error(tr("native.serverNotNoyau"));
+  // answered: the server was reached over a trusted connection, so the failure is not its certificate.
+  const refused = (message) => Object.assign(new Error(message), { answered: true });
+  if (!response.ok) throw refused(tr("native.noyauServerError", response.status));
+  const data = await response.json().catch(() => null);
+  if (typeof data?.authenticated !== "boolean") throw refused(tr("native.serverNotNoyau"));
   return { reachable: true, authenticated: data.authenticated, profile: data.profile || null };
 }
 

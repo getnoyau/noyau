@@ -71,6 +71,19 @@ export async function tailscaleServeStatus({ bin, run, ports }) {
   catch { return { serving: false, url: null }; }
 }
 
+// Addresses a person can put in the phone's QR code when this machine also has a VPN one: the default first, then
+// each private address the phone can reach it on. Empty without a VPN: there is nothing to choose.
+export function phoneChoices({ url, lan = [], vpn = [], securePort = null }) {
+  const isPrivate = (address) => /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(address);
+  if (!securePort || !vpn.some(isPrivate)) return [];
+  const kindOf = (address) => (vpn.includes(address) ? "vpn" : "lan");
+  const choices = [...new Set([...lan, ...vpn])].filter(isPrivate).map((address) => ({ url: `https://${address}:${securePort}`, kind: kindOf(address) }));
+  const current = choices.findIndex((choice) => choice.url === url);
+  if (current < 0) choices.unshift({ url, kind: "default" });
+  else choices.unshift(...choices.splice(current, 1));
+  return choices.length > 1 ? choices : [];
+}
+
 /**
  * Address to scan or type on the phone: the public URL; on VPN, the tailscale serve HTTPS URL
  * (trusted certificate) then the VPN address; otherwise the local network over HTTPS.

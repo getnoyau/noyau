@@ -1,49 +1,48 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 /* Native app welcome (server connection, offline): same centered card and --ny-* tokens as the sign-in screen. */
-.native-welcome { box-sizing: border-box; min-height: calc(100vh / var(--ny-zoom, 1)); min-height: calc(100dvh / var(--ny-zoom, 1)); display: grid; grid-template-columns: minmax(0, 1fr); place-items: center; padding: max(var(--ny-space-6), var(--ny-safe-top, 0px), var(--ny-safe-bottom, 0px)) max(var(--ny-space-4), var(--ny-safe-left, 0px), var(--ny-safe-right, 0px)); background: var(--ny-canvas); color: var(--ny-text); font-family: var(--ny-font-sans); }
+.native-welcome { box-sizing: border-box; min-height: calc(100vh / var(--ny-zoom, 1)); min-height: calc(100dvh / var(--ny-zoom, 1)); display: grid; grid-template-columns: minmax(0, 1fr); place-items: center; padding: max(var(--ny-space-4), var(--ny-safe-top, 0px)) max(var(--ny-space-4), var(--ny-safe-right, 0px)) max(var(--ny-space-4), var(--ny-safe-bottom, 0px)) max(var(--ny-space-4), var(--ny-safe-left, 0px)); background: var(--ny-canvas); color: var(--ny-text); font-family: var(--ny-font-sans); }
 /* Scrolled content never shows through the status bar or the Dynamic Island. */
 .native-welcome::before { content: ""; position: fixed; inset: 0 0 auto; height: var(--ny-safe-top, env(safe-area-inset-top, 0px)); background: var(--ny-canvas); z-index: 10; pointer-events: none; }
 .native-welcome * { box-sizing: border-box; }
-.native-welcome__card { box-sizing: border-box; width: min(470px, 100%); padding: var(--ny-space-6); background: var(--ny-surface); border: 1px solid var(--ny-border); border-radius: var(--ny-radius-xl); }
-.native-welcome__brand { text-align: center; padding: 0 0 var(--ny-space-5); }
-.native-welcome__brand img { display: block; width: 44px; height: 44px; margin: 0 auto var(--ny-space-3); }
-.native-welcome__brand h1 { margin: 0; font-size: var(--ny-text-xl); line-height: 1.25; letter-spacing: -.015em; font-weight: var(--ny-weight-strong); color: var(--ny-text); }
-.native-welcome__status { display: flex; gap: var(--ny-space-3); align-items: center; margin-bottom: var(--ny-space-4); padding: var(--ny-space-3); background: var(--ny-canvas); border: 1px solid var(--ny-border-subtle); border-radius: var(--ny-radius-md); }
-.native-welcome__status div { flex: 1; min-width: 0; }
-.native-welcome__status strong, .native-welcome__status small { display: block; }
-.native-welcome__status strong { font-size: var(--ny-text-sm); font-weight: var(--ny-weight-medium); }
-.native-welcome__status small { margin-top: 2px; color: var(--ny-text-muted); font-size: var(--ny-text-xs); }
-.native-welcome__status button { width: var(--ny-touch-target, 44px); height: var(--ny-touch-target, 44px); flex: none; border: 0; border-radius: var(--ny-radius-sm); background: transparent; color: var(--ny-text-muted); font-size: 20px; cursor: pointer; }
-.native-welcome__status button:disabled { opacity: .5; }
+/* One centred column: logo, title, one sentence, the actions. */
+.native-welcome__card { width: min(420px, 100%); display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--ny-space-3); padding: var(--ny-space-6); background: var(--ny-surface); border: 1px solid var(--ny-border); border-radius: var(--ny-radius-xl); }
+.native-welcome__logo { justify-self: center; width: 44px; height: 44px; }
+.native-welcome__head { text-align: center; }
+.native-welcome__head h1 { margin: 0; font-size: var(--ny-text-xl); line-height: 1.25; letter-spacing: -.015em; font-weight: var(--ny-weight-strong); overflow-wrap: anywhere; }
+.native-welcome__head p { margin: var(--ny-space-2) 0 0; font-size: var(--ny-text-sm); line-height: 1.45; color: var(--ny-text-muted); overflow-wrap: anywhere; }
+.native-welcome__primary, .native-welcome__secondary { display: flex; align-items: center; justify-content: center; gap: var(--ny-space-2); width: 100%; min-height: 48px; padding: 0 var(--ny-space-3); border: 1px solid var(--ny-border); border-radius: var(--ny-radius-md); background: transparent; color: var(--ny-text); font: inherit; font-size: var(--ny-text-sm); font-weight: var(--ny-weight-medium); cursor: pointer; }
+.native-welcome__primary { border-color: var(--ny-accent); background: var(--ny-accent); color: var(--ny-accent-contrast); font-weight: var(--ny-weight-strong); }
+.native-welcome__primary:disabled { opacity: .5; cursor: default; }
+.native-welcome__pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--ny-space-2); }
+.native-welcome__stack { display: grid; gap: var(--ny-space-2); }
+.native-welcome__input { width: 100%; height: 48px; padding: 0 var(--ny-space-3); font-family: inherit; font-size: 16px; text-align: center; color: var(--ny-text); background: var(--ny-canvas); border: 1px solid var(--ny-input-border, var(--ny-border)); border-radius: var(--ny-radius-md); }
+.native-welcome__vpn { display: flex; align-items: center; justify-content: center; gap: var(--ny-space-2); min-height: 44px; font-size: var(--ny-text-sm); color: var(--ny-text-muted); cursor: pointer; }
+.native-welcome__vpn input { appearance: auto; width: 18px; height: 18px; margin: 0; accent-color: var(--ny-accent); }
+.native-computers { display: grid; gap: var(--ny-space-2); }
+.native-computers ul, .native-welcome__saved { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--ny-space-2); }
+.native-computers__row { display: flex; align-items: center; gap: var(--ny-space-3); width: 100%; min-height: 56px; padding: var(--ny-space-2) var(--ny-space-3); text-align: left; border: 1px solid var(--ny-border); border-radius: var(--ny-radius-md); background: var(--ny-surface-raised, var(--ny-surface)); color: var(--ny-text); font: inherit; cursor: pointer; }
+.native-computers__row > span, .native-welcome__saved span { display: grid; gap: 2px; min-width: 0; flex: 1; }
+.native-computers__row strong, .native-welcome__saved strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--ny-text-sm); font-weight: var(--ny-weight-strong); }
+.native-computers__row small, .native-welcome__saved small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--ny-text-xs); color: var(--ny-text-muted); }
+.native-computers__status { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0 var(--ny-space-3); min-height: 44px; margin: 0; font-size: var(--ny-text-xs); color: var(--ny-text-muted); text-align: center; }
+.native-computers__status .native-wifi__spinner { margin-right: calc(-1 * var(--ny-space-1)); }
+.native-welcome__saved li { display: flex; align-items: center; gap: var(--ny-space-2); min-height: 48px; }
+.native-welcome__saved button { display: grid; place-items: center; flex: none; width: 44px; height: 44px; border: 0; border-radius: var(--ny-radius-md); background: transparent; color: var(--ny-text-muted); cursor: pointer; }
 .native-welcome__dot { width: 8px; height: 8px; flex: none; border-radius: 50%; background: var(--ny-state-waiting); }
 .native-welcome__dot.online { background: var(--ny-state-available); }
-.native-welcome__actions { display: grid; gap: var(--ny-space-2); }
-.native-welcome__actions button { display: flex; align-items: center; gap: var(--ny-space-3); width: 100%; min-height: 60px; padding: var(--ny-space-3); text-align: left; border: 1px solid var(--ny-border); border-radius: var(--ny-radius-md); font: inherit; cursor: pointer; transition: background-color 120ms; }
-.native-welcome__actions button > span:first-child { display: grid; place-items: center; width: 28px; flex: none; font-size: 20px; }
-.native-welcome__actions button > span:nth-child(2) { flex: 1; min-width: 0; }
-.native-welcome__actions strong, .native-welcome__actions small { display: block; }
-.native-welcome__actions strong { font-size: var(--ny-text-sm); font-weight: var(--ny-weight-strong); }
-.native-welcome__actions small { margin-top: 2px; font-size: var(--ny-text-xs); opacity: .8; }
-.native-welcome__actions b { font-size: var(--ny-text-md); font-weight: var(--ny-weight-regular); }
-.native-welcome__online { background: var(--ny-accent); border-color: var(--ny-accent) !important; color: var(--ny-accent-contrast); }
-.native-welcome__online:disabled { background: var(--ny-surface-raised); border-color: var(--ny-border) !important; color: var(--ny-text-faint); cursor: not-allowed; }
-.native-welcome__offline { background: transparent; color: var(--ny-text); }
-.native-welcome__offline:hover { background: var(--ny-surface-hover); }
-.native-welcome__hint { margin: var(--ny-space-3) 0 0; font-size: var(--ny-text-xs); line-height: 1.5; color: var(--ny-text-muted); }
-.native-welcome__links { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--ny-space-2) var(--ny-space-4); margin-top: var(--ny-space-4); padding-top: var(--ny-space-4); border-top: 1px solid var(--ny-border-subtle); }
-.native-welcome__links button { min-height: 32px; padding: 0; border: 0; background: none; color: var(--ny-accent); font: inherit; font-size: var(--ny-text-xs); font-weight: var(--ny-weight-medium); cursor: pointer; }
-.native-welcome__links button:disabled { opacity: .5; }
-.native-welcome__help { margin-top: var(--ny-space-4); padding: var(--ny-space-3); border: 1px solid color-mix(in srgb, var(--ny-state-waiting) 55%, transparent); border-radius: var(--ny-radius-md); background: color-mix(in srgb, var(--ny-state-waiting) 10%, var(--ny-canvas)); font-size: var(--ny-text-xs); line-height: 1.5; color: var(--ny-text); }
+.native-welcome__links { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 var(--ny-space-5, 24px); }
+.native-welcome__links button { min-height: 44px; min-width: 44px; padding: 0; border: 0; background: none; color: var(--ny-text-muted); font: inherit; font-size: var(--ny-text-xs); font-weight: var(--ny-weight-medium); cursor: pointer; }
+.native-welcome__help { padding: var(--ny-space-3); border: 1px solid color-mix(in srgb, var(--ny-state-waiting) 55%, transparent); border-radius: var(--ny-radius-md); background: color-mix(in srgb, var(--ny-state-waiting) 10%, var(--ny-canvas)); font-size: var(--ny-text-xs); line-height: 1.5; color: var(--ny-text); }
 .native-welcome__help summary { cursor: pointer; font-weight: var(--ny-weight-medium); color: var(--ny-state-waiting); }
 .native-welcome__help p { margin: var(--ny-space-2) 0; color: var(--ny-text-muted); }
 .native-welcome__help small { display: block; overflow-wrap: anywhere; font-family: var(--ny-font-mono); font-size: var(--ny-text-2xs); color: var(--ny-text-muted); }
 .native-welcome__help button, .native-welcome__advanced button { min-height: 40px; margin-top: var(--ny-space-1); padding: 0 var(--ny-space-3); border: 1px solid var(--ny-border); border-radius: var(--ny-radius-md); background: var(--ny-surface); color: var(--ny-text); font: inherit; font-size: var(--ny-text-sm); cursor: pointer; }
-.native-welcome__advanced { display: grid; gap: var(--ny-space-2); margin-top: var(--ny-space-4); }
-.native-welcome__advanced label { font-size: var(--ny-text-xs); font-weight: var(--ny-weight-medium); color: var(--ny-text-muted); }
-.native-welcome__advanced input[type="url"] { width: 100%; height: 46px; font-family: inherit; padding: 0 var(--ny-space-3); font-size: 16px; color: var(--ny-text); background: var(--ny-canvas); border: 1px solid var(--ny-input-border, var(--ny-border)); border-radius: var(--ny-radius-md); }
-.native-welcome__advanced .native-welcome__vpn { display: flex; align-items: center; gap: var(--ny-space-2); min-height: 40px; padding: var(--ny-space-2) var(--ny-space-3); font-size: var(--ny-text-sm); color: var(--ny-text); background: var(--ny-surface); border: 1px solid var(--ny-border); border-radius: var(--ny-radius-md); cursor: pointer; }
-.native-welcome__vpn input { appearance: auto; width: 18px; height: 18px; margin: 0; accent-color: var(--ny-accent); }
-.native-welcome__error { margin: var(--ny-space-3) 0 0; color: var(--ny-state-error); font-size: var(--ny-text-xs); }
+.native-welcome__error { margin: 0; text-align: center; color: var(--ny-state-error); font-size: var(--ny-text-xs); }
+/* Phone: the screen itself is the surface, no card inside it. */
+@media (max-width: 759px) {
+  .native-welcome { background: var(--ny-canvas); }
+  .native-welcome__card { padding: 0 var(--ny-space-1); border: 0; background: transparent; }
+}
 .native-welcome button:focus-visible, .native-welcome input:focus-visible { outline: 2px solid var(--ny-accent); outline-offset: 2px; }
 @media (max-width: 420px) { .native-welcome__card { padding: var(--ny-space-5); } }
 
@@ -74,30 +73,11 @@
 .native-welcome__more[open] { gap: var(--ny-space-3); }
 .native-welcome__inline.native-welcome__discover-link { justify-self: center; font-size: var(--ny-text-sm); }
 .native-welcome__inline { min-height: 44px; padding: 0; border: 0; background: none; color: var(--ny-accent); font: inherit; font-weight: var(--ny-weight-medium); cursor: pointer; }
-/* Noyau found on this Wi-Fi: at the top of the screen, before the QR code; then the code to compare. */
-.native-wifi { display: grid; gap: var(--ny-space-2); }
-/* Connection options: the Wi-Fi server found comes first, then the manual address, each with its own breathing room. */
-.native-welcome__card > .native-wifi { margin-top: var(--ny-space-5); }
-.native-wifi + .native-welcome__advanced { margin-top: var(--ny-space-5); padding-top: var(--ny-space-5); border-top: 1px solid var(--ny-border); }
-.native-wifi h3 { margin: 0; font-size: var(--ny-text-xs); font-weight: var(--ny-weight-medium); color: var(--ny-text-muted); }
-.native-wifi__list { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--ny-space-2); }
-.native-wifi__server { display: flex; align-items: center; gap: var(--ny-space-3); width: 100%; min-height: 56px; padding: var(--ny-space-3); text-align: left; border: 1px solid var(--ny-accent); border-radius: var(--ny-radius-md); background: var(--ny-accent-soft); color: var(--ny-text); font: inherit; cursor: pointer; }
-.native-wifi__server > span { display: grid; gap: 2px; min-width: 0; flex: 1; }
-.native-wifi__server strong { font-size: var(--ny-text-sm); font-weight: var(--ny-weight-strong); overflow-wrap: anywhere; }
-.native-wifi__server small { font-family: var(--ny-font-mono); font-size: var(--ny-text-xs); color: var(--ny-text-muted); }
-.native-wifi__server b { display: inline-flex; align-items: center; gap: 2px; flex: none; color: var(--ny-accent); font-size: var(--ny-text-sm); font-weight: var(--ny-weight-strong); }
-.native-wifi__status { display: flex; align-items: center; gap: var(--ny-space-2); margin: 0; font-size: var(--ny-text-xs); line-height: 1.45; color: var(--ny-text-muted); }
-.native-wifi__again { justify-self: start; font-size: var(--ny-text-xs); }
+.native-wifi__status { display: flex; align-items: center; justify-content: center; gap: var(--ny-space-2); margin: 0; font-size: var(--ny-text-xs); line-height: 1.45; color: var(--ny-text-muted); }
 .native-wifi__spinner { width: 14px; height: 14px; flex: none; border-radius: 50%; border: 2px solid var(--ny-accent-soft); border-top-color: var(--ny-accent); animation: native-wifi-spin .9s linear infinite; }
 @keyframes native-wifi-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .native-wifi__spinner { animation: none; } }
-.native-pair__code { margin: var(--ny-space-2) 0 0; padding: var(--ny-space-4) 0; border-radius: var(--ny-radius-lg); background: var(--ny-accent-soft); text-align: center; font-family: var(--ny-font-mono); font-size: 40px; font-weight: 600; letter-spacing: .08em; font-variant-numeric: tabular-nums; color: var(--ny-text); }
-.native-pair__check { display: grid; gap: var(--ny-space-1); margin: 0; text-align: center; font-size: var(--ny-text-xs); line-height: 1.45; color: var(--ny-text-muted); }
-.native-pair__check strong { font-size: var(--ny-text-sm); color: var(--ny-text); }
-.native-pair .native-wifi__status { justify-content: center; }
-.native-pair .native-welcome__error { margin: 0; }
-.native-welcome__server { margin: 0 0 var(--ny-space-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: center; font-family: var(--ny-font-mono); font-size: var(--ny-text-xs); color: var(--ny-text-muted); }
-
+.native-pair__code { margin: 0; padding: var(--ny-space-4) 0; border-radius: var(--ny-radius-lg); background: var(--ny-accent-soft); text-align: center; font-family: var(--ny-font-mono); font-size: 48px; font-weight: 600; letter-spacing: .06em; line-height: 1.2; font-variant-numeric: tabular-nums; color: var(--ny-text); }
 /* Full-screen scanner: video, aiming frame, help panel at the bottom. */
 .native-scan { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; background: #000; color: #fff; font-family: var(--ny-font-sans); }
 .native-scan video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }

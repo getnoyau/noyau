@@ -22,6 +22,8 @@ function fakeWifi(found, closed) {
     device: async () => "iPhone de test",
     pin: async (origin, spki) => { window.pinned = [origin, spki]; },
     pinScanned: async () => {},
+    // ?cert=unknown: the computer answers with a certificate this phone never pinned.
+    measure: async () => { if (new URLSearchParams(location.search).get("cert") !== "unknown") throw new Error("unreachable"); return SPKI; },
     transport: () => async (path, body) => {
       window.pairingCalls.push(path);
       if (path === "/api/pairing/ready") return { status: 200, spki: SPKI, body: { open } };
@@ -40,7 +42,8 @@ function fakeWifi(found, closed) {
   };
 }
 
-const query = new URLSearchParams(location.search); let selected = ""; const offline = query.has("offline"); const store = query.has("store"); const wifi = query.get("wifi");
+const query = new URLSearchParams(location.search); // ?server=: the address the app already knows.
+let selected = new URLSearchParams(location.search).get("server") || ""; const offline = query.has("offline") || query.has("cert"); const store = query.has("store"); const wifi = query.get("wifi");
 const runtime = {
   store,
   readServer: () => selected,

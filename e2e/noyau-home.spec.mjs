@@ -36,7 +36,7 @@ for (const theme of ["dark", "light"]) test(`Noyau Connect admin: pair, online, 
 
 test("app : trouver mon instance via Noyau Connect puis s'y connecter", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 }); await page.goto("/e2e/noyau-home.html?view=app");
-  await page.getByRole("button", { name: /Trouver mon instance avec Noyau Connect/ }).click();
+  await page.getByRole("button", { name: "Noyau Connect" }).click();
   await page.getByLabel("Adresse e-mail du compte Noyau Connect").fill("alice@example.com");
   await page.getByRole("button", { name: "Recevoir un code" }).click();
   await page.getByLabel("Code à 6 chiffres reçu par e-mail").fill("000000"); await page.getByRole("button", { name: "Se connecter" }).click();
@@ -48,14 +48,14 @@ test("app : trouver mon instance via Noyau Connect puis s'y connecter", async ({
   expect(await auditUi(page, { scope: ".native-welcome" })).toEqual([]);
   await expect(page.locator("body")).toHaveJSProperty("scrollWidth", 390);
   await page.getByRole("button", { name: /Maison/ }).click();
-  await expect(page.getByText("nm4150n0002.noyau-home.example")).toBeVisible(); await expect(page.getByText("Noyau est accessible")).toBeVisible();
+  await expect(page.getByText("nm4150n0002.noyau-home.example")).toBeVisible(); await expect(page.getByRole("button", { name: /Se connecter à Noyau/ })).toBeEnabled();
 });
 
 for (const theme of ["dark", "light"]) test(`store app: card subscription without price or payment link, account export and deletion in the app (${theme})`, async ({ page }) => {
   await page.emulateMedia({ colorScheme: theme });
   await page.addInitScript((value) => { document.documentElement.dataset.theme = value === "light" ? "light" : "noyau"; }, theme);
   await page.setViewportSize({ width: 390, height: 844 }); await page.goto("/e2e/noyau-home.html?view=app&store=1");
-  await page.getByRole("button", { name: /Trouver mon instance avec Noyau Connect/ }).click();
+  await page.getByRole("button", { name: "Noyau Connect" }).click();
   await page.getByLabel("Adresse e-mail du compte Noyau Connect").fill("alice@example.com"); await page.getByRole("button", { name: "Recevoir un code" }).click();
   await page.getByLabel("Code à 6 chiffres reçu par e-mail").fill("123456"); await page.getByRole("button", { name: "Se connecter" }).click();
   await expect(page.getByText("Abonnement actif")).toBeVisible();
@@ -85,7 +85,7 @@ for (const theme of ["dark", "light"]) test(`store app: in-app purchase subscrip
   await page.emulateMedia({ colorScheme: theme });
   await page.addInitScript((value) => { document.documentElement.dataset.theme = value === "light" ? "light" : "noyau"; }, theme);
   await page.setViewportSize({ width: 390, height: 844 }); await page.goto("/e2e/noyau-home.html?view=app&store=1&iap=1");
-  await page.getByRole("button", { name: /Trouver mon instance avec Noyau Connect/ }).click();
+  await page.getByRole("button", { name: "Noyau Connect" }).click();
   await page.getByLabel("Adresse e-mail du compte Noyau Connect").fill("alice@example.com"); await page.getByRole("button", { name: "Recevoir un code" }).click();
   await page.getByLabel("Code à 6 chiffres reçu par e-mail").fill("123456"); await page.getByRole("button", { name: "Se connecter" }).click();
   await expect(page.getByText("Abonnement inactif")).toBeVisible();
@@ -134,7 +134,7 @@ for (const theme of ["dark", "light"]) test(`app: end-to-end encryption status w
     await page.setViewportSize({ width, height }); await page.goto("/e2e/noyau-home.html?view=app&server=https://maison.home.getnoyau.com");
     const status = page.locator(".nh-e2e-status");
     await expect(status).toHaveAttribute("data-state", "pending");
-    await expect(page.getByText("Noyau est accessible")).toBeVisible();
+    await expect(page.getByRole("button", { name: /Se connecter à Noyau/ })).toBeEnabled();
     await waitForAnimations(page);
     await page.evaluate(() => window.homeE2e({ status: "e2e", fingerprint: "ABCD EF01 2345 6789 ABCD EF01 2345 6789" }));
     await expect(status).toContainText("Chiffré de bout en bout"); await expect(status).toContainText("ABCD EF01 2345 6789");
@@ -166,6 +166,6 @@ for (const theme of ["dark", "light"]) test(`app: end-to-end encryption status w
 
 test("app: an ordinary machine does not show the Noyau Connect status", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 }); await page.goto("/e2e/noyau-home.html?view=app&server=https://192.168.1.20:4242");
-  await expect(page.getByText("Noyau est accessible")).toBeVisible();
+  await expect(page.getByRole("button", { name: /Se connecter à Noyau/ })).toBeEnabled();
   await expect(page.locator(".nh-e2e-status")).toHaveCount(0);
 });

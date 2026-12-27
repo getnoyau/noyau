@@ -31,6 +31,7 @@ import { ServerLostBanner } from "./server-lost-banner.jsx";
 import { useModules, setModules as setFeatureModules, setAllowedWidgets, useAllowedWidgets } from "../app-modules.js";
 import { effectiveHomeWidgets } from "../../../../packages/shared/home-widgets.js";
 import { ShareHost } from "../share-host.jsx";
+import { PhoneApproval } from "../phone-approval.jsx";
 import { ScreenControlBanner } from "../screen-control/screen-control-banner.jsx";
 import { openScreenPane } from "../screen-control/screen-steps.js";
 import { isPluginView, offlinePluginViews, PluginGlyph, ReinstallBanner, PluginViews, pluginViewTitle, purgePluginCaches, refreshPluginContributions, usePluginContributions } from "../plugins/views.jsx";
@@ -504,6 +505,7 @@ export function App() {
       {updateReady && <button type="button" className="update-ready" onClick={applyUpdate} title={tr("app.willApplyOwnWhenTab")}><AppIcon name="refresh" size={14} /><span>{tr("app.newVersionReady")}</span><b>{tr("common.reload")}</b></button>}
       {!offlineMode && <NotificationToasts api={api} sessions={orderedSessions} projects={projects} renderProjectIcon={renderProjectIcon} renderAgentIcon={renderAgentIcon} onOpenAgent={openAgentSession} />}
       {!offlineMode && auth && <UpdateAvailabilityWatch admin={isAdmin} profileId={profileId} />}
+      {!offlineMode && auth && <PhoneApproval api={api} />}
       {!offlineMode && <ShareHost api={api} sessions={orderedSessions} projects={projects} recent={lastInteractedMap} renderAgentIcon={renderAgentIcon} onOpenAgent={openAgentSession} />}
       {!offlineMode && <CommandPalette api={api} activeSessionId={activeId} isAdmin={isAdmin} sessions={orderedSessions} projects={projects} renderProjectIcon={renderProjectIcon} onOpenAgent={openAgentSession} onOpenProject={(id) => { setActiveId(null); setSelectedProjectId(id); setView("projects"); }} onView={(next) => { setActiveId(null); if (next === "projects") setSelectedProjectId(null); setView(next); }} onCreate={(kind) => createFrom(kind, view === "projects" ? selectedProjectId : null)} />}
       {!offlineMode && auth && <ScreenControlBanner api={api} isEnabled={Boolean(primaryProfile)} onOpen={watchScreen} />}

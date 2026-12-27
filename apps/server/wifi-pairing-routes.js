@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// HTTP side of Wi-Fi pairing: the phone's public steps (ready, start, reveal, poll) (LAN + TLS only), the owner's window and decision,
+// HTTP side of Wi-Fi pairing: the phone's public steps (ready, start, reveal, poll) (LAN + TLS only), the signed-in decision,
 // and the admin switches. State and rules live in wifi-pairing.js.
 import net from "node:net";
 import { PairingError } from "./wifi-pairing.js";
@@ -49,18 +49,15 @@ export function registerWifiPairingPublicRoutes(app, { pairing, address, availab
 }
 
 export function registerWifiPairingRoutes(app, { pairing, isAdmin, settings, phoneLink, discoveryState, listen = async () => null }) {
-  // listen tells the assistant when Noyau only answers this machine, and admin whether it may open it from there.
-  const status = async (request) => ({ ...pairing.status(request.profile.id), link: await phoneLink(request), listen: await listen(), admin: Boolean(isAdmin(request)) });
+  // A person at one of their own sessions: never an agent, an API token, the access key or a chat channel.
+  const isPerson = (request) => !request.agentSessionId && !request.apiTokenId && !request.masterAuthenticated && !request.channelApiId;
+  const personOnly = (request, response, next) => (isPerson(request) ? next() : response.status(403).json({ error: "Only a signed-in person can let a phone in.", code: "person-only" }));
+  app.get("/api/pairing/request", personOnly, (request, response) => response.set("Cache-Control", "no-store").json(pairing.status()));
+  // What the settings panel shows. listen tells when Noyau only answers this machine, admin whether it may open it from there.
   app.get("/api/pairing/window", async (request, response, next) => {
-    try { response.set("Cache-Control", "no-store").json(await status(request)); } catch (error) { next(error); }
+    try { response.set("Cache-Control", "no-store").json({ enabled: pairing.status().enabled, link: await phoneLink(request), listen: await listen(), admin: Boolean(isAdmin(request)) }); } catch (error) { next(error); }
   });
-  app.post("/api/pairing/window", async (request, response, next) => {
-    try { pairing.openWindow({ profileId: request.profile.id, sessionId: request.loginSessionId || null }); response.json(await status(request)); } catch (error) { send(response, error, next); }
-  });
-  app.delete("/api/pairing/window", async (request, response, next) => {
-    try { pairing.closeWindow({ profileId: request.profile.id }); response.json(await status(request)); } catch (error) { send(response, error, next); }
-  });
-  app.post("/api/pairing/decide", async (request, response, next) => {
+  app.post("/api/pairing/decide", personOnly, async (request, response, next) => {
     try { response.json(await pairing.decide({ profileId: request.profile.id, pairingId: String(request.body?.pairingId || ""), approve: request.body?.approve === true })); } catch (error) { send(response, error, next); }
   });
   const adminView = () => ({ ...settings.get(), ...discoveryState() });

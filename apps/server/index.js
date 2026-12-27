@@ -50,7 +50,7 @@ import { createHostPolicy, hostName, loopbackPort, refuseHttp, gateHosts, startH
 import { listenState, registerExposureProbe, registerExposureRoutes } from "./exposure-routes.js";
 import { NoyauHome } from "./noyau-home.js";
 import { registerNoyauHomeRoutes, relayedRequestMiddleware } from "./noyau-home-routes.js";
-import { ensureInstanceId, phoneUrl as exposurePhoneUrl } from "./exposure.js";
+import { ensureInstanceId, phoneChoices, phoneUrl as exposurePhoneUrl, vpnAddresses } from "./exposure.js";
 import { WifiPairing } from "./wifi-pairing.js";
 import { isPrivateLanAddress, registerWifiPairingPublicRoutes, registerWifiPairingRoutes } from "./wifi-pairing-routes.js";
 import { WifiDiscovery } from "./wifi-discovery.js";
@@ -2349,6 +2349,9 @@ const serverKeyPin = async () => certificatePin(await fs.readFile(process.env.NO
 const wifiPairing = new WifiPairing({
   spki: serverKeyPin,
   enabled: () => wifiSettings().pairing,
+  // Signed-in pages show the request at once; the notification reaches the owner's devices when no page is open.
+  // It carries no code: the one to compare is read on the Noyau screen itself.
+  notify: ({ device }) => void push.send({ title: "A phone asks to connect", body: `${device} is waiting. Open Noyau to compare its code.`, kind: "waiting", tag: "wifi-pairing-request", url: "/" }, primaryProfileId, null, { everywhere: true }).catch(() => {}),
   audit: (action, details) => { void adminAudit.record({ actorId: details?.profileId || null, action, targetId: details?.profileId || null, details }); },
   // Same kind of entry as a remembered sign-in: listed and revocable in the account's devices and in Administration.
   issue: async (profileId, { device, ip }) => {
@@ -2898,8 +2901,10 @@ registerWifiPairingRoutes(app, {
   phoneLink: async () => {
     const remote = await remoteStatus().catch(() => ({}));
     const url = phoneUrlFor(remote);
-    const pin = secureServer && isPrivateLanAddress(new URL(url).hostname) ? await serverKeyPin() : null;
-    return { url, qr: pin ? `${url}/?pin=${encodeURIComponent(pin)}` : url };
+    const pin = secureServer ? await serverKeyPin() : null;
+    const withPin = (address) => (pin && isPrivateLanAddress(new URL(address).hostname) ? `${address}/?pin=${encodeURIComponent(pin)}` : address);
+    const choices = phoneChoices({ url, lan: lanAddresses(), vpn: vpnAddresses().map((item) => item.address), securePort: securePort() });
+    return { url, qr: withPin(url), choices: choices.map((choice) => ({ ...choice, qr: withPin(choice.url) })) };
   },
 });
 app.use(setupProgressRoutes({ featureStore, isAdminRequest }));

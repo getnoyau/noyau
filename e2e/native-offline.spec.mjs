@@ -70,8 +70,8 @@ const backHome = (page) => page.getByRole("button", { name: "Retour à l'accueil
 
 test("fresh iPhone opens an offline home, then each saved module", async ({ page }) => {
   await page.setViewportSize({ width: 393, height: 852 }); await mockNative(page); await openApp(page);
-  await expect(page.getByRole("heading", { name: "Noyau" })).toBeVisible(); await expect(page.getByLabel("Adresse HTTPS du serveur privé")).toBeHidden();
-  await page.getByRole("button", { name: /Continuer hors ligne/ }).click(); await expect(home(page)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Autre adresse" })).toBeVisible(); await expect(page.getByLabel("Ou saisissez l'adresse de votre serveur")).toBeHidden();
+  await page.getByRole("button", { name: "Hors ligne", exact: true }).click(); await expect(home(page)).toBeVisible();
   await expect(page.getByText("Hors ligne · jamais synchronisé sur cet appareil")).toBeVisible();
   await expect(tile(page, "groceries")).toHaveCount(0); await expect(page.locator(".ny-offline-pending-row")).toHaveCount(0);
   await tile(page, "todos").click(); await expect(page.getByText(/Aucune tâche synchronisée sur cet appareil/)).toBeVisible();
@@ -146,7 +146,7 @@ test("offline home keeps its main action on screen without scrolling", async ({ 
 
 test("iPhone uses native pinned read to detect reachable server and open login", async ({ page }) => {
   await page.setViewportSize({ width: 393, height: 852 }); await mockNative(page, { connected: true }); await openApp(page);
-  await expect(page.getByText("Noyau est accessible")).toBeVisible();
+  await expect(page.getByRole("button", { name: /Se connecter à Noyau/ })).toBeEnabled();
   await page.getByRole("button", { name: /Se connecter à Noyau/ }).click();
   await expect(page.locator('input[type="password"]')).toBeVisible();
 });

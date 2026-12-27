@@ -63,6 +63,7 @@ const TelegramSettings = React.lazy(() => import("../telegram-settings.jsx"));
 
 const GatewaySettings = React.lazy(() => import("../gateway-settings.jsx"));
 
+import { PHONE_PAIRED_EVENT } from "../phone-approval.jsx";
 const ConnectPhone = React.lazy(() => import("../connect-phone.jsx"));
 
 const RunnersSettings = React.lazy(() => import("../runners-settings.jsx"));
@@ -90,6 +91,12 @@ function MyAccountSettings({ profile, profileId, isAdmin, onChanged, onOpenAdmin
   const [currentPassword, setCurrentPassword] = useState("");
   const [clearing, setClearing] = useState(false);
   const [devicesVersion, setDevicesVersion] = useState(0);
+  // A phone allowed from the popup appears in the list of devices at once.
+  useEffect(() => {
+    const refresh = () => setDevicesVersion((value) => value + 1);
+    window.addEventListener(PHONE_PAIRED_EVENT, refresh);
+    return () => window.removeEventListener(PHONE_PAIRED_EVENT, refresh);
+  }, []);
   const [msg, setMsg] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -154,7 +161,7 @@ function MyAccountSettings({ profile, profileId, isAdmin, onChanged, onOpenAdmin
       <button type="button" className="primary" onClick={save} disabled={busy || !dirty || !name.trim()}>{busy ? tr("common.saving") : tr("common.save")}</button>
     </article>}
     <BiometricSettings profileId={profileId} api={api} />
-    {!isNative && !demoRequested() && <React.Suspense fallback={null}><ConnectPhone api={api} onPaired={() => setDevicesVersion((value) => value + 1)} /></React.Suspense>}
+    {!isNative && !demoRequested() && <React.Suspense fallback={null}><ConnectPhone api={api} /></React.Suspense>}
     <MySessions key={devicesVersion} api={api} />
     <PluginDeviceAccess api={api} />
     <ExportAccount api={api} demo={demoRequested() || nativeDemoActive()} />

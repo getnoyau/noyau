@@ -18,6 +18,7 @@ import { Preferences } from "@capacitor/preferences";
 import { PushNotifications } from "@capacitor/push-notifications";
 import { Filesystem, Directory } from "@capacitor/filesystem";
 import { saveWireGuardConfiguration, validateNativeServer, wireGuardConfigured } from "./native-connection.js";
+import { switchServerSession } from "./known-servers.js";
 import { parseWidgetUrl } from "./widget-links.js";
 import { reminderPermission } from "./plugins/bridge.js";
 import { STORE_BUILD } from "./native-store.js";
@@ -36,6 +37,7 @@ export function nativeServer() {
 }
 export function saveNativeServer(value, { wireGuard } = {}) {
   const origin = validateNativeServer(value);
+  switchServerSession(nativeServer(), origin);
   localStorage.setItem("noyau:native-server", origin);
   if (!STORE_BUILD && typeof wireGuard === "boolean") saveWireGuardConfiguration(origin, wireGuard);
 }
