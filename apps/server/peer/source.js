@@ -209,8 +209,9 @@ export class PeerSource {
    */
   async run(id, { unchanged = new Set(), complete = false } = {}) {
     if (this.busy()) return false;
-    const destination = await this.destination(id);
+    // Set before the first await: whoever asked for this run reads it at once, and no second one starts.
     this.progress = { id, done: 0, total: 0 };
+    const destination = await this.destination(id).catch((error) => { this.progress = null; throw error; });
     const startedAt = new Date(this.options.now()).toISOString();
     const ledger = await readJsonFile(this.ledgerFile(id), {});
     const store = this.storeFor(destination, ledger);

@@ -8,11 +8,12 @@ let keeper;
 let source;
 
 test.describe.configure({ mode: "serial", timeout: 240_000 });
-test.beforeAll(async () => {
+// Fresh servers for each width: each one has its own owner password and pairings.
+test.beforeEach(async () => {
   const env = { NOYAU_TEST_PAIRING_LOOPBACK: "1" };
   [keeper, source] = await Promise.all([1, 2].map(() => startIsolatedNoyau({ claudeScript: "#!/bin/sh\nexec cat\n", env })));
 });
-test.afterAll(async () => { await Promise.all([keeper?.stop(), source?.stop()]); });
+test.afterEach(async () => { await Promise.all([keeper?.stop(), source?.stop()]); });
 
 async function open(browser, noyau, viewport) {
   const context = await browser.newContext({ ignoreHTTPSErrors: true, serviceWorkers: "block", viewport, hasTouch: viewport.width < 760 });
@@ -63,9 +64,9 @@ for (const [width, role] of [[1280, "Keeps my copy"], [390, "Can take over"]]) {
     const theirs = (await a.section.locator(".ny-peer-code").innerText()).slice(-3);
     await a.check(info, "keeper-code", a.section.locator(".ny-peer-code"));
     await b.check(info, "source-code", b.section.locator(".ny-peer-code"));
-    await a.section.getByLabel(/The 3 digits shown on/).fill(mine);
+    await a.section.getByLabel(/Type the 3 digits shown on/).fill(mine);
     await a.section.getByRole("button", { name: "Confirm", exact: true }).click();
-    await b.section.getByLabel(/The 3 digits shown on/).fill(theirs);
+    await b.section.getByLabel(/Type the 3 digits shown on/).fill(theirs);
     await b.section.getByRole("button", { name: "Confirm", exact: true }).click();
 
     const key = (await b.section.locator(".xp-copy pre").innerText()).trim();

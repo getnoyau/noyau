@@ -185,13 +185,17 @@ export default function PeerPanel({ api }) {
     } catch (failure) { setError(failure.message); void load(); return null; }
     finally { setBusy(""); }
   }, [api, load]);
-  const live = Boolean(status?.progress) || Boolean(flow);
+  // A first copy starts on its own, just after the pairing: the screen waits for it too.
+  const pending = status?.destinations.some((item) => !item.last && !item.lastError && !item.paused && !item.stopped);
+  const live = Boolean(status?.progress) || Boolean(flow) || Boolean(pending);
+  // Later copies happen in the background.
+  const watched = Boolean(status?.destinations.length || status?.received.length);
   useEffect(() => { void load(); }, [load]);
   useEffect(() => {
-    if (!live) return undefined;
-    const timer = setInterval(load, 1500);
+    if (!live && !watched) return undefined;
+    const timer = setInterval(load, live ? 1500 : 15_000);
     return () => clearInterval(timer);
-  }, [live, load]);
+  }, [live, watched, load]);
 
   if (!status) return null;
   const close = () => { setFlow(""); setError(""); void load(); };

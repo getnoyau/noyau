@@ -34,6 +34,11 @@ const PUBLIC = new Set([
   "POST /api/webhooks/telegram/:botId", // Telegram secret_token header, 404 otherwise
   "POST /api/webhooks/github", // per-project HMAC (X-Hub-Signature-256), 401 otherwise
   "USE /v1", // gateway keys
+  // Pairing of two Noyau (docs/backup-design.md section 8): LAN or VPN, TLS, no browser. The steps answer only while the owner's window is open.
+  "POST /api/peer/v1/pair/start", "POST /api/peer/v1/pair/reveal", "POST /api/peer/v1/pair/complete", "POST /api/peer/v1/pair/alive", "POST /api/peer/v1/pair/cancel",
+  // Object store of a paired source: its pairing token, for its one repository.
+  ...["GET ", "DELETE "].map((method) => `${method}/api/peer/v1/repositories/:id`),
+  ...["GET /object", "PUT /object", "DELETE /object", "GET /list", "GET /modified", "POST /move", "POST /hashes", "POST /lock", "DELETE /lock", "PUT /key"].map((route) => route.replace(" ", " /api/peer/v1/repositories/:id")),
 ]);
 const publicPath = (route) => PUBLIC.has(`${route.method} ${route.path}`) || /^\/api\/mobile\/groceries(?:\/|$)/.test(route.path) || /^\/v1(?:\/|$)/.test(route.path);
 

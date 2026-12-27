@@ -107,7 +107,10 @@ async function world(t, { role = "keep", now } = {}) {
 test("paired copy: only what changed travels, and it restores elsewhere item by item", async (t) => {
   const w = await world(t);
   await w.pair();
-  assert.equal(await w.source.run(w.id), true);
+  const running = w.source.run(w.id);
+  assert.equal((await w.source.status()).progress?.id, w.id, "seen at once");
+  assert.equal(await w.source.run(w.id), false, "never two at a time");
+  assert.equal(await running, true);
   let destination = await w.destination();
   assert.equal(destination.lastError, null);
   assert.equal(destination.last.status, "complete");
