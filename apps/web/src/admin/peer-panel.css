@@ -9,6 +9,8 @@
 .ny-peer-head { display: flex; justify-content: space-between; align-items: center; gap: var(--ny-space-3); }
 .ny-peer-head strong { min-width: 0; overflow-wrap: anywhere; font-weight: var(--ny-weight-medium); }
 .ny-peer-toggle { width: 100%; min-height: var(--ny-control-md); padding: var(--ny-space-2) 0; border: 0; background: none; color: inherit; font: inherit; font-size: var(--ny-text-sm); text-align: left; cursor: pointer; }
+/* The hover colour goes on the padded frame: on the bare row the name would touch its edges. */
+@media (hover: hover) { .ny-peer-item:has(> .ny-peer-toggle:hover) { background: var(--ny-surface-hover); } }
 .ny-peer-when { flex: 1; min-width: 0; text-align: right; color: var(--ny-text-muted); font-size: var(--ny-text-sm); }
 @media (max-width: 760px) {
   .ny-peer-toggle { flex-wrap: wrap; }
