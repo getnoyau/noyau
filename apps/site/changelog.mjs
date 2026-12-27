@@ -5,7 +5,7 @@
 // package.json's version (test/changelog.test.js). A release translates it, then takes its notes from it (scripts/release-notes.mjs).
 export const CHANGELOG = [
   {
-    from: "0.367.0", to: "0.376.0", start: "2026-12-26", end: "2026-12-27",
+    from: "0.367.0", to: "0.377.0", start: "2026-12-26", end: "2026-12-27",
     en: { title: "Latest improvements", items: [
       "Comments: each network now says whether it is ready to send, and gives the one thing left to do. Noyau reads which account is signed in to your Chrome, without typing anything, and asks before it keeps it for the project. “Automatic” now means your own computer, the official APIs are an advanced choice, and you can start a round at any time.",
       "Comments: several projects can now comment from one Chrome, each with its own account. Noyau reads the signed-in account again before typing and before sending. If two projects need the same site, the second one waits its turn, and no other agent can act on that site meanwhile. If another account is in front, nothing is sent and the page says which one to choose.",
@@ -40,6 +40,9 @@ export const CHANGELOG = [
       "Settings > Computer control has a new “All my agents” switch, off by default, so you no longer allow agents one by one. It leaves out agents that other people can write to, and agents you turned off.",
       "A change of Wi-Fi no longer cuts off phones and browsers that had accepted Noyau's certificate. When Noyau cannot be reached, the page says so and one button brings the browser's warning back. Settings guide each device to trust the certificate once.",
       "The Claude quota of each account is read again when you look at it, so the current figures show instead of an explanation. A read that fails keeps the last figures with their age and says what to do.",
+      "Copy your Noyau to as many paired machines as you want: several receive at once, a slow or unreachable one no longer holds back the others, and each receiving machine decides how much space each copy may take.",
+      "Settings > Computer control now has a default mode for your agents, Supervised or Autonomous. It stays Supervised unless you change it, a mode you chose for one agent wins, and confirmation cards, captchas, codes and passwords still wait for you. After a restore, computer control, this mode and “All my agents” start off.",
+      "On a Mac with macOS 14 or newer, screen control can now be set up from Settings like on other computers, with no environment variable. It stays off until you turn it on. Its texts name the right stop keys for your computer and no longer assume Chrome.",
     ] },
   },
   {

@@ -1,6 +1,0 @@
-{
-  "kind": "minor",
-  "en": [
-    "Settings > Computer control now has a default mode for your agents, Supervised or Autonomous. It stays Supervised unless you change it, a mode you chose for one agent wins, and confirmation cards, captchas, codes and passwords still wait for you. After a restore, computer control, this mode and “All my agents” start off."
-  ]
-}
