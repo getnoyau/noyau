@@ -1008,6 +1008,15 @@ export class ScreenSession {
     return mode;
   }
 
+  // The owner's default changed: not this agent's own choice, so nothing is kept for it.
+  followMode(mode) {
+    if (mode === this.mode) return;
+    this.mode = mode;
+    this.planApproved = false;
+    this.logStep("user", "mode", { note: mode });
+    this.broadcast("state", this.state());
+  }
+
   // The checks hold for the moment of the action: during the 3 s the screen can lock, or another window can come. The first
   // round spares the founder the announcement of an action that would be refused; it uses up no approval.
   async superviseThenGuard(label, guard, options) {

@@ -8183,6 +8183,8 @@
   "screenControl.requestTitle": "Un agente quiere controlar este equipo",
   "screenControl.allAgentsTitle": "Todos mis agentes",
   "screenControl.allAgentsHint": "Cada uno de tus agentes puede usar la pantalla sin autorizarlos uno por uno. No se incluyen: terminales shell, agentes de otros miembros, agentes a los que otras personas pueden escribir (webhooks, conversaciones compartidas, comentarios públicos) y los que hayas desactivado. Puedes detener cualquiera en cualquier momento.",
+  "screenControl.defaultModeTitle": "Modo predeterminado",
+  "screenControl.defaultModeHint": "Para un agente al que no le has elegido modo, incluidos los de los playbooks. Supervisado: apruebas un plan y cada acción se muestra durante 3 segundos. Autónomo: no hay plan que aprobar. Las tarjetas de confirmación, los captchas, los códigos y las contraseñas te esperan en ambos.",
   "screenControl.fromAllHint": "Activado por «Todos mis agentes» en Ajustes. Desmarca la casilla para detener solo este agente.",
   "screenControl.settingTitle": "Control del equipo",
   "screenControl.warning": "Los agentes verán la pantalla de este equipo y usarán su ratón y su teclado, con tu propio navegador con sesión iniciada. Desactivado por defecto. Lo ves en vivo, puedes tomar el control en cualquier momento y detenerlo todo con Ctrl+{0}+Esc. Las contraseñas, los códigos, los captchas, los pagos, las eliminaciones y las publicaciones públicas siempre esperan tu confirmación.",

@@ -4884,6 +4884,8 @@
   "screenControl.requestTitle": "An agent wants to control this computer",
   "screenControl.allAgentsTitle": "All my agents",
   "screenControl.allAgentsHint": "Every agent of yours may use the screen without being allowed one by one. Not included: shells, other members' agents, agents that others can write to (webhooks, shared conversations, public comments) and agents you turned off. You can stop any one of them at any time.",
+  "screenControl.defaultModeTitle": "Default mode",
+  "screenControl.defaultModeHint": "For an agent you have not chosen a mode for, playbook agents included. Supervised: you approve a plan, then every action shows for 3 seconds. Autonomous: no plan to approve. Confirmation cards, captchas, codes and passwords wait for you in both.",
   "screenControl.fromAllHint": "On through “All my agents” in Settings. Untick to stop this agent only.",
   "screenControl.settingTitle": "Computer control",
   "screenControl.warning": "Agents will see this computer's screen and use its mouse and keyboard, with your own signed-in browser. Off by default. From its next start, a Claude agent allowed to use the screen works this way instead of with Claude in Chrome. You watch live, can take over at any moment, and stop everything with Ctrl+{0}+Esc. Passwords, codes, captchas, payments, deletions and public posts always wait for you.",

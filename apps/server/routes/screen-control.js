@@ -5,6 +5,7 @@ import { createRouter } from "./router.js";
 import { validSessionId } from "../tmux.js";
 import { maskError, maskForAgent, setCreatesKey } from "../mission-browser/secret-mask.js";
 import { NO_PICTURES } from "./mission-browser.js";
+import { MODES } from "../screen-control/session.js";
 
 const STREAM_PING_MS = 25_000;
 const ASK_ID = /^ask-[a-z0-9]+-[0-9a-f]{6}$/;
@@ -13,7 +14,7 @@ const httpError = (message, statusCode) => Object.assign(new Error(message), { s
 
 // notifyAsk(sessionId, ask): pushes "Your turn on the screen"; tellAgent(sessionId): the user gave the screen back.
 // setEnabled(sessionId, isEnabled): keeps the setting on the agent; setProjectEnabled(projectId, isEnabled): on the project.
-export function screenControlRoutes({ isCreatingKey = () => false, sendGuard = null, screenControl, store, projects, primaryProfileId, sessionVisible, setEnabled, setProjectEnabled, setMaster = async () => {}, permissionOf = () => null, isAllAgents = () => false, setAllAgents = async () => {}, notifyEnable = async () => {}, onDeclined = () => {}, notifyConfirm = async () => {}, notifyAsk = async () => {}, onResult = () => {}, tellAgent = () => {}, audit = () => {}, helperApp = null }) {
+export function screenControlRoutes({ isCreatingKey = () => false, sendGuard = null, screenControl, store, projects, primaryProfileId, sessionVisible, setEnabled, setProjectEnabled, setMaster = async () => {}, permissionOf = () => null, isAllAgents = () => false, setAllAgents = async () => {}, getDefaultMode = () => "supervised", setDefaultMode = async () => {}, notifyEnable = async () => {}, onDeclined = () => {}, notifyConfirm = async () => {}, notifyAsk = async () => {}, onResult = () => {}, tellAgent = () => {}, audit = () => {}, helperApp = null }) {
   const router = createRouter();
   const isOwner = (request) => !request.agentSessionId && !request.apiTokenId && request.profile?.id === primaryProfileId;
 
@@ -65,7 +66,7 @@ export function screenControlRoutes({ isCreatingKey = () => false, sendGuard = n
     const active = isOwner(request) ? screenControl.active() : null;
     const requests = isOwner(request) ? screenControl.pendingRequests().map(({ id, sessionId }) => ({ id, sessionId, name: store.get(sessionId)?.name || "" })) : [];
     const { available, reason, message, masterEnabled } = screenControl.availability();
-    response.set("Cache-Control", "no-store").json({ active: active && { ...active, name: store.get(active.sessionId)?.name || "" }, ...(isOwner(request) ? { computer: { available, reason, message, enabled: masterEnabled, allAgents: isAllAgents(), requests, ...(helperApp ? { hasHelperApp: true } : {}) } } : {}) });
+    response.set("Cache-Control", "no-store").json({ active: active && { ...active, name: store.get(active.sessionId)?.name || "" }, ...(isOwner(request) ? { computer: { available, reason, message, enabled: masterEnabled, allAgents: isAllAgents(), defaultMode: getDefaultMode(), requests, ...(helperApp ? { hasHelperApp: true } : {}) } } : {}) });
   });
 
   // macOS: the helper application that holds the permissions. The owner only, never an agent or an API key.
@@ -136,6 +137,21 @@ export function screenControlRoutes({ isCreatingKey = () => false, sendGuard = n
       if (!isEnabled) await screenControl.closeDisabled();
       audit(isEnabled ? "screen-control.all-agents-enable" : "screen-control.all-agents-disable", { profileId: request.profile.id });
       response.set("Cache-Control", "no-store").json({ allAgents: isEnabled });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // The mode of an agent that has no choice of its own. It only removes the plan and the Stop countdown: cards stay.
+  router.put("/api/screen-control/default-mode", async (request, response, next) => {
+    try {
+      if (!isOwner(request)) throw httpError("Screen control is reserved for the computer owner.", 403);
+      const mode = String(request.body?.mode || "");
+      if (!MODES.includes(mode)) throw httpError(`Mode is one of: ${MODES.join(", ")}.`, 400);
+      await setDefaultMode(mode);
+      screenControl.followDefaultMode();
+      audit("screen-control.default-mode", { profileId: request.profile.id, mode });
+      response.set("Cache-Control", "no-store").json({ defaultMode: mode });
     } catch (error) {
       next(error);
     }

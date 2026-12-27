@@ -8183,6 +8183,8 @@
   "screenControl.requestTitle": "Un agent veut contrôler cet ordinateur",
   "screenControl.allAgentsTitle": "Tous mes agents",
   "screenControl.allAgentsHint": "Chacun de tes agents peut utiliser l’écran sans autorisation un par un. Exclus : les terminaux shell, les agents d’autres membres, ceux à qui d’autres personnes peuvent écrire (webhooks, conversations partagées, commentaires publics) et ceux que tu as désactivés. Tu peux arrêter n’importe lequel à tout moment.",
+  "screenControl.defaultModeTitle": "Mode par défaut",
+  "screenControl.defaultModeHint": "Pour un agent dont tu n’as pas choisi le mode, agents des playbooks compris. Surveillé : tu approuves un plan, puis chaque action s’affiche pendant 3 secondes. Autonome : aucun plan à approuver. Les cartes de confirmation, captchas, codes et mots de passe t’attendent dans les deux cas.",
   "screenControl.fromAllHint": "Activé par « Tous mes agents » dans les Réglages. Décoche pour arrêter seulement cet agent.",
   "screenControl.settingTitle": "Contrôle de l'ordinateur",
   "screenControl.warning": "Les agents verront l'écran de cet ordinateur et utiliseront sa souris et son clavier, avec ton propre navigateur connecté. Désactivé par défaut. Tu vois tout en direct, tu peux reprendre la main à tout moment et tout arrêter avec Ctrl+{0}+Échap. Les mots de passe, les codes, les captchas, les paiements, les suppressions et les publications publiques attendent toujours ta validation.",

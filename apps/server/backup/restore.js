@@ -36,6 +36,11 @@ export function quietState(relative, value, now = new Date()) {
       : item && typeof item === "object" ? Object.fromEntries(Object.entries(item).map(([key, inner]) => [key, key === "enabled" ? false : off(inner)])) : item);
     return off(value);
   }
+  // What lets agents act on this computer without being asked one by one is chosen again on the restored machine.
+  if (relative === "features.json" && value.computerControl) {
+    const { allAgents: _allAgents, defaultMode: _defaultMode, ...computerControl } = value.computerControl;
+    return { ...value, computerControl };
+  }
   return value;
 }
 

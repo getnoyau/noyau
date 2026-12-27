@@ -3,9 +3,9 @@
 import React from "react";
 import { tr } from "../i18n.js";
 
-export function ModeSelect({ mode, isBusy, onChange }) {
+export function ModeSelect({ mode, isBusy, onChange, label = tr("screenControl.mode"), testId = "screen-control-mode" }) {
   return (
-    <select className="nyds-mode" value={mode || "supervised"} disabled={isBusy} onChange={(event) => onChange(event.target.value)} aria-label={tr("screenControl.mode")} title={tr("screenControl.modeHint")} data-testid="screen-control-mode">
+    <select className="nyds-mode" value={mode || "supervised"} disabled={isBusy} onChange={(event) => onChange(event.target.value)} aria-label={label} title={tr("screenControl.modeHint")} data-testid={testId}>
       <option value="supervised">{tr("screenControl.modeSupervised")}</option>
       <option value="autonomous">{tr("screenControl.modeAutonomous")}</option>
     </select>

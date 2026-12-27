@@ -30,12 +30,12 @@ export class ScreenControl {
   // mouse; openPage(sessionId, url): see ScreenSession.
   // isMasterOn(): the computer owner's global "Computer control" option (off by default); canRequest(sessionId): this
   // agent may ask for it (an agent the owner stopped may not).
-  constructor({ dataDir, isEnabled, isMasterOn = () => true, canRequest = () => true, turnOff = async () => {}, chromeHolder = () => null, openPage = null, pick = pickDriver, nameOf = () => "", getMode = null, saveMode = () => {}, now = () => Date.now(), presenceCheckMs = PRESENCE_CHECK_MS, probeTimeoutMs = PROBE_TIMEOUT_MS }) {
-    Object.assign(this, { root: path.join(dataDir, "screen-control"), isEnabled, isMasterOn, canRequest, turnOff, chromeHolder, openPage, pick, nameOf, saveMode, now, presenceCheckMs, probeTimeoutMs });
+  constructor({ dataDir, isEnabled, isMasterOn = () => true, canRequest = () => true, turnOff = async () => {}, chromeHolder = () => null, openPage = null, pick = pickDriver, nameOf = () => "", getMode = null, saveMode = () => {}, getDefaultMode = () => null, now = () => Date.now(), presenceCheckMs = PRESENCE_CHECK_MS, probeTimeoutMs = PROBE_TIMEOUT_MS }) {
+    Object.assign(this, { root: path.join(dataDir, "screen-control"), isEnabled, isMasterOn, canRequest, turnOff, chromeHolder, openPage, pick, nameOf, saveMode, getDefaultMode, now, presenceCheckMs, probeTimeoutMs });
     this.silent = null;
     this.probing = null;
     this.modes = new Map();
-    this.getMode = getMode || ((sessionId) => this.modes.get(sessionId) || "supervised");
+    this.getMode = getMode || ((sessionId) => this.modes.get(sessionId));
     this.requests = new Map();
     this.sessions = new Map();
     this.unread = new Map();
@@ -45,9 +45,19 @@ export class ScreenControl {
     this.sweeper.unref?.();
   }
 
-  // Supervised (default): a plan the founder approves, then every action shows with a 3 s Stop. Autonomous: no plan, no wait.
+  // Supervised: a plan the founder approves, then every action shows with a 3 s Stop. Autonomous: no plan, no wait.
+  // The agent's own choice wins over the owner's default, itself Supervised until they change it.
   modeOf(sessionId) {
-    return this.getMode(sessionId) === "autonomous" ? "autonomous" : "supervised";
+    return (this.getMode(sessionId) || this.defaultMode()) === "autonomous" ? "autonomous" : "supervised";
+  }
+
+  defaultMode() {
+    return this.getDefaultMode() === "autonomous" ? "autonomous" : "supervised";
+  }
+
+  // The default changed: open screens of agents without their own choice follow it.
+  followDefaultMode() {
+    for (const [sessionId, session] of this.sessions) if (!session.isClosed) session.followMode(this.modeOf(sessionId));
   }
 
   setMode(sessionId, mode) {

@@ -1083,6 +1083,7 @@ const screenControl = new ScreenControl({
   turnOff: async (sessionId) => { if (!noyauBrowserSessions.delete(sessionId)) await setScreenControl(sessionId, false); },
   // Nothing to supervise: fixed steps the person just asked for, that type nothing.
   getMode: (sessionId) => (noyauBrowserSessions.has(sessionId) ? "autonomous" : featureStore.get("computerControlModes")?.[sessionId]),
+  getDefaultMode: () => featureStore.get("computerControl")?.defaultMode,
   saveMode: (sessionId, mode) => featureStore.set("computerControlModes", { ...(featureStore.get("computerControlModes") || {}), [sessionId]: mode }),
   chromeHolder: () => chromeLock.status(null).holder,
   nameOf: (sessionId) => store.get(sessionId)?.name,
@@ -3962,6 +3963,8 @@ app.use(screenControlRoutes({
   setMaster: (isEnabled) => featureStore.set("computerControl", { ...featureStore.get("computerControl"), enabled: isEnabled }),
   permissionOf: screenPermissionOf, isAllAgents,
   setAllAgents: (allAgents) => featureStore.set("computerControl", { ...featureStore.get("computerControl"), allAgents }),
+  getDefaultMode: () => screenControl.defaultMode(),
+  setDefaultMode: (defaultMode) => featureStore.set("computerControl", { ...featureStore.get("computerControl"), defaultMode }),
   notifyConfirm: (sessionId, confirmation) => {
     const entry = store.get(sessionId);
     return inboxNotify(primaryProfileId, { kind: "agent", title: "Approve with one tap", body: `${entry?.name ? `${entry.name}: ` : ""}${confirmation.summary || confirmation.kind}`, group: `agent:${sessionId}:confirm`, url: `/?session=${encodeURIComponent(sessionId)}&screen=1` });
