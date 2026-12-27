@@ -133,7 +133,7 @@ export class CertifiedSkills {
     contents.push({ path: `${id}/${MARKER_FILE}`, base64: Buffer.from(`${JSON.stringify(marker, null, 2)}\n`).toString("base64") });
     for (const { root, index } of roots) {
       if (await this.marker(root, id)) await this.manager.remove(scopeId, index, id);
-      await this.manager.importFiles(scopeId, index, contents, { category: CERTIFIED_CATEGORY, author });
+      await this.manager.importFiles(scopeId, index, contents, { category: CERTIFIED_CATEGORY, author, rights: "trusted" });
     }
     return { id, version: entry.contentHash.slice(0, 12), roots: roots.map((item) => item.index) };
   }

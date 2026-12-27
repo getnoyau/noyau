@@ -281,7 +281,7 @@ for (const [form, content] of Object.entries({
 
 test("harmless front matter and ordinary text are left as they are", () => {
   const content = '---\nname: demo\ndescription: Checks a release before it goes out\ndisable-model-invocation: true\nargument-hint: "[version]"\npaths:\n  - src/app.js\n---\n\nBeware! Use `!` to negate, and KEY=!`x` stays.\n\n---\n\nA rule above.\n';
-  assert.deepEqual(safeSkillText(content, "demo"), { text: content, removed: [] });
+  assert.deepEqual([safeSkillText(content, "demo").text, safeSkillText(content, "demo").removed], [content, []]);
   assert.equal(safeSkillText("# No front matter\n", "demo").text, "# No front matter\n");
   assert.match(safeSkillText("---\nname: commit\ndescription: Use when: a release\n---\n", "demo").text, /^---\nname: demo\ndescription: "Use when: a release"\n---\n/);
   assert.match(safeSkillText("---\ndescription: >\n  Two\n  lines\n---\n", "demo").text, /description: "Two lines"/);

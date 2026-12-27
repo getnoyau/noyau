@@ -9622,5 +9622,18 @@
   "systems.refusedSkill": "Its front matter cannot be read safely, so this skill cannot be imported.",
   "systems.removed": "Removed, because it could act without asking: {0}",
   "systems.removedRights": "Something that could act without asking was removed. Open the content to see what.",
-  "systems.skillsLeftOut": "Left out, their front matter cannot be read safely: {0}"
+  "systems.skillsLeftOut": "Left out, their front matter cannot be read safely: {0}",
+  "conversation.skillWithoutRights": "Installed without the rights it asked for.",
+  "skillRights.title": "This skill asks for its own rights",
+  "skillRights.lead": "A skill can act without asking you. Nothing is installed until you choose. Keep the rights only if you trust where the skill comes from.",
+  "skillRights.tools": "Use these tools without asking you",
+  "skillRights.hooks": "Run its own commands at certain moments",
+  "skillRights.commands": "Run these commands before the agent reads it",
+  "skillRights.agent": "Work through another kind of agent",
+  "skillRights.mcp": "Add outside connections (MCP servers)",
+  "skillRights.unreadable": "Its settings cannot be read safely",
+  "skillRights.neverKept": "This one is imported without rights whatever you choose.",
+  "skillRights.leftOut": "Hidden files left out: {0}",
+  "skillRights.keep": "Keep them",
+  "skillRights.remove": "Import without these rights"
 }

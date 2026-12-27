@@ -12,6 +12,8 @@ import { clearSkillsCache } from "./skills-catalog.js";
 import { openConfined, readConfined, writeConfined } from "./safe-file.js";
 import { parseFrontmatter, setFrontmatter, splitFrontmatter } from "../../packages/shared/skill-frontmatter.js";
 import { readJsonFile, writeJsonAtomic } from "./json-file.js";
+import { reviewSkill, skillRightsQuestion } from "./skill-import-rights.js";
+import { fold } from "./systems/skill-safety.js";
 
 export { setFrontmatter, splitFrontmatter };
 
@@ -80,6 +82,41 @@ async function removeLinks(dir) {
     else if (entry.isDirectory()) await removeLinks(full);
     else if (!entry.isFile()) await fs.rm(full, { force: true });
   }
+}
+
+// Every file of an extracted skill, with its bytes. Links are already gone.
+async function readFiles(dir, relative = "") {
+  const out = [];
+  for (const entry of await fs.readdir(path.join(dir, relative), { withFileTypes: true })) {
+    const rel = relative ? `${relative}/${entry.name}` : entry.name;
+    if (entry.isDirectory()) out.push(...await readFiles(dir, rel));
+    else out.push({ path: rel, data: await fs.readFile(path.join(dir, rel)) });
+  }
+  return out;
+}
+
+// Before anything is installed: nothing moves until every right asked for has an answer.
+async function settleRights(items, rights) {
+  const reviews = [];
+  for (const item of items) reviews.push({ ...item, review: reviewSkill(item.name, await readFiles(item.dir)) });
+  if (reviews.some(({ review }) => review.asks.length) && rights !== "remove" && rights !== "keep") {
+    throw Object.assign(new SkillError("This skill asks for rights of its own. Choose whether to keep them.", 409), { details: skillRightsQuestion(reviews.map((item) => item.review)) });
+  }
+  const removed = [], leftOut = [];
+  for (const { dir, name, review } of reviews) {
+    for (const file of review.junk) await fs.rm(path.join(dir, file), { force: true });
+    // The whole hidden file or folder, from its first hidden name down.
+    for (const file of review.hidden) {
+      const parts = file.split("/");
+      await fs.rm(path.join(dir, ...parts.slice(0, parts.findIndex((part) => fold(part).startsWith(".")) + 1)), { recursive: true, force: true });
+    }
+    if (review.hidden.length) leftOut.push({ name, files: review.hidden });
+    // What cannot be read can never be kept.
+    if (!review.asks.length || (rights === "keep" && review.readable)) continue;
+    for (const [file, data] of review.changes) await (data === null ? fs.rm(path.join(dir, file), { force: true }) : fs.writeFile(path.join(dir, file), data));
+    removed.push(name);
+  }
+  return { removed, leftOut };
 }
 
 export class SkillsManager {
@@ -611,7 +648,8 @@ export class SkillsManager {
     return found;
   }
 
-  async installFound(found, scopeId, rootIndex, category, author = null) {
+  // rights: "remove" or "keep" once a person answered, "trusted" for the signed catalogue, anything else asks.
+  async installFound(found, scopeId, rootIndex, category, author = null, rights = null) {
     const { root, index } = this.rootOf(scopeId, rootIndex);
     if (!found.length) throw new SkillError("No SKILL.md found in the import.");
     await fs.mkdir(root, { recursive: true });
@@ -624,15 +662,16 @@ export class SkillsManager {
       if (await exists(path.join(root, name))) throw new SkillError(`“${name}” already exists here.`, 409);
       imported.push({ dir: item.dir, name });
     }
+    const settled = rights === "trusted" ? { removed: [], leftOut: [] } : await settleRights(imported, rights);
     for (const item of imported) {
       await moveDir(item.dir, path.join(root, item.name));
       if (category) await this.setCategoryNow(scopeId, index, item.name, category);
       await this.setAuthorNow(scopeId, index, item.name, author);
     }
-    return { scope: scopeId, root: index, names: imported.map((item) => item.name) };
+    return { scope: scopeId, root: index, names: imported.map((item) => item.name), ...settled };
   }
 
-  async importZip(scopeId, rootIndex, buffer, { name = "", category = "", author = null } = {}) {
+  async importZip(scopeId, rootIndex, buffer, { name = "", category = "", author = null, rights = null } = {}) {
     return this.serial(async () => {
       if (!Buffer.isBuffer(buffer) || !buffer.length) throw new SkillError("Empty archive.");
       if (buffer.length > MAX_IMPORT_BYTES) throw new SkillError("Archive too large (20 MB max).");
@@ -672,13 +711,13 @@ export class SkillsManager {
         }
         await fs.rm(path.join(out, "__MACOSX"), { recursive: true, force: true });
         const fallback = String(name || "").replace(/\.zip$/i, "") || "skill";
-        return await this.installFound(await this.discover(out, fallback), scopeId, rootIndex, category, author);
+        return await this.installFound(await this.discover(out, fallback), scopeId, rootIndex, category, author, rights);
       } finally { await fs.rm(work, { recursive: true, force: true }); }
     });
   }
 
   // Import of a folder picked in the browser: [{ path: "my-skill/SKILL.md", base64 }].
-  async importFiles(scopeId, rootIndex, files, { category = "", author = null } = {}) {
+  async importFiles(scopeId, rootIndex, files, { category = "", author = null, rights = null } = {}) {
     return this.serial(async () => {
       if (!Array.isArray(files) || !files.length) throw new SkillError("Empty folder.");
       if (files.length > MAX_FILES) throw new SkillError("Folder too large (500 files max).");
@@ -697,7 +736,7 @@ export class SkillsManager {
           await fs.mkdir(path.dirname(target), { recursive: true });
           await fs.writeFile(target, data, { flag: "wx" }).catch((error) => { if (error.code === "EEXIST") throw new SkillError("Duplicate file in the import."); throw error; });
         }
-        return await this.installFound(await this.discover(out, "skill"), scopeId, rootIndex, category, author);
+        return await this.installFound(await this.discover(out, "skill"), scopeId, rootIndex, category, author, rights);
       } finally { await fs.rm(work, { recursive: true, force: true }); }
     });
   }

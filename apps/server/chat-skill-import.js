@@ -4,6 +4,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { parseFrontmatter } from "../../packages/shared/skill-frontmatter.js";
 import { SKILL_NAME } from "./skills-manager.js";
+import { reviewSkillText } from "./skill-import-rights.js";
 
 const ATTACHMENT_RE = /Fichier joint\s*:\s*([^\n\r]+)/g;
 const SKILL_WORD_RE = /\b(skills?|comp[eé]tences?)\b/i;
@@ -64,10 +65,11 @@ export async function importChatSkill({ text, session, skillsManager, uploadsDir
       const scope = resolveAgentSkillScope({ session, skillsManager, agentOnly });
       if (!scope) return null;
       const { scopeId, rootIndex } = scope;
-      const installed = await skillsManager.importZip(scopeId, rootIndex, buffer, { name: base, author });
+      // A chat never keeps rights: nobody was asked.
+      const installed = await skillsManager.importZip(scopeId, rootIndex, buffer, { name: base, author, rights: "remove" });
       const name = installed?.names?.[0] || sanitizeSkillName(base);
       clearSkillsCache?.();
-      return await recordAddedSkill(session, store, { name, scope: scopeId });
+      return await recordAddedSkill(session, store, { name, scope: scopeId, withoutRights: installed?.removed?.length > 0 });
     }
     if (ext === ".md") {
       const content = await fs.readFile(resolved, "utf8").catch(() => null);
@@ -81,9 +83,9 @@ export async function importChatSkill({ text, session, skillsManager, uploadsDir
       const scope = resolveAgentSkillScope({ session, skillsManager, agentOnly });
       if (!scope) return null;
       const { scopeId, rootIndex } = scope;
-      await upsertSkill(skillsManager, scopeId, rootIndex, { name, description, content, author });
+      const withoutRights = await upsertSkill(skillsManager, scopeId, rootIndex, { name, description, content, author });
       clearSkillsCache?.();
-      return await recordAddedSkill(session, store, { name, scope: scopeId });
+      return await recordAddedSkill(session, store, { name, scope: scopeId, withoutRights });
     }
   }
 
@@ -99,26 +101,30 @@ export async function importChatSkill({ text, session, skillsManager, uploadsDir
       const scope = resolveAgentSkillScope({ session, skillsManager, agentOnly });
       if (!scope) return null;
       const { scopeId, rootIndex } = scope;
-      await upsertSkill(skillsManager, scopeId, rootIndex, { name, description, content, author });
+      const withoutRights = await upsertSkill(skillsManager, scopeId, rootIndex, { name, description, content, author });
       clearSkillsCache?.();
-      return await recordAddedSkill(session, store, { name, scope: scopeId });
+      return await recordAddedSkill(session, store, { name, scope: scopeId, withoutRights });
     }
   }
 
   return null;
 }
 
+/** True when the skill asked for rights and was installed without them. */
 async function upsertSkill(skillsManager, scopeId, rootIndex, { name, description, content, author = null }) {
+  const review = reviewSkillText(content, name);
+  const text = review.asks.length ? review.cleaned : content;
   try {
-    return await skillsManager.create(scopeId, rootIndex, { name, description, content, author });
+    await skillsManager.create(scopeId, rootIndex, { name, description, content: text, author });
   } catch (error) {
     if (error?.status !== 409) throw error;
-    return await skillsManager.writeSkillFile(scopeId, rootIndex, name, content);
+    await skillsManager.writeSkillFile(scopeId, rootIndex, name, text);
   }
+  return review.asks.length > 0;
 }
 
-async function recordAddedSkill(session, store, { name, scope }) {
-  const entry = { name, scope, at: new Date().toISOString() };
+async function recordAddedSkill(session, store, { name, scope, withoutRights = false }) {
+  const entry = { name, scope, at: new Date().toISOString(), ...(withoutRights ? { withoutRights: true } : {}) };
   if (store && session?.id) {
     const current = store.get(session.id) || session;
     const prev = Array.isArray(current.addedSkills) ? current.addedSkills : [];

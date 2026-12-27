@@ -2,7 +2,9 @@
 import express from "express";
 import crypto from "node:crypto";
 import path from "node:path";
-import { applyImport, buildPreview, scanTools } from "./tool-import/index.js";
+import { applyImport, buildPreview, scanTools, skillSource } from "./tool-import/index.js";
+import { isSignedInPerson } from "./http/signed-in-person.js";
+import { reviewSkill, skillRightsQuestion } from "./skill-import-rights.js";
 import { parseOpenWebUiExport } from "./tool-import/open-webui.js";
 
 // /api/admin/import: reads the host's home folder, so the administrator only.
@@ -12,6 +14,31 @@ export function toolImportRoutes({ adminOnly, projects, projectInput, gateway, n
   router.use(adminOnly);
 
   const preview = async (profileId) => buildPreview(await scan(), await services.existing(profileId));
+
+  // The chosen skills, read once: what is reviewed is what gets written.
+  async function reviewSelected(current, ids) {
+    const reviews = [], leftOut = [];
+    for (const item of current.items.filter((entry) => entry.kind === "skills" && entry.status !== "exists" && ids.includes(entry.id))) {
+      // What could not be read here is never read again and written unchecked: applyImport reports it.
+      const source = await skillSource(item.data).catch((error) => { item.data.failure = String(error.message || error); return null; });
+      if (!source) continue;
+      item.data.prepared = source;
+      const review = reviewSkill(item.data.name, [{ path: "SKILL.md", data: Buffer.from(source.content) }, ...source.files.map((file) => ({ path: file.relative, data: Buffer.from(file.base64, "base64") }))]);
+      const hidden = [...source.hidden, ...review.hidden];
+      if (hidden.length) leftOut.push({ name: item.data.name, files: hidden });
+      source.files = source.files.filter((file) => !review.hidden.includes(file.relative));
+      reviews.push(Object.assign(review, {
+        hidden,
+        withoutRights() {
+          this.removed = true;
+          if (this.changes.has("SKILL.md")) source.content = this.changes.get("SKILL.md").toString("utf8");
+          source.files = source.files.filter((file) => this.changes.get(file.relative) !== null)
+            .map((file) => (this.changes.has(file.relative) ? { ...file, base64: this.changes.get(file.relative).toString("base64") } : file));
+        },
+      }));
+    }
+    return { reviews, leftOut };
+  }
 
   router.get("/tools", async (request, response, next) => {
     try { response.set("Cache-Control", "no-store").json(await preview(request.profile.id)); } catch (error) { next(error); }
@@ -24,6 +51,14 @@ export function toolImportRoutes({ adminOnly, projects, projectInput, gateway, n
       if (!ids.length) return response.status(400).json({ error: "Nothing selected." });
       const profileId = request.profile.id;
       const current = await preview(profileId);
+      const rights = request.body?.rights;
+      if (rights === "keep" && !isSignedInPerson(request)) return response.status(403).json({ error: "Only a signed-in person can keep a skill's rights." });
+      const { reviews, leftOut } = await reviewSelected(current, ids);
+      // Nothing at all is imported until every right asked for has an answer.
+      if (reviews.some((review) => review.asks.length) && rights !== "keep" && rights !== "remove") {
+        return response.status(409).json({ error: "This skill asks for rights of its own. Choose whether to keep them.", ...skillRightsQuestion(reviews) });
+      }
+      for (const review of reviews) if (review.asks.length && !(rights === "keep" && review.readable)) review.withoutRights();
       const result = await applyImport(current, ids, {
         existing: () => services.existing(profileId),
         createProject: (input) => services.createProject(profileId, input),
@@ -33,7 +68,7 @@ export function toolImportRoutes({ adminOnly, projects, projectInput, gateway, n
         createAgent: (input) => services.createAgent(profileId, input),
       });
       for (const failure of result.failed) log.warn?.(`[tool-import] ${failure.kind} ${failure.name}: ${failure.error}`);
-      response.json(result);
+      response.json({ ...result, leftOut, removed: reviews.filter((review) => review.removed).map((review) => review.name) });
     } catch (error) {
       next(error);
     }

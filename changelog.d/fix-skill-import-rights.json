@@ -1,0 +1,6 @@
+{
+  "kind": "minor",
+  "en": [
+    "An imported skill that brings its own rights (tools used without asking, hooks, commands) is now shown to you first, and you choose whether to keep them. Skills received in a chat are installed without them."
+  ]
+}

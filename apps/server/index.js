@@ -137,7 +137,6 @@ import { toolImportRoutes } from "./tool-import-routes.js";
 import { systemsRoutes } from "./systems-routes.js";
 import { createSystems } from "./systems/service.js";
 import { systemServices } from "./systems/wiring.js";
-import { skillFiles } from "./tool-import/index.js";
 import { listShares, listAgentShares, listNoteShares, withoutUser, withPaused, withUser } from "./admin-shares.js";
 import { cachedSizes } from "./disk-usage.js";
 import { Invitations } from "./invitations.js";
@@ -3458,9 +3457,9 @@ app.use("/api/admin/import", toolImportRoutes({
       return { id };
     },
     addMcpServer: (input) => mcpServersStore.add(input),
-    createSkill: async ({ name, content, dir, description, body }) => {
-      await skillsManager.create("global", 0, content ? { name, content } : { name, description, body });
-      for (const file of dir ? await skillFiles(dir) : []) await skillsManager.writeFile("global", 0, name, file.relative, { base64: file.base64 });
+    createSkill: async ({ name, content, files }) => {
+      await skillsManager.create("global", 0, { name, content });
+      for (const file of files) await skillsManager.writeFile("global", 0, name, file.relative, { base64: file.base64 });
     },
     createAutomation: (profileId, input) => automations.create(profileId, input),
     createAgent: async (profileId, { supervised, ...input }) => (await agentCommunication.create({ ...input, yolo: supervised === false ? true : null, profileId, description: input.prompt ? `Imported: ${input.prompt.slice(0, 200)}` : "Imported agent" })).agent,

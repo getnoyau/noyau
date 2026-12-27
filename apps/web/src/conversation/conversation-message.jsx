@@ -45,6 +45,7 @@ function SkillAddedCard({ skills, session }) {
       <div>
         <strong>{skills.length > 1 ? tr("conversation.skillsAdded", skills.map((item) => item.name).join(", ")) : tr("conversation.skillAdded", skills[0].name)}</strong>
         <p>{tr("conversation.addedAgentsSkillsListNoyau")}</p>
+        {skills.some((item) => item.withoutRights) && <p>{tr("conversation.skillWithoutRights")}</p>}
       </div>
       <div className="agent-chat-plan-actions">
         <button type="button" className="primary" onClick={() => window.dispatchEvent(new CustomEvent("noyau:open-skills", { detail: { scopeId: `agent:${session.agentId || session.id}` } }))}>

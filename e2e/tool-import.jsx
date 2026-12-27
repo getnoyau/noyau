@@ -43,6 +43,10 @@ async function api(url, options = {}) {
     return window.emptyScan ? { tools: [], items: [] } : preview;
   }
   if (url === "/api/admin/import/tools/apply") {
+    // A skill with rights of its own: the server asks before importing anything.
+    if (window.skillRights && !body.rights) {
+      throw Object.assign(new Error("This skill asks for rights of its own."), { body: { code: "skill-rights", skills: [{ name: "release-notes", readable: true, hidden: [".mcp.json"], asks: [{ kind: "tools", detail: "Bash(git push *)" }, { kind: "commands", detail: "git log --oneline" }] }] } });
+    }
     const chosen = preview.items.filter((entry) => body.ids.includes(entry.id));
     return {
       created: chosen.filter((entry) => entry.name !== "github").map((entry) => ({ id: entry.id, kind: entry.kind, name: entry.name })),

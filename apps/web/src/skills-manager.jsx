@@ -16,6 +16,7 @@ import { openPlaybook, playbooksUsing } from "./skill-links.js";
 import { CertifiedCatalogue } from "./skills-certified.jsx";
 import { NameField, RootPicker, isValidName, shortRoot } from "./skills/skill-fields.jsx";
 import { SkillTransferDialog } from "./skills/skill-transfer-dialog.jsx";
+import { SkillRightsDialog, leftOutText } from "./skill-rights.jsx";
 import { canReceiveSkill } from "./skills/skill-transfer-plan.js";
 import { useSkillDrag } from "./skills/use-skill-drag.jsx";
 import "./skills-manager.css";
@@ -624,27 +625,34 @@ export function SkillsManagerView({ api, initialScope = null, initialSkill = nul
       select(result, true);
     } catch (failure) { notify(failure.message, true); }
   }
-  async function importZip(file) {
-    if (!file) return;
+  const [rightsQuestion, setRightsQuestion] = useState(null);
+  // `send(rights)` posts the same import again with the person's answer.
+  async function runImport(send, rights = "") {
     try {
-      const result = await api(`/api/skills/${enc(scopeId)}/0/import-zip?name=${enc(file.name)}`, { method: "POST", body: file, headers: { "Content-Type": "application/zip" } });
-      notify(trCount(result.names.length, "skills.skillImported", "skills.skillsImported"));
+      const result = await send(rights);
+      setRightsQuestion(null);
+      notify([trCount(result.names.length, "skills.skillImported", "skills.skillsImported"), leftOutText(result.leftOut)].filter(Boolean).join(" "));
       await load();
       if (result.names.length === 1) select({ scope: result.scope, root: result.root, name: result.names[0] }, true);
-    } catch (failure) { notify(failure.message, true); }
+    } catch (failure) {
+      if (failure.body?.code === "skill-rights") setRightsQuestion({ skills: failure.body.skills, answer: (value) => runImport(send, value) });
+      else { setRightsQuestion(null); notify(failure.message, true); }
+    }
+  }
+  async function importZip(file) {
+    if (!file) return;
+    const target = enc(scopeId);
+    await runImport((rights) => api(`/api/skills/${target}/0/import-zip?name=${enc(file.name)}${rights ? `&rights=${rights}` : ""}`, { method: "POST", body: file, headers: { "Content-Type": "application/zip" } }));
   }
   async function importFolder(fileList) {
     const files = [...fileList];
     if (!files.length) return;
     if (files.reduce((total, file) => total + file.size, 0) > 20 * 1024 * 1024) { notify(tr("skills.folderTooLarge20Mb"), true); return; }
-    try {
-      const payload = [];
-      for (const file of files) payload.push({ path: file.webkitRelativePath || file.name, base64: await toBase64(file) });
-      const result = await api(`/api/skills/${enc(scopeId)}/0/import-files`, { method: "POST", body: JSON.stringify({ files: payload }) });
-      notify(trCount(result.names.length, "skills.skillImported", "skills.skillsImported"));
-      await load();
-      if (result.names.length === 1) select({ scope: result.scope, root: result.root, name: result.names[0] }, true);
-    } catch (failure) { notify(failure.message, true); }
+    const target = enc(scopeId);
+    const payload = [];
+    try { for (const file of files) payload.push({ path: file.webkitRelativePath || file.name, base64: await toBase64(file) }); }
+    catch (failure) { notify(failure.message, true); return; }
+    await runImport((rights) => api(`/api/skills/${target}/0/import-files`, { method: "POST", body: JSON.stringify({ files: payload, ...(rights ? { rights } : {}) }) }));
   }
   async function folderAction(action, name, newName) {
     try { await api("/api/skills/folders", { method: "POST", body: JSON.stringify({ action, name, newName }) }); setDialog(null); await load(); }
@@ -792,6 +800,7 @@ export function SkillsManagerView({ api, initialScope = null, initialSkill = nul
             <button type="button" role="menuitem" onClick={(event) => { event.currentTarget.closest("details").open = false; askFolder(null); }}><AppIcon name="tag" />{tr("skills.newFolderStorageFolder")}</button>
           </div>
         </details>}
+        {rightsQuestion && <SkillRightsDialog skills={rightsQuestion.skills} onAnswer={rightsQuestion.answer} onClose={() => setRightsQuestion(null)} />}
         <input ref={zipInput} type="file" accept=".zip,application/zip" hidden onChange={(event) => { importZip(event.target.files[0]); event.target.value = ""; }} />
         <input ref={folderInput} type="file" multiple hidden onChange={(event) => { importFolder(event.target.files); event.target.value = ""; }} />
       </div>

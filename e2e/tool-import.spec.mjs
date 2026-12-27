@@ -3,6 +3,7 @@ import { test, expect } from "@playwright/test";
 import { auditUi } from "./ui-audit.mjs";
 import { shotPath } from "./helpers/shots.mjs";
 import { seedStorage } from "./helpers/storage.mjs";
+import { waitForAnimations } from "./helpers/settle.mjs";
 
 test.beforeEach(async ({ page }) => {
   await seedStorage(page);
@@ -58,4 +59,20 @@ for (const [w, h] of [[1280, 860], [390, 844]]) for (const theme of ["dark", "li
   await page.screenshot({ path: shotPath(`tool-import-${w}-${theme}-result.png`), fullPage: true });
   issues.push(...await audit("result"));
   expect(issues).toEqual([]);
+});
+
+for (const [w, h] of [[1280, 860], [390, 844]]) test(`a skill with rights is asked about before anything is imported, ${w}`, async ({ page }) => {
+  await page.setViewportSize({ width: w, height: h });
+  await page.evaluate(() => { window.skillRights = true; });
+  await page.getByTestId("tool-import-scan").click();
+  await page.getByTestId("tool-import-apply").click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toContainText("release-notes");
+  await expect(dialog).toContainText("Bash(git push *)");
+  await waitForAnimations(page);
+  expect(await auditUi(page, { scope: ".skill-rights", touchMin: w < 760 ? 40 : 32 })).toEqual([]);
+  await page.screenshot({ path: shotPath(`tool-import-${w}-rights.png`) });
+  await dialog.locator("button", { hasText: /sans ces droits|without these rights/i }).click();
+  await expect(page.getByTestId("tool-import-result")).toBeVisible();
+  expect((await page.evaluate(() => window.apiCalls)).at(-1).body.rights).toBe("remove");
 });

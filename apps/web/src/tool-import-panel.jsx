@@ -2,6 +2,7 @@
 import React, { useMemo, useState } from "react";
 import { tr, trCount, trKey } from "./i18n.js";
 import { openSettingsSection } from "./shell/settings-sections.jsx";
+import { SkillRightsDialog, leftOutText } from "./skill-rights.jsx";
 import "./tool-import-panel.css";
 
 // "Import from another tool": scan this machine for Timon, T3 Code, Claude Code and Codex, check what to bring, import, summary.
@@ -65,14 +66,16 @@ export default function ToolImportPanel({ api, onOpenView, autoScan = false }) {
   }
   React.useEffect(() => { if (autoScan) void scan(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  async function apply() {
-    setState("importing"); setError("");
+  const [rightsQuestion, setRightsQuestion] = useState(null);
+  async function apply(rights = "") {
+    setState("importing"); setError(""); setRightsQuestion(null);
     try {
-      const data = await api("/api/admin/import/tools/apply", { method: "POST", body: JSON.stringify({ ids: [...selected] }) });
+      const data = await api("/api/admin/import/tools/apply", { method: "POST", body: JSON.stringify({ ids: [...selected], ...(rights ? { rights } : {}) }) });
       setResult(data);
       setState("done");
     } catch (failure) {
-      setError(failure.message || tr("toolImport.importFailed"));
+      if (failure.body?.code === "skill-rights") setRightsQuestion(failure.body.skills);
+      else setError(failure.message || tr("toolImport.importFailed"));
       setState("preview");
     }
   }
@@ -106,6 +109,7 @@ export default function ToolImportPanel({ api, onOpenView, autoScan = false }) {
       </ul>}
       {result.created.some((item) => item.kind === "automations") && <p className="nyim-muted">{tr("toolImport.automationsPaused")}</p>}
       {result.skipped.length > 0 && <p className="nyim-muted">{trCount(result.skipped.length, "toolImport.skippedOne", "toolImport.skippedMany")}</p>}
+      {result.leftOut?.length > 0 && <p className="nyim-muted">{leftOutText(result.leftOut)}</p>}
       {result.failed.length > 0 && <div className="nyim-error" role="alert">
         <strong>{trCount(result.failed.length, "toolImport.failedOne", "toolImport.failedMany")}</strong>
         <ul>{result.failed.map((item) => <li key={item.id}>{item.name}: {item.error}</li>)}</ul>
@@ -116,6 +120,7 @@ export default function ToolImportPanel({ api, onOpenView, autoScan = false }) {
 
   const tools = preview?.tools || [];
   return <div className="nyim" data-testid="tool-import-preview">
+    {rightsQuestion && <SkillRightsDialog skills={rightsQuestion} onAnswer={apply} onClose={() => setRightsQuestion(null)} />}
     {error && <p className="nyim-error" role="alert">{error}</p>}
     {!tools.length ? <p className="nyim-muted" data-testid="tool-import-empty">{tr("toolImport.noneFound")}</p> : <>
       <div className="nyim-tools">{tools.map((tool) => <ToolCard key={tool.tool} tool={tool} />)}</div>
@@ -141,7 +146,7 @@ export default function ToolImportPanel({ api, onOpenView, autoScan = false }) {
       })}
     </>}
     <div className="nyim-actions nyim-sticky">
-      {tools.length > 0 && <button type="button" className="primary" disabled={!selected.size || state === "importing"} onClick={apply} data-testid="tool-import-apply">
+      {tools.length > 0 && <button type="button" className="primary" disabled={!selected.size || state === "importing"} onClick={() => apply()} data-testid="tool-import-apply">
         {state === "importing" ? tr("admin.importing") : trCount(selected.size, "toolImport.importOne", "toolImport.importMany")}
       </button>}
       <button type="button" className="ghost" disabled={state === "importing"} onClick={scan}>{tr("toolImport.scanAgain")}</button>

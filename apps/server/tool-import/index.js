@@ -10,6 +10,7 @@ import { detectCodex } from "./codex.js";
 import { readText } from "./files.js";
 import { detectT3Code } from "./t3code.js";
 import { detectTimon } from "./timon.js";
+import { skillTemplate } from "../skills-manager.js";
 
 export const DETECTORS = [detectTimon, detectT3Code, detectClaudeCode, detectCodex];
 
@@ -115,6 +116,18 @@ const slugName = (name, taken, suffix) => {
 
 // services: createProject({ name, rootPath, logoPath }) -> { id }, addMcpServer(input), createSkill({ name, content, files? }),
 // createAutomation(input), createAgent(input), existing() -> same shape as buildPreview's.
+/** A detected skill as it would be written: SKILL.md and its files, with the hidden ones it leaves behind. */
+export async function skillSource(skill) {
+  if (!skill.dir) return { content: skillTemplate({ name: skill.name, description: skill.description, body: skill.content }), files: [], hidden: [] };
+  const content = await readText(path.join(skill.dir, "SKILL.md"), 256 * 1024);
+  if (content === null) throw new Error("SKILL.md unreadable.");
+  const hidden = (await fs.readdir(skill.dir, { recursive: true, withFileTypes: true }).catch(() => []))
+    .filter((entry) => !entry.isDirectory() && entry.name !== ".DS_Store")
+    .map((entry) => path.relative(skill.dir, path.join(entry.parentPath, entry.name)).split(path.sep).join("/"))
+    .filter((file) => /(^|\/)\./.test(file));
+  return { content, files: await skillFiles(skill.dir), hidden };
+}
+
 export async function applyImport(preview, selectedIds, services) {
   const wanted = new Set(selectedIds || []);
   const result = { created: [], skipped: [], failed: [] };
@@ -169,13 +182,10 @@ export async function applyImport(preview, selectedIds, services) {
         skillNames.add(lower(name));
         return { name };
       }
-      if (skill.dir) {
-        const text = await readText(path.join(skill.dir, "SKILL.md"), 256 * 1024);
-        if (text === null) throw new Error("SKILL.md unreadable.");
-        await services.createSkill({ name: skill.name, content: text, dir: skill.dir });
-      } else {
-        await services.createSkill({ name: skill.name, description: skill.description, body: skill.content });
-      }
+      // Already read and settled by the route when it asked about rights.
+      if (skill.failure) throw new Error(skill.failure);
+      const source = skill.prepared || await skillSource(skill);
+      await services.createSkill({ name: skill.name, content: source.content, files: source.files });
       return { name: skill.name };
     });
   }

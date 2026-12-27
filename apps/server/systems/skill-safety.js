@@ -82,6 +82,8 @@ const skipBlank = (lines) => { let at = 0; while (at < lines.length && !lines[at
  */
 export function safeSkillText(content, name) {
   const removed = new Set();
+  // The dropped keys of the front matter Claude reads, with what they held, for whoever has to decide.
+  const dropped = [];
   const source = String(content).replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n");
   let lines = source.split("\n");
   let front = "";
@@ -92,7 +94,11 @@ export function safeSkillText(content, name) {
     if (/[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u2028\u2029\uFEFF]/.test(first.inner.join("\n"))) throw unreadable();
     const kept = new Map();
     for (const entry of entries(first.inner)) {
-      if (!HARMLESS.has(entry.key)) { removed.add(entry.key); continue; }
+      if (!HARMLESS.has(entry.key)) {
+        removed.add(entry.key);
+        dropped.push({ key: entry.key, value: [entry.head, ...entry.rest.map((line) => line.trimEnd())].filter(Boolean).join("\n").trim() });
+        continue;
+      }
       if (kept.has(entry.key)) throw unreadable();
       // The folder names the skill, so a file cannot take the name of another command.
       kept.set(entry.key, entry.key === "name" ? ` ${name}` : rewrite(entry));
@@ -111,9 +117,13 @@ export function safeSkillText(content, name) {
     front = `---\n${[...kept].map(([key, value]) => `${key}:${value}`).join("\n")}\n---\n`;
   }
   const body = lines.join("\n");
+  const commands = [
+    ...[...body.matchAll(/(?:`{3,}|~{3,})[ \t]*!+[^\n]*\n([\s\S]*?)(?:`{3,}|~{3,}|$)/g)].map((match) => match[1].trim()),
+    ...[...body.matchAll(/(?:^|\s)!+`([^`\n]*)`/g)].map((match) => match[1].trim()),
+  ].filter(Boolean);
   const safe = body.replace(/(`{3,}|~{3,})[ \t]*!+/g, "$1").replace(/(^|\s)!+(?=`)/g, "$1");
   if (safe !== body) removed.add("!`command`");
-  return { text: front + safe, removed: [...removed] };
+  return { text: front + safe, removed: [...removed], dropped, commands };
 }
 
 // Codex reads MCP servers to install from this file.

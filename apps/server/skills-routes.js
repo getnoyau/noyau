@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Skill manager routes: full access for the primary profile, scoped access for members with the agents grant.
 import express from "express";
+import { isSignedInPerson } from "./http/signed-in-person.js";
 import { MAX_IMPORT_BYTES } from "./skills-manager.js";
 
 const json = express.json({ limit: "1mb" });
@@ -37,12 +38,18 @@ export function registerSkillsRoutes(app, { manager, certified = null, isPrimary
     try { response.json(await work(request)); }
     catch (error) {
       const status = error.status || (error.code === "ENOENT" ? 404 : 500);
-      response.status(status).json({ error: status === 500 ? "Operation not possible on this skill." : error.message });
+      response.status(status).json({ error: status === 500 ? "Operation not possible on this skill." : error.message, ...(status === 500 ? {} : error.details) });
       if (status === 500) console.error("[skills]", error.message);
     }
   };
   const target = (request) => [String(request.params.scope), Number(request.params.root), String(request.params.name)];
   const authorOf = (request) => (request.profile ? { addedBy: request.profile.id || "", addedByName: request.profile.name || request.profile.id || "" } : null);
+
+  // The answer to "this skill asks for rights". Only a signed-in person may keep them.
+  const rightsOf = (request, value) => {
+    if (value === "keep" && !isSignedInPerson(request)) throw Object.assign(new Error("Only a signed-in person can keep a skill's rights."), { status: 403 });
+    return value === "keep" || value === "remove" ? value : null;
+  };
 
   const memberWritable = (request, scopeId) => {
     try { assertScope(request, String(scopeId || ""), { write: true }); return true; } catch { return false; }
@@ -94,8 +101,8 @@ export function registerSkillsRoutes(app, { manager, certified = null, isPrimary
   app.post("/api/skills/folders", guard, primaryOnly, json, handle((request) => manager.folders(request.body?.action, request.body?.name, request.body?.newName)));
 
   app.post("/api/skills/:scope/:root", guard, scopeGuard({ write: true }), json, handle((request) => manager.create(request.params.scope, Number(request.params.root), { ...(request.body || {}), author: authorOf(request) })));
-  app.post("/api/skills/:scope/:root/import-zip", guard, scopeGuard({ write: true }), zip, handle((request) => manager.importZip(request.params.scope, Number(request.params.root), request.body, { name: String(request.query.name || ""), category: String(request.query.category || ""), author: authorOf(request) })));
-  app.post("/api/skills/:scope/:root/import-files", guard, scopeGuard({ write: true }), bigJson, handle((request) => manager.importFiles(request.params.scope, Number(request.params.root), request.body?.files, { category: String(request.body?.category || ""), author: authorOf(request) })));
+  app.post("/api/skills/:scope/:root/import-zip", guard, scopeGuard({ write: true }), zip, handle(async (request) => manager.importZip(request.params.scope, Number(request.params.root), request.body, { name: String(request.query.name || ""), category: String(request.query.category || ""), author: authorOf(request), rights: rightsOf(request, request.query.rights) })));
+  app.post("/api/skills/:scope/:root/import-files", guard, scopeGuard({ write: true }), bigJson, handle(async (request) => manager.importFiles(request.params.scope, Number(request.params.root), request.body?.files, { category: String(request.body?.category || ""), author: authorOf(request), rights: rightsOf(request, request.body?.rights) })));
 
   app.get("/api/skills/:scope/:root/:name", guard, scopeGuard(), handle(async (request) => {
     const detail = await manager.read(...target(request));
