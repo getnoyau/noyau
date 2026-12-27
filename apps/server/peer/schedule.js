@@ -5,10 +5,15 @@ import { execFile } from "node:child_process";
 import fs from "node:fs/promises";
 import path from "node:path";
 import platform from "../platform/index.js";
+import { MAX_RUNNING } from "./source.js";
 
 export const PASS_MS = 2 * 60_000;
 export const SLOW_MS = 10 * 60_000;
 const DAY = 86_400_000;
+/** Copies to healthy machines at once; on battery, one. */
+const SLOTS = 2;
+/** A copy that lasts longer no longer holds its slot: a slow machine does not hold back the others. */
+export const SLOW_RUN_MS = 60_000;
 
 export async function onBattery({ system = process.platform, powerDir = "/sys/class/power_supply" } = {}) {
   if (system === "darwin") return new Promise((resolve) => execFile("pmset", ["-g", "batt"], { timeout: 5000 }, (error, stdout) => resolve(!error && String(stdout).includes("Battery Power"))));
@@ -25,7 +30,7 @@ export async function memoryShort(read = () => platform.memoryInfo()) {
 }
 
 export class PeerSchedule {
-  constructor({ source, watch, now = Date.now, battery = onBattery, short = memoryShort, alertMs = PASS_MS, log = /** @type {(message: string) => void} */ (() => {}) }) {
+  constructor({ source, watch, now = Date.now, battery = onBattery, short = memoryShort, alertMs = PASS_MS, slowMs = SLOW_RUN_MS, log = /** @type {(message: string) => void} */ (() => {}) }) {
     this.source = source;
     this.watch = watch;
     this.now = now;
@@ -36,19 +41,28 @@ export class PeerSchedule {
     this.interval = PASS_MS;
     /** For each destination, the watch's `seq` when its last good copy started. @type {Map<string, number>} */
     this.copied = new Map();
+    this.slowMs = slowMs;
+    this.onBatteryNow = false;
+    /** Copies the schedule started. @type {Map<string, { since: number, suspect: boolean, done: Promise<void> }>} */
+    this.active = new Map();
+    /** Waiting for a slot, in turn. @type {{ id: string, whole: boolean, suspect: boolean, complete?: boolean }[]} */
+    this.queue = [];
     this.timer = null;
     this.alertTimer = null;
   }
 
   async tick() {
-    await this.source.tellRemoved();
+    void this.source.tellRemoved().catch((error) => this.log(`paired copy: ${error.message}`));
     const active = (await this.source.saved()).destinations.filter((item) => !item.paused && !item.stopped);
-    if (!active.length) { this.source.waiting = ""; return; }
+    if (!active.length) { this.source.waiting = ""; this.queue = []; this.source.queued = new Set(); return; }
     const [battery, short] = await Promise.all([this.battery(), this.short()]);
     this.interval = battery || short ? SLOW_MS : PASS_MS;
+    this.onBatteryNow = battery;
     // Short of memory: nothing heavy starts, and the screen says why.
     this.source.waiting = short ? "memory" : "";
-    if (!short) await this.copy(active);
+    if (!short) return this.copy(active);
+    this.queue = [];
+    this.source.queued = new Set();
   }
 
   async copy(active) {
@@ -58,17 +72,60 @@ export class PeerSchedule {
     // Once after a start, then daily: a full pass that carries nothing over.
     const full = (item) => !this.copied.has(item.id) || this.now() - Date.parse(item.lastFullAt || "1970-01-01") >= DAY;
     const behind = (item) => this.copied.has(item.id) && this.watch.changedAt > this.copied.get(item.id) && !this.watch.settling(this.interval);
-    const due = active.filter((item) => !waiting(item) && (full(item) || behind(item) || retry(item)));
+    // What the owner asked for stays in front; then healthy machines, the longest without a copy first.
+    const asked = this.queue.filter((entry) => entry.complete !== undefined);
+    const due = active.filter((item) => !waiting(item) && !this.active.has(item.id) && !asked.some((entry) => entry.id === item.id) && (full(item) || behind(item) || retry(item)))
+      .sort((a, b) => Number(Boolean(a.lastError)) - Number(Boolean(b.lastError)) || String(a.lastGoodAt || "").localeCompare(String(b.lastGoodAt || "")));
+    this.queue = [...asked, ...due.map((item) => ({ id: item.id, whole: full(item), suspect: Boolean(item.lastError) }))];
     // The disk or NAS backup goes first: what changed stays noted until a copy can start.
-    if (!due.length || this.source.busy()) return;
-    this.watch.take();
-    for (const item of due) {
-      const whole = full(item), since = this.watch.seq;
-      const ok = await this.source.run(item.id, { unchanged: whole ? new Set() : this.watch.unchangedSince(this.copied.get(item.id)) });
-      if (!ok) continue;
-      this.copied.set(item.id, since);
-      if (whole) await this.source.update(item.id, { lastFullAt: new Date(this.now()).toISOString() });
+    if (this.queue.length && !this.source.busy()) this.watch.take();
+    this.pump();
+  }
+
+  /** The owner asked for a copy now: it goes first, as soon as there is room. */
+  request(id, { complete = false } = {}) {
+    if (this.active.has(id)) return;
+    this.queue = [{ id, whole: false, suspect: false, complete }, ...this.queue.filter((entry) => entry.id !== id)];
+    this.pump();
+  }
+
+  /**
+   * Starts what may start. Two healthy machines at once (one on battery), one that failed last time, and a copy that
+   * has lasted long gives up its slot: never more than MAX_RUNNING, whatever hangs.
+   */
+  pump() {
+    if (!this.source.busy()) {
+      const slots = this.onBatteryNow ? 1 : SLOTS;
+      for (const entry of [...this.queue]) {
+        if (this.active.size >= MAX_RUNNING) break;
+        const running = [...this.active.values()];
+        if (entry.complete === undefined) {
+          if (entry.suspect ? running.some((item) => item.suspect) : running.filter((item) => !item.suspect && this.now() - item.since < this.slowMs).length >= slots) continue;
+        }
+        this.queue.splice(this.queue.indexOf(entry), 1);
+        this.#start(entry);
+      }
     }
+    this.source.queued = new Set(this.queue.map((entry) => entry.id));
+  }
+
+  /** @param {{ id: string, whole: boolean, suspect: boolean, complete?: boolean }} entry */
+  #start({ id, whole, suspect, complete }) {
+    const since = this.watch.seq;
+    const later = setTimeout(() => this.pump(), this.slowMs);
+    later.unref?.();
+    const done = (async () => {
+      const unchanged = whole || !this.copied.has(id) ? new Set() : this.watch.unchangedSince(this.copied.get(id));
+      if (!(await this.source.run(id, { unchanged, ...(complete ? { complete } : {}) }))) return;
+      this.copied.set(id, since);
+      if (whole) await this.source.update(id, { lastFullAt: new Date(this.now()).toISOString() });
+    })().catch((error) => this.log(`paired copy: ${error.message}`)).finally(() => { clearTimeout(later); this.active.delete(id); this.pump(); });
+    this.active.set(id, { since: this.now(), suspect, done });
+  }
+
+  /** When every copy started or waiting is over. */
+  async idle() {
+    while (this.active.size) await Promise.race([...this.active.values()].map((item) => item.done));
   }
 
   start() {

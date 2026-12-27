@@ -3111,7 +3111,8 @@ app.use(storageRoutes({ storageUsage, storageMaintenance, categories: STORAGE_CA
 app.use(backupRoutes({ backup: backupService, isOwner: (request) => request.profile?.id === primaryProfileId, adminAudit, restart: restartForRestore }));
 app.use(peerRoutes({ source: peers.source, keeper: peers.keeper, discover: peers.discover, isOwner: (request) => request.profile?.id === primaryProfileId, adminAudit,
   state: async () => ({ receiving: Boolean(secureServer) && !serverConfig.behindProxy && (process.env.NOYAU_TEST_PAIRING_LOOPBACK === "1" || reachableLanAddresses(wifiSecureHost()).length > 0), addresses: secureServer ? reachableLanAddresses(wifiSecureHost()).map((address) => `${address}:${httpsPort}`) : [] }),
-  scheduleNow: () => { void peers.schedule.tick().catch((error) => console.log(`[peer] ${error.message}`)); } }));
+  scheduleNow: () => { void peers.schedule.tick().catch((error) => console.log(`[peer] ${error.message}`)); },
+  request: (id, options) => peers.schedule.request(id, options) }));
 
 function primaryProfileOnly(request, response, next) {
   if (!isAdminRequest(request)) return response.status(403).json({ error: "Only administrators can run this command." });

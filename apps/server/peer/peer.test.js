@@ -300,3 +300,27 @@ test("what the check reads as damaged is set aside", async (t) => {
   await repository.forget(await repository.checkByHash({ all: true, sample: 0 }));
   assert.deepEqual(await repository.listSnapshots(), []);
 });
+
+test("any number of pairings, and the space promised to them never exceeds the disk", async (t) => {
+  const free = 400_000 * MB;
+  const f = await keeperServer(t, { freeBytes: async () => free });
+  const granted = [];
+  for (let i = 1; i <= 8; i += 1) {
+    await f.keeper.openWindow();
+    await pair(f, { sourceId: `source-${i}` });
+    granted.push((await f.keeper.pairings()).at(-1).quotaBytes);
+  }
+  const total = () => granted.reduce((sum, value) => sum + value, 0);
+  assert.ok(total() <= free - 2048 * MB, `${total() / MB} MB promised`);
+  // Asking for more than is left gets what is left, then nothing.
+  await f.keeper.openWindow({ quotaBytes: 100_000 * MB });
+  await pair(f, { sourceId: "source-9" });
+  granted.push((await f.keeper.pairings()).at(-1).quotaBytes);
+  assert.ok(total() <= free - 2048 * MB);
+  await assert.rejects(f.keeper.openWindow(), { code: "space-promised", statusCode: 507 });
+  // The owner gives one copy less, and another machine can be paired again.
+  const [first, second] = await f.keeper.pairings();
+  await assert.rejects(f.keeper.setQuota(second.id, second.quotaBytes + 1024 * MB), { code: "space-promised" });
+  await f.keeper.setQuota(first.id, 1024 * MB);
+  await f.keeper.openWindow();
+});

@@ -124,7 +124,7 @@ test("paired copy: only what changed travels, and it restores elsewhere item by 
   const w = await world(t);
   await w.pair();
   const running = w.source.run(w.id);
-  assert.equal((await w.source.status()).progress?.id, w.id, "seen at once");
+  assert.ok((await w.destination()).progress, "seen at once");
   assert.equal(await w.source.run(w.id), false, "never two at a time");
   assert.equal(await running, true);
   let destination = await w.destination();
@@ -344,7 +344,7 @@ test("a ledger that cannot be read does not block the next copies", async (t) =>
   await fs.rm(ledger);
   await fs.mkdir(ledger);
   await w.source.run(w.id).catch(() => {});
-  assert.equal(w.source.progress, null);
+  assert.equal(w.source.running.size, 0);
 });
 
 test("what was sent is in the ledger before the run ends", async (t) => {

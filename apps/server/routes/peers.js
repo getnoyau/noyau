@@ -4,7 +4,9 @@
 import express from "express";
 import { isSignedInPerson } from "../http/signed-in-person.js";
 
-export function peerRoutes({ source, keeper, discover, isOwner, adminAudit, state, scheduleNow = () => {} }) {
+export function peerRoutes({ source, keeper, discover, isOwner, adminAudit, state, scheduleNow = () => {}, request: ask = null }) {
+  // Without a schedule (tests), a run starts at once.
+  const request = ask || ((id, options) => { void source.run(id, options).catch(() => {}); });
   const router = express.Router();
   const route = (method, path, handler, action = null) => router[method](`/api/peers${path}`, async (request, response, next) => {
     try {
@@ -26,6 +28,7 @@ export function peerRoutes({ source, keeper, discover, isOwner, adminAudit, stat
   route("post", "/window", async (body) => { await keeper.openWindow(body); return status(); }, "peer.window");
   route("delete", "/window", async () => { keeper.closeWindow(); return status(); });
   route("post", "/window/confirm", async (body) => { keeper.confirm(body); return status(); }, "peer.accept");
+  route("put", "/received/:id", async (body, { id }) => { await keeper.setQuota(id, body.quotaBytes); return status(); }, "peer.quota");
   route("post", "/received/:id/revoke", async (_body, { id }) => { await keeper.revoke(id); return status(); }, "peer.revoke");
   route("delete", "/received/:id", async (_body, { id }) => { await keeper.deleteCopy(id); return status(); }, "peer.copy-delete");
   // This machine is copied.
@@ -34,7 +37,7 @@ export function peerRoutes({ source, keeper, discover, isOwner, adminAudit, stat
   route("post", "/pair/activate", async (body) => { await source.pairActivate(body); scheduleNow(); return status(); }, "peer.pair");
   route("delete", "/pair", async () => { await source.pairCancel(); return status(); });
   // Answers at once: the screen follows the progress.
-  route("post", "/destinations/:id/run", async (body, { id }) => { await source.destination(id); void source.run(id, { complete: body.complete === true }).catch(() => {}); return status(); }, "peer.run");
+  route("post", "/destinations/:id/run", async (body, { id }) => { await source.destination(id); request(id, { complete: body.complete === true }); return status(); }, "peer.run");
   route("put", "/destinations/:id", async (body, { id }) => {
     await source.destination(id);
     if (typeof body.paused === "boolean") await source.pause(id, body.paused);

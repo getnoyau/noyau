@@ -21,7 +21,7 @@ export function discover({ factory = createMdns, waitMs = 2000, ownId = "" } = {
         if (!host || !isPeerAddress(host) || fields.id === ownId) continue;
         found.push({ name: String(fields.name || "Noyau").slice(0, 40), address: `${host}:${Number(record.port)}` });
       }
-      resolve(found.slice(0, 20));
+      resolve(found.slice(0, 64));
     };
     const timer = setTimeout(done, waitMs);
     mdns.on("error", done);

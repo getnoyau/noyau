@@ -140,14 +140,28 @@ function NewAddress({ path, name, act, busy }) {
   </form>;
 }
 
-function Destination({ item, status, act, busy }) {
-  const running = status.progress?.id === item.id;
-  const [label, level] = running ? [tr("backup.state.running"), ""] : item.stopped ? [tr("peer.state.stopped"), "danger"] : item.paused ? [tr("peer.state.paused"), ""]
+/** Past this many, a list shows one line a machine, opened on demand. */
+const COMPACT_OVER = 3;
+
+/** One machine of a list: its name, its state and, when the list is long, a line that opens the rest. */
+function Machine({ name, badge, level, summary, compact, children }) {
+  const [open, setOpen] = useState(false);
+  const head = <><strong>{name}</strong>{compact && <span className="ny-peer-when">{summary}</span>}<span className={`nyadm-badge ${level}`}>{badge}</span></>;
+  return <li className="ny-peer-item">
+    {compact ? <button type="button" className="ny-peer-head ny-peer-toggle" aria-expanded={open} onClick={() => setOpen(!open)}>{head}</button>
+      : <div className="ny-peer-head">{head}</div>}
+    {(!compact || open) && children}
+  </li>;
+}
+
+function Destination({ item, status, compact, act, busy }) {
+  const running = Boolean(item.progress);
+  const taken = running || item.queued;
+  const [label, level] = running ? [tr("backup.state.running"), ""] : item.queued ? [tr("peer.state.queued"), ""] : item.stopped ? [tr("peer.state.stopped"), "danger"] : item.paused ? [tr("peer.state.paused"), ""]
     : item.lastError ? [tr("backup.state.failed"), "danger"] : !item.last ? [tr("backup.state.none"), ""]
       : item.last.status === "complete" ? [tr("backup.state.complete"), "ok"] : [tr("backup.state.incomplete"), "danger"];
   const path = `/destinations/${item.id}`;
-  return <li className="ny-peer-item">
-    <div className="ny-peer-head"><strong>{item.name}</strong><span className={`nyadm-badge ${level}`}>{label}</span></div>
+  return <Machine name={item.name} badge={label} level={level} summary={date(item.lastGoodAt)} compact={compact}>
     {item.stopped ? <Banner tone="error" title={tr("peer.state.stopped")}>{tr(STOPPED[item.stopped])}</Banner>
       : item.lastError && <Banner tone="error" title={tr("backup.failed.title")}>{item.lastError.code === "certificate-changed" ? tr("peer.error.otherMachine") : item.lastError.message}</Banner>}
     {item.stale && (!item.lastError && item.last?.status === "incomplete"
@@ -158,7 +172,7 @@ function Destination({ item, status, act, busy }) {
       <div><dt>{tr("peer.role")}</dt><dd>{tr(ROLES[item.role])}</dd></div>
       <div><dt>{tr("backup.lastComplete")}</dt><dd>{date(item.lastGoodAt)}{item.last ? ` · ${size(item.last.bytes)}` : ""}</dd></div>
     </dl>
-    {running && <p className="ny-backup-progress" role="status">{tr("backup.progress", status.progress.done, status.progress.total)}</p>}
+    {running && <p className="ny-backup-progress" role="status">{tr("backup.progress", item.progress.done, item.progress.total)}</p>}
     {item.last?.failedItems?.length > 0 && <details className="ny-backup-list"><summary>{tr("backup.failedItems", item.last.failedItems.length)}</summary>
       <ul>{item.last.failedItems.map((entry, index) => <li key={index}><span>{entry.p || entry.path}</span><small>{entry.reason}</small></li>)}</ul></details>}
     {!item.stopped && MOVED.has(item.lastError?.code) && <NewAddress path={path} name={`address${item.id}`} act={act} busy={busy} />}
@@ -169,28 +183,41 @@ function Destination({ item, status, act, busy }) {
       <Twice label={tr("peer.unpair")} confirm={tr("peer.unpair.confirm")} busy={busy === `unpair${item.id}`} onConfirm={() => void act(`unpair${item.id}`, path, { method: "DELETE" })} />
       {!item.stopped && <>
         <Button size="sm" variant="ghost" busy={busy === `pause${item.id}`} onClick={() => void act(`pause${item.id}`, path, { method: "PUT", body: { paused: !item.paused } })}>{tr(item.paused ? "peer.resume" : "peer.pause")}</Button>
-        <Button size="sm" variant="ghost" disabled={Boolean(status.progress)} onClick={() => void act(`check${item.id}`, `${path}/run`, { body: { complete: true } })}>{tr("peer.check")}</Button>
-        <Button size="sm" busy={running || busy === `run${item.id}`} disabled={Boolean(status.progress)} onClick={() => void act(`run${item.id}`, `${path}/run`, { body: {} })}>{tr("peer.copyNow")}</Button>
+        <Button size="sm" variant="ghost" disabled={taken} onClick={() => void act(`check${item.id}`, `${path}/run`, { body: { complete: true } })}>{tr("peer.check")}</Button>
+        <Button size="sm" busy={running || busy === `run${item.id}`} disabled={taken} onClick={() => void act(`run${item.id}`, `${path}/run`, { body: {} })}>{tr("peer.copyNow")}</Button>
       </>}
     </div>
-  </li>;
+  </Machine>;
 }
 
-function Received({ item, act, busy }) {
+/** How much this machine lets one copy take. */
+function Room({ item, path, act, busy }) {
+  const [gigabytes, setGigabytes] = useState(String(Math.round(item.quotaBytes / GB * 10) / 10));
+  const name = `room${item.id}`;
+  return <form className="ny-peer-step" onSubmit={(event) => { event.preventDefault(); void act(name, path, { method: "PUT", body: { quotaBytes: Math.round(Number(gigabytes) * GB) } }); }}>
+    <Field label={tr("peer.quota")}><TextInput value={gigabytes} onChange={(event) => setGigabytes(event.target.value.replace(/[^\d.]/g, ""))} inputMode="decimal" required /></Field>
+    <div className="ny-backup-actions"><Button size="sm" type="submit" busy={busy === name} disabled={!Number(gigabytes)}>{tr("peer.received.resize")}</Button></div>
+  </form>;
+}
+
+function Received({ item, compact, act, busy }) {
   const path = `/received/${item.id}`;
-  return <li className="ny-peer-item">
-    <div className="ny-peer-head"><strong>{item.sourceName}</strong><span className={`nyadm-badge ${item.revoked ? "danger" : ""}`}>{item.revoked ? tr("peer.received.revoked") : tr(ROLES[item.role])}</span></div>
+  return <Machine name={item.sourceName} badge={item.revoked ? tr("peer.received.revoked") : tr(ROLES[item.role])} level={item.revoked ? "danger" : ""} summary={date(item.lastWriteAt)} compact={compact}>
     <dl className="ny-backup-facts">
       <div><dt>{tr("peer.received.last")}</dt><dd>{date(item.lastWriteAt)}</dd></div>
       <div><dt>{tr("peer.received.size")}</dt><dd>{item.bytes === null ? tr("peer.received.missing") : tr("peer.received.of", size(item.bytes), size(item.quotaBytes))}</dd></div>
       <div><dt>{tr("peer.folder")}</dt><dd><code>{item.folder}</code></dd></div>
     </dl>
+    {!item.revoked && <Room item={item} path={path} act={act} busy={busy} />}
     <div className="ny-backup-actions">
       <Twice label={tr("peer.received.delete")} confirm={tr("peer.received.delete.confirm")} busy={busy === `delete${item.id}`} onConfirm={() => void act(`delete${item.id}`, path, { method: "DELETE" })} />
       {!item.revoked && <Twice label={tr("peer.unpair")} confirm={tr("peer.unpair.confirm")} busy={busy === `revoke${item.id}`} onConfirm={() => void act(`revoke${item.id}`, `${path}/revoke`, { body: {} })} />}
     </div>
-  </li>;
+  </Machine>;
 }
+
+/** Those that need a look come first. */
+const troubled = (item) => Number(Boolean(item.stopped || item.lastError || item.stale));
 
 export default function PeerPanel({ api }) {
   const [status, setStatus] = useState(null);
@@ -210,7 +237,7 @@ export default function PeerPanel({ api }) {
   }, [api, load]);
   // A first copy starts on its own, just after the pairing: the screen waits for it too.
   const pending = status?.destinations.some((item) => !item.last && !item.lastError && !item.paused && !item.stopped);
-  const live = Boolean(status?.progress) || Boolean(flow) || Boolean(pending);
+  const live = Boolean(status?.destinations.some((item) => item.progress || item.queued)) || Boolean(flow) || Boolean(pending);
   // Later copies happen in the background.
   const watched = Boolean(status?.destinations.length || status?.received.length);
   useEffect(() => { void load(); }, [load]);
@@ -228,9 +255,9 @@ export default function PeerPanel({ api }) {
         : <Card className="ny-backup-card" title={tr("peer.title")} description={tr("peer.description")}>
           <div className="ny-backup-body">
             {status.destinations.length > 0 && <><h4 className="ny-peer-subtitle">{tr("peer.sent")}</h4>
-              <ul className="ny-peer-list">{status.destinations.map((item) => <Destination key={item.id} item={item} status={status} act={act} busy={busy} />)}</ul></>}
+              <ul className="ny-peer-list">{[...status.destinations].sort((a, b) => troubled(b) - troubled(a)).map((item) => <Destination key={item.id} item={item} status={status} compact={status.destinations.length > COMPACT_OVER} act={act} busy={busy} />)}</ul></>}
             {status.received.length > 0 && <><h4 className="ny-peer-subtitle">{tr("peer.received")}</h4>
-              <ul className="ny-peer-list">{status.received.map((item) => <Received key={item.id} item={item} act={act} busy={busy} />)}</ul></>}
+              <ul className="ny-peer-list">{status.received.map((item) => <Received key={item.id} item={item} compact={status.received.length > COMPACT_OVER} act={act} busy={busy} />)}</ul></>}
             <div className="ny-backup-actions ny-backup-main">
               <Button onClick={() => setFlow("receive")}>{tr("peer.receive.action")}</Button>
               <Button onClick={() => setFlow("send")}>{tr("peer.send.action")}</Button>

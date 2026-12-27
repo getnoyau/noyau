@@ -225,7 +225,7 @@ export function adminDemo(state, method, url, body = {}, now = () => Date.now())
     return { running: next, saved: {}, next, lockedByEnv: [], restartRequired: false, restartCommand: "noyau service restart" };
   }
   if (pathname.startsWith("/api/backups")) return backupDemo(method, pathname, now);
-  if (pathname.startsWith("/api/peers")) return { destinations: [], received: [], progress: null, window: { open: false, request: null }, pairing: { state: "none" }, receiving: true, addresses: ["192.168.1.20:4383"], found: [] };
+  if (pathname.startsWith("/api/peers")) return { destinations: [], received: [], window: { open: false, request: null }, pairing: { state: "none" }, receiving: true, addresses: ["192.168.1.20:4383"], found: [] };
   if (pathname === "/api/system/storage") return {
     disk: { usedKb: 412 * 1048576, totalKb: 512 * 1048576, availableKb: 100 * 1048576 },
     scanning: false, scannedAt: now() - 20 * 60_000,

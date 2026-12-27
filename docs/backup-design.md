@@ -161,9 +161,10 @@ Everything from the source is outside input.
 | Object size | 20 MiB; manifests 128 MiB |
 | Objects | 1,000,000 per pairing |
 | Requests | 4 at once and 1,200 a minute per pairing |
-| Quota | chosen by the keeper's owner; proposed: half the free space, 50 GB at most |
+| Quota | chosen by the keeper's owner and changeable later; proposed: half of what is not yet promised, 5 GB at least when there is that much, 50 GB at most |
+| Promised space | the unused parts of all quotas on one disk never exceed its free space less 2 GB; under 1 GB left to promise, a new pairing is refused |
 | Free space | checked before accepting; 2 GB always stay free on that disk |
-| Pairings | 5 |
+| Pairings | no fixed number: the space above and the rate caps are the limit |
 
 Over quota or disk full is refused by name, and pruning still works, so the source can free space and finish.
 
@@ -179,7 +180,9 @@ Measured on 27 December 2026 (Apple M1, warm disk cache) on a made-up folder of 
 - Retention for a paired copy: the last 12 versions, hourly for a day, daily for 14, weekly for 8. Pruning runs once a day.
 - Status is the backup's: complete, incomplete with names, failed, with the age of the last complete copy. Alert after 24 hours without one (adjustable: 1 h, 6 h, 24 h, 7 days), at most once a day, on its own timer; for an incomplete copy it says how many files are missing.
 - The disk or NAS backup does not yet forget a damaged part: a known limit there.
-- A paired Noyau is one more destination: the disk or NAS choice, its schedule and its status are untouched. Runs never overlap; the disk or NAS goes first.
+- A paired Noyau is one more destination: the disk or NAS choice, its schedule and its status are untouched. A paired copy does not start while the disk or NAS backup runs.
+- Several machines: two healthy ones receive at once (one on battery), one that failed last time beside them, and a copy that lasts over a minute gives up its place, so a slow or hanging machine holds back nobody. Never more than four at once, the memory bound. Those without a copy for the longest go first. One repository is captured by one copy at a time (its temporary refs and index are shared).
+- Each pairing keeps its own key, so each copy reads, compresses and encrypts for itself: the cost grows with the number of machines (figures in the report of this step). Incremental runs read only what changed. Sharing compressed data between pairings would need a spool of unencrypted pieces on disk; not done.
 
 ### 8.7 Active machine number (for takeover)
 
@@ -203,6 +206,90 @@ Each pairing carries `{ instance id, epoch }`. The epoch starts at 1, is written
 ### 8.9 Who may act
 
 Pair, confirm, pause, unpair, delete a received copy, choose folder and quota: the owner of the installation, signed in in person. Agent tokens, API tokens, the access key, plugins and chat channels are refused. Every action is in the admin audit log, without codes, keys or tokens.
+
+## 9. A group of machines and takeover (design, not built)
+
+Status: waiting for the founder. Nothing below is coded; no role change exists.
+
+Words: the **group** is the machines the owner paired around one Noyau. One is **active**: it runs the agents and copies to the others. The others are on **standby** and, as in section 8, do nothing from what they hold.
+
+### 9.1 Members
+
+| Member | Holds | Votes | Can become active |
+|---|---|---|---|
+| Can take over | copy and keys | yes, if chosen as voter | yes |
+| Keeps my copy | encrypted copy, no key | yes, if chosen as voter | never |
+| Witness | group state only, no copy | always | never |
+
+- Each member has an identity key pair of its own (Ed25519), made at pairing, kept in `<data>/peers`, so never copied or restored: a restored or cloned machine is not a member.
+- The **membership list** (names, public keys, TLS pins, addresses, role, voter yes or no, a version number) is signed by the active and held by every member. Only the owner, in person, on the active, changes it, one member at a time, and a change counts once a majority of voters holds it (Raft's single-server membership change).
+- Writes are signed by the member's identity instead of carrying today's bearer token. A keeper accepts them only from the member that is active for the current epoch. Removing a member removes its right everywhere the new list arrives.
+- Each keeper's repository keeps its own key, sent sealed to every "can take over" member. That is what lets a new active continue the existing copies without sending everything again, and it means such a member can open all of them; it already holds all the data. "Keeps my copy" members get no key and cannot be named active by anything.
+- Moving from section 8: the active upgrades its pairings on the owner's confirmation, over the pinned connections; no new code to type.
+
+### 9.2 One epoch for the group
+
+The per-pairing epoch of 8.7 becomes one number for the group. Every write and every heartbeat carries it. A member that sees a higher one takes it, stored on disk before it answers; anything carrying a lower one is refused. An active that sees a higher one stops being active before doing anything else.
+
+### 9.3 Choosing which copy takes over
+
+- The active numbers its copies (a counter, not a clock) and writes epoch and number in each manifest.
+- Candidates are offered newest complete copy first: highest (epoch, number), shown with its age, what is missing, and which engine sign-ins that machine lacks.
+- What was done after that copy is not there. Agents resume from the last state received; their last turn is not replayed.
+
+### 9.4 Manual takeover (first version, the default)
+
+The owner presses "Take over here" on a "can take over" machine. It asks the others, shows whether the active still answers and warns plainly if it does or cannot be told. It then takes epoch + 1, restores its copy (existing restore, previous data set aside) and copies to the others under the new epoch. No majority is needed: a person decided. If the old active is alive but cut off, two machines run until they meet again; the screen says this before the press.
+
+### 9.5 Automatic takeover (opt in, later)
+
+Election rules of Raft (the consensus of etcd and Consul) without its replicated log: data travels as copies, so only "who is active, at which epoch" is agreed.
+
+- Terms are the group epoch. A voter grants one vote per epoch, written to disk before the answer.
+- **PreVote**: a candidate first asks whether it could win, without raising the epoch, so a machine that was only cut off disturbs nothing.
+- **Active lease (CheckQuorum)**: the active stays active only while a majority of voters acknowledged it in the last 30 s. Heartbeat every 5 s. A voter that heard the active in the last 45 s grants no vote; candidates wait a random 45 to 60 s.
+- A candidate must be a "can take over" member that no longer reaches the active and holds no older copy than another reachable candidate. A voter that holds a copy refuses a candidate whose copy is older than its own.
+- **Losing the lease freezes the old active**: no schedule, send, publication or agent input, and agent processes are suspended (not killed). Time is checked on both the monotonic and the wall clock, and again after a sleep, before any outward action.
+
+What this costs, plainly:
+- With automatic takeover on, an active laptop that leaves the network **stops working** after 30 s, because it cannot know whether the others replaced it. Manual mode keeps it working.
+- **Two machines cannot take over automatically**: after a cut, neither is a majority. Add a witness, or take over by hand.
+- A majority of voters must be awake. Choose 3 or 5 machines that stay on as voters; laptops need not vote.
+- A lease shows what a healthy old active will do, not that it did. The epoch fences the copies. It cannot fence a third party (a Git host, a social network): a command already running when the lease ends can still finish. Exactly once cannot be promised outside Noyau.
+- If a majority is lost for good, the owner takes over by hand, with the same warning as 9.4.
+
+### 9.6 The witness
+
+A third voter for two machines: a small Noyau process on a NAS or a server, reached over the local network or VPN with a pinned certificate, holding the group id, the membership keys, the epoch and its vote, never data or a repository key. Any "keeps my copy" Noyau can be a voter, so a NAS already running Noyau needs nothing more. Behind one interface, `voter.preVote / vote / heartbeat / state`, implemented by a member and by the witness, so another kind (shared storage, an outside service) can be added later without touching the election.
+
+### 9.7 Why this and not the others
+
+| Option | For | Against |
+|---|---|---|
+| Raft election with lease (chosen) | published and studied; majority, no extra service; the parts needed are small | needs 3 voters; a cut-off active freezes |
+| Full Raft log (etcd, Consul as is) | the most proven | a service to install, or replicating data we already copy |
+| Redis Sentinel | common | built around Redis; its asynchronous replication leaves a window where the old primary still writes |
+| Lease on shared storage (NAS file) | simple, works with two machines | depends on locking behaving over SMB or NFS; the storage is a single point of failure |
+
+No Redis, nothing to install. The election would be written from the Raft rules above, not invented, and tested against a simulated network (cuts, delays, reordering, sleep, restarts) checking that two machines never hold a lease at once. Existing JavaScript Raft libraries were not evaluated; that is the first task before coding.
+
+### 9.8 The old active comes back
+
+It learns the higher epoch and becomes standby before starting anything (outgoing actions held, as after a restore). It compares its data with the last copy the new active started from and keeps the difference apart: changed files, conversations, unsent messages and unpushed commits, listed for the owner to open or export, never merged or overwritten on its own. Then it receives copies like any standby. Its first one is full.
+
+### 9.9 No double send
+
+- A standby holds every outgoing action (the existing hold after a restore).
+- On takeover, schedules due between the copy and the takeover are not caught up.
+- Anything that was queued to send or publish, or whose outcome is unknown, is listed and waits for a person, in automatic mode too.
+
+### 9.10 Order of building
+
+1. Group identity, signed membership, one epoch, manual takeover, old active on standby.
+2. Automatic takeover by majority.
+3. The witness.
+
+The phone app learns the members' addresses and opens the active one (highest epoch).
 
 ## Not built yet
 

@@ -1,0 +1,6 @@
+{
+  "kind": "minor",
+  "en": [
+    "Copy your Noyau to as many paired machines as you want: several receive at once, a slow or unreachable one no longer holds back the others, and each receiving machine decides how much space each copy may take."
+  ]
+}

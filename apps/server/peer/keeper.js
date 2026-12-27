@@ -86,17 +86,47 @@ export class PeerKeeper {
       if (real === data || real.startsWith(`${data}${path.sep}`)) throw new PeerError(400, "folder", "A received copy cannot be kept inside this folder.");
       target = real;
     }
-    if ((await this.pairings()).length >= this.limits.pairings) throw new PeerError(409, "too-many", "This Noyau already receives as many copies as it can. Remove one first.");
     await fs.mkdir(this.folder, { recursive: true, mode: 0o700 });
-    const free = await this.freeBytes(target || this.folder);
-    const room = free - this.limits.freeFloorBytes;
-    if (room <= 0) throw new PeerError(507, "disk-full", "This machine has less than 2 GB free for a copy. Free some space or choose another disk.");
-    const proposed = Math.min(Math.floor(free / 2), this.limits.quotaBytes, room);
-    const quota = Number.isSafeInteger(quotaBytes) && quotaBytes > 0 ? Math.min(quotaBytes, room) : proposed;
+    const { free, available } = await this.room(target || this.folder);
+    if (free - this.limits.freeFloorBytes <= 0) throw new PeerError(507, "disk-full", "This machine has less than 2 GB free for a copy. Free some space or choose another disk.");
+    if (available < this.limits.quotaMinBytes) throw new PeerError(507, "space-promised", "The free space of this disk is already promised to other copies. Allow one of them less, or delete one.");
+    const proposed = Math.min(this.limits.quotaBytes, available, Math.max(Math.floor(available / 2), this.limits.quotaStartBytes));
+    const quota = Math.floor(Number.isSafeInteger(quotaBytes) && quotaBytes > 0 ? Math.min(quotaBytes, available) : proposed);
     this.refused = false;
     this.window = { folder: target, quotaBytes: quota, expiresAt: this.now() + WINDOW_MS, request: null };
     this.audit("peer.window-opened", {});
     return this.windowStatus();
+  }
+
+  /**
+   * The disk behind `folder`: its free space, and what of it is not yet promised. A pairing may still write up to its
+   * quota: that part counts as taken for every other one. `except` is the pairing whose own promise is being changed.
+   */
+  async room(folder, except = "") {
+    const free = await this.freeBytes(folder);
+    const disk = (await fs.stat(folder)).dev;
+    let promised = 0;
+    for (const pairing of await this.pairings()) {
+      if (!pairing.tokenHash || pairing.id === except) continue;
+      const stat = await fs.stat(pairing.root).catch(missing);
+      // A disk that is away is not this one.
+      if (stat?.dev !== disk) continue;
+      promised += Math.max(0, pairing.quotaBytes - (await this.used(pairing)).bytes);
+    }
+    if (this.window && except && (await fs.stat(this.window.folder || this.folder)).dev === disk) promised += this.window.quotaBytes;
+    return { free, available: free - this.limits.freeFloorBytes - promised };
+  }
+
+  /** The owner gives a copy more or less room. */
+  async setQuota(id, quotaBytes) {
+    if (!Number.isSafeInteger(quotaBytes) || quotaBytes <= 0) throw new PeerError(400, "bad-request", "Invalid size.");
+    const pairing = (await this.pairings()).find((item) => item.id === id && item.tokenHash);
+    if (!pairing) throw new PeerError(404, "unknown", "Unknown pairing.");
+    const used = (await this.used(pairing)).bytes;
+    // Lowering is always possible: nothing already received is removed.
+    if (quotaBytes > pairing.quotaBytes && quotaBytes - used > (await this.room(pairing.root, id)).available) throw new PeerError(507, "space-promised", "This disk does not have that much room left to promise.");
+    await this.change((list) => { const item = list.find((entry) => entry.id === id); if (item) item.quotaBytes = quotaBytes; });
+    this.audit("peer.quota", { name: pairing.sourceName });
   }
 
   closeWindow() { this.window = null; this.refused = false; return this.windowStatus(); }

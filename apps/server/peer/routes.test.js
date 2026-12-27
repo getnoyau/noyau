@@ -101,3 +101,39 @@ test("two real servers: pair, copy, change, copy again, restore elsewhere and co
     assert.deepEqual(Object.keys(restored).sort(), Object.keys(original).sort(), name);
   }
 });
+
+test("one real server copied to three others at once, and each copy restores", { skip: !hasTmux, timeout: 300_000 }, async (t) => {
+  const env = { NOYAU_TEST_PAIRING_LOOPBACK: "1" };
+  const servers = [];
+  for (let i = 0; i < 4; i += 1) servers.push(await startServer(t, { env }));
+  const [sourceServer, ...keeperServers] = servers;
+  const source = await signedIn(sourceServer);
+  await fs.mkdir(path.join(sourceServer.data, "uploads"), { recursive: true });
+  await fs.writeFile(path.join(sourceServer.data, "uploads", "a-1-abc.png"), crypto.randomBytes(1024 * 1024));
+  const pairings = [];
+  for (const keeperServer of keeperServers) {
+    const keeper = await signedIn(keeperServer);
+    await keeper("POST", "/window", {});
+    const started = await source("POST", "/pair/start", { address: `127.0.0.1:${keeperServer.port}`, role: "keep" });
+    const asked = (await keeper("GET", "")).window.request;
+    await keeper("POST", "/window/confirm", { pairingId: asked.id, digits: started.pairing.code });
+    const { pairing } = await source("POST", "/pair/confirm", { digits: asked.code });
+    await source("POST", "/pair/activate", { confirmation: pairing.recoveryKey.split("-")[pairing.askGroup - 1] });
+    pairings.push({ keeper, recoveryKey: pairing.recoveryKey });
+  }
+  for (const deadline = Date.now() + 180_000; ; await new Promise((done) => setTimeout(done, 300))) {
+    const { destinations } = await source("GET", "");
+    if (destinations.length === 3 && destinations.every((item) => item.last && !item.progress)) break;
+    assert.ok(Date.now() < deadline, JSON.stringify(destinations.map((item) => [item.lastError, item.queued])));
+  }
+  for (const [index, { keeper, recoveryKey }] of pairings.entries()) {
+    const repository = await Repository.open((await keeper("GET", "")).received[0].folder, { recoveryKey });
+    const latest = (await repository.readAll()).snapshots.sort((a, b) => a.manifest.createdAt.localeCompare(b.manifest.createdAt)).at(-1);
+    const home = path.join(sourceServer.dir, `elsewhere-${index}`);
+    const target = { home, dataDir: path.join(home, "data"), workspaceRoot: path.join(home, "code") };
+    await fs.mkdir(target.dataDir, { recursive: true });
+    await stage(repository, await describeSnapshot(repository, latest.name), { type: "all" }, target, { signIns: true });
+    assert.deepEqual((await applyRestore(target.dataDir, { home })).failed, []);
+    assert.deepEqual(await fs.readFile(path.join(target.dataDir, "uploads", "a-1-abc.png")), await fs.readFile(path.join(sourceServer.data, "uploads", "a-1-abc.png")));
+  }
+});

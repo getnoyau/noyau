@@ -148,7 +148,24 @@ async function bundleTo(cwd, args, target) {
  * @param {string} root @param {string} bundleFile @param {{ limit?: number, secret?: (relative: string) => boolean }} [options]
  * Files `secret` names stay out of the uncommitted commit: what is in Git's history or a stash is carried as Git has it.
  */
-export async function captureRepository(root, bundleFile, { limit = Infinity, secret } = {}) {
+/** @type {Map<string, Promise<any>>} */
+const capturing = new Map();
+
+/**
+ * One capture of a repository at a time: it uses temporary refs and an index of its own inside the repository, which a
+ * second copy running at the same moment would delete under it.
+ */
+/** @param {string} root @param {string} bundleFile @param {{ limit?: number, secret?: (file: string) => boolean }} [options] */
+export function captureRepository(root, bundleFile, options = {}) {
+  const run = () => capture(root, bundleFile, options);
+  const done = (capturing.get(root) || Promise.resolve()).then(run, run);
+  capturing.set(root, done);
+  done.finally(() => { if (capturing.get(root) === done) capturing.delete(root); }).catch(() => {});
+  return done;
+}
+
+/** @param {string} root @param {string} bundleFile @param {{ limit?: number, secret?: (file: string) => boolean }} options */
+async function capture(root, bundleFile, { limit = Infinity, secret } = {}) {
   const temporaryRefs = [];
   const excluded = [];
   const keep = async (name, sha) => { const ref = `refs/noyau/backup/${name}`; await git(root, ["update-ref", ref, sha]); temporaryRefs.push(ref); return ref; };

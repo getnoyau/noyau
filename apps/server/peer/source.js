@@ -26,6 +26,8 @@ const SIGN_IN = /(^|\/)(\.credentials\.json|auth\.json|\.noyau-oauth|oauth_creds
 export const staysOnMachine = (item) => (SIGN_IN.test(item.p) && (item.r === "home" || /account|sandbox/.test(item.p)) ? "signInStays" : null);
 // An error that trying again will not mend.
 const FINAL = new Set(["revoked", "superseded"]);
+/** Copies at once, at most: each holds a pack and an index in memory. */
+export const MAX_RUNNING = 4;
 /** The keeper's addresses kept for one pairing. */
 const ADDRESSES = 12;
 
@@ -43,8 +45,10 @@ export class PeerSource {
     /** @type {any} */
     this.pending = null;
     this.refused = false;
-    /** @type {{ id: string, done: number, total: number } | null} */
-    this.progress = null;
+    /** The copies being sent now. @type {Map<string, { done: number, total: number }>} */
+    this.running = new Map();
+    /** Those waiting for their turn, set by the schedule. @type {Set<string>} */
+    this.queued = new Set();
     /** Why copies are not starting, set by the schedule. */
     this.waiting = "";
   }
@@ -204,7 +208,7 @@ export class PeerSource {
   async found() {
     const out = [];
     for (const item of await this.options.discover().catch(() => [])) { try { out.push(parseAddress(item.address)); } catch {} }
-    return out.slice(0, 20);
+    return out.slice(0, 64);
   }
 
   /** The owner types where the keeper is now. Same pin, no new pairing. */
@@ -223,8 +227,8 @@ export class PeerSource {
     await writeJsonAtomic(this.ledgerFile(id), ledger, { space: 0, mode: 0o600 });
   }
 
-  /** A copy or the disk backup is running. */
-  busy() { return Boolean(this.progress) || this.options.busy(); }
+  /** The disk or NAS backup is running: it goes first. */
+  busy() { return this.options.busy(); }
 
   /**
    * One copy to one keeper. `complete` downloads and decrypts the whole copy, only when a person asks. True when the
@@ -232,11 +236,11 @@ export class PeerSource {
    * @param {string} id @param {{ unchanged?: Set<string>, complete?: boolean }} [options]
    */
   async run(id, { unchanged = new Set(), complete = false } = {}) {
-    if (this.busy()) return false;
+    if (this.busy() || this.running.has(id) || this.running.size >= MAX_RUNNING) return false;
     // Set before the first await: whoever asked for this run reads it at once, and no second one starts.
-    this.progress = { id, done: 0, total: 0 };
+    this.running.set(id, { done: 0, total: 0 });
     try { return await this.copy(await this.destination(id), { unchanged, complete }); }
-    finally { this.progress = null; }
+    finally { this.running.delete(id); }
   }
 
   async copy(destination, { unchanged, complete }) {
@@ -252,9 +256,9 @@ export class PeerSource {
       const previous = (await repository.readAll({ first: true })).snapshots[0]?.manifest || null;
       const { dataDir, home, workspaceRoot, projects, uploadNames, choice, flush, pace } = this.options;
       const result = await runBackup(repository, { dataDir, home, workspaceRoot, projects: projects(), uploadNames: uploadNames(), choice: await choice(), previous, flush, pace,
-        skip: staysOnMachine, unchanged, workDir: path.join(this.folder, "work"), now: () => new Date(this.options.now()),
+        skip: staysOnMachine, unchanged, workDir: path.join(this.folder, "work", id), now: () => new Date(this.options.now()),
         suspended: Boolean(destination.pruneSuspended), extra: { machine: { instanceId: this.options.instanceId, epoch: destination.epoch } },
-        onProgress: (done, total) => { this.progress = { id, done, total }; } });
+        onProgress: (done, total) => { this.running.set(id, { done, total }); } });
       let { lastPruneAt = startedAt, lastFullCheckAt = startedAt } = destination;
       const due = (since, every) => this.options.now() - Date.parse(since) >= every;
       // Nothing is removed while many files are missing, until the person looks.
@@ -291,7 +295,7 @@ export class PeerSource {
         await this.writeLedger(id, store.ledger).catch(() => {});
         store.close();
       }
-      await fs.rm(path.join(this.folder, "work"), { recursive: true, force: true }).catch(() => {});
+      await fs.rm(path.join(this.folder, "work", id), { recursive: true, force: true }).catch(() => {});
     }
     return ok;
   }
@@ -319,14 +323,15 @@ export class PeerSource {
   }
 
   async tellRemoved() {
-    for (const item of (await this.saved()).removed) {
+    // All at once: one keeper that does not answer holds back no other.
+    await Promise.all((await this.saved()).removed.map(async (item) => {
       const store = this.storeFor(item);
       try { await store.ok("DELETE", ""); }
       // Only the keeper itself can say the token is gone: anything else is tried again.
-      catch (error) { if (error.code !== "revoked") continue; }
+      catch (error) { if (error.code !== "revoked") return; }
       finally { store.close(); }
       await this.change((data) => { data.removed = data.removed.filter((entry) => entry.id !== item.id); });
-    }
+    }));
   }
 
   stale(destination) {
@@ -337,7 +342,7 @@ export class PeerSource {
 
   async status() {
     const { destinations } = await this.saved();
-    return { progress: this.progress, waiting: this.waiting, destinations: destinations.map(({ token, key, pin, ledger, ...item }) => ({ ...item, stale: this.stale(item) })) };
+    return { waiting: this.waiting, destinations: destinations.map(({ token, key, pin, ledger, ...item }) => ({ ...item, stale: this.stale(item), progress: this.running.get(item.id) || null, queued: this.queued.has(item.id) })) };
   }
 
   /** Alerts at most once a day for a copy that is too old. */

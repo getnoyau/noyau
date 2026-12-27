@@ -77,6 +77,7 @@ test("battery and short memory slow the passes, and short memory starts nothing"
   assert.deepEqual([schedule.interval, runs, passes], [SLOW_MS, 0, 0]);
   state.short = false;
   await schedule.tick();
+  await schedule.idle();
   assert.deepEqual([schedule.interval, runs, passes], [SLOW_MS, 1, 1]);
   state.battery = false;
   await schedule.tick();
@@ -106,13 +107,14 @@ async function scheduled(t, ids) {
   const source = recorder(destinations);
   const schedule = new PeerSchedule({ source, watch, now: () => now, battery: async () => false, short: async () => false });
   /** A change noticed, then a quiet pass. */
-  const settle = async () => { await schedule.tick(); now += PASS_MS; await schedule.tick(); };
-  return { ...f, source, schedule, destinations, settle, move: (text) => write(path.join(f.app, "main.js"), text) };
+  const tick = async () => { await schedule.tick(); await schedule.idle(); };
+  const settle = async () => { await tick(); now += PASS_MS; await tick(); };
+  return { ...f, source, schedule, destinations, settle, tick, move: (text) => write(path.join(f.app, "main.js"), text) };
 }
 
 test("a repository that moved stays moved until a run succeeds, for each destination", async (t) => {
   const f = await scheduled(t, ["a", "b"]);
-  await f.schedule.tick();
+  await f.tick();
   f.source.runs.length = 0;
   f.source.fail.add("a");
   f.destinations[1].paused = true;
@@ -125,7 +127,7 @@ test("a repository that moved stays moved until a run succeeds, for each destina
   assert.ok(!retried.unchanged.includes(f.app), "the failed run did not take the change with it");
   f.source.runs.length = 0;
   f.destinations[1].paused = false;
-  await f.schedule.tick();
+  await f.tick();
   assert.equal(f.source.runs.filter((run) => run.id === "b").length, 1, "resumed, it catches up without waiting for a new change");
   assert.ok(!f.source.runs.find((run) => run.id === "b").unchanged.includes(f.app));
 });
@@ -133,10 +135,10 @@ test("a repository that moved stays moved until a run succeeds, for each destina
 test("a failed full pass is not counted as done", async (t) => {
   const f = await scheduled(t, ["a"]);
   f.source.fail.add("a");
-  await f.schedule.tick();
+  await f.tick();
   assert.equal(f.destinations[0].lastFullAt, undefined);
   f.source.fail.delete("a");
-  await f.schedule.tick();
+  await f.tick();
   assert.deepEqual(f.source.runs.at(-1).unchanged, []);
   assert.ok(f.destinations[0].lastFullAt);
 });

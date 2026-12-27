@@ -10,13 +10,16 @@ export const LIMITS = {
   objects: 1_000_000,
   concurrent: 4,
   perMinute: 1200,
-  pairings: 5,
   /** One answer of the hash check: what a slow disk reads well within the caller's patience. */
   hashBytes: 256 * MB,
   hashMs: 10_000,
   /** Always left free on the disk that receives. */
   freeFloorBytes: 2048 * MB,
   quotaBytes: 50 * 1024 * MB,
+  /** Proposed to a new pairing when half of what is left would be less, so that the tenth one is not given crumbs. */
+  quotaStartBytes: 5 * 1024 * MB,
+  /** Less room than this left to promise: the pairing is refused rather than given a size no copy fits in. */
+  quotaMinBytes: 1024 * MB,
 };
 
 // The layout of a backup repository, and nothing else: a name is checked here before it becomes a path.

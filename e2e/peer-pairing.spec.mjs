@@ -48,7 +48,7 @@ for (const [width, role] of [[1280, "Keeps my copy"], [390, "Can take over"]]) {
     await a.check(info, "waiting", a.section.getByText(/Type this address/));
 
     await b.section.getByRole("button", { name: "Copy this Noyau elsewhere" }).click();
-    await b.section.getByLabel("Address of the other Noyau").fill(keeper.url.replace("https://", ""));
+    await b.section.getByLabel("Address of that Noyau").fill(keeper.url.replace("https://", ""));
     await expect(b.section.getByText(/sign-ins stay on each machine/)).toBeVisible();
     if (role === "Can take over") {
       await b.section.getByRole("radio", { name: role }).click();
