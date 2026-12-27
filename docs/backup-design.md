@@ -271,7 +271,18 @@ A third voter for two machines: a small Noyau process on a NAS or a server, reac
 | Redis Sentinel | common | built around Redis; its asynchronous replication leaves a window where the old primary still writes |
 | Lease on shared storage (NAS file) | simple, works with two machines | depends on locking behaving over SMB or NFS; the storage is a single point of failure |
 
-No Redis, nothing to install. The election would be written from the Raft rules above, not invented, and tested against a simulated network (cuts, delays, reordering, sleep, restarts) checking that two machines never hold a lease at once. Existing JavaScript Raft libraries were not evaluated; that is the first task before coding.
+No Redis, nothing to install. The election would be written from the Raft rules above, not invented, and tested against a simulated network (cuts, delays, reordering, sleep, restarts) checking that two machines never hold a lease at once.
+
+JavaScript libraries, read on 27/12/2026 (npm packages, not run):
+
+| Library | Licence, last release, size | Election alone? |
+|---|---|---|
+| raft-logic 0.3.14 (TiKV's raft-rs as WASM) | MIT/Apache-2.0, 01/2026, 0.9 MB, needs better-sqlite3 (native); one author, about 900 downloads a month | yes by never proposing; has PreVote and CheckQuorum (off by default); ignores an error when reloading its saved state (`index.mjs:240`) |
+| @maboke123/raft-core 0.2.1 | MIT, 03/2026, 1 MB; one author, 3 releases in 9 days | whole log; PreVote, no CheckQuorum found |
+| zmq-raft 0.8.0 | LGPL-3.0, 05/2026, 0.8 MB plus native ZeroMQ | whole log and its own transport; no PreVote or CheckQuorum found |
+| hamok 2.7, liferaft 1.0, skiff 1.10 | MIT or Apache-2.0; 02/2025, 2018, 2016 | no PreVote or CheckQuorum found; liferaft keeps its vote in memory |
+
+Recommendation: write the election (vote and lease only) ourselves as above. If that is refused, take raft-logic, pinned, with our own storage and the reload error fixed.
 
 ### 9.8 The old active comes back
 
