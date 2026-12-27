@@ -27,6 +27,9 @@ export async function scanTools({ home = os.homedir(), env = process.env, detect
 const lower = (text) => String(text || "").trim().toLowerCase();
 const mcpSignature = (server) => (server.transport === "http" ? `http|${server.url}` : `stdio|${server.command}|${(server.args || []).join(" ")}`);
 
+// A skill renamed on import only differs by the name in its front matter.
+const sameSkill = (left, right) => left !== undefined && left.replace(/^name:.*$/m, "").trim() === right.replace(/^name:.*$/m, "").trim();
+
 // Existing Noyau state the preview compares against:
 // { projects: [{ id, name, rootPath }], mcpServers: [...], skills: [{ name, text }], automations: [{ name, prompt }], agents: [{ name, cwd }] }
 export function buildPreview(bundles, existing = {}) {
@@ -67,7 +70,10 @@ export function buildPreview(bundles, existing = {}) {
     }
     for (const skill of bundle.skills) {
       const same = skills.get(lower(skill.name));
-      add("skills", bundle, { ...skill, key: lower(skill.name) }, same ? "exists" : "new", { detail: skill.description });
+      // A source that brings the whole text can tell the same skill from another one under its name.
+      const status = skill.text === undefined ? (same ? "exists" : "new")
+        : [...skills.values()].some((item) => (lower(item.name) === lower(skill.name) || lower(item.name).startsWith(`${lower(skill.name)}-`)) && sameSkill(item.text, skill.text)) ? "exists" : same ? "conflict" : "new";
+      add("skills", bundle, { ...skill, key: skill.text === undefined ? lower(skill.name) : skill.key }, status, { detail: skill.description });
     }
     for (const automation of bundle.automations) {
       const present = automations.some((item) => String(item.prompt || "").trim() === automation.prompt.trim());
@@ -75,7 +81,13 @@ export function buildPreview(bundles, existing = {}) {
       add("automations", bundle, { ...automation, key: `${bundle.tool}:${automation.key}` }, status, { detail: automation.trigger.type === "cron" ? automation.trigger.cron : automation.trigger.type });
     }
     for (const agent of bundle.agents) {
-      const status = agents.some((item) => lower(item.name) === lower(agent.name) && (!agent.cwd || path.resolve(String(item.cwd || "")) === agent.cwd)) ? "exists" : "new";
+      let status = agents.some((item) => lower(item.name) === lower(agent.name) && (!agent.cwd || path.resolve(String(item.cwd || "")) === agent.cwd)) ? "exists" : "new";
+      // With a role to compare, a namesake with another role is another agent.
+      if (agent.description !== undefined) {
+        const namesakes = agents.filter((item) => lower(item.name) === lower(agent.name) || lower(item.name).startsWith(`${lower(agent.name)} (`));
+        status = namesakes.some((item) => !agent.description.trim() || String(item.description || "").trim() === agent.description.trim()) ? "exists"
+          : namesakes.some((item) => lower(item.name) === lower(agent.name)) ? "conflict" : "new";
+      }
       add("agents", bundle, { ...agent, key: `${bundle.tool}:${agent.key}` }, status, { detail: [agent.assistant, agent.model].filter(Boolean).join(" · ") });
     }
   }
@@ -146,9 +158,17 @@ export async function applyImport(preview, selectedIds, services) {
     });
   }
 
+  const skillNames = new Set((existing.skills || []).map((skill) => lower(skill.name)));
   for (const item of of("skills")) {
     await run(item, async () => {
       const skill = item.data;
+      if (skill.text !== undefined) {
+        const name = skillNames.has(lower(skill.name)) ? slugName(skill.name, (n) => skillNames.has(lower(n)), "imported") : skill.name;
+        const content = name === skill.name ? skill.text : skill.text.replace(/^(---\r?\n(?:(?!---).*\r?\n)*?name:).*$/m, `$1 ${name}`);
+        await services.createSkill({ name, content, files: skill.files });
+        skillNames.add(lower(name));
+        return { name };
+      }
       if (skill.dir) {
         const text = await readText(path.join(skill.dir, "SKILL.md"), 256 * 1024);
         if (text === null) throw new Error("SKILL.md unreadable.");
@@ -168,7 +188,7 @@ export async function applyImport(preview, selectedIds, services) {
       const { projectPath, ...destination } = task.destination;
       const created = await services.createAutomation({
         name, prompt: task.prompt, enabled: false, trigger: task.trigger,
-        destination: { ...destination, project: projectFor(projectPath) },
+        destination: { ...destination, project: projectFor(projectPath) || task.projectId || null },
         ...(task.webhook ? { webhook: { filters: task.webhook.filters, dedupKey: task.webhook.dedupKey, coalesce: task.webhook.coalesce, signature: task.webhook.signature ? { ...task.webhook.signature, required: true } : { required: false } } } : {}),
       });
       automationNames.add(lower(name));
@@ -176,11 +196,15 @@ export async function applyImport(preview, selectedIds, services) {
     });
   }
 
+  const agentNames = new Set((existing.agents || []).map((agent) => lower(agent.name)));
   for (const item of of("agents")) {
     await run(item, async () => {
       const agent = item.data;
-      const created = await services.createAgent({ name: agent.name, assistant: agent.assistant, model: agent.model, projectId: projectFor(agent.projectPath), cwd: agent.cwd, prompt: agent.prompt, supervised: agent.supervised });
-      return { id: created?.id || null };
+      const extra = agent.description === undefined ? {} : { description: agent.description, effort: agent.effort, skills: agent.skills };
+      const name = agent.description !== undefined && agentNames.has(lower(agent.name)) ? uniqueName(agent.name, (n) => agentNames.has(lower(n)), "imported") : agent.name;
+      const created = await services.createAgent({ name, assistant: agent.assistant, model: agent.model, projectId: projectFor(agent.projectPath) || agent.projectId || null, cwd: agent.cwd, prompt: agent.prompt, supervised: agent.supervised, ...extra });
+      agentNames.add(lower(name));
+      return { id: created?.id || null, ...(name === agent.name ? {} : { name }) };
     });
   }
   return result;

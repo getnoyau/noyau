@@ -1,0 +1,6 @@
+{
+  "kind": "minor",
+  "en": [
+    "You can save chosen agents, skills and automations to a file and load them into another Noyau. Every item is shown before it leaves and before it is imported. Noyau blocks what looks like a secret, but read the file before sharing it. Imported agents never get full access, and imported skills cannot grant themselves any."
+  ]
+}

@@ -288,6 +288,7 @@ export class AgentCommunicationService {
     name = null,
     assistant = null,
     model = null,
+    engineEffort = null,
     projectId = null,
     projectName = null,
     cwd = null,
@@ -471,6 +472,7 @@ export class AgentCommunicationService {
       assistant: targetAssistant,
       // After a switch the model was dropped: the new engine's default.
       model: model ? targetModel : resolveModel(inherited, targetAssistant, null, { strict: true }),
+      ...(engineEffort ? { engineEffort } : {}),
       cwd: targetCwd,
       prompt: initialPrompt,
       yolo: targetYolo,

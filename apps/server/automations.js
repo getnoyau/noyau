@@ -194,6 +194,12 @@ export class AutomationService {
     try { return open(this.secretKey, box); } catch { return null; }
   }
 
+  /** Addresses and signing secrets of a profile's webhooks, so that an export can refuse to carry one. */
+  webhookSecrets(profileId) {
+    return Object.values(this.store.all()).filter((task) => task.profileId === profileId && task.webhook)
+      .flatMap((task) => [this.reveal(task.webhook.pathBox), this.reveal(task.webhook.signature?.box)]).filter(Boolean);
+  }
+
   list(profileId) {
     return Object.values(this.store.all())
       .filter((task) => task.profileId === profileId)

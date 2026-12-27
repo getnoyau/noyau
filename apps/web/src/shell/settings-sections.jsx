@@ -23,7 +23,7 @@ export function openSettingsSection(id, scope = "settings") {
 export const openAdminSection = (id) => openSettingsSection(id, "admin");
 // Sections offered by the Ctrl+K palette; the order follows the Settings navigation.
 export const SETTINGS_SECTION_LINKS = [
-  ["compte", trKey("common.myAccount")], ["general", trKey("settings.general")], ["aide", trKey("common.helpGettingStarted")], ["import", trKey("toolImport.title")], ["accueil", trKey("common.home")], ["apparence", trKey("settings.appearance")], ["notifications", trKey("common.notifications")],
+  ["compte", trKey("common.myAccount")], ["general", trKey("settings.general")], ["aide", trKey("common.helpGettingStarted")], ["import", trKey("systems.sectionTitle")], ["accueil", trKey("common.home")], ["apparence", trKey("settings.appearance")], ["notifications", trKey("common.notifications")],
   ["moteurs", trKey("settings.accountsEngines")], ["agents", trKey("settings.agentBehaviour")], ["fils", trKey("common.threads")], ["workers", trKey("common.aiWorkers")], ["automations", trKey("common.automations")],
   ["api", trKey("common.apiMcpAccess")], ["chrome", trKey("settings.chromeExtension")], ["connections", trKey("settings.connections")], ["telegram", trKey("settings.telegram")], ["passerelle", trKey("common.modelGateway")], ["runners", trKey("common.runners")], ["depots", trKey("common.gitRepositories")], ["appareil", trKey("settings.device")], ["machine", trKey("common.machine")], ["stockage", trKey("common.storage")],
 ];

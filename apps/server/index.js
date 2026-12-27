@@ -134,6 +134,9 @@ import { ProfileAvatarService } from "./profile-avatar.js";
 import { AdminAudit } from "./admin-audit.js";
 import { adminRoutes } from "./admin-routes.js";
 import { toolImportRoutes } from "./tool-import-routes.js";
+import { systemsRoutes } from "./systems-routes.js";
+import { createSystems } from "./systems/service.js";
+import { systemServices } from "./systems/wiring.js";
 import { skillFiles } from "./tool-import/index.js";
 import { listShares, listAgentShares, listNoteShares, withoutUser, withPaused, withUser } from "./admin-shares.js";
 import { cachedSizes } from "./disk-usage.js";
@@ -2343,6 +2346,8 @@ const groceryBody = express.json({ limit: "512kb" });
 const notesBody = express.json({ limit: "1mb" });
 const vaultBody = express.json({ limit: "4mb" });
 const vaultImportBody = express.json({ limit: "16mb" });
+// A system file (20 MB at most) sent as a string inside JSON.
+const systemFileBody = express.json({ limit: "24mb" });
 // Reports carry base64 file data in JSON, capped at 10 MB after decoding.
 const trackingReportBody = express.json({ limit: `${Math.ceil(MAX_REPORT_BYTES * 1.4 / 1024 / 1024)}mb` });
 // Image jobs allow up to eight 20 MB images encoded in base64.
@@ -2353,7 +2358,7 @@ const pluginRouteBody = express.json({ limit: "1mb" });
 // Drive uploads arrive as base64 (10 MB of file at most).
 const googleUploadBody = express.json({ limit: "15mb" });
 app.use(todoStateGeneration({ todoRuntimeService }));
-app.use((request, response, next) => (request.path.startsWith("/api/webhooks/") || request.path === "/v1" || request.path.startsWith("/v1/") || /^\/api\/skills(?:\/|$)/.test(request.path) ? (_request, _response, pass) => pass() : /^\/api\/(?:mobile\/)?groceries(?:\/|$)/.test(request.path) ? groceryBody : /^\/api\/notes(?:\/|$)/.test(request.path) ? notesBody : /^\/api\/projects\/[^/]+\/vault\/entries$/.test(request.path) && request.method === "POST" ? vaultBody : /^\/api\/projects\/[^/]+\/playbooks\/form\/[^/]+\/source$/.test(request.path) && request.method === "POST" ? vaultBody : /^\/api\/projects\/[^/]+\/vault\/import\/preview$/.test(request.path) && request.method === "POST" ? vaultImportBody : /^\/api\/extension\/(?:lend|handover)\/[^/]+\/frame$/.test(request.path) ? lentFrameBody : request.path === "/api/todos/raw" ? rawTodoBody : request.path === "/api/plugins/install/preview" ? pluginInstallBody : /^\/api\/plugins\/[^/]+\/(?:routes|device)(?:\/|$)/.test(request.path) ? pluginRouteBody : request.path === "/api/ai/jobs" && request.method === "POST" ? aiJobBody : request.path === "/api/google/tools/drive_upload" ? googleUploadBody : /^\/api\/projects\/[^/]+\/tracking\/[^/]+\/reports$/.test(request.path) && request.method === "POST" ? trackingReportBody : jsonBody)(request, response, next));
+app.use((request, response, next) => (request.path.startsWith("/api/webhooks/") || request.path === "/v1" || request.path.startsWith("/v1/") || /^\/api\/skills(?:\/|$)/.test(request.path) ? (_request, _response, pass) => pass() : /^\/api\/(?:mobile\/)?groceries(?:\/|$)/.test(request.path) ? groceryBody : /^\/api\/notes(?:\/|$)/.test(request.path) ? notesBody : /^\/api\/projects\/[^/]+\/vault\/entries$/.test(request.path) && request.method === "POST" ? vaultBody : /^\/api\/projects\/[^/]+\/playbooks\/form\/[^/]+\/source$/.test(request.path) && request.method === "POST" ? vaultBody : /^\/api\/projects\/[^/]+\/vault\/import\/preview$/.test(request.path) && request.method === "POST" ? vaultImportBody : /^\/api\/extension\/(?:lend|handover)\/[^/]+\/frame$/.test(request.path) ? lentFrameBody : request.path === "/api/todos/raw" ? rawTodoBody : request.path === "/api/plugins/install/preview" ? pluginInstallBody : /^\/api\/plugins\/[^/]+\/(?:routes|device)(?:\/|$)/.test(request.path) ? pluginRouteBody : request.path === "/api/ai/jobs" && request.method === "POST" ? aiJobBody : /^\/api\/admin\/systems\/(?:preview|apply)$/.test(request.path) && request.method === "POST" ? systemFileBody : request.path === "/api/google/tools/drive_upload" ? googleUploadBody : /^\/api\/projects\/[^/]+\/tracking\/[^/]+\/reports$/.test(request.path) && request.method === "POST" ? trackingReportBody : jsonBody)(request, response, next));
 // Remove built-in plugin routes when disabled or uninstalled, including public routes and callbacks.
 app.use("/api", (request, response, next) => (plugins.routeAllowed(request.originalUrl.split("?")[0], { admin: true }) ? next() : response.status(404).json({ error: "Plugin disabled.", code: "plugin-disabled" })));
 app.use("/v1", gateway.relay);
@@ -3940,6 +3945,17 @@ const skillsManager = new SkillsManager({
     .map(([id, project]) => ({ id, name: project?.name, root: project ? projectRootOf(project) : null }))
     .filter((project) => project.root),
 });
+const systems = createSystems(systemServices({
+  store, projects, projectVisible: (profileId, id) => projectVisible(profileId, id), agentSkillsDir: agentSkillsDirFor, skillsManager, automations, mcpServers: mcpServersStore, projectFacts,
+  vaultNames: (projectId) => vault.names(vaultScope(projectId)),
+  engines: () => Promise.all(["claude", "codex", "antigravity", ...GENERIC_ENGINES].filter((id) => installedAssistants[id] === true && engineEnabled(id)).map(async (id) => {
+    const models = (await engineCatalog.options(id).catch(() => null))?.models || [];
+    return { id, models: models.map((model) => model.id), aliases: models.map((model) => model.family).filter(Boolean) };
+  })),
+  createAgent: (input) => agentCommunication.create(input),
+}));
+app.use("/api/admin/systems", noApiToken, (req, res, next) => (isAdminRequest(req) ? next() : res.status(403).json({ error: "Only the administrator can access this." })),
+  systemsRoutes({ systems, audit: (actorId, action, details) => adminAudit.record({ actorId, action, details }) }));
 const agentSkillAccess = (profileId, agentId, { write = false } = {}) => {
   for (const [id, entry] of Object.entries(store.all())) {
     if ((entry?.agentId || id) !== agentId) continue;
