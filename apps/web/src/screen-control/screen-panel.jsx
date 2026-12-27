@@ -15,6 +15,7 @@ import { SupervisionBar } from "./supervision.jsx";
 import { clearWatchedScreen, setWatchedScreen } from "./watched-screen.js";
 import "../mission-browser/mission-browser.css";
 import "./screen-control.css";
+import { stopKeyName } from "./stop-keys.js";
 
 const CLOSED_POLL_MS = 3000;
 const CLICK_MODES = [["left", "screenControl.clickLeft"], ["right", "screenControl.clickRight"], ["double", "screenControl.clickDouble"]];
@@ -113,7 +114,7 @@ export function ScreenPanel({ session, api }) {
         <span className="mission-browser-driver-dot" aria-hidden="true" />
         <span className="mission-browser-status-text">{tr(isUserDriving ? "screenControl.youDrive" : "screenControl.agentDrives")}{lastStep ? ` · ${screenStepLabel(lastStep)}` : ""}</span>
         {!isUserDriving && <FullscreenButton isFullscreen={isFullscreen} onToggle={() => setIsFullscreen(!isFullscreen)} />}
-        <button type="button" className="ny-btn ny-btn--danger" title={tr("screenControl.stopHint")} onClick={() => send("/stop")} data-testid="screen-control-stop">{tr("screenControl.stop")}</button>
+        <button type="button" className="ny-btn ny-btn--danger" title={tr("screenControl.stopHint", stopKeyName())} onClick={() => send("/stop")} data-testid="screen-control-stop">{tr("screenControl.stop")}</button>
         {/* An ask has its own "Done, hand back". */}
         {!ask && <button type="button" className="ny-btn ny-btn--primary" onClick={() => setDriver(isUserDriving ? "agent" : "user")} data-testid="screen-control-takeover">{tr(isUserDriving ? "screenControl.giveBack" : "screenControl.takeBack")}</button>}
       </div>

@@ -70,6 +70,7 @@ import { useSystemPower } from "./hooks/use-system-power.js";
 import { useVoice } from "./hooks/use-voice.js";
 import { useWidgetRouting } from "./hooks/use-widget-routing.js";
 import { useSidebarLayout } from "../shell/sidebar-layout.js";
+import { setStopKeyName } from "../screen-control/stop-keys.js";
 
 const SETUP_DONE_KEY = "noyau:setup-done";
 
@@ -191,6 +192,7 @@ export function App() {
   useEffect(() => {
     if (!auth) return;
     api("/api/config").then((config) => {
+      setStopKeyName(config.stopKeyName);
       setFeatureModules(config.modules);
       setAllowedWidgets(config.homeWidgets);
       setSetupCompleted(config.setupCompleted !== false);

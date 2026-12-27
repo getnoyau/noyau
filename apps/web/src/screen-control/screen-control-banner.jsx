@@ -8,6 +8,7 @@ import { ModeSelect, StopActionButton, supervisionLine } from "./supervision.jsx
 import { useScreenEvents } from "./use-screen-events.js";
 import { useWatchedScreen } from "./watched-screen.js";
 import "./screen-control.css";
+import { stopKeyName } from "./stop-keys.js";
 
 const POLL_MS = 3000;
 const LIVE_FIELDS = ["controller", "ask", "confirm", "mode", "planApproved", "pendingStop"];
@@ -82,7 +83,7 @@ export function ScreenControlBanner({ api, isEnabled, onOpen }) {
       <span className="nyds-banner-text">
         <strong>{tr("screenControl.requestTitle")}</strong>
         <small className={error ? "is-error" : ""}>{error || tr("screenControl.requestBody", request.name || tr("common.agent"))}</small>
-        <small>{tr("screenControl.requestWarning")}</small>
+        <small>{tr("screenControl.requestWarning", stopKeyName())}</small>
       </span>
       <button type="button" className="ny-btn" disabled={isBusy} onClick={() => answer(false)} data-testid="computer-control-request-deny">{tr("screenControl.requestDeny")}</button>
       <button type="button" className="ny-btn ny-btn--primary" disabled={isBusy} aria-busy={isBusy} onClick={() => answer(true)} data-testid="computer-control-request-enable">{tr("screenControl.requestEnable")}</button>
@@ -111,7 +112,7 @@ export function ScreenControlBanner({ api, isEnabled, onOpen }) {
       {active.pendingStop && <StopActionButton isBusy={isBusy} onStop={stopAction} />}
       <ModeSelect mode={active.mode} isBusy={isBusy} onChange={setMode} />
       <button type="button" className={`ny-btn${active.ask ? " ny-btn--primary" : ""}`} onClick={() => onOpen(active.sessionId)} data-testid="screen-control-banner-open"><AppIcon name="eye" size={14} /><span>{tr("screenControl.watch")}</span></button>
-      <button type="button" className="ny-btn ny-btn--danger" disabled={isBusy} title={tr("screenControl.stopHint")} onClick={stop} data-testid="screen-control-banner-stop">{tr("screenControl.stop")}</button>
+      <button type="button" className="ny-btn ny-btn--danger" disabled={isBusy} title={tr("screenControl.stopHint", stopKeyName())} onClick={stop} data-testid="screen-control-banner-stop">{tr("screenControl.stop")}</button>
       {!active.ask && <button type="button" className={`ny-btn${isAgentDriving ? " ny-btn--primary" : ""}`} disabled={isBusy} aria-busy={isBusy} onClick={() => setController(isAgentDriving ? "user" : "agent")} data-testid="screen-control-banner-control">{tr(isAgentDriving ? "screenControl.takeBack" : "screenControl.giveBack")}</button>}
     </aside>
     </>

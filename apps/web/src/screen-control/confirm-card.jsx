@@ -5,6 +5,7 @@ import { AppIcon } from "../app-icon.jsx";
 import { tr, trCount } from "../i18n.js";
 import { Button } from "../ui/button.jsx";
 import { planStepCount } from "./plan-steps.js";
+import { stopKeyName } from "./stop-keys.js";
 
 // Render it with key={confirm.id}: a new card starts collapsed. Without onWatch the screen is already in view.
 export function ConfirmCard({ confirm, name, error, isBusy, onAnswer, onWatch }) {
@@ -33,7 +34,7 @@ export function ConfirmCard({ confirm, name, error, isBusy, onAnswer, onWatch })
       <strong className="nyds-confirm-title">{tr(`screenControl.confirm.${confirm.kind === "sign-in" ? "signIn" : confirm.kind}`, name)}</strong>
       {agentSummary && !isExpanded && <small className="nyds-confirm-hint" data-testid="screen-control-confirm-agent-summary">{tr("screenControl.confirmAgentSummary")}</small>}
       <p ref={text} id={textId} className={`nyds-confirm-text${isExpanded ? " is-expanded" : ""}`} tabIndex={isExpanded ? 0 : undefined} data-testid="screen-control-confirm-text">{isExpanded ? confirm.summary : preview}</p>
-      {(!isPlan || isExpanded || !canExpand) && <small className="nyds-confirm-hint" data-testid="screen-control-confirm-hint">{tr(isPlan ? "screenControl.confirmPlanHint" : "screenControl.confirmHint")}</small>}
+      {(!isPlan || isExpanded || !canExpand) && <small className="nyds-confirm-hint" data-testid="screen-control-confirm-hint">{tr(isPlan ? "screenControl.confirmPlanHint" : "screenControl.confirmHint", stopKeyName())}</small>}
       {error && <small className="nyds-confirm-hint is-error" role="alert">{error}</small>}
       <div className="nyds-confirm-foot">
         {(steps > 0 || canExpand) && (

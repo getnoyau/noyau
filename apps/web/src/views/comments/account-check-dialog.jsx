@@ -7,6 +7,7 @@ import { Banner } from "../../ui/banner.jsx";
 import { Modal } from "../../ui/modal.jsx";
 import { shownHandle } from "./account-field.jsx";
 import "./comments.css";
+import { stopKeyName } from "../../screen-control/stop-keys.js";
 
 const API_MODES = ["tap", "auto"];
 // The kind of sending that waits for a check: comments first, else the answers.
@@ -60,10 +61,10 @@ export function AccountCheckDialog({ api, request, onClose, onNeedsConsent }) {
     : [{ label: tr("common.close"), onClick: close }, { ...again, variant: "primary" }];
   return <Modal open title={tr("comments.checkTitle", network.label)} description={tr("comments.dialogProject", project.name)} onClose={close} bodyClassName="cmt-dialog" actions={actions}>
     <div className="cmt-dialog-body" data-testid="comment-request" aria-live="polite">
-      {isWaiting && <Banner title={tr("comments.checkMoves")}>{tr("comments.checkMovesHelp", network.label)}</Banner>}
+      {isWaiting && <Banner title={tr("comments.checkMoves")}>{tr("comments.checkMovesHelp", network.label, stopKeyName())}</Banner>}
       {isBusy && !found && <>
         <p className="cmt-why">{tr(through === "api" ? "comments.checkApiReading" : "comments.checkReading", network.label)}</p>
-        {movesMouse && <p className="cmt-why">{tr("comments.checkHands")}</p>}
+        {movesMouse && <p className="cmt-why">{tr("comments.checkHands", stopKeyName())}</p>}
       </>}
       {isDone && <Banner tone="success">{tr(through === "api" ? "comments.checkApiMatch" : "comments.checkMatch", name(found.seen))}</Banner>}
       {isNew && <Banner title={tr("comments.checkUse", name(found.seen))}>{tr("comments.checkUseHelp")}</Banner>}

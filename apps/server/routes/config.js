@@ -9,7 +9,7 @@ const ADMIN_ONLY = "Administrators only.";
 const ADMIN_SETTING = "Only an administrator can change this setting.";
 
 // Instance-wide settings read by every profile and changed by an administrator.
-export function configRoutes({ applyCoreAgent, claudeAccounts, contextAutoCompact, contextCompactConfig, coreAgentEnabled, featureStore, isAdminRequest, plugins, profileModules, store, workspaceRoot }) {
+export function configRoutes({ applyCoreAgent, claudeAccounts, contextAutoCompact, contextCompactConfig, coreAgentEnabled, featureStore, isAdminRequest, plugins, profileModules, store, workspaceRoot, platform = process.platform }) {
   const router = createRouter();
   const coreAgentView = () => {
     let core = null;
@@ -31,6 +31,8 @@ export function configRoutes({ applyCoreAgent, claudeAccounts, contextAutoCompac
     const setup = featureStore.get("setup");
     response.json({
       workspaceRoot,
+      // What the stop shortcut of screen control calls its middle key on this computer.
+      stopKeyName: platform === "darwin" ? "Option" : "Alt",
       modules: profileModules(request),
       homeWidgets: cleanAllowedWidgets(featureStore.get("homeWidgets")),
       setupCompleted: setup?.completed === true,

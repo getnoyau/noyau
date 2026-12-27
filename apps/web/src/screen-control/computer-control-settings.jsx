@@ -7,6 +7,7 @@ import { tr } from "../i18n.js";
 import { SettingSwitch } from "../shell/setting-switch.jsx";
 import { ScreenHelper } from "./screen-helper.jsx";
 import "./screen-control.css";
+import { stopKeyName } from "./stop-keys.js";
 
 export function ComputerControlSettings({ api }) {
   const [computer, setComputer] = useState(null);
@@ -33,7 +34,7 @@ export function ComputerControlSettings({ api }) {
       <span className="setting-symbol"><AppIcon name="eye" /></span>
       <div>
         <strong>{tr("screenControl.settingTitle")}</strong>
-        <small>{computer.available ? tr("screenControl.warning") : computer.message}</small>
+        <small>{computer.available ? tr("screenControl.warning", stopKeyName()) : computer.message}</small>
         {error && <small className="error-text" role="alert">{error}</small>}
         {computer.hasHelperApp && <ScreenHelper api={api} onChange={() => setRevision((current) => current + 1)} />}
       </div>

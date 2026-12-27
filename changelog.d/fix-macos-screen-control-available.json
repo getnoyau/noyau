@@ -1,6 +1,6 @@
 {
   "kind": "minor",
   "en": [
-    "On a Mac with macOS 14 or newer, screen control can now be set up from Settings like on other computers, with no environment variable. It stays off until you turn it on."
+    "On a Mac with macOS 14 or newer, screen control can now be set up from Settings like on other computers, with no environment variable. It stays off until you turn it on. Its texts name the right stop keys for your computer and no longer assume Chrome."
   ]
 }
