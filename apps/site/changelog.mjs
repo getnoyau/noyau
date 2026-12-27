@@ -5,7 +5,7 @@
 // package.json's version (test/changelog.test.js). A release translates it, then takes its notes from it (scripts/release-notes.mjs).
 export const CHANGELOG = [
   {
-    from: "0.367.0", to: "0.370.0", start: "2026-12-26", end: "2026-12-27",
+    from: "0.367.0", to: "0.371.0", start: "2026-12-26", end: "2026-12-27",
     en: { title: "Latest improvements", items: [
       "Comments: each network now says whether it is ready to send, and gives the one thing left to do. Noyau reads which account is signed in to your Chrome, without typing anything, and asks before it keeps it for the project. “Automatic” now means your own computer, the official APIs are an advanced choice, and you can start a round at any time.",
       "Comments: several projects can now comment from one Chrome, each with its own account. Noyau reads the signed-in account again before typing and before sending. If two projects need the same site, the second one waits its turn, and no other agent can act on that site meanwhile. If another account is in front, nothing is sent and the page says which one to choose.",
@@ -17,6 +17,10 @@ export const CHANGELOG = [
       "When a phone asks to connect, the window for its code opens in the middle of the screen, larger and ready to type in.",
       "When preparing a social account, you can have the bio rewritten in the chosen language with a short instruction, and give an instruction for the generated avatar and banner.",
       "Playbooks: starting one no longer fails with “Agent not found” when an older agent with a matching name is stopped. Noyau takes one that is running, or creates it.",
+      "Noyau now backs itself up, encrypted and on a schedule, to a folder, disk or NAS, and restores all of it or just one project, conversation or file.",
+      "While an agent controls a Linux computer, a small banner at the top of that computer's screen now says which agent it is and how to stop it.",
+      "Changing project while the social account form waits for an answer no longer puts it in the other project's form.",
+      "A damaged agent memory now always comes back from its latest saved version, even when two were saved in the same instant.",
     ] },
   },
   {
