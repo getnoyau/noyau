@@ -61,10 +61,11 @@ test("two signed-in pages show the request without its code; typing the digits s
     await expect(digits(page)).toBeEnabled();
     await expect(digits(page)).not.toBeFocused();
     expect(await auditUi(page, { scope: ".phone-approval" })).toEqual([]);
-    await page.screenshot({ path: shotPath(`real-popup-${page.viewportSize().width}.png`) });
   }
   await desktop.keyboard.type("still writing");
   await expect(desktop.locator("#typing")).toHaveValue("still writing");
+  await desktop.locator("#typing").evaluate((field) => field.remove());
+  for (const page of [desktop, mobile]) await page.screenshot({ path: shotPath(`real-popup-${page.viewportSize().width}.png`) });
   await digits(mobile).pressSequentially(last(pairing));
   await expect(popup(mobile)).toBeHidden();
   await expect(popup(desktop)).toBeHidden();
