@@ -123,7 +123,7 @@ test("Settings opened on another section leaves the pause; showing Connect a pho
   // Longer than the block takes to load its status and, if it wrongly did, to lift the pause.
   await page.waitForTimeout(1500);
   expect(await paused()).toBe(true);
-  await page.goto(`${base}/?view=settings&section=general`);
+  await page.goto(`${base}/?view=settings&section=compte`);
   await expect(page.getByTestId("connect-phone")).toBeAttached();
   await page.getByTestId("connect-phone").scrollIntoViewIfNeeded();
   await expect.poll(paused).toBe(false);
