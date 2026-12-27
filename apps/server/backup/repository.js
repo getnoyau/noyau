@@ -91,6 +91,8 @@ export class FolderStore {
  * @property {(name: string) => Promise<number | null>} modified
  * @property {(options?: { now?: () => number }) => Promise<() => Promise<void>>} lock
  * @property {(names?: string[] | null) => Promise<string[]>} [verify]
+ * @property {(name: string) => boolean} [listed] Whether `verify` can tell this object is intact.
+ * @property {(name: string) => Promise<void>} [enlist] Takes the bytes held now as the reference.
  * @property {Set<string>} [written]
  */
 
@@ -337,11 +339,65 @@ export class Repository {
   async checkByHash({ all = false, sample = 50 } = {}) {
     const bad = await this.store.verify(all ? null : [...this.store.written]);
     if (!all) return bad;
-    bad.push(...(await this.readAll()).damaged);
+    bad.push(...await this.checkUnlisted());
+    bad.push(...(await this.readAll()).damaged.map((name) => `snapshots/${name}`));
     const pick = (ids, count) => ids.map((id) => ({ id, order: crypto.randomInt(2 ** 30) })).sort((a, b) => a.order - b.order).slice(0, count).map((item) => item.id);
     for (const id of pick([...this.index.keys()], sample)) if (!(await this.read(id).catch(() => null))) bad.push(id);
     for (const id of pick([...this.blobs], Math.ceil(sample / 5))) if (!(await this.read(id, true).catch(() => null))) bad.push(id);
     return bad;
+  }
+
+  /**
+   * Indexed packs and blobs the store holds no hash for (a sender killed mid-copy): downloaded and decrypted, then listed.
+   * Without this, a lost list of hashes would pass as verified.
+   */
+  async checkUnlisted() {
+    if (!this.store.listed) return [];
+    const bad = [];
+    const packs = new Map();
+    for (const [id, at] of this.index) if (!this.store.listed(shard("packs", at.pack))) packs.set(at.pack, [...(packs.get(at.pack) || []), id]);
+    const names = [...[...packs].map(([pack, ids]) => ({ name: shard("packs", pack), ids, single: false })),
+      ...[...this.blobs].filter((id) => !this.store.listed(shard("blobs", id))).map((id) => ({ name: shard("blobs", id), ids: [id], single: true }))];
+    for (const { name, ids, single } of names) {
+      let good = true;
+      for (const id of ids) if (!(await this.read(id, single).catch(() => null))) { bad.push(id); good = false; }
+      if (good) await this.store.enlist(name);
+    }
+    return bad;
+  }
+
+  /**
+   * Drops what a check found damaged, so that the next run sends it again: a damaged snapshot is set aside, a damaged
+   * pack is rewritten without its bad chunks. `bad` holds object names and chunk ids.
+   * @param {string[]} bad
+   */
+  async forget(bad) {
+    const packs = new Set();
+    for (const item of bad) {
+      const [kind, ...rest] = item.split("/");
+      const last = rest.at(-1) || kind;
+      if (kind === "repo.json") await this.store.put("repo.json", JSON.stringify(this.info, null, 2));
+      // Already set aside by the check's two looks at it, or damaged while set aside: nothing more to move.
+      else if (kind === "damaged") await this.store.enlist?.(item);
+      else if (kind === "snapshots") { if ((await this.listSnapshots()).includes(last)) await this.setSnapshotAside(last); }
+      else if (kind === "packs" || kind === "index") packs.add(last);
+      else if (kind === "blobs" || this.blobs.has(last)) await this.removeBlobs([last]);
+      else if (this.index.has(last)) packs.add(this.index.get(last).pack);
+    }
+    for (const pack of packs) {
+      const ids = [...this.index].filter(([, at]) => at.pack === pack).map(([id]) => id);
+      const good = [];
+      for (const id of ids) {
+        const plain = await this.read(id).catch((error) => { if (error.code !== "damaged") throw error; return null; });
+        if (plain) good.push(plain);
+      }
+      for (const id of ids) this.index.delete(id);
+      // Index first: one left behind would say the chunks of a deleted pack are there.
+      await this.store.delete(`index/${pack}`);
+      await this.store.delete(shard("packs", pack));
+      for (const plain of good) await this.add(plain);
+      await this.flush();
+    }
   }
 
   /** One writer at a time. Returns the function that releases the lock. */

@@ -2,6 +2,7 @@
 // Two Noyau over a real HTTPS server on loopback: pair, copy, change, copy again, restore elsewhere and compare.
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
+import { readFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import fs from "node:fs/promises";
 import https from "node:https";
@@ -37,7 +38,7 @@ async function everyFile(dir) {
 // Names only tell seconds apart: the manifest says which run came last.
 const newest = async (repository) => (await repository.readAll()).snapshots.sort((a, b) => a.manifest.createdAt.localeCompare(b.manifest.createdAt)).at(-1);
 
-async function world(t, { role = "keep", now } = {}) {
+async function world(t, { role = "keep", now, discover } = {}) {
   const base = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), "noyau-pair-")));
   t.after(() => fs.rm(base, { recursive: true, force: true }));
   const home = path.join(base, "alice"), data = path.join(home, "data"), app = path.join(home, "projects", "app");
@@ -78,9 +79,24 @@ async function world(t, { role = "keep", now } = {}) {
   w.restart = serve;
   await serve();
   t.after(() => w.stop().catch(() => {}));
+  /** Another HTTPS server, with a certificate of its own, where the keeper used to be. */
+  w.impostor = async (port) => {
+    const other = {};
+    await ensureLocalTls(path.join(base, "other-tls"), other);
+    let asked = 0;
+    const server = https.createServer({ cert: await fs.readFile(other.NOYAU_TLS_CERT, "utf8"), key: await fs.readFile(other.NOYAU_TLS_KEY, "utf8") }, (_request, response) => { asked += 1; response.end("{}"); });
+    await new Promise((done) => server.listen(port, "127.0.0.1", done));
+    t.after(() => { server.closeAllConnections(); server.close(); });
+    return { asked: () => asked, port: server.address().port, stop: () => new Promise((done) => { server.closeAllConnections(); server.close(done); }) };
+  };
+  w.firstPack = async () => {
+    const [pairing] = await w.keeper.pairings();
+    const [shard] = await fs.readdir(path.join(pairing.root, "packs"));
+    return path.join(pairing.root, "packs", shard, (await fs.readdir(path.join(pairing.root, "packs", shard)))[0]);
+  };
   w.alerts = [];
   const makeSource = () => new PeerSource({ dataDir: data, home, instanceId: "source-instance", name: "Laptop", now,
-    projects: () => [{ id: "p1", name: "App", root: app }], notify: (entry) => w.alerts.push(entry) });
+    projects: () => [{ id: "p1", name: "App", root: app }], notify: (entry) => w.alerts.push(entry), discover });
   w.source = makeSource();
   w.restartSource = () => { w.source = makeSource(); };
 
@@ -88,7 +104,7 @@ async function world(t, { role = "keep", now } = {}) {
     await w.keeper.openWindow();
     const started = await w.source.pairStart({ address: `127.0.0.1:${w.port}`, role, consent: role === "takeover" });
     const request = w.keeper.windowStatus().request;
-    assert.equal(started.code.length, 3);
+    assert.equal(started.code.length, 6);
     w.keeper.confirm({ pairingId: request.id, digits: started.code });
     const ready = await w.source.pairConfirm({ digits: request.code });
     assert.equal(ready.state, "key");
@@ -171,7 +187,7 @@ test("a different code pairs nothing on either side", async (t) => {
   const started = await w.source.pairStart({ address: `127.0.0.1:${w.port}` });
   const request = w.keeper.windowStatus().request;
   w.keeper.confirm({ pairingId: request.id, digits: started.code });
-  const wrong = String((Number(request.code) + 1) % 1000).padStart(3, "0");
+  const wrong = String((Number(request.code) + 1) % 1_000_000).padStart(6, "0");
   await assert.rejects(w.source.pairConfirm({ digits: wrong }), { code: "wrong-digits" });
   assert.deepEqual(await w.keeper.pairings(), []);
   assert.deepEqual((await w.source.status()).destinations, []);
@@ -185,7 +201,7 @@ test("a wrong half typed on the keeper ends the request on the source too", asyn
   const started = await w.source.pairStart({ address: `127.0.0.1:${w.port}` });
   assert.equal((await w.source.pairStatus()).state, "code");
   const request = w.keeper.windowStatus().request;
-  const wrong = String((Number(started.code) + 1) % 1000).padStart(3, "0");
+  const wrong = String((Number(started.code) + 1) % 1_000_000).padStart(6, "0");
   assert.throws(() => w.keeper.confirm({ pairingId: request.id, digits: wrong }), { code: "wrong-digits" });
   assert.equal((await w.source.pairStatus()).state, "refused");
   await assert.rejects(w.source.pairConfirm({ digits: request.code }), { code: "not-ready" });
@@ -266,4 +282,141 @@ test("a copy that is too old raises one alert a day, not while paused", async (t
   at += 25 * 3_600_000;
   await w.source.alerts();
   assert.equal(w.alerts.length, 1);
+});
+
+test("another machine at the keeper's address gets nothing, and the copy goes on once the keeper is back", async (t) => {
+  const w = await world(t);
+  await w.pair();
+  await w.source.run(w.id);
+  const port = w.port;
+  await w.stop();
+  const impostor = await w.impostor(port);
+  assert.equal(await w.source.run(w.id), false);
+  let destination = await w.destination();
+  assert.equal(destination.lastError.code, "certificate-changed");
+  assert.equal(destination.stopped, null);
+  assert.ok(destination.nextTryAt);
+  assert.equal(impostor.asked(), 0, "not one request reached it");
+  await impostor.stop();
+  await w.restart(port);
+  assert.equal(await w.source.run(w.id), true);
+});
+
+test("unpairing while another machine answers keeps the removal to tell the keeper", async (t) => {
+  const w = await world(t);
+  await w.pair();
+  const port = w.port;
+  await w.stop();
+  const impostor = await w.impostor(port);
+  await w.source.unpair(w.id);
+  const removed = async () => JSON.parse(await fs.readFile(path.join(w.data, "peers", "source.json"), "utf8")).removed.length;
+  assert.equal(await removed(), 1);
+  await impostor.stop();
+  await w.restart(port);
+  await w.source.tellRemoved();
+  assert.equal(await removed(), 0);
+});
+
+test("the keeper is found again at a new address, by discovery or typed by the owner", async (t) => {
+  let announced = [];
+  const w = await world(t, { discover: async () => announced });
+  await w.pair();
+  await w.source.run(w.id);
+  await w.stop();
+  await w.restart(0);
+  announced = [{ address: `127.0.0.1:${w.port}` }];
+  assert.equal(await w.source.run(w.id), true);
+  assert.equal((await w.destination()).addresses[0].port, w.port);
+  announced = [];
+  await w.stop();
+  await w.restart(0);
+  assert.equal(await w.source.run(w.id), false);
+  const impostor = await w.impostor(0);
+  await assert.rejects(w.source.setAddress(w.id, `127.0.0.1:${impostor.port}`), { code: "certificate-changed" });
+  await w.source.setAddress(w.id, `127.0.0.1:${w.port}`);
+  assert.equal(await w.source.run(w.id), true);
+});
+
+test("a ledger that cannot be read does not block the next copies", async (t) => {
+  const w = await world(t);
+  await w.pair();
+  const ledger = path.join(w.data, "peers", "sent", `${w.id}.json`);
+  await fs.rm(ledger);
+  await fs.mkdir(ledger);
+  await w.source.run(w.id).catch(() => {});
+  assert.equal(w.source.progress, null);
+});
+
+test("what was sent is in the ledger before the run ends", async (t) => {
+  const w = await world(t);
+  await w.pair();
+  let seen = null;
+  w.cut = (request) => {
+    if (request.url.includes("snapshots")) seen = readFileSync(path.join(w.data, "peers", "sent", `${w.id}.json`), "utf8");
+    return false;
+  };
+  await w.source.run(w.id);
+  assert.ok(Object.keys(JSON.parse(seen)).some((name) => name.startsWith("packs/")), "a killed sender still knows what it sent");
+});
+
+test("a failed key transfer can be tried again", async (t) => {
+  const w = await world(t, { role: "takeover" });
+  let failures = 1;
+  w.cut = (request) => request.url.endsWith("/key") && failures-- > 0;
+  await assert.rejects(w.pair(), { code: "unreachable" });
+  const pending = await w.source.pairStatus();
+  const status = await w.source.pairActivate({ confirmation: pending.recoveryKey.split("-")[pending.askGroup - 1] });
+  assert.equal(status.destinations.length, 1);
+});
+
+test("an incomplete copy says how many files are missing, not that it is old", async (t) => {
+  let at = Date.now();
+  const w = await world(t, { now: () => at });
+  await w.pair();
+  await fs.chmod(path.join(w.data, "uploads", "a-1-abc.png"), 0o000);
+  at += 25 * 3_600_000;
+  await w.source.run(w.id);
+  await w.source.alerts();
+  assert.match(w.alerts[0].body, /1 file is missing/);
+});
+
+test("a damaged pack found by the weekly check is sent again", async (t) => {
+  let at = Date.now();
+  const w = await world(t, { now: () => at });
+  await w.pair();
+  await w.source.run(w.id);
+  const file = await w.firstPack();
+  const bytes = await fs.readFile(file);
+  bytes[bytes.length >> 1] ^= 1;
+  await fs.writeFile(file, bytes);
+  at += 8 * 86_400_000;
+  assert.equal(await w.source.run(w.id), false);
+  assert.equal((await w.destination()).lastError.code, "damaged");
+  assert.equal(await w.source.run(w.id), true);
+  assert.deepEqual(await (await w.open()).check({ all: true, complete: true }), []);
+});
+
+test("a damaged version or repository header found by the weekly check does not fail every run after", async (t) => {
+  let at = Date.now();
+  const w = await world(t, { now: () => at });
+  await w.pair();
+  await w.source.run(w.id);
+  const [pairing] = await w.keeper.pairings();
+  const [name] = await fs.readdir(path.join(pairing.root, "snapshots"));
+  // A second version that reads: the damaged one is the older.
+  await write(w.data, "conversation-history/a.jsonl", "{\"n\":2}\n");
+  await w.source.run(w.id);
+  const file = path.join(pairing.root, "snapshots", name);
+  const bytes = await fs.readFile(file);
+  bytes[bytes.length >> 1] ^= 1;
+  await fs.writeFile(file, bytes);
+  await fs.appendFile(path.join(pairing.root, "repo.json"), "\n");
+  // No hash for it (a sender killed before writing its list): only reading the version tells.
+  const listed = path.join(w.data, "peers", "sent", `${w.id}.json`);
+  const ledger = JSON.parse(await fs.readFile(listed, "utf8"));
+  delete ledger[`snapshots/${name}`];
+  await fs.writeFile(listed, JSON.stringify(ledger));
+  at += 8 * 86_400_000;
+  assert.equal(await w.source.run(w.id), false);
+  assert.equal(await w.source.run(w.id), true, (await w.destination()).lastError?.message);
 });

@@ -39,7 +39,7 @@ export function verifyCommitment({ commitment: expected, ...input }) {
 }
 
 /** @param {Terms & { sourceNonce: string, keeperNonce: string }} input */
-export const comparisonCode = ({ sourceNonce, keeperNonce, ...terms }) => String(digest("code", [...fixed(terms), nonce(sourceNonce), nonce(keeperNonce)]).readUIntBE(0, 6) % 1_000_000).padStart(6, "0");
+export const comparisonCode = ({ sourceNonce, keeperNonce, ...terms }) => String(digest("code", [...fixed(terms), nonce(sourceNonce), nonce(keeperNonce)]).readUIntBE(0, 6) % 1_000_000_000_000).padStart(12, "0");
 
 /** @param {Terms & { pairingId: string, sourceNonce: string, keeperNonce: string }} input */
 export const transcriptHash = ({ pairingId, sourceNonce, keeperNonce, ...terms }) => digest("transcript", [pairingId, ...fixed(terms), nonce(sourceNonce), nonce(keeperNonce)]);

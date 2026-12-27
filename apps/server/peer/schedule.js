@@ -25,28 +25,30 @@ export async function memoryShort(read = () => platform.memoryInfo()) {
 }
 
 export class PeerSchedule {
-  constructor({ source, watch, now = Date.now, battery = onBattery, short = memoryShort, log = /** @type {(message: string) => void} */ (() => {}) }) {
+  constructor({ source, watch, now = Date.now, battery = onBattery, short = memoryShort, alertMs = PASS_MS, log = /** @type {(message: string) => void} */ (() => {}) }) {
     this.source = source;
     this.watch = watch;
     this.now = now;
     this.battery = battery;
     this.short = short;
     this.log = log;
+    this.alertMs = alertMs;
     this.interval = PASS_MS;
-    this.ran = new Set();
+    /** For each destination, the watch's `seq` when its last good copy started. @type {Map<string, number>} */
+    this.copied = new Map();
     this.timer = null;
+    this.alertTimer = null;
   }
 
   async tick() {
     await this.source.tellRemoved();
     const active = (await this.source.saved()).destinations.filter((item) => !item.paused && !item.stopped);
-    if (active.length) {
-      const [battery, short] = await Promise.all([this.battery(), this.short()]);
-      this.interval = battery || short ? SLOW_MS : PASS_MS;
-      // Short of memory: nothing heavy starts, the age alert still tells.
-      if (!short) await this.copy(active);
-    }
-    await this.source.alerts();
+    if (!active.length) { this.source.waiting = ""; return; }
+    const [battery, short] = await Promise.all([this.battery(), this.short()]);
+    this.interval = battery || short ? SLOW_MS : PASS_MS;
+    // Short of memory: nothing heavy starts, and the screen says why.
+    this.source.waiting = short ? "memory" : "";
+    if (!short) await this.copy(active);
   }
 
   async copy(active) {
@@ -54,16 +56,17 @@ export class PeerSchedule {
     const retry = (item) => item.lastError && item.nextTryAt && Date.parse(item.nextTryAt) <= this.now();
     const waiting = (item) => item.nextTryAt && Date.parse(item.nextTryAt) > this.now();
     // Once after a start, then daily: a full pass that carries nothing over.
-    const full = active.filter((item) => !waiting(item) && (!this.ran.has(item.id) || this.now() - Date.parse(item.lastFullAt || "1970-01-01") >= DAY));
-    const changed = this.watch.due(this.interval);
-    const due = active.filter((item) => !waiting(item) && (full.includes(item) || changed || retry(item)));
+    const full = (item) => !this.copied.has(item.id) || this.now() - Date.parse(item.lastFullAt || "1970-01-01") >= DAY;
+    const behind = (item) => this.copied.has(item.id) && this.watch.changedAt > this.copied.get(item.id) && !this.watch.settling(this.interval);
+    const due = active.filter((item) => !waiting(item) && (full(item) || behind(item) || retry(item)));
     // The disk or NAS backup goes first: what changed stays noted until a copy can start.
     if (!due.length || this.source.busy()) return;
-    const unchanged = changed ? this.watch.take() : new Set();
+    this.watch.take();
     for (const item of due) {
-      const whole = full.includes(item) || !changed;
-      await this.source.run(item.id, { unchanged: whole ? new Set() : unchanged });
-      this.ran.add(item.id);
+      const whole = full(item), since = this.watch.seq;
+      const ok = await this.source.run(item.id, { unchanged: whole ? new Set() : this.watch.unchangedSince(this.copied.get(item.id)) });
+      if (!ok) continue;
+      this.copied.set(item.id, since);
       if (whole) await this.source.update(item.id, { lastFullAt: new Date(this.now()).toISOString() });
     }
   }
@@ -71,5 +74,13 @@ export class PeerSchedule {
   start() {
     const next = () => { this.timer = setTimeout(() => { this.tick().catch((error) => this.log(`paired copy: ${error.message}`)).finally(next); }, this.interval); this.timer.unref(); };
     next();
+    // On its own timer: a copy that hangs or a pass that fails must not silence the age alert.
+    this.alertTimer = setInterval(() => { this.source.alerts().catch((error) => this.log(`paired copy alert: ${error.message}`)); }, this.alertMs);
+    this.alertTimer.unref();
+  }
+
+  stop() {
+    clearTimeout(this.timer);
+    clearInterval(this.alertTimer);
   }
 }

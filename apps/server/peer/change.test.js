@@ -27,6 +27,7 @@ test("a change is noticed and waits for a quiet pass, ten minutes at most", asyn
   let now = 1_000_000;
   const watch = new ChangeWatch({ list: f.list, now: () => now });
   assert.equal((await watch.pass()).changed, false);
+  const since = watch.seq;
   await write(path.join(f.data, "peers", "source.json"), "{\"other\":1}");
   assert.equal((await watch.pass()).changed, false, "its own state is not a change");
   await write(path.join(f.data, "sessions.json"), "{\"a\":1}");
@@ -34,7 +35,8 @@ test("a change is noticed and waits for a quiet pass, ten minutes at most", asyn
   assert.equal(watch.due(PASS_MS), false);
   now += PASS_MS;
   assert.equal(watch.due(PASS_MS), true);
-  assert.deepEqual([...watch.take()], [f.app], "the repository did not move: its bundle is carried over");
+  assert.deepEqual([...watch.unchangedSince(since)], [f.app], "the repository did not move: its bundle is carried over");
+  watch.take();
   assert.equal(watch.due(PASS_MS), false);
   for (let i = 0; i < 7; i += 1) { now += PASS_MS - 1; await write(path.join(f.data, "sessions.json"), `{"a":${i + 2}${" ".repeat(i)}}`); await watch.pass(); }
   assert.equal(watch.due(PASS_MS), true, "writing all the time does not put the copy off for ever");
@@ -45,9 +47,10 @@ test("a repository moves when a file already modified changes again", async (t) 
   const watch = new ChangeWatch({ list: f.list });
   await write(path.join(f.app, "main.js"), "two\n");
   await watch.pass();
+  const since = watch.seq;
   await write(path.join(f.app, "main.js"), "three, longer\n");
   assert.equal((await watch.pass()).changed, true);
-  assert.deepEqual([...watch.take()], []);
+  assert.deepEqual([...watch.unchangedSince(since)], []);
 });
 
 test("a pass stops at its budget and the next one goes on", async (t) => {
@@ -78,4 +81,84 @@ test("battery and short memory slow the passes, and short memory starts nothing"
   state.battery = false;
   await schedule.tick();
   assert.equal(schedule.interval, PASS_MS);
+});
+
+/** A source that only records what each run was told to carry over. */
+function recorder(destinations) {
+  const source = { runs: [], fail: new Set(), waiting: "", tellRemoved: async () => {}, alerts: async () => {}, busy: () => false,
+    saved: async () => ({ destinations }),
+    update: async (id, patch) => { Object.assign(destinations.find((item) => item.id === id), patch); },
+    run: async (id, { unchanged }) => {
+      const ok = !source.fail.has(id);
+      source.runs.push({ id, unchanged: [...unchanged], ok });
+      const item = destinations.find((entry) => entry.id === id);
+      Object.assign(item, ok ? { lastError: null, nextTryAt: null } : { lastError: { code: "unreachable" }, nextTryAt: new Date(0).toISOString() });
+      return ok;
+    } };
+  return source;
+}
+
+async function scheduled(t, ids) {
+  const f = await folders(t);
+  let now = 10_000_000;
+  const watch = new ChangeWatch({ list: f.list, now: () => now });
+  const destinations = ids.map((id) => ({ id }));
+  const source = recorder(destinations);
+  const schedule = new PeerSchedule({ source, watch, now: () => now, battery: async () => false, short: async () => false });
+  /** A change noticed, then a quiet pass. */
+  const settle = async () => { await schedule.tick(); now += PASS_MS; await schedule.tick(); };
+  return { ...f, source, schedule, destinations, settle, move: (text) => write(path.join(f.app, "main.js"), text) };
+}
+
+test("a repository that moved stays moved until a run succeeds, for each destination", async (t) => {
+  const f = await scheduled(t, ["a", "b"]);
+  await f.schedule.tick();
+  f.source.runs.length = 0;
+  f.source.fail.add("a");
+  f.destinations[1].paused = true;
+  await f.move("two, longer\n");
+  await f.settle();
+  f.source.fail.delete("a");
+  await write(path.join(f.data, "sessions.json"), "{\"later\":1}");
+  await f.settle();
+  const retried = f.source.runs.filter((run) => run.id === "a" && run.ok)[0];
+  assert.ok(!retried.unchanged.includes(f.app), "the failed run did not take the change with it");
+  f.source.runs.length = 0;
+  f.destinations[1].paused = false;
+  await f.schedule.tick();
+  assert.equal(f.source.runs.filter((run) => run.id === "b").length, 1, "resumed, it catches up without waiting for a new change");
+  assert.ok(!f.source.runs.find((run) => run.id === "b").unchanged.includes(f.app));
+});
+
+test("a failed full pass is not counted as done", async (t) => {
+  const f = await scheduled(t, ["a"]);
+  f.source.fail.add("a");
+  await f.schedule.tick();
+  assert.equal(f.destinations[0].lastFullAt, undefined);
+  f.source.fail.delete("a");
+  await f.schedule.tick();
+  assert.deepEqual(f.source.runs.at(-1).unchanged, []);
+  assert.ok(f.destinations[0].lastFullAt);
+});
+
+test("the age alert does not wait for the copies", async (t) => {
+  let alerts = 0;
+  const source = { tellRemoved: () => new Promise(() => {}), alerts: async () => { alerts += 1; }, saved: async () => ({ destinations: [] }) };
+  const schedule = new PeerSchedule({ source, watch: {}, alertMs: 10 });
+  schedule.interval = 10;
+  schedule.start();
+  t.after(() => schedule.stop());
+  await new Promise((done) => setTimeout(done, 100));
+  assert.ok(alerts > 0);
+});
+
+test("short memory is told to the screen, and no longer once it ends", async () => {
+  const source = recorder([{ id: "a" }]);
+  let short = true;
+  const schedule = new PeerSchedule({ source, watch: { pass: async () => {}, due: () => false, take: () => new Set() }, battery: async () => false, short: async () => short });
+  await schedule.tick();
+  assert.equal(source.waiting, "memory");
+  short = false;
+  await schedule.tick();
+  assert.equal(source.waiting, "");
 });

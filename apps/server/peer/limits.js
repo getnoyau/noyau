@@ -11,6 +11,9 @@ export const LIMITS = {
   concurrent: 4,
   perMinute: 1200,
   pairings: 5,
+  /** One answer of the hash check: what a slow disk reads well within the caller's patience. */
+  hashBytes: 256 * MB,
+  hashMs: 10_000,
   /** Always left free on the disk that receives. */
   freeFloorBytes: 2048 * MB,
   quotaBytes: 50 * 1024 * MB,

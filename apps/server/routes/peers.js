@@ -39,6 +39,7 @@ export function peerRoutes({ source, keeper, discover, isOwner, adminAudit, stat
     await source.destination(id);
     if (typeof body.paused === "boolean") await source.pause(id, body.paused);
     if (body.alertHours !== undefined) await source.setAlert(id, body.alertHours);
+    if (body.address !== undefined) await source.setAddress(id, String(body.address));
     return status();
   }, "peer.settings");
   route("delete", "/destinations/:id", async (_body, { id }) => { await source.unpair(id); return status(); }, "peer.unpair");

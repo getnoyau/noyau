@@ -50,7 +50,7 @@ export class PinnedAgent extends http.Agent {
         // The first connection fixes the key for the whole agent, pairing included.
         this.pin ||= key;
         this.seen = key;
-        if (key !== this.pin) return fail(new PeerError(502, "certificate-changed", "The certificate of the other Noyau changed. Nothing was sent: pair again."));
+        if (key !== this.pin) return fail(new PeerError(502, "certificate-changed", "Another machine answers at this address. Nothing was sent."));
         socket.removeListener("error", fail);
         socket.setTimeout(0);
         callback(null, socket);
@@ -61,7 +61,7 @@ export class PinnedAgent extends http.Agent {
 }
 
 /** One request. Network failures become "unreachable"; an error answer keeps the keeper's code. */
-export function peerRequest(agent, { host, port }, method, path, { headers = {}, body = null, maxBytes = 130 * 1024 * 1024 } = {}) {
+export function peerRequest(agent, { host, port }, method, path, { headers = {}, body = null, maxBytes = 130 * 1024 * 1024, timeoutMs = TIMEOUT_MS } = {}) {
   return new Promise((done, reject) => {
     const failed = (error) => reject(error instanceof PeerError ? error : new PeerError(503, "unreachable", "The other Noyau cannot be reached."));
     const request = http.request({ agent, host, port, method, path, headers: { ...headers, ...(body ? { "content-length": body.length } : {}) } }, (response) => {
@@ -71,7 +71,7 @@ export function peerRequest(agent, { host, port }, method, path, { headers = {},
       response.on("error", failed);
       response.on("end", () => done({ status: response.statusCode || 0, body: Buffer.concat(chunks) }));
     });
-    request.setTimeout(TIMEOUT_MS, () => request.destroy(new Error("timeout")));
+    request.setTimeout(timeoutMs, () => request.destroy(new Error("timeout")));
     request.on("error", failed);
     request.end(body || undefined);
   });

@@ -73,7 +73,7 @@ export function peerKeeperRoutes({ keeper, address, available = () => true, allo
   repo("get", "/list", async (pairing, request) => ({ names: await keeper.list(pairing, String(request.query.dir || "")) }));
   repo("get", "/modified", async (pairing, request) => ({ at: await keeper.modified(pairing, String(request.query.name || "")) }));
   repo("post", "/move", (pairing, { body }) => keeper.move(pairing, body?.from, body?.to), { write: true, parse: json });
-  repo("post", "/hashes", async (pairing, { body }) => ({ hashes: await keeper.hashes(pairing, Array.isArray(body?.names) ? body.names.slice(0, 2000) : null) }), { parse: json });
+  repo("post", "/hashes", (pairing, { body }) => keeper.hashes(pairing, Array.isArray(body?.names) ? body.names.slice(0, 2000) : null), { parse: json });
   repo("post", "/lock", (pairing, { body }) => keeper.lock(pairing, body?.owner), { write: true, parse: json });
   repo("delete", "/lock", (pairing, { query }) => keeper.unlock(pairing, String(query.owner || "")));
   repo("put", "/key", (pairing, { body }) => keeper.keepKey(pairing, body?.key), { write: true, parse: json });

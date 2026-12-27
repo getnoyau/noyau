@@ -25,7 +25,9 @@ const BACKOFF_MS = [2, 4, 8, 16, 30].map((minutes) => minutes * 60_000);
 const SIGN_IN = /(^|\/)(\.credentials\.json|auth\.json|\.noyau-oauth|oauth_creds\.json|\.claude\.json)$|accounts\/\.[^/]+\.key$/;
 export const staysOnMachine = (item) => (SIGN_IN.test(item.p) && (item.r === "home" || /account|sandbox/.test(item.p)) ? "signInStays" : null);
 // An error that trying again will not mend.
-const FINAL = new Set(["revoked", "certificate-changed", "superseded"]);
+const FINAL = new Set(["revoked", "superseded"]);
+/** The keeper's addresses kept for one pairing. */
+const ADDRESSES = 12;
 
 export class PeerSource {
   /**
@@ -33,16 +35,18 @@ export class PeerSource {
    *   projects?: () => { id: string, name?: string, root: string }[], uploadNames?: () => Record<string, string>,
    *   choice?: () => Promise<object> | object, flush?: () => Promise<any>, busy?: () => boolean, pace?: () => Promise<any>,
    *   notify?: (entry: object) => any, audit?: (action: string, details: object) => void, now?: () => number,
-   *   log?: (message: string) => void, allowed?: (ip: string) => boolean }} options
+   *   log?: (message: string) => void, allowed?: (ip: string) => boolean, discover?: () => Promise<{ address: string }[]> }} options
    */
-  constructor({ dataDir, home = os.homedir(), instanceId, name, workspaceRoot = "", projects = () => [], uploadNames = () => ({}), choice = () => ({}), flush, busy = () => false, pace, notify = () => {}, audit = () => {}, now = Date.now, log = () => {}, allowed }) {
-    this.options = { dataDir, home, instanceId, name: cleanName(name), workspaceRoot, projects, uploadNames, choice, flush, busy, pace, notify, audit, now, log, allowed };
+  constructor({ dataDir, home = os.homedir(), instanceId, name, workspaceRoot = "", projects = () => [], uploadNames = () => ({}), choice = () => ({}), flush, busy = () => false, pace, notify = () => {}, audit = () => {}, now = Date.now, log = () => {}, allowed, discover = async () => [] }) {
+    this.options = { dataDir, home, instanceId, name: cleanName(name), workspaceRoot, projects, uploadNames, choice, flush, busy, pace, notify, audit, now, log, allowed, discover };
     this.folder = path.join(dataDir, "peers");
     /** @type {any} */
     this.pending = null;
     this.refused = false;
     /** @type {{ id: string, done: number, total: number } | null} */
     this.progress = null;
+    /** Why copies are not starting, set by the schedule. */
+    this.waiting = "";
   }
 
   file() { return path.join(this.folder, "source.json"); }
@@ -120,7 +124,7 @@ export class PeerSource {
     const current = this.pending;
     if (!current) return ended();
     return { state: current.state, name: current.name, role: current.role,
-      ...(current.state === "code" || current.state === "waiting" ? { code: current.code.slice(0, 3) } : {}),
+      ...(current.state === "code" || current.state === "waiting" ? { code: current.code.slice(0, 6) } : {}),
       ...(current.state === "key" ? { recoveryKey: current.recoveryKey, askGroup: current.ask + 1 } : {}) };
   }
 
@@ -128,7 +132,7 @@ export class PeerSource {
   async pairConfirm({ digits }) {
     const pending = this.pending;
     if (pending?.state !== "code") throw new PeerError(409, "not-ready", "Start the pairing again.");
-    if (String(digits) !== pending.code.slice(3)) {
+    if (String(digits) !== pending.code.slice(6)) {
       await this.pairCancel();
       this.refused = true;
       throw new PeerError(403, "wrong-digits", "These are not the digits of the other machine. Nothing was paired.");
@@ -172,10 +176,11 @@ export class PeerSource {
     const pending = this.pending;
     if (pending?.state !== "key") throw new PeerError(409, "not-ready", "Start the pairing again.");
     if (String(confirmation).trim().toUpperCase() !== pending.recoveryKey.split("-")[pending.ask]) throw new PeerError(400, "confirmation", "This is not the group asked for. Check the key you wrote down.");
-    const key = crypto.randomBytes(32);
+    // Kept with the request: a second try finds the repository the first one made.
+    const key = pending.repositoryKey ||= crypto.randomBytes(32);
     const store = this.storeFor(pending);
     try {
-      await Repository.create(store, { key, recoveryKey: pending.recoveryKey });
+      if (!(await Repository.describe(store))) await Repository.create(store, { key, recoveryKey: pending.recoveryKey });
       if (pending.role === "takeover") await store.ok("PUT", "/key", { json: { key: key.toString("base64") } });
       const destination = { id: pending.repository, name: pending.name, role: pending.role, addresses: pending.addresses, pin: pending.pin, token: pending.token,
         key: key.toString("base64"), epoch: 1, paused: false, alertHours: 24, pairedAt: new Date(this.options.now()).toISOString() };
@@ -189,9 +194,27 @@ export class PeerSource {
 
   // ---- Copies ----
 
-  storeFor(destination, ledger = {}) {
+  storeFor(destination, ledger = {}, extra = {}) {
     return new PeerStore({ addresses: destination.addresses, pin: destination.pin, repository: destination.repository || destination.id, token: destination.token,
-      epoch: destination.epoch || 1, ledger, cacheDir: path.join(this.folder, "cache", destination.repository || destination.id), allowed: this.options.allowed });
+      epoch: destination.epoch || 1, ledger, cacheDir: path.join(this.folder, "cache", destination.repository || destination.id), allowed: this.options.allowed,
+      candidates: () => this.found(), ...extra });
+  }
+
+  /** Addresses announced on the network: each one still has to show the pinned key. */
+  async found() {
+    const out = [];
+    for (const item of await this.options.discover().catch(() => [])) { try { out.push(parseAddress(item.address)); } catch {} }
+    return out.slice(0, 20);
+  }
+
+  /** The owner types where the keeper is now. Same pin, no new pairing. */
+  async setAddress(id, address) {
+    const destination = await this.destination(id);
+    const target = parseAddress(address);
+    const store = this.storeFor(destination, {}, { addresses: [target], candidates: null });
+    try { await store.ok("GET", ""); } finally { store.close(); }
+    await this.update(id, { addresses: this.addresses(target, destination.addresses).slice(0, ADDRESSES), nextTryAt: null });
+    return this.status();
   }
 
   ledgerFile(id) { return path.join(this.folder, "sent", `${id}.json`); }
@@ -204,19 +227,26 @@ export class PeerSource {
   busy() { return Boolean(this.progress) || this.options.busy(); }
 
   /**
-   * One copy to one keeper. `complete` downloads and decrypts the whole copy, only when a person asks.
+   * One copy to one keeper. `complete` downloads and decrypts the whole copy, only when a person asks. True when the
+   * copy reached the keeper and passed its checks.
    * @param {string} id @param {{ unchanged?: Set<string>, complete?: boolean }} [options]
    */
   async run(id, { unchanged = new Set(), complete = false } = {}) {
     if (this.busy()) return false;
     // Set before the first await: whoever asked for this run reads it at once, and no second one starts.
     this.progress = { id, done: 0, total: 0 };
-    const destination = await this.destination(id).catch((error) => { this.progress = null; throw error; });
+    try { return await this.copy(await this.destination(id), { unchanged, complete }); }
+    finally { this.progress = null; }
+  }
+
+  async copy(destination, { unchanged, complete }) {
+    const { id } = destination;
     const startedAt = new Date(this.options.now()).toISOString();
-    const ledger = await readJsonFile(this.ledgerFile(id), {});
-    const store = this.storeFor(destination, ledger);
-    let release = null;
+    let store = null, release = null, ok = false;
     try {
+      // Unreadable: the run goes on, and the full check downloads what has no entry.
+      const ledger = await readJsonFile(this.ledgerFile(id), {}).catch(() => ({}));
+      store = this.storeFor(destination, ledger, { save: () => this.writeLedger(id, ledger).catch(() => {}) });
       const repository = await Repository.open(store, { key: Buffer.from(destination.key, "base64") });
       release = await repository.lock();
       const previous = (await repository.readAll({ first: true })).snapshots[0]?.manifest || null;
@@ -232,14 +262,21 @@ export class PeerSource {
       if (!suspended && due(lastPruneAt, DAY)) { await prune(repository, { now: new Date(this.options.now()), rules: PEER_RETENTION }); lastPruneAt = startedAt; }
       if (complete || due(lastFullCheckAt, 7 * DAY)) {
         const bad = await repository.check({ all: true, complete });
-        if (bad.length) throw backupError("damaged", `The check found ${bad.length} damaged parts in the copy.`);
+        if (bad.length) {
+          // Forgotten here, so that the next run sends it again.
+          await repository.forget(bad);
+          throw backupError("damaged", `The check found ${bad.length} damaged parts in the copy. The next copy sends them again.`);
+        }
         lastFullCheckAt = startedAt;
       }
       const { manifest } = result;
+      // The keeper says where it is today.
+      const given = await store.ok("GET", "").then((value) => value.addresses, () => []);
       await this.update(id, { lastRunAt: startedAt, lastError: null, failures: 0, nextTryAt: null, lastPruneAt, lastFullCheckAt, pruneSuspended: suspended,
-        addresses: store.addresses, ...(complete ? { lastCompleteCheckAt: startedAt } : {}),
+        addresses: this.addresses(store.addresses[0], [...(given || []), ...store.addresses.slice(1)]).slice(0, ADDRESSES), ...(complete ? { lastCompleteCheckAt: startedAt } : {}),
         ...(manifest.status === "complete" ? { lastGoodAt: startedAt, alertedAt: null } : {}),
         last: { ...result.summary, at: startedAt, failedItems: manifest.failed.slice(0, 100) } });
+      ok = true;
     } catch (error) {
       const code = error.code || "failed";
       this.options.log(`paired copy failed: ${error.message}`);
@@ -250,12 +287,13 @@ export class PeerSource {
       });
     } finally {
       await release?.();
-      await this.writeLedger(id, store.ledger).catch(() => {});
-      store.close();
-      await fs.rm(path.join(this.folder, "work"), { recursive: true, force: true });
-      this.progress = null;
+      if (store) {
+        await this.writeLedger(id, store.ledger).catch(() => {});
+        store.close();
+      }
+      await fs.rm(path.join(this.folder, "work"), { recursive: true, force: true }).catch(() => {});
     }
-    return true;
+    return ok;
   }
 
   async pause(id, paused) { await this.update(id, { paused: paused === true }); return this.status(); }
@@ -284,7 +322,8 @@ export class PeerSource {
     for (const item of (await this.saved()).removed) {
       const store = this.storeFor(item);
       try { await store.ok("DELETE", ""); }
-      catch (error) { if (!FINAL.has(error.code)) continue; }
+      // Only the keeper itself can say the token is gone: anything else is tried again.
+      catch (error) { if (error.code !== "revoked") continue; }
       finally { store.close(); }
       await this.change((data) => { data.removed = data.removed.filter((entry) => entry.id !== item.id); });
     }
@@ -298,7 +337,7 @@ export class PeerSource {
 
   async status() {
     const { destinations } = await this.saved();
-    return { progress: this.progress, destinations: destinations.map(({ token, key, pin, ledger, ...item }) => ({ ...item, stale: this.stale(item) })) };
+    return { progress: this.progress, waiting: this.waiting, destinations: destinations.map(({ token, key, pin, ledger, ...item }) => ({ ...item, stale: this.stale(item) })) };
   }
 
   /** Alerts at most once a day for a copy that is too old. */
@@ -306,7 +345,9 @@ export class PeerSource {
     for (const destination of (await this.saved()).destinations) {
       if (!this.stale(destination) || this.options.now() - Date.parse(destination.alertedAt || "1970-01-01") < DAY) continue;
       await this.update(destination.id, { alertedAt: new Date(this.options.now()).toISOString() });
-      await Promise.resolve(this.options.notify({ kind: "info", level: "alert", title: "No recent copy", body: `${destination.name}: ${destination.lastError?.message || "the copy is too old."}`, tag: `peer-${destination.id}`, url: "/?view=admin&section=stockage" })).catch(() => {});
+      const missing = !destination.lastError && destination.last?.status === "incomplete" ? destination.last.failed : 0;
+      const why = missing ? `${missing} ${missing === 1 ? "file is" : "files are"} missing from the copy.` : destination.lastError?.message || "the copy is too old.";
+      await Promise.resolve(this.options.notify({ kind: "info", level: "alert", title: missing ? "Incomplete copy" : "No recent copy", body: `${destination.name}: ${why}`, tag: `peer-${destination.id}`, url: "/?view=admin&section=stockage" })).catch(() => {});
     }
   }
 }

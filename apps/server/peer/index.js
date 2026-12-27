@@ -18,10 +18,10 @@ export function createPeers({ dataDir, workspaceRoot, instanceId, spki, addresse
   const name = machineName();
   const home = os.homedir();
   const keeper = new PeerKeeper({ dataDir, instanceId, name, spki, addresses, audit });
-  const source = new PeerSource({ dataDir, home, instanceId, name, workspaceRoot, projects, uploadNames, flush, notify, audit, log,
-    choice: () => backup.settings(), busy: () => Boolean(backup.progress) });
-  const schedule = new PeerSchedule({ source, watch: new ChangeWatch({ list: () => units({ dataDir, home, projects: projects() }) }), log });
   // A test server never looks at the real network.
   const search = () => (process.env.NOYAU_TEST_PAIRING_LOOPBACK === "1" ? Promise.resolve([]) : discover({ ownId: discoveryId(instanceId) }));
+  const source = new PeerSource({ dataDir, home, instanceId, name, workspaceRoot, projects, uploadNames, flush, notify, audit, log, discover: search,
+    choice: () => backup.settings(), busy: () => Boolean(backup.progress) });
+  const schedule = new PeerSchedule({ source, watch: new ChangeWatch({ list: () => units({ dataDir, home, projects: projects() }) }), log });
   return { keeper, source, schedule, discover: search };
 }

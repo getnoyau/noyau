@@ -77,9 +77,11 @@ export class ChangeWatch {
     this.queue = [];
     this.firstChangeAt = 0;
     this.lastChangeAt = 0;
-    /** Repositories that moved since the last copy; the others keep their bundle. */
-    this.moved = new Set();
-    this.known = new Set();
+    /** Counts what the passes record, so that each destination can say what it has already copied. */
+    this.seq = 0;
+    this.changedAt = 0;
+    /** @type {Map<string, { seen: number, moved: number }>} */
+    this.repositories = new Map();
   }
 
   /** One pass. A unit seen for the first time is only remembered. */
@@ -88,7 +90,7 @@ export class ChangeWatch {
     if (!this.queue.length) {
       this.queue = await this.list();
       const keys = new Set(this.queue.map((unit) => unit.key));
-      for (const key of this.marks.keys()) if (!keys.has(key)) { this.marks.delete(key); this.#changed(); }
+      for (const key of this.marks.keys()) if (!keys.has(key)) { this.marks.delete(key); this.repositories.delete(key.slice(4)); this.#changed(); }
     }
     let looked = 0, changed = false;
     while (this.queue.length && this.clock() - started < this.budgetMs) {
@@ -100,17 +102,18 @@ export class ChangeWatch {
       looked += 1;
       const before = this.marks.get(unit.key);
       this.marks.set(unit.key, mark);
-      if (unit.repository) this.known.add(unit.repository);
+      if (unit.repository && !this.repositories.has(unit.repository)) this.repositories.set(unit.repository, { seen: ++this.seq, moved: 0 });
       if (before !== undefined && before !== mark) {
         changed = true;
         this.#changed();
-        if (unit.repository) this.moved.add(unit.repository);
+        if (unit.repository) this.repositories.get(unit.repository).moved = ++this.seq;
       }
     }
     return { looked, left: this.queue.length, changed, ms: this.clock() - started };
   }
 
   #changed() {
+    this.changedAt = ++this.seq;
     this.lastChangeAt = this.now();
     this.firstChangeAt ||= this.lastChangeAt;
   }
@@ -120,12 +123,17 @@ export class ChangeWatch {
     return Boolean(this.firstChangeAt) && (this.now() - this.lastChangeAt >= passMs || this.now() - this.firstChangeAt >= 10 * 60_000);
   }
 
-  /** The copy starts: what moved so far is its business. */
+  /** Something is still being written: better wait for a quiet pass. */
+  settling(passMs) { return Boolean(this.firstChangeAt) && !this.due(passMs); }
+
+  /** Changes noticed so far are being copied: the next ones start a new wait. */
   take() {
-    const unchanged = new Set([...this.known].filter((repository) => !this.moved.has(repository)));
-    this.moved.clear();
     this.firstChangeAt = 0;
     this.lastChangeAt = 0;
-    return unchanged;
+  }
+
+  /** Repositories not seen to move since `since`, the `seq` when that destination's last good copy started. */
+  unchangedSince(since) {
+    return new Set([...this.repositories].filter(([, item]) => item.seen <= since && item.moved <= since).map(([root]) => root));
   }
 }

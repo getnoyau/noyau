@@ -8,6 +8,8 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import express from "express";
+import { newRecoveryKey } from "../backup/format.js";
+import { Repository } from "../backup/repository.js";
 import { certificatePin } from "../runner-routes.js";
 import { ensureLocalTls } from "../local-tls.js";
 import { storeContract } from "../test-support/store-contract.js";
@@ -41,7 +43,7 @@ async function keeperServer(t, options = {}) {
 }
 
 /** The source's side of the pairing steps, as a person goes through them. */
-async function pair(f, { role = "keep", keeperDigits = (code) => code.slice(0, 3), sourceId = "source-instance" } = {}) {
+async function pair(f, { role = "keep", keeperDigits = (code) => code.slice(0, 6), sourceId = "source-instance" } = {}) {
   const agent = new PinnedAgent();
   const post = async (step, body) => {
     const response = await peerRequest(agent, f.address, "POST", `/api/peer/v1/pair/${step}`, { headers: { "content-type": "application/json" }, body: Buffer.from(JSON.stringify(body)) });
@@ -58,12 +60,18 @@ async function pair(f, { role = "keep", keeperDigits = (code) => code.slice(0, 3
   const key = await envelopeKey({ privateKey: keys.privateKey, peerKey: start.keeperKey, transcript: transcriptHash({ pairingId: start.pairingId, sourceNonce, keeperNonce, ...terms }) });
   const proof = await seal(key, { confirmed: true });
   assert.equal((await post("complete", { pairingId: start.pairingId, proof })).state, "waiting", "no token before the keeper's owner confirms");
-  assert.equal(f.keeper.windowStatus().request.code, code.slice(3), "the keeper's screen never holds the half it asks for");
+  assert.equal(f.keeper.windowStatus().request.code, code.slice(6), "the keeper's screen never holds the half it asks for");
   f.keeper.confirm({ pairingId: start.pairingId, digits: keeperDigits(code) });
   const done = await post("complete", { pairingId: start.pairingId, proof });
   const sealed = await open(key, done.envelope);
   return { ...sealed, pin: agent.seen, code };
 }
+
+/** A disk that takes its time for every file. */
+const slowly = (keeper, ms) => {
+  const open = keeper.store.bind(keeper);
+  keeper.store = (pairing) => { const store = open(pairing), get = store.get.bind(store); store.get = async (name) => { await new Promise((done) => setTimeout(done, ms)); return get(name); }; return store; };
+};
 
 const storeFor = (f, paired, extra = {}) => {
   const store = new PeerStore({ addresses: [f.address], pin: paired.pin, repository: paired.repository, token: paired.token, ...extra });
@@ -119,7 +127,7 @@ test("without the source's sealed confirmation the keeper gives no token", async
   const start = await f.keeper.start({ sourceKey: keys.publicKey, sourceId: "source-instance", sourceName: "Source", role: "keep" });
   await f.keeper.reveal({ pairingId: start.pairingId, sourceNonce: randomNonce() });
   const [request] = [f.keeper.window.request];
-  f.keeper.confirm({ pairingId: start.pairingId, digits: request.code.slice(0, 3) });
+  f.keeper.confirm({ pairingId: start.pairingId, digits: request.code.slice(0, 6) });
   await assert.rejects(f.keeper.complete({ pairingId: start.pairingId, proof: { iv: "AAAAAAAAAAAAAAAA", data: "AAAA" } }), { code: "bad-proof" });
   assert.deepEqual(await f.keeper.pairings(), []);
   assert.equal(f.keeper.windowStatus().open, false);
@@ -219,4 +227,76 @@ test("a receiver restarted keeps its pairing and its objects", async (t) => {
   const again = new PeerKeeper({ dataDir: f.dir, instanceId: "keeper-instance", name: "Keeper", spki: async () => f.pin, freeBytes: async () => 100_000 * MB });
   const pairing = await again.authenticate(f.paired.token, f.paired.repository);
   assert.deepEqual(await again.list(pairing, "snapshots"), ["kept"]);
+});
+
+test("checking a large copy on a slow disk answers in pieces, each in time", async (t) => {
+  const f = await paired(t, { limits: { hashMs: 100 } });
+  const store = storeFor(f, f.paired, { timeoutMs: 400 });
+  t.after(() => store.close());
+  for (let i = 0; i < 20; i += 1) await store.put(`snapshots/n${i}`, `x${i}`);
+  slowly(f.keeper, 50);
+  assert.deepEqual(await store.verify(null), []);
+});
+
+test("each screen shows six of the twelve digits", async (t) => {
+  const f = await keeperServer(t);
+  await f.keeper.openWindow();
+  const { code } = await pair(f, { keeperDigits: (value) => value.slice(0, 6) });
+  assert.match(code, /^\d{12}$/);
+});
+
+test("an empty ledger never passes as verified", async (t) => {
+  const f = await paired(t);
+  const store = storeFor(f, f.paired);
+  t.after(() => store.close());
+  const repository = await Repository.create(store, {});
+  await repository.add(crypto.randomBytes(64 * 1024));
+  await repository.flush();
+  const [record] = await f.keeper.pairings();
+  const [shard] = await fs.readdir(path.join(record.root, "packs"));
+  const [pack] = await fs.readdir(path.join(record.root, "packs", shard));
+  const file = path.join(record.root, "packs", shard, pack);
+  const bytes = await fs.readFile(file);
+  bytes[bytes.length - 1] ^= 1;
+  await fs.writeFile(file, bytes);
+  store.ledger = {};
+  assert.notDeepEqual(await repository.checkByHash({ all: true, sample: 0 }), []);
+});
+
+test("what a crashed receiver left half written is removed and not counted", async (t) => {
+  const f = await paired(t);
+  const [record] = await f.keeper.pairings();
+  const part = path.join(record.root, "snapshots", "lost.1234abcd.part");
+  await fs.mkdir(path.dirname(part), { recursive: true });
+  await fs.writeFile(part, "x".repeat(500));
+  await fs.utimes(part, new Date(0), new Date(0));
+  assert.equal((await f.keeper.used(record)).bytes, 0);
+  await assert.rejects(fs.stat(part), { code: "ENOENT" });
+});
+
+test("a copy on a disk that is not connected is not forgotten", async (t) => {
+  const disk = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), "noyau-disk-")));
+  t.after(() => Promise.all([disk, `${disk}-unplugged`].map((dir) => fs.rm(dir, { recursive: true, force: true }))));
+  const f = await keeperServer(t);
+  await f.keeper.openWindow({ folder: disk });
+  const result = await pair(f);
+  await fs.rename(disk, `${disk}-unplugged`);
+  await assert.rejects(f.keeper.deleteCopy(result.repository), { code: "folder-missing" });
+  assert.equal((await f.keeper.pairings()).length, 1);
+  await fs.rename(`${disk}-unplugged`, disk);
+  await f.keeper.deleteCopy(result.repository);
+  assert.deepEqual(await f.keeper.pairings(), []);
+});
+
+test("what the check reads as damaged is set aside", async (t) => {
+  const f = await paired(t);
+  const store = storeFor(f, f.paired);
+  t.after(() => store.close());
+  const repository = await Repository.create(store, { key: crypto.randomBytes(32), recoveryKey: newRecoveryKey() });
+  const name = await repository.writeSnapshot({ createdAt: new Date().toISOString() });
+  const [record] = await f.keeper.pairings();
+  await fs.writeFile(path.join(record.root, "snapshots", name), "not what was sent");
+  store.ledger = {};
+  await repository.forget(await repository.checkByHash({ all: true, sample: 0 }));
+  assert.deepEqual(await repository.listSnapshots(), []);
 });

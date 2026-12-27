@@ -126,18 +126,18 @@ Words used below: the **source** is the Noyau being copied; the **keeper** recei
 1. The keeper's owner chooses "Receive a copy from another Noyau": a window of 5 minutes, one request. With less than 2 GB free for the copy the window does not open, and the screen says why.
 2. The source's owner picks the keeper (found with `_noyau._tcp` on the same network) or types its address (VPN), and the role.
 3. Same commitment protocol as Wi-Fi phone pairing (`packages/shared/wifi-pairing-protocol.js`, its own label `noyau-peer-v1`), with the source in the phone's place. The source measures the SPKI fingerprint of the certificate itself; role, both instance ids and the machine names are part of the hashed transcript.
-4. Both sides compute the same 6 digits. The source's screen shows the first 3 and asks for the last 3; the keeper's shows the last 3 and asks for the first 3. No screen shows what it asks for, so nobody can confirm without looking at the other one, and each says which machine to read ("type the 3 digits shown on <name>"). Each side checks what was typed against the code it computed itself. The token leaves the keeper only after both checks passed (the keeper's own, and the source's sealed confirmation), and the repository key leaves the source only after that. A wrong half closes the window and ends the request on both sides, and both screens say that nothing was paired.
-5. After both, the keeper returns the token in the ECDH envelope. In the "can take over" role the source then sends the repository key in an envelope of the same exchange.
+4. Both sides compute the same 12 digits. The source's screen shows the first 6 and asks for the last 6; the keeper's shows the last 6 and asks for the first 6, both in groups of 3. No screen shows what it asks for, so nobody can confirm without looking at the other one, and each says which machine to read ("type the 6 digits shown on <name>"). Each side checks what was typed against the code it computed itself: a machine in the middle can seal its own confirmation, so each side's own check is all that protects it, hence 6 digits a side. The token leaves the keeper only after both checks passed (the keeper's own, and the source's sealed confirmation), and the repository key leaves the source only after that. A wrong half closes the window and ends the request on both sides, and both screens say that nothing was paired. The recovery-key screen says to continue only if the other machine shows no refusal.
+5. After both, the keeper returns the token in the ECDH envelope. In the "can take over" role the source then sends the repository key over the pinned connection. If that fails, turning the copy on can be tried again.
 
-A wrong entry, a refusal, a cancel after the reveal or an expiry closes the window: a new attempt needs the keeper's owner again, so a machine in the middle gets one draw per window (1 in 1000 per side).
+A wrong entry, a refusal, a cancel after the reveal or an expiry closes the window: a new attempt needs the keeper's owner again, so a machine in the middle gets one draw per window (1 in 1,000,000 per side).
 
 ### 8.3 Token and certificate
 
 - One token per pairing: 256 random bits, valid for one repository. The keeper stores only its SHA-256. It is accepted on `/api/peer/v1/repositories/<id>/…` and nowhere else; a session, agent or API token is refused there, and the peer token is refused everywhere else. It travels in a header, never in a URL or a log.
 - Revocable from either side, at once. Keeper: the hash is deleted, the next request gets 401 and the source shows "removed on the other machine". Source: it deletes its token and key and tells the keeper when it can reach it; the stored copy stays until the keeper's owner deletes it.
-- The source pins the SPKI fingerprint. The check happens on each new TLS connection before any byte of the request is written, so the token never reaches another server. Noyau reissues its own certificate with the same key, so a new address keeps the pin. A certificate supplied by the person and renewed with a new key stops the copy with "the certificate changed: pair again". There is no "trust anyway".
+- The source pins the SPKI fingerprint. The check happens on each new TLS connection before any byte of the request is written, so the token never reaches another server. Noyau reissues its own certificate with the same key, so a new address keeps the pin. Another key at a known address is most often another device on another network: nothing is sent to it, the other addresses are tried, the copy retries with its growing delay and the screen says that another machine answers there. There is no "trust anyway": a keeper whose key was really replaced is paired again.
 - Local network and VPN only: the source dials private addresses only (RFC 1918, 100.64/10, ULA, link-local), and the keeper refuses other addresses, relayed requests (Noyau Connect) and proxy headers. Receiving needs Noyau's own HTTPS listening on the network; the screen says so when it does not.
-- Address changes: the source keeps the addresses the keeper gave over the pinned channel, then looks the keeper up again on the network. Any candidate must present the pinned key.
+- Address changes: each successful run stores the addresses the keeper gives over the pinned channel. When none of them answers as the keeper, the source tries what `_noyau._tcp` announces on the network (keepers announce unless Wi-Fi visibility is off), and the owner can type a new address for the pairing. Every candidate must present the pinned key.
 
 ### 8.4 Remote store
 
@@ -147,7 +147,7 @@ A wrong entry, a refusal, a cancel after the reveal or an expiry closes the wind
 - A pack whose index never arrived is an orphan, freed by the next pruning.
 - The lock lives on the keeper with an expiry that the source renews, so a source that restarts waits at most 10 minutes.
 - Index files never change, so the source caches them locally instead of fetching all of them at each run.
-- The source keeps the SHA-256 of every object it sent. After each run the keeper re-reads the new objects from its disk and returns their hashes. The weekly check does it for every object, and the source downloads and decrypts the manifests and a random sample of the data, never everything over Wi-Fi or a VPN. A complete download and decryption happens only when a person asks.
+- The source keeps the SHA-256 of every object it sent, written to disk as each pack is indexed. After each run the keeper re-reads the new objects from its disk and returns their hashes; each answer is bounded (256 MiB or 10 s) and the source asks for the rest. The weekly check does it for every object, downloads any indexed object it holds no hash for, and downloads and decrypts the manifests and a random sample of the data, never everything over Wi-Fi or a VPN. A complete download and decryption happens only when a person asks. What a check finds damaged is forgotten (a pack is rewritten with its good parts), so the next run sends it again.
 
 Layout on the keeper: `<folder>/noyau-backup/<source instance id>/`, the backup's own layout, so the existing restore screen opens it with the recovery key, on the keeper or on a disk moved elsewhere. The folder is `<data>/peers/received/<pairing>` or one the owner chooses (an external disk).
 
@@ -177,7 +177,8 @@ Over quota or disk full is refused by name, and pruning still works, so the sour
 Measured on 27 December 2026 (Apple M1, warm disk cache) on a made-up folder of 18,880 files, 80 sessions and 30 repositories: a whole pass takes 0.9 s, 0.17 s of CPU in Node and about 0.8 s in the low-priority Git children, so under 1 % of one core at one pass every 2 minutes. A cold disk or a slow machine stops at the budget and goes on next time.
 - A full pass, which trusts no date, runs daily. The full check is weekly.
 - Retention for a paired copy: the last 12 versions, hourly for a day, daily for 14, weekly for 8. Pruning runs once a day.
-- Status is the backup's: complete, incomplete with names, failed, with the age of the last complete copy. Alert after 24 hours without one (adjustable: 1 h, 6 h, 24 h, 7 days), at most once a day.
+- Status is the backup's: complete, incomplete with names, failed, with the age of the last complete copy. Alert after 24 hours without one (adjustable: 1 h, 6 h, 24 h, 7 days), at most once a day, on its own timer; for an incomplete copy it says how many files are missing.
+- The disk or NAS backup does not yet forget a damaged part: a known limit there.
 - A paired Noyau is one more destination: the disk or NAS choice, its schedule and its status are untouched. Runs never overlap; the disk or NAS goes first.
 
 ### 8.7 Active machine number (for takeover)
@@ -192,7 +193,10 @@ Each pairing carries `{ instance id, epoch }`. The epoch starts at 1, is written
 | Source restarted | same; its lock expires |
 | Keeper unreachable | retried with a growing delay (2 to 30 minutes), alert at the age limit |
 | Revoked, role removed | copy stops, shown on both screens, no retry |
-| Certificate changed | copy stops, nothing is sent |
+| Another key at the address | nothing is sent, retried, said on screen |
+| Keeper at a new address | found through its announce, or typed by the owner |
+| Short of memory | no copy starts, the screen says why |
+| Damaged part found | the run fails by name, the next one sends it again |
 | Keeper full or over quota | run fails by name, previous copies kept |
 | Source's key or token lost (reinstall) | pair again; the old copy opens with its recovery key |
 

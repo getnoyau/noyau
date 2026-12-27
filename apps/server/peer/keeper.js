@@ -20,13 +20,21 @@ export const cleanName = (value) => String(value || "").replace(/[\u0000-\u001f\
 const INSTANCE = /^[\w-]{6,80}$/;
 const freeBytesOf = async (folder) => { const { bavail, bsize } = await fs.statfs(folder); return bavail * bsize; };
 
-/** Bytes and files under a folder, for the quota. */
+/** A part file not written to for this long belongs to an upload that died. */
+const PART_STALE_MS = 10 * 60_000;
+
+/** Bytes and files under a folder, for the quota. Removes what a crash left half written. */
 async function measure(folder) {
   let bytes = 0, objects = 0;
   for (const entry of await fs.readdir(folder, { withFileTypes: true }).catch(missing) || []) {
     const full = path.join(folder, entry.name);
     if (entry.isDirectory()) { const inner = await measure(full); bytes += inner.bytes; objects += inner.objects; }
-    else if (entry.isFile()) { bytes += (await fs.stat(full).catch(missing))?.size || 0; objects += 1; }
+    else if (entry.isFile()) {
+      const stat = await fs.stat(full).catch(missing);
+      if (stat && entry.name.endsWith(".part") && Date.now() - stat.mtimeMs > PART_STALE_MS) { await fs.rm(full, { force: true }); continue; }
+      bytes += stat?.size || 0;
+      objects += 1;
+    }
   }
   return { bytes, objects };
 }
@@ -105,7 +113,7 @@ export class PeerKeeper {
     if (!window) return { open: false, request: null, refused: this.refused };
     const request = window.request;
     return { open: true, expiresAt: window.expiresAt, quotaBytes: window.quotaBytes, folder: window.folder,
-      request: request && request.state !== "committed" ? { id: request.id, name: request.terms.sourceName, role: request.terms.role, code: request.code.slice(3), confirmed: request.confirmed, done: request.done } : null };
+      request: request && request.state !== "committed" ? { id: request.id, name: request.terms.sourceName, role: request.terms.role, code: request.code.slice(6), confirmed: request.confirmed, done: request.done } : null };
   }
 
   /** Any failure after the code exists closes the window: one draw per window for a machine in the middle. */
@@ -155,7 +163,7 @@ export class PeerKeeper {
   confirm({ pairingId, digits }) {
     const request = this.#request(pairingId);
     if (request.state !== "awaiting") throw new PeerError(409, "not-ready", "The other machine has not shown its code yet.");
-    if (String(digits) !== request.code.slice(0, 3)) { this.#abort("wrong-digits"); throw new PeerError(403, "wrong-digits", "These are not the digits of the other machine. Nothing was paired."); }
+    if (String(digits) !== request.code.slice(0, 6)) { this.#abort("wrong-digits"); throw new PeerError(403, "wrong-digits", "These are not the digits of the other machine. Nothing was paired."); }
     request.confirmed = true;
     return this.windowStatus();
   }
@@ -312,28 +320,24 @@ export class PeerKeeper {
     return this.store(pairing).list(dir);
   }
 
-  /** The hashes of what the disk holds now, read again: all objects, or the ones asked. */
-  async hashes(pairing, names = null) {
+  /**
+   * The hashes of what the disk holds now, read again, for the names asked: as many as fit in one answer (by bytes and
+   * time, so a large copy on a slow disk still answers in time). `done` says how many names were looked at.
+   */
+  async hashes(pairing, names) {
+    if (!Array.isArray(names) || names.some((name) => !isObjectName(name))) throw new PeerError(400, "bad-name", "Unknown object name.");
     await this.used(pairing);
     const store = this.store(pairing);
-    let wanted = names;
-    if (!wanted) {
-      wanted = [];
-      const walk = async (folder, prefix) => {
-        for (const entry of await fs.readdir(folder, { withFileTypes: true }).catch(missing) || []) {
-          if (entry.isDirectory()) await walk(path.join(folder, entry.name), `${prefix}${entry.name}/`);
-          else if (isObjectName(`${prefix}${entry.name}`)) wanted.push(`${prefix}${entry.name}`);
-        }
-      };
-      await walk(pairing.root, "");
-    }
-    const out = {};
-    for (const name of wanted) {
-      if (!isObjectName(name)) throw new PeerError(400, "bad-name", "Unknown object name.");
+    const hashes = {};
+    const started = Date.now();
+    let done = 0, read = 0;
+    for (const name of names) {
+      if (done && (read >= this.limits.hashBytes || Date.now() - started >= this.limits.hashMs)) break;
       const bytes = await store.get(name);
-      if (bytes) out[name] = sha256(bytes);
+      if (bytes) { hashes[name] = sha256(bytes); read += bytes.length; }
+      done += 1;
     }
-    return out;
+    return { hashes, done };
   }
 
   /** One writer at a time, with an expiry the source renews: a source that restarts waits it out. */
@@ -370,9 +374,11 @@ export class PeerKeeper {
   async deleteCopy(id) {
     const item = (await this.pairings()).find((entry) => entry.id === id);
     if (!item) throw new PeerError(404, "unknown", "Unknown pairing.");
-    await this.revoke(id);
     // root is <copy>/noyau-backup/<source>: the whole <copy> folder was made for this pairing.
     const copy = path.dirname(path.dirname(item.root));
+    // Without the folder that holds the copies, the disk is away: forgetting now would leave its files there for good.
+    if (!(await fs.stat(path.dirname(copy)).catch(missing))) throw new PeerError(503, "folder-missing", "The disk that keeps the copy is not connected.");
+    await this.revoke(id);
     if (path.basename(copy) === id) await fs.rm(copy, { recursive: true, force: true });
     await this.change((list) => { list.splice(list.findIndex((entry) => entry.id === id), 1); });
     this.usage.delete(id);

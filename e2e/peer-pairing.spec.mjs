@@ -59,18 +59,19 @@ for (const [width, role] of [[1280, "Keeps my copy"], [390, "Can take over"]]) {
     await b.section.getByRole("button", { name: "Pair", exact: true }).click();
 
     // Each screen shows its half; the other one is typed.
-    const mine = (await b.section.locator(".ny-peer-code").innerText()).slice(0, 3);
+    const mine = (await b.section.locator(".ny-peer-code").innerText()).replace(/\D/g, "");
     await expect(a.section.locator(".ny-peer-code")).toBeVisible();
-    const theirs = (await a.section.locator(".ny-peer-code").innerText()).slice(-3);
+    const theirs = (await a.section.locator(".ny-peer-code").innerText()).replace(/\D/g, "");
     await a.check(info, "keeper-code", a.section.locator(".ny-peer-code"));
     await b.check(info, "source-code", b.section.locator(".ny-peer-code"));
-    await a.section.getByLabel(/Type the 3 digits shown on/).fill(mine);
+    await a.section.getByLabel(/Type the 6 digits shown on/).fill(mine);
     await a.section.getByRole("button", { name: "Confirm", exact: true }).click();
-    await b.section.getByLabel(/Type the 3 digits shown on/).fill(theirs);
+    await b.section.getByLabel(/Type the 6 digits shown on/).fill(theirs);
     await b.section.getByRole("button", { name: "Confirm", exact: true }).click();
 
     const key = (await b.section.locator(".xp-copy pre").innerText()).trim();
     const asked = await b.section.getByText(/Type group \d of the key/).innerText();
+    await expect(b.section.getByText(/shows no refusal/)).toBeVisible();
     await b.check(info, "recovery-key", b.section.locator(".xp-copy pre"));
     await b.section.getByLabel(/Type group/).fill(key.split("-")[Number(asked.match(/\d/)[0]) - 1]);
     await b.section.getByRole("button", { name: "Start copying" }).click();
@@ -81,6 +82,14 @@ for (const [width, role] of [[1280, "Keeps my copy"], [390, "Can take over"]]) {
     await expect(a.section.getByText("Last received").first()).toBeVisible({ timeout: 60_000 });
     await a.check(info, "received", a.section.getByRole("button", { name: "Delete the copy" }).last());
     expect([...a.errors, ...b.errors]).toEqual([]);
+
+    // The other machine is gone from its address: the screen asks where it is now.
+    await keeper.halt();
+    await b.section.getByRole("button", { name: "Copy now" }).click();
+    const moved = b.section.getByLabel("New address of that machine");
+    await expect(moved).toBeVisible({ timeout: 60_000 });
+    await b.check(info, "moved", moved);
+    expect(b.errors).toEqual([]);
     await a.context.close();
     await b.context.close();
   });
