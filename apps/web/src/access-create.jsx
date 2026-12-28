@@ -130,7 +130,7 @@ export function AccessCreate({ api, project, serviceId, origin, logins = [], unl
           <Button size="sm" variant="ghost" onClick={() => setIsolated(true)}>{tr("playbooks.useIsolatedBrowser")}</Button>
         </span>
       </Banner>}
-      {computer && !isolated && <p className="nykey-about" data-testid="access-create-screen"><AppIcon name="monitor" size={14} /><span>{tr("accessCreate.usesScreen")}</span></p>}
+      {computer && !isolated && <p className="nykey-about" data-testid="access-create-screen"><AppIcon name="screen" size={14} /><span>{tr("accessCreate.usesScreen")}</span></p>}
       {!computer && chrome && !isolated && <Banner tone="info">
         {tr("accessCreate.usesExtension", missingText(missing))}
         {setUp && <span className="nykey-browsers">{setUp}</span>}
