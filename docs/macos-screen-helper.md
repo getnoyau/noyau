@@ -49,6 +49,21 @@ It reads no certificate or password, never prints the account, and uploads nothi
 certificate holder's legal name, public once attached. Then attach the zip to the release by hand
 (`gh release upload v<version> dist-screen-helper/noyau-screen-helper-macos.zip`).
 
+## Alerts
+
+The helper can tell the person that something waits for them, with no screen permission (`helper-client.js`, field `cmd`):
+
+| `cmd` | Fields | Result |
+|---|---|---|
+| `notify` | `id`, `title`, `body`, `url`, `sound` | `{ ok: true }` once macOS took it, else `{ ok: false, reason: "denied" \| "notDetermined" \| "failed" }`. The same `id` replaces the earlier one. A click opens `url` (http or https only) and nothing else |
+| `dismiss` | `id` | `{ ok: true }` |
+| `idle` | | `{ ms }` since the person's last input, the helper's own excluded |
+| `requestPermissions` | `only: "notifications"` | asks for notifications alone; without `only`, for the screen permissions too |
+| `banner` | `name`, `waiting` | `waiting: true` says that the agent waits for the person; the banner stays click-through |
+
+`permissions` also answers `notifications`: `authorized`, `denied`, `notDetermined` or `failed`. A helper built before these
+answers `bad-request`.
+
 ## Updates and permissions
 
 An app built on the Mac is signed ad hoc, so macOS ties its permissions to that exact build. A Noyau update never rebuilds it by itself:

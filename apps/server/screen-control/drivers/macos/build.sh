@@ -7,5 +7,5 @@ set -e
 here=$(cd "$(dirname "$0")" && pwd)
 out=$1
 mkdir -p "$(dirname "$out")"
-swiftc -O -swift-version 5 -o "$out" "$here/helper.swift" -framework AppKit -framework ApplicationServices -framework ScreenCaptureKit -framework Carbon
+swiftc -O -swift-version 5 -o "$out" "$here/helper.swift" -framework AppKit -framework ApplicationServices -framework ScreenCaptureKit -framework Carbon -framework UserNotifications
 codesign --force --sign - "$out" >/dev/null 2>&1 || true

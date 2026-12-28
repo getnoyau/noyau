@@ -10,6 +10,7 @@ import Carbon.HIToolbox
 import CoreGraphics
 import Foundation
 import ScreenCaptureKit
+import UserNotifications
 
 // Events this helper posts carry this value, so its own input is never reported as the person's.
 // The source this was built from (build.sh writes it): an installed app older than Noyau is told apart by it.
@@ -935,7 +936,19 @@ func isLocked() throws -> Bool {
 // ---------- the person's own input ----------
 var tapCreated = false
 var watchTap: CFMachPort?
+// The last input seen to be the person's; before the watcher saw one, what the system counts.
+var lastPersonInput: Date?
 func reportInput(_ kind: String) { emit(["event": "input", "kind": kind]) }
+func personInput(_ kind: String) { lastPersonInput = Date(); reportInput(kind) }
+func systemIdleSeconds() -> TimeInterval {
+    [CGEventType.keyDown, .leftMouseDown, .rightMouseDown, .otherMouseDown, .mouseMoved, .scrollWheel].map { CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: $0) }.min()!
+}
+// Milliseconds since the person last touched this computer: what this helper posted itself does not count.
+func personIdle() -> Int {
+    if lastPersonInput == nil { lastPersonInput = Date(timeIntervalSinceNow: -systemIdleSeconds()) }
+    let seconds = isWatching ? Date().timeIntervalSince(lastPersonInput!) : systemIdleSeconds()
+    return Int(max(0, seconds) * 1000)
+}
 
 func startWatching() {
     let types: [CGEventType] = [.keyDown, .leftMouseDown, .rightMouseDown, .otherMouseDown, .mouseMoved, .leftMouseDragged, .rightMouseDragged, .scrollWheel]
@@ -953,10 +966,10 @@ func startWatching() {
         if event.getIntegerValueField(.eventSourceUserData) == marker { return Unmanaged.passUnretained(event) }
         switch type {
         case .keyDown:
-            if event.getIntegerValueField(.keyboardEventKeycode) == 53, event.flags.contains(.maskControl), event.flags.contains(.maskAlternate) { reportInput("stop") }
-            reportInput("key")
-        case .mouseMoved, .leftMouseDragged, .rightMouseDragged: reportInput("motion")
-        default: reportInput("button")
+            if event.getIntegerValueField(.keyboardEventKeycode) == 53, event.flags.contains(.maskControl), event.flags.contains(.maskAlternate) { personInput("stop") }
+            personInput("key")
+        case .mouseMoved, .leftMouseDragged, .rightMouseDragged: personInput("motion")
+        default: personInput("button")
         }
         return Unmanaged.passUnretained(event)
     }
@@ -985,17 +998,17 @@ func startPolling() {
     for (type, _) in watchedKinds { seen[type] = Date() }
     Timer.scheduledTimer(withTimeInterval: 0.05, repeats: true) { _ in
         let flags = CGEventSource.flagsState(.combinedSessionState)
-        if CGEventSource.keyState(.combinedSessionState, key: 53), flags.contains(.maskControl), flags.contains(.maskAlternate), !heldKeys.contains(58) { reportInput("stop") }
+        if CGEventSource.keyState(.combinedSessionState, key: 53), flags.contains(.maskControl), flags.contains(.maskAlternate), !heldKeys.contains(58) { personInput("stop") }
         for (type, kind) in watchedKinds {
             let at = Date(timeIntervalSinceNow: -CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: type))
             if at.timeIntervalSince(seen[type]!) < 0.02 { continue }
             seen[type] = at
             if let own = ownPosts[type], abs(at.timeIntervalSince(own)) < ownPostMargin { continue }
-            reportInput(kind)
+            personInput(kind)
         }
         let now = pointerPoints()
         // Our own target is in fractions of points and the pointer is not: a pixel or two of difference is still our move.
-        if hypot(now.x - expected.x, now.y - expected.y) > 2 && hypot(now.x - lastPoint.x, now.y - lastPoint.y) > 2 { reportInput("motion") }
+        if hypot(now.x - expected.x, now.y - expected.y) > 2 && hypot(now.x - lastPoint.x, now.y - lastPoint.y) > 2 { personInput("motion") }
         expected = now
     }
 }
@@ -1004,18 +1017,18 @@ func startPolling() {
 // Says, on the screen itself, that an agent controls this computer and how to stop it: the words of drivers/banner.py, in the
 // language of the person's system. Click-through, takes no focus, in no window list given to the agent; it goes with the
 // helper, or with the server's connection.
-let bannerTexts: [String: (title: String, someone: String, hint: String)] = [
-    "en": ("%@ is controlling this computer", "An agent", "Ctrl+Option+Esc to stop"),
-    "fr": ("%@ contrôle cet ordinateur", "Un agent", "Ctrl+Option+Échap pour arrêter"),
-    "es": ("%@ está controlando este equipo", "Un agente", "Ctrl+Option+Esc para detenerlo"),
-    "de": ("%@ steuert diesen Computer", "Ein Agent", "Ctrl+Option+Esc zum Stoppen"),
+let bannerTexts: [String: (title: String, someone: String, hint: String, waiting: String)] = [
+    "en": ("%@ is controlling this computer", "An agent", "Ctrl+Option+Esc to stop", "%@ is waiting for you"),
+    "fr": ("%@ contrôle cet ordinateur", "Un agent", "Ctrl+Option+Échap pour arrêter", "%@ t'attend"),
+    "es": ("%@ está controlando este equipo", "Un agente", "Ctrl+Option+Esc para detenerlo", "%@ te está esperando"),
+    "de": ("%@ steuert diesen Computer", "Ein Agent", "Ctrl+Option+Esc zum Stoppen", "%@ wartet auf Sie"),
 ]
 var bannerPanel: NSPanel?
 @MainActor func hideBanner() {
     bannerPanel?.orderOut(nil)
     bannerPanel = nil
 }
-@MainActor func showBanner(_ name: String) {
+@MainActor func showBanner(_ name: String, waiting: Bool) {
     hideBanner()
     guard let screen = NSScreen.screens.first else { return }
     let texts = bannerTexts[String((Locale.preferredLanguages.first ?? "en").prefix(2))] ?? bannerTexts["en"]!
@@ -1025,7 +1038,7 @@ var bannerPanel: NSPanel?
         field.textColor = color
         return field
     }
-    let row = NSStackView(views: [label("●", .systemRed), label(String(format: texts.title, name.isEmpty ? texts.someone : String(name.prefix(60))), .white),
+    let row = NSStackView(views: [label("●", .systemRed), label(String(format: waiting ? texts.waiting : texts.title, name.isEmpty ? texts.someone : String(name.prefix(60))), .white),
                                   label(texts.hint, NSColor(white: 0.8, alpha: 1))])
     row.spacing = 10
     row.edgeInsets = NSEdgeInsets(top: 7, left: 14, bottom: 7, right: 14)
@@ -1051,14 +1064,71 @@ var bannerPanel: NSPanel?
     bannerPanel = panel
 }
 
+// ---------- notifications ----------
+// A system notification under the helper's own name: what waits for the person is seen whatever window is in front. A click
+// opens the Noyau page and does nothing else: nothing is sent back and nothing is approved by it.
+func webAddress(_ value: String) -> URL? {
+    guard value.utf8.count <= 2000, let url = URL(string: value), let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https", url.host?.isEmpty == false else { return nil }
+    return url
+}
+// Only an application bundle has a notification center: asking for it elsewhere stops the program.
+func notificationCenter() -> UNUserNotificationCenter? { Bundle.main.bundleIdentifier == nil ? nil : .current() }
+final class NotificationClicks: NSObject, UNUserNotificationCenterDelegate {
+    func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse, withCompletionHandler done: @escaping () -> Void) {
+        if response.actionIdentifier == UNNotificationDefaultActionIdentifier, let url = webAddress(response.notification.request.content.userInfo["url"] as? String ?? "") { NSWorkspace.shared.open(url) }
+        done()
+    }
+    func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification, withCompletionHandler done: @escaping (UNNotificationPresentationOptions) -> Void) {
+        done([.banner, .list, .sound])
+    }
+}
+let notificationClicks = NotificationClicks()
+func notificationState() async -> String {
+    guard let center = notificationCenter() else { return "failed" }
+    switch await center.notificationSettings().authorizationStatus {
+    case .authorized, .provisional: return "authorized"
+    case .denied: return "denied"
+    default: return "notDetermined"
+    }
+}
+// Opens the system's question: only from requestPermissions, never because something is to be said.
+func askNotifications() async {
+    guard let center = notificationCenter(), await notificationState() == "notDetermined" else { return }
+    // Not waited for: the person answers when they see it.
+    center.requestAuthorization(options: [.alert, .sound]) { _, _ in }
+}
+func notify(_ request: [String: Any]) async -> [String: Any] {
+    let state = await notificationState()
+    guard let center = notificationCenter(), state == "authorized" else { return ["ok": false, "reason": state == "authorized" ? "failed" : state] }
+    let content = UNMutableNotificationContent()
+    content.title = String((request["title"] as? String ?? "Noyau").prefix(120))
+    content.body = String((request["body"] as? String ?? "").prefix(400))
+    if request["sound"] as? Bool != false { content.sound = .default }
+    content.interruptionLevel = .timeSensitive
+    if let url = webAddress(request["url"] as? String ?? "") { content.userInfo = ["url": url.absoluteString] }
+    let id = String((request["id"] as? String ?? "noyau").prefix(200))
+    do { try await center.add(UNNotificationRequest(identifier: id, content: content, trigger: nil)) } catch { return ["ok": false, "reason": "failed"] }
+    return ["ok": true]
+}
+func dismissNotification(_ id: String) {
+    notificationCenter()?.removePendingNotificationRequests(withIdentifiers: [id])
+    notificationCenter()?.removeDeliveredNotifications(withIdentifiers: [id])
+}
+
 // ---------- requests ----------
 func number(_ request: [String: Any], _ key: String) -> Double { (request[key] as? NSNumber)?.doubleValue ?? 0 }
 
 func handle(_ request: [String: Any]) async throws -> (Any, Data?) {
     switch request["cmd"] as? String ?? "" {
     case "size": return (["widthPx": pixels(displayBounds().width), "heightPx": pixels(displayBounds().height), "scale": Double(scaleFactor())], nil)
-    case "permissions": return (["accessibility": accessibilityTrusted(), "screen": screenAllowed(), "input": CGPreflightListenEventAccess(), "watching": tapCreated, "build": buildId], nil)
-    case "requestPermissions": return try await onMain { askPermissions(); return (true, nil) }
+    case "permissions": return (["accessibility": accessibilityTrusted(), "screen": screenAllowed(), "input": CGPreflightListenEventAccess(), "notifications": await notificationState(), "watching": tapCreated, "build": buildId], nil)
+    case "requestPermissions":
+        await askNotifications()
+        if request["only"] as? String == "notifications" { return (true, nil) }
+        return try await onMain { askPermissions(); return (true, nil) }
+    case "notify": return (await notify(request), nil)
+    case "dismiss": dismissNotification(request["id"] as? String ?? ""); return (["ok": true], nil)
+    case "idle": return try await onMain { (["ms": personIdle()], nil) }
     case "capture":
         let whole = request["region"] == nil
         let region = request["region"] as? [String: Any] ?? [:]
@@ -1096,7 +1166,8 @@ func handle(_ request: [String: Any]) async throws -> (Any, Data?) {
         return (identifiers(of: element), nil)
     case "banner":
         let name = request["name"] as? String
-        await MainActor.run { if let name { showBanner(name) } else { hideBanner() } }
+        let waiting = request["waiting"] as? Bool ?? false
+        await MainActor.run { if let name { showBanner(name, waiting: waiting) } else { hideBanner() } }
         return (true, nil)
     case "focusProbe": return (focusProbe(), nil)
     case "fieldValue": return (fieldValue(), nil)
@@ -1258,4 +1329,6 @@ Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { _ in
 }
 // An application without a Dock icon: its own event loop draws the banner.
 NSApplication.shared.setActivationPolicy(.accessory)
+// Before the loop runs: a click that started the helper again is delivered to it.
+notificationCenter()?.delegate = notificationClicks
 NSApplication.shared.run()

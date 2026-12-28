@@ -19,7 +19,7 @@ const execFileAsync = promisify(execFile);
 const SOURCE = path.join(import.meta.dirname, "../apps/server/screen-control/drivers/macos/helper.swift");
 const APP = "Noyau Screen Helper.app";
 const ICON = path.join(path.dirname(SOURCE), "Noyau.icns");
-const FRAMEWORKS = ["AppKit", "ApplicationServices", "ScreenCaptureKit", "Carbon"].flatMap((name) => ["-framework", name]);
+const FRAMEWORKS = ["AppKit", "ApplicationServices", "ScreenCaptureKit", "Carbon", "UserNotifications"].flatMap((name) => ["-framework", name]);
 const LONG_MS = 30 * 60_000;
 const NOTARY_TRIES = 80;
 const NOTARY_WAIT_MS = 15_000;

@@ -53,3 +53,15 @@ test("the helper tells a server started without the debug signal from one that a
   assert.equal(await answer([script]), "false");
   assert.equal(await answer([script, "--disable-sigusr1"]), "false", "an argument of the script is not an option of Node");
 });
+
+test("a notification opens a web address and nothing else", { skip: !hasSwift && "needs a Mac with swiftc", timeout: 120_000 }, (t) => {
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), "noyau-helper-url-"));
+  t.after(() => fs.rmSync(folder, { recursive: true, force: true }));
+  const check = /^func webAddress\(.*?\n}\n/ms.exec(source)[0];
+  fs.writeFileSync(path.join(folder, "main.swift"), `import Foundation\n${check}for value in CommandLine.arguments.dropFirst() { print(webAddress(value) != nil) }\n`);
+  const built = spawnSync("swiftc", ["-o", path.join(folder, "check"), path.join(folder, "main.swift")], { encoding: "utf8" });
+  assert.equal(built.status, 0, built.stderr);
+  const answers = (values) => spawnSync(path.join(folder, "check"), values, { encoding: "utf8" }).stdout.trim().split("\n");
+  assert.deepEqual(answers(["http://127.0.0.1:4380/?agent=a", "HTTPS://noyau.example/x"]), ["true", "true"]);
+  assert.deepEqual(answers(["file:///Applications/Utilities/Terminal.app", "x-apple.systempreferences:com.apple.preference.security", "javascript:alert(1)", "http:///nohost", "", `http://x/${"a".repeat(2100)}`]), Array(6).fill("false"));
+});
