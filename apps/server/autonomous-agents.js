@@ -158,6 +158,7 @@ export class AutonomousAgents {
 
   start() {
     if (this.timer) return;
+    this.interrupted = this.interruptedStarts();
     this.timer = setInterval(() => { void this.tick().catch((error) => this.log.warn?.(`[autonomie] ${error.message}`)); }, this.policy.tickMs);
     this.timer.unref?.();
     void this.tick().catch((error) => this.log.warn?.(`[autonomie] ${error.message}`));
@@ -185,7 +186,45 @@ export class AutonomousAgents {
     return this.running;
   }
 
+  // A fresh start is finished in memory: one still marked when the server starts was cut by its stop, and nothing would
+  // ever clear it. The agent would count as "in a review" for good, at the review's model, with no later cycle.
+  interruptedStarts() {
+    return Object.entries(this.store.all()).filter(([, entry]) => entry?.contextTransition?.kind === "fresh").map(([id, entry]) => ({ id, startedAt: entry.contextTransition.startedAt }));
+  }
+
+  async recoverInterruptedStarts() {
+    const interrupted = this.interrupted || [];
+    this.interrupted = [];
+    for (const { id, startedAt } of interrupted) {
+      try {
+        await this.recoverInterruptedStart(id, startedAt);
+      } catch (error) {
+        this.log.warn?.(`[autonomie] ${id}: ${error.message}`);
+      }
+    }
+  }
+
+  async recoverInterruptedStart(id, startedAt) {
+    // Read before the marker goes: a failed read leaves nothing half done.
+    const isReview = missionKind(this.store.get(id)?.autonomy) === "review";
+    const since = isReview ? await this.reviews.sinceStart(this.store.get(id), startedAt) : null;
+    const entry = this.store.get(id);
+    if (entry?.contextTransition?.kind !== "fresh" || entry.contextTransition.startedAt !== startedAt) return;
+    const { autonomy } = entry;
+    const isCycle = Boolean(autonomy?.mission?.current);
+    if (!isCycle || (since?.isDelivered && !since.isAnswered)) {
+      await this.store.set(id, { ...entry, contextTransition: null });
+      return;
+    }
+    const mission = { ...autonomy.mission, current: null, cycleCount: Math.max(0, (autonomy.mission.cycleCount || 1) - 1), nextCycleAt: new Date(this.now() + this.policy.cycleRetryMs).toISOString() };
+    // The person went on working in this context: it is now the agent's conversation, and the one set aside must not
+    // replace it. The restart gives the agent its own model back, on the same thread.
+    const isKept = Boolean(autonomy.parked && since?.isAnswered);
+    await this.store.set(id, { ...entry, contextTransition: null, ...(isKept ? { restrictionRestartPending: true } : {}), autonomy: { ...autonomy, mission, ...(isKept ? { parked: null } : {}) } });
+  }
+
   async runTick() {
+    await this.recoverInterruptedStarts();
     await this.applyRestrictionRestarts();
     const entries = this.entries();
     if (!entries.length) return;

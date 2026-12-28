@@ -266,6 +266,66 @@ test("a review interrupted by the founder, a failed start or a pause still gives
   }
 });
 
+// The server stopped between the review's empty context and its instructions, then starts again.
+async function interruptedReview(messages = []) {
+  const h = harness();
+  await h.manager.set("atlas", { sessionId: "a" });
+  await h.store.set("a", { ...h.store.get("a"), agentSessionId: "usual-thread", conversationHistory: [{ direction: "in", text: "usual" }] });
+  const cut = new Promise(() => {});
+  let hasCut;
+  const reached = new Promise((resolve) => { hasCut = resolve; });
+  const { freshStart } = h.service;
+  h.service.freshStart = async (id) => {
+    await replaceContext({ id, tmux: { ...h.service.tmux, capture: async () => "" }, store: h.store, messages: [], paneState: () => "available", buildPrompt: () => "", wait: () => cut });
+    hasCut();
+    return cut;
+  };
+  h.clock.now += DAY_MINUTES * MINUTE_MS;
+  void h.service.tick();
+  await reached;
+  const startedAt = h.store.get("a").contextTransition.startedAt;
+  h.state.messages.push(...messages.map((message) => ({ at: Date.parse(startedAt) + MINUTE_MS, ...message })));
+  await h.store.set("a", { ...h.store.get("a"), agentSessionId: "context-after-the-cut" });
+  const restarted = new AutonomousAgents({ ...h.service, freshStart });
+  restarted.interrupted = restarted.interruptedStarts();
+  return { ...h, restarted, tick: async (minutes) => { h.clock.now += minutes * MINUTE_MS; await restarted.tick(); await restarted.lastDelivery; } };
+}
+
+test("a review cut by a server stop gives the conversation back and is tried again", async () => {
+  const { manager, store, state, tick } = await interruptedReview();
+  assert.equal(manager.view("atlas").isRunning, true);
+  await tick(1);
+  assert.equal(manager.view("atlas").isRunning, false);
+  assert.equal(store.get("a").contextTransition, null);
+  assert.equal(store.get("a").agentSessionId, "usual-thread");
+  assert.equal(store.get("a").autonomy.parked, null);
+  await tick(DAY_MINUTES);
+  assert.equal(state.started.length, 1);
+  assert.match(state.started[0], /Review 1 of/);
+});
+
+test("a review cut by a server stop never replaces the conversation the founder went on with", async () => {
+  const { manager, store, state, tick } = await interruptedReview([{ direction: "in", kind: "founder", text: "Look at the tickets" }]);
+  await tick(1);
+  assert.equal(manager.view("atlas").isRunning, false);
+  assert.equal(store.get("a").agentSessionId, "context-after-the-cut");
+  assert.equal(store.get("a").autonomy.parked, null);
+  await tick(1);
+  assert.equal(store.get("a").restrictionRestartPending, false);
+  assert.equal(state.launches.at(-1).threadId, "context-after-the-cut");
+  assert.equal(state.launches.at(-1).model, null);
+});
+
+test("a review whose instructions had arrived before the server stopped goes on to its end", async () => {
+  const { manager, store, tick } = await interruptedReview([{ direction: "in", kind: "incident", from: "Mission", text: "Review 1" }]);
+  await tick(1);
+  assert.equal(store.get("a").contextTransition, null);
+  assert.equal(manager.view("atlas").isRunning, true);
+  for (let i = 0; i < 4; i += 1) await tick(3);
+  assert.equal(manager.view("atlas").isRunning, false);
+  assert.equal(store.get("a").agentSessionId, "usual-thread");
+});
+
 test("a conversation that failed to come back is retried on the right thread", async () => {
   const { manager, state, store, service, advance } = harness({ agents: { a: agent("Ada", WITH_CONVERSATION) } });
   await manager.set("atlas", { sessionId: "a" });

@@ -186,6 +186,13 @@ export class ProjectManager {
     return { answer, handoff: { startedAt, findings, text: handoffMessage({ projectName, n, findings: findings.length ? answer : null, exchange, journalPath: journal.path }) } };
   }
 
+  // What reached the review's context since its start: its instructions, and whether the founder went on working there.
+  async sinceStart(entry, startedAt) {
+    const from = Date.parse(startedAt);
+    const received = (await this.readMessages(entry)).filter((message) => message.direction === "in" && new Date(message.at).getTime() >= from);
+    return { isDelivered: received.some((message) => message.from === "Mission"), isAnswered: received.some((message) => message.kind === "founder") };
+  }
+
   // Someone wrote in the conversation after the findings were posted there.
   async isAnswered(entry) {
     const last = (await this.readMessages(entry).catch(() => [])).findLast((message) => message.direction === "in");
