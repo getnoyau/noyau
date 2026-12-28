@@ -9777,6 +9777,7 @@
   "peer.refused.body": "Los dígitos no coincidían, o la solicitud se canceló o caducó. Vuelve a empezar el emparejamiento.",
   "peer.take.title": "Tomar el relevo",
   "peer.take.description": "Si la máquina activa falla, esta puede seguir con sus proyectos, agentes y conversaciones.",
+  "peer.take.description.active": "Si este ordenador falla, otro del grupo puede continuar con sus proyectos, agentes y conversaciones.",
   "peer.take.from": "Tomar el relevo de {0}",
   "peer.take.copyFrom": "Última copia: {0}",
   "peer.take.action": "Tomar el relevo aquí",

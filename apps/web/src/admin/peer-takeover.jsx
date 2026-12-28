@@ -89,7 +89,7 @@ export function Takeover({ status, act, busy }) {
   const ungrouped = !group && !standby && destinations.some((item) => item.role === "takeover" && !item.stopped);
   if (!offers.length && !standby && !takeover && !ungrouped && !auto) return null;
   const open = (groupId) => void act(`survey${groupId}`, `/takeover/${groupId}`).then((value) => value?.groupId && setSurvey(value));
-  return <Card className="ny-backup-card" title={tr("peer.take.title")} description={tr("peer.take.description")}>
+  return <Card className="ny-backup-card" title={tr("peer.take.title")} description={tr(auto && !offers.length && !standby ? "peer.take.description.active" : "peer.take.description")}>
     <div className="ny-backup-body">
       {restart && <Banner tone="info" title={tr("peer.take.restart")}>{tr("peer.take.restart.body")}</Banner>}
       {takeover?.status === "failed" && <Banner tone="error" title={tr("peer.take.failed")} action={<Button size="sm" busy={busy === "retry"} onClick={() => void act("retry", "/takeover-retry", { body: {} }).then((value) => value && setRestart(true))}>{tr("peer.take.retry")}</Button>}>{tr("peer.take.failed.body", takeover.reason)}</Banner>}

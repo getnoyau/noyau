@@ -53,7 +53,7 @@ for (const width of [1280, 390]) {
         await section.getByText("Take over", { exact: true }).first().scrollIntoViewIfNeeded();
         await page.screenshot({ path: info.outputPath(`${label}-${width}.png`) });
       };
-      await expect(section.getByText("If the active machine is down")).toBeVisible({ timeout: 60_000 });
+      await expect(section.getByText(AUTOMATIC.has(name) ? "If this computer is down" : "If the active machine is down")).toBeVisible({ timeout: 60_000 });
       if (AUTOMATIC.has(name)) await expect(section.getByRole("switch", { name: "Automatic takeover" })).toBeVisible();
       await audit();
       const closed = section.locator("details.ny-backup-list:not([open]) > summary");

@@ -9777,6 +9777,7 @@
   "peer.refused.body": "Die Ziffern stimmten nicht überein, oder die Anfrage wurde abgebrochen oder ist abgelaufen. Beginne die Kopplung neu.",
   "peer.take.title": "Übernehmen",
   "peer.take.description": "Wenn der aktive Rechner ausfällt, kann dieser mit dessen Projekten, Agenten und Unterhaltungen weitermachen.",
+  "peer.take.description.active": "Fällt dieser Computer aus, kann ein anderer der Gruppe mit seinen Projekten, Agenten und Unterhaltungen weitermachen.",
   "peer.take.from": "Von {0} übernehmen",
   "peer.take.copyFrom": "Letzte Kopie: {0}",
   "peer.take.action": "Hier übernehmen",

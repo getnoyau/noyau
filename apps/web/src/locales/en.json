@@ -9777,6 +9777,7 @@
   "peer.refused.body": "The digits did not match, or the request was cancelled or expired. Start the pairing again.",
   "peer.take.title": "Take over",
   "peer.take.description": "If the active machine is down, this one can carry on with its projects, agents and conversations.",
+  "peer.take.description.active": "If this computer is down, another one of the group can carry on with its projects, agents and conversations.",
   "peer.take.from": "Take over from {0}",
   "peer.take.copyFrom": "Latest copy: {0}",
   "peer.take.action": "Take over here",

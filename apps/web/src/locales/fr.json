@@ -9777,6 +9777,7 @@
   "peer.refused.body": "Les chiffres ne correspondaient pas, ou la demande a été annulée ou a expiré. Recommence l’association.",
   "peer.take.title": "Prendre le relais",
   "peer.take.description": "Si la machine active est en panne, celle-ci peut continuer avec ses projets, ses agents et ses conversations.",
+  "peer.take.description.active": "Si cet ordinateur tombe, un autre du groupe peut continuer avec ses projets, ses agents et ses conversations.",
   "peer.take.from": "Prendre le relais de {0}",
   "peer.take.copyFrom": "Dernière copie : {0}",
   "peer.take.action": "Prendre le relais ici",
