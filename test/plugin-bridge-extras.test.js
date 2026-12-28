@@ -177,8 +177,8 @@ test("connect: a page only learns where the key stands, and Noyau's window opens
   };
   const opened = [];
   const ask = (message) => connectBridge(plugin, { project: "p1", service: "zernio", ...message }, api, async (target) => { opened.push(target); return setups[0]; });
-  assert.deepEqual(await ask({ op: "status" }), { available: true, setup: { status: "working", error: null } });
-  assert.deepEqual(await ask({ op: "start" }), { available: true, setup: { status: "working", error: null } });
+  assert.deepEqual(await ask({ op: "status" }), { available: true, setup: { status: "working", error: null }, stored: false });
+  assert.deepEqual(await ask({ op: "start" }), { available: true, setup: { status: "working", error: null }, stored: false });
   assert.deepEqual(opened.map(({ project, service, title }) => [project.name, service, title]), [["Atlas", "zernio", "Zernio"]]);
   setups = [{ ...setups[0], origins: [{ kind: "playbook", run: "r1" }] }];
   assert.equal((await ask({ op: "status" })).setup, null, "a playbook's key is not the plugin's business");
