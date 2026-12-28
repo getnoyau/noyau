@@ -7,8 +7,8 @@
 .ny-page-head > .nyp-actions { flex: none; display: flex; align-items: center; }
 .ny-page-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--ny-space-2); }
 .ny-page-actions:empty, .ny-page-head > .nyp-actions:has(> .ny-page-actions:empty) { display: none; }
-/* The view's own top padding would double the gap under the header. */
-@media (min-width: 760px) { .content > .ny-page-head + * { padding-top: 0; margin-top: 0; } }
+/* The view's own top padding would double the gap under the header. The slot of the phone's screen pill comes in between. */
+@media (min-width: 760px) { .content > .ny-page-head + *, .content > .ny-page-head + .nyds-pill-slot + * { padding-top: 0; margin-top: 0; } }
 /* Phone: the view bar carries the title; the header keeps the description (wrapped, never cut) and the page actions. */
 @media (max-width: 759px) {
   .content > .ny-page-head { flex-direction: column; align-items: stretch; gap: var(--ny-space-3); padding: 0 var(--ny-space-3) var(--ny-space-3); }

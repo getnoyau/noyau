@@ -30,9 +30,25 @@ export const TeamLaunchDialog = React.lazy(() => import("../project-chat.jsx").t
 export const WorkflowsModal = React.lazy(() => import("../workflows-panel.jsx").then((module) => ({ default: module.WorkflowsModal })));
 export const ProjectFiles = React.lazy(() => import("../project-files/project-files.jsx").then((module) => ({ default: module.ProjectFiles })));
 
+const BANNER_RETRY_MS = 10_000;
+// The computer owner only: nobody else downloads it. It sits outside every view: a load that fails (offline, an update under
+// way) must not take the app down, and is tried again, as this is where Stop and the agents' requests are.
+export function ScreenControlBanner(props) {
+  const [Banner, setBanner] = useState(null);
+  useEffect(() => {
+    let isGone = false;
+    let timer = null;
+    const load = () => import("../screen-control/screen-control-banner.jsx").then(
+      (module) => { if (!isGone) setBanner(() => module.ScreenControlBanner); },
+      () => { if (!isGone) timer = setTimeout(load, BANNER_RETRY_MS); },
+    );
+    load();
+    return () => { isGone = true; clearTimeout(timer); };
+  }, []);
+  return Banner && <Banner {...props} />;
+}
+
 // Heavy views loaded on demand: the initial bundle stays light.
-// The computer owner only: nobody else downloads it.
-export const ScreenControlBanner = React.lazy(() => import("../screen-control/screen-control-banner.jsx").then((module) => ({ default: module.ScreenControlBanner })));
 export const NotesView = React.lazy(() => import("../notes.jsx").then((module) => ({ default: module.NotesView })));
 export const AdminPanel = React.lazy(() => import("../admin/admin-panel.jsx"));
 export const AgentMapView = React.lazy(() => import("../agent-map.jsx"));

@@ -55,7 +55,7 @@ async function openPlaybooks(page, { isRefused = false, isStarted = true, quizAt
     }
     if (pathname === "/api/projects/shop/reviews") return json({ items: server.items });
     if (pathname === "/api/projects/shop/vault/status") return json({ initialized: true, unlocked: false });
-    if (pathname === "/api/projects/shop/access-setups") return json({ services: Object.values(ACCESS_SERVICES).map(publicService), setups: [], chrome: true });
+    if (pathname === "/api/projects/shop/access-setups") return json({ services: Object.values(ACCESS_SERVICES).map(publicService), setups: [], browsers: { computer: true, chrome: false, missing: null } });
     if (pathname === "/api/projects/shop/todo-founder") return json({ items: server.items.filter((item) => item.status === "pending").map((item) => ({ kind: "review", id: item.id, title: item.title })) });
     return json({});
   });

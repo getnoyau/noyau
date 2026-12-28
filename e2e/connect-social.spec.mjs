@@ -35,7 +35,7 @@ async function mockServer(page, { suggested = ["connect-social"] } = {}) {
     if (pathname === "/api/projects/shop/playbooks/run-1") return json(run());
     if (pathname === "/api/projects/shop/vault/status") return json({ initialized: true, unlocked: false });
     if (pathname === "/api/projects/shop/vault/unlock") return json({ token: "vault-token" });
-    if (pathname === "/api/projects/shop/access-setups") return json({ services: Object.values(ACCESS_SERVICES).map(publicService), setups: [], chrome: true });
+    if (pathname === "/api/projects/shop/access-setups") return json({ services: Object.values(ACCESS_SERVICES).map(publicService), setups: [], browsers: { computer: true, chrome: false, missing: null } });
     if (pathname === "/api/projects/shop/todo-founder") return json({ items: [] });
     return json({});
   });
