@@ -1,6 +1,0 @@
-{
-  "kind": "patch",
-  "en": [
-    "A project review cut by a stop of Noyau no longer shows \"Reviewing now\" for good: the next start closes it and tries again. If you had gone on writing to the agent meanwhile, that conversation is kept and the agent gets its own model back."
-  ]
-}

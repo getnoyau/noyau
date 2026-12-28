@@ -5,7 +5,7 @@
 // package.json's version (test/changelog.test.js). A release translates it, then takes its notes from it (scripts/release-notes.mjs).
 export const CHANGELOG = [
   {
-    from: "0.367.0", to: "0.384.1", start: "2026-12-26", end: "2026-12-28",
+    from: "0.367.0", to: "0.384.2", start: "2026-12-26", end: "2026-12-28",
     en: { title: "Answer comments from your own computer, back up Noyau, use several computers", items: [
       "Comments: each network now says whether it is ready to send, and gives the one thing left to do. Noyau reads which account is signed in to your Chrome, without typing anything, and asks before it keeps it for the project. “Automatic” now means your own computer, the official APIs are an advanced choice, and you can start a round at any time.",
       "Comments: several projects can now comment from one Chrome, each with its own account. Noyau reads the signed-in account again before typing and before sending. If two projects need the same site, the second one waits its turn, and no other agent can act on that site meanwhile. If another account is in front, nothing is sent and the page says which one to choose.",
@@ -73,6 +73,7 @@ export const CHANGELOG = [
       "Comments on X: the warning now says that X announces permanent suspension for browser automation, and that computer control does not change that.",
       "Comments: on Linux, Noyau can now answer the comments under your own TikTok videos from your computer, without an API. You allow it for TikTok alone, and nothing leaves without the same checks as on YouTube and Instagram. When TikTok does not show clearly that the answer is there, Noyau says it does not know instead of sending it again.",
       "Plugins that look for a project's social accounts, such as Social, now also find the ones its own playbooks created: a channel made with the YouTube playbook is proposed even when no file of the project names it.",
+      "A project review cut by a stop of Noyau no longer shows \"Reviewing now\" for good: the next start closes it and tries again. If you had gone on writing to the agent meanwhile, that conversation is kept and the agent gets its own model back.",
     ] },
     fr: { title: "Répondez aux commentaires depuis votre ordinateur, sauvegardez Noyau, utilisez plusieurs machines", items: [
       "Commentaires : chaque réseau indique maintenant s’il est prêt à envoyer et donne l’unique chose qui reste à faire. Noyau lit quel compte est connecté dans votre Chrome, sans rien saisir, et vous demande avant de le garder pour le projet. « Automatique » désigne maintenant votre propre ordinateur, les API officielles sont un choix avancé, et vous pouvez lancer un tour à tout moment.",
@@ -141,6 +142,7 @@ export const CHANGELOG = [
       "Commentaires sur X : l’avertissement indique maintenant que X annonce une suspension définitive pour l’automatisation du navigateur, et que le contrôle de l’ordinateur n’y change rien.",
       "Commentaires : sous Linux, Noyau peut maintenant répondre depuis votre ordinateur aux commentaires de vos propres vidéos TikTok, sans API. Vous ne l’autorisez que pour TikTok, et rien ne part sans les mêmes vérifications que pour YouTube et Instagram. Quand TikTok n’affiche pas clairement que la réponse est là, Noyau indique qu’il ne le sait pas au lieu de la renvoyer.",
       "Les plugins qui cherchent les comptes sociaux d’un projet, comme Social, trouvent maintenant aussi ceux que ses propres playbooks ont créés : une chaîne créée avec le playbook YouTube est proposée même si aucun fichier du projet ne la mentionne.",
+      "Une revue de projet coupée par un arrêt de Noyau n’affiche plus « Revue en cours » indéfiniment : le démarrage suivant la clôt et réessaie. Si vous aviez continué à écrire à l’agent entre-temps, cette conversation est conservée et l’agent retrouve son propre modèle.",
     ] },
     es: { title: "Responde comentarios desde tu ordenador, haz copias de Noyau y usa varios equipos", items: [
       "Comentarios: cada red indica ahora si está lista para enviar y te dice la única cosa que falta. Noyau lee qué cuenta tienes iniciada en tu Chrome, sin escribir nada, y pregunta antes de guardarla para el proyecto. «Automático» significa ahora tu propio ordenador, las API oficiales son una opción avanzada, y puedes iniciar una ronda en cualquier momento.",
@@ -209,6 +211,7 @@ export const CHANGELOG = [
       "Comentarios en X: el aviso indica ahora que X anuncia la suspensión permanente por automatización del navegador, y que el control del ordenador no cambia eso.",
       "Comentarios: en Linux, Noyau puede responder ahora desde tu ordenador, sin API, a los comentarios de tus vídeos de TikTok. Lo permites solo para TikTok, y nada se envía sin las mismas comprobaciones que en YouTube e Instagram. Cuando TikTok no muestra con claridad que la respuesta está publicada, Noyau dice que no lo sabe en lugar de volver a enviarla.",
       "Los plugins que buscan las cuentas sociales de un proyecto, como Social, encuentran ahora también las que crean sus propios playbooks: se propone un canal creado con el playbook de YouTube aunque ningún archivo del proyecto lo mencione.",
+      "Una revisión de proyecto interrumpida por una parada de Noyau ya no se queda en «Revisando ahora» para siempre: el siguiente arranque la cierra y vuelve a intentarlo. Si habías seguido escribiendo al agente mientras tanto, esa conversación se conserva y el agente recupera su propio modelo.",
     ] },
     de: { title: "Kommentare vom eigenen Computer beantworten, Noyau sichern, mehrere Computer nutzen", items: [
       "Kommentare: Jedes Netzwerk zeigt jetzt, ob es senden kann, und nennt den einen Schritt, der noch fehlt. Noyau liest, welches Konto in deinem Chrome angemeldet ist, ohne etwas einzutippen, und fragt, bevor es das für das Projekt speichert. „Automatisch“ bedeutet jetzt deinen eigenen Computer, die offiziellen APIs sind eine erweiterte Wahl, und du kannst jederzeit eine Runde starten.",
@@ -277,6 +280,7 @@ export const CHANGELOG = [
       "Kommentare auf X: Die Warnung sagt jetzt, dass X dauerhafte Sperrung für Browser-Automatisierung ankündigt und dass die Computersteuerung daran nichts ändert.",
       "Kommentare: Unter Linux kann Noyau jetzt von deinem Computer aus, ohne API, auf die Kommentare unter deinen eigenen TikTok-Videos antworten. Du erlaubst es nur für TikTok, und nichts geht ohne dieselben Prüfungen wie bei YouTube und Instagram hinaus. Zeigt TikTok nicht klar, dass die Antwort da ist, sagt Noyau, dass es das nicht weiß, statt sie erneut zu senden.",
       "Plugins, die nach den Social-Konten eines Projekts suchen, etwa Social, finden jetzt auch die, die seine eigenen Playbooks angelegt haben: Ein mit dem YouTube-Playbook erstellter Kanal wird vorgeschlagen, auch wenn keine Datei des Projekts ihn nennt.",
+      "Eine Projektprüfung, die durch ein Anhalten von Noyau abgebrochen wurde, zeigt nicht mehr dauerhaft „Review läuft gerade“: Der nächste Start schließt sie und versucht es erneut. Hast du dem Agenten inzwischen weiter geschrieben, bleibt dieses Gespräch erhalten und der Agent bekommt sein eigenes Modell zurück.",
     ] },
   },
   {
