@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // The contract of page-contract/contract.js on Linux: a real Chrome on a display of its own, read by the driver's own reader.
 // Another computer adds its file next to this one: same pages, same checks, its own driver.
+import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
 import fs from "node:fs/promises";
@@ -59,7 +60,14 @@ test("an answer typed but not sent is never told as a line of the page", options
 test("a link or a button around a box is never named with what is typed in it", options, (t) => readUntil(t, { kind: "named" }, checkNamed));
 test("a page too long to be read says that its end is missing", options, (t) => readUntil(t, { kind: "long" }, checkLong));
 test("a page that changes while it is read never hides a hole", options, async (t) => {
-  let looks = 0;
-  // Many readings: a hole can fall between two of them.
-  await readUntil(t, { kind: "changing" }, (document) => { checkChanging(document); looks += 1; if (looks < 15) throw new Error("once more"); });
+  // Every reading counts: readUntil tries again after a failure, which would forget the one that hid a hole.
+  const readings = [];
+  await readUntil(t, { kind: "changing" }, (document) => {
+    let hidden = null;
+    try { checkChanging(document); } catch (error) { hidden = error.message; }
+    readings.push({ hasGap: document.hasGap, hidden });
+    if (readings.length < 15) throw new Error("once more");
+  });
+  t.diagnostic(`${readings.length} readings: ${readings.filter(({ hasGap }) => hasGap).length} said to have a hole, ${readings.filter(({ hidden }) => hidden).length} that hid one`);
+  assert.deepEqual(readings.flatMap(({ hidden }) => hidden || []), []);
 });
