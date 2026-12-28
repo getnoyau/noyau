@@ -65,3 +65,7 @@ test("a notification opens a web address and nothing else", { skip: !hasSwift &&
   assert.deepEqual(answers(["http://127.0.0.1:4380/?agent=a", "HTTPS://noyau.example/x"]), ["true", "true"]);
   assert.deepEqual(answers(["file:///Applications/Utilities/Terminal.app", "x-apple.systempreferences:com.apple.preference.security", "javascript:alert(1)", "http:///nohost", "", `http://x/${"a".repeat(2100)}`]), Array(6).fill("false"));
 });
+
+test("no field of a request is called id: that is the request's own number", () => {
+  assert.doesNotMatch(source, /request\["id"\]/);
+});

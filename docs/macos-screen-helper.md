@@ -55,8 +55,8 @@ The helper can tell the person that something waits for them, with no screen per
 
 | `cmd` | Fields | Result |
 |---|---|---|
-| `notify` | `id`, `title`, `body`, `url`, `sound` | `{ ok: true }` once macOS took it, else `{ ok: false, reason: "denied" \| "notDetermined" \| "failed" }`. The same `id` replaces the earlier one. A click opens `url` (http or https only) and nothing else |
-| `dismiss` | `id` | `{ ok: true }` |
+| `notify` | `key`, `title`, `body`, `url`, `sound` | `{ ok: true }` once macOS took it, else `{ ok: false, reason: "denied" \| "notDetermined" \| "failed" }`. The same `key` replaces the earlier one. A click opens `url` (http or https only) and nothing else |
+| `dismiss` | `key` | `{ ok: true }` |
 | `idle` | | `{ ms }` since the person's last input, the helper's own excluded |
 | `requestPermissions` | `only: "notifications"` | asks for notifications alone; without `only`, for the screen permissions too |
 | `banner` | `name`, `waiting` | `waiting: true` says that the agent waits for the person; the banner stays click-through |

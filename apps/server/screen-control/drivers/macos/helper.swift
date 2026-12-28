@@ -1106,7 +1106,8 @@ func notify(_ request: [String: Any]) async -> [String: Any] {
     if request["sound"] as? Bool != false { content.sound = .default }
     content.interruptionLevel = .timeSensitive
     if let url = webAddress(request["url"] as? String ?? "") { content.userInfo = ["url": url.absoluteString] }
-    let id = String((request["id"] as? String ?? "noyau").prefix(200))
+    // "id" is the request's own number: the notification's name is "key".
+    let id = String((request["key"] as? String ?? "noyau").prefix(200))
     do { try await center.add(UNNotificationRequest(identifier: id, content: content, trigger: nil)) } catch { return ["ok": false, "reason": "failed"] }
     return ["ok": true]
 }
@@ -1127,7 +1128,7 @@ func handle(_ request: [String: Any]) async throws -> (Any, Data?) {
         if request["only"] as? String == "notifications" { return (true, nil) }
         return try await onMain { askPermissions(); return (true, nil) }
     case "notify": return (await notify(request), nil)
-    case "dismiss": dismissNotification(request["id"] as? String ?? ""); return (["ok": true], nil)
+    case "dismiss": dismissNotification(request["key"] as? String ?? ""); return (["ok": true], nil)
     case "idle": return try await onMain { (["ms": personIdle()], nil) }
     case "capture":
         let whole = request["region"] == nil
