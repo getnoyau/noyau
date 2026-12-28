@@ -45,24 +45,32 @@ export function createPersonAlert({ notifier, text, raiseDelayMs = RAISE_DELAY_M
   }
 
   // idleMs: how long since the person touched the computer, null when unknown: then nothing is brought in front of them.
-  function watch({ key, url, desktop, isPending, isHeld, idleMs, typingMs, onRestored }) {
+  // The request is followed from the start, whether or not anything is brought forward: however it ends, answered or given up
+  // on, the notification is taken back, and only once it has been posted.
+  function watch({ key, sent, url, desktop, isPending, isHeld, idleMs, typingMs, onRestored }) {
     const until = now() + GIVE_UP_MS;
-    const afterAnswer = (restore) => async () => {
-      if (now() > until) return;
-      if (await isPending()) later(afterAnswer(restore), watchMs);
-      else {
-        await notifier.dismiss?.(key);
-        await restore();
-        onRestored();
-      }
+    let raising = null;
+    let isOver = false;
+    const stillWaits = () => Promise.resolve(isPending()).catch(() => true);
+    const follow = async () => {
+      const isAnswered = !await stillWaits();
+      if (!isAnswered && now() <= until) return later(follow, watchMs);
+      isOver = true;
+      await sent;
+      await notifier.dismiss?.(key);
+      const restore = isAnswered ? await raising : null;
+      if (!restore) return;
+      await restore();
+      onRestored();
     };
     const attempt = async () => {
-      if (now() > until || !await isPending()) return;
+      if (isOver || !await stillWaits()) return;
       const idle = await idleMs();
       if (await isHeld() || idle === null || idle < typingMs) return later(attempt, retryMs);
-      if (!await isPending()) return;
-      later(afterAnswer(await bringForward(url, desktop())), watchMs);
+      if (isOver || !await stillWaits()) return;
+      raising = bringForward(url, desktop()).catch(() => null);
     };
+    later(follow, watchMs);
     later(attempt, raiseDelayMs);
   }
 
@@ -73,8 +81,9 @@ export function createPersonAlert({ notifier, text, raiseDelayMs = RAISE_DELAY_M
       if (seen.has(key)) return { ok: !failure, repeated: true };
       seen.add(key);
       if (seen.size > MAX_REMEMBERED) seen.delete(seen.values().next().value);
-      watch({ key, url, desktop, isPending, isHeld, idleMs, typingMs, onRestored });
-      return notify({ ...text(kind, { name, detail }), url, key });
+      const sent = notify({ ...text(kind, { name, detail }), url, key });
+      watch({ key, sent: sent.catch(() => {}), url, desktop, isPending, isHeld, idleMs, typingMs, onRestored });
+      return sent;
     },
     test: (url) => notify({ ...text("test"), url, key: "test", mayAsk: true }),
     failure: () => failure,

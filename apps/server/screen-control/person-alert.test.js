@@ -150,3 +150,65 @@ test("Noyau's window is found under the titles each browser gives it, and nothin
   for (const window of yes) assert.equal(isNoyauWindow(window), true, JSON.stringify(window));
   for (const window of no) assert.equal(isNoyauWindow(window), false, JSON.stringify(window));
 });
+
+// A notifier that keeps what it posted and took back, in the order it happened.
+function listing(extra = {}) {
+  const log = [];
+  const base = fakeNotifier();
+  return Object.assign(base, { log, async notify(message) { log.push(`posted ${message.key}`); return { ok: true }; }, async dismiss(key) { log.push(`dismissed ${key}`); } }, extra);
+}
+
+test("answered before anything is brought forward, the notification is taken back at once", async (t) => {
+  const notifier = listing();
+  const alerts = createPersonAlert({ notifier, text: (kind, options) => alertText(kind, options), ...FAST, raiseDelayMs: 60_000 });
+  t.after(() => alerts.close());
+  let isPending = true;
+  await alerts.raise({ key: "a", kind: "ask", url: "http://localhost/x", isPending: () => isPending });
+  await pause(30);
+  assert.deepEqual(notifier.log, ["posted a"]);
+  isPending = false;
+  await pause(30);
+  assert.deepEqual(notifier.log, ["posted a", "dismissed a"]);
+  assert.deepEqual(notifier.opened, []);
+});
+
+test("answered while the person types, or with the idle time unknown, the notification is taken back", async (t) => {
+  for (const idle of [100, null]) {
+    const notifier = listing({ idle });
+    const alerts = make(notifier);
+    t.after(() => alerts.close());
+    let isPending = true;
+    await alerts.raise({ key: "a", kind: "ask", url: "http://localhost/x", isPending: () => isPending });
+    await pause(30);
+    isPending = false;
+    await pause(30);
+    assert.deepEqual(notifier.log, ["posted a", "dismissed a"], `idle ${idle}`);
+    assert.deepEqual(notifier.opened, []);
+  }
+});
+
+test("a request given up on takes its notification with it", async (t) => {
+  const notifier = listing({ idle: null });
+  let time = 0;
+  const alerts = createPersonAlert({ notifier, text: (kind, options) => alertText(kind, options), ...FAST, now: () => time });
+  t.after(() => alerts.close());
+  await alerts.raise({ key: "a", kind: "ask", url: "http://localhost/x", isPending: () => true });
+  time = 31 * 60_000;
+  await pause(30);
+  assert.deepEqual(notifier.log, ["posted a", "dismissed a"]);
+});
+
+test("an answer given while the notification is still being posted takes it back afterwards", async (t) => {
+  const notifier = listing();
+  let post;
+  notifier.notify = (message) => new Promise((resolve) => { post = () => { notifier.log.push(`posted ${message.key}`); resolve({ ok: true }); }; });
+  const alerts = make(notifier);
+  t.after(() => alerts.close());
+  const raised = alerts.raise({ key: "a", kind: "ask", url: "http://localhost/x", isPending: () => false });
+  await pause(30);
+  assert.deepEqual(notifier.log, []);
+  post();
+  await raised;
+  await pause(10);
+  assert.deepEqual(notifier.log, ["posted a", "dismissed a"]);
+});
