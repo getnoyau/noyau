@@ -528,7 +528,8 @@ class Document:
     """A web page from its first line to its last, also what is scrolled out of view, in the order of the page and with what comes
     twice. Each line says what it is, so that words a person wrote are never taken for a button of the site.
     is_truncated: the end is missing, and what comes before is whole. has_gap: something is missing somewhere.
-    box: where a button is on the screen, only while it shows: the same words can be on many buttons of a page."""
+    box: where a button is on the screen, only while it shows: the same words can be on many buttons of a page.
+    dialogs: how many windows the page has opened over itself. Their lines and fields say inDialog, the others belong to the page behind."""
 
     def __init__(self, deadline, place=None):
         self.deadline = deadline
@@ -536,6 +537,7 @@ class Document:
         self.lines, self.links, self.fields = [], [], []
         self.parts = []
         self.seen = self.size = 0
+        self.dialogs = self.in_dialog = 0
         self.is_truncated = self.has_gap = False
 
     def read(self, page):
@@ -548,9 +550,12 @@ class Document:
     def end_line(self, kind="text", box=None):
         text = " ".join("".join(self.parts).split())
         if text:
-            self.lines.append({"text": text, "kind": kind, **({"box": box} if box else {})})
+            self.lines.append({"text": text, "kind": kind, **({"box": box} if box else {}), **self.mark()})
             self.size += len(text)
         self.parts = []
+
+    def mark(self):
+        return {"inDialog": True} if self.in_dialog else {}
 
     def add(self, text):
         for index, part in enumerate(text.split("\n")):
@@ -568,6 +573,10 @@ class Document:
             return None
         x, y, width, height = self.place(node)
         return {"x": x, "y": y, "width": width, "height": height} if width > 0 and height > 0 else None
+
+    def place_in_dialog(self, node, states):
+        box = self.box_of(node, states) if self.in_dialog else None
+        return {"box": box} if box else {}
 
     def inside(self, node, count, depth, is_inline):
         """The children a few at a time, each read before the next ones are asked for: a list of thousands takes longer than the
@@ -641,7 +650,7 @@ class Document:
             # Not a box by its role: a title or a button that can be written in is named with what it holds.
             if held and kind not in ("text", "password"):
                 label = "" if " ".join(held.split()) in " ".join(label.split()) else label
-            self.fields.append({"label": label[:120], "isFilled": None if kind == "password" else bool(held)})
+            self.fields.append({"label": label[:120], "isFilled": None if kind == "password" else bool(held), **self.mark(), **self.place_in_dialog(node, states)})
             self.alone(label, "field")
             return
         if label and (tag == "a" or tag in ONE_LINE) and self.holds_box(node):
@@ -671,9 +680,15 @@ class Document:
             self.end_line()
             # A link among words belongs to their line; beside a date or other links it stands alone.
             is_inline = bool(LETTER.search(self.words(node)))
-        self.inside(node, count, depth, is_inline)
-        if is_block:
-            self.end_line()
+        is_dialog = name == "DIALOG" and states.contains(Atspi.StateType.SHOWING)
+        self.dialogs += is_dialog
+        self.in_dialog += is_dialog
+        try:
+            self.inside(node, count, depth, is_inline)
+            if is_block:
+                self.end_line()
+        finally:
+            self.in_dialog -= is_dialog
 
     def words(self, node):
         try:
@@ -703,7 +718,7 @@ def document_in(window, place=None):
         has_gap = document.has_gap or address_of(page) != url or len(SILENT) > known
     except Exception:
         return {"note": UNANSWERED, "hasGap": True}
-    return {"title": title_of(window), "url": url, "lines": document.lines, "links": document.links, "fields": document.fields, "tabs": tabs, "isTruncated": document.is_truncated, "hasGap": has_gap}
+    return {"title": title_of(window), "url": url, "lines": document.lines, "links": document.links, "fields": document.fields, "dialogs": document.dialogs, "tabs": tabs, "isTruncated": document.is_truncated, "hasGap": has_gap}
 
 
 def read_document(wanted=None):

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Answers under our own posts from the person's computer, without an API: the settings in Noyau, then the agent's own commands on a real
-// screen of their own (Xvfb), with a real Chrome on made-up YouTube, Instagram and TikTok pages. No real site and no account is reached.
+// screen of their own (Xvfb), with a real Chrome on made-up YouTube, Instagram, TikTok and Threads pages. No real site and no account is reached.
 import { execFile, execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
 import fs from "node:fs/promises";
@@ -9,7 +9,7 @@ import path from "node:path";
 import { promisify } from "node:util";
 import { expect, test } from "@playwright/test";
 import { agentToken } from "../apps/server/agent-tokens.js";
-import { COMMENTS, POSTS, QUESTION, TITLES, shownName, startSite } from "../apps/server/screen-control/page-contract/site.js";
+import { COMMENTS, POSTS, QUESTION, TITLES, commentPath, shownName, startSite } from "../apps/server/screen-control/page-contract/site.js";
 import { TOKEN, startIsolatedNoyau } from "./isolated-noyau.mjs";
 import { auditUi } from "./ui-audit.mjs";
 
@@ -122,7 +122,7 @@ for (const network of Object.keys(POSTS)) test(`own answers on the screen, ${net
     }
 
     await isDone(comments("start"));
-    expect(await isDone(comments("incoming"))).toContain({ youtube: "https://www.youtube.com/@acme/videos", instagram: "https://www.instagram.com/acme/", tiktok: "https://www.tiktok.com/@acme" }[network]);
+    expect(await isDone(comments("incoming"))).toContain({ youtube: "https://www.youtube.com/@acme/videos", instagram: "https://www.instagram.com/acme/", tiktok: "https://www.tiktok.com/@acme", threads: "https://www.threads.com/@acme" }[network]);
     const answer = (network, author, incoming, text) => comments("answer", "--network", network, "--url", POSTS[network], "--author", shownName(network, author), "--title", "Version 2 is out", "--incoming", incoming, "--text", text);
     const placeOf = async (network, label) => {
       const said = await isDone(onComputer("read"));
@@ -135,16 +135,22 @@ for (const network of Object.keys(POSTS)) test(`own answers on the screen, ${net
       for (const step of [["click", "600", "400"], ["click", "Reply"], ["type", "Hello"], ["press", "Enter"]]) expect(await onScreen(...step), `${when}: ${step.join(" ")}`).toContain("Claim the answer first");
       await isDone(onScreen("scroll", "100"));
     };
-    const publish = { youtube: "Reply", instagram: "Post", tiktok: "Post" };
+    const publish = { youtube: "Reply", instagram: "Post", tiktok: "Post", threads: "Post" };
     const box = { youtube: "Add a reply...", instagram: "Add a comment…", tiktok: "Add a reply..." };
+    // The box of Threads has no name: it is the only field of the page.
+    const windowBox = async () => { const said = await isDone(onComputer("read")); const place = said.split("\n").findLast((item) => /^\d+\. \[input\b.*@\d+,\d+/.test(item)); expect(place, said).toBeTruthy(); return /@\d+,\d+/.exec(place)[0]; };
     const claimAndType = async (network, author, incoming, text) => {
       const cardId = /ca_\w+/.exec(await isDone(answer(network, author, incoming, text)))?.[0];
-      expect(await isDone(comments("claim", cardId))).toContain("Our own post, proved by the server");
-      await isDone(onComputer("open", POSTS[network]));
-      if (author === "last_one") await isDone(onComputer("scroll", "3000"));
+      const claimed = await isDone(comments("claim", cardId));
+      expect(claimed).toContain("Our own post, proved by the server");
+      // On Threads the answer is given on the page of the comment, at the address the server read.
+      const address = /^(?:Post URL|Open this address.*?): (https\S+)$/m.exec(claimed)[1];
+      if (network === "threads") expect(address).toBe(`https://www.threads.com${commentPath(network, COMMENTS[at(author)], at(author))}`);
+      await isDone(onComputer("open", address));
+      if (author === "last_one" && network !== "threads") await isDone(onComputer("scroll", "3000"));
       // Every comment has a button with that name: the server clicks the one of this comment.
       await isDone(onComputer("click", "Reply"));
-      await isDone(onComputer("type", await placeOf(network, box[network]), text));
+      await isDone(onComputer("type", network === "threads" ? await windowBox() : await placeOf(network, box[network]), text));
       return cardId;
     };
 

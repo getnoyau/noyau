@@ -858,8 +858,9 @@ export class ScreenSession {
     const whole = await this.driver.readDocument?.();
     if (!whole) return { note: "This computer cannot read a page to its end.", hasGap: true };
     const view = scaledSize(this.screen);
-    // center: where a button that shows is clicked, in the same measure as the controls of a page.
-    return { ...whole, ...(whole.lines ? { lines: whole.lines.map(({ box, ...line }) => (box ? { ...line, center: centerOf(toViewBox(box, view)) } : line)) } : {}) };
+    // center: where a button that shows, or a field of a window open over the page, is clicked, in the same measure as the controls of a page.
+    const placed = (items) => items.map(({ box, ...item }) => (box ? { ...item, center: centerOf(toViewBox(box, view)) } : item));
+    return { ...whole, ...(whole.lines ? { lines: placed(whole.lines) } : {}), ...(whole.fields ? { fields: placed(whole.fields) } : {}) };
   }
 
   // What the field that has the keyboard holds; null when nothing can say.

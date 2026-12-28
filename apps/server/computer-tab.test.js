@@ -558,6 +558,10 @@ test("a page of comments is read to its end, in its order; any other page is rea
   assert.equal(await draftOf({ fields: [{ label: "", isFilled: true }, { label: "", isFilled: false }] }), 1);
   assert.equal(await draftOf({ fields: [{ label: "Password", isFilled: null }] }), null);
   assert.equal(await draftOf({ isTruncated: true }), null);
+  assert.equal(whole.dialogs, null, "a reader that says nothing of the windows over a page");
+  driver.whole = { ...WHOLE, dialogs: 1, fields: [{ label: "", isFilled: false, inDialog: true, box: { x: 10, y: 20, width: 100, height: 40 } }, { label: "Search", isFilled: false }] };
+  const over = await tab.readWhole();
+  assert.deepEqual([over.dialogs, over.dialogFields.length, Boolean(over.dialogFields[0].center)], [1, 1, true]);
   const tries = read.length;
   assert.equal(await draftOf({ hasGap: true }), null);
   assert.equal(read.length - tries, 3, "a part that went away while the page loaded is asked for again");

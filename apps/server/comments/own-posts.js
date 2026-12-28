@@ -16,7 +16,7 @@ const ANSWER_LINES = 6;
 const REPLY_BOX_LINES = 8;
 const SENT_LINES = 12;
 // Between the text and the site's "Reply": a date, a count, "Like". More than this is a part of the comment the agent left out.
-const MAX_LEFT_OUT_CHARS = 40;
+export const MAX_LEFT_OUT_CHARS = 40;
 // The whole line, with a count at most: "Reply asap, I want a refund" is somebody's words.
 const REPLY = /^(?:reply|répondre|responder|antworten)(?:\s*\(?\d+\)?)?$/i;
 export const isReplyLabel = (label) => REPLY.test(oneSpace(label));
@@ -30,13 +30,13 @@ const POSTS_IN_BOX = new Set(["tiktok"]);
 export const REPLY_FIELD = /repl(?:y|ies)|répon|respuesta|responder|antwort/i;
 // "3 replies", "View all 3 replies": what the site writes under a comment that has answers.
 const ANSWERS = /^[—–-]*\s*(?:(?:view|show|hide|voir|afficher|masquer|ver|mostrar|ocultar)\s+)?(?:(?:all|more|les|las)\s+)?\(?\d*\)?\s*(?:more\s+)?(?:replies|reply|réponses?|respuestas?|antworten|antwort)(?:\s*\(?\d+\)?|\s+(?:anzeigen|ansehen|ausblenden))?$/i;
-const ABOUT_ANSWERS = /\brepl(?:y|ies|ied)\b|répon|respuesta|respond|antwort/i;
+export const ABOUT_ANSWERS = /\brepl(?:y|ies|ied)\b|répon|respuesta|respond|antwort/i;
 const HANDLE = /^@?[\w.-]{2,40}$/;
 const MAX_DATE_CHARS = 25;
 const PROFILE_PATH = { youtube: /^\/@[^/]+$/, instagram: /^\/[\w.]+$/, tiktok: /^\/@[^/]+$/ };
-const CUT = /(?:^|\s|…|\.{3})(?:see more|show more|read more|more|voir plus|afficher plus|lire la suite|plus|ver más|mostrar más|más|mehr anzeigen|mehr ansehen|mehr)$|(?:…|\.{3})$/i;
+export const CUT = /(?:^|\s|…|\.{3})(?:see more|show more|read more|more|voir plus|afficher plus|lire la suite|plus|ver más|mostrar más|más|mehr anzeigen|mehr ansehen|mehr)$|(?:…|\.{3})$/i;
 const pause = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
-const oneSpace = (text) => String(text ?? "").replace(/\s+/g, " ").trim();
+export const oneSpace = (text) => String(text ?? "").replace(/\s+/g, " ").trim();
 const linesOf = (text) => String(text ?? "").split(/\r?\n/).map(oneSpace).filter(Boolean);
 
 // The pages of an account that list its own posts, and nobody else's comments.
@@ -51,6 +51,9 @@ const PROFILE_PAGES = {
 const AUTHOR_IN_ADDRESS = { tiktok: /^\/@([^/]+)\/(?:video|photo)\//, threads: /^\/@([^/]+)\/post\//, x: /^\/(\w+)\/status\//, instagram: /^\/([\w.]+)\/(?:p|reels?)\// };
 
 export const profilePagesOf = (network, handle) => (Object.hasOwn(PROFILE_PAGES, network) && handle ? PROFILE_PAGES[network](encodeURIComponent(String(handle).replace(/^@/, ""))) : []);
+
+// The account a post's address names, "" where it names none.
+export const authorInAddress = (network, address) => { try { return AUTHOR_IN_ADDRESS[network]?.exec(new URL(address).pathname)?.[1] || ""; } catch { return ""; } };
 
 const pathOf = (address) => { try { return decodeURIComponent(new URL(address).pathname).replace(/\/$/, "").toLowerCase(); } catch { return ""; } };
 
@@ -100,9 +103,9 @@ export function mayBeOwnPage(network, address, handle) {
 export const incomingId = ({ postKey, author, text }) => `${WEB_ID}${crypto.createHash("sha256").update([postKey, normalName(author), oneSpace(text).toLowerCase()].join("\n")).digest("hex").slice(0, 24)}`;
 
 // "2h", "5-12", "il y a 3 jours" just after a name. A number alone counts likes or answers, under anybody's words.
-const COUNT = /^[\d.,\s]+[km]?$/i;
+export const COUNT = /^[\d.,\s]+[km]?$/i;
 const isDated = (lines, at) => lines.slice(at + 1, at + 3).some((line) => line.length <= MAX_DATE_CHARS && /\d/.test(line) && !COUNT.test(line));
-const isNamed = (line, who) => line.split(" ").some((word) => normalName(word.replace(/[,:•·]+$/, "")) === who) || normalName(line) === who;
+export const isNamed = (line, who) => line.split(" ").some((word) => normalName(word.replace(/[,:•·]+$/, "")) === who) || normalName(line) === who;
 
 // The profiles the links with this name lead to. An address the page does not give counts, as nobody's.
 const profilesNamed = (network, page, line) => [...(page.controls || []).filter(({ tag, href }) => href || tag === "a"), ...(page.links || [])]
@@ -125,7 +128,7 @@ function startsComment({ network, page, lines, at }) {
 }
 
 // Every line of the page, and what the page says of each: isButton is null where it does not tell what its lines are.
-function linesOn(page) {
+export function linesOn(page) {
   const lines = page.lines ? page.lines.map((line) => oneSpace(line.text)) : linesOf(page.text);
   return { lines, kindOf: (at) => page.lines?.[at]?.kind || null, isButton: (at) => (page.lines && lines[at] !== undefined ? page.lines[at].kind === "button" : null) };
 }
@@ -198,7 +201,7 @@ function endOfComment({ network, page, read, after, box }) {
 }
 
 // Each place where this person wrote these words: { from: the line of the name, start, after }. Twice the same is two places.
-function placesOf({ network, read: { lines, isButton }, author, text }) {
+export function placesOf({ network, read: { lines, isButton }, author, text }) {
   const wanted = linesOf(text);
   const name = normalName(author);
   const places = [];
@@ -214,8 +217,8 @@ function placesOf({ network, read: { lines, isButton }, author, text }) {
   return { wanted, places };
 }
 
-const no = (code, detail) => ({ ok: false, code, detail });
-const pageRefusal = (network, page, postKey) => {
+export const no = (code, detail) => ({ ok: false, code, detail });
+export const pageRefusal = (network, page, postKey) => {
   if (!isOnNetwork(network, page?.url) || parsePostUrl(network, page.url)?.key !== postKey) return no("otherPage", "The page in front is not this post: waits for a person.");
   // A hole anywhere may be in this very comment. A page that only lacks its end is read as far as it goes.
   return page.hasGap ? no("pagePartial", "Only a part of this page could be read: waits for a person.") : null;

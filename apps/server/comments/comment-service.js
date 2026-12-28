@@ -2,7 +2,7 @@
 // Useful comments, per project: networks a person turned on, rounds run by an agent, the queue a person sends from, and the log.
 // The agent only proposes. Every limit is checked here, whatever the agent or the page asks.
 import crypto from "node:crypto";
-import { COMMENT_NETWORKS, MOST_BY_SPACING, OWN_ANSWER_ADVICE, OWN_ANSWER_DEFAULT, OWN_ON_COMPUTER, READY_COMMENT_MODES, adviceDailyMax, defaultDailyMax, parsePostUrl } from "../../../packages/shared/comment-networks.js";
+import { COMMENT_NETWORKS, MOST_BY_SPACING, OWN_ANSWER_ADVICE, OWN_ANSWER_DEFAULT, OWN_ON_COMMENT_PAGE, OWN_ON_COMPUTER, READY_COMMENT_MODES, adviceDailyMax, defaultDailyMax, parsePostUrl } from "../../../packages/shared/comment-networks.js";
 import { SessionStore } from "../session-store.js";
 import {
   CARD_LIFE_MS, DAY_MS, LIMITS_VERSION, REFUSAL_PAUSE_MS, SENDING_LIFE_MS, bareName, checkOwnAnswerProposal, checkOwnAnswerText, checkProposal, checkText, communityBlock, consentLimitOf, dailyMaxOf, freezeOldLimits, isSameName, networkBlock, nextOwnAnswerSlotAt, nextSlotAt, ownAnswerBlock, ownConsentLimitOf, ownDailyMaxOf, proposalRoomOf, refusal,
@@ -11,6 +11,7 @@ import { classifyOwnComment } from "./own-answer-check.js";
 import { sanitizePreparedText } from "./send-guard.js";
 import { roundState } from "./round-state.js";
 import { isOnNetwork } from "./account-readers.js";
+import { addressOfComment, readClaimed } from "./comment-page.js";
 import { incomingId, mayBeOwnPage, profilePagesOf, readIncoming } from "./own-posts.js";
 import { setupOf } from "./setup-state.js";
 
@@ -21,6 +22,7 @@ const API_MODES = new Set(["tap", "auto"]);
 const MAX_COMMUNITIES = 50;
 const MAX_ROUNDS = 200;
 const LOG_LIFE_MS = 365 * DAY_MS;
+const OLDER_THAN_LOG = { code: "olderThanLog", detail: "This comment may be older than the log Noyau has here, so an earlier answer could be missing from it: waits for a person." };
 const MAX_CARDS = 10_000;
 // A round still open after this was interrupted (agent stopped, quota): the next one may start.
 const ROUND_LIFE_MS = 2 * 3_600_000;
@@ -101,7 +103,10 @@ export class CommentService {
     // Written down now: read again in a month, the old ceilings would let more through.
     for (const [projectId, state] of Object.entries(this.store.all())) {
       const frozen = Object.entries(state?.networks || {}).filter(([network, settings]) => freezeOldLimits(network, settings, this.now()));
-      if (frozen.length) await this.store.set(projectId, state);
+      // Restored from a copy, or older than this line: what was answered before now may be missing.
+      const isLogNew = !state.logSince || this.outgoingHeld();
+      if (isLogNew) state.logSince = this.now();
+      if (frozen.length || isLogNew) await this.store.set(projectId, state);
     }
     this.restoreGuards();
   }
@@ -190,6 +195,7 @@ export class CommentService {
   state(projectId) {
     const state = structuredClone(this.store.get(projectId) || { networks: {}, topics: [], topicsByPerson: false, communities: {}, cards: [], rounds: [] });
     const now = this.now();
+    state.logSince ||= now;
     for (const [network, settings] of Object.entries(state.networks)) freezeOldLimits(network, settings, now);
     for (const card of state.cards) {
       if (card.status === "ready" && now - card.createdAt >= CARD_LIFE_MS) Object.assign(card, { status: "expired", decidedAt: card.createdAt + CARD_LIFE_MS });
@@ -222,6 +228,13 @@ export class CommentService {
     for (const round of state.rounds) if (!round.endedAt && now - round.startedAt >= ROUND_LIFE_MS) Object.assign(round, { endedAt: round.startedAt + ROUND_LIFE_MS, isInterrupted: true });
     state.rounds = state.rounds.slice(-MAX_ROUNDS);
     return state;
+  }
+
+  // Where the site does not say everything it already shows as answered, only a comment written since our log began is surely unanswered.
+  // age: how old the comment can be at most, null when the page does not say.
+  isOlderThanLog(state, age) {
+    const oldest = state.cards.length >= MAX_CARDS ? state.cards[0].createdAt : 0;
+    return age === null || this.now() - age < Math.max(state.logSince, oldest, this.now() - LOG_LIFE_MS);
   }
 
   runStatus(projectId) {
@@ -741,6 +754,12 @@ export class CommentService {
       parentCheck = readIncoming({ network: input.network, page, postKey: post.key, author: proposal.author, text: rawInputIncoming, own: precheck.settings.handle });
       // The safety rules read all that the page shows of the comment, not only what the agent copied.
       if (parentCheck.ok) shownIncoming = parentCheck.around;
+      if (parentCheck.ok && OWN_ON_COMMENT_PAGE.has(input.network)) {
+        const found = addressOfComment({ network: input.network, page, postKey: post.key, author: proposal.author, text: rawInputIncoming });
+        if (!found.ok) parentCheck = found;
+        else if (this.isOlderThanLog(this.state(projectId), found.age)) parentCheck = { ok: false, ...OLDER_THAN_LOG };
+        else effectiveProposal = { ...proposal, commentPage: { key: found.key, url: found.url } };
+      }
     }
 
     let answerCheck = null;
@@ -984,7 +1003,7 @@ export class CommentService {
         lease = this.leases?.take({ profileId: this.profileOf(projectId, by), network: card.network, projectId, cardId, sessionId: by.agentId || null, account: settings.handle }) || null;
         Object.assign(card, { status: "sending", mode: "browserAuto", openedAt: now, sendingBy: by.agentId || null, account: settings.handle });
         // Typed without line breaks: Enter sends on most sites.
-        return { card, account: settings.handle, url: card.url, text: sanitizePreparedText(card.text) };
+        return { card, account: settings.handle, url: card.commentPage?.url || card.url, text: sanitizePreparedText(card.text) };
       });
     } catch (error) {
       if (lease) await this.leases.release(lease);
@@ -1155,9 +1174,10 @@ export class CommentService {
   // -> null when nothing changed, else why it waits for a person.
   async readClaimedComment(lease, card, handle) {
     const page = await this.deps.readAgentPage?.(lease.sessionId);
-    const found = page ? readIncoming({ network: card.network, page, postKey: card.postKey, author: card.author, text: card.incomingText, own: handle, box: lease.isOpened ? { answer: sanitizePreparedText(card.text) } : null }) : null;
+    const found = page ? readClaimed({ network: card.network, page, card, own: handle, box: lease.isOpened ? { answer: sanitizePreparedText(card.text) } : null }) : null;
     if (!found || found.code === "otherPage") throw fail("Open the post on the person's computer and show the comment first, then read the account again. Nothing may be typed before.", 409, "noChromePage");
     if (!found.ok) return { code: found.code, reason: found.detail };
+    if (card.commentPage && this.isOlderThanLog(this.state(lease.projectId), found.age)) return { code: OLDER_THAN_LOG.code, reason: OLDER_THAN_LOG.detail };
     const { action, code, reason } = classifyOwnComment({ author: card.author, ownHandle: handle, incomingText: found.around, answerText: card.text });
     return action === "check" ? null : { code, reason };
   }

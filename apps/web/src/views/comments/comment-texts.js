@@ -51,7 +51,7 @@ export const BROWSER_AUTO_RISK = {
 };
 
 // Answers under our own posts, sent from the computer: they have a daily number and no spacing, so the text above would promise too much.
-export const OWN_COMPUTER_RISK = { youtube: tr("comments.ownRiskYoutube"), instagram: tr("comments.ownRiskMeta"), tiktok: tr("comments.ownRiskTiktok") };
+export const OWN_COMPUTER_RISK = { youtube: tr("comments.ownRiskYoutube"), instagram: tr("comments.ownRiskMeta"), tiktok: tr("comments.ownRiskTiktok"), threads: tr("comments.ownRiskMeta") };
 
 // Why Noyau kept a comment out of the queue (apps/server/comments/comment-rules.js).
 export const REFUSAL_LABEL = {

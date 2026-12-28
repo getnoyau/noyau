@@ -11,8 +11,8 @@ import path from "node:path";
 import { promisify } from "node:util";
 
 const exec = promisify(execFile);
-export const POSTS = { youtube: "https://www.youtube.com/watch?v=abc123DEF45", instagram: "https://www.instagram.com/p/Cx9abcDEF12/", tiktok: "https://www.tiktok.com/@acme/video/7301234567890123456" };
-export const TITLES = { youtube: "YouTube", instagram: "Instagram", tiktok: "TikTok" };
+export const POSTS = { youtube: "https://www.youtube.com/watch?v=abc123DEF45", instagram: "https://www.instagram.com/p/Cx9abcDEF12/", tiktok: "https://www.tiktok.com/@acme/video/7301234567890123456", threads: "https://www.threads.com/@acme/post/OURpost12AB" };
+export const TITLES = { youtube: "YouTube", instagram: "Instagram", tiktok: "TikTok", threads: "Threads" };
 export const QUESTION = "Does the desktop app run on Linux as well?";
 export const COMMENTS = [
   { author: "carl", date: "3 hours ago", text: ["Same words"] },
@@ -22,6 +22,12 @@ export const COMMENTS = [
   { author: "last_one", date: "40 minutes ago", text: ["Nice"] },
   { author: "carl_two", date: "30 minutes ago", text: ["Good work"] },
 ];
+// Threads says "4s" where others say "2 hours ago", and gives each comment a page of its own.
+export const shownDate = (network, { date }, index) => (network === "threads" ? `${index + 1}s` : date);
+export const commentPath = (network, { author }, index) => (network === "threads" ? `/@${author}/post/Comment${index}` : `/watch?v=abc123DEF45&lc=c${index}`);
+// The page of one comment on Threads, with the window that opens over it to write an answer: the reader says what is in the window.
+export const THREADS_COMMENT = `https://www.threads.com${commentPath("threads", COMMENTS[1], 1)}`;
+const windowPage = (front) => threadsPage(front, 1).replace("</body>", `<script>addEventListener("load",()=>document.querySelector(".reply[data-at='1']").click());</script></body>`);
 // Other states of the same YouTube address, set on the site as `kind`: a page longer than any reader's limit, one that never stops changing, and an answer typed but not sent.
 const LONG_COMMENTS = 9000;
 // TikTok shows the name a person chose, which is not the one of the account.
@@ -69,7 +75,27 @@ document.addEventListener("click",(e)=>{
 const places=()=>{const top=screenY+outerHeight-innerHeight,left=screenX+(outerWidth-innerWidth)/2;return [...document.querySelectorAll("button")].map((b)=>{const r=b.getBoundingClientRect();return{label:b.getAttribute("aria-label")||b.textContent,isShown:r.top>=0&&r.bottom<=innerHeight,x:r.x+left,y:r.y+top,width:r.width,height:r.height}});};
 onload=async()=>{show(await(await fetch("/made-up/answers?network="+network)).json());await fetch("/made-up/places",{method:"POST",body:JSON.stringify({network,places:places()})});document.title=document.title.replace(/^Loading: /,"");};`;
 
+// Our post, then its comments, or only the one whose page this is with the answers to it.
+function threadsPage(front, only = null) {
+  const thread = (author, href, date, text, at) => `<div class=c data-at=${at}><div class=nosel><a href="/@${author}">${author}</a> <a href="${href}">${date}</a></div>${text.map((line) => `<p>${escape(line)}</p>`).join("")}<div class=nosel><button>Like</button> <button class=reply data-at=${at}>Reply</button> <button>Repost</button> <button>Share</button></div></div>`;
+  const shown = COMMENTS.map((comment, index) => (only === null || only === index ? `${only === null && index === 3 ? "<div class=gap></div>" : ""}${thread(comment.author, commentPath("threads", comment, index), shownDate("threads", comment, index), comment.text, index)}` : "")).join("");
+  const script = `const front=${JSON.stringify(front)},only=${JSON.stringify(only)};let of=null;const box=document.getElementById("window"),list=document.getElementById("answers");
+const post=(path,body)=>fetch(path,{method:"POST",body:JSON.stringify(body)}).then((answer)=>answer.json());
+const show=(answers)=>{list.innerHTML="";for(const a of answers.filter((a)=>a.of===only)){const d=document.createElement("div");d.innerHTML='<div><a></a> <a></a></div><p></p><button>Like</button> <button>Reply</button> <button>Repost</button> <button>Share</button>';const [name,date]=d.querySelectorAll("a");name.textContent=a.author;name.href="/@"+a.author;date.textContent="1s";date.href="/@"+a.author+"/post/Answer1";d.querySelector("p").textContent=a.text;list.append(d);}};
+document.addEventListener("click",async(e)=>{
+  if(e.target.matches(".reply")){of=Number(e.target.dataset.at);const c=e.target.closest(".c");
+    box.innerHTML='<div role=dialog aria-modal=true aria-label="Reply" style="position:fixed;top:120px;left:200px;width:600px;background:#fff;border:1px solid #000;padding:12px"><button class=cancel>Cancel</button><div class=quote></div><div>'+front+'</div><div contenteditable role=textbox></div><button>Add to thread</button> <button class=publish>Post</button></div>';
+    const quote=box.querySelector(".quote");quote.append(...[...c.children].slice(0,-1).map((part)=>part.cloneNode(true)));box.querySelector("[contenteditable]").focus();}
+  if(e.target.matches(".cancel"))box.innerHTML="";
+  if(e.target.matches(".publish")){const text=box.querySelector("[contenteditable]").textContent.trim();box.innerHTML="";if(text)show(await post("/made-up/answer",{of,author:front,text}));}
+});
+const places=()=>{const top=screenY+outerHeight-innerHeight,left=screenX+(outerWidth-innerWidth)/2;return [...document.querySelectorAll("button")].map((b)=>{const r=b.getBoundingClientRect();return{label:b.textContent,isShown:r.top>=0&&r.bottom<=innerHeight,x:r.x+left,y:r.y+top,width:r.width,height:r.height}});};
+onload=async()=>{show(await(await fetch("/made-up/answers")).json());await post("/made-up/places",{places:places()});document.title=document.title.replace(/^Loading: /,"");};`;
+  return `<!doctype html><meta charset=utf-8><title>Loading: Version 2 is out - Threads</title><style>${STYLE}header{position:sticky;top:0;background:#fff}</style><body><header><a href="/@${front}">Profile</a></header><main>${thread("acme", new URL(POSTS.threads).pathname, "9s", ["Version 2 is out"], -1)}${shown}<div id=answers></div></main><div id=window></div><script>${script}</script></body>`;
+}
+
 function postPage(network, front) {
+  if (network === "threads") return threadsPage(front);
   const isYouTube = network === "youtube";
   const profile = network === "instagram" ? `/${front}/` : `/@${front}`;
   // Instagram has one box for the whole post, with its own button; YouTube opens one under the comment; TikTok has both.
@@ -86,9 +112,10 @@ function profilePage(network, name) {
   const links = {
     youtube: [["Version 2 is out", "/watch?v=abc123DEF45"], ["Another video", "/watch?v=zzz999YYY88"]],
     instagram: [["Version 2 is out", "/p/Cx9abcDEF12/"], ["Shared from a friend", "/friend/p/Zz9abcDEF99/"]],
+    threads: [["Version 2 is out", "/@acme/post/OURpost12AB"], ["Shared from a friend", "/@friend/post/Zz9abcDEF99"]],
     tiktok: [["Version 2 is out", "/@acme/video/7301234567890123456"], ["Shared from a friend", "/@friend/video/7309999999999999999"]],
   }[network];
-  return `<!doctype html><meta charset=utf-8><title>${name}</title><style>${STYLE}</style><header>${network === "youtube" ? "" : `<a href="${network === "tiktok" ? `/@${name}` : `/${name}/`}">Profile</a>`}</header><main><h1>${name}</h1>${links.map(([label, href]) => `<p><a href="${href}">${label}</a></p>`).join("")}</main>`;
+  return `<!doctype html><meta charset=utf-8><title>${name}</title><style>${STYLE}</style><header>${network === "youtube" ? "" : `<a href="${network === "instagram" ? `/${name}/` : `/@${name}`}">Profile</a>`}</header><main><h1>${name}</h1>${links.map(([label, href]) => `<p><a href="${href}">${label}</a></p>`).join("")}</main>`;
 }
 
 const bodyOf = async (request) => { let text = ""; for await (const chunk of request) text += chunk; return JSON.parse(text || "{}"); };
@@ -109,6 +136,8 @@ export async function startSite({ front = "acme" } = {}) {
     if (url.pathname === "/favicon.ico") { response.statusCode = 404; return response.end(); }
     site.visits.push(url.href);
     if (isPost && site.kind !== "post") return html({ long: longPage, changing: changingPage, named: namedPage, draft: () => draftPage(site.front) }[site.kind]());
+    const comment = network === "threads" ? COMMENTS.findIndex((item, index) => commentPath(network, item, index) === url.pathname) : -1;
+    if (comment >= 0) return html(site.kind === "window" ? windowPage(site.front) : threadsPage(site.front, comment));
     if (isPost) return html(postPage(network, site.front));
     if (url.pathname === "/profile" && network !== "instagram") { response.writeHead(302, { location: `/@${site.front}` }); return response.end(); }
     return html(profilePage(network, network !== "instagram" ? (/^\/@([^/]+)/.exec(url.pathname)?.[1] || site.front) : (/^\/([\w.]+)\/$/.exec(url.pathname)?.[1] || site.front)));

@@ -185,7 +185,7 @@ import { SocialReplySender } from "./comments/social-reply-senders.js";
 import { YouTubeCommentSender } from "./comments/youtube-sender.js";
 import { agentCommentRoutes, commentRoutes } from "./routes/comments.js";
 import { commentActionRoutes } from "./routes/comment-actions.js";
-import { COMMENT_NETWORKS } from "../../packages/shared/comment-networks.js";
+import { COMMENT_NETWORKS, OWN_ON_COMMENT_PAGE } from "../../packages/shared/comment-networks.js";
 import { listCommentAccountCandidates } from "./comments/account-candidates.js";
 import { findProjectLinks } from "./projects/project-links.js";
 import { AiWorkers } from "./ai-workers.js";
@@ -1858,7 +1858,7 @@ const PROVEN_READERS = new Set(["linux"]);
 const answerWay = (projectId, network) => {
   const profileId = ownerOfProject(projectId);
   const isOnScreen = !computerMissing({ projectId, profileId }) && PROVEN_READERS.has(platform.name) && screenControl.readsDocuments() && (showsAccountOnPost(network) || screenControl.closesWindows());
-  return isOnScreen ? "screen" : lentTabs.extensionReachable(profileId) ? "extension" : null;
+  return isOnScreen ? "screen" : !OWN_ON_COMMENT_PAGE.has(network) && lentTabs.extensionReachable(profileId) ? "extension" : null;
 };
 const cardOfClaim = (lease) => comments.state(lease.projectId).cards.find(({ id }) => id === lease.cardId) || null;
 // The way of the answer this agent has claimed, null for any other work.

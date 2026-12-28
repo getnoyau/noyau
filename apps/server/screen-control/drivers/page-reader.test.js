@@ -240,6 +240,17 @@ test("a whole page is read in its own order, with what comes twice, what is scro
   assert.ok(!JSON.stringify(answer).includes("half a thought"));
 });
 
+test("a window a page opens over itself is counted, and what is in it is told apart, with the place of its field", () => {
+  const button = (name) => ({ role: "push-button", name, box: [10, 10, 100, 20] });
+  const dialog = (children, rest) => ({ role: "dialog", name: "Reply", children, ...rest });
+  const page = documentOf([words("Behind"), button("Reply"), block([dialog([words("fan_one"), { role: "section", name: "", states: ["EDITABLE"], text: "half", box: [20, 300, 400, 20] }, button("Post")])]), words("After")]);
+  assert.deepEqual(page.lines.map(({ text, inDialog }) => [text, Boolean(inDialog)]), [["Behind", false], ["Reply", false], ["fan_one", true], ["Post", true], ["After", false]]);
+  assert.deepEqual([page.dialogs, page.hasGap], [1, false]);
+  assert.deepEqual(page.fields, [{ label: "", isFilled: true, inDialog: true, box: { x: 20, y: 300, width: 400, height: 20 } }], "a field without a name is told all the same, and never what it holds");
+  assert.equal(documentOf([words("Alone")]).dialogs, 0);
+  assert.equal(documentOf([dialog([words("One")]), dialog([words("Two")])]).dialogs, 2);
+});
+
 test("a document that was not read whole says where: at its end, or somewhere", () => {
   const isWhole = ({ isTruncated, hasGap }) => [isTruncated, hasGap];
   const slow = documentOf([block([words("First")]), ...Array.from({ length: 30 }, (_, index) => block([words(`Line ${index}`, { slowS: 0.3 })]))]);

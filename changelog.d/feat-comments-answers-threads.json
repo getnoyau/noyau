@@ -1,0 +1,6 @@
+{
+  "kind": "minor",
+  "en": [
+    "Comments: on Linux, Noyau can now answer the comments under your own Threads posts from your computer, without an API. It opens the page of the comment itself and writes only in the window that quotes it. A comment older than what Noyau remembers of your answers waits for you."
+  ]
+}

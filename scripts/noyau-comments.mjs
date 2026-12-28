@@ -79,7 +79,7 @@ const OWN_STEPS = (id) => [
 export const formatClaim = ({ card, account, url, text }) => [
   `Claimed ${card.id} (${card.network}, auto in browser).`,
   `Account in front: ${account}. The server chose it and puts the earlier one back after your result: never open the account menu yourself.`,
-  `Post URL: ${url}`,
+  `${card.commentPage ? "Open this address, the page of the comment itself" : "Post URL"}: ${url}`,
   ...(card.kind === "ownAnswer" ? [`Our own post, proved by the server. Answer this comment of ${card.author}, with its own Reply button:\n${card.incomingText}`] : []),
   `Comment text:\n${text}`,
   ...(card.kind === "ownAnswer" ? OWN_STEPS(card.id) : [`Steps: open the post, run "node scripts/noyau-comments.mjs account ${card.id}", type the text, run it again, then press the site's own button. Any other answer than "right account": stop and report notSent.`]),

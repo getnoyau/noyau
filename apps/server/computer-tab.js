@@ -82,12 +82,14 @@ function changeBetween(before, after) {
 const PARTLY_READ = "Only a part of this page could be read: what is missing may matter.";
 const ENDS_EARLY = "The page is longer than what was read: its end is missing.";
 // What the page says from its first line to its last. draftFields: how many text fields hold something, null when nobody can know.
-function wholePage({ url, lines = [], links = [], fields = [], isTruncated = false, hasGap = false, note }, seen) {
+// dialogs: how many windows are open over the page, null when this computer cannot tell; dialogFields: the fields in them.
+function wholePage({ url, lines = [], links = [], fields = [], dialogs = null, isTruncated = false, hasGap = false, note }, seen) {
   const isKnown = !isTruncated && !hasGap && fields.every(({ isFilled }) => isFilled !== null);
   return {
     // Another page than the one whose controls were read just after: neither says anything of the other.
     url: url || seen.url, hasGap: hasGap || !url, isTruncated, lines, links: links.map(({ label, href }) => ({ label, href: cleanPageUrl(href) })),
     text: lines.map(({ text }) => text).join("\n"), draftFields: isKnown ? fields.filter(({ isFilled }) => isFilled).length : null,
+    dialogs, dialogFields: fields.filter(({ inDialog }) => inDialog).map(({ label, center }) => ({ label, center: center || null })),
     note: [seen.note, note || (hasGap ? PARTLY_READ : isTruncated ? ENDS_EARLY : "")].filter(Boolean).join(" "),
   };
 }
@@ -499,7 +501,7 @@ export class ComputerTab extends LentTab {
     const captcha = detectCaptcha(page);
     const read = {
       url: this.url, title: this.title, text: String(page.text || ""), isTruncated: false, untrusted: true,
-      ...(whole ? { isTruncated: page.isTruncated, hasGap: page.hasGap, lines: page.lines, links: page.links, draftFields: page.draftFields } : {}),
+      ...(whole ? { isTruncated: page.isTruncated, hasGap: page.hasGap, lines: page.lines, links: page.links, draftFields: page.draftFields, dialogs: page.dialogs, dialogFields: page.dialogFields } : {}),
       ...(captcha ? { captcha } : {}),
       ...(page.note ? { note: page.note } : {}),
       ...(page.withoutPlaces ? { withoutPlaces: true } : {}),

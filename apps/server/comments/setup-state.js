@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Is a network ready to send, and if not, the one thing to do. Pure. Nothing is "ready" on trust: a recent check has to say so.
-import { AUTO_SWITCHERS, COMMENT_NETWORKS } from "../../../packages/shared/comment-networks.js";
+import { AUTO_SWITCHERS, COMMENT_NETWORKS, OWN_ON_COMMENT_PAGE } from "../../../packages/shared/comment-networks.js";
 import { DAY_MS, isSameName, networkBlock, ownAnswerBlock } from "./comment-rules.js";
 
 // Every send checks the account again; this only bounds how long the page may repeat an old answer.
@@ -50,7 +50,7 @@ function stepOf(mode, input) {
     // Never "install this first" for what would still not work afterwards.
     const { readingNeeds } = input;
     if (!input.readsComments && (readingNeeds || !input.missing)) {
-      const byHand = { alsoAction: readingNeeds ? "chrome" : undefined };
+      const byHand = { alsoAction: readingNeeds && !OWN_ON_COMMENT_PAGE.has(input.network) ? "chrome" : undefined };
       if (readingNeeds === "helper") return todo("answersNeedHelper", "byHand", `To answer comments on ${label} by itself, Noyau needs the next version of the helper app on this Mac. Answer by hand for now.`, byHand);
       return todo("answersComing", "byHand", `Noyau cannot answer comments on ${label} by itself on this computer yet: it is coming. Answer by hand for now.`, byHand);
     }

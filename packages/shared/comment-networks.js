@@ -11,7 +11,7 @@ export const READY_COMMENT_MODES = ["copy", "tap", "auto", "browser", "browserAu
 // Every network starts on "copy" for others' posts.
 export const COMMENT_NETWORKS = {
   youtube: { label: "YouTube", modes: ["copy", "tap", "auto", "browser", "browserAuto"], ownModes: ["copy", "tap", "auto", "browserAuto"], maxTextLength: 600 },
-  threads: { label: "Threads", modes: ["copy", "browser", "browserAuto"], ownModes: ["copy", "tap", "auto"], maxTextLength: 500 },
+  threads: { label: "Threads", modes: ["copy", "browser", "browserAuto"], ownModes: ["copy", "tap", "auto", "browserAuto"], maxTextLength: 500 },
   instagram: { label: "Instagram", modes: ["copy", "browser", "browserAuto"], ownModes: ["copy", "tap", "auto", "browserAuto"], maxTextLength: 600 },
   facebook: { label: "Facebook", modes: ["copy", "browser", "browserAuto"], ownModes: ["copy", "tap", "auto"], maxTextLength: 600 },
   tiktok: { label: "TikTok", modes: ["copy", "browser", "browserAuto"], ownModes: ["copy", "tap", "auto", "browserAuto"], maxTextLength: 150 },
@@ -27,9 +27,11 @@ export const SITE_SWITCHERS = new Set(["instagram", "x", "youtube", "facebook"])
 export const AUTO_SWITCHERS = new Set(["instagram", "x", "youtube"]);
 
 // Where the profile page of an account lists its posts with their exact address: Noyau can prove there that a post is the project's own.
-// and the reply button of one comment. Threads and X come next. Never Facebook, which gives one post several addresses, nor
-// LinkedIn and Reddit, whose rules leave these answers to a person.
-export const OWN_ON_COMPUTER = new Set(["youtube", "instagram", "tiktok"]);
+// and the reply button of one comment. Never Facebook, which gives one post several addresses, nor
+// X, LinkedIn and Reddit, whose rules leave these answers to a person.
+export const OWN_ON_COMPUTER = new Set(["youtube", "instagram", "tiktok", "threads"]);
+// Where each comment has a page of its own, and its answer is written in a window over it: only a reader that tells the two apart can do it.
+export const OWN_ON_COMMENT_PAGE = new Set(["threads"]);
 
 // The person's own number is the only daily limit. These are what it starts from, and the number above which the page gives advice.
 export const defaultDailyMax = (network) => (network === "reddit" ? 1 : 2);

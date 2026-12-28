@@ -9,8 +9,8 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { checkChanging, checkDocument, checkDraft, checkLong, checkNamed } from "./contract.js";
-import { POSTS, TITLES, startSite } from "./site.js";
+import { checkChanging, checkDocument, checkDraft, checkLong, checkNamed, checkWindow } from "./contract.js";
+import { POSTS, THREADS_COMMENT, TITLES, startSite } from "./site.js";
 
 const has = (binary) => { try { execFileSync("which", [binary], { stdio: "ignore" }); return true; } catch { return false; } };
 const canRun = process.platform === "linux" && process.env.NOYAU_PAGE_LIVE === "1" && ["Xvfb", "google-chrome", "dbus-run-session", "openssl"].every(has);
@@ -19,7 +19,7 @@ const LOOKS = 20;
 const pause = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
 
 // check(document) throws until what is read is right.
-async function readUntil(t, { network = "youtube", kind = "post" }, check) {
+async function readUntil(t, { network = "youtube", kind = "post", address = POSTS[network] }, check) {
   const site = await startSite();
   site.kind = kind;
   const folder = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-page-contract-"));
@@ -37,7 +37,7 @@ async function readUntil(t, { network = "youtube", kind = "post" }, check) {
   const bus = spawn("dbus-run-session", ["--", "sh", "-c", "echo $DBUS_SESSION_BUS_ADDRESS; exec sleep 100"], { env, detached: true, stdio: ["ignore", "pipe", "ignore"] });
   started.push(bus);
   env.DBUS_SESSION_BUS_ADDRESS = String((await once(bus.stdout, "data"))[0]).trim();
-  const chrome = spawn("google-chrome", [`--user-data-dir=${path.join(folder, "chrome")}`, "--force-renderer-accessibility", ...site.flags, "--window-position=0,0", "--window-size=1200,860", POSTS[network]], { env, detached: true, stdio: "ignore" });
+  const chrome = spawn("google-chrome", [`--user-data-dir=${path.join(folder, "chrome")}`, "--force-renderer-accessibility", ...site.flags, "--window-position=0,0", "--window-size=1200,860", address], { env, detached: true, stdio: "ignore" });
   started.push(chrome);
   const title = `Version 2 is out - ${TITLES[network]} - Google Chrome`;
   let last = null;
@@ -57,6 +57,7 @@ for (const network of Object.keys(POSTS)) {
   test(`${network}: the whole page, in order, with its addresses and the places of its buttons`, options, (t) => readUntil(t, { network }, (document, site) => checkDocument(network, document, { places: site.places[network] })));
 }
 test("an answer typed but not sent is never told as a line of the page", options, (t) => readUntil(t, { kind: "draft" }, checkDraft));
+test("a window open over the page is told apart from it", options, (t) => readUntil(t, { kind: "window", network: "threads", address: THREADS_COMMENT }, checkWindow));
 test("a link or a button around a box is never named with what is typed in it", options, (t) => readUntil(t, { kind: "named" }, checkNamed));
 test("a page too long to be read says that its end is missing", options, (t) => readUntil(t, { kind: "long" }, checkLong));
 test("a page that changes while it is read never hides a hole", options, async (t) => {

@@ -3,7 +3,8 @@
 // they told it, it opens the reply box of the claimed comment only, types only the answer Noyau accepted, and presses "publish" once.
 // Then the server looks for the answer on the page: nothing else says that it was sent. Comments on others' posts keep their own rules.
 import { isOnNetwork } from "./account-readers.js";
-import { REPLY_FIELD, WITH_REPLY_BUTTON, buttonAt, isReplyLabel, mentionOf, readIncoming, showsAnswer } from "./own-posts.js";
+import { provesAnswer, readClaimed } from "./comment-page.js";
+import { REPLY_FIELD, WITH_REPLY_BUTTON, buttonAt, isReplyLabel, mentionOf } from "./own-posts.js";
 import { notClaimed, sanitizePreparedText } from "./send-guard.js";
 import { isActing, isPublish, showsMore } from "./site-labels.js";
 
@@ -114,7 +115,7 @@ export class ClaimPress {
   // The claimed comment on this page, now. isOpened: our reply box is under it.
   parentOn(lease, page) {
     const card = this.cardOf(lease);
-    const found = readIncoming({ network: lease.network, page, postKey: card?.postKey, author: card?.author, text: card?.incomingText, own: lease.account, box: lease.isOpened ? { answer: this.answerOf(lease) } : null });
+    const found = readClaimed({ network: lease.network, page, card: card || {}, own: lease.account, box: lease.isOpened ? { answer: this.answerOf(lease) } : null });
     if (!found.ok) throw fail(`${found.detail} Nothing is sent.`, 409, found.code);
     return found;
   }
@@ -123,12 +124,13 @@ export class ClaimPress {
 
   // Whichever "Reply" the agent named, the one of the claimed comment is clicked: the server finds it, or nothing is.
   async openReply({ lease, tab }, perform) {
-    if (!WITH_REPLY_BUTTON.has(lease.network)) throw fail("Noyau does not know the reply button of this site yet.", 403, "networkNotReady");
+    const { author, commentPage } = this.cardOf(lease);
+    if (!WITH_REPLY_BUTTON.has(lease.network) && !commentPage) throw fail("Noyau does not know the reply button of this site yet.", 403, "networkNotReady");
     if (lease.isOpened) throw fail("The reply box is already open: type the answer in it.", 409, "alreadyOpened");
     await this.checkAccount(this.held(lease));
     const page = await this.pageNow(tab);
     const { replyAt } = this.parentOn(lease, page);
-    const center = buttonAt({ network: lease.network, page, at: replyAt, author: this.cardOf(lease).author });
+    const center = buttonAt({ network: lease.network, page, at: replyAt, author });
     if (!center) throw fail("The Reply button of this comment is not in view, or the page does not say which one it is: scroll to the comment, then click Reply again.", 409, "replyUnplaced");
     this.held(lease);
     const done = await this.inView(perform(clickAt(tab, center)));
@@ -140,10 +142,14 @@ export class ClaimPress {
     if (lease.hasTyped) throw fail("The answer was already typed once.", 409, "alreadyTyped");
     if (String(asked.text ?? "") !== this.answerOf(lease)) throw fail("Type the text of the claimed answer exactly, and nothing else.", 403, "otherText");
     if (!lease.isOpened) throw fail("Click Reply under the claimed comment first: typed elsewhere, it would be a comment of its own.", 409, "replyNotOpened");
-    const { publishAt } = this.parentOn(lease, page);
+    const parent = this.parentOn(lease, page);
+    const { publishAt } = parent;
     const control = this.controlOf(page, asked);
+    // The window of this very comment has one box: the agent has to name that one, and no other on the page behind.
+    const isInWindow = Boolean(this.cardOf(lease).commentPage);
+    if (isInWindow && !isNear(control.center, parent.field)) throw fail("Type in the box of the window that answers this comment only.", 409, "replyBoxUnclear");
     if (NOT_FIELDS.has(control.tag) || ["password", "sensitive"].includes(control.type)) throw fail("Type in the reply box of this comment only.");
-    if (!NAMES_AUTHOR.has(lease.network)) {
+    if (!NAMES_AUTHOR.has(lease.network) && !isInWindow) {
       const isOnly = page.controls.filter(({ tag, label }) => !NOT_FIELDS.has(tag) && REPLY_FIELD.test(label)).length === 1;
       if (publishAt < 0 || !isOnly || !REPLY_FIELD.test(control.label)) throw fail("The page does not show clearly that this box answers the claimed comment: nothing is typed.", 409, "replyBoxUnclear");
     }
@@ -189,14 +195,14 @@ export class ClaimPress {
   async assertReady(lease, tab) {
     await this.checkAccount(this.held(lease));
     const page = await this.pageNow(tab);
-    const { publishAt } = this.parentOn(lease, page);
+    const { publishAt, publish } = this.parentOn(lease, page);
     const typed = await tab.fieldText(lease.field);
     const held = this.held(lease);
     if (oneSpace(typed) !== oneSpace(held.expected)) {
       this.leases.touch(held, { isStopped: true, checkedAt: null });
       throw fail(`The box does not hold the text Noyau accepted: nothing is sent. Run: node scripts/noyau-comments.mjs result ${held.cardId} notSent`, 409, "textChanged");
     }
-    const center = NAMES_AUTHOR.has(lease.network) ? this.onlyPublish(page) : publishAt < 0 ? null : buttonAt({ network: lease.network, page, at: publishAt, author: this.cardOf(lease).author });
+    const center = this.cardOf(lease).commentPage ? publish : NAMES_AUTHOR.has(lease.network) ? this.onlyPublish(page) : publishAt < 0 ? null : buttonAt({ network: lease.network, page, at: publishAt, author: this.cardOf(lease).author });
     if (!center) throw fail("The button that publishes this answer is not in view, or the page does not say which one it is: scroll to it, then press it again.", 409, "publishUnplaced");
     return center;
   }
@@ -216,7 +222,7 @@ export class ClaimPress {
         if (!this.leases.current(lease)) return false;
         const page = await wholeOf(tab);
         if (page.captcha || page.botCheck) return false;
-        if (showsAnswer({ network: lease.network, page, postKey: card.postKey, author: card.author, text: card.incomingText, own: lease.account, answer: this.answerOf(lease) })) {
+        if (provesAnswer({ network: lease.network, page, card, own: lease.account, answer: this.answerOf(lease) })) {
           this.leases.touch(this.leases.current(lease), { shownAt: this.leases.now() });
           return true;
         }
