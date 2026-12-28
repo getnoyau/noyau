@@ -31,6 +31,8 @@ export const WorkflowsModal = React.lazy(() => import("../workflows-panel.jsx").
 export const ProjectFiles = React.lazy(() => import("../project-files/project-files.jsx").then((module) => ({ default: module.ProjectFiles })));
 
 // Heavy views loaded on demand: the initial bundle stays light.
+// The computer owner only: nobody else downloads it.
+export const ScreenControlBanner = React.lazy(() => import("../screen-control/screen-control-banner.jsx").then((module) => ({ default: module.ScreenControlBanner })));
 export const NotesView = React.lazy(() => import("../notes.jsx").then((module) => ({ default: module.NotesView })));
 export const AdminPanel = React.lazy(() => import("../admin/admin-panel.jsx"));
 export const AgentMapView = React.lazy(() => import("../agent-map.jsx"));

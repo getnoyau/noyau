@@ -42,6 +42,8 @@ export function ScreenControlBanner({ api, isEnabled, onOpen }) {
   const [openTurn, setOpenTurn] = useState("");
   const holder = useScreenHolder();
   useEffect(() => { publishScreenHolder(polled); }, [polled]);
+  // Gone with the owner: what it told the rest of the app no longer holds.
+  useEffect(() => () => { publishComputer(null); publishScreenHolder(null); }, []);
   const load = useCallback(() => api("/api/screen-control").then((reply) => { setActive(reply?.active || null); setComputer(reply?.computer || null); }), [api]);
   useEffect(() => {
     if (!isEnabled) { setActive(null); setComputer(null); return undefined; }

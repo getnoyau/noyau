@@ -33,11 +33,10 @@ import { useModules, setModules as setFeatureModules, setAllowedWidgets, useAllo
 import { effectiveHomeWidgets } from "../../../../packages/shared/home-widgets.js";
 import { ShareHost } from "../share-host.jsx";
 import { PhoneApproval } from "../phone-approval.jsx";
-import { ScreenControlBanner } from "../screen-control/screen-control-banner.jsx";
 import { openScreenPane } from "../screen-control/screen-steps.js";
 import { isPluginView, offlinePluginViews, PluginGlyph, ReinstallBanner, PluginViews, pluginViewTitle, purgePluginCaches, refreshPluginContributions, usePluginContributions } from "../plugins/views.jsx";
 import { SettingsView } from "../views/settings-view-lazy.js";
-import { NativeDownloads, NativeServerSetup, TeamLaunchDialog, WorkflowsModal, NotesView, MultichatView, AdminPanel, AgentMapView, SharedView, SkillsManagerView, PlaybooksView, PlansView, SetupGuide, MissionsView, TodosView, ProjectsView, ProjectModal, NewSessionModal, EditSessionModal, TerminalView } from "./lazy-views.jsx";
+import { NativeDownloads, NativeServerSetup, TeamLaunchDialog, WorkflowsModal, NotesView, MultichatView, AdminPanel, AgentMapView, SharedView, SkillsManagerView, PlaybooksView, PlansView, SetupGuide, MissionsView, TodosView, ProjectsView, ProjectModal, NewSessionModal, EditSessionModal, TerminalView, ScreenControlBanner } from "./lazy-views.jsx";
 import { TOUCH_MODE } from "./preferences.js";
 import { cachedView, cachedAt, notesCache } from "./view-cache.js";
 import { PROFILE_KEY, activeProfileId, SIGNED_IN_KEY, profileCacheKey, deviceId, isAdminProfile } from "./profile.js";
@@ -520,7 +519,7 @@ export function App() {
       {!offlineMode && auth && <PhoneApproval api={api} />}
       {!offlineMode && <ShareHost api={api} sessions={orderedSessions} projects={projects} recent={lastInteractedMap} renderAgentIcon={renderAgentIcon} onOpenAgent={openAgentSession} />}
       {!offlineMode && <CommandPalette api={api} activeSessionId={activeId} isAdmin={isAdmin} sessions={orderedSessions} projects={projects} renderProjectIcon={renderProjectIcon} onOpenAgent={openAgentSession} onOpenProject={(id) => { setActiveId(null); setSelectedProjectId(id); setView("projects"); }} onView={(next) => { setActiveId(null); if (next === "projects") setSelectedProjectId(null); setView(next); }} onCreate={(kind) => createFrom(kind, view === "projects" ? selectedProjectId : null)} />}
-      {!offlineMode && auth && <ScreenControlBanner api={api} isEnabled={Boolean(primaryProfile)} onOpen={watchScreen} />}
+      {!offlineMode && auth && Boolean(primaryProfile) && <React.Suspense fallback={null}><ScreenControlBanner api={api} isEnabled onOpen={watchScreen} /></React.Suspense>}
       <a className="skip-link" href="#main-content">{tr("app.skipContent")}</a>
       {TOUCH_MODE && !offlineMode && <TouchSystemBar sessions={orderedSessions} onHome={() => { setActiveId(null); setView("dashboard"); }} onNew={() => setModal(true)} />}
       {!offlineMode && <Sidebar missionQuestions={missionQuestions} playbookLeft={playbookLeft} sessions={orderedSessions} projects={projects} activeId={activeId} view={view} onOpen={openAgentSession} onView={(next) => { setActiveId(null); if (next === "projects") setSelectedProjectId(null); setView(next); setMenu(false); }} onOpenMap={openProjectMap} onNew={() => setModal(true)} onLogout={logout} folded={sidebarFolded && !TOUCH_MODE} onToggleFold={!TOUCH_MODE ? toggleSidebarFold : undefined} open={menu} onClose={() => setMenu(false)} profiles={profiles} profileId={profileId} todoUnread={todoUnread} shareCount={view === "shared" ? Math.max(shareCount, 1) : shareCount} sortMode={agentSortMode} onCycleSort={cycleAgentSort} lastInteractedMap={lastInteractedMap} />}

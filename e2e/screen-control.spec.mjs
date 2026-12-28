@@ -236,6 +236,7 @@ for (const viewport of VIEWPORTS) {
         session.answerConfirm(session.requestConfirm("plan", "1. Click Save").id, true);
         await page.goto(`/e2e/screen-control.html?theme=${theme}&pane=0`);
         const banner = page.getByTestId("screen-control-banner");
+        await page.getByTestId("screen-control-pill-open").click();
         await expect(banner.getByTestId("screen-control-next")).toContainText("Plan approved");
         const click = session.act("agent", { type: "click", x: 5, y: 5 }).then(() => "clicked", (error) => error.message);
         await expect(banner.getByTestId("screen-control-next")).toHaveText("Next: click", { timeout: 1500 });
@@ -276,7 +277,7 @@ for (const viewport of VIEWPORTS) {
       await page.setViewportSize({ width: viewport.width, height: viewport.height });
       const server = await mockServer(page, context, { enabled: true, open: true });
       await page.goto(`/e2e/screen-control.html?theme=${theme}&pane=0`);
-      const banner = page.getByTestId("screen-control-banner");
+      const banner = page.getByTestId("screen-control-pill");
       await banner.getByRole("button", { name: "Stop" }).click();
       await expect(banner).toHaveCount(0);
       expect([server.stops, server.enabled]).toEqual([1, false]);
