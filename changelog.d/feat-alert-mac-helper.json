@@ -1,6 +1,0 @@
-{
-  "kind": "minor",
-  "en": [
-    "On a Mac with the screen helper, the alert for a waiting request now shows under Noyau's name, opens Noyau when clicked and goes away once you have answered."
-  ]
-}

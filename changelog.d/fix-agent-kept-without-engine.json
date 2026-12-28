@@ -1,6 +1,0 @@
-{
-  "kind": "patch",
-  "en": [
-    "An agent whose engine is not installed, or stops as soon as it starts, now stays in the list with its conversation and says why, with a way to install the engine or continue with another one. Archived agents keep their conversation and get it back when restored."
-  ]
-}

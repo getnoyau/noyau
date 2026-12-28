@@ -5,7 +5,7 @@
 // package.json's version (test/changelog.test.js). A release translates it, then takes its notes from it (scripts/release-notes.mjs).
 export const CHANGELOG = [
   {
-    from: "0.367.0", to: "0.381.0", start: "2026-12-26", end: "2026-12-28",
+    from: "0.367.0", to: "0.382.0", start: "2026-12-26", end: "2026-12-28",
     en: { title: "Latest improvements", items: [
       "Comments: each network now says whether it is ready to send, and gives the one thing left to do. Noyau reads which account is signed in to your Chrome, without typing anything, and asks before it keeps it for the project. “Automatic” now means your own computer, the official APIs are an advanced choice, and you can start a round at any time.",
       "Comments: several projects can now comment from one Chrome, each with its own account. Noyau reads the signed-in account again before typing and before sending. If two projects need the same site, the second one waits its turn, and no other agent can act on that site meanwhile. If another account is in front, nothing is sent and the page says which one to choose.",
@@ -55,6 +55,11 @@ export const CHANGELOG = [
       "When an agent waits for you while it controls the computer, that computer now shows a notification and, if nothing is answered, brings Noyau in front of you. Answering gives the screen back to the agent.",
       "Account playbooks are easier to finish. A run asks for the project's folder before it starts, works with an account that already exists without making a password, has the agent check which Google account is in front before publishing, and keeps the line breaks it types on a Mac.",
       "While an agent controls the computer's screen, the banner is now a small pill with Stop. You can put it away, and it only opens in full when the agent needs you.",
+      "A question an agent has withdrawn no longer keeps Noyau coming forward or its notification waiting.",
+      "On a Mac with the screen helper, the alert for a waiting request now shows under Noyau's name, opens Noyau when clicked and goes away once you have answered.",
+      "Screen control on a Mac installs the signed and notarized helper of the release when there is one, so its permissions survive updates. A helper built earlier can be moved to it, which asks for the permissions one last time.",
+      "An agent whose engine is not installed, or stops as soon as it starts, now stays in the list with its conversation and says why, with a way to install the engine or continue with another one. Archived agents keep their conversation and get it back when restored.",
+      "The comment screens now speak of your browser, not only Chrome, when they say where a page opens and which account is signed in.",
     ] },
   },
   {
