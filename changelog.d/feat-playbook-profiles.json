@@ -1,6 +1,0 @@
-{
-  "kind": "patch",
-  "en": [
-    "Plugins that look for a project's social accounts, such as Social, now also find the ones its own playbooks created: a channel made with the YouTube playbook is proposed even when no file of the project names it."
-  ]
-}

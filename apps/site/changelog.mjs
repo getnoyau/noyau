@@ -5,7 +5,7 @@
 // package.json's version (test/changelog.test.js). A release translates it, then takes its notes from it (scripts/release-notes.mjs).
 export const CHANGELOG = [
   {
-    from: "0.367.0", to: "0.383.0", start: "2026-12-26", end: "2026-12-28",
+    from: "0.367.0", to: "0.384.0", start: "2026-12-26", end: "2026-12-28",
     en: { title: "Latest improvements", items: [
       "Comments: each network now says whether it is ready to send, and gives the one thing left to do. Noyau reads which account is signed in to your Chrome, without typing anything, and asks before it keeps it for the project. “Automatic” now means your own computer, the official APIs are an advanced choice, and you can start a round at any time.",
       "Comments: several projects can now comment from one Chrome, each with its own account. Noyau reads the signed-in account again before typing and before sending. If two projects need the same site, the second one waits its turn, and no other agent can act on that site meanwhile. If another account is in front, nothing is sent and the page says which one to choose.",
@@ -69,6 +69,11 @@ export const CHANGELOG = [
       "When the project vault already holds the key a plugin or playbook needs, \"Create it for me\" says so and connects it in one tap, without a browser or an agent, and a key connected by a playbook can be given to your plugins too.",
       "Finding a project's social accounts no longer offers sample profiles written in tests, nor those of Noyau's own program when an agent of the project works there.",
       "Two backups made within the same second are now always kept in the right order.",
+      "The website now says where computer control works: Linux and macOS, not the standard Windows install.",
+      "Comments: on Linux, Noyau can now answer the comments under your own Threads posts from your computer, without an API. It opens the page of the comment itself and writes only in the window that quotes it. A comment older than what Noyau remembers of your answers waits for you.",
+      "Comments on X: the warning now says that X announces permanent suspension for browser automation, and that computer control does not change that.",
+      "Comments: on Linux, Noyau can now answer the comments under your own TikTok videos from your computer, without an API. You allow it for TikTok alone, and nothing leaves without the same checks as on YouTube and Instagram. When TikTok does not show clearly that the answer is there, Noyau says it does not know instead of sending it again.",
+      "Plugins that look for a project's social accounts, such as Social, now also find the ones its own playbooks created: a channel made with the YouTube playbook is proposed even when no file of the project names it.",
     ] },
   },
   {
