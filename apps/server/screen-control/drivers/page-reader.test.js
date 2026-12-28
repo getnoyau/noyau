@@ -34,6 +34,12 @@ class Node:
         self.calls = getattr(self, "calls", 0) + 1
         self.known = getattr(self, "known", {})
         if self.calls == self.spec.get("movesAfter"): self.spec["children"].append(self.spec["children"].pop(0))
+        # losesAfter: its first entry goes away and answers nothing from then on, as a new one comes at the end.
+        if self.calls == self.spec.get("losesAfter"):
+            gone = self.spec["children"].pop(0); self.spec["children"].append({"role": "static", "name": "New"})
+            if id(gone) in self.known: self.known[id(gone)].spec = {"isHidden": True}
+        if self.calls == self.spec.get("growsAfter"): self.spec["children"].insert(0, {"role": "static", "name": "Newest", "text": "Newest"})
+        if index >= len(self.spec["children"]): return self.tell(None, None)
         child = self.known.setdefault(id(self.spec["children"][index]), Node(self.spec["children"][index]))
         child.is_frozen = child.is_frozen or self.is_frozen
         child.parent = self
@@ -250,7 +256,41 @@ test("a very long list is read in order up to the cut, and one that moves meanwh
   const cut = list({}, 0.01);
   assert.ok(textsOf(cut).length > 100 && textsOf(cut).length < 1200 && isInOrder(cut), "what comes before the cut is there");
   assert.deepEqual([cut.isTruncated, cut.hasGap], [true, false]);
-  assert.equal(list({ movesAfter: 501 }).hasGap, true, "one entry was skipped without a word");
+  for (const call of [2, 499, 500, 501, 502, 700, 1001, 1500]) assert.equal(list({ movesAfter: call }).hasGap, true, `one entry was skipped without a word: call ${call}`);
+});
+
+test("a short list that changes while it is read has a hole: an entry skipped, or gone before its turn", () => {
+  const list = (rest) => documentOf([block(Array.from({ length: 40 }, (_, index) => block([words(`Line ${index}`)])), rest)]);
+  assert.equal(list({}).hasGap, false);
+  for (let call = 2; call <= 80; call += 1) {
+    for (const change of ["movesAfter", "losesAfter"]) {
+      const answer = list({ [change]: call });
+      const numbers = textsOf(answer).flatMap((text) => /^Line (\d+)$/.exec(text)?.[1] ?? []).map(Number);
+      const isWhole = numbers.length === 40 && numbers.every((number, index) => number === index);
+      assert.ok(answer.hasGap || isWhole, `${change} at call ${call}: ${numbers}`);
+      if (call <= 40) assert.equal(answer.hasGap, true, `${change} at call ${call}`);
+    }
+  }
+  // Pushed behind the last place that was asked for.
+  const grown = list({ growsAfter: 1 });
+  assert.deepEqual([grown.hasGap, textsOf(grown).at(-1)], [false, "Line 39"]);
+});
+
+test("what is written in a box is never the name of the link or the button around it, nor of a title that can be written in", () => {
+  const DRAFT = "an answer nobody has sent";
+  const box = { role: "section", states: ["EDITABLE"], name: "Note", text: DRAFT, children: [words(DRAFT)] };
+  for (const role of ["link", "push-button", "list-item", "menu-item", "page-tab"]) {
+    for (const inner of [box, block([block([box])])]) {
+      const answer = documentOf([{ role, name: `Edit note ${DRAFT}`, href: POST, children: [words("Edit note"), inner] }, words("After")]);
+      assert.ok(!JSON.stringify(answer).includes(DRAFT), `${role}: ${JSON.stringify(answer.lines)}`);
+      assert.deepEqual([textsOf(answer), answer.fields, answer.hasGap], [["Edit note", "Note", "After"], [{ label: "Note", isFilled: true }], false], role);
+      if (role === "link") assert.deepEqual(answer.links, [{ label: "", href: POST }]);
+    }
+  }
+  const title = documentOf([{ role: "heading", states: ["EDITABLE"], name: DRAFT, text: DRAFT }]);
+  assert.deepEqual([title.lines, title.fields], [[], [{ label: "", isFilled: true }]]);
+  const plain = documentOf([{ role: "link", name: "ana", href: POST, children: [words("ana")] }]);
+  assert.deepEqual(plain.links, [{ label: "ana", href: POST }]);
 });
 
 test("a document has the address its page gives, never one from a bar, and no other window is read in its place", () => {

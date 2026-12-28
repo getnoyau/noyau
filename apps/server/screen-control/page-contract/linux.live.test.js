@@ -59,6 +59,6 @@ test("an answer typed but not sent is never told as a line of the page", options
 test("a page too long to be read says that its end is missing", options, (t) => readUntil(t, { kind: "long" }, checkLong));
 test("a page that changes while it is read never hides a hole", options, async (t) => {
   let looks = 0;
-  // Several readings: one of them could fall between two changes.
-  await readUntil(t, { kind: "changing" }, (document) => { checkChanging(document); looks += 1; if (looks < 5) throw new Error("once more"); });
+  // Many readings: a hole can fall between two of them.
+  await readUntil(t, { kind: "changing" }, (document) => { checkChanging(document); looks += 1; if (looks < 15) throw new Error("once more"); });
 });

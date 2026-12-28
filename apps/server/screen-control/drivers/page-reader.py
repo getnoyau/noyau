@@ -493,6 +493,8 @@ ONE_LINE = ("button", "input", "select", "menuitem", "tab", "listitem", "option"
 MAX_DOCUMENT_CHARS = 200000
 MAX_DOCUMENT_NODES = 60000
 BATCH = 500
+# What was read is checked once more, also when the time of the page is over.
+CHECK_SECONDS = 2.0
 LETTER = re.compile(r"[^\W\d_]")
 
 
@@ -567,25 +569,50 @@ class Document:
         x, y, width, height = self.place(node)
         return {"x": x, "y": y, "width": width, "height": height} if width > 0 and height > 0 else None
 
-    def inside(self, node, count):
+    def inside(self, node, count, depth, is_inline):
         """The children a few at a time, each read before the next ones are asked for: a list of thousands takes longer than the
         page has, and what comes before the cut is whole."""
-        last = None
-        for start in range(0, count, BATCH):
-            # The list moved while its first part was read: some of it may have been skipped.
-            if start and (last is None or ask(node.get_child_at_index, start - 1) != last):
-                self.has_gap = True
-            found = []
-            for index in range(start, min(start + BATCH, count)):
-                if time.monotonic() > self.deadline:
-                    raise OutOfRoom
-                last = ask(node.get_child_at_index, index)
-                if last:
-                    found.append(last)
-                else:
-                    # One that went away while the page changed.
+        start, last = 0, None
+        while start < count:
+            taken = []
+            try:
+                for index in range(start, min(start + BATCH, count)):
+                    if time.monotonic() > self.deadline:
+                        raise OutOfRoom
+                    taken.append(ask(node.get_child_at_index, index))
+                for child in taken:
+                    if child:
+                        self.walk(child, depth + 1, is_inline)
+            finally:
+                count = self.still(node, start - 1 if start else 0, ([last] if start else []) + taken)
+            start, last = start + len(taken), taken[-1]
+
+    def still(self, node, start, taken):
+        """The same children at the same places once they are read, or something may have been skipped, or gone before it was read: an
+        element that is gone answers as an empty one does. -> how many there are by now: those pushed behind the last are read too."""
+        try:
+            if time.monotonic() > self.deadline + CHECK_SECONDS:
+                raise TimeoutError
+            fresh = getattr(node, "clear_cache_single", None)
+            if fresh:
+                fresh()
+            for index, child in enumerate(taken, start):
+                if not child or ask(node.get_child_at_index, index) != child:
                     self.has_gap = True
-            yield from found
+                    break
+            return ask(node.get_child_count)
+        except Exception:
+            self.has_gap = True
+            return 0
+
+    def holds_box(self, node, depth=0):
+        """Whether a person can write inside: the browser then names the element with what they wrote, sent or not."""
+        if time.monotonic() > self.deadline:
+            raise OutOfRoom
+        for child in children(node):
+            if depth > MAX_DEPTH or ask(child.get_state_set).contains(Atspi.StateType.EDITABLE) or self.holds_box(child, depth + 1):
+                return True
+        return False
 
     def walk(self, node, depth=0, is_inline=False):
         self.seen += 1
@@ -610,9 +637,18 @@ class Document:
         tag, kind = ROLES.get(name, ("", ""))
         if states.contains(Atspi.StateType.EDITABLE) or kind in ("text", "password"):
             # What it holds is never told: only whether it holds something, null when nobody can know.
-            self.fields.append({"label": label[:120], "isFilled": None if kind == "password" else bool(text_in(node).strip())})
+            held = text_in(node).strip()
+            # Not a box by its role: a title or a button that can be written in is named with what it holds.
+            if held and kind not in ("text", "password"):
+                label = "" if " ".join(held.split()) in " ".join(label.split()) else label
+            self.fields.append({"label": label[:120], "isFilled": None if kind == "password" else bool(held)})
             self.alone(label, "field")
             return
+        if label and (tag == "a" or tag in ONE_LINE) and self.holds_box(node):
+            # Read part by part instead: its own words, and the box as a box.
+            if tag == "a":
+                self.links.append({"label": "", "href": link_url(node)})
+            label = tag = ""
         if tag == "a":
             text = label.strip()
             self.links.append({"label": text[:120], "href": link_url(node)})
@@ -635,8 +671,7 @@ class Document:
             self.end_line()
             # A link among words belongs to their line; beside a date or other links it stands alone.
             is_inline = bool(LETTER.search(self.words(node)))
-        for child in self.inside(node, count):
-            self.walk(child, depth + 1, is_inline)
+        self.inside(node, count, depth, is_inline)
         if is_block:
             self.end_line()
 
