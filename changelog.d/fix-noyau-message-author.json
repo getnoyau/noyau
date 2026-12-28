@@ -1,6 +1,0 @@
-{
-  "kind": "patch",
-  "en": [
-    "Messages that Noyau itself sends to an agent, such as a mission reminder, no longer look like yours in the conversation: they appear in purple under the name Noyau."
-  ]
-}

@@ -5,7 +5,7 @@
 // package.json's version (test/changelog.test.js). A release translates it, then takes its notes from it (scripts/release-notes.mjs).
 export const CHANGELOG = [
   {
-    from: "0.367.0", to: "0.377.0", start: "2026-12-26", end: "2026-12-27",
+    from: "0.367.0", to: "0.378.0", start: "2026-12-26", end: "2026-12-28",
     en: { title: "Latest improvements", items: [
       "Comments: each network now says whether it is ready to send, and gives the one thing left to do. Noyau reads which account is signed in to your Chrome, without typing anything, and asks before it keeps it for the project. “Automatic” now means your own computer, the official APIs are an advanced choice, and you can start a round at any time.",
       "Comments: several projects can now comment from one Chrome, each with its own account. Noyau reads the signed-in account again before typing and before sending. If two projects need the same site, the second one waits its turn, and no other agent can act on that site meanwhile. If another account is in front, nothing is sent and the page says which one to choose.",
@@ -43,6 +43,8 @@ export const CHANGELOG = [
       "Copy your Noyau to as many paired machines as you want: several receive at once, a slow or unreachable one no longer holds back the others, and each receiving machine decides how much space each copy may take.",
       "Settings > Computer control now has a default mode for your agents, Supervised or Autonomous. It stays Supervised unless you change it, a mode you chose for one agent wins, and confirmation cards, captchas, codes and passwords still wait for you. After a restore, computer control, this mode and “All my agents” start off.",
       "On a Mac with macOS 14 or newer, screen control can now be set up from Settings like on other computers, with no environment variable. It stays off until you turn it on. Its texts name the right stop keys for your computer and no longer assume Chrome.",
+      "When the active computer is down, another paired computer can take over with one press, with the same projects, agents and conversations. The old one steps back when it returns, and the phone app opens the active one.",
+      "Messages that Noyau itself sends to an agent, such as a mission reminder, no longer look like yours in the conversation: they appear in purple under the name Noyau.",
     ] },
   },
   {
