@@ -150,9 +150,11 @@ export function macosDriver({ env = process.env, command = null, args = [] } = {
     // beforeEach throws to stop between two characters (the person took the screen back).
     async type(text, beforeEach) {
       needKeyboardOwner();
-      for (const char of text) {
+      // A line break or a tab sent as a character is dropped by web editors (YouTube Studio): they are keys, as on Linux and Windows.
+      for (const char of String(text).replace(/\r\n?/g, "\n")) {
         await beforeEach?.();
-        await result("type", { text: char });
+        if (char === "\n" || char === "\t") await result("press", { combo: char === "\n" ? "Enter" : "Tab" });
+        else await result("type", { text: char });
       }
     },
 

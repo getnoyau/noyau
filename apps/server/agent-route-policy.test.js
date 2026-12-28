@@ -98,6 +98,11 @@ test("agent route policy: agents fill module trackers (image post ideas) and the
   for (const [method, url] of [["GET", "/api/modules/m1/tracker"], ["POST", "/api/modules/m1/tracker/items"], ["PATCH", "/api/modules/m1/tracker/items/i1"], ["PUT", "/api/modules/m1/tracker/order"], ["PUT", "/api/modules/m1/tracker/tags/theme"], ["GET", "/api/modules/m1/tracker/items/i1/image/visual"], ["POST", "/api/modules/m1/tracker/items/i1/image/visual"]]) assert.ok(agentRouteAllowed(method, url), `${method} ${url}`);
 });
 
+test("agent route policy: an agent reads the avatar and banner of its run's form, and nothing else under images", () => {
+  for (const kind of ["avatar", "banner"]) assert.ok(agentRouteAllowed("GET", `/api/agent/playbooks/pbr-1/images/${kind}`), kind);
+  for (const [method, url] of [["GET", "/api/agent/playbooks/pbr-1/images/other"], ["POST", "/api/agent/playbooks/pbr-1/images/avatar"]]) assert.equal(agentRouteAllowed(method, url), false, `${method} ${url}`);
+});
+
 test("agent route policy: every route the agent scripts and hooks call is allowed", () => {
   for (const [command, routes] of Object.entries(SCRIPT_ROUTES)) {
     for (const [method, url] of routes) assert.ok(agentRouteAllowed(method, url), `${command}: ${method} ${url}`);

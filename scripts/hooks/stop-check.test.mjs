@@ -6,7 +6,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { versionProblems, targetedTests, needsBuild, acquireLock, commitCache, cachedVerdict } from "./stop-check.mjs";
+import { versionProblems, targetedTests, needsBuild, acquireLock, commitCache, cachedVerdict, tmpBase, isEnvironmentFailure, sessionStartedAt } from "./stop-check.mjs";
 
 const hook = path.join(path.dirname(fileURLToPath(import.meta.url)), "stop-check.mjs");
 
@@ -85,7 +85,7 @@ function repo(t) {
   // Through a linked folder, as in a macOS temp folder: the hook must not end without checking.
   fs.symlinkSync(path.dirname(hook), path.join(state, "linked"));
   const stop = (extra = {}) => spawnSync(process.execPath, [path.join(state, "linked", path.basename(hook))], { cwd: root, input: JSON.stringify({ cwd: root }), encoding: "utf8", env: { ...env, ...extra } });
-  return { write, commit, stop, state };
+  return { write, commit, stop, state, git, root, env };
 }
 
 test("hook: uncommitted changes never block; a new failing commit blocks three times, then lets go; a fixed commit passes", (t) => {
@@ -123,4 +123,57 @@ test("hook: while another check holds the lock, a missing fragment still blocks 
   assert.doesNotMatch(result.stderr, /Unit tests fail/);
   fs.rmSync(path.join(state, "lock"));
   assert.match(stop().stderr, /Unit tests fail/, "not cached: checked again once the lock is free");
+});
+
+test("macOS gets a short temporary folder: a tmux socket under its own passes the system's limit", () => {
+  assert.equal(tmpBase("darwin"), "/tmp");
+  assert.equal(tmpBase("linux"), os.tmpdir());
+});
+
+test("a failure of the machine is checked again instead of replayed from the cache, within the same three blocks", (t) => {
+  assert.ok(isEnvironmentFailure({ output: "error connecting to /var/folders/x/sock (File name too long)" }));
+  assert.ok(isEnvironmentFailure({ timedOut: true, output: "" }));
+  assert.ok(!isEnvironmentFailure({ output: "not ok 1 - sum" }));
+  assert.equal(cachedVerdict({ ok: false, problems: ["x"], blocks: 1, isEnvironment: true }), null);
+  assert.deepEqual(cachedVerdict({ ok: false, problems: ["x"], blocks: 3, isEnvironment: true }), { exit: 0, warning: true });
+
+  const { write, commit, stop, state } = repo(t);
+  const marker = path.join(state, "full");
+  fs.writeFileSync(marker, "");
+  write("lib/sum.test.js", `import test from "node:test"; import fs from "node:fs";\ntest("disk", () => { if (fs.existsSync(${JSON.stringify(marker)})) throw new Error("ENOSPC: no space left on device"); });\n`);
+  write("changelog.d/fix.json", JSON.stringify({ kind: "patch", en: ["Fine."] }));
+  commit("check the disk");
+  assert.match(stop().stderr, /block 1\/3/);
+  fs.rmSync(marker);
+  const again = stop();
+  assert.equal(again.status, 0, again.stderr);
+});
+
+test("commits already on another main are not this branch's to judge", (t) => {
+  const { write, commit, stop, git } = repo(t);
+  // Someone else's work, ahead of origin/main but on the private main: it breaks the tests and has no fragment.
+  write("lib/sum.js", "export const sum = (a, b) => a - b;\n");
+  commit("someone else's");
+  git("update-ref", "refs/remotes/private/main", "HEAD");
+  assert.equal(stop().status, 0, stop().stderr);
+  write("lib/own.js", "export const own = 1;\n");
+  commit("mine");
+  const result = stop();
+  assert.equal(result.status, 2);
+  assert.match(result.stderr, /no changelog fragment/);
+  assert.doesNotMatch(result.stderr, /Unit tests fail/);
+});
+
+test("commits made before the agent's session started are not judged", (t) => {
+  const { write, commit, root, state, env } = repo(t);
+  write("lib/sum.js", "export const sum = (a, b) => a - b;\n");
+  commit("older work");
+  const transcript = path.join(state, "session.jsonl");
+  const run = (at) => {
+    fs.writeFileSync(transcript, `{"type":"summary"}\n{"timestamp":"${new Date(at).toISOString()}"}\n`);
+    return spawnSync(process.execPath, [hook], { cwd: root, input: JSON.stringify({ cwd: root, transcript_path: transcript }), encoding: "utf8", env });
+  };
+  assert.equal(sessionStartedAt(path.join(state, "missing")), null);
+  assert.equal(run(Date.now() + 60_000).status, 0);
+  assert.equal(run(Date.now() - 60_000).status, 2);
 });

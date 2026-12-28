@@ -136,6 +136,16 @@ test("handle checks only trust networks whose free handles answer 404", async ()
   assert.equal((await checkHandle("youtube", "noyau", { fetchImpl: async () => { throw new Error("offline"); } })).status, "unknown");
 });
 
+test("the YouTube check answers the consent page, which hides every handle behind a redirect", async () => {
+  // What YouTube does: without a consent cookie every handle is sent to consent.youtube.com.
+  const sent = [];
+  const fetchImpl = async (url, options) => { sent.push(options.headers.cookie || ""); return { status: !options.headers.cookie ? 302 : url.endsWith("@freeone") ? 404 : 200 }; };
+  assert.equal((await checkHandle("youtube", "freeone", { fetchImpl })).status, "free");
+  assert.equal((await checkHandle("youtube", "noyau", { fetchImpl })).status, "taken");
+  assert.deepEqual(sent, ["SOCS=CAI", "SOCS=CAI"]);
+  assert.equal((await checkHandle("youtube", "noyau", { fetchImpl: async () => ({ status: 302 }) })).status, "unknown", "unclear is never free");
+});
+
 test("project facts come from the README, package.json and the origin remote", async () => {
   assert.equal(readmeSummary("# Title\n\n[![badge](x)](y)\n\nNoyau runs your **agents** from [one place](https://x).\n\nMore."), "Noyau runs your agents from one place.");
   assert.equal(readmeSummary("# Only a title"), "");

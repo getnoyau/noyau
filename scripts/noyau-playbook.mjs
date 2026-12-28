@@ -22,7 +22,8 @@ const USAGE = `Usage:
        [--run <run> --step <step>] [--id <item>]          Submit or resubmit an item for review
   node scripts/noyau-playbook.mjs comments [item]             Show outstanding feedback from the founder
   node scripts/noyau-playbook.mjs applied <item> [comment…] Mark feedback as applied (all by default)
-  node scripts/noyau-playbook.mjs ask --run <run> [--step <step>] --question <text> [--options "A,B"] [--wait] [--timeout <minutes>]
+  node scripts/noyau-playbook.mjs ask --run <run> [--step <step>] --question <text> [--option "A" --option "B" | --options "A,B"] [--wait] [--timeout <minutes>]
+       Repeat --option for choices that hold a comma; --options splits on every comma.
        Ask the founder a yes/no (default) or a choice: a card with buttons on the run and a notification.
        --wait blocks until the answer and prints it (exit 2 on timeout: the answer still reaches your conversation)
   node scripts/noyau-playbook.mjs question <run> <question id> [--wait] [--timeout <minutes>]   Read (or wait for) an answer
@@ -30,7 +31,7 @@ const USAGE = `Usage:
   node scripts/noyau-playbook.mjs connect <run> <access>     Authorization URL for an access whose client ID and secret are in the vault:
        the founder approves it in Chrome, Noyau exchanges the code and stores the tokens`;
 
-const FLAGS = new Set(["title", "text", "text-file", "caption", "kind", "file", "url", "at", "run", "step", "id", "question", "options", "timeout"]);
+const FLAGS = new Set(["title", "text", "text-file", "caption", "kind", "file", "url", "at", "run", "step", "id", "question", "options", "option", "timeout"]);
 const SWITCHES = new Set(["wait"]);
 const POLL_MS = 45_000;
 const DEFAULT_WAIT_MINUTES = 30;
@@ -64,7 +65,8 @@ export function parseFlags(args) {
     const name = args[index].startsWith("--") ? args[index].slice(2) : "";
     if (SWITCHES.has(name)) { flags[name] = true; continue; }
     if (!FLAGS.has(name) || args[index + 1] === undefined) throw new Error(`Unknown option or missing value: ${args[index]}\n${USAGE}`);
-    flags[name] = args[index += 1];
+    if (name === "option") (flags.option ||= []).push(args[index += 1]);
+    else flags[name] = args[index += 1];
   }
   return flags;
 }
@@ -85,10 +87,11 @@ export async function reviewBody(flags, readFile = (file) => fs.readFile(file, "
   return body;
 }
 
-// "A,B" or "A, B"; empty = yes / no in the founder's language.
+// --option once per choice, taken as written; else "A,B" or "A, B"; empty = yes / no in the founder's language.
 export function questionBody(flags) {
   if (!flags.run || !flags.question) throw new Error(`Pass --run and --question.\n${USAGE}`);
-  const options = String(flags.options || "").split(",").map((option) => option.trim()).filter(Boolean);
+  if (flags.option && flags.options !== undefined) throw new Error(`Pass --option (once per choice) or --options, not both.\n${USAGE}`);
+  const options = (flags.option || String(flags.options || "").split(",")).map((option) => option.trim()).filter(Boolean);
   return { question: flags.question, ...(options.length ? { options } : {}), ...(flags.step ? { stepId: flags.step } : {}) };
 }
 

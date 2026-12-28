@@ -3,7 +3,8 @@
 // Claude Code Stop hook (.claude/settings.json): checks committed work only. When HEAD has commits ahead of origin/main
 // that were not checked yet: changelog fragment, unit tests of the touched files and, when the web app changed, its build.
 // Results are cached per base..HEAD, so stops without a new commit (questions, progress reports) pass at once, and
-// uncommitted changes never block. Exit 2 sends the reason back to the agent; exit 0 lets it stop. NOYAU_STOP_CHECK=0 turns it off.
+// uncommitted changes never block. Commits already on another main, or made before the agent's session, are not its own.
+// A failure of the machine (no space, a socket path too long, a timeout) is never replayed from the cache. Exit 2 sends the reason back to the agent; exit 0 lets it stop. NOYAU_STOP_CHECK=0 turns it off.
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
@@ -20,6 +21,10 @@ const MAX_TEST_FILES = 30;
 // Blocks allowed for one commit before the hook lets the agent stop with a warning (no endless loop).
 const MAX_BLOCKS = 3;
 const CACHE_DIR = path.join(os.tmpdir(), "noyau-stop-check-cache");
+// macOS's own temporary folder is so long that a tmux socket under it passes the system's limit (104 characters).
+export const tmpBase = (platform = process.platform) => (platform === "darwin" ? "/tmp" : os.tmpdir());
+const ENVIRONMENT_FAILURE = /ENOSPC|No space left on device|ENAMETOOLONG|File name too long|EADDRINUSE|ENOMEM|Cannot allocate memory|EMFILE/;
+export const isEnvironmentFailure = (result) => Boolean(result.timedOut || ENVIRONMENT_FAILURE.test(result.output || ""));
 const TEST_TIMEOUT_MS = 150_000;
 const BUILD_TIMEOUT_MS = 240_000;
 
@@ -60,6 +65,29 @@ function git(root, args) {
 
 export { acquireLock };
 
+// When the agent's session began, from the first dated line of its transcript; null when that cannot be read.
+export function sessionStartedAt(file) {
+  if (!file) return null;
+  let handle = null;
+  try {
+    handle = fs.openSync(file, "r");
+    const buffer = Buffer.alloc(64 * 1024);
+    const text = buffer.toString("utf8", 0, fs.readSync(handle, buffer, 0, buffer.length, 0));
+    const at = Date.parse(/"timestamp"\s*:\s*"([^"]+)"/.exec(text)?.[1] || "");
+    return Number.isFinite(at) ? at : null;
+  } catch { return null; } finally { if (handle !== null) fs.closeSync(handle); }
+}
+
+// Where the branch leaves the closest main: origin/main may be far behind the private or local one, and what is already
+// there belongs to others. The checked-out branch itself does not count, or its own commits would never be judged.
+export function judgedBase(root, head, preferred = "origin/main") {
+  const current = git(root, ["symbolic-ref", "-q", "HEAD"]);
+  const mains = (git(root, ["for-each-ref", "--format=%(refname)", "refs/heads/main", "refs/remotes/*/main"]) || "").split("\n").filter((ref) => ref && ref !== current);
+  const bases = [...new Set([preferred, ...mains].map((ref) => git(root, ["merge-base", head, ref])).filter(Boolean))];
+  const ahead = (base) => Number(git(root, ["rev-list", "--count", `${base}..${head}`]) ?? Infinity);
+  return bases.sort((a, b) => ahead(a) - ahead(b))[0] || null;
+}
+
 // Result per checked commit range: { ok, problems, blocks }.
 export function commitCache(directory = CACHE_DIR) {
   const file = (key) => path.join(directory, `${key.replace(/[^\w.-]/g, "_")}.json`);
@@ -74,6 +102,8 @@ export function cachedVerdict(entry) {
   if (!entry) return null;
   if (entry.ok) return { exit: 0 };
   if (entry.blocks >= MAX_BLOCKS) return { exit: 0, warning: true };
+  // The machine failed, not the commit: checked again, the block count kept.
+  if (entry.isEnvironment) return null;
   return { exit: 2, block: true };
 }
 
@@ -82,7 +112,7 @@ function readHookInput() {
 }
 
 function run(root, command, timeout) {
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "noyau-stop-check-"));
+  const tmp = fs.mkdtempSync(path.join(tmpBase(), "nsc-"));
   // NODE_TEST_CONTEXT would make a nested node --test report to its parent and always exit 0.
   const env = { ...process.env, TMPDIR: tmp, NOYAU_STOP_CHECK: "0" };
   delete env.NODE_TEST_CONTEXT;
@@ -107,8 +137,11 @@ function main() {
   const root = git(input.cwd || process.cwd(), ["rev-parse", "--show-toplevel"]);
   if (!root || !fs.existsSync(path.join(root, "apps/site/changelog.mjs"))) return 0;
   const head = git(root, ["rev-parse", "HEAD"]);
-  const base = git(root, ["merge-base", "HEAD", process.env.NOYAU_STOP_BASE || "origin/main"]);
+  const base = head && (process.env.NOYAU_STOP_BASE ? git(root, ["merge-base", "HEAD", process.env.NOYAU_STOP_BASE]) : judgedBase(root, head));
   if (!head || !base || head === base) return 0;
+  const startedAt = sessionStartedAt(input.transcript_path);
+  // Commit times are whole seconds.
+  if (startedAt && !git(root, ["rev-list", "-1", `--since=${Math.floor(startedAt / 1000)}`, `${base}..${head}`])) return 0;
   const cache = commitCache(process.env.NOYAU_STOP_CACHE_DIR || CACHE_DIR);
   const key = `${base}..${head}`;
   const cached = cache.get(key);
@@ -121,6 +154,7 @@ function main() {
   if (!files.length) return 0;
 
   const problems = [];
+  let isEnvironment = false;
   const pkg = (text) => { try { return JSON.parse(text); } catch { return {}; } };
   const committed = (file) => pkg(git(root, ["show", `${head}:${file}`]) || "{}");
   const lock = committed("package-lock.json");
@@ -145,7 +179,8 @@ function main() {
     }
     try {
       if (tests.length) {
-        const result = run(root, memoryBoundCommand([process.execPath, "--test", "--test-concurrency=4", ...tests]), TEST_TIMEOUT_MS);
+        const result = run(root, memoryBoundCommand([process.execPath, "--test", "--test-reporter=tap", "--test-concurrency=4", ...tests]), TEST_TIMEOUT_MS);
+        isEnvironment ||= !result.ok && isEnvironmentFailure(result);
         if (result.timedOut) problems.push(`Unit tests timed out after ${TEST_TIMEOUT_MS / 1000} s: ${tests.join(" ")}`);
         else if (!result.ok) problems.push(`Unit tests fail (node --test ${tests.join(" ")}): ${failedTests(result.output).join("; ") || result.output.slice(-600)}`);
       }
@@ -154,6 +189,7 @@ function main() {
         const outDir = fs.mkdtempSync(path.join(os.tmpdir(), "noyau-stop-build-"));
         try {
           const result = run(root, memoryBoundCommand([process.execPath, path.join(root, "node_modules/vite/bin/vite.js"), "build", "--outDir", outDir, "--emptyOutDir", "--logLevel", "error"]), BUILD_TIMEOUT_MS);
+          isEnvironment ||= !result.ok && isEnvironmentFailure(result);
           if (!result.ok) problems.push(`Web build fails (apps/web changed): ${result.timedOut ? "timed out" : result.output.trim().slice(-600)}`);
         } finally {
           fs.rmSync(outDir, { recursive: true, force: true });
@@ -164,8 +200,9 @@ function main() {
     }
   }
 
-  cache.set(key, { ok: !problems.length, problems, blocks: problems.length ? 1 : 0 });
-  return problems.length ? report(problems, 1) : 0;
+  const blocks = problems.length ? (cached?.blocks || 0) + 1 : 0;
+  cache.set(key, { ok: !problems.length, problems, blocks, ...(isEnvironment ? { isEnvironment } : {}) });
+  return problems.length ? report(problems, blocks) : 0;
 }
 
 if (isMainScript(import.meta.url)) process.exitCode = main();

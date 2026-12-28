@@ -139,3 +139,31 @@ test("noyau-screen reads any window and clicks by text or by place", async (t) =
   await screen("click", "30", "25");
   assert.deepEqual(bodies.slice(1), [{ type: "click", label: "New Window", button: "left", count: 2 }, { type: "click", x: 30, y: 25, button: "left", count: 1 }]);
 });
+
+test("noyau-browser takes --intent apart from the label, and refuses an option it does not know", async (t) => {
+  const calls = [];
+  const server = http.createServer((request, response) => {
+    let raw = "";
+    request.on("data", (chunk) => { raw += chunk; });
+    request.on("end", () => {
+      calls.push(raw ? JSON.parse(raw) : null);
+      response.setHeader("content-type", "application/json");
+      response.end(JSON.stringify({ step: { action: "click" }, state: { url: "http://shop.test/" } }));
+    });
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  t.after(() => server.close());
+  const env = { ...process.env, NOYAU_API_URL: `http://127.0.0.1:${server.address().port}`, NOYAU_AGENT_TOKEN: "nya_test", NOYAU_SESSION_ID: "agent-one" };
+  await run(process.execPath, [script, "click", "Sign in", "--intent", "sign-in"], { env });
+  await run(process.execPath, [script, "press", "Enter", "--intent", "publish"], { env });
+  await run(process.execPath, [script, "type", "#q", "--", "--help", "me"], { env });
+  assert.deepEqual(calls, [
+    { type: "click", selector: "Sign in", intent: "sign-in" },
+    { type: "press", key: "Enter", intent: "publish" },
+    { type: "type", selector: "#q", text: "--help me", secret: false },
+  ]);
+  for (const args of [["click", "Publish", "--force"], ["type", "#q", "hello", "--intent", "publish"], ["go", "http://shop.test/", "--new"], ["click", "x", "--intent=publish"]]) {
+    await assert.rejects(run(process.execPath, [script, ...args], { env }), (error) => error.code === 1 && /Unknown option/.test(error.stderr), args.join(" "));
+  }
+  assert.equal(calls.length, 3, "a refused command does nothing");
+});

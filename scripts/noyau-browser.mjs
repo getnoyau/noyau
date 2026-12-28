@@ -7,6 +7,7 @@ import { print } from "./agent-cli.mjs";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { BOT_CHECK_HINT } from "../apps/server/mission-browser/bot-check.js";
+import { isMainScript } from "./main-script.mjs";
 
 const USAGE = `Usage: node scripts/noyau-browser.mjs <command>
   open [url] [--viewport desktop|tablet|mobile]   start the isolated mission browser (the user sees it in the conversation)
@@ -16,9 +17,10 @@ const USAGE = `Usage: node scripts/noyau-browser.mjs <command>
                            fails when no Chrome is connected: then tell the user, never fall back on your own
   go <url>                 navigate
   read                     page text and clickable controls with their selectors
-  click <selector>         click an element (or: click <x> <y>)
+  click <selector> [--intent <pay|delete|publish|sign-in>]   click an element (or: click <x> <y>); --intent repeats a click
+                           the founder approved with confirm (also on press)
   type <selector> <text>   fill a field (--secret hides the text in the step log)
-  press <key>              Enter, Tab, Escape, ArrowDown, Control+a...
+  press <key> [--intent <kind>]   Enter, Tab, Escape, ArrowDown, Control+a...
   select "<dropdown>" "<option>"   open a dropdown (native or custom), pick the option by its visible text and check the value
   wait-text "<text>" [--timeout <seconds>]   wait until the page shows that text
   confirm <pay|delete|publish|sign-in|plan> "<what will happen>" [--timeout <minutes>]   (plan: Supervised mode, numbered steps, approved once; --summary "<one line>" shows your short version first)
@@ -44,6 +46,8 @@ const USAGE = `Usage: node scripts/noyau-browser.mjs <command>
                            without seeing it: read masks keys. Without a selector, the only key in the page's text;
                            give the selector of the field when the key is in a field
   close
+
+An unknown option is refused. After --, everything is taken as written (type "#q" -- --help).
 
 Rules:
   - The user watches live and can take over: an action refused with "taken over" means wait.
@@ -129,16 +133,38 @@ async function confirm(rest, flag) {
   process.exitCode = 2;
 }
 
+// The options each command takes. Anything else that looks like one is a mistake to report, never a label or a text.
+const OPTIONS = {
+  open: ["--viewport", "--chrome", "--isolated"], click: ["--intent"], press: ["--intent"], type: ["--secret"], "wait-text": ["--timeout"],
+  ask: ["--timeout"], confirm: ["--timeout", "--summary"], "fill-secret": ["--generate", "--name", "--username", "--email", "--url", "--notes", "--selector", "--secret", "--length"],
+  "save-secret": ["--name", "--secret", "--selector"],
+};
+
+export function splitArguments(command, args) {
+  const end = args.indexOf("--");
+  const own = end < 0 ? [...args] : args.slice(0, end);
+  const unknown = own.find((value) => /^--[a-z][a-z-]*(=.*)?$/i.test(value) && !(OPTIONS[command] || []).includes(value));
+  if (unknown) throw new Error(`Unknown option for ${command}: ${unknown}. See noyau-browser help (after --, text is taken as written).`);
+  return { own, literal: end < 0 ? [] : args.slice(end + 1) };
+}
+
 async function main(argv) {
-  const [command, ...rest] = argv;
+  const [command, ...given] = argv;
   if (!command || command === "help" || command === "--help") return print(USAGE);
   if (!process.env.NOYAU_AGENT_TOKEN || !sessionId) throw new Error("Run this from a Noyau agent (NOYAU_AGENT_TOKEN and NOYAU_SESSION_ID are missing).");
+  const { own: rest, literal } = splitArguments(command, given);
   const flag = (name) => {
     const index = rest.indexOf(name);
     if (index < 0) return null;
     const [, value] = rest.splice(index, 2);
     return value ?? "";
   };
+  // --intent is read before the label is put together, or it would become part of it.
+  const intent = command === "click" || command === "press" ? flag("--intent") : null;
+  const declared = intent ? { intent } : {};
+  const isSecret = command === "type" && rest.includes("--secret");
+  if (isSecret) rest.splice(rest.indexOf("--secret"), 1);
+  rest.push(...literal);
   switch (command) {
     case "open": {
       const viewport = flag("--viewport") || undefined;
@@ -152,15 +178,14 @@ async function main(argv) {
     case "click": {
       // @x,y: the position `read` prints for a control with no selector.
       const at = /^@(\d+),(\d+)$/.exec(rest.join(" ").trim());
-      if (at) return action({ type: "click", x: Number(at[1]), y: Number(at[2]) });
-      return rest.length >= 2 && rest.every((value) => /^\d+$/.test(value)) ? action({ type: "click", x: Number(rest[0]), y: Number(rest[1]) }) : action({ type: "click", selector: rest.join(" ") });
+      if (at) return action({ type: "click", x: Number(at[1]), y: Number(at[2]), ...declared });
+      return rest.length >= 2 && rest.every((value) => /^\d+$/.test(value)) ? action({ type: "click", x: Number(rest[0]), y: Number(rest[1]), ...declared }) : action({ type: "click", selector: rest.join(" "), ...declared });
     }
     case "type": {
-      const isSecret = rest.includes("--secret");
-      const [selector, ...words] = rest.filter((value) => value !== "--secret");
+      const [selector, ...words] = rest;
       return action({ type: "type", selector, text: words.join(" "), secret: isSecret });
     }
-    case "press": return action({ type: "press", key: rest[0] });
+    case "press": return action({ type: "press", key: rest[0], ...declared });
     case "select": return action({ type: "select", selector: rest[0], option: rest.slice(1).join(" ") });
     case "wait-text": {
       const seconds = Number(flag("--timeout")) || 15;
@@ -204,7 +229,9 @@ async function main(argv) {
   }
 }
 
-main(process.argv.slice(2)).catch((error) => {
-  process.stderr.write(`${error.message}\n`);
-  process.exit(1);
-});
+if (isMainScript(import.meta.url)) {
+  main(process.argv.slice(2)).catch((error) => {
+    process.stderr.write(`${error.message}\n`);
+    process.exit(1);
+  });
+}

@@ -79,12 +79,16 @@ export async function runSignup(actions, driver, { plan = {}, log = () => {} } =
   return { ok: true, done, pending: [] };
 }
 
+// YouTube sends a visitor without a consent choice to consent.youtube.com, whatever the handle: this cookie is that choice
+// ("refuse the optional ones"), so the page itself answers.
+const CHECK_COOKIES = { youtube: "SOCS=CAI" };
+
 // Public page check. Only meaningful where a free handle answers 404 (NETWORKS[n].publicCheck); elsewhere the sign-up form decides.
 export async function checkHandle(network, handle, { fetchImpl = fetch } = {}) {
   if (!validHandle(network, handle)) return { handle, status: "invalid", reliable: true };
   if (!NETWORKS[network].publicCheck) return { handle, status: "unknown", reliable: false, hint: `${NETWORKS[network].label} hides this behind sign-in: the sign-up form tells whether it is free.` };
   try {
-    const response = await fetchImpl(profileUrl(network, handle), { method: "GET", redirect: "manual", headers: { "user-agent": "Mozilla/5.0 (Noyau handle check)" }, signal: AbortSignal.timeout(10_000) });
+    const response = await fetchImpl(profileUrl(network, handle), { method: "GET", redirect: "manual", headers: { "user-agent": "Mozilla/5.0 (Noyau handle check)", ...(CHECK_COOKIES[network] ? { cookie: CHECK_COOKIES[network] } : {}) }, signal: AbortSignal.timeout(10_000) });
     return { handle, status: response.status === 404 ? "free" : response.status === 200 ? "taken" : "unknown", reliable: response.status === 404 || response.status === 200 };
   } catch {
     return { handle, status: "unknown", reliable: false };

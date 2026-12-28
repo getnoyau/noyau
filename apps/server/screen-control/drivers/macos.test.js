@@ -62,6 +62,20 @@ test("typing sends one character at a time and stops when beforeEach throws", as
   }
 });
 
+test("line breaks and tabs are keys, not characters a web editor drops", async () => {
+  const log = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "noyau-mac-test-")), "log");
+  try {
+    const driver = withFake({ FAKE_LOG: log });
+    await driver.open(() => {});
+    await driver.type("a\r\nb\n\tc");
+    const sent = fs.readFileSync(log, "utf8").trim().split("\n").map((line) => JSON.parse(line)).filter((entry) => ["type", "press"].includes(entry.cmd)).map((entry) => entry.text ?? `<${entry.combo}>`);
+    assert.deepEqual(sent, ["a", "<Enter>", "b", "<Enter>", "<Tab>", "c"]);
+    driver.close();
+  } finally {
+    fs.rmSync(path.dirname(log), { recursive: true, force: true });
+  }
+});
+
 test("a missing permission is said at open with the pane to open", async () => {
   const screen = withFake({ FAKE_SCREEN: "0" });
   await assert.rejects(screen.open(() => {}), /Screen Recording/);

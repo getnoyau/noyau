@@ -43,6 +43,8 @@ export const AGENT_ROUTES = [
   rule("GET", "/api/agent/playbooks"),
   rule("POST", `/api/agent/playbooks/${ID}/steps/${ID}`),
   rule("GET", `/api/agent/playbooks/${ID}/connections`),
+  // noyau-social.mjs assets: the avatar or banner picked in the run's form (routes: only the source the run holds).
+  rule("GET", `/api/agent/playbooks/${ID}/images/(?:avatar|banner)`),
   rule("POST", `/api/agent/playbooks/${ID}/questions`),
   rule("GET", `/api/agent/playbooks/${ID}/questions/${ID}`),
   rule("POST", `/api/agent/playbooks/${ID}/access/${ID}/connect`),
