@@ -3,6 +3,7 @@ import React from "react";
 import { createRoot } from "react-dom/client";
 import { ComputerControlSettings } from "../apps/web/src/screen-control/computer-control-settings.jsx";
 import { ScreenControlBanner } from "../apps/web/src/screen-control/screen-control-banner.jsx";
+import { ComputerSetupCard } from "../apps/web/src/screen-control/setup-card.jsx";
 import "../apps/web/src/styles.css";
 import "../apps/web/src/ui/modal.css";
 import "../apps/web/src/agent-conversation.css";
@@ -17,13 +18,14 @@ import "../apps/web/src/views/settings-view.css";
 async function api(path, options = {}) {
   const response = await fetch(path, { ...options, headers: { ...(options.headers || {}), "content-type": "application/json" } });
   const body = await response.json().catch(() => ({}));
-  if (!response.ok) throw Object.assign(new Error(body.error || `Error ${response.status}`), { status: response.status });
+  if (!response.ok) throw Object.assign(new Error(body.error || `Error ${response.status}`), { status: response.status, body });
   return body;
 }
 
 createRoot(document.getElementById("root")).render(
   <div className="settings-page" style={{ padding: 16 }}>
     <div className="settings-list"><ComputerControlSettings api={api} /></div>
+    <ComputerSetupCard name="Atlas checkout" />
     <ScreenControlBanner api={api} isEnabled onOpen={() => {}} />
   </div>,
 );

@@ -263,6 +263,10 @@ for (const viewport of VIEWPORTS) {
     await expect(card).toContainText("needs a small helper application");
     await shoot("missing");
     await card.getByRole("button", { name: "Install the helper" }).click();
+    // The guided set-up opens by itself; closed here to go on with the card.
+    await expect(page.getByTestId("computer-setup")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByTestId("computer-setup")).toHaveCount(0);
     await expect(card).toContainText("Allow Screen Recording and Accessibility");
     await shoot("allow");
     await card.getByRole("button", { name: "Open the setting: Screen Recording" }).click();
