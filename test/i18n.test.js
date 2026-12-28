@@ -2,6 +2,8 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import fs from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
 import test from "node:test";
 import { promisify } from "node:util";
 import { LANGUAGES, detectLanguage, isSingular, tr } from "../apps/web/src/i18n.js";
@@ -72,9 +74,22 @@ test("the build starts with the texts of the first bundle and leaves the others 
     const [first, rest] = [await tablePart("build", language, "first"), await tablePart("build", language, "rest")];
     assert.deepEqual([...keys(first), ...keys(rest)].sort(), Object.keys(await table("en")).sort(), "every text is in one of the two");
     assert.ok(keys(first).length < keys(rest).length / 3);
-    // Sign-in, start-up, and a key built from a prefix.
-    for (const key of ["app.startingBoot", "app.newVersionReady", "screenControl.confirm.signIn"]) assert.ok(key in first, key);
+    // Sign-in and start-up.
+    for (const key of ["app.startingBoot", "app.newVersionReady"]) assert.ok(key in first, key);
     assert.ok(!("api.agentNotFound" in first));
+  }
+});
+
+test("a key built from a prefix in the first bundle brings every key under it", async () => {
+  const { firstTexts } = await import("../scripts/first-texts.mjs");
+  const folder = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-first-texts-"));
+  try {
+    await fs.writeFile(path.join(folder, "main.jsx"), "import \"./card.jsx\";\n");
+    await fs.writeFile(path.join(folder, "card.jsx"), "export const title = (kind) => tr(`card.kind.${kind}`);\n");
+    const { keys } = firstTexts(path.join(folder, "main.jsx"), { "card.kind.send": "Send", "card.kind.pay": "Pay", "card.other": "Other" }, new Map());
+    assert.deepEqual([...keys].sort(), ["card.kind.pay", "card.kind.send"]);
+  } finally {
+    await fs.rm(folder, { recursive: true, force: true });
   }
 });
 
