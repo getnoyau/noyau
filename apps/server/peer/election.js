@@ -49,8 +49,9 @@ export function createElection({ id, group, copy = () => null, load, save, send,
   let tried = null;
   let campaigning = false;
   let busyFor = 0;
+  /** @type {Promise<any>} */
   let waiting = Promise.resolve();
-  /** One decision at a time: a vote is on disk before the next message is read. */
+  /** One decision at a time: a vote is on disk before the next message is read. @returns {Promise<any>} */
   const serial = (work) => { const done = waiting.then(work, work); waiting = done.then(() => {}, () => {}); return done; };
 
   const state = async () => (kept ||= (await load()) || { votedEpoch: 0, votedFor: null, won: false });
