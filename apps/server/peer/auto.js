@@ -188,7 +188,7 @@ export function createAuto({ dataDir, member, takeover, source, outgoing, stopAg
     const asking = memberOf(held, String(request.headers["x-noyau-member"] || ""));
     if (!proven(request.headers, asking, { method: "POST", url: request.originalUrl, to: identity.id, body: request.bodyHash || bodyHash("") })) throw new PeerError(403, "not-a-member", "This machine is not a member of the group.");
     const message = request.body || {};
-    if (!["heartbeat", "preVote", "vote"].includes(message.type) || !Number.isSafeInteger(message.epoch) || !Number.isSafeInteger(message.version)) throw new PeerError(400, "bad-request", "Invalid message.");
+    if (!["heartbeat", "preVote", "vote", "handback"].includes(message.type) || !Number.isSafeInteger(message.epoch) || !Number.isSafeInteger(message.version)) throw new PeerError(400, "bad-request", "Invalid message.");
     const reply = await (await election(held.groupId)).handle(asking.id, message);
     if (reply?.granted && message.type === "vote") return { ...reply, proof: identity.sign(voteOf(held.groupId, message.epoch, asking.id, identity.id)) };
     return reply || {};

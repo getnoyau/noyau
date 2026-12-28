@@ -262,6 +262,7 @@ As built:
 - A list made by an election carries the signed votes of a majority; members refuse it otherwise. Between two lists of one epoch, the owner's wins.
 - A frozen machine holds every outgoing action and refuses agent input. **Its agents are stopped, not suspended**: tmux resumes a pane process that is stopped, and agent CLIs are pane processes. Conversations are kept, the turn in progress is lost. Services already started stop with a restart of Noyau.
 - A voter left above the others by a vote it lost does not end the lease: the active renews its lead above that epoch by a real vote, which only a voter following that machine gives (a replaced leader cannot use it to take the lead back). A heartbeat with an older list is refused without keeping the voter waiting.
+- An elected machine that cannot take over gives its epoch back to the active, which acts again.
 - Restarts caused by a lost majority wait twice as long each time (1 minute, up to 1 hour; forgotten after a day). While one waits, outgoing actions stay held.
 - A plain restart of the active machine holds outgoing actions until a majority answers, and stops running agents only if none answers within the lease.
 - The elected machine restores its latest complete copy, restarts, signs the list and turns outgoing actions on. What was waiting to be sent stays listed for a person. Automations come back off, as after any restore.

@@ -14,6 +14,10 @@
 // follows, since no other lease rests on it, and nobody else gives it: a leader replaced without knowing would otherwise
 // take the lead back with old data.
 //
+// A winner that cannot take over, its restore failed, gives its epoch back to the active: it wrote that it leads no
+// longer before saying so, nobody else was elected at that epoch, and those that voted would otherwise leave the active
+// stopped. An active whose list is older than the winner's does not take it: it was replaced meanwhile.
+//
 // Three clocks, since none is enough alone: `mono` stops while a machine sleeps, and `wall` can be set back by as much as
 // it slept. `up` (os.uptime) counts the sleep and ignores the clock's settings, to the second only on some systems.
 
@@ -24,8 +28,8 @@ export const TIMES = Object.freeze({ heartbeat: 5_000, lease: 30_000, quiet: 45_
  * @typedef {{ mono: number, wall: number, up: number }} Instant
  * @typedef {{ epoch: number, number: number }} Copy
  * @typedef {{ epoch: number, version: number, activeId: string, voters: string[], takers: string[] }} Group
- * @typedef {{ votedEpoch: number, votedFor: string | null, won: boolean, keeps?: number }} Kept `keeps`: the epoch a leader
- *   goes on leading under while it asks to be renewed above it
+ * @typedef {{ votedEpoch: number, votedFor: string | null, won: boolean, keeps?: number, gave?: boolean }} Kept `keeps`: the
+ *   epoch a leader goes on leading under while it asks to be renewed above it. `gave`: won, and given back
  */
 
 /**
@@ -59,6 +63,9 @@ export function createElection({ id, group, copy = () => null, load, save, send,
   let followed = null;
   /** The highest epoch a voter refused a heartbeat with. */
   let above = 0;
+  /** When the epoch given back was last offered to the active, and whether it took it. */
+  let offered = null;
+  let taken = false;
   let busyFor = 0;
   /** @type {Promise<any>} */
   let waiting = Promise.resolve();
@@ -82,6 +89,14 @@ export function createElection({ id, group, copy = () => null, load, save, send,
     if (!list || !(await enabled())) return null;
     const mine = await state();
     const current = epochNow(list, mine);
+    if (message.type === "handback") {
+      if (list.activeId !== id || message.epoch <= list.epoch || message.version > list.version) return { ok: false, epoch: current };
+      if (message.epoch < mine.votedEpoch || (message.epoch === mine.votedEpoch && mine.votedFor !== from)) return { ok: false, epoch: current };
+      await store({ votedEpoch: message.epoch, votedFor: id, won: true });
+      followed = id;
+      sent = null;
+      return { ok: true, epoch: message.epoch };
+    }
     if (message.type === "heartbeat") {
       if (message.epoch < current) return { ok: false, epoch: current };
       // A leader whose list is older than this one can never count it: it must not keep it waiting either.
@@ -184,6 +199,7 @@ export function createElection({ id, group, copy = () => null, load, save, send,
       const latest = await state();
       if (latest.votedEpoch !== epoch || latest.votedFor !== id || longest(at) >= times.lease) return false;
       await store({ votedEpoch: epoch, votedFor: id, won: true });
+      taken = false;
       leaseFrom = at;
       sent = null;
       above = 0;
@@ -211,6 +227,11 @@ export function createElection({ id, group, copy = () => null, load, save, send,
       }
       leaseFrom = null;
       above = 0;
+      // Offered until the active takes it; after a restart, offered again, which changes nothing by then.
+      if (mine.gave && mine.votedFor === id && mine.votedEpoch > list.epoch && !taken && (!offered || shortest(offered) >= times.heartbeat)) {
+        offered = now();
+        void Promise.resolve(send(list.activeId, { type: "handback", epoch: mine.votedEpoch, version: list.version })).then((reply) => { taken ||= Boolean(reply?.ok); }, () => {});
+      }
       if (campaigning || !list.takers.includes(id) || shortest(tried || heard) < wait || shortest(heard) < holdFor) return;
       campaigning = true;
       // The next try waits again, so that two candidates do not keep splitting the votes.
@@ -229,7 +250,7 @@ export function createElection({ id, group, copy = () => null, load, save, send,
     busy(ms) { busyFor = ms; sent = null; },
     /** Gives up a lead won but not taken, such as after a restore that failed. */
     async resign() {
-      await serial(async () => { const mine = await state(); if (mine.won) await store({ votedEpoch: mine.votedEpoch, votedFor: mine.votedFor, won: false }); leaseFrom = null; });
+      await serial(async () => { const mine = await state(); if (mine.won) await store({ votedEpoch: mine.votedEpoch, votedFor: mine.votedFor, won: false, gave: true }); leaseFrom = null; });
     },
     kept: state,
   };

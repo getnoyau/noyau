@@ -90,3 +90,12 @@ test("a leader replaced without knowing it cannot renew its way back", async () 
   await elections.c.handle("a", { type: "heartbeat", epoch: 2, version: 1 });
   assert.equal((await elections.c.handle("a", { type: "vote", epoch: 3, version: 1, renew: true, copy: { epoch: 3, number: 0 } })).granted, true);
 });
+
+test("an elected machine that cannot take over gives the lead back, and there is an active again", { timeout: 600_000 }, async () => {
+  for (let seed = 1; seed <= SEEDS; seed += 1) {
+    for (const size of [3, 5]) {
+      const report = await simulate({ seed: seed * 13 + size, size, failing: true });
+      assert.deepEqual([report.violations, report.leasedAtEnd, report.gaps], [[], 1, 0], `seed ${seed}, ${size} machines`);
+    }
+  }
+});

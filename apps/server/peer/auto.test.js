@@ -160,3 +160,16 @@ test("restarts caused by a lost majority wait longer each time, and a computer w
   await until("then happens, the majority still missing", () => a.wantsRestart);
   await back();
 });
+
+test("the active computer acts again when the elected one cannot take over", { timeout: 120_000 }, async (t) => {
+  const { a, b, c } = await three(t);
+  await a.auto.set(true);
+  let tries = 0;
+  b.takeover.start = async () => { tries += 1; throw new Error("no space left on device"); };
+  start(a, b, c);
+  await new Promise((done) => setTimeout(done, FAST.quiet));
+  a.cut = true;
+  await until("elected, and the takeover fails", () => tries === 1);
+  a.cut = false;
+  await until("the active one acts again", () => !a.auto.frozen() && !a.hold.held());
+});

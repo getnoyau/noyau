@@ -16,7 +16,7 @@ const outranks = (a, b) => a.epoch > b.epoch || (a.epoch === b.epoch && a.active
 /** After the faults, time for an election and a restore before the lease must never be missing again. */
 const SETTLED_MS = 4 * 60_000;
 
-export async function simulate({ seed, size = 3, minutes = 20, faults = true, manual = false, calmFor = 8, times = TIMES }) {
+export async function simulate({ seed, size = 3, minutes = 20, faults = true, manual = false, failing = false, calmFor = 8, times = TIMES }) {
   const random = seeded(seed);
   const between = (a, b) => a + random() * (b - a);
   let now = 0, order = 0;
@@ -63,6 +63,8 @@ export async function simulate({ seed, size = 3, minutes = 20, faults = true, ma
       // The data is restored and the machine restarts before it signs the list: its voters are told to wait.
       onElected: (epoch) => {
         report.elections += 1;
+        // Elected, and the restore does not go through: the lead is given up, then or after a while.
+        if (failing && now < calm && random() < 0.5) return void at(between(0, 90_000), () => { if (node.life === life) void node.election.resign(); });
         node.election.busy(120_000);
         at(between(1_000, 90_000), () => {
           if (node.life !== life || node.list.epoch >= epoch) return;
