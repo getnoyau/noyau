@@ -55,21 +55,48 @@ function Confirm({ survey, busy, act, onClose }) {
   </div>;
 }
 
+const UNAVAILABLE = { voters: trKey("peer.auto.needs.voters"), service: trKey("peer.auto.needs.service") };
+
+/** Lets the computers of the group replace the active one without anyone, after the owner read what it costs. */
+function Automatic({ auto, act, busy }) {
+  const [asked, setAsked] = useState(false);
+  const [unreached, setUnreached] = useState([]);
+  const change = () => void act("auto", "/auto", { body: { on: !auto.on, confirm: true } }).then((value) => { if (value) { setAsked(false); setUnreached(value.unreached || []); } });
+  return <>
+    {auto.frozen && <Banner tone="error" title={tr("peer.auto.frozen")}>{tr("peer.auto.frozen.body")}</Banner>}
+    {unreached.length > 0 && <Banner tone="warning" title={tr("peer.auto.unreached", unreached.join(", "))}>{tr("peer.auto.unreached.body")}</Banner>}
+    <SettingsRow className="ny-backup-row" label={tr("peer.auto")} hint={tr(!auto.on && auto.reason ? UNAVAILABLE[auto.reason] : "peer.auto.hint")}>
+      <Switch label={tr("peer.auto")} checked={auto.on} disabled={asked || (!auto.on && Boolean(auto.reason))} onChange={() => setAsked(true)} />
+    </SettingsRow>
+    {asked && <div className="ny-peer-step">
+      {auto.on ? <Banner tone="warning" title={tr("peer.auto.off.title")}>{tr("peer.auto.off.body")}</Banner> : <>
+        <Banner tone="warning" title={tr("peer.auto.freeze.title")}>{tr("peer.auto.freeze.body")}</Banner>
+        <Banner tone="info" title={tr("peer.auto.third.title")}>{tr("peer.auto.third.body", auto.voters)}</Banner>
+      </>}
+      <div className="ny-backup-actions">
+        <Button size="sm" variant="ghost" onClick={() => setAsked(false)}>{tr("common.cancel")}</Button>
+        <Button size="sm" variant="primary" busy={busy === "auto"} onClick={change}>{tr(auto.on ? "peer.auto.off" : "peer.auto.on")}</Button>
+      </div>
+    </div>}
+  </>;
+}
+
 /** Above the pairings: standing by, taking over, what a takeover left to decide. */
 export function Takeover({ status, act, busy }) {
   const [survey, setSurvey] = useState(null);
   const [restart, setRestart] = useState(false);
-  const { offers = [], standby, takeover, destinations, group } = status;
+  const { offers = [], standby, takeover, destinations, group, auto } = status;
   const ungrouped = !group && !standby && destinations.some((item) => item.role === "takeover" && !item.stopped);
-  if (!offers.length && !standby && !takeover && !ungrouped) return null;
+  if (!offers.length && !standby && !takeover && !ungrouped && !auto) return null;
   const open = (groupId) => void act(`survey${groupId}`, `/takeover/${groupId}`).then((value) => value?.groupId && setSurvey(value));
   return <Card className="ny-backup-card" title={tr("peer.take.title")} description={tr("peer.take.description")}>
     <div className="ny-backup-body">
       {restart && <Banner tone="info" title={tr("peer.take.restart")}>{tr("peer.take.restart.body")}</Banner>}
       {takeover?.status === "failed" && <Banner tone="error" title={tr("peer.take.failed")} action={<Button size="sm" busy={busy === "retry"} onClick={() => void act("retry", "/takeover-retry", { body: {} }).then((value) => value && setRestart(true))}>{tr("peer.take.retry")}</Button>}>{tr("peer.take.failed.body", takeover.reason)}</Banner>}
       {takeover?.status === "unchanged" && <Banner tone="error" title={tr("peer.take.unchanged")} action={<Button size="sm" onClick={() => void act("dismiss", "/takeover-result", { method: "DELETE" })}>{tr("peer.take.dismiss")}</Button>}>{takeover.reason || tr("peer.take.unchanged.body")}</Banner>}
+      {takeover?.status === "superseded" && <Banner tone="warning" title={tr("peer.take.superseded")} action={<Button size="sm" onClick={() => void act("dismiss", "/takeover-result", { method: "DELETE" })}>{tr("peer.take.dismiss")}</Button>}>{tr("peer.take.superseded.body")}</Banner>}
       {takeover?.status === "taken" && <>
-        <Banner tone="success" title={tr("peer.take.done")} action={<Button size="sm" onClick={() => void act("dismiss", "/takeover-result", { method: "DELETE" })}>{tr("peer.take.dismiss")}</Button>}>{tr("peer.take.done.body", when(takeover.copyAt))}</Banner>
+        <Banner tone="success" title={tr("peer.take.done")} action={<Button size="sm" onClick={() => void act("dismiss", "/takeover-result", { method: "DELETE" })}>{tr("peer.take.dismiss")}</Button>}>{tr(takeover.automatic ? "peer.take.done.automatic" : "peer.take.done.body", when(takeover.copyAt))}</Banner>
         {takeover.held.length > 0 && <details className="ny-backup-list" open><summary>{tr("peer.held.title", takeover.held.length)}</summary>
           <ul>{takeover.held.map((item, index) => <li key={index}><span>{item.title || tr(HELD[item.kind])}</span><small>{tr(HELD[item.kind])}{item.at ? ` · ${when(item.at)}` : ""}</small></li>)}</ul></details>}
       </>}
@@ -81,6 +108,7 @@ export function Takeover({ status, act, busy }) {
           : <div className="ny-backup-actions"><Button size="sm" busy={busy === "standby"} onClick={() => void act("standby", "/standby/open", { body: {} })}>{tr("peer.standby.open")}</Button></div>}
       </>}
       {ungrouped && <Banner tone="info" title={tr("peer.group.offer")} action={<Button size="sm" variant="primary" busy={busy === "group"} onClick={() => void act("group", "/group", { body: {} })}>{tr("peer.group.allow")}</Button>}>{tr("peer.group.offer.body")}</Banner>}
+      {auto && <Automatic auto={auto} act={act} busy={busy} />}
       {survey ? <Confirm survey={survey} busy={busy} act={act} onClose={(value) => { setSurvey(null); if (value && value.restarting !== undefined) setRestart(true); }} />
         : takeover?.status !== "failed" && offers.map((offer) => <SettingsRow className="ny-backup-row" key={offer.groupId} label={tr("peer.take.from", offer.active)} hint={offer.copy ? tr("peer.take.copyFrom", when(offer.copy.at)) : tr("peer.take.noCopy")}>
           <Button size="sm" busy={busy === `survey${offer.groupId}`} disabled={!offer.copy && !offer.standby} onClick={() => open(offer.groupId)}>{tr("peer.take.action")}</Button>

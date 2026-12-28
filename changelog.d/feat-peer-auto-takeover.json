@@ -1,0 +1,6 @@
+{
+  "kind": "minor",
+  "en": [
+    "Automatic takeover, off by default: with three or more paired computers, another one can take over when the active one stops answering. A computer left alone for 30 seconds stops sending and stops its agents."
+  ]
+}

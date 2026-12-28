@@ -241,7 +241,7 @@ export default function PeerPanel({ api }) {
   const pending = status?.destinations.some((item) => !item.last && !item.lastError && !item.paused && !item.stopped);
   const live = Boolean(status?.destinations.some((item) => item.progress || item.queued)) || Boolean(flow) || Boolean(pending);
   // Later copies happen in the background.
-  const watched = Boolean(status?.destinations.length || status?.received.length || status?.standby);
+  const watched = Boolean(status?.destinations.length || status?.received.length || status?.standby || status?.auto);
   useEffect(() => { void load(); }, [load]);
   useEffect(() => {
     if (!live && !watched) return undefined;

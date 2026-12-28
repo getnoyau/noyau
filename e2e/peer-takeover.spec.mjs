@@ -25,7 +25,13 @@ const states = {
   opened: { ...base, standby: { ...standby, open: true } },
   failed: { ...base, offers: [offer], takeover: { status: "failed", at, reason: "ENOSPC: no space left on device, write", held: [], failed: [] } },
   allow: { ...base, destinations: [paired, { ...paired, id: "d2", name: "Old server", groupNeeds: "update" }] },
+  auto: { ...base, group: "group-1", destinations: [paired], auto: { on: false, frozen: false, reason: null, voters: 3 } },
+  two: { ...base, group: "group-1", destinations: [paired], auto: { on: false, frozen: false, reason: "voters", voters: 2 } },
+  frozen: { ...base, group: "group-1", destinations: [paired], auto: { on: true, frozen: true, reason: null, voters: 3 } },
+  elected: { ...base, takeover: { ...taken, automatic: true } },
+  superseded: { ...base, takeover: { ...taken, status: "superseded" } },
 };
+const AUTOMATIC = new Set(["auto", "two", "frozen"]);
 
 for (const width of [1280, 390]) {
   for (const [name, status] of Object.entries(states)) {
@@ -37,6 +43,7 @@ for (const width of [1280, 390]) {
       page.on("pageerror", (error) => errors.push(error.message));
       const asked = [], sent = [];
       await page.route("**/api/peers", (route) => route.fulfill({ json: status }));
+      await page.route("**/api/peers/auto", (route) => { sent.push(route.request().postDataJSON()); return route.fulfill({ json: { ...status, auto: { ...status.auto, on: !status.auto.on, frozen: false }, unreached: status.auto.on ? ["Attic"] : [] } }); });
       await page.route("**/api/peers/takeover/group-1", (route) => { asked.push(route.request().method()); if (route.request().method() === "POST") sent.push(route.request().postDataJSON());
         return route.fulfill({ json: route.request().method() === "GET" ? survey : { unavailable: [], restarting: false } }); });
       await page.goto(`${noyau.url}/?view=admin&section=stockage&lang=en`);
@@ -47,6 +54,7 @@ for (const width of [1280, 390]) {
         await page.screenshot({ path: info.outputPath(`${label}-${width}.png`) });
       };
       await expect(section.getByText("If the active machine is down")).toBeVisible({ timeout: 60_000 });
+      if (AUTOMATIC.has(name)) await expect(section.getByRole("switch", { name: "Automatic takeover" })).toBeVisible();
       await audit();
       const closed = section.locator("details.ny-backup-list:not([open]) > summary");
       while (await closed.count()) await closed.first().click();
@@ -65,6 +73,25 @@ for (const width of [1280, 390]) {
         await expect(section.getByText("Restart Noyau to finish", { exact: true })).toBeVisible();
         expect(asked).toEqual(["GET", "POST"]);
         expect(sent).toEqual([{ confirm: true, copy: "newer" }]);
+        await audit();
+      }
+      if (name === "two") {
+        await expect(section.getByRole("switch", { name: "Automatic takeover" })).toBeDisabled();
+        await expect(section.getByText("Needs three computers or more.")).toBeVisible();
+      }
+      if (name === "auto" || name === "frozen") {
+        const on = name === "frozen";
+        await section.getByRole("switch", { name: "Automatic takeover" }).click();
+        // What it costs is read before anything is sent.
+        await expect(section.getByText(on ? "Turn automatic takeover off?" : "This computer stops after 30 seconds alone")).toBeVisible();
+        if (!on) await expect(section.getByText("Keep most of your computers on")).toBeVisible();
+        expect(sent).toEqual([]);
+        await audit();
+        await shot(`${name}-confirm`);
+        await section.getByRole("button", { name: on ? "Turn off" : "Turn on" }).click();
+        await expect(section.getByRole("switch", { name: "Automatic takeover" })).toHaveAttribute("aria-checked", String(!on));
+        expect(sent).toEqual([{ on: !on, confirm: true }]);
+        if (on) await expect(section.getByText("Not told yet: Attic")).toBeVisible();
         await audit();
       }
       expect(errors).toEqual([]);
