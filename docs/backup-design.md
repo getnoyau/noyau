@@ -269,7 +269,7 @@ What this guarantees, and what it does not: two elected machines never hold a le
 What this costs, plainly:
 - With automatic takeover on, an active laptop that leaves the network **stops working** after 30 s, because it cannot know whether the others replaced it. Manual mode keeps it working.
 - **Two machines cannot take over automatically**: after a cut, neither is a majority. Add a witness, or take over by hand.
-- A majority of voters must be awake. Choose 3 or 5 machines that stay on as voters; laptops need not vote.
+- Every member votes, a laptop that sleeps included: it counts against the majority, which must be awake. Keep most of the machines of a group on.
 - A lease shows what a healthy old active will do, not that it did. The epoch fences the copies. It cannot fence a third party (a Git host, a social network): a command already running when the lease ends can still finish. Exactly once cannot be promised outside Noyau.
 - If a majority is lost for good, the owner takes over by hand, with the same warning as 9.4.
 

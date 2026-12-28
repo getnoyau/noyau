@@ -9837,9 +9837,9 @@
   "peer.auto.needs.voters": "Dafür braucht es mindestens drei Computer. Der dritte kann auch nur die Kopie aufbewahren.",
   "peer.auto.needs.service": "Noyau muss als Dienst installiert sein, damit es selbst neu starten kann.",
   "peer.auto.freeze.title": "Dieser Computer hält nach 30 Sekunden allein an",
-  "peer.auto.freeze.body": "Erreicht er 30 Sekunden lang die Mehrheit der anderen nicht, sendet und veröffentlicht er nichts mehr, und seine Agenten werden angehalten. Ihre Unterhaltungen bleiben erhalten, der laufende Schritt geht verloren. Das gilt auch für einen Laptop, den du vom Netz nimmst.",
+  "peer.auto.freeze.body": "Erreicht er länger als 30 Sekunden die Mehrheit der anderen nicht, sendet und veröffentlicht er nichts mehr, und seine Agenten werden angehalten. Der laufende Schritt geht verloren. Ihre Unterhaltungen bleiben erhalten, und sie bleiben angehalten, bis du ihnen eine Nachricht schickst. Das gilt auch für einen Laptop, den du vom Netz nimmst.",
   "peer.auto.third.title": "Lass die Mehrheit deiner Computer eingeschaltet",
-  "peer.auto.third.body": "{0} Computer stimmen ab. Für die Übernahme muss mehr als die Hälfte wach und erreichbar sein, mindestens mit einem dritten Stimmberechtigten. Ohne Mehrheit übernimmst du von Hand.",
+  "peer.auto.third.body": "{0} Computer stimmen ab, alle. Ein schlafender Laptop zählt trotzdem, und zwar gegen die Mehrheit: Für die Übernahme muss mehr als die Hälfte wach und erreichbar sein. Ohne Mehrheit hält der aktive Computer an, und du übernimmst von Hand.",
   "peer.auto.off.title": "Automatische Übernahme ausschalten?",
   "peer.auto.off.body": "Dieser Computer arbeitet weiter, wenn er allein ist. Ein Computer, der diese Änderung nicht erhält, könnte ihn dennoch ersetzen.",
   "peer.auto.on": "Einschalten",
@@ -9850,5 +9850,5 @@
   "peer.auto.unreached.body": "Sie erfahren es, sobald sie erreichbar sind. Bis dahin könnten sie diesen Computer noch ersetzen.",
   "peer.take.superseded": "Ein anderer Computer hat zuerst übernommen",
   "peer.take.superseded.body": "Die Kopie wurde hier wiederhergestellt, aber dieser Computer führt die Gruppe nicht. Von ihm geht nichts von selbst hinaus.",
-  "peer.take.done.automatic": "Der aktive Computer antwortete nicht mehr und die anderen haben diesen gewählt. Er hat die Kopie vom {0} wiederhergestellt."
+  "peer.take.done.automatic": "Der aktive Computer antwortete nicht mehr und die anderen haben diesen gewählt. Er hat die Kopie vom {0} wiederhergestellt. Automatisierungen sind aus, die Agenten warten auf eine Nachricht und die Computersteuerung ist aus."
 }

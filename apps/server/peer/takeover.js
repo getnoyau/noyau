@@ -23,6 +23,11 @@ export const MACHINE_ENTRIES = ["tls", "server.json", "instance-id"];
 const takeoverFile = (dataDir) => path.join(dataDir, "peers", "takeover.json");
 const resultFile = (dataDir) => path.join(dataDir, "peers", "takeover-result.json");
 
+/** What the owner is told after a takeover nobody pressed, or null. */
+export const takeoverNotice = (taken) => (taken?.status === "taken" && taken.automatic ? { kind: "info", level: "alert", title: "Another computer took over",
+  body: "This one was elected and leads now. Automations are off, agents wait for a message and computer control is off. Turn back on what you need.",
+  tag: `peer-elected-${taken.at}`, url: "/?view=settings&section=peers" } : null);
+
 export const takeoverResult = (dataDir) => readJsonFile(resultFile(dataDir), null);
 export const takeoverPending = (dataDir) => readJsonFile(takeoverFile(dataDir), null);
 

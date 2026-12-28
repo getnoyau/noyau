@@ -3,6 +3,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { FAST, machines } from "../test-support/peer-machines.js";
+import { takeoverNotice } from "./takeover.js";
 
 const until = async (what, check, ms = 30_000) => {
   const end = Date.now() + ms;
@@ -51,6 +52,7 @@ test("a majority replaces an active computer that left, which stops first and co
   const { taken } = await b.restart();
   assert.equal(taken?.status, "taken");
   assert.equal(taken.automatic, true);
+  assert.match(takeoverNotice(taken).body, /Automations are off/);
   const list = await b.group();
   assert.deepEqual([list.activeId, list.by, list.auto, list.epoch], [await id(b), "election", true, 2]);
   start(b);

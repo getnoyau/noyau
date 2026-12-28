@@ -9837,9 +9837,9 @@
   "peer.auto.needs.voters": "Hacen falta al menos tres ordenadores. El tercero puede limitarse a guardar la copia.",
   "peer.auto.needs.service": "Noyau debe estar instalado como servicio para poder reiniciarse solo.",
   "peer.auto.freeze.title": "Este ordenador se detiene tras 30 segundos solo",
-  "peer.auto.freeze.body": "Si no logra contactar con la mayoría de los demás durante 30 segundos, no envía ni publica nada y sus agentes se detienen. Sus conversaciones se conservan, el turno en curso se pierde. También le ocurre a un portátil que saques de la red.",
+  "peer.auto.freeze.body": "Si no logra contactar con la mayoría de los demás durante más de 30 segundos, no envía ni publica nada y sus agentes se detienen. El turno en curso se pierde. Sus conversaciones se conservan y siguen detenidos hasta que les envíes un mensaje. También le ocurre a un portátil que saques de la red.",
   "peer.auto.third.title": "Deja encendida la mayoría de tus ordenadores",
-  "peer.auto.third.body": "Votan {0} ordenadores. El relevo necesita más de la mitad despiertos y accesibles, con al menos un tercer votante. Sin mayoría, tomas el relevo a mano.",
+  "peer.auto.third.body": "Votan {0} ordenadores, todos. Un portátil en reposo también cuenta, y cuenta en contra de la mayoría: el relevo necesita más de la mitad despiertos y accesibles. Sin mayoría, el ordenador activo se detiene y tomas el relevo a mano.",
   "peer.auto.off.title": "¿Desactivar el relevo automático?",
   "peer.auto.off.body": "Este ordenador sigue trabajando cuando está solo. Un ordenador que no reciba este cambio aún podría sustituirlo.",
   "peer.auto.on": "Activar",
@@ -9850,5 +9850,5 @@
   "peer.auto.unreached.body": "Lo sabrán en cuanto sean accesibles. Hasta entonces aún podrían sustituir a este ordenador.",
   "peer.take.superseded": "Otro ordenador tomó el relevo antes",
   "peer.take.superseded.body": "La copia se restauró aquí, pero este ordenador no dirige el grupo. Nada sale de él por sí solo.",
-  "peer.take.done.automatic": "El ordenador activo dejó de responder y los demás eligieron este. Restauró la copia del {0}."
+  "peer.take.done.automatic": "El ordenador activo dejó de responder y los demás eligieron este. Restauró la copia del {0}. Las automatizaciones están desactivadas, los agentes esperan un mensaje y el control del ordenador está desactivado."
 }

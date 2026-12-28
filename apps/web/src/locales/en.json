@@ -9837,9 +9837,9 @@
   "peer.auto.needs.voters": "Needs three computers or more. The third one may only keep the copy.",
   "peer.auto.needs.service": "Needs Noyau installed as a service, so that it can restart on its own.",
   "peer.auto.freeze.title": "This computer stops after 30 seconds alone",
-  "peer.auto.freeze.body": "If it cannot reach most of the others for 30 seconds, it sends and publishes nothing, and its agents are stopped. Their conversations are kept, the turn in progress is lost. This also happens to a laptop you take off the network.",
+  "peer.auto.freeze.body": "If it cannot reach most of the others for more than 30 seconds, it sends and publishes nothing, and its agents are stopped. The turn in progress is lost. Their conversations are kept, and they stay stopped until you send them a message. This also happens to a laptop you take off the network.",
   "peer.auto.third.title": "Keep most of your computers on",
-  "peer.auto.third.body": "{0} computers vote. Takeover needs more than half of them awake and reachable, a third voter at least. Without a majority you take over by hand.",
+  "peer.auto.third.body": "{0} computers vote, all of them. A laptop that sleeps still counts, and counts against the majority: takeover needs more than half awake and reachable. Without a majority the active computer stops, and you take over by hand.",
   "peer.auto.off.title": "Turn automatic takeover off?",
   "peer.auto.off.body": "This computer keeps working when it is alone. A computer that does not get this change could still replace it.",
   "peer.auto.on": "Turn on",
@@ -9850,5 +9850,5 @@
   "peer.auto.unreached.body": "They learn it when they can be reached. Until then they could still replace this computer.",
   "peer.take.superseded": "Another computer took over first",
   "peer.take.superseded.body": "The copy was restored here, but this computer does not lead. Nothing goes out from it on its own.",
-  "peer.take.done.automatic": "The active computer stopped answering and the others chose this one. It restored the copy of {0}."
+  "peer.take.done.automatic": "The active computer stopped answering and the others chose this one. It restored the copy of {0}. Automations are off, agents wait for a message and computer control is off."
 }

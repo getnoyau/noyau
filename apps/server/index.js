@@ -222,6 +222,7 @@ import { aiWorkerRoutes } from "./routes/ai-workers.js";
 import { storageRoutes } from "./routes/storage.js";
 import { backupRoutes } from "./routes/backups.js";
 import { bootPeers, createPeers } from "./peer/index.js";
+import { takeoverNotice } from "./peer/takeover.js";
 import { isSignedInPerson } from "./http/signed-in-person.js";
 import { standbyRefusal, standbyState } from "./peer/member.js";
 import { peerKeeperRoutes } from "./peer/keeper-routes.js";
@@ -2216,6 +2217,9 @@ const backupService = new BackupService({
   outgoing,
 });
 if (process.env.NOYAU_BACKUP !== "off") backupService.start();
+// Nobody pressed: the owner is told what came back switched off.
+const elected = takeoverNotice(taken);
+if (elected) void reminders.notify(primaryProfileId, elected).catch(swallow("peer.elected"));
 if (outgoing.current()) void reminders.notify(primaryProfileId, { kind: "info", level: "alert", title: "Outgoing actions are paused", body: "This Noyau was restored. Turn them on in Administration > Storage and backups.", tag: `backup-outgoing-${outgoing.current()?.since}`, url: "/?view=admin&section=stockage" });
 // The restart that applies a restore; only the installed service can bring itself back, and a test instance never touches it.
 const restartForRestore = async () => {
