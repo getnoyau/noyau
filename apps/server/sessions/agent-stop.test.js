@@ -234,3 +234,11 @@ test("a message written by a person ends the hold as soon as it is sent", async 
   assert.equal(pane.stop.isHeld(ID), false);
   await sending;
 });
+
+test("an agent nothing may write to is sent nothing, queued or at once, and the order of sends is kept", async () => {
+  const pane = swallowingPane();
+  pane.tmux.refusal = async ({ byPerson }) => new Error(byPerson ? "standby, person" : "standby");
+  await assert.rejects(pane.tmux.submit(ID, "from a schedule"), /^Error: standby$/);
+  await assert.rejects(pane.tmux.submit(ID, "from a person", { force: true, byPerson: true }), /standby, person/);
+  assert.equal(pane.enters(), 0);
+});

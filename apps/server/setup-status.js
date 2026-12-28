@@ -62,6 +62,16 @@ export async function agentsStatus({ home = os.homedir(), env = process.env, run
   }));
 }
 
+// Whether this machine can run an engine. macOS keeps Claude's own sign-in in the Keychain, where no file shows it:
+// the engine is then asked. An engine Noyau cannot check is not reported as missing.
+export async function engineSignedIn(engine, { claudeAccounts, agents = SETUP_AGENTS, ...options } = {}) {
+  const asked = agents.filter((agent) => agent.id === engine);
+  if (!asked.length) return true;
+  const [status] = await agentsStatus({ ...options, agents: asked });
+  if (status.signedIn) return true;
+  return engine === "claude" && status.installed && Boolean((await claudeAccounts?.inspect())?.connected);
+}
+
 async function tailscaleState(bin, run) {
   try {
     const { stdout } = await run(bin, ["status", "--json"], { timeout: 4000 });

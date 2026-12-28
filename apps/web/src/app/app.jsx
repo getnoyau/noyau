@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { HoverTipHost } from "../ui/hover-tip.jsx";
+import { followServerGroup } from "../group-follow.js";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { registerNativeOfflineShell } from "../native-offline-shell.js";
 import { ThreadsHost } from "../threads/threads-host.jsx";
@@ -244,6 +245,14 @@ export function App() {
   }, [menu]);
 
   useEffect(() => { registerNativeOfflineShell({ native: isNative, origin: location.origin, server: nativeServer(), serviceWorker: navigator.serviceWorker }); }, []);
+  // Signed in, and again each time the app comes back: where the group's computers are, and which one is active.
+  useEffect(() => {
+    if (!isNative || !auth) return undefined;
+    const follow = () => { void followServerGroup(); };
+    follow();
+    window.addEventListener("noyau:network-return", follow);
+    return () => window.removeEventListener("noyau:network-return", follow);
+  }, [auth]);
   useEffect(() => { setNativeOffline(Boolean(isNative && offlineMode)); return () => setNativeOffline(false); }, [offlineMode]);
   useEffect(() => {
     if (!isNative) return undefined;

@@ -25,6 +25,8 @@ export const OTHER_PATH_STATE = Object.freeze({
   "quota-stats/": "cache, rebuilt from the engine logs",
   "prompt-recaps.json": "text of messages",
   "backup/restore-report.json": "what the last restore did, as it was then",
+  "peers/standby.json": "what differed when this machine was replaced, as it was then",
+  "peers/takeover-result.json": "what the last takeover did, as it was then",
 });
 
 /** State that holds no absolute path. A new state file is declared in one of the three lists (data-move.test.js). */
@@ -36,9 +38,9 @@ export const PATHLESS_STATE = Object.freeze([
   "groceries.json", "handled-changes.json", "invitations.json", "knowledge-config.json", "last-crash.json",
   "linear-accounts.json", "listen-host-migration.json", "location.json", "login-sessions.json", "map-overrides.json",
   "map-providers.json", "mcp-oauth-tokens.json", "native-push-devices.json", "not-questions.json", "ollama.json",
-  "opencode/ollama.json", "passkeys.json", "plans.json", "playbook-evals.json", "plugins/agent-access.json",
+  "opencode/ollama.json", "passkeys.json", "peers/groups.json", "peers/identity.json", "peers/takeover.json", "peers/took.json", "plans.json", "playbook-evals.json", "plugins/agent-access.json",
   "plugins/updates.json", "power-state.json", "profile-activity.json", "project-order.json", "provider-state.json",
-  "push-subscriptions.json", "recipe-import-jobs.json", "retired-profiles.json", "server.json",
+  "push-subscriptions.json", "recipe-import-jobs.json", "reminders.json", "retired-profiles.json", "server.json",
   "storage-maintenance.json", "subscription-shares.json", "subscriptions.json", "teams.json", "thread-pins.json",
   "todo-boards.json", "todo-seen.json", "update/check.json", "update/status.json", "upload-names.json", "usage-prices.json",
   "vapid.json",

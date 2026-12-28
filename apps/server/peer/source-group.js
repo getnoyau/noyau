@@ -5,7 +5,7 @@
 import crypto from "node:crypto";
 import { Repository } from "../backup/repository.js";
 import { newRecoveryKey } from "../backup/format.js";
-import { memberOf, signList } from "./group.js";
+import { memberOf, REMOVED, signList } from "./group.js";
 import { canonical, sealTo } from "./identity.js";
 import { callMember } from "./member-client.js";
 
@@ -60,7 +60,9 @@ async function writeList(source, identity) {
   if (held && held.activeId !== identity.id) return null;
   const next = await members(source, data, held, identity);
   if (held && shape(held.members) === shape(next)) return held;
-  const list = signList({ groupId: data.groupId, epoch: held?.epoch || 1, version: (held?.version || 0) + 1, activeId: identity.id, from: held?.from || null, members: next }, identity);
+  const out = (held?.members || []).filter((item) => item.repository && !next.some((other) => other.id === item.id)).map(({ id, repository }) => ({ id, repository }));
+  const removed = [...(held?.removed || []), ...out].slice(-REMOVED);
+  const list = signList({ groupId: data.groupId, epoch: held?.epoch || 1, version: (held?.version || 0) + 1, activeId: identity.id, from: held?.from || null, members: next, removed }, identity);
   await source.groups.set(list);
   return list;
 }
@@ -71,13 +73,17 @@ async function publish(source, list, identity) {
   await Promise.all(list.members.filter((member) => member.id !== identity.id).map(async (member) => {
     const data = await source.saved();
     const destination = data.destinations.find((item) => item.id === member.repository);
-    if (data.told[member.id] === list.version && (!destination || destination.grouped)) return;
+    if (data.told[member.id] === list.version && (!destination || (destination.grouped && !destination.lost))) return;
     try {
       if (destination && !destination.grouped) {
         const store = source.storeFor(destination);
         try { await store.ok("PUT", "/group", { json: { list } }); } finally { store.close(); }
         await source.update(destination.id, { grouped: true, groupNeeds: null });
-      } else await callMember(member, "PUT", `/api/peer/v1/group/${list.groupId}/list`, { json: { lists }, allowed: source.options.allowed });
+      } else {
+        const answer = await callMember(member, "PUT", `/api/peer/v1/group/${list.groupId}/list`, { json: { lists }, allowed: source.options.allowed });
+        // It no longer has the copy this machine writes to (it had taken over, then lost): the upkeep opens another.
+        if (destination && answer?.repository !== destination.id) await source.update(destination.id, { lost: true });
+      }
       await source.change((saved) => { saved.told[member.id] = list.version; });
     } catch (error) {
       source.options.log(`group: ${member.name} did not take the list: ${error.message}`);
@@ -101,7 +107,7 @@ async function open(source, list, identity, member) {
     // A second try after a lost answer starts the copy again: nothing was sent under the first key.
     if (await Repository.describe(store)) await store.ok("DELETE", "/object", { query: { name: "repo.json" } });
     await Repository.create(store, { key, recoveryKey: newRecoveryKey() });
-    await source.change((data) => { data.destinations = [...data.destinations.filter((item) => item.id !== destination.id), destination]; });
+    await source.change((data) => { data.destinations = [...data.destinations.filter((item) => item.id !== destination.id && item.memberId !== destination.memberId), destination]; });
     await source.writeLedger(destination.id, store.ledger);
   } finally { store.close(); }
 }
@@ -120,7 +126,8 @@ export function syncGroup(source) {
     let list = await writeList(source, identity);
     if (!list) return;
     await publish(source, list, identity);
-    const without = list.members.filter((item) => item.id !== identity.id && !item.repository);
+    const lost = new Set((await source.saved()).destinations.filter((item) => item.lost).map((item) => item.memberId));
+    const without = list.members.filter((item) => item.id !== identity.id && (!item.repository || lost.has(item.id)));
     if (!without.length) return;
     for (const member of without) await open(source, list, identity, member);
     list = await writeList(source, identity);

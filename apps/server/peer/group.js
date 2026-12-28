@@ -9,7 +9,20 @@ import { verify } from "./identity.js";
 import { PeerError } from "./limits.js";
 
 /** @typedef {{ id: string, name: string, signKey: string, boxKey: string, pin: string, addresses: { host: string, port: number }[], role: "takeover" | "keep", repository: string | null, keys: Record<string, string> }} Member */
-/** @typedef {{ groupId: string, epoch: number, version: number, activeId: string, from: { memberId: string, epoch: number, number: number } | null, members: Member[], sig: string }} List */
+/**
+ * `removed` remembers the members taken out, by their pairing, so that a list made without knowing cannot bring one back.
+ * @typedef {{ groupId: string, epoch: number, version: number, activeId: string, from: { memberId: string, epoch: number, number: number } | null, members: Member[], removed?: { id: string, repository: string }[], sig: string }} List
+ */
+
+/** Removals a list carries. */
+export const REMOVED = 100;
+
+/**
+ * Of two lists two machines signed for the same epoch, the one every member keeps: it started from the newer copy, else
+ * a fixed order of the machines decides.
+ * @param {List} a @param {List} b
+ */
+export const outranks = (a, b) => ((a.from?.epoch || 0) - (b.from?.epoch || 0) || (a.from?.number || 0) - (b.from?.number || 0) || a.activeId.localeCompare(b.activeId)) > 0;
 
 /** Lists kept, so that a member that was away can follow each step it missed. */
 export const HISTORY = 20;
@@ -46,7 +59,10 @@ export function follow(held, next) {
   // A member's key never changes: a new key is a new member.
   if (next.members.some((item) => { const before = memberOf(held, item.id); return before && before.signKey !== item.signKey; })) throw new PeerError(400, "bad-request", "Invalid membership list.");
   if (next.epoch > held.epoch) return "newer";
-  if (next.activeId !== held.activeId) throw new PeerError(409, "superseded", "Another machine took over at the same time.");
+  if (next.activeId !== held.activeId) {
+    if (outranks(next, held)) return "newer";
+    throw new PeerError(409, "superseded", "Another machine took over at the same time.");
+  }
   if (next.version > held.version) return "newer";
   if (next.version === held.version && sig === held.sig) return "same";
   throw new PeerError(409, "stale-list", "A more recent membership list is already here.");
@@ -92,7 +108,7 @@ export function groupStore(dataDir) {
       const last = Array.isArray(lists) ? lists.at(-1) : null;
       if (!last) throw new PeerError(400, "bad-request", "Invalid membership list.");
       for (const next of lists) {
-        if (next !== last && (next.epoch < held.epoch || (next.epoch === held.epoch && next.version <= held.version))) continue;
+        if (next !== last && (next.epoch < held.epoch || (next.epoch === held.epoch && next.activeId === held.activeId && next.version <= held.version))) continue;
         if (follow(held, next) === "newer") { held = next; chain.push(next); }
       }
       groups[groupId] = chain.slice(-HISTORY);

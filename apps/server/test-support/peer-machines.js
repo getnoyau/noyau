@@ -46,7 +46,7 @@ export async function machines(t) {
       box.keeper = new PeerKeeper({ dataDir: data, instanceId: `${name}-instance`, name, spki: async () => pin, addresses, freeBytes: async () => 100_000 * MB });
       box.source = new PeerSource({ dataDir: data, home, instanceId: `${name}-instance`, name, projects: () => box.projects(), allowed, log, self: () => ({ pin, addresses: addresses() }),
         superseded: () => { box.check = box.member.check(); } });
-      box.member = new PeerMember({ dataDir: data, home, keeper: box.keeper, source: box.source, projects: () => box.projects(), hold: () => box.hold.engage(), allowed, log });
+      box.member = new PeerMember({ dataDir: data, home, keeper: box.keeper, source: box.source, projects: () => box.projects(), hold: () => box.hold.engage(), stopAgents: async () => box.whileStopping?.(), allowed, log });
       box.takeover = new Takeover({ dataDir: data, home, workspaceRoot: path.join(home, "code"), member: box.member });
     };
     box.projects = () => box.projectList || [];
@@ -65,11 +65,12 @@ export async function machines(t) {
       box.server = null;
     };
     /** As index.js does at start: the staged restore, then the takeover it concludes, else the question to the others. */
-    box.restart = async (options = {}) => {
+    box.restart = async ({ beforeFinish = null, ...options } = {}) => {
       if (box.server) await box.kill();
       const report = await applyRestore(data, { home, ...options });
       load();
       await box.listen();
+      await beforeFinish?.();
       const taken = await box.takeover.finish();
       if (!taken) await box.member.check({ timeoutMs: 1000 });
       return { report, taken };

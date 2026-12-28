@@ -39,6 +39,10 @@ const PUBLIC = new Set([
   // Object store of a paired source: its pairing token, for its one repository.
   ...["GET ", "DELETE "].map((method) => `${method}/api/peer/v1/repositories/:id`),
   ...["GET /object", "PUT /object", "DELETE /object", "GET /list", "GET /modified", "POST /move", "POST /hashes", "POST /lock", "DELETE /lock", "PUT /key"].map((route) => route.replace(" ", " /api/peer/v1/repositories/:id")),
+  // Members of a group: signed with the member's identity key, or a membership list signed by one; refused otherwise
+  // (peer/takeover.test.js). Joining a group, the last two, takes the pairing token.
+  "GET /api/peer/v1/group/:groupId/state", "PUT /api/peer/v1/group/:groupId/list", "POST /api/peer/v1/group/:groupId/repository",
+  "GET /api/peer/v1/repositories/:id/member", "PUT /api/peer/v1/repositories/:id/group",
 ]);
 const publicPath = (route) => PUBLIC.has(`${route.method} ${route.path}`) || /^\/api\/mobile\/groceries(?:\/|$)/.test(route.path) || /^\/v1(?:\/|$)/.test(route.path);
 

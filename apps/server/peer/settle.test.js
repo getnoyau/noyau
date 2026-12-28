@@ -16,7 +16,11 @@ test("after a takeover, nothing that was waiting to go out goes on its own, and 
   await write("reminders.json", { once: { at: now - hour, repeat: "none", title: "Call" }, daily: { at: now - hour, repeat: "daily", title: "Water" }, later: { at: now + hour, repeat: "none", title: "Later" } });
   await write("workflows/state.json", { store: {}, runs: [{ id: "a", status: "running" }, { id: "b", status: "completed" }] });
 
-  const held = await settle(data, { now: () => now });
+  const before = await read("comments.json");
+  let recorded = null;
+  // The list is given out while every file is still as it was: a crash right after loses nothing.
+  const held = await settle(data, { now: () => now, record: async (found) => { recorded = found.length; assert.deepEqual(await read("comments.json"), before); } });
+  assert.equal(recorded, 5);
   assert.deepEqual(held.map((item) => item.kind).sort(), ["comment", "comment", "reminder", "reminder", "workflow"]);
   const [auto, sending, manual] = (await read("comments.json")).p.cards;
   assert.equal(auto.needsPerson, true, "an automatic comment waits for a person");

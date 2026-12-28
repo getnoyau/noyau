@@ -9,18 +9,18 @@ import { nextAfter } from "../reminders.js";
 const LISTED = 200;
 const label = (value) => String(value || "").replace(/\s+/g, " ").trim().slice(0, 140);
 
-async function rewrite(file, apply) {
-  const value = await readJsonFile(file, null);
-  if (!value || !apply(value)) return;
-  await writeJsonAtomic(file, value, { mode: 0o600 });
-}
-
 /**
  * Run on the restored data before any service reads it.
- * @param {string} dataDir
+ * `record` is given the list before any file changes: a crash in between loses nothing.
+ * @param {string} dataDir @param {{ now?: () => number, record?: (held: object[]) => Promise<any> }} [options]
  * @returns {Promise<{ kind: "comment" | "reminder" | "workflow", title: string, at: string | null }[]>}
  */
-export async function settle(dataDir, { now = Date.now } = {}) {
+export async function settle(dataDir, { now = Date.now, record = async () => {} } = {}) {
+  const writes = [];
+  const rewrite = async (file, apply) => {
+    const value = await readJsonFile(file, null);
+    if (value && apply(value)) writes.push([file, value]);
+  };
   const held = [];
   const add = (kind, title, at) => { if (held.length < LISTED) held.push({ kind, title: label(title), at: at ? new Date(at).toISOString() : null }); };
 
@@ -59,5 +59,7 @@ export async function settle(dataDir, { now = Date.now } = {}) {
     return changed;
   });
 
+  await record(held);
+  for (const [file, value] of writes) await writeJsonAtomic(file, value, { mode: 0o600 });
   return held;
 }

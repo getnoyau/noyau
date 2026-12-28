@@ -316,7 +316,7 @@ export class PeerSource {
       this.options.log(`paired copy failed: ${error.message}`);
       await this.update(id, (item) => {
         const failures = (item.failures || 0) + 1;
-        return { lastRunAt: startedAt, failures, lastError: { at: startedAt, code, message: String(error.message).slice(0, 300) },
+        return { ...(code === "moved" ? { lost: true } : {}), lastRunAt: startedAt, failures, lastError: { at: startedAt, code, message: String(error.message).slice(0, 300) },
           nextTryAt: FINAL.has(code) ? null : new Date(this.options.now() + BACKOFF_MS[Math.min(failures, BACKOFF_MS.length) - 1]).toISOString(), stopped: FINAL.has(code) ? code : null };
       });
     } finally {

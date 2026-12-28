@@ -12,6 +12,7 @@ import { sessionToken } from "../../session-token.js";
 import { groceriesStorageKey, pendingChanges } from "../../offline/offline-data.js";
 import { offline } from "../api.js";
 import { activeProfileId } from "../profile.js";
+import { followServerGroup } from "../../group-follow.js";
 import { askVersion, createServerProbe, PROBE_TIMEOUT_MS, reconnectNow, restartReads } from "../../server-link.js";
 import { VERSION_KEY, RECONNECT_RELOAD_WINDOW_MS, appPath } from "../client-reload.js";
 
@@ -78,8 +79,13 @@ export function useClientUpdates({ offlineMode }) {
     const probe = createServerProbe({
       // Without credentials the browser gives it its own connections: reads stuck on the six others cannot hold it back.
       ask: () => askVersion(),
-      onLost: () => { if (navigator.onLine !== false) setServerLost(true); },
-      onBack: () => { reconnectedRef.current = Date.now(); setServerLost(false); restartReads(); reconnectNow(); },
+      onLost: () => {
+        if (navigator.onLine === false) return;
+        setServerLost(true);
+        // A phone whose computer is away opens the one of its group that took over.
+        if (isNative) void followServerGroup({ lost: true });
+      },
+      onBack: () => { reconnectedRef.current = Date.now(); setServerLost(false); restartReads(); reconnectNow(); if (isNative) void followServerGroup(); },
       onAnswer: applyAnswer,
       pollMs: VERSION_POLL_MS,
     });

@@ -120,6 +120,7 @@ const OWN_KEY = {
   "jira-accounts.js": "random key file, through SealedAccountStore",
   "noyau-home-e2e.js": "keys of one connection",
   "oidc-auth.js": "random key file; the signing key only signs the session it opens",
+  "peer/identity.js": "random key pair of this machine, never restored on another",
   "plugins/api-token.js": "random key made at start",
   "plugins/frames.js": "random key made at start",
   "plugins/service.js": "random key file of the plugins",

@@ -16,3 +16,5 @@
   .ny-peer-toggle { flex-wrap: wrap; }
   .ny-peer-toggle .ny-peer-when { order: 1; flex-basis: 100%; text-align: left; }
 }
+/* The files of a list start clear of the line that says where their copy is. */
+.ny-backup-list .ny-peer-note { margin-bottom: var(--ny-space-2); }

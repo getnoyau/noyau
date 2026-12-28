@@ -209,6 +209,7 @@ export class TmuxController {
     /** @type {((id: string) => Record<string, string>) | undefined} */ this.engineEnvironment;
     /** @type {any} */ this.engineHealth;
     /** @type {any} */ this.inputGate;
+    /** Why nothing may write to an agent, set by the server. @type {((by: { byPerson?: boolean }) => Promise<Error | null>) | undefined} */ this.refusal;
     /** @type {((target: string) => Promise<void>) | undefined} */ this.memoryGate;
     /** @type {((id: string) => void) | undefined} */ this.onStopped;
     // Set by the server: the person has just stopped this agent (sessions/agent-stop.js).
@@ -1101,6 +1102,9 @@ export class TmuxController {
   // Agent interfaces swallow an Enter sent right after the text: they take it
   // for the end of a paste. The input is left to settle before submitting.
   async sendKeys(id, keys) {
+    // Keys answer a screen a person is looking at.
+    const refused = await this.refusal?.({ byPerson: true });
+    if (refused) throw refused;
     for (const key of keys) {
       await this.run(key.literal ? ["send-keys", "-t", id, "-l", "--", key.literal] : ["send-keys", "-t", id, key.key]);
       await wait(key.literal ? 350 : 120);
@@ -1136,8 +1140,9 @@ export class TmuxController {
     if (!data) throw new Error("Empty message.");
     if (byPerson) this.releaseHold?.(id);
     // Nothing is awaited before the queue: two sends started together keep their order whatever tmux answers first.
-    if (!force) return inTurn(this.automaticQueues ||= new Map(), id, () => this.submitWhenFree(id, data, { steer }));
+    if (!force) return inTurn(this.automaticQueues ||= new Map(), id, () => this.submitWhenFree(id, data, { steer, byPerson }));
     return this.withSubmitLock(id, async () => {
+      await this.assertWritable(byPerson);
       await this.assertExists(id);
       await this.wakeIfAsleep(id);
       const composer = await this.returnToComposer(id);
@@ -1146,18 +1151,26 @@ export class TmuxController {
     });
   }
 
+  // Why nothing may write to an agent (another machine took over) is set by the server. Asked under the submit lock:
+  // nothing is awaited before a send is queued.
+  async assertWritable(byPerson) {
+    const refused = await this.refusal?.({ byPerson });
+    if (refused) throw refused;
+  }
+
   async assertExists(id) {
     if (!await this.exists(id)) throw new Error("Session not found.");
   }
 
   // Each attempt takes the lock only to check and type; while the composer is covered, the lock stays free in between.
-  async submitWhenFree(id, data, { steer = false } = {}) {
+  async submitWhenFree(id, data, { steer = false, byPerson = false } = {}) {
     const deadline = Date.now() + COMPOSER_WAIT_MS;
     await this.assertExists(id);
     for (;;) {
       await this.inputGate?.waitFree(id);
       const isLastTry = Date.now() >= deadline;
       const outcome = await this.withSubmitLock(id, async () => {
+        await this.assertWritable(byPerson);
         await this.assertExists(id);
         // Agent asleep (RAM): relaunched on its conversation before writing to it.
         await this.wakeIfAsleep(id);
@@ -1218,6 +1231,8 @@ export class TmuxController {
   // One wake-up per agent even when several messages arrive during the relaunch.
   async wakeIfAsleep(id) {
     if (!this.store?.get(id)?.hibernatedAt || !this.wake) return false;
+    const refused = await this.refusal?.({ byPerson: true });
+    if (refused) throw refused;
     this.waking ||= new Map();
     if (!this.waking.has(id)) this.waking.set(id, (async () => { await this.wake(id); await this.waitReady(id); })().finally(() => this.waking.delete(id)));
     await this.waking.get(id);
@@ -1225,9 +1240,10 @@ export class TmuxController {
   }
 
   // Puts an idle agent to sleep: the CLI is stopped (its RAM freed), the conversation stays on disk.
-  async hibernate(id) {
+  // `any`: every agent stops, also one whose engine cannot resume its conversation (another machine took over).
+  async hibernate(id, { any = false } = {}) {
     const metadata = this.store.get(id);
-    if (!metadata || metadata.hibernatedAt || !["claude", "codex"].includes(metadata.assistant)) return false;
+    if (!metadata || metadata.hibernatedAt || (any ? metadata.assistant === "shell" : !["claude", "codex"].includes(metadata.assistant))) return false;
     if (this.memory) await this.memory.capture(id, metadata).catch(() => {});
     await this.run(["respawn-pane", "-k", "-t", `=${id}:0.0`, "sh", "-c", HIBERNATE_SCREEN]);
     await this.store.set(id, { ...this.store.get(id), hibernatedAt: new Date().toISOString() });

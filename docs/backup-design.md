@@ -207,9 +207,9 @@ Each pairing carries `{ instance id, epoch }`. The epoch starts at 1, is written
 
 Pair, confirm, pause, unpair, delete a received copy, choose folder and quota: the owner of the installation, signed in in person. Agent tokens, API tokens, the access key, plugins and chat channels are refused. Every action is in the admin audit log, without codes, keys or tokens.
 
-## 9. A group of machines and takeover (design, not built)
+## 9. A group of machines and takeover
 
-Status: waiting for the founder. Nothing below is coded; no role change exists.
+Status: manual takeover is built (9.1 to 9.4, 9.8, 9.9; `apps/server/peer/`). Automatic takeover and the witness (9.5, 9.6) are not: nothing changes the active machine without the owner's press.
 
 Words: the **group** is the machines the owner paired around one Noyau. One is **active**: it runs the agents and copies to the others. The others are on **standby** and, as in section 8, do nothing from what they hold.
 
@@ -222,10 +222,10 @@ Words: the **group** is the machines the owner paired around one Noyau. One is *
 | Witness | group state only, no copy | always | never |
 
 - Each member has an identity key pair of its own (Ed25519), made at pairing, kept in `<data>/peers`, so never copied or restored: a restored or cloned machine is not a member.
-- The **membership list** (names, public keys, TLS pins, addresses, role, voter yes or no, a version number) is signed by the active and held by every member. Only the owner, in person, on the active, changes it, one member at a time, and a change counts once a majority of voters holds it (Raft's single-server membership change).
+- The **membership list** (names, public keys, TLS pins, addresses, role, epoch, a version number) is signed by the active and held by every member (`peers/groups.json`, with the 20 last versions so that a member that was away can follow). A member only follows a list signed by a takeover member it already knows. It changes when the owner adds or removes a pairing on the active, or takes over. Voters, and a change counting once a majority holds it, come with 9.5.
 - Writes are signed by the member's identity instead of carrying today's bearer token. A keeper accepts them only from the member that is active for the current epoch. Removing a member removes its right everywhere the new list arrives.
 - Each keeper's repository keeps its own key, sent sealed to every "can take over" member. That is what lets a new active continue the existing copies without sending everything again, and it means such a member can open all of them; it already holds all the data. "Keeps my copy" members get no key and cannot be named active by anything.
-- Moving from section 8: the active upgrades its pairings on the owner's confirmation, over the pinned connections; no new code to type.
+- Moving from section 8: the active upgrades its pairings on the owner's confirmation ("Let these machines take over"), over the pinned connections; no new code to type. A pairing made after this one, with a machine that may take over, joins the group on its own.
 
 ### 9.2 One epoch for the group
 
@@ -234,12 +234,16 @@ The per-pairing epoch of 8.7 becomes one number for the group. Every write and e
 ### 9.3 Choosing which copy takes over
 
 - The active numbers its copies (a counter, not a clock) and writes epoch and number in each manifest.
-- Candidates are offered newest complete copy first: highest (epoch, number), shown with its age, what is missing, and which engine sign-ins that machine lacks.
+- The copy offered is the newest complete one: highest (epoch, number), never by a clock, shown with its age, what is missing, and which engine sign-ins that machine lacks. A newer incomplete one is shown beside it, for the owner to choose. The copy shown is the one restored, by name. Copies written under an epoch another machine led are left out.
 - What was done after that copy is not there. Agents resume from the last state received; their last turn is not replayed.
 
 ### 9.4 Manual takeover (first version, the default)
 
-The owner presses "Take over here" on a "can take over" machine. It asks the others, shows whether the active still answers and warns plainly if it does or cannot be told. It then takes epoch + 1, restores its copy (existing restore, previous data set aside) and copies to the others under the new epoch. No majority is needed: a person decided. If the old active is alive but cut off, two machines run until they meet again; the screen says this before the press.
+The owner presses "Take over here" on a "can take over" machine. It asks the others, shows whether the active still answers and warns plainly if it does or cannot be told, then restores its copy at the next start (existing restore, previous data set aside; this machine keeps its own certificate and server settings). Only when the restore matched the copy does it take epoch + 1 and copy to the others; otherwise nothing changes and the screen says so. No majority is needed: a person decided. If the old active is alive but cut off, two machines run until they meet again; the screen says this before the press.
+
+Two machines pressed while apart both sign the same epoch. Every member keeps the same one of the two lists: the one whose copy was newer, else a fixed order of the machines. The other machine goes on standby and compares what it holds with what it had when it took over (`peers/took.json`).
+
+A list carries the members removed (with their pairing). A takeover from a list that predates a removal asks the others before signing, and again while active, so a removed machine is taken out as soon as one member that knows can be reached.
 
 ### 9.5 Automatic takeover (opt in, later)
 
@@ -286,13 +290,13 @@ Recommendation: write the election (vote and lease only) ourselves as above. If 
 
 ### 9.8 The old active comes back
 
-It learns the higher epoch and becomes standby before starting anything (outgoing actions held, as after a restore). It compares its data with the last copy the new active started from and keeps the difference apart: changed files, conversations, unsent messages and unpushed commits, listed for the owner to open or export, never merged or overwritten on its own. Then it receives copies like any standby. Its first one is full.
+At start it asks the other members before anything else. On learning the higher epoch it becomes standby: outgoing actions held, as after a restore, then every agent stopped, whatever its engine, before anything is compared. Nothing writes to an agent until the owner, told what happened, chooses to work there anyway, and then only a person does. Noyau Connect stays off there, since the active one holds the same identity. Each machine keeps its own instance id, certificate and server settings through a takeover. It compares its data with the copy the new active started from (the last 30 manifests are kept in `peers/history`) and copies the files changed since into `backup/apart-<date>/` (100 MB a file, 2 GB in all, never into the last 2 GB free of the disk; what is left out is listed), and lists the repositories whose branches moved. Nothing is merged or overwritten on its own. Then it receives copies like any standby; its first one is full. A machine that cannot reach any member at start runs as before until it does.
 
 ### 9.9 No double send
 
 - A standby holds every outgoing action (the existing hold after a restore).
 - On takeover, schedules due between the copy and the takeover are not caught up.
-- Anything that was queued to send or publish, or whose outcome is unknown, is listed and waits for a person, in automatic mode too.
+- Anything that was queued to send or publish, or whose outcome is unknown, is listed and waits for a person, in automatic mode too: comments ready to send, sends in progress, overdue reminders and workflow runs cut short (`peer/settle.js`).
 
 ### 9.10 Order of building
 
@@ -300,11 +304,12 @@ It learns the higher epoch and becomes standby before starting anything (outgoin
 2. Automatic takeover by majority.
 3. The witness.
 
-The phone app learns the members' addresses and opens the active one (highest epoch).
+The phone app learns the members' addresses from the computer it is signed in to (`GET /api/peers/members`). When that one is away or on standby it asks the other takeover members, over the certificate the list announces, and opens the one that accepts its session and says it is active, at the highest epoch (`apps/web/src/group-servers.js`). A sign-in made after the last copy is not known there: the owner signs in again. Addresses outside the private IPv4 ranges need a certificate the phone already trusts.
 
 ## Not built yet
 
-- Paired copies (section 8): no role change and no takeover yet. A "can take over" machine holds the key but nothing uses it.
+- Automatic takeover and the witness (9.5, 9.6).
+- After a takeover, the recovery key of a copy made by the new active is shown to no one; the new active holds it.
 - "Delete from the backups too" for one attachment: the service and `POST /api/backups/forget` exist, no button yet.
 - Sandboxed members' Claude project folders are restored under their old folder names when the data folder path changes.
 

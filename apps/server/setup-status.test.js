@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { agentsStatus, remoteStatus, lanAddresses, findBinary, systemStatus, INSTALL_ONE_LINERS } from "./setup-status.js";
+import { agentsStatus, remoteStatus, lanAddresses, findBinary, systemStatus, INSTALL_ONE_LINERS, engineSignedIn } from "./setup-status.js";
 import { defaultModules, migratedModules, resolveModules } from "./app-modules.js";
 
 const created = [];
@@ -117,4 +117,19 @@ test("network addresses proposed only if the server listens there", async () => 
   assert.deepEqual(reachableLanAddresses("0.0.0.0", interfaces), ["192.168.1.50", "10.0.0.2"]);
   assert.deepEqual(reachableLanAddresses("127.0.0.1", interfaces), []);
   assert.deepEqual(reachableLanAddresses("10.0.0.2", interfaces), ["10.0.0.2"]);
+});
+
+test("an engine counts as signed in from its files, or for Claude from what it answers itself", async (t) => {
+  const home = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-signed-"));
+  t.after(() => fs.rm(home, { recursive: true, force: true }));
+  const agents = [{ id: "claude", bin: "claude", credentials: [".claude/.credentials.json"] }, { id: "codex", bin: "codex", credentials: [".codex/auth.json"] }];
+  const env = { PATH: "", CLAUDE_BIN: process.execPath, CODEX_BIN: process.execPath };
+  const check = (engine, connected = false) => engineSignedIn(engine, { home, env, agents, run: async () => ({ stdout: "1.0" }), claudeAccounts: { inspect: async () => ({ connected }) } });
+  assert.equal(await check("codex"), false);
+  assert.equal(await check("claude"), false);
+  assert.equal(await check("claude", true), true);
+  assert.equal(await check("homemade"), true);
+  await fs.mkdir(path.join(home, ".codex"), { recursive: true });
+  await fs.writeFile(path.join(home, ".codex/auth.json"), "{}");
+  assert.equal(await check("codex"), true);
 });

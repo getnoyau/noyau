@@ -28,8 +28,10 @@ function Apart({ apart }) {
 /** What the owner reads before pressing "Take over". */
 function Confirm({ survey, busy, act, onClose }) {
   const [agreed, setAgreed] = useState(false);
-  const { copy, active } = survey;
-  const run = (path) => void act(`take${survey.groupId}`, `/takeover/${survey.groupId}${path}`, { body: { confirm: true } }).then((value) => { if (value) onClose(value); });
+  const [newest, setNewest] = useState(false);
+  const { active, partial } = survey;
+  const copy = newest && partial ? partial : survey.copy;
+  const run = (path) => void act(`take${survey.groupId}`, `/takeover/${survey.groupId}${path}`, { body: { confirm: true, copy: copy?.name } }).then((value) => { if (value) onClose(value); });
   return <div className="ny-peer-step">
     <Banner tone="warning" title={tr(active.answers ? "peer.take.answers" : "peer.take.silent", active.name)}>{tr(active.answers ? "peer.take.answers.body" : "peer.take.silent.body", active.name)}</Banner>
     <dl className="ny-backup-facts">
@@ -37,6 +39,9 @@ function Confirm({ survey, busy, act, onClose }) {
       {copy && <div><dt>{tr("peer.take.missing")}</dt><dd>{copy.failed ? tr("peer.take.missing.files", copy.failed) : tr("peer.take.missing.none")}</dd></div>}
       <div><dt>{tr("peer.take.signIns")}</dt><dd>{survey.engines.length ? tr("peer.take.signIns.missing", survey.engines.map((item) => ENGINES[item] || item).join(", ")) : tr("peer.take.signIns.all")}</dd></div>
     </dl>
+    {partial && <SettingsRow className="ny-backup-row" label={tr("peer.take.partial")} hint={tr("peer.take.partial.hint", when(partial.at), partial.failed)}>
+      <Switch label={tr("peer.take.partial")} checked={newest} onChange={setNewest} />
+    </SettingsRow>}
     {survey.newer.length > 0 && <Banner tone="warning" title={tr("peer.take.newer")}>{survey.newer.map((item) => `${item.name} · ${when(item.at)}`).join(", ")}</Banner>}
     {copy && <p className="ny-peer-note">{tr("peer.take.replaces")}</p>}
     <SettingsRow className="ny-backup-row" label={tr("peer.take.agree", active.name)}>
@@ -70,6 +75,9 @@ export function Takeover({ status, act, busy }) {
       {standby && <>
         <Banner tone="warning" title={tr("peer.standby.title", standby.by)}>{tr("peer.standby.body", when(standby.since))}</Banner>
         <Apart apart={standby.apart} />
+        {standby.apart?.skipped > 0 && <p className="ny-peer-note">{tr("peer.apart.skipped", standby.apart.skipped)}</p>}
+        {standby.open ? <p className="ny-peer-note">{tr("peer.standby.opened")}</p>
+          : <div className="ny-backup-actions"><Button size="sm" busy={busy === "standby"} onClick={() => void act("standby", "/standby/open", { body: {} })}>{tr("peer.standby.open")}</Button></div>}
       </>}
       {ungrouped && <Banner tone="info" title={tr("peer.group.offer")} action={<Button size="sm" variant="primary" busy={busy === "group"} onClick={() => void act("group", "/group", { body: {} })}>{tr("peer.group.allow")}</Button>}>{tr("peer.group.offer.body")}</Banner>}
       {survey ? <Confirm survey={survey} busy={busy} act={act} onClose={(value) => { setSurvey(null); if (value && value.restarting !== undefined) setRestart(true); }} />

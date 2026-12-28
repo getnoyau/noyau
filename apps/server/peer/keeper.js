@@ -249,6 +249,7 @@ export class PeerKeeper {
   /** A signed request of the machine that is active for the current epoch, and of no other. */
   async authorize(repository, request, body) {
     const pairing = (await this.pairings()).find((item) => item.id === repository);
+    if (pairing?.moved) throw new PeerError(409, "moved", "This machine had taken over: it needs another copy.");
     if (!pairing?.tokenHash || !pairing.groupId) throw new PeerError(401, "revoked", "This pairing no longer exists.");
     const list = await this.groups.get(pairing.groupId);
     const active = memberOf(list, list?.activeId);
@@ -457,10 +458,11 @@ export class PeerKeeper {
   }
 
   /** Revoked at once, from either side. The stored copy stays until the owner of this machine deletes it. */
-  async revoke(id) {
+  /** `moved`: this machine took over, so the copy became its own data; the next active one is given another. */
+  async revoke(id, { moved = false } = {}) {
     const found = await this.change((list) => {
       const item = list.find((entry) => entry.id === id);
-      if (item) { item.tokenHash = ""; item.revokedAt = new Date(this.now()).toISOString(); }
+      if (item) { item.tokenHash = ""; item.revokedAt = new Date(this.now()).toISOString(); if (moved) item.moved = true; }
       return item;
     });
     if (!found) throw new PeerError(404, "unknown", "Unknown pairing.");

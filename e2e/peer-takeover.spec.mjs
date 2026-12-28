@@ -1,0 +1,73 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+import { test, expect } from "@playwright/test";
+import { startIsolatedNoyau } from "./isolated-noyau.mjs";
+import { auditUi } from "./ui-audit.mjs";
+
+// The takeover screens: the screen and the server are real, the group and what it holds are made up.
+let noyau;
+test.beforeAll(async () => { noyau = await startIsolatedNoyau({ claudeScript: "#!/bin/sh\nexec cat\n" }); });
+test.afterAll(async () => { await noyau?.stop(); });
+
+const at = "2026-12-28T10:00:00.000Z";
+const base = { destinations: [], received: [], window: { open: false, request: null }, pairing: { state: "none" }, receiving: true, addresses: ["192.168.1.20:4383"], waiting: "", group: null, offers: [], standby: null, takeover: null };
+const offer = { groupId: "group-1", active: "Laptop in the office", epoch: 1, standby: false, copy: { at, status: "complete", failed: 0 } };
+const survey = { groupId: "group-1", epoch: 1, active: { name: offer.active, answers: false, leading: false }, copy: { name: "kept", at, status: "complete", failed: 0 }, partial: { name: "newer", at, status: "partial", failed: 3 }, newer: [{ name: "Attic server with a rather long name", at }], engines: ["claude", "codex"], ownData: false, apart: null };
+const standby = { groupId: "group-1", epoch: 2, by: "Desktop", since: at, apart: { known: true, since: at, count: 2, skipped: 1, folder: "/home/owner/noyau/.data/backup/apart-2026-12-28T10-00-00-000Z",
+  files: [{ r: "project:p1", p: "a/rather/deeply/nested/folder/with-a-long-file-name-that-wraps.md", size: 10, kind: "projectFiles", added: false, copied: true }, { r: "data", p: "notes.json", size: 10, kind: "core", added: true, copied: false }],
+  repositories: [{ root: "/home/owner/projects/app", refs: ["refs/heads/main"] }] } };
+const taken = { status: "taken", at, copyAt: at, failed: [], reason: "", held: [{ kind: "comment", title: "x Thanks for the question, here is how it works", at }, { kind: "reminder", title: "Call the bank", at }, { kind: "workflow", title: "Nightly review", at: null }] };
+const paired = { id: "d1", name: "Desktop", role: "takeover", alertHours: 24, paused: false, pairedAt: at, lastRunAt: at, lastGoodAt: at, last: { status: "complete", bytes: 3_400_000_000, failed: 0, failedItems: [] }, progress: null, queued: false, stale: false };
+
+const states = {
+  offer: { ...base, offers: [offer] },
+  standby: { ...base, offers: [{ ...offer, active: "Desktop", standby: true }], standby },
+  taken: { ...base, takeover: taken },
+  opened: { ...base, standby: { ...standby, open: true } },
+  allow: { ...base, destinations: [paired, { ...paired, id: "d2", name: "Old server", groupNeeds: "update" }] },
+};
+
+for (const width of [1280, 390]) {
+  for (const [name, status] of Object.entries(states)) {
+    test(`${name} at ${width}`, async ({ browser }, info) => {
+      const context = await browser.newContext({ ignoreHTTPSErrors: true, serviceWorkers: "block", viewport: { width, height: 1400 }, hasTouch: width < 760 });
+      await noyau.login(context);
+      const page = await context.newPage();
+      const errors = [];
+      page.on("pageerror", (error) => errors.push(error.message));
+      const asked = [], sent = [];
+      await page.route("**/api/peers", (route) => route.fulfill({ json: status }));
+      await page.route("**/api/peers/takeover/group-1", (route) => { asked.push(route.request().method()); if (route.request().method() === "POST") sent.push(route.request().postDataJSON());
+        return route.fulfill({ json: route.request().method() === "GET" ? survey : { unavailable: [], restarting: false } }); });
+      await page.goto(`${noyau.url}/?view=admin&section=stockage&lang=en`);
+      const section = page.locator("#reglages-stockage");
+      const audit = async () => expect(await auditUi(page, { scope: "#reglages-stockage", touchMin: width < 760 ? 40 : 32 })).toEqual([]);
+      const shot = async (label) => {
+        await section.getByText("Take over", { exact: true }).first().scrollIntoViewIfNeeded();
+        await page.screenshot({ path: info.outputPath(`${label}-${width}.png`) });
+      };
+      await expect(section.getByText("If the active machine is down")).toBeVisible({ timeout: 60_000 });
+      await audit();
+      const closed = section.locator("details.ny-backup-list:not([open]) > summary");
+      while (await closed.count()) await closed.first().click();
+      await audit();
+      await shot(name);
+      if (name === "offer") {
+        await section.getByRole("button", { name: "Take over here" }).click();
+        await expect(section.getByText("Laptop in the office does not answer")).toBeVisible();
+        const confirm = section.getByRole("button", { name: "Take over", exact: true });
+        await expect(confirm).toBeDisabled();
+        await audit();
+        await shot("confirm");
+        await section.getByRole("switch", { name: /newer, incomplete copy/ }).click();
+        await section.getByRole("switch", { name: /I understand/ }).click();
+        await confirm.click();
+        await expect(section.getByText("Restart Noyau to finish", { exact: true })).toBeVisible();
+        expect(asked).toEqual(["GET", "POST"]);
+        expect(sent).toEqual([{ confirm: true, copy: "newer" }]);
+        await audit();
+      }
+      expect(errors).toEqual([]);
+      await context.close();
+    });
+  }
+}

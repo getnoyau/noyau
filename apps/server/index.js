@@ -43,7 +43,7 @@ import { proxyComplete, proxyWebEngines } from "./plugins/ai-proxy.js";
 import { ConnectRequests } from "./plugins/connect-requests.js";
 import { PluginService } from "./plugins/service.js";
 import { legacyPluginRoutes, pluginDeviceRoutes, pluginFrameRoute, pluginReturnRoutes, pluginRoutes } from "./plugins/routes.js";
-import { agentsStatus, remoteStatus, reachableLanAddresses, systemStatus, findBinary } from "./setup-status.js";
+import { agentsStatus, engineSignedIn, remoteStatus, reachableLanAddresses, systemStatus, findBinary } from "./setup-status.js";
 import { engineInstallCommands, registerEngineInstallRoutes } from "./engine-install.js";
 import { migrateListenHost, readServerConfig, resolveServerConfig } from "./server-config.js";
 import { registerServerConfigRoutes } from "./server-config-routes.js";
@@ -222,7 +222,8 @@ import { aiWorkerRoutes } from "./routes/ai-workers.js";
 import { storageRoutes } from "./routes/storage.js";
 import { backupRoutes } from "./routes/backups.js";
 import { bootPeers, createPeers } from "./peer/index.js";
-import { standbyState } from "./peer/member.js";
+import { isSignedInPerson } from "./http/signed-in-person.js";
+import { standbyRefusal, standbyState } from "./peer/member.js";
 import { peerKeeperRoutes } from "./peer/keeper-routes.js";
 import { peerRoutes } from "./routes/peers.js";
 import { BackupService } from "./backup/service.js";
@@ -1487,6 +1488,7 @@ const inputGate = new InputGate({
   },
 });
 tmux.inputGate = inputGate;
+tmux.refusal = (by) => standbyRefusal(dataDir, by);
 // which returns an absolute executable path when found; otherwise keep the original name.
 const installedAssistants = {
   codex: path.isAbsolute(codexBinary),
@@ -2268,6 +2270,10 @@ const {
 } = workspacePolicy;
 
 
+/** Another machine took over: every agent stops working here. */
+async function stopAgents() {
+  for (const [id, entry] of Object.entries(store.all())) if (!entry.hibernatedAt) await tmux.hibernate(id, { any: true }).catch(swallow("peer.standby"));
+}
 // Before any Claude agent starts: hooks still pointing at a moved install would fail on every prompt.
 await repairSharedHookPaths().then((fixed) => { if (fixed) logEvent("warn", "claude_hook_paths_repaired", { fixed }); }, swallow("claude-hooks.repair"));
 // Restoration calls the tmux launch policy; the workspace policy must already be initialized.
@@ -2279,7 +2285,7 @@ tmux.restoreAsleep = (id, entry) => outgoing.held() || !neverHibernate(entry) &&
   && !(entry.autonomy?.enabled && missionActive(entry.autonomy) && !entry.autonomy.paused);
 const restoreResult = await tmux.restorePersisted();
 // Agents that kept running in tmux while this machine was replaced stop here.
-if (await standbyState(dataDir)) for (const [id, entry] of Object.entries(store.all())) if (!entry.hibernatedAt) await tmux.hibernate(id).catch(swallow("peer.standby"));
+if (await standbyState(dataDir)) await stopAgents();
 // Sessions that outlived the server (tmux kept them) still carry the token issued by the previous run.
 void tmux.refreshSessionEnvs().then(({ refreshed, failed }) => { if (refreshed || failed) logEvent("info", "agent_environment_refreshed", { refreshed, failed }); });
 if (restorePlan.migrated || restoreResult.restored.length || restoreResult.failed.length) {
@@ -2491,19 +2497,20 @@ const peers = createPeers({
   projects: () => Object.entries(projects.all()).map(([id, project]) => ({ id, name: project.name, root: project.rootPath })),
   uploadNames: () => uploadNames.all(), flush: () => flushAllStores(3000), notify: (entry) => reminders.notify(primaryProfileId, entry),
   audit: (action, details) => { void adminAudit.record({ actorId: null, action, targetId: null, details }); }, log: (message) => console.log(`[peer] ${message}`),
-  hold: () => outgoing.engage(), onStandby: () => standDown(),
+  hold: () => outgoing.engage(), onStandby: () => standDown(), stopAgents,
+  signedIn: (engine) => engineSignedIn(engine, { providers: engineProviders, claudeAccounts }),
 });
 app.use(peerKeeperRoutes({ keeper: peers.keeper, member: peers.member, address: requestAddress, available: () => Boolean(secureServer) && !serverConfig.behindProxy, allowLoopback: process.env.NOYAU_TEST_PAIRING_LOOPBACK === "1" }));
+// Replaced while this server was off: its agents are stopped by now, what it did alone can be listed.
+void peers.member.compare().catch(swallow("peer.compare"));
 if (process.env.NOYAU_BACKUP !== "off") {
   // Just taken over, the other machines get their copies from this one at once, outgoing actions still paused.
   if (taken?.status === "taken") peers.schedule.start(); else outgoing.start("paired-copies", () => peers.schedule.start());
   peers.watch();
 }
-/** Another machine took over: agents stop working here, and the services that were started stop with a restart. */
+/** Another machine took over: the services that were started here stop with a restart. */
 async function standDown() {
-  for (const [id, entry] of Object.entries(store.all())) {
-    if (!entry.hibernatedAt) await tmux.hibernate(id).catch(swallow("peer.standby"));
-  }
+  noyauHome.close();
   await restartForRestore();
 }
 const extensionPairing = new ExtensionPairing({ apiTokens, audit: (action, details) => { void adminAudit.record({ actorId: details?.profileId || null, action, targetId: details?.tokenId || null, details }); } });
@@ -2550,6 +2557,14 @@ app.use(healthRoutes({ appVersion, backgroundTasks, clientErrors, crashFile, dat
 app.use("/api", (request, response, next) => {
   if (!request.agentSessionId || agentRouteAllowed(request.method, request.originalUrl.split("?")[0])) return next();
   response.status(403).json({ error: "This action requires a signed-in person and is not available to agents.", code: "person-only" });
+});
+
+// Replaced by another machine: an agent, an API token or a program writes to no agent here; a person only once told.
+app.use(["/api/sessions", "/api/threads", "/api/map"], async (request, response, next) => {
+  if (SAFE_METHODS.has(request.method)) return next();
+  const refused = await standbyRefusal(dataDir, { byPerson: isSignedInPerson(request) }).catch(next);
+  if (refused) return response.status(409).json({ error: refused.message, code: refused.code });
+  if (refused === null) next();
 });
 
 app.use("/api", handledChanges({ file: path.join(dataDir, "handled-changes.json") }));
@@ -4244,7 +4259,8 @@ const missionWatchdog = new MissionWatchdog({
 outgoing.start("missions", () => missionWatchdog.start());
 frontDoor.listen(port, host, () => {
   noyauHome.localPort = frontDoor.address()?.port ?? port;
-  void noyauHome.load().catch((error) => console.warn(`Noyau Connect not started: ${error.message}`));
+  // On standby this machine holds the same Noyau Connect identity as the active one: it stays off.
+  void standbyState(dataDir).then((standby) => (standby ? null : noyauHome.load())).catch((error) => console.warn(`Noyau Connect not started: ${error.message}`));
   const addresses = reachableLanAddresses(host);
   console.log(`Noyau actif: ${secureServer ? "https" : "http"}://localhost:${port}`);
   for (const address of addresses) console.log(`Network/VPN: ${secureServer ? "https" : "http"}://${address}:${port}`);

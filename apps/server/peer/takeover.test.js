@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";
+import https from "node:https";
 import path from "node:path";
 import test from "node:test";
 import { machines, put } from "../test-support/peer-machines.js";
@@ -80,6 +81,26 @@ test("the active machine is killed: the desktop takes over with the same data, a
   const [back] = await laptop.takeover.offers();
   assert.equal(back.active, "desktop");
   assert.equal(back.copy.status, "complete");
+});
+
+test("without a member's signature, the group's routes and a grouped copy answer nothing", timeout, async (t) => {
+  const { nas } = await group(t);
+  const list = await nas.group();
+  const { repository } = list.members.find((item) => item.name === "nas");
+  const status = (method, url, headers = {}, body = null) => new Promise((resolve, reject) => {
+    const request = https.request({ host: "127.0.0.1", port: nas.port, method, path: url, rejectUnauthorized: false, headers: { ...headers, ...(body ? { "content-type": "application/json" } : {}) } }, (response) => { response.resume(); resolve(response.statusCode); });
+    request.on("error", reject);
+    request.end(body);
+  });
+  const forged = { "x-noyau-member": list.activeId, "x-noyau-signature": "A".repeat(86), "x-noyau-epoch": "1", "x-noyau-time": String(Date.now()) };
+  for (const headers of [{}, forged]) {
+    assert.equal(await status("GET", `/api/peer/v1/group/${list.groupId}/state`, headers), 403);
+    assert.equal(await status("POST", `/api/peer/v1/group/${list.groupId}/repository`, headers, "{}"), 403);
+    for (const url of [`/api/peer/v1/repositories/${repository}`, `/api/peer/v1/repositories/${repository}/member`]) assert.ok([401, 403].includes(await status("GET", url, headers)), url);
+  }
+  const unsigned = { ...list, version: list.version + 1, sig: "A".repeat(86) };
+  assert.ok((await status("PUT", `/api/peer/v1/group/${list.groupId}/list`, {}, JSON.stringify({ lists: [unsigned] }))) >= 400);
+  assert.deepEqual(await nas.group(), list);
 });
 
 test("a lower epoch is refused: the replaced machine cannot write over the new one", timeout, async (t) => {

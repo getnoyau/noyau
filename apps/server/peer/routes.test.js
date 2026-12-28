@@ -110,6 +110,8 @@ test("a real server is stopped and another takes over, then the first comes back
   await fs.writeFile(path.join(active.data, "uploads", "a-1-abc.png"), crypto.randomBytes(512 * 1024));
   await fs.writeFile(path.join(active.data, "projects.json"), JSON.stringify({ "project-kept-cccccc": { name: "Kept", profileId: "alex", sharing: { mode: "private", users: [] } } }));
 
+  // The owner's phone, signed in on the first machine only.
+  const phone = (await request(active.port, null, "POST", "/api/auth", { json: { profileId: "alex", password: "motdepasse-test-1" } })).data.token;
   await second("POST", "/window", {});
   const started = await first("POST", "/pair/start", { address: `127.0.0.1:${other.port}`, role: "takeover", consent: true });
   const asked = (await second("GET", "")).window.request;
@@ -137,14 +139,23 @@ test("a real server is stopped and another takes over, then the first comes back
   assert.deepEqual(await fs.readFile(path.join(other.data, "uploads", "a-1-abc.png")), await fs.readFile(path.join(active.data, "uploads", "a-1-abc.png")));
   assert.ok(JSON.parse(await fs.readFile(path.join(other.data, "projects.json"), "utf8"))["project-kept-cccccc"]);
 
+  // Its sign-in came with the data: the machine that took over accepts it and says it is the active one.
+  const [seen] = (await request(other.port, phone, "GET", "/api/peers/members")).data.groups;
+  assert.deepEqual([seen.self === seen.activeId, seen.standby, seen.epoch], [true, false, 2]);
+
   await active.start();
   const back = await signedIn(active);
+  assert.equal((await back("GET", "/members")).groups[0].standby, true);
   const standby = await back("GET", "");
   assert.equal(standby.standby.by.length > 0, true);
   assert.deepEqual(standby.destinations, []);
   const session = await request(active.port, null, "POST", "/api/auth", { json: { profileId: "alex", password: "motdepasse-test-1" } });
   const resumed = await request(active.port, session.data.token, "POST", "/api/backups/resume-outgoing", { json: {} });
   assert.equal(resumed.status, 409, "outgoing actions stay stopped on a replaced machine");
+  const written = () => request(active.port, active.master, "POST", "/api/sessions/none/message", { json: { text: "go" } });
+  assert.equal((await written()).data.code, "standby", "no program writes to an agent here");
+  await back("POST", "/standby/open", {});
+  assert.equal((await written()).data.code, "standby", "nor after the owner chose to work here");
   // The new active machine gives it a copy, without a code to type.
   await eventually(async () => (await after("GET", "")).destinations.some((item) => item.last?.status), 150_000);
 });

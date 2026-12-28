@@ -8,6 +8,7 @@ import path from "node:path";
 import { promisify } from "node:util";
 import { collect } from "../backup/run.js";
 import { safeEntry } from "../backup/untrusted.js";
+import { LIMITS } from "./limits.js";
 import { readJsonFile, writeJsonAtomic } from "../json-file.js";
 
 const run = promisify(execFile);
@@ -15,14 +16,24 @@ const run = promisify(execFile);
 const FILE_BYTES = 100 * 1024 * 1024;
 const TOTAL_BYTES = 2 * 1024 * 1024 * 1024;
 const LISTED = 1000;
+const freeBytesOf = async (folder) => { const { bavail, bsize } = await fs.statfs(folder); return bavail * bsize; };
 
 async function refsOf(root) {
   const { stdout } = await run("git", ["-C", root, "for-each-ref", "--format=%(objectname) %(refname)", "refs/heads", "refs/tags"], { maxBuffer: 16 * 1024 * 1024 });
   return Object.fromEntries(stdout.split("\n").filter(Boolean).map((line) => [line.slice(line.indexOf(" ") + 1), line.slice(0, line.indexOf(" "))]));
 }
 
-/** The content list of copy `number`, or the newest older one still kept. */
+/** The projects the server lists, or, before it has loaded them, the ones its data names. */
+export async function projectsOf(dataDir, projects) {
+  const listed = projects();
+  if (listed.length) return listed;
+  const stored = await readJsonFile(path.join(dataDir, "projects.json"), {});
+  return Object.entries(stored).flatMap(([id, project]) => (project?.rootPath ? [{ id, name: project.name, root: project.rootPath }] : []));
+}
+
+/** The content list of copy `number`, or the newest older one still kept; "took": what was there at the takeover. */
 async function baseline(dataDir, number) {
+  if (number === "took") return readJsonFile(path.join(dataDir, "peers", "took.json"), null);
   const folder = path.join(dataDir, "peers", "history");
   const kept = (await fs.readdir(folder).catch(() => [])).map((name) => Number.parseInt(name, 10)).filter(Number.isSafeInteger).sort((a, b) => a - b);
   const chosen = kept.filter((item) => item <= number).at(-1) ?? kept[0];
@@ -30,9 +41,10 @@ async function baseline(dataDir, number) {
 }
 
 /**
- * @param {{ dataDir: string, home: string, projects: { id: string, name?: string, root: string }[], number: number, now?: () => number }} options
+ * @param {{ dataDir: string, home: string, projects: { id: string, name?: string, root: string }[], number: number | "took",
+ *   now?: () => number, freeBytes?: (folder: string) => Promise<number> }} options
  */
-export async function keepApart({ dataDir, home, projects, number, now = Date.now }) {
+export async function keepApart({ dataDir, home, projects, number, now = Date.now, freeBytes = freeBytesOf }) {
   const base = await baseline(dataDir, number);
   // Without any list, what changed cannot be told: the screen says so.
   if (!base) return { known: false, since: null, files: [], count: 0, repositories: [], folder: null };
@@ -46,14 +58,18 @@ export async function keepApart({ dataDir, home, projects, number, now = Date.no
   const folder = path.join(dataDir, "backup", `apart-${new Date(now()).toISOString().replace(/[:.]/g, "-")}`);
   const files = [];
   let total = 0;
+  let skipped = 0;
+  // The disk keeps the reserve a received copy also leaves it.
+  const room = Math.min(TOTAL_BYTES, await freeBytes(dataDir) - LIMITS.freeFloorBytes);
   for (const item of changed) {
     const entry = { r: item.r, p: item.p, size: item.size, kind: item.k, added: !before.has(`${item.r}\n${item.p}`), copied: false };
-    if (safeEntry(item.r, item.p) && item.size <= FILE_BYTES && total + item.size <= TOTAL_BYTES) {
+    if (safeEntry(item.r, item.p) && item.size <= FILE_BYTES && total + item.size <= room) {
       const to = path.join(folder, item.r.replaceAll(":", "-"), item.p);
       await fs.mkdir(path.dirname(to), { recursive: true, mode: 0o700 });
       entry.copied = await fs.copyFile(item.abs, to).then(() => true, () => false);
       if (entry.copied) total += item.size;
     }
+    if (!entry.copied) skipped += 1;
     files.push(entry);
   }
   const repositories = [];
@@ -63,7 +79,10 @@ export async function keepApart({ dataDir, home, projects, number, now = Date.no
     const moved = Object.keys(refs).filter((ref) => repo.refs[ref] !== refs[ref] && /^refs\/(heads|tags)\//.test(ref));
     if (moved.length) repositories.push({ root: repo.root, refs: moved });
   }
-  const report = { known: true, since: base.at, files: files.slice(0, LISTED), count: files.length, repositories, folder: files.length ? folder : null };
-  if (files.length) await writeJsonAtomic(path.join(folder, "differences.json"), { ...report, files }, { mode: 0o600 });
+  const report = { known: true, since: base.at, files: files.slice(0, LISTED), count: files.length, skipped, repositories, folder: files.length > skipped ? folder : null };
+  if (files.length && room > 0) {
+    await fs.mkdir(folder, { recursive: true, mode: 0o700 });
+    await writeJsonAtomic(path.join(folder, "differences.json"), { ...report, files }, { mode: 0o600 });
+  }
   return report;
 }

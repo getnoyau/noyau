@@ -41,9 +41,9 @@ export async function bootPeers({ dataDir, workspaceRoot, instanceId, spki, hold
  * @param {{ dataDir: string, workspaceRoot: string, instanceId: string, spki: () => Promise<string | null>, addresses: () => { host: string, port: number }[],
  *   projects: () => { id: string, name?: string, root: string }[], uploadNames: () => Record<string, string>, backup: import("../backup/service.js").BackupService,
  *   flush: () => Promise<any>, notify: (entry: any) => any, audit: (action: string, details: object) => void, log: (message: string) => void,
- *   hold: () => Promise<any>, onStandby: () => any, signedIn?: (engine: string) => Promise<boolean> }} options
+ *   hold: () => Promise<any>, onStandby: () => any, stopAgents?: () => Promise<any>, signedIn?: (engine: string) => Promise<boolean> }} options
  */
-export function createPeers({ dataDir, workspaceRoot, instanceId, spki, addresses, projects, uploadNames, backup, flush, notify, audit, log, hold, onStandby, signedIn }) {
+export function createPeers({ dataDir, workspaceRoot, instanceId, spki, addresses, projects, uploadNames, backup, flush, notify, audit, log, hold, onStandby, stopAgents, signedIn }) {
   const name = machineName();
   const home = os.homedir();
   const keeper = new PeerKeeper({ dataDir, instanceId, name, spki, addresses, audit });
@@ -55,7 +55,7 @@ export function createPeers({ dataDir, workspaceRoot, instanceId, spki, addresse
     // A test server is reached on loopback, which is never among the addresses of the network.
     self: async () => ({ pin: await spki() || "", addresses: addresses() }),
     superseded: () => { void member.check().catch((error) => log(`group: ${error.message}`)); } });
-  member = new PeerMember({ dataDir, home, keeper, source, projects, hold, onStandby, audit, log });
+  member = new PeerMember({ dataDir, home, keeper, source, projects, hold, onStandby, stopAgents, audit, log });
   const takeover = new Takeover({ dataDir, home, workspaceRoot, member, signedIn });
   const schedule = new PeerSchedule({ source, watch: new ChangeWatch({ list: () => units({ dataDir, home, projects: projects() }) }), log });
   // Apart from the copies: these go on while outgoing actions are paused, so that the group learns who leads it.

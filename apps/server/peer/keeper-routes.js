@@ -60,8 +60,9 @@ export function peerKeeperRoutes({ keeper, member = null, address, available = (
   const repo = (method, path, handler, { write = false, parse = null } = {}) => router[method](`/api/peer/v1/repositories/:id${path}`, guard, ...(parse ? [parse] : []), answer(async (request, response) => {
     const signed = Boolean(request.headers["x-noyau-signature"]);
     const pairing = signed
-      // The object's own hash is what was signed: the bytes are checked against it as they arrive.
-      ? await keeper.authorize(request.params.id, request, String(request.headers["x-noyau-sha256"] || /** @type {any} */ (request).bodyHash || bodyHash("")))
+      // An object arrives as a stream: its hash is what was signed, and the bytes are checked against it as they come.
+      // Anywhere else the signature covers the body that was read.
+      ? await keeper.authorize(request.params.id, request, method === "put" && path === "/object" ? String(request.headers["x-noyau-sha256"] || "") : /** @type {any} */ (request).bodyHash || bodyHash(""))
       : await keeper.authenticate(/^Noyau-Peer ([\w-]{20,100})$/.exec(request.headers.authorization || "")?.[1], request.params.id);
     const leave = keeper.enter(pairing);
     try {

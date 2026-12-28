@@ -33,7 +33,7 @@ export function peerRoutes({ source, keeper, discover, isOwner, adminAudit, stat
     route("post", "/takeover/:groupId", async (body, { groupId }) => {
       // The owner read what it replaces and what could run twice.
       if (body.confirm !== true) throw new PeerError(400, "consent", "Confirm the takeover.");
-      const result = await takeover.start(groupId);
+      const result = await takeover.start(groupId, { copy: typeof body.copy === "string" ? body.copy : undefined });
       return { ...result, restarting: await restart() };
     }, "peer.takeover");
     route("post", "/takeover/:groupId/resume", async (body, { groupId }) => {
@@ -42,6 +42,7 @@ export function peerRoutes({ source, keeper, discover, isOwner, adminAudit, stat
       scheduleNow();
       return status();
     }, "peer.takeover-resume");
+    route("post", "/standby/open", async () => { await group.member.openStandby(); return status(); }, "peer.standby-open");
     route("delete", "/takeover-result", async () => { await takeover.dismiss(); return status(); });
     // Where the group's machines are, for the owner's phone.
     route("get", "/members", async () => group.member.addresses());
