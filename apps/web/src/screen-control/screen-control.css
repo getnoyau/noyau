@@ -40,16 +40,6 @@
 .nyds-pill .nyds-pill-icon { width: 2rem; padding: 0; justify-content: center; }
 .nyds-pill .nyds-pill-hide { border: 0; background: transparent; }
 @media (max-width: 1023px) { .nyds-pill .ny-btn, .nyds-pill-open { height: 2.25rem; min-height: 2.25rem; } .nyds-pill .nyds-pill-icon { width: 2.25rem; } }
-/* On a phone, a row of its own under the header. */
-.nyds-pill-slot { display: none; }
-@media (max-width: 640px) {
-  .nyds-pill-slot:not(:empty) { display: flex; flex: none; justify-content: center; padding: var(--ny-space-1) var(--ny-space-3); }
-  .nyds-pill-slot .nyds-pill { position: static; transform: none; max-width: 100%; box-shadow: none; }
-  .nyds-pill-slot .nyds-pill-name { max-width: 20ch; }
-  /* A conversation fills its screen: it gives the row its height instead of pushing the message box off. */
-  .agent-workspace:has(> .nyds-pill-slot:not(:empty)) { display: flex; flex-direction: column; }
-  .agent-workspace:has(> .nyds-pill-slot:not(:empty)) > :is(.agent-conversation, .terminal-frame) { flex: 1 1 0; height: auto; min-height: 0; }
-}
 .ny-row-screen { display: inline-flex; flex: none; color: var(--ny-accent); }
 .nyds-request { z-index: 96; }
 /* Under the conversation's tab strip, so the header and the tabs stay visible. */

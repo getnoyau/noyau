@@ -2,6 +2,7 @@
 // On a phone the pill takes its own thin row under the header of the view, so that it covers no text.
 import React, { useEffect, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
+import "./pill-slot.css";
 
 const PHONE = "(max-width: 640px)";
 let slots = [];

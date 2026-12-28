@@ -24,6 +24,24 @@ test("search and To handle can be cancelled on phone", async ({ page }) => {
   await expect(page.locator(".palette")).toHaveCount(0);
 });
 
+// The screen control banner loads after the home: held back here, its arrival must not move what is about to be tapped.
+test("the phone home does not move when the screen control banner arrives", async ({ page }) => {
+  let release;
+  const held = new Promise((resolve) => { release = resolve; });
+  await page.route(/screen-control-banner\.jsx/, async (route) => { await held; await route.continue(); });
+  await seedStorage(page, { lang: null, demo: true });
+  await page.goto("/?demo=1", { waitUntil: "commit" });
+  const search = page.locator(".mobile-home-search");
+  await expect(search).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
+  const before = await search.boundingBox();
+  const arrived = page.waitForResponse(/screen-control\.css/);
+  release();
+  await arrived;
+  await page.waitForTimeout(500);
+  expect(await search.boundingBox()).toEqual(before);
+});
+
 // Palette "needs you" rows: the name keeps its space, the cross is a touch target, nothing overflows.
 for (const scheme of ["dark", "light"]) test(`Needs-you rows readable on phone (${scheme})`, async ({ page }) => {
   await page.emulateMedia({ colorScheme: scheme });
