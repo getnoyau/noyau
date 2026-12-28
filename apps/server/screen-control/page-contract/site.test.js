@@ -20,6 +20,8 @@ test("the plain addresses give the pages of each site, their buttons and their a
     assert.deepEqual(answers.map(({ text }) => text), [network]);
     assert.ok((await get(address, network === "youtube" ? "/@acme" : "/acme/")).includes("<title>acme</title>"));
   }
+  site.kind = "named";
+  assert.ok((await get(site.plain.youtube)).includes("Edit note <span contenteditable>"));
   site.kind = "long";
   assert.ok((await get(site.plain.youtube)).includes("Comment number 100 "));
 });

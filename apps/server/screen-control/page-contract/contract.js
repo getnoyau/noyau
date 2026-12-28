@@ -78,3 +78,9 @@ export function checkDraft(document) {
   assert.equal(document.fields.find(({ label }) => label === "Add a reply...")?.isFilled, true);
   assert.ok(document.lines.some(({ kind, text }) => kind === "field" && oneSpace(text) === "Add a reply..."));
 }
+
+// A link or a button that holds a box: what the person typed in it never names them, whoever builds the name.
+export function checkNamed(document) {
+  assert.ok(!JSON.stringify(document).includes(DRAFT), "what a box holds never names the link or the button around it");
+  if (!document.hasGap) assert.ok(document.lines.some(({ text }) => oneSpace(text).startsWith("Edit note")), "the link is there");
+}

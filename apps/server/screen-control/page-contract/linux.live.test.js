@@ -8,7 +8,7 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { checkChanging, checkDocument, checkDraft, checkLong } from "./contract.js";
+import { checkChanging, checkDocument, checkDraft, checkLong, checkNamed } from "./contract.js";
 import { POSTS, startSite } from "./site.js";
 
 const has = (binary) => { try { execFileSync("which", [binary], { stdio: "ignore" }); return true; } catch { return false; } };
@@ -56,6 +56,7 @@ for (const network of ["youtube", "instagram"]) {
   test(`${network}: the whole page, in order, with its addresses and the places of its buttons`, options, (t) => readUntil(t, { network }, (document, site) => checkDocument(network, document, { places: site.places[network] })));
 }
 test("an answer typed but not sent is never told as a line of the page", options, (t) => readUntil(t, { kind: "draft" }, checkDraft));
+test("a link or a button around a box is never named with what is typed in it", options, (t) => readUntil(t, { kind: "named" }, checkNamed));
 test("a page too long to be read says that its end is missing", options, (t) => readUntil(t, { kind: "long" }, checkLong));
 test("a page that changes while it is read never hides a hole", options, async (t) => {
   let looks = 0;

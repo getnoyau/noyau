@@ -28,6 +28,8 @@ export const longPage = () => `<!doctype html><meta charset=utf-8><title>Version
 // The reply box is open and holds an answer that was not sent. It has no role, as on the real site as far as we know: only "editable" says it is a field.
 export const DRAFT = "An answer that nobody has sent yet";
 const draftPage = (front) => postPage("youtube", front).replace("</main>", `</main><script>addEventListener("load",()=>{document.querySelectorAll(".reply")[1].click();document.querySelector("[contenteditable]").textContent=${JSON.stringify(DRAFT)};});</script>`);
+// A link and a button that hold a box with words not sent.
+export const namedPage = () => `<!doctype html><meta charset=utf-8><title>Version 2 is out - YouTube</title><main><h1>Version 2 is out</h1><p><a href="/note">Edit note <span contenteditable>${DRAFT}</span></a></p><div role=button tabindex=0>Send <div contenteditable>${DRAFT}</div></div></main>`;
 export const changingPage = () => `<!doctype html><meta charset=utf-8><title>Version 2 is out - YouTube</title><main><h1>Version 2 is out</h1><div id=list></div></main><script>
 let n=0;const list=document.getElementById("list");const add=()=>{const d=document.createElement("div");d.innerHTML='<a href="/@fan'+n+'">@fan'+n+'</a> <p>Comment number '+n+'</p><button>Reply</button>';list.append(d);n+=1;if(list.children.length>400)list.firstChild.remove();};
 for(let i=0;i<400;i++)add();setInterval(()=>{for(let i=0;i<40;i++)add();},20);</script>`;
@@ -99,7 +101,7 @@ export async function startSite({ front = "acme" } = {}) {
     if (url.pathname === "/made-up/places") { site.places[network] = (await bodyOf(request)).places; return json({}); }
     if (url.pathname === "/favicon.ico") { response.statusCode = 404; return response.end(); }
     site.visits.push(url.href);
-    if (isPost && site.kind !== "post") return html({ long: longPage, changing: changingPage, draft: () => draftPage(site.front) }[site.kind]());
+    if (isPost && site.kind !== "post") return html({ long: longPage, changing: changingPage, named: namedPage, draft: () => draftPage(site.front) }[site.kind]());
     if (isPost) return html(postPage(network, site.front));
     if (url.pathname === "/profile" && network === "youtube") { response.writeHead(302, { location: `/@${site.front}` }); return response.end(); }
     return html(profilePage(network, network === "youtube" ? (/^\/@([^/]+)/.exec(url.pathname)?.[1] || site.front) : (/^\/([\w.]+)\/$/.exec(url.pathname)?.[1] || site.front)));
