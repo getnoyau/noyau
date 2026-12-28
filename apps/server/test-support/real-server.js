@@ -7,6 +7,7 @@ import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { stopChild } from "./teardown.js";
 
 export const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
 export const ATLAS = "project-atlas-aaaaaa";
@@ -76,13 +77,13 @@ export async function startServer(t, { prepare, env: extraEnv = {} } = {}) {
       if (attempt >= 2 || !/EADDRINUSE/.test(stderr)) throw new Error(`server exited: ${stderr.slice(-800)}`);
     }
   } catch (error) {
-    if (child && child.exitCode === null) { const exited = new Promise((resolve) => child.once("exit", resolve)); child.kill(); await exited; }
+    if (child) await stopChild(child);
     if (env) spawnSync("tmux", ["kill-server"], { env });
     await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
     throw error;
   }
   const server = child, serverEnv = env;
-  t.after(async () => { const exited = server.exitCode === null ? new Promise((resolve) => server.once("exit", resolve)) : null; server.kill(); await exited; spawnSync("tmux", ["kill-server"], { env: serverEnv }); await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); });
+  t.after(async () => { await stopChild(server); spawnSync("tmux", ["kill-server"], { env: serverEnv }); await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); });
   const tokens = { alex: master };
   for (const id of ["sam", "kim"]) {
     const set = await request(port, master, "POST", `/api/profiles/${id}/password`, { json: { password: "motdepasse-test-1" } });
@@ -93,7 +94,7 @@ export async function startServer(t, { prepare, env: extraEnv = {} } = {}) {
   }
   const as = (who) => (method, url, options) => request(port, tokens[who], method, url, options);
   let running = server;
-  const stop = async () => { if (running.exitCode !== null || running.signalCode) return; const exited = new Promise((resolve) => running.once("exit", resolve)); running.kill(); await exited; };
+  const stop = () => stopChild(running);
   /** The same data and ports, as after a restart of the service. The master key is the one the data holds by then. */
   const start = async () => {
     let log = "";
@@ -112,7 +113,7 @@ async function ready(child, port, data, stderr) {
   while (Date.now() < deadline) {
     if (child.exitCode !== null || child.signalCode) return null;
     // A port taken in the meantime leaves the server running: probing on would hit another test's server and trip its master-key throttle.
-    if (/EADDRINUSE/.test(stderr())) { const exited = child.exitCode === null ? new Promise((resolve) => child.once("exit", resolve)) : null; child.kill(); await exited; return null; }
+    if (/EADDRINUSE/.test(stderr())) { await stopChild(child); return null; }
     const master = (await fs.readFile(path.join(data, "access-token"), "utf8").catch(() => "")).trim();
     if (master && (await request(port, master, "GET", "/api/profiles", { timeoutMs: 5000 }).then((res) => res.status === 200, () => false))) return master;
     await new Promise((resolve) => setTimeout(resolve, 100));
