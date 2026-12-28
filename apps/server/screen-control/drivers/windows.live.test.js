@@ -43,7 +43,9 @@ test("Windows driver, real desktop", { skip: !live }, async (t) => {
   const out = path.join(dir, "form.json");
   const state = () => { try { return JSON.parse(fs.readFileSync(out, "utf8").replace(/^\uFEFF/, "")); } catch { return null; } };
   const physical = [];
-  const driver = windowsDriver();
+  // NOYAU_WINDOWS_LIVE_WSL=<distribution>: the same suite with the host started through WSL interop, as a WSL install does.
+  const distro = process.env.NOYAU_WINDOWS_LIVE_WSL;
+  const driver = windowsDriver(distro ? { command: "wsl.exe", args: ["-d", distro, "--exec", "/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", fileURLToPath(new URL("./windows-host.ps1", import.meta.url))] } : {});
   const form = spawn("powershell.exe", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-STA", "-File", FORM, out], { stdio: "ignore", windowsHide: false });
   await driver.open((kind) => physical.push(kind));
   after(() => { driver.close(); form.kill(); try { spawn("taskkill", ["/F", "/T", "/PID", String(form.pid)], { stdio: "ignore" }); } catch { /* gone */ } fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); });
