@@ -11,7 +11,7 @@ import { BOT_CHECK_HINT } from "../apps/server/mission-browser/bot-check.js";
 const USAGE = `Usage: node scripts/noyau-browser.mjs <command>
   open [url] [--viewport desktop|tablet|mobile]   start the isolated mission browser (the user sees it in the conversation)
   open <url> --isolated    the server's own Chromium, only when a run says so (without a flag or with --chrome, Noyau
-                           picks how the founder's Chrome is driven: computer control when it is on)
+                           picks how the founder's browser is driven: computer control when it is on)
   open <url> --chrome      open the page in a new tab of the user's own Chrome (Noyau for Chrome) and drive it;
                            fails when no Chrome is connected: then tell the user, never fall back on your own
   go <url>                 navigate
