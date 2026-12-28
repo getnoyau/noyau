@@ -11,6 +11,7 @@ import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { HelperClient } from "./helper-client.js";
 import { serviceState, startUpgrade, upgradeStatus } from "../../../platform/service-upgrade.js";
+import { releaseSource, unpackSigned, hasSignedBuild } from "./signed.js";
 
 const execFileAsync = promisify(execFile);
 const SOURCE_DIRECTORY = path.dirname(fileURLToPath(import.meta.url));
@@ -58,7 +59,7 @@ const xml = (value) => String(value).replace(/&/g, "&amp;").replace(/</g, "&lt;"
 const plistOf = (entries) => `<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n<plist version="1.0"><dict>\n${entries}\n</dict></plist>\n`;
 const strings = (values) => Object.entries(values).map(([key, value]) => `<key>${key}</key><string>${xml(value)}</string>`).join("\n");
 
-export const infoPlist = (id, hash) => plistOf(`${strings({ CFBundleIdentifier: id, CFBundleName: APP_NAME, CFBundleDisplayName: APP_NAME, CFBundleExecutable: EXECUTABLE, CFBundlePackageType: "APPL", CFBundleVersion: "1", LSMinimumSystemVersion: "14.0", CFBundleIconFile: ICON, NoyauSourceHash: hash })}\n<key>LSUIElement</key><true/>`);
+export const infoPlist = (id, hash) => plistOf(`${strings({ CFBundleIdentifier: id, CFBundleName: APP_NAME, CFBundleDisplayName: APP_NAME, CFBundleExecutable: EXECUTABLE, CFBundlePackageType: "APPL", CFBundleShortVersionString: "1.0", CFBundleVersion: "1", LSMinimumSystemVersion: "14.0", CFBundleIconFile: ICON, NoyauSourceHash: hash })}\n<key>LSUIElement</key><true/>`);
 // Started on demand (kickstart) and leaves by itself when idle: nothing runs with the grants while nobody needs the screen.
 export const agentPlist = (paths) => plistOf(`${strings({ Label: paths.id, LimitLoadToSessionType: "Aqua", ProcessType: "Interactive" })}\n<key>ProgramArguments</key><array><string>${xml(paths.executable)}</string></array>`);
 
@@ -87,36 +88,62 @@ async function load(paths, run) {
 }
 
 // An app built from the same source is kept as it is: building it again would lose its permissions.
+// release: where the signed build of this version is found (signed.js); null builds here, as the test identity always does.
+// toSigned: the owner asked to move an app built here to the signed one, which costs its permissions once.
 const failure = (message, publicCode, statusCode = 500) => Object.assign(new Error(message), { publicCode, statusCode });
 
-export async function install({ home, isTest = false, run = execFileAsync, build = buildApp, onStage = () => {} } = {}) {
+export async function install({ home, isTest = false, run = execFileAsync, build = buildApp, onStage = () => {}, release = null, toSigned = false } = {}) {
   const paths = appPaths({ home, isTest });
-  const isCurrent = isInstalled({ home, isTest }) && installedBuild({ home, isTest }) === sourceHash();
+  const signedMarker = signedMarkerOf(paths);
+  const isMoving = toSigned && !fsSync.existsSync(signedMarker);
+  const isCurrent = !isMoving && isInstalled({ home, isTest }) && installedBuild({ home, isTest }) === sourceHash();
+  let isSigned = false;
   if (!isCurrent) {
-    onStage("building");
+    const source = isTest ? null : release;
+    const wasSigned = fsSync.existsSync(signedMarker) && isInstalled({ home, isTest });
+    if (source) onStage("downloading");
+    const archive = source ? await source.fetch(paths.directory) : null;
+    // A local build in the place of a signed one would lose the permissions without saying so.
+    if (!archive && (isMoving || wasSigned)) throw failure("No signed build of the screen helper can be had for this Noyau. The installed one is kept, with its permissions.", "screen-helper-no-signed-build", 409);
     await fs.mkdir(path.dirname(paths.app), { recursive: true });
     const staging = await fs.mkdtemp(path.join(path.dirname(paths.app), ".noyau-screen-helper-"));
     try {
-      const folder = path.join(staging, path.basename(paths.app));
-      await build(folder, { id: paths.id, isTest, run }).catch((error) => {
-        if (/xcode|xcrun|ENOENT|command not found/i.test(`${error.stderr || ""}${error.message}`)) throw failure(NEEDS_TOOLS, "screen-helper-needs-tools");
-        throw failure(`The screen helper did not build: ${String(error.stderr || error.message).split("\n").find((line) => /error/.test(line)) || error.message}`, "screen-helper-build-failed");
-      });
+      let folder = path.join(staging, path.basename(paths.app));
+      if (archive) {
+        folder = await unpackSigned({ archive, teamId: source.teamId, into: staging, appName: path.basename(paths.app), sourceHash: sourceHash(), run }).catch(async (error) => {
+          // Downloaded again next time: a broken download must not stay.
+          await fs.rm(archive, { force: true });
+          throw Object.assign(error, { publicCode: "screen-helper-signed-refused", statusCode: 409 });
+        });
+      } else {
+        onStage("building");
+        await build(folder, { id: paths.id, isTest, run }).catch((error) => {
+          if (/xcode|xcrun|ENOENT|command not found/i.test(`${error.stderr || ""}${error.message}`)) throw failure(NEEDS_TOOLS, "screen-helper-needs-tools");
+          throw failure(`The screen helper did not build: ${String(error.stderr || error.message).split("\n").find((line) => /error/.test(line)) || error.message}`, "screen-helper-build-failed");
+        });
+      }
       await run("/bin/launchctl", ["bootout", `${domain()}/${paths.id}`]).catch(() => {});
       await fs.rm(paths.app, { recursive: true, force: true });
       await fs.rename(folder, paths.app);
-      for (const grant of Object.keys(GRANTS)) await forget(grant, paths.id, run);
+      isSigned = Boolean(archive);
+      // A signed build in the place of a signed one keeps its permissions. Any other change of identity leaves entries whose
+      // switch shows on and gives nothing.
+      if (!(isSigned && wasSigned)) for (const grant of Object.keys(GRANTS)) await forget(grant, paths.id, run);
     } finally {
       await fs.rm(staging, { recursive: true, force: true });
     }
   }
   onStage("starting");
   await fs.mkdir(paths.directory, { recursive: true, mode: 0o700 });
+  if (isSigned) await fs.writeFile(signedMarker, "{}", { mode: 0o600 });
+  else if (!isCurrent) await fs.rm(signedMarker, { force: true });
   await fs.mkdir(path.dirname(paths.plist), { recursive: true });
   await fs.writeFile(paths.plist, agentPlist(paths));
   await load(paths, run);
-  return { isRebuilt: !isCurrent };
+  return { isRebuilt: !isCurrent, ...(isSigned ? { isSigned } : {}) };
 }
+
+const signedMarkerOf = (paths) => path.join(paths.directory, "signed.json");
 
 export async function remove({ home, isTest = false, run = execFileAsync } = {}) {
   const paths = appPaths({ home, isTest });
@@ -169,11 +196,18 @@ export async function restartHelper({ home, isTest = false, run = execFileAsync,
 }
 
 // -> { installed, outdated, permissions, problem, lostAfterUpdate }. problem: "" | "refused" | "unreachable".
-export async function status({ home, isTest = false, run = execFileAsync, connect = connectHelper } = {}) {
+export async function status({ home, isTest = false, run = execFileAsync, connect = connectHelper, release = null } = {}) {
   if (!isInstalled({ home, isTest })) return { installed: false, outdated: false, permissions: null, problem: "", lostAfterUpdate: false };
   const paths = appPaths({ home, isTest });
   const build = installedBuild({ home, isTest });
   const report = { installed: true, outdated: build !== sourceHash(), permissions: null, problem: "", lostAfterUpdate: false };
+  // Offered, never done by itself: an app built here, of this very source, that the release can replace by a signed one.
+  if (!isTest && release && !report.outdated && !fsSync.existsSync(signedMarkerOf(paths))) {
+    const archive = release.cached(paths.directory);
+    // Not waited for: the next look has it.
+    if (!archive) void release.fetch(paths.directory);
+    else if (await hasSignedBuild({ archive, teamId: release.teamId, appName: path.basename(paths.app), sourceHash: sourceHash(), run })) report.signedOffer = true;
+  }
   let client = null;
   const ask = async () => {
     ({ client } = await connect({ home, isTest, run }));
@@ -262,7 +296,7 @@ export function helperNeed(report) {
 const BELIEVED_MS = { missing: 3000, ready: 60_000 };
 
 // What the server offers its owner on a Mac. service: the running server's own, to repair a service made before the helper.
-export function screenHelperApp({ platform = process.platform, env = process.env, release = os.release(), service = null, actions = { status, install, remove, openPane, reveal, checkCapture }, checkService = serviceState, repairService = startUpgrade, readUpgrade = upgradeStatus, now = Date.now } = {}) {
+export function screenHelperApp({ platform = process.platform, env = process.env, release = os.release(), service = null, actions = { status, install, remove, openPane, reveal, checkCapture }, signed = releaseSource(), checkService = serviceState, repairService = startUpgrade, readUpgrade = upgradeStatus, now = Date.now } = {}) {
   if (platform !== "darwin" || isMacScreenOff(env) || isMacTooOld(release)) return null;
   const isTest = isTestHelper(env);
   // The last install or removal, kept so that a page left and opened again still says where it stands.
@@ -289,7 +323,7 @@ export function screenHelperApp({ platform = process.platform, env = process.env
   let seen = { need: null, at: -Infinity };
   async function read() {
     // While it is being replaced there is nothing to ask it.
-    const report = job?.state === "running" ? { installed: isInstalled({ isTest }), outdated: false, permissions: null, problem: "", lostAfterUpdate: false } : await actions.status({ isTest });
+    const report = job?.state === "running" ? { installed: isInstalled({ isTest }), outdated: false, permissions: null, problem: "", lostAfterUpdate: false } : await actions.status({ isTest, release: signed });
     const full = { ...report, job, service: await serviceReport() };
     seen = { need: helperNeed(full), at: now() };
     return full;
@@ -311,7 +345,7 @@ export function screenHelperApp({ platform = process.platform, env = process.env
       return seen.at === -Infinity ? undefined : seen.need;
     },
     isInstalled: () => isInstalled({ isTest }),
-    install: () => track("install", (onStage) => actions.install({ isTest, onStage })),
+    install: (options) => track("install", (onStage) => actions.install({ isTest, onStage, release: signed, toSigned: options?.toSigned === true })),
     remove: () => track("remove", () => actions.remove({ isTest })),
     openPane: (grant) => actions.openPane({ grant, isTest }),
     reveal: () => actions.reveal({ isTest }),

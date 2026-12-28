@@ -18,7 +18,7 @@ const HINTS = {
   "screen-recording": "computerSetup.hint.screenRecording", accessibility: "computerSetup.hint.accessibility", input: "computerSetup.hint.input",
   switch: "computerSetup.hint.switch", "all-agents": "computerSetup.hint.allAgents",
 };
-const STAGES = { building: "computerSetup.progress.building", starting: "computerSetup.progress.starting", removing: "computerSetup.progress.removing" };
+const STAGES = { downloading: "computerSetup.progress.downloading", building: "computerSetup.progress.building", starting: "computerSetup.progress.starting", removing: "computerSetup.progress.removing" };
 const GRANT_OF = { "screen-recording": "screen", accessibility: "accessibility", input: "input" };
 
 const readSkipped = () => { try { return JSON.parse(localStorage.getItem(SKIPPED_KEY)) || []; } catch { return []; } };

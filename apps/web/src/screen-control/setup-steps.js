@@ -64,6 +64,8 @@ const ERROR_KEYS = {
   "screen-helper-install-failed": "computerSetup.error.install",
   "screen-helper-remove-failed": "computerSetup.error.remove",
   "screen-helper-busy": "computerSetup.error.busy",
+  "screen-helper-no-signed-build": "computerSetup.error.noSignedBuild",
+  "screen-helper-signed-refused": "computerSetup.error.signedRefused",
   "screen-helper-capture-failed": "computerSetup.error.capture",
   "screen-service-unrepairable": "computerSetup.error.service",
 };

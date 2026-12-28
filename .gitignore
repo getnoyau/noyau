@@ -43,3 +43,4 @@ apps/mobile/android/keystore.properties
 .noyau/social/
 /*.png
 __pycache__/
+dist-screen-helper/

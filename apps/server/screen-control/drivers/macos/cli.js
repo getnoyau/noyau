@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // `noyau screen-helper install|status|remove`.
 import { install, isMacScreenOff, isMacTooOld, isTestHelper, remove, status } from "./app.js";
+import { releaseSource } from "./signed.js";
 
 const AFTER_INSTALL = "Installed. Open Noyau > Settings > Agents to allow it: macOS asks only when you click there.";
 
@@ -9,7 +10,7 @@ export async function runScreenHelper({ action, env = process.env, log = console
   if (action === "install") {
     if (isMacScreenOff(env)) { log("Screen control is turned off on this Mac (NOYAU_MAC_SCREEN=0)."); return 1; }
     if (isMacTooOld(release)) { log("Screen control on a Mac needs macOS 14 or newer."); return 1; }
-    const { isRebuilt } = await helper.install({ isTest });
+    const { isRebuilt } = await helper.install({ isTest, release: releaseSource() });
     log(isRebuilt ? AFTER_INSTALL : "Already up to date.");
     return 0;
   }

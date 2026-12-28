@@ -102,7 +102,7 @@ export function screenControlRoutes({ isCreatingKey = () => false, sendGuard = n
   router.get("/api/screen-control/helper", handleHelper(() => helperApp.status()));
   router.post("/api/screen-control/helper", handleHelper(async (request) => {
     await screenControl.closeAll();
-    const result = await helperApp.install();
+    const result = await helperApp.install({ toSigned: request.body?.signed === true });
     audit("screen-control.helper-install", { profileId: request.profile.id });
     return result;
   }));

@@ -1,0 +1,6 @@
+{
+  "kind": "minor",
+  "en": [
+    "Screen control on a Mac installs the signed and notarized helper of the release when there is one, so its permissions survive updates. A helper built earlier can be moved to it, which asks for the permissions one last time."
+  ]
+}

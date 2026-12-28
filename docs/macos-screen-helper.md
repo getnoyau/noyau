@@ -19,15 +19,39 @@ started by launchd as its own program. Neither the server nor tmux ever holds th
 - Settings guides the set-up one step at a time (service, install, Screen Recording, Accessibility, Input Monitoring,
   the switch, all agents, one real capture). A red marker stays while computer control is wanted and something is missing,
   and an agent that asks for the screen waits, with one alert per missing thing, then goes on by itself.
-- Install builds the app on each Mac with the Xcode command line tools; without them it says which command installs them.
-  Releases ship no signed build.
+- Install downloads the signed build of the release when there is one (below). Else it builds the app on the Mac with
+  the Xcode command line tools; without them it says which command installs them.
 - It is started on demand and leaves after ten idle minutes. `noyau uninstall` removes it.
 - Permissions: Screen Recording and Accessibility are needed; Input Monitoring is recommended (without it a key pressed
   while the agent types can be missed).
 
+## The signed build
+
+A release may carry `noyau-screen-helper-macos.zip` as a download: the helper signed with Noyau's Developer ID and
+notarized. It is never a file of the repository, and no fingerprint of it is either. `drivers/macos/signed.js` downloads
+the one of its own version and takes it only when macOS says Apple notarized it for Noyau's team and
+`app.noyau.screen-helper`, and its `NoyauSourceHash` is that of this version's `helper.swift`. Anything else is refused and
+nothing changes. Without it (no such download, no network) the helper is built on the Mac, as before; once a signed one is
+installed it is never replaced by a local build.
+
+With the signed build the permissions follow the team and the bundle id across updates (Apple's rule, not verified here).
+
+Who already allowed an app built on the Mac: Settings offers "Move to the signed version", it never moves by itself. The
+signature is another identity, so Screen Recording, Accessibility and Input Monitoring are asked once more, through the
+guided set-up; Noyau clears the old entries first, so no switch is left on for nothing. Updates then keep them.
+
+To make the download, on a Mac whose Xcode is signed in to Noyau's paid Apple developer account:
+
+    node scripts/sign-macos-screen-helper.mjs
+
+It signs and notarizes through Xcode, checks the result as an install does and writes the zip into `dist-screen-helper/`.
+It reads no certificate or password, never prints the account, and uploads nothing to GitHub. The signature carries the
+certificate holder's legal name, public once attached. Then attach the zip to the release by hand
+(`gh release upload v<version> dist-screen-helper/noyau-screen-helper-macos.zip`).
+
 ## Updates and permissions
 
-The app is signed ad hoc, so macOS ties its permissions to that exact build. A Noyau update never rebuilds it by itself:
+An app built on the Mac is signed ad hoc, so macOS ties its permissions to that exact build. A Noyau update never rebuilds it by itself:
 Settings says a newer helper exists. Updating it loses the permissions; System Settings may still show the switch on, and
 the app has to be removed from the list and allowed again. Noyau clears such entries itself (`tccutil reset`, this app
 only) at install, update and removal, and before asking again for a permission a restarted helper still lacks. The icon is

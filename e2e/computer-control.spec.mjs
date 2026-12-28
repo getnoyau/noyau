@@ -353,8 +353,18 @@ for (const viewport of VIEWPORTS) {
     await card.getByRole("button", { name: "Check again" }).click();
     await expect(card).toContainText("installed and allowed");
     await expect(card.getByRole("button", { name: /^Open the setting/ })).toHaveCount(0);
+    // A signed build in the release: offered on a button, never taken by itself.
+    helper = { ...helper, signedOffer: true };
+    await card.getByRole("button", { name: "Check again" }).click();
+    await expect(card).toContainText("this one time");
+    await shoot("signed-offer");
+    await card.getByRole("button", { name: "Move to the signed version" }).click();
+    helper = { ...helper, signedOffer: false };
+    await card.getByRole("button", { name: "Check again" }).click();
+    await expect(card.getByRole("button", { name: "Move to the signed version" })).toHaveCount(0);
+
     await card.getByRole("button", { name: "Remove the helper" }).click();
     await expect(card).toContainText("needs a small helper application");
-    expect(calls).toEqual(["POST", "permissions:screen", "reveal", "DELETE"]);
+    expect(calls).toEqual(["POST", "permissions:screen", "reveal", "POST", "DELETE"]);
   });
 }

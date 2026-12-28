@@ -72,6 +72,7 @@ export function ScreenHelper({ api, revision = "", onChange = () => {}, onState 
     <span className="screen-helper" data-testid="screen-helper">
       {helperState(helper) && <small role="status">{tr(helperState(helper))}</small>}
       {outdated && <small>{tr("screenControl.helperOutdated")}</small>}
+      {helper.signedOffer && <small>{tr("screenControl.helperSignedOffer")}</small>}
       {permissions && (
         <ul className="screen-helper-grants">
           {GRANTS.map(([grant, name]) => (
@@ -91,6 +92,7 @@ export function ScreenHelper({ api, revision = "", onChange = () => {}, onState 
       {(error || failed) && <small className="error-text" role="alert">{error || failed}</small>}
       <span className="screen-helper-actions">
         {(!installed || outdated) && <button type="button" className="ghost" disabled={isLocked} onClick={() => { onInstall(); run(BASE, "POST"); }}>{tr(installed ? "screenControl.helperUpdate" : "screenControl.helperInstall")}</button>}
+        {helper.signedOffer && <button type="button" className="ghost" disabled={isLocked} onClick={() => { onInstall(); run(BASE, "POST", { signed: true }); }}>{tr("screenControl.helperMoveSigned")}</button>}
         {isMissing && <button type="button" className="ghost" disabled={isBusy} onClick={() => run(`${BASE}/reveal`, "POST")}>{tr("screenControl.helperReveal")}</button>}
         {installed && <button type="button" className="ghost" disabled={isLocked} onClick={() => run(BASE, "GET")}>{tr("screenControl.helperCheck")}</button>}
         {installed && <button type="button" className="ghost danger" disabled={isLocked} onClick={() => run(BASE, "DELETE")}>{tr("screenControl.helperRemove")}</button>}
