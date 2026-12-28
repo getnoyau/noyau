@@ -15,3 +15,13 @@ test("the tab's title and icon show a waiting request, once, and come back", () 
   assert.equal(page.title, "Noyau");
   assert.equal(attributes.href, "/favicon.svg");
 });
+
+test("a page with no title gets its empty title back, though the browser trims the mark", () => {
+  let title = "";
+  const page = { get title() { return title; }, set title(value) { title = value.trim(); }, querySelectorAll: () => [] };
+  markTab(true, page);
+  markTab(true, page);
+  assert.equal(page.title, "●");
+  markTab(false, page);
+  assert.equal(page.title, "");
+});

@@ -5,7 +5,8 @@ const DOT_ICON = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://ww
 
 export function markTab(isWaiting, page = typeof document === "undefined" ? null : document) {
   if (!page) return;
-  const bare = page.title.startsWith(MARK) ? page.title.slice(MARK.length) : page.title;
+  // A browser trims a title: on a page with none, the mark comes back without its space.
+  const bare = page.title.replace(/^●\s*/, "");
   page.title = isWaiting ? `${MARK}${bare}` : bare;
   for (const link of page.querySelectorAll('link[rel="icon"], link[rel="shortcut icon"]')) {
     link.dataset.own ??= link.getAttribute("href") || "";
