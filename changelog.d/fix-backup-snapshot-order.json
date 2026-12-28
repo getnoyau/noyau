@@ -1,0 +1,6 @@
+{
+  "kind": "patch",
+  "en": [
+    "Two backups made within the same second are now always kept in the right order."
+  ]
+}

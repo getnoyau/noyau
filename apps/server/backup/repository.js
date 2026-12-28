@@ -231,9 +231,21 @@ export class Repository {
   /** Written last: until then nothing of this run counts, and the previous snapshots are untouched. */
   async writeSnapshot(manifest) {
     await this.flush();
-    const name = `${manifest.createdAt.replace(/[-:]/g, "").replace(/\.\d+/, "")}-${crypto.randomBytes(3).toString("hex")}`;
+    const name = `${await this.snapshotStamp(manifest.createdAt)}-${crypto.randomBytes(3).toString("hex")}`;
     await this.store.put(`snapshots/${name}`, await this.codec.seal(Buffer.from(JSON.stringify(manifest)), `snapshot:${name}`));
     return name;
+  }
+
+  // Names sort as the versions were written, also within one second: the milliseconds follow the second, and a later
+  // version of the same second always gets a higher number. Names written before this (no number) sort first.
+  async snapshotStamp(createdAt) {
+    const second = createdAt.replace(/[-:]/g, "").replace(/\.\d+/, "");
+    let part = Number(/\.(\d{3})/.exec(createdAt)?.[1] || 0);
+    for (const name of await this.listSnapshots()) {
+      const taken = name.startsWith(second) && /^(\d{4})-/.exec(name.slice(second.length));
+      if (taken) part = Math.max(part, Number(taken[1]) + 1);
+    }
+    return `${second}${String(part).padStart(4, "0")}`;
   }
 
   async listSnapshots() { return this.store.list("snapshots"); }

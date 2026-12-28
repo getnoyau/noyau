@@ -102,9 +102,6 @@ test("an unencrypted backup keeps no secret from uncommitted files or settings",
   for (const kept of ["8080", "ABC-1", "https://example.com/mcp"]) assert.ok(scrubbed.includes(kept), kept);
 });
 
-// Snapshot names carry the second: runs within the same one are not ordered.
-const nextSecond = () => new Promise((resolve) => setTimeout(resolve, 1100));
-
 // flush is awaited by a run once it has read what was asked of it: what happens there crosses it for sure.
 test("what is asked while a backup runs is not lost at its end", async (t) => {
   let during = async () => {};
@@ -139,13 +136,11 @@ test("a forgotten attachment leaves the older versions too, also once the latest
   await write(f.dataDir, "uploads/private.txt", "private");
   await write(f.dataDir, "uploads/kept.txt", "kept");
   await f.service.run();
-  await nextSecond();
   // Attachments are no longer chosen: the newer versions do not list them, the older one still does.
   await f.service.update({ option: "custom", custom: { attachments: false } });
   await f.service.run();
   const newest = async () => (await (await f.service.openOwn(await f.service.settings())).readAll({ first: true })).snapshots[0].manifest.files.filter((entry) => entry.k === "attachments");
   assert.deepEqual(await newest(), []);
-  await nextSecond();
   await f.service.forget("uploads/private.txt");
   await f.service.run();
   assert.deepEqual(await attachments(f), ["uploads/kept.txt"]);
