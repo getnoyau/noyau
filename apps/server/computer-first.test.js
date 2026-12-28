@@ -10,15 +10,17 @@ import { missingPiece } from "./screen-control/missing-piece.js";
 
 const CHROME = /(?:your|my|ton|mon|votre|deinem?|meinem?|tu|mi) Chrome\b|Chrome[- ](?:extension|for agents)|(?:connect|install)\w* (?:\w+ )?Chrome\b|Noyau (?:for|pour|für|para) Chrome/i;
 const COMPUTER = /this computer|computer control|cet ordinateur|cet appareil|contrôle de l'ordinateur|diese[mn]? Computer|Computersteuerung|este ordenador|control del ordenador/i;
-// Comments are kept by their own feature. The rest is about the Chrome extension itself: its settings and the tab it lends.
-const CHROME_ONLY_PREFIXES = ["comments.", "chromeExtension.", "chromeAgents."];
+// About the Chrome extension itself: its settings and the tab it lends.
+const CHROME_ONLY_PREFIXES = ["chromeExtension.", "chromeAgents."];
 const CHROME_ONLY_KEYS = new Set([
   "settings.chromeExtension", "signIn.keepChrome", "admin.ownIsolationLostList", "api.anotherAgentUsingChrome",
   "missionBrowser.lentTab", "missionBrowser.continueInChrome", "missionBrowser.openingInChrome", "missionBrowser.handedBackHint",
   "missionBrowser.chromeEndedTitle", "missionBrowser.lentConnecting", "missionBrowser.lentSilent", "missionBrowser.showInChrome", "missionBrowser.lentUnavailable",
   "playbooks.siteNeedsOk", "playbooks.chromeReady", "playbooks.chromeSilent", "playbooks.chromeNeverSeen", "playbooks.chromeMissing", "playbooks.useMyChrome", "playbooks.seeInChrome",
   // The small second way next to "Set up computer control", and what says it will be used.
-  "accessCreate.useExtension", "accessCreate.usesExtension",
+  "accessCreate.useExtension", "accessCreate.usesExtension", "comments.actionChrome",
+  // Comments on the computer drive the person's own Chrome, where the account is signed in: these say where the page opens.
+  "comments.wayPreparedHelp", "comments.checkReading", "comments.checkStaysOpen", "comments.checkSignedOutHelp", "comments.checkUnreadableHelp",
 ]);
 const isComputerFirst = (text) => { const chrome = text.search(CHROME); const computer = text.search(COMPUTER); return chrome < 0 || (computer >= 0 && computer < chrome); };
 
