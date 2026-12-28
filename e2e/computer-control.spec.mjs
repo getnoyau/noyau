@@ -132,6 +132,17 @@ for (const viewport of VIEWPORTS) {
     expect(await auditUi(page, { scope: ".settings-list" })).toEqual([]);
     await page.screenshot({ path: shotPath(`computer-control-unavailable-${viewport.name}.png`) });
   });
+
+  test(`computer control ${viewport.name}: a WSL install that cannot start Windows programs is told what to set`, async ({ page }) => {
+    await page.setViewportSize({ width: viewport.width, height: viewport.height });
+    await mockServer(page);
+    await page.route("**/api/screen-control", (route) => route.fulfill({ json: { active: null, computer: { available: false, reason: "wsl-interop", message: "", enabled: true, requests: [] } } }));
+    await page.goto("/e2e/computer-control.html");
+    const row = page.getByTestId("computer-control-setting");
+    await expect(row).toContainText("enabled=true under [interop] in /etc/wsl.conf");
+    expect(await auditUi(page, { scope: ".settings-list" })).toEqual([]);
+    await page.screenshot({ path: shotPath(`computer-control-wsl-interop-${viewport.name}.png`) });
+  });
 }
 
 for (const viewport of VIEWPORTS) {
