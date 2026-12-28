@@ -13,14 +13,16 @@ const piece = (code, message, action = "computer") => ({ code, action, alsoActio
 // The reasons the set-up window can do something about on Linux: it says what to accept, install or restart.
 const SET_UP_HELPS = new Set(["wayland-consent", "wayland-deps", "wayland-extension", "wayland-extension-silent"]);
 
-/** availability: ScreenControl.availability(). permissions: those of the macOS helper, null when unknown or when there is none; its `service` says why the helper would turn this server away. */
-export function missingPiece({ availability, isOwner, isAllowed, permissions = null }) {
+/** availability: ScreenControl.availability(). isShared: what refuses it is that others can write to the project. permissions: those of the macOS helper, null when unknown or when there is none; its `service` says why the helper would turn this server away. */
+export function missingPiece({ availability, isOwner, isAllowed, isShared = false, permissions = null }) {
   const { available, reason, message, masterEnabled } = availability;
   if (!isOwner) return piece("screenNotOwner", "Computer control is reserved for the owner of this computer.", null);
   // Before the helper: installing it would not be enough.
   if (permissions?.service && (available || reason === "macos-helper")) return piece("screenService", "The Noyau service was created before the screen helper existed: update it in the set-up of computer control.");
   if (!available) return reason === "macos-helper" ? piece("screenHelper", message) : piece("screenUnavailable", message, SET_UP_HELPS.has(reason) ? "computer" : null);
   if (!masterEnabled) return piece("screenOff", "Computer control is turned off: turn it on first.");
+  // "All my agents" never covers a project that other people can write to: only the project's own setting does.
+  if (!isAllowed && isShared) return piece("screenShared", "This project is shared with other people, so All my agents does not cover it: allow computer control in this project's own settings.");
   if (!isAllowed) return piece("screenNotAllowed", "Computer control is not allowed for this project: allow all your agents, or only this project in its own settings.");
   const refused = permissions ? Object.keys(PERMISSION_LABEL).filter((name) => !permissions[name]) : [];
   if (refused.length) return piece("screenPermission", `The screen helper has no permission yet for ${refused.map((name) => PERMISSION_LABEL[name]).join(" and ")}: allow it in System Settings.`);

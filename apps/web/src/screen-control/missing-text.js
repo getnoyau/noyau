@@ -5,7 +5,7 @@ import { tr } from "../i18n.js";
 const TEXT = {
   screenNotOwner: "computerSetup.reason.notOwner", screenService: "computerSetup.reason.service", screenHelper: "computerSetup.reason.helper",
   screenUnavailable: "computerSetup.reason.unavailable", screenOff: "computerSetup.reason.off", screenPermission: "computerSetup.reason.permission",
-  screenNotAllowed: "computerSetup.reason.notAllowed", screenSilent: "computerSetup.reason.silent",
+  screenNotAllowed: "computerSetup.reason.notAllowed", screenShared: "computerSetup.reason.shared", screenSilent: "computerSetup.reason.silent",
 };
 
 export const missingText = (missing) => (Object.hasOwn(TEXT, missing?.code || "") ? tr(TEXT[missing.code]) : missing?.message || "");

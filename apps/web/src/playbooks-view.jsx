@@ -24,6 +24,7 @@ import { Segmented } from "./ui/segmented.jsx";
 import { indexPlaybooks, searchPlaybooks } from "./playbook-search.js";
 import { AccessCreate } from "./access-create.jsx";
 import { CHROME_EXTENSION_GUIDE_URL, openChromeSettings } from "./chrome-agents.jsx";
+import { openComputerSetup } from "./screen-control/setup-store.js";
 import "./vault.css";
 import "./playbooks.css";
 import { QuotaForecast } from "./quota-forecast.jsx";
@@ -336,14 +337,14 @@ function Quiz({ view, card, onSave, onSkip, busy, startAt = null, unsaved = null
   </section>;
 }
 
-const openComputerControl = () => window.dispatchEvent(new CustomEvent("noyau:navigate", { detail: { url: "/?view=settings&section=agents" } }));
 // Full control could drive this computer once something is done in Settings: that comes before connecting Chrome.
-const fixesScreen = (view) => ["off", "silent"].includes(view.screenBlocked?.reason);
+const fixesScreen = (view) => ["setup", "off", "silent"].includes(view.screenBlocked?.reason);
 
 function browserNote(view) {
   if (view.browserUse === "isolated") return tr("playbooks.isolatedChosen");
   if (view.browserUse === "screen") return [tr("playbooks.screenReady"), view.screenWaits && tr("playbooks.screenWaits", view.screenWaits.name)].filter(Boolean).join(" ");
   if (view.browserUse === "chrome") return tr("playbooks.chromeReady");
+  if (view.screenBlocked?.reason === "setup") return tr("playbooks.screenSetup");
   if (view.screenBlocked?.reason === "off") return tr("playbooks.screenOff");
   if (view.screenBlocked?.reason === "silent") return tr("playbooks.screenSilent", view.screenBlocked.message);
   if (!view.chromeSilent) return tr("playbooks.chromeMissing");
@@ -360,7 +361,10 @@ function BrowserPrereq({ item, view, onBrowser, busy }) {
     <span className="pb-check">{item.met ? <AppIcon name="check" size={14} /> : null}</span>
     <span className="pb-check-text"><strong>{pick(item.title)}</strong><small>{browserNote(view)}</small></span>
     <span className="pb-prereq-chrome">
-      {!use && fixesScreen(view) && <button type="button" className="primary" onClick={openComputerControl} data-testid="playbook-prereq-screen">{tr(view.screenBlocked.reason === "off" ? "playbooks.turnOnScreen" : "playbooks.openScreenSettings")}</button>}
+      {!use && fixesScreen(view) && <>
+        <button type="button" className="primary" onClick={openComputerSetup} data-testid="playbook-prereq-screen">{tr("computerSetup.title")}</button>
+        <button type="button" className="ghost" onClick={openChromeSettings} data-testid="playbook-prereq-chrome-connect">{tr("accessCreate.useExtension")}</button>
+      </>}
       {!use && !fixesScreen(view) && <>
         <a className="ghost pb-link" href={CHROME_EXTENSION_GUIDE_URL} target="_blank" rel="noreferrer"><AppIcon name="external" size={14} />{tr("chromeAgents.install")}</a>
         <button type="button" className="primary" onClick={openChromeSettings} data-testid="playbook-prereq-chrome-connect">{tr("playbooks.chromeConnect")}</button>

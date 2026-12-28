@@ -622,7 +622,7 @@ export class LentTabs {
   request({ sessionId, profileId, url, agentName = "" }) {
     const clean = cleanPageUrl(url);
     if (!clean) throw fail("Only a web page (http or https) can be opened in Chrome.");
-    if (!this.extensionReachable(profileId)) throw fail(this.silentNotice(profileId) || "No Chrome is connected to Noyau on this computer. Ask the founder to connect it in Settings > Chrome for agents.", 409, "no-extension");
+    if (!this.extensionReachable(profileId)) throw fail(this.silentNotice(profileId) || "No Chrome is connected to Noyau on this computer. Ask the founder to turn on Computer control, or to connect Noyau for Chrome in Settings > Chrome for agents.", 409, "no-extension");
     this.stop(sessionId, "replaced");
     const tab = new LentTab({ sessionId, profileId, tokenId: this.onlineToken(profileId), url: clean, now: this.now, requested: true });
     tab.opening = { sessionId, url: clean, agentName: text(agentName, 80), drive: "agent" };
@@ -743,7 +743,7 @@ export class LentTabs {
     const last = this.extensionReachable(profileId) ? null : this.lastSeen(profileId);
     if (!last) return null;
     const when = last.seenAt ? `was last seen on ${new Date(last.seenAt).toISOString().slice(0, 16).replace("T", " ")} UTC` : "has never been seen";
-    return `"${last.name}" ${when} and is not answering. Open Chrome there, or connect this computer's Chrome in Settings > Chrome for agents.`;
+    return `"${last.name}" ${when} and is not answering. Turn on Computer control, or open Chrome there.`;
   }
 
   // Hand-overs sent while no browser listened go to the first paired one of the profile that polls.

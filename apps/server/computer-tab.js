@@ -60,7 +60,7 @@ export function captchaRegion(page, screen) {
 }
 const pause = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
 
-export const NOT_AT_POINT = "In the founder's Chrome a control is named by its position: use the @x,y that read shows (click @120,340), or click x y from a screenshot.";
+export const NOT_AT_POINT = "On the real screen a control is named by its position: use the @x,y that read shows (click @120,340), or click x y from a screenshot.";
 
 const pageMark = (page) => ({ url: page.url || "", title: page.title || "", labels: page.controls.map((control) => `${control.label}${control.checked ?? ""}`).join("|") });
 

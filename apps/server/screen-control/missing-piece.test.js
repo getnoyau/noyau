@@ -13,6 +13,7 @@ const PIECES = {
   screenPermission: ask({ permissions: { screen: false, accessibility: true } }),
   screenOff: ask({ availability: { ...can, masterEnabled: false } }),
   screenNotAllowed: ask({ isAllowed: false }),
+  screenShared: ask({ isAllowed: false, isShared: true }),
   screenUnavailable: ask({ availability: cannot("no-display") }),
   screenNotOwner: ask({ isOwner: false }),
 };
@@ -26,7 +27,9 @@ test("each missing piece of computer control has its own code, sentence and step
     assert.equal(piece.action, ["screenUnavailable", "screenNotOwner"].includes(code) ? null : "computer", code);
     assert.equal(piece.alsoAction, "chrome", "Noyau for Chrome is only the second way");
   }
-  assert.equal(new Set(Object.values(PIECES).map(({ message }) => message)).size, 6);
+  assert.equal(new Set(Object.values(PIECES).map(({ message }) => message)).size, 7);
+  assert.match(PIECES.screenShared.message, /project's own settings/);
+  assert.equal(ask({ isShared: true }), null, "a shared project allowed by its own setting misses nothing");
   assert.match(PIECES.screenPermission.message, /Screen Recording/);
   assert.match(ask({ permissions: { screen: false, accessibility: false } }).message, /Screen Recording and Accessibility/);
   for (const reason of ["macos-old", "wayland-deps", "windows", "unsupported"]) assert.equal(ask({ availability: cannot(reason) }).message, UNAVAILABLE[reason]);

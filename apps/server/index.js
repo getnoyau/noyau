@@ -1715,9 +1715,11 @@ const playbookGrants = screenGrants({
 });
 const playbookScreen = {
   status: (profileId) => {
-    const { available, message, masterEnabled } = screenControl.availability();
+    const { message, masterEnabled } = screenControl.availability();
     if (profileId !== primaryProfileId) return { ready: false, reason: "not-owner" };
-    if (!available) return { ready: false, reason: "unavailable", message };
+    // Something the guided set-up gives (helper, service, a permission) comes before any other browser.
+    const missing = missingPiece({ availability: screenControl.availability(), isOwner: true, isAllowed: true, permissions: helperPermissions?.current() });
+    if (missing && missing.code !== "screenOff") return missing.action === "computer" ? { ready: false, reason: "setup", message: missing.message } : { ready: false, reason: "unavailable", message };
     if (!masterEnabled) return { ready: false, reason: "off" };
     const silence = screenControl.silence();
     return silence ? { ready: false, reason: "silent", message: silence } : { ready: true };
@@ -1819,7 +1821,10 @@ async function readProjectDocsSnippet(projectId) {
 }
 const helperPermissions = macScreenHelper && createHelperPermissions({ status: macScreenHelper.status });
 // What computer control still needs before Noyau comments from this computer for this project, null when nothing.
-const computerMissing = ({ projectId, profileId }) => missingPiece({ availability: screenControl.availability(), isOwner: profileId === primaryProfileId, isAllowed: screenControlEnabled("", { profileId, projectId }), permissions: helperPermissions?.current() });
+const computerMissing = ({ projectId, profileId }) => {
+  const entry = { profileId, projectId };
+  return missingPiece({ availability: screenControl.availability(), isOwner: profileId === primaryProfileId, isAllowed: screenControlEnabled("", entry), isShared: isAllAgents() && screenReach("", entry) === "shared", permissions: helperPermissions?.current() });
+};
 const ownerOfProject = (projectId) => projects.get(projectId)?.profileId || primaryProfileId;
 const accountBrowser = createAccountBrowser({ sessions: noyauBrowserSessions, lentTabs: () => lentTabs, computerBrowser: () => computerBrowser, whyNot: (asked) => computerMissing(asked)?.message });
 const commentRoundTask = (projectId) => {

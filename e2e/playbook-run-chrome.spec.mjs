@@ -133,10 +133,11 @@ for (const view of VIEWPORTS) {
         await expect(row).toContainText("Computer control is off on this computer");
         await expect(launch).toBeDisabled();
         await expect(launch).toHaveAttribute("title", "Choose how the agent reaches a browser first");
-        await expect(row.getByTestId("playbook-prereq-chrome-connect")).toHaveCount(0);
+        await expect(row.getByTestId("playbook-prereq-screen")).toHaveText("Set up computer control");
+        await expect(row.getByTestId("playbook-prereq-chrome-connect")).toHaveText("Use Noyau for Chrome instead");
         await shot(page, "none");
         await row.getByTestId("playbook-prereq-screen").click();
-        expect(await navigations(page)).toEqual(["/?view=settings&section=agents"]);
+        expect(await navigations(page)).toEqual(["/?view=settings&section=agents&setup=computer"]);
         // Turned on in Settings: the run sees it on its own and Launch unlocks.
         server.screen = true;
         await expect(row).toHaveAttribute("data-browser", "screen", { timeout: 8000 });

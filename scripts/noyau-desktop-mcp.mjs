@@ -30,7 +30,7 @@ export const DESKTOP_TOOLS = [
   tool("wait", "Wait up to 10 seconds.", { seconds: number }, ["seconds"], (screen, { seconds }) => screen.action({ type: "wait", ms: seconds * MS_PER_SECOND })),
   tool("windows", "The open windows, front one first: id, title, app and place.", {}, [], (screen) => screen.action({ type: "windows" }).then(({ windows, handBack }) => (handBack ? { handBack, windows } : windows))),
   tool("focus_window", "Bring a window to the front and give it the keyboard.", { id: number }, ["id"], (screen, { id }) => screen.action({ type: "focus", id })),
-  tool("open", "Open a web page in the user's Chrome, in the profile already signed in to their accounts.", { url: text }, ["url"], (screen, { url }) => screen.action({ type: "open", url })),
+  tool("open", "Open a web page on this computer, in the person's browser, already signed in to their accounts.", { url: text }, ["url"], (screen, { url }) => screen.action({ type: "open", url })),
   tool("ask", "Hand the screen to the user (password, code, captcha, payment) and wait until they give it back. One short sentence.", { reason: text, timeoutMinutes: number }, ["reason"], (screen, { reason, timeoutMinutes }) => screen.ask(reason, (timeoutMinutes || DEFAULT_ASK_MINUTES) * MS_PER_MINUTE)),
   tool("done", "You are finished with the screen.", {}, [], (screen) => screen.done()),
 ];
