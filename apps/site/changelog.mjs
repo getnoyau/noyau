@@ -5,6 +5,13 @@
 // package.json's version (test/changelog.test.js). A release translates it, then takes its notes from it (scripts/release-notes.mjs).
 export const CHANGELOG = [
   {
+    from: "0.384.3", to: "0.384.3", start: "2026-12-29", end: "2026-12-29",
+    en: { title: "Latest improvements", items: [
+      "The website's plugin list shows Social 0.9.0.",
+      "On a phone, pinned messages stay behind their pin button, whatever the screen size: tap it to see them.",
+    ] },
+  },
+  {
     from: "0.367.0", to: "0.384.2", start: "2026-12-26", end: "2026-12-28",
     en: { title: "Answer comments from your own computer, back up Noyau, use several computers", items: [
       "Comments: each network now says whether it is ready to send, and gives the one thing left to do. Noyau reads which account is signed in to your Chrome, without typing anything, and asks before it keeps it for the project. “Automatic” now means your own computer, the official APIs are an advanced choice, and you can start a round at any time.",
