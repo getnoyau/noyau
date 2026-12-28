@@ -47,11 +47,19 @@ const USAGE = `Usage: node scripts/merge-queue.mjs <command>
                                              --dry-run: gate the batch, push nothing. --full-e2e: run the e2e even when a proof covers them.`;
 
 const commands = { prove, add, remove, status, preview, run };
+// Branches each command reads; prove alone takes a whole batch.
+const MOST_ARGUMENTS = { prove: Infinity, add: 1, remove: 1, status: 0, preview: 1, run: 0 };
 const { values: options, positionals } = parseArgs({ allowPositionals: true, options: { agent: { type: "string" }, "without-proof": { type: "string" }, "dry-run": { type: "boolean" }, "full-e2e": { type: "boolean" } } });
 const [command, ...args] = positionals;
 if (!commands[command]) {
   console.error(USAGE);
   process.exit(command ? 2 : 0);
+}
+// Refused rather than ignored: "preview a b" would otherwise report "public export: OK" without having looked at b.
+const extra = args.slice(MOST_ARGUMENTS[command]);
+if (extra.length) {
+  console.error(`${command} takes ${MOST_ARGUMENTS[command] ? "one branch" : "no branch"}, not also: ${extra.join(" ")}\n\n${USAGE}`);
+  process.exit(2);
 }
 try {
   await commands[command](...args);

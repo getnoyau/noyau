@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import test from "node:test";
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -31,6 +32,19 @@ function fakeQueue({ faulty = [], isMainBroken = false, conflicts = {}, movesAt 
   };
   return { state, ops };
 }
+
+test("command line: an argument a command would ignore is refused before anything is touched", (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "noyau-merge-queue-args-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const state = path.join(dir, "state");
+  for (const [args, ignored] of [[["preview", "a", "b", "c"], "b c"], [["add", "a", "b"], "b"], [["remove", "a", "b"], "b"], [["run", "a"], "a"], [["status", "a"], "a"]]) {
+    const done = spawnSync(process.execPath, [path.join(import.meta.dirname, "merge-queue.mjs"), ...args], { encoding: "utf8", env: { ...process.env, NOYAU_MERGE_QUEUE_STATE: state, NOYAU_SUITES_CONFIG: path.join(dir, "none.json") } });
+    assert.equal(done.status, 2, `${args.join(" ")}: ${done.stderr}`);
+    assert.match(done.stderr, new RegExp(`not also: ${ignored}\n`));
+    assert.equal(done.stdout, "");
+  }
+  assert.equal(fs.existsSync(state), false);
+});
 
 test("batch: green branches land together in one gate run", async () => {
   const { state, ops } = fakeQueue();

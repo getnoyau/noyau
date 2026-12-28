@@ -1,0 +1,6 @@
+{
+  "kind": "patch",
+  "en": [
+    "The merge queue refuses an extra branch name instead of silently ignoring it."
+  ]
+}
