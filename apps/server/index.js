@@ -2739,8 +2739,11 @@ const accessSetups = await new AccessSetupService({
     browsers: keyBrowsers,
     probe: () => screenControl.probe(),
     grantScreen: async (agentId, setupId) => { for (const id of sessionIdsOfAgent(agentId)) await playbookScreen.mark(id, setupId); },
+    // allow, not mark: the right was taken back, and one the founder stopped stays off.
+    regrantScreen: async (agentId, setupId) => (await Promise.all(sessionIdsOfAgent(agentId).map((id) => playbookScreen.allow(id, setupId)))).some(Boolean),
     releaseScreen: async (agentId, setupId) => { for (const id of sessionIdsOfAgent(agentId)) await playbookScreen.takeBack(id, setupId); },
     startAgent: (profileId, input) => threadService.start(profileId, { ...input, full: true, callerName: "Noyau" }),
+    sendAgent: (profileId, id, message) => threadService.send(profileId, id, { message, full: true, callerName: "Noyau" }),
     stopAgent: (profileId, id) => threadService.stop(profileId, id, { full: true }),
     agentAlive: (id) => sessionIdsOfAgent(id).length > 0,
     deliver: async ({ profileId, projectId }, origin, use, result) => {

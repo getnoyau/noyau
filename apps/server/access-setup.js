@@ -16,6 +16,10 @@ const TERMS_RULE = "Cookie banners are yours: refuse the optional cookies when o
 // The founder's login, when their vault has it and the playbook allows it: typed by name on its own site, never seen.
 const LOGIN_SECRETS = ["email", "password"];
 const loginRule = (logins, script) => `Sign-in from the vault, instead of handing the sign-in page over: ${logins.map(({ entry, hosts }) => `on ${hosts.join(" or ")}, ${script} fill-secret --name "${entry}" --selector "<the password field>" (and --secret email with the address field)`).join("; ")}. Noyau refuses these logins on any other site, and the password in any field that is not a password field. Then ${script} confirm sign-in "<which account>", and click Sign in only once the founder approved; where confirm is not available, ask the founder to click Sign in themself. You never see the values. If one is refused by the site or has no value, hand over with ask: never try twice.`;
+// A question left without an answer is not a failure, and the person closes nothing by hand.
+const WAIT_RULE = (script, id) => `Waiting for the founder is not failing: when a question to them (ask, confirm, or a question in your reply) gets no answer in time, do not run fail. Say in your reply what you wait for and stop your turn. When they answer, or whenever you take this work up again, run ${script("noyau-access.mjs")} resume ${id} first (it gives you back what the work needs) and go on. Run fail only when the key cannot be made.`;
+const goOn = (brief) => `[Noyau] The founder clicked "Create it for me" again: go on with this same key creation, do not start a second one. Run resume first, then look at the page as it is now: if your key already exists or is saved, never create another.\n\n${brief}`;
+const CANCELLED = "The founder cancelled this key creation: stop here, change nothing more.";
 const AGENT_GONE = "The agent stopped before the key was ready. Start again.";
 const fail = (message, statusCode = 400, code) => Object.assign(new Error(message), { statusCode, ...(code ? { code } : {}) });
 const list = (value) => (Array.isArray(value) ? value : []);
@@ -23,7 +27,8 @@ const clean = (value, max = MAX_ERROR) => String(value ?? "").trim().replace(/\s
 const keyOf = (projectId, serviceId) => `${projectId}:${serviceId}`;
 
 export class AccessSetupService {
-  // deps: project(id), browsers(profileId, projectId) -> { computer, chrome, missing }, probe(), grantScreen(agentId, setupId), releaseScreen(agentId, setupId), startAgent(profileId, { prompt, project, name }), stopAgent(profileId, id), agentAlive(id),
+  // deps: project(id), browsers(profileId, projectId) -> { computer, chrome, missing }, probe(), grantScreen(agentId, setupId), regrantScreen(agentId, setupId) -> false when the person stopped it, releaseScreen(agentId, setupId),
+  // startAgent(profileId, { prompt, project, name }), sendAgent(profileId, id, message), stopAgent(profileId, id), agentAlive(id),
   // deliver(setup, origin, use) -> { ok, error? } where use(consume) gives the key to consume only, notify(setup).
   constructor({ file, vault, vaultScope, deps, fetchImpl, now = () => Date.now(), scriptDir = "scripts" }) {
     this.store = new SessionStore(file);
@@ -85,8 +90,10 @@ export class AccessSetupService {
     });
   }
 
+  // An id a later setup of the same project and service replaced leads to that one.
   find(projectId, id) {
-    const setup = Object.values(this.store.all()).find((item) => item.id === id && item.projectId === projectId);
+    const all = Object.values(this.store.all()).filter((item) => item.projectId === projectId);
+    const setup = all.find((item) => item.id === id) || all.find((item) => list(item.former).some((past) => past.id === id));
     if (!setup) throw fail("This key creation no longer exists.", 404);
     return setup;
   }
@@ -135,6 +142,35 @@ export class AccessSetupService {
     return result;
   }
 
+  // Whose call it is: the agent of this setup, the agent of the one it replaced (by its old id), or neither.
+  callerOf(projectId, id, names) {
+    const setup = this.find(projectId, id);
+    if (names.includes(setup.agentId)) return "own";
+    return list(setup.former).some((past) => past.id === id && names.includes(past.agentId)) ? "former" : null;
+  }
+
+  // Back to work with what the work needs. false: the person stopped this agent's screen, or it cannot have it.
+  async revive(setup, change = {}) {
+    await this.save(setup, { ...change, status: "working", error: null, isMissing: false });
+    return setup.way !== "screen" || !setup.agentId || await this.deps.regrantScreen(setup.agentId, setup.id);
+  }
+
+  // A new click while the agent of the failed work is still there: the same conversation goes on. null: start another.
+  async continueWith(setup, { origin, browser, founderLanguage, logins }) {
+    if (!setup.origins.some((item) => JSON.stringify(item) === JSON.stringify(origin))) setup.origins = [...setup.origins, origin];
+    if (await this.storedEntry(setup)) {
+      const result = await this.verify(setup);
+      if (result.ok) return this.view(await this.finish(setup, result));
+      if (!result.refused) throw fail(result.error, 502);
+    }
+    const way = await this.browserFor(setup.profileId, setup.projectId, browser);
+    const hasScreen = await this.revive(setup, { way, logins, ...(founderLanguage ? { founderLanguage } : {}) });
+    const isTold = hasScreen && await Promise.resolve(this.deps.sendAgent(setup.profileId, setup.agentId, goOn(this.brief(setup)))).then(() => true, () => false);
+    if (isTold) return this.view(setup);
+    await this.save(setup, { status: "failed", error: AGENT_GONE });
+    return null;
+  }
+
   start(profileId, projectId, serviceId, { origin, browser = "chrome", founderLanguage = null, logins = [] } = {}) {
     const service = accessService(serviceId);
     if (!service) throw fail("Noyau cannot create a key for this service.", 404);
@@ -146,10 +182,17 @@ export class AccessSetupService {
       }
       const { initialized, unlocked } = await this.vault.names(this.vaultScope(projectId));
       if (!initialized || !unlocked) throw fail("Unlock this project's vault first: the key goes there.", 423, "vault-locked");
+      const language = /^[a-z]{2}(?:-[A-Z]{2})?$/.test(String(founderLanguage || "")) ? founderLanguage : null;
+      if (current?.status === "failed" && current.agentId && this.deps.agentAlive(current.agentId)) {
+        const resumed = await this.continueWith(current, { origin, browser, founderLanguage: language, logins });
+        if (resumed) return resumed;
+      }
       const at = this.now();
+      // What the founder cancelled never comes back, and nothing that led to it.
+      const former = !current || current.status === "cancelled" ? [] : [...list(current.former), { id: current.id, agentId: current.agentId }].slice(-MAX_FORMER_AGENTS);
       const setup = {
         id: `acs-${crypto.randomBytes(6).toString("hex")}`, profileId, projectId, service: serviceId, origins: [origin], logins, agentId: null, status: "working", error: null, label: null,
-        founderLanguage: /^[a-z]{2}(?:-[A-Z]{2})?$/.test(String(founderLanguage || "")) ? founderLanguage : null, createdAt: at, updatedAt: at,
+        founderLanguage: language, createdAt: at, updatedAt: at, former,
         formerAgents: [...list(current?.formerAgents), current?.agentId].filter(Boolean).slice(-MAX_FORMER_AGENTS),
       };
       // A key this project already has is used as it is; only one the service refuses is replaced.
@@ -173,13 +216,28 @@ export class AccessSetupService {
     });
   }
 
+  // The agent takes its work up again after a wait, or after a fail said too early. -> { ...view, hasScreen }
+  resume(projectId, id, { caller = "own" } = {}) {
+    const { service } = this.find(projectId, id);
+    return this.serial(keyOf(projectId, service), async () => {
+      const setup = this.find(projectId, id);
+      if (setup.status === "cancelled") throw fail(CANCELLED, 409);
+      if (caller !== "own" || !["working", "failed"].includes(setup.status)) return this.view(setup);
+      const hasScreen = await this.revive(setup);
+      return { ...this.view(setup), hasScreen };
+    });
+  }
+
   // Checks the key in the vault, then hands it over. Called by the agent, or by the founder once the vault is unlocked.
-  check(projectId, id) {
+  // caller: "owner", or the agent as callerOf names it. An agent may check after a fail: the key can be there by now.
+  check(projectId, id, { caller = "owner" } = {}) {
     const { service } = this.find(projectId, id);
     return this.serial(keyOf(projectId, service), async () => {
       const setup = this.find(projectId, id);
       if (setup.status === "connected") return this.view(setup);
-      if (!LIVE.includes(setup.status)) throw fail("This key creation is over.", 409);
+      if (setup.status === "cancelled" && caller !== "owner") throw fail(CANCELLED, 409);
+      if (setup.status === "failed" && caller === "own") await this.revive(setup);
+      else if (!LIVE.includes(setup.status) && !(setup.status === "failed" && caller === "former")) throw fail("This key creation is over.", 409);
       let result;
       try { result = await this.verify(setup); }
       catch (error) {
@@ -242,15 +300,17 @@ export class AccessSetupService {
       "Steps:",
       ...service.recipe.map((step, index) => `${index + 1}. ${step.replace("<project>", project)}`),
       "",
-      `Store it: ${script("noyau-browser.mjs")} save-secret --name "${service.entry}" --secret ${service.field}  (it takes the key shown in the text of the page; if the key is in a field, add --selector "<${setup.way === "screen" ? "the field, as read names it" : "css of the field"}>").`,
+      `Store it: ${script("noyau-browser.mjs")} save-secret --name "${service.entry}" --secret ${service.field}  (it takes the key shown in the text of the page; if the key is in a field, add --selector "<${setup.way === "screen" ? "the @x,y or the name of that field, as read shows it" : "css of the field"}>"). If it says nothing was saved, read the page again and name the field that holds the key.`,
+      "Once save-secret answers saved, close the window or dialog that shows the key, if there is one, BEFORE check: check ends your work on the page.",
       `Then: ${script("noyau-access.mjs")} check ${setup.id}  (Noyau tests the key and connects it). "vault-locked" means the founder has to unlock the vault: they are told, and you are done.`,
       `If you cannot finish: ${script("noyau-access.mjs")} fail ${setup.id} "<reason, in one plain sentence>".`,
       ...(service.needs ? [`If ${service.needs.without}: ${script("noyau-access.mjs")} fail ${setup.id} --missing  (the founder is told and sent to the playbook that creates it).`] : []),
       "",
       { screen: SCREEN_BROWSER_RULES, chrome: CHROME_RULES, isolated: `Browser: the founder chose the isolated browser for this: ${script("noyau-browser.mjs")} open ${service.url} --isolated. It is your only browser.` }[setup.way],
       TERMS_RULE,
+      WAIT_RULE(script, setup.id),
       ...(list(setup.logins).length ? [loginRule(setup.logins, script("noyau-browser.mjs"))] : []),
-      "Secrets: read masks keys and pictures of the page are off for you. Never try to see, copy, print, type or inject the key, and never put it in a message, a note or a file. If the key could not be saved, delete that key on the page and create another one.",
+      "Secrets: read masks keys and pictures of the page are off for you. Never try to see, copy, print, type or inject the key, and never put it in a message, a note or a file. If the key could not be saved, delete that key on the page and create another one. Never ask the founder to connect, copy, paste or type the key or a vault entry: check connects it.",
       "If the site warns about automation, restricts the account, or asks for a payment, a card or an identity check: stop at once, change nothing more there, and end with fail, quoting what it says.",
       "Never add a payment method, buy anything, invite anyone, connect a social account that these steps do not name, or delete a key that you did not create.",
       `Finish with one line: what you created (name and rights), never the key.${setup.founderLanguage ? ` Write what the founder reads in their interface language (${setup.founderLanguage}).` : ""}`,

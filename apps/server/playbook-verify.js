@@ -199,7 +199,11 @@ export async function verifyAccess(item, values, { fetchImpl = fetch, now = Date
   const verifier = VERIFIERS[item.verify] || VERIFIERS.present;
   const presence = await VERIFIERS.present(values, item);
   if (!presence.ok) return presence;
-  try { return await verifier(values, item, { fetchImpl, now }); } catch (error) { return { ok: false, error: error.name === "AbortError" ? "The service did not respond in time." : `Verification failed: ${error.message}` }; }
+  try { return await verifier(values, item, { fetchImpl, now }); } catch (error) {
+    // The fetch error of a value that cannot travel in a header is technical, and may quote the value.
+    if (/ByteString|header value/i.test(error.message)) return { ok: false, refused: true, error: "The saved value is not a key: it holds characters no key has. Save the key again." };
+    return { ok: false, error: error.name === "AbortError" ? "The service did not respond in time." : `Verification failed: ${error.message}` };
+  }
 }
 
 // Cloudflare inventory (zones, Workers, D1 names) with a token already verified.

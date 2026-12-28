@@ -527,6 +527,17 @@ test("a lent tab saves a key the page shows straight to the vault: the agent get
   await assert.rejects(empty, /shows no value/);
 });
 
+test("a lent tab saves nothing that cannot be a key: a heading, or a text in another service's format", async () => {
+  const tab = new LentTab({ sessionId: "s1", profileId: "alex", tokenId: "t1", url: "https://console.cloud.google.com/apis/credentials", now: Date.now, requested: true });
+  for (const [value, shape, message] of [["Clé API créée – API et services", null, /not a key/], ["Copier", /^(?:AIza|AQ)/, /does not look like a key/]]) {
+    const saving = tab.captureSecret("agent", { name: "YouTube", secret: "YOUTUBE_API_KEY", selector: "h2", shape }, async () => assert.fail("nothing to store"));
+    const refused = assert.rejects(saving, message);
+    const action = await tab.next(50);
+    tab.complete(action.id, { ok: true, result: { value } });
+    await refused;
+  }
+});
+
 test("a tab Chrome does not draw shows no old picture, even one that was still on its way", () => {
   const tab = new LentTab({ sessionId: "s1", profileId: "alex", tokenId: "t1", url: "https://shop.example/", now: Date.now });
   const events = [];

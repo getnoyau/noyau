@@ -33,7 +33,7 @@ export const ACCESS_SERVICES = {
   },
   // Public figures only. Publishing on YouTube needs an OAuth client instead: the youtube-shorts playbook has its agent create it.
   youtube: {
-    id: "youtube", name: "YouTube", entry: "YouTube API key", field: "YOUTUBE_API_KEY", verify: "youtube-key", checkedAt: "2026-12-25",
+    id: "youtube", name: "YouTube", entry: "YouTube API key", field: "YOUTUBE_API_KEY", verify: "youtube-key", shape: /^(?:AIza|AQ)/, checkedAt: "2026-12-25",
     signIn: { youtube: ["accounts.google.com"] },
     url: "https://console.cloud.google.com/apis/credentials", revokeUrl: "https://console.cloud.google.com/apis/credentials",
     founder: [

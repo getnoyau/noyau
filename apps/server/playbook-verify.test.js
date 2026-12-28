@@ -192,3 +192,12 @@ test("x-token: a right key without credits is kept and says so, a refused one is
     assert.ok(!result.error.includes(token));
   }
 });
+
+test("a saved value that cannot be sent gives a plain sentence, never the technical error or the value", async () => {
+  for (const value of ["Clé API créée – API et services", "abc\ndef-secret"]) {
+    const result = await verifyAccess({ verify: "zernio", fields: [{ name: "ZERNIO_API_KEY" }] }, { ZERNIO_API_KEY: value }, {});
+    assert.deepEqual([result.ok, result.refused], [false, true]);
+    assert.match(result.error, /not a key/);
+    assert.doesNotMatch(result.error, /ByteString|abc|Clé/);
+  }
+});

@@ -24,7 +24,7 @@ function fakeDriver(page) {
     windows: async () => [{ id: 1, title: "Create account - Google Chrome", app: "google-chrome", x: 0, y: 0, width: 1280, height: 800, isActive: true }],
     focusWindow: async () => true,
     readPage: async () => driver.page,
-    readValueAt: async () => "AIza-the-key",
+    readValueAt: async () => "AIza-the-key-2026",
   });
 }
 
@@ -138,8 +138,38 @@ test("a key the page shows goes to the vault and the agent only gets its name ba
   await browser.route({ sessionId: AGENT, profileId: "owner", body: { url: "https://console.example/keys" } });
   const saved = [];
   const reply = await browser.get(AGENT).captureSecret("agent", { name: "GOOGLE_NOYAU", secret: "API_KEY", selector: "@300,400" }, async (value) => { saved.push(value); return { service: "GOOGLE_NOYAU" }; });
-  assert.deepEqual(saved, ["AIza-the-key"]);
+  assert.deepEqual(saved, ["AIza-the-key-2026"]);
   assert.deepEqual(reply, { name: "GOOGLE_NOYAU", secret: "API_KEY", saved: true, pending: false });
+});
+
+test("save-secret on the screen keeps only what the named field holds: never the window's title, a label or other text", async (t) => {
+  const { browser, driver } = await setup(t);
+  await browser.route({ sessionId: AGENT, profileId: "owner", body: { url: "https://console.cloud.google.com/apis/credentials" } });
+  const title = "Clé API créée – API et services - Google Chrome";
+  driver.page = { ...driver.page, title, controls: [
+    { tag: "a", type: "", label: "Votre clé API", x: 100, y: 500, width: 200, height: 24 },
+    { tag: "input", type: "text", label: "Votre clé API", x: 100, y: 600, width: 200, height: 24 },
+  ] };
+  const tab = browser.get(AGENT);
+  const saved = [];
+  const capture = (selector, shape = /^(?:AIza|AQ)/) => tab.captureSecret("agent", { name: "YouTube API key", secret: "YOUTUBE_API_KEY", selector, shape }, async (value) => { saved.push(value); return { service: "YouTube API key" }; });
+  const reads = [];
+  driver.readValueAt = async (point) => { reads.push(point); return "AIzaSy-the-real-key-1"; };
+  await capture("Votre clé API");
+  assert.deepEqual(saved, ["AIzaSy-the-real-key-1"]);
+  assert.equal(reads.length, 1);
+  saved.length = 0;
+  for (const [answer, shape, message] of [[title, /^(?:AIza|AQ)/, /no space, accent/], ["Credentials", /^(?:AIza|AQ)/, /does not look like a key of this service/], ["Votre clé API", null, /not a key/]]) {
+    driver.readValueAt = async () => answer;
+    await assert.rejects(capture("Votre clé API", shape), message, answer);
+  }
+  // One word that is the field's own label, or text outside a field, is not a key.
+  driver.readValueAt = async () => "APIKEY";
+  driver.page.controls[1].label = "APIKEY";
+  await assert.rejects(capture("APIKEY", null), /not a key/);
+  await assert.rejects(capture("@900,700", null), /not a key/);
+  await assert.rejects(capture("No such thing"), /No field named "No such thing"/);
+  assert.deepEqual(saved, []);
 });
 
 test("--isolated, an option that is off and a headless computer keep today's path", async (t) => {

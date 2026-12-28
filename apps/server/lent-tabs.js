@@ -7,7 +7,7 @@ import { EXTENSION_SCOPE } from "./api-tokens.js";
 import { cleanPageUrl } from "./chrome-extension.js";
 import { BrowserAsks, MAX_NOTE_CHARS } from "./mission-browser/ask.js";
 import { BAD_ENTRY_NAME, NOT_A_PASSWORD_FIELD, generatePassword, vaultDraft } from "./mission-browser/secrets.js";
-import { maskPage, maskText, onlySecret, rememberSecret } from "./mission-browser/secret-mask.js";
+import { maskPage, maskText, onlySecret, checkedKey } from "./mission-browser/secret-mask.js";
 import { ALLOWED_KEYS, missionBrowserUrl } from "./mission-browser/session.js";
 import { validSessionId } from "./tmux.js";
 
@@ -458,7 +458,7 @@ export class LentTab {
       ? String((await this.dispatch({ type: "capture", selector: text(selector, MAX_SELECTOR_CHARS) }))?.value ?? "").trim()
       : onlySecret(cleanRead(await this.dispatch({ type: "read" })), shape);
     if (!value) throw fail("That element shows no value.", 404);
-    rememberSecret(this, value);
+    checkedKey(this, value, { shape });
     const saved = await store(value);
     this.logStep(actor, "save-secret", { name: saved.service, secrets: [secret], ...(selector ? { selector: text(selector, MAX_SELECTOR_CHARS) } : {}) });
     this.changed();

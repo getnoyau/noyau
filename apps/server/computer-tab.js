@@ -4,7 +4,7 @@
 // below is the one place that decides between this, the extension and the isolated browser.
 import { behindListRefusal, controlsNamed, isBehindList, isSignIn, isUnplaced, labelsSeen, shownPage, unplacedRefusal } from "./screen-control/labels.js";
 import { LentTab, fail } from "./lent-tabs.js";
-import { maskPage, noteShown, onlySecret, rememberSecret, showsSecret } from "./mission-browser/secret-mask.js";
+import { checkedKey, maskPage, noteShown, onlySecret, showsSecret } from "./mission-browser/secret-mask.js";
 import { missionBrowserUrl } from "./mission-browser/session.js";
 
 const AT_POINT = /^@(\d{1,5}),(\d{1,5})$/;
@@ -15,6 +15,7 @@ const SETTLE_MS = 350;
 const WAIT_POLL_MS = 500;
 const MAX_WAIT_MS = 60_000;
 const FIELD_TAGS = new Set(["input", "textarea", "select"]);
+const KEY_FIELD_TAGS = new Set(["input", "textarea"]);
 const CHOICE_TAGS = new Set(["select", "button", "input", "combobox"]);
 const OPTION_TAGS = new Set(["option", "menuitem", "a", "button", "listitem"]);
 // A click that signs in to an existing account needs the founder's one-tap approval, whatever the agent says.
@@ -458,12 +459,26 @@ export class ComputerTab extends LentTab {
   async captureSecret(actor, { name, secret, selector, shape }, store) {
     this.assertAgentCanAct(actor);
     const session = await this.session();
-    const value = selector ? String(await session.readValueAt((await this.target(selector)).point) || "").trim() : onlySecret(await this.readPage(), shape);
+    const { value, isFromField } = selector ? await this.valueNamed(session, selector) : { value: onlySecret(await this.readPage(), shape) };
     if (!value) throw fail("That element shows no value (the page may not expose it: select it and ask the founder).", 404);
-    rememberSecret(this, value);
+    checkedKey(this, value, { shape, isFromField });
     const saved = await store(value);
     this.logStep(actor, "save-secret", { name: saved.service, secrets: [secret], ...(selector ? { selector } : {}) });
     return { name: saved.service, secret, saved: true, pending: Boolean(saved.pending) };
+  }
+
+  // What the named field holds, and nothing else. Where a field shows no value the screen reader answers with its label or
+  // with the window's title: such an answer, or one not read in a field, has to look like a key by itself (checkedKey).
+  async valueNamed(session, selector) {
+    const page = await this.readPage();
+    const point = AT_POINT.test(String(selector).trim()) ? this.pointOf(selector) : null;
+    // By its name only a field is looked for, on the page as it is: a reload would lose a key shown a single time.
+    const control = point
+      ? page.controls.find((item) => KEY_FIELD_TAGS.has(item.tag) && Math.abs(item.center.x - point.x) < 6 && Math.abs(item.center.y - point.y) < 6)
+      : controlsNamed(page.controls, selector, KEY_FIELD_TAGS)[0];
+    if (!point && !control) throw fail(`No field named "${selector}" on this page: nothing was saved. Name the field that holds the key, by its @x,y or its name as read shows them.`, 404);
+    const value = String(await session.readValueAt(point || control.center) || "").trim();
+    return { value, isFromField: Boolean(control) && value !== control.label && value !== page.title };
   }
 
   async upload() {

@@ -20,7 +20,7 @@ async function setup({ chrome = true, computer = false, answers = true, down = f
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-access-setup-"));
   const vault = new VaultService({ dataDir: dir, kdf: { N: 2 ** 10, r: 8, p: 1 } });
   await vault.setup(SCOPE, PASSWORD);
-  const env = { dir, vault, chrome, computer, answers, down, granted: [], released: [], started: [], stopped: [], delivered: [], told: [], alive: new Set(), refusal: null };
+  const env = { dir, vault, chrome, computer, answers, down, sent: [], regranted: [], isStopped: false, granted: [], released: [], started: [], stopped: [], delivered: [], told: [], alive: new Set(), refusal: null };
   const fetchImpl = async (url, init) => {
     assert.equal(url, "https://api.zernio.com/v2/profiles?limit=100");
     const isGood = init.headers.authorization === `Bearer ${GOOD}`;
@@ -33,6 +33,8 @@ async function setup({ chrome = true, computer = false, answers = true, down = f
       project: () => ({ name: "Atlas" }), browsers: async () => ({ computer: env.computer, chrome: env.chrome, missing: env.computer ? null : { code: "screenOff", action: "computer", message: "Computer control is turned off: turn it on first." } }),
       probe: async () => (env.answers ? { ok: true } : { ok: false, message: "no picture" }),
       grantScreen: async (agent, id) => { env.granted.push([agent, id]); },
+      regrantScreen: async (agent, id) => { env.regranted.push([agent, id]); return !env.isStopped; },
+      sendAgent: async (_profile, agent, message) => { if (env.isUnreachable) throw new Error("gone"); env.sent.push([agent, message]); },
       releaseScreen: async (agent, id) => { env.released.push([agent, id]); }, agentAlive: (id) => env.alive.has(id),
       startAgent: async (_profile, input) => { env.started.push(input); const id = `agent-${env.started.length}`; env.alive.add(id); return { thread: { id } }; },
       stopAgent: async (_profile, id) => { env.stopped.push(id); },
@@ -127,6 +129,7 @@ test("the screen is taken back when the work fails, waits for the vault, is stop
   try {
     const first = await env.start();
     await env.service.failed("p1", first.id, "No.");
+    env.alive.clear();
     const second = await env.start();
     env.vault.lock(SCOPE);
     await save(env, GOOD);
@@ -182,6 +185,7 @@ test("a plugin's refusal, a stopped agent and a cancel are told apart", async ()
     env.refusal = "This key cannot read accounts.";
     assert.deepEqual([(await env.service.check("p1", first.id)).status, env.service.list("p1")[0].error], ["failed", "This key cannot read accounts."]);
     await save(env, OLD);
+    env.alive.clear();
     await env.start({ origin: PLUGIN });
     env.alive.clear();
     assert.match(env.service.list("p1")[0].error, /agent stopped/);
@@ -274,6 +278,7 @@ test("an agent that created a key takes no picture afterwards: failed, cancelled
     for (const [index, end] of [(id) => env.service.failed("p1", id, "no"), (id) => env.service.cancel("p1", id)].entries()) {
       const { id } = await env.start();
       await end(id);
+      env.alive.clear();
       assert.equal(env.service.isCreating(`agent-${index + 1}`), true);
     }
     await env.start();
@@ -300,4 +305,107 @@ test("LinkedIn without a company page: the founder reads why in their language a
     await assert.rejects(env.service.failed("p1", zernio.id, "", { isMissing: true }), /needs nothing beforehand/);
     assert.doesNotMatch(env.service.brief({ id: "acs-1", service: "zernio", projectId: "p1" }, "chrome"), /--missing/);
   } finally { await env.close(); }
+});
+
+test("a question left unanswered is not the end: after a fail the agent takes it up again, with its screen right", async () => {
+  const env = await setup({ computer: true });
+  try {
+    const { id } = await env.start();
+    const { prompt } = env.started[0];
+    assert.match(prompt, new RegExp(`do not run fail\\. .*noyau-access\\.mjs resume ${id} first`));
+    assert.match(prompt, /close the window or dialog that shows the key, if there is one, BEFORE check/);
+    const order = ["save-secret --name", "BEFORE check", `noyau-access.mjs check ${id}`].map((text) => prompt.indexOf(text));
+    assert.deepEqual([...order].sort((a, b) => a - b), order, "save, close the window, then check");
+    assert.ok(order[0] >= 0);
+    assert.match(prompt, /Never ask the founder to connect, copy, paste or type the key or a vault entry/);
+    await env.service.failed("p1", id, "No answer about the account.");
+    const resumed = await env.service.resume("p1", id);
+    assert.deepEqual([resumed.status, resumed.error, resumed.hasScreen], ["working", null, true]);
+    assert.deepEqual(env.regranted, [["agent-1", id]]);
+    // Said too early once more, and checked straight away: the key connects all the same.
+    await env.service.failed("p1", id, "Still no answer.");
+    await assert.rejects(env.service.check("p1", id, { caller: "own" }), (error) => error.code === "no-key");
+    assert.equal(env.service.list("p1")[0].status, "working", "back to work, the key still to be saved");
+    await env.service.failed("p1", id, "Too late.");
+    await save(env, GOOD);
+    await assert.rejects(env.service.check("p1", id), /over/, "the founder's own check revives nothing");
+    assert.equal((await env.service.check("p1", id, { caller: "own" })).status, "connected");
+  } finally { await env.close(); }
+});
+
+test("a second click while the agent is there goes to that agent, never to a second one", async () => {
+  const env = await setup({ computer: true });
+  try {
+    const { id } = await env.start();
+    await env.service.failed("p1", id, "No answer.");
+    const again = await env.start({ origin: PLUGIN });
+    assert.deepEqual([again.id, again.status, again.agentId, env.started.length], [id, "working", "agent-1", 1]);
+    assert.equal(again.origins.length, 2);
+    assert.equal(env.sent.length, 1);
+    assert.equal(env.sent[0][0], "agent-1");
+    assert.match(env.sent[0][1], new RegExp(`do not start a second one[\\s\\S]*resume ${id}`));
+    assert.deepEqual(env.regranted, [["agent-1", id]]);
+  } finally { await env.close(); }
+});
+
+test("an agent that cannot be reached, or whose screen the founder stopped, is replaced; its old id reaches the new work", async () => {
+  for (const reason of ["isUnreachable", "isStopped"]) {
+    const env = await setup({ computer: true });
+    try {
+      const first = await env.start();
+      await env.service.failed("p1", first.id, "No answer.");
+      env[reason] = true;
+      const second = await env.start();
+      assert.deepEqual([second.agentId, second.id === first.id, env.sent.length], ["agent-2", false, 0], reason);
+      assert.equal(env.service.callerOf("p1", first.id, ["agent-1"]), "former");
+      assert.equal(env.service.callerOf("p1", second.id, ["agent-1"]), null, "by its old id only");
+      assert.equal(env.service.callerOf("p1", first.id, ["agent-9"]), null);
+      assert.equal((await env.service.resume("p1", first.id, { caller: "former" })).agentId, "agent-2");
+      await save(env, GOOD);
+      const done = await env.service.check("p1", first.id, { caller: "former" });
+      assert.deepEqual([done.id, done.status], [second.id, "connected"]);
+    } finally { await env.close(); }
+  }
+});
+
+test("what the founder cancelled never comes back", async () => {
+  const env = await setup({ computer: true });
+  try {
+    const { id } = await env.start();
+    await env.service.cancel("p1", id);
+    await save(env, GOOD);
+    await assert.rejects(env.service.resume("p1", id), /cancelled/);
+    await assert.rejects(env.service.check("p1", id, { caller: "own" }), /cancelled/);
+    assert.equal(env.service.list("p1")[0].status, "cancelled");
+    assert.equal(env.delivered.length, 0);
+    await env.vault.deposit(SCOPE, { service: "Zernio", values: { ZERNIO_API_KEY: OLD } }, { agent: "a", via: "browser-captured" });
+    const next = await env.start();
+    assert.equal(next.agentId, "agent-2", "a new click after a cancel is a new agent");
+    assert.throws(() => env.service.find("p1", id), /no longer exists/);
+  } finally { await env.close(); }
+});
+
+test("routes: an agent resumes its own work only, and a replaced one cannot fail the work that took over", async () => {
+  const env = await setup();
+  const app = express();
+  app.use(express.json());
+  app.use("/a", agentAccessSetupRoutes({ setups: env.service, caller: (request) => ({ projectId: "p1", names: [request.get("x-agent")] }) }));
+  const server = await new Promise((resolve) => { const item = app.listen(0, "127.0.0.1", () => resolve(item)); });
+  const call = async (id, verb, agent) => {
+    const reply = await fetch(`http://127.0.0.1:${server.address().port}/a/${id}/${verb}`, { method: "POST", headers: { "content-type": "application/json", "x-agent": agent }, body: JSON.stringify({ reason: "stop" }) });
+    return { status: reply.status, body: await reply.json() };
+  };
+  try {
+    const first = await env.start();
+    await env.service.failed("p1", first.id, "No answer.");
+    assert.equal((await call(first.id, "resume", "agent-2")).status, 403);
+    assert.equal((await call(first.id, "resume", "agent-1")).body.status, "working");
+    env.alive.clear();
+    const second = await env.start();
+    const failed = await call(first.id, "fail", "agent-1");
+    assert.deepEqual([failed.body.id, failed.body.status], [second.id, "working"]);
+    assert.equal((await call(second.id, "fail", "agent-1")).status, 403);
+    await save(env, GOOD);
+    assert.equal((await call(first.id, "check", "agent-1")).body.status, "connected");
+  } finally { server.close(); server.closeAllConnections(); await env.close(); }
 });

@@ -33,6 +33,20 @@ export function rememberSecret(session, value) {
   known.set(idOf(session), new Set([...(known.get(idOf(session)) || []), String(value)]));
 }
 
+const NOT_A_KEY = "What was read there is not a key (a key has no space, accent or special sign): nothing was saved. Name the field that holds the key, as read shows it.";
+const WRONG_KEY = "What was read there does not look like a key of this service: nothing was saved. Name the field that holds the key, as read shows it.";
+
+// A value save-secret took from a page, before it goes to the vault: a window title or a label must never be kept as a key.
+// shape: the service's own format, when it has one. isFromField: false when nothing says the value came from a field.
+export function checkedKey(session, value, { shape = null, isFromField = true } = {}) {
+  const refuse = (message) => Object.assign(new Error(message), { statusCode: 409 });
+  if (!/^[\x21-\x7e]+$/.test(value)) throw refuse(NOT_A_KEY);
+  rememberSecret(session, value);
+  if (shape && !shape.test(value)) throw refuse(WRONG_KEY);
+  if (!isFromField && !shape && !(value.length >= 8 && /\d/.test(value)) && !shownSecrets(value).includes(value)) throw refuse(NOT_A_KEY);
+  return value;
+}
+
 // A page just read, before anything is made of it. Gives it back.
 export function noteShown(session, page) {
   const find = creators.has(idOf(session)) ? (text) => [...shownSecrets(text), ...longRandoms(text)] : shownSecrets;

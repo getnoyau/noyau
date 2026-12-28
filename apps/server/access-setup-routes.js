@@ -43,16 +43,23 @@ export function agentAccessSetupRoutes({ setups, caller }) {
     const { projectId, names } = caller(request);
     await setups.settled(projectId);
     const setup = setups.find(projectId, request.params.setup);
-    if (!names.includes(setup.agentId)) throw refuse("This key was not asked from you.");
-    return { projectId, id: setup.id };
+    // By the id it was given, even once a later setup replaced it.
+    const who = setups.callerOf(projectId, request.params.setup, names);
+    if (!who) throw refuse("This key was not asked from you.");
+    return { projectId, id: request.params.setup, who, setup };
   };
-  const forAgent = ({ id, service, status, error, label }) => ({ id, service, status, error, label });
+  const forAgent = ({ id, service, status, error, label, hasScreen }) => ({ id, service, status, error, label, ...(hasScreen === false ? { hasScreen } : {}) });
   router.get("/", handle(async (request) => {
     const { projectId, names } = caller(request);
     await setups.settled(projectId);
     return { setups: setups.list(projectId).filter((setup) => names.includes(setup.agentId)).map(forAgent) };
   }));
-  router.post("/:setup/check", handle(async (request) => { const { projectId, id } = await own(request); return forAgent(await setups.check(projectId, id)); }));
-  router.post("/:setup/fail", handle(async (request) => { const { projectId, id } = await own(request); return forAgent(await setups.failed(projectId, id, request.body?.reason, { isMissing: request.body?.missing === true })); }));
+  router.post("/:setup/check", handle(async (request) => { const { projectId, id, who } = await own(request); return forAgent(await setups.check(projectId, id, { caller: who })); }));
+  router.post("/:setup/resume", handle(async (request) => { const { projectId, id, who } = await own(request); return forAgent(await setups.resume(projectId, id, { caller: who })); }));
+  // The agent of a replaced setup cannot end the work of the one that took over.
+  router.post("/:setup/fail", handle(async (request) => {
+    const { projectId, id, who, setup } = await own(request);
+    return forAgent(who === "former" ? setups.view(setup) : await setups.failed(projectId, id, request.body?.reason, { isMissing: request.body?.missing === true }));
+  }));
   return router;
 }
