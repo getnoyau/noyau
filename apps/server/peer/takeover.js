@@ -16,6 +16,7 @@ import { memberOf, REMOVED, signList } from "./group.js";
 import { PeerError } from "./limits.js";
 import { settle } from "./settle.js";
 import { standbyFile, standbyState, tookFile } from "./member.js";
+import { forgetWin, readVote } from "./votes.js";
 
 /** What belongs to this machine and not to the Noyau it carries: its certificate, how it listens and which one it is. */
 export const MACHINE_ENTRIES = ["tls", "server.json", "instance-id"];
@@ -31,10 +32,10 @@ export const takeoverUnfinished = async (dataDir) => !await pendingRestore(dataD
 export class Takeover {
   /**
    * @param {{ dataDir: string, home: string, workspaceRoot: string, member: import("./member.js").PeerMember,
-   *   signedIn?: (engine: string) => Promise<boolean>, now?: () => number }} options
+   *   signedIn?: (engine: string) => Promise<boolean>, release?: () => Promise<any>, now?: () => number }} options
    */
-  constructor({ dataDir, home, workspaceRoot, member, signedIn = async () => true, now = Date.now }) {
-    this.options = { dataDir, home, workspaceRoot, member, signedIn, now };
+  constructor({ dataDir, home, workspaceRoot, member, signedIn = async () => true, release = async () => {}, now = Date.now }) {
+    this.options = { dataDir, home, workspaceRoot, member, signedIn, release, now };
   }
 
   /** The owner read what the last takeover left. */
@@ -112,9 +113,10 @@ export class Takeover {
 
   /**
    * Stages the restore of the copy the owner was shown, named. It is applied, and the group moves on, at the next start.
-   * @param {string} groupId @param {{ copy?: string }} [choice]
+   * @param {string} groupId
+   * @param {{ copy?: string, elected?: { epoch: number, votes: { from: string, proof: string }[] } }} [choice] `elected` when a majority chose this machine
    */
-  async start(groupId, { copy: wanted } = {}) {
+  async start(groupId, { copy: wanted, elected } = {}) {
     const { dataDir, home, workspaceRoot, now } = this.options;
     if (await pendingRestore(dataDir)) throw new PeerError(409, "restore-waiting", "A restore is waiting. Cancel it or restart Noyau first.");
     if (await takeoverPending(dataDir)) throw new PeerError(409, "unfinished", "The last takeover is not finished. Restart Noyau first.");
@@ -127,7 +129,7 @@ export class Takeover {
     const { machine, createdAt } = described.manifest;
     await fs.mkdir(path.dirname(takeoverFile(dataDir)), { recursive: true, mode: 0o700 });
     // Written first: a restore that is applied without this note would leave the group as it was, never the reverse.
-    await writeJsonAtomic(takeoverFile(dataDir), { groupId, epoch: list.epoch, snapshot: createdAt, at: new Date(now()).toISOString(),
+    await writeJsonAtomic(takeoverFile(dataDir), { groupId, epoch: list.epoch, snapshot: createdAt, at: new Date(now()).toISOString(), ...(elected ? { elected } : {}),
       from: { memberId: machine?.memberId || list.activeId, epoch: machine?.epoch || list.epoch, number: machine?.number || 0 } }, { mode: 0o600 });
     try {
       const staged = await stage(repository, described, { type: "all" }, { home, dataDir, workspaceRoot }, { keep: MACHINE_ENTRIES });
@@ -172,10 +174,15 @@ export class Takeover {
         held = [...before, ...found.filter((item) => !before.some((other) => JSON.stringify(other) === JSON.stringify(item)))];
         await writeJsonAtomic(takeoverFile(dataDir), { ...note, held }, { mode: 0o600 });
       } });
-      await this.lead(note);
-      await fs.rm(standbyFile(dataDir), { force: true });
-      result = { ...result, status: "taken", held, failed: (about?.failed || []).slice(0, 100) };
+      if (await this.lead(note)) {
+        await fs.rm(standbyFile(dataDir), { force: true });
+        result = { ...result, status: "taken", held, failed: (about?.failed || []).slice(0, 100), ...(note.elected ? { automatic: true } : {}) };
+        // Nobody is there to turn them on: that is what automatic takeover is for. What waited to be sent stays listed.
+        if (note.elected) await this.options.release();
+      } else result = { ...result, status: "superseded", held };
     }
+    // Elected and not leading: the others must not keep waiting for this machine.
+    if (note.elected && result.status !== "taken") await forgetWin(dataDir, note.groupId);
     await writeJsonAtomic(resultFile(dataDir), result, { mode: 0o600 });
     await fs.rm(takeoverFile(dataDir), { force: true });
     return result;
@@ -194,7 +201,10 @@ export class Takeover {
     await writeJsonAtomic(tookFile(dataDir), { at: new Date(this.options.now()).toISOString(), files, repos }, { mode: 0o600 });
   }
 
-  /** Signs the list that makes this machine the active one, and makes the others its destinations. */
+  /**
+   * Signs the list that makes this machine the active one, and makes the others its destinations. False when it was
+   * elected and another one, a person's choice or a later election, leads already.
+   */
   async lead(note) {
     const { dataDir, member, now } = this.options;
     const { source, keeper } = member.options;
@@ -206,7 +216,12 @@ export class Takeover {
       const answers = await member.askAll(list, 4000);
       list = await member.held(note.groupId);
       const gone = member.removedAmong(list, answers.map((item) => item.answer));
-      list = signList({ groupId: note.groupId, epoch: Math.max(list.epoch, note.epoch) + 1, version: list.version + 1, activeId: identity.id, from: note.from,
+      if (note.elected && list.epoch >= note.elected.epoch && list.activeId !== identity.id) return false;
+      // A person's takeover goes above every vote it can learn of, so that two of the same epoch stay the exception.
+      const voted = Math.max((await readVote(dataDir, note.groupId))?.votedEpoch || 0, ...answers.map((item) => item.answer?.voted || 0));
+      const epoch = note.elected ? note.elected.epoch : Math.max(list.epoch, note.epoch, voted) + 1;
+      const how = note.elected ? { by: /** @type {const} */ ("election"), auto: true, votes: note.elected.votes } : { by: /** @type {const} */ ("owner") };
+      list = signList({ groupId: note.groupId, epoch, version: list.version + 1, activeId: identity.id, from: note.from, ...how,
         removed: [...(list.removed || []), ...gone].slice(-REMOVED),
         members: list.members.filter((item) => !gone.some((removed) => removed.id === item.id)).map((item) => (item.id === identity.id ? { ...item, pin: own.pin || item.pin, addresses: own.addresses.length ? own.addresses : item.addresses, repository: null, keys: {} } : item)) }, identity);
       // The epoch is on disk before anything is done under it.
@@ -233,5 +248,6 @@ export class Takeover {
     // What this machine kept for the group is now its own data: the next active one gets a new copy here.
     const pairing = (await keeper.pairings()).find((item) => item.groupId === note.groupId && item.tokenHash);
     if (pairing) await keeper.revoke(pairing.id, { moved: true });
+    return true;
   }
 }

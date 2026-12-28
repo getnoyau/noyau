@@ -4,6 +4,7 @@
 import os from "node:os";
 import path from "node:path";
 import { readJsonFile } from "../json-file.js";
+import { createAuto } from "./auto.js";
 import { ChangeWatch, units } from "./change.js";
 import { discover } from "./discover.js";
 import { PeerKeeper } from "./keeper.js";
@@ -20,9 +21,10 @@ const WATCH_MS = 30_000;
 /**
  * Before anything reads the restored state or acts on its own: a takeover just applied is concluded, and a machine that
  * was replaced while it was off learns it.
- * @param {{ dataDir: string, workspaceRoot: string, instanceId: string, spki: () => Promise<string | null>, hold: () => Promise<any>, log: (message: string) => void }} options
+ * @param {{ dataDir: string, workspaceRoot: string, instanceId: string, spki: () => Promise<string | null>, hold: () => Promise<any>,
+ *   release?: () => Promise<any>, freeze?: () => void, log: (message: string) => void }} options
  */
-export async function bootPeers({ dataDir, workspaceRoot, instanceId, spki, hold, log }) {
+export async function bootPeers({ dataDir, workspaceRoot, instanceId, spki, hold, release, freeze = () => {}, log }) {
   const home = os.homedir();
   const name = machineName();
   const keeper = new PeerKeeper({ dataDir, instanceId, name, spki });
@@ -31,17 +33,24 @@ export async function bootPeers({ dataDir, workspaceRoot, instanceId, spki, hold
   const member = new PeerMember({ dataDir, home, keeper, source, projects: () => projects(), hold, log });
   let taken;
   try {
-    taken = await new Takeover({ dataDir, home, workspaceRoot, member }).finish();
+    taken = await new Takeover({ dataDir, home, workspaceRoot, member, release }).finish();
   } catch (error) {
     // Noyau starts all the same, with nothing going out, and says why.
     log(`takeover not finished: ${error.message}`);
     await hold();
     return { taken: { status: "failed", reason: String(error.message).slice(0, 300), at: new Date().toISOString(), held: [], failed: [] } };
   }
-  if (taken) return { taken };
+  // With automatic takeover on, the active computer starts stopped: nothing goes out before a majority answers.
+  const lead = async () => {
+    const { groupId } = await source.saved();
+    const list = groupId && await member.groups.get(groupId);
+    if (list?.auto && list.activeId === (await member.identity()).id) freeze();
+  };
+  if (taken) { await lead(); return { taken }; }
   const saved = Object.entries(await readJsonFile(path.join(dataDir, "projects.json"), {})).map(([id, project]) => ({ id, name: project.name, root: project.rootPath }));
   member.options.projects = () => saved;
   await member.check({ timeoutMs: 3000 }).catch((error) => log(`group: ${error.message}`));
+  await lead();
   return { taken: null };
 }
 
@@ -49,9 +58,12 @@ export async function bootPeers({ dataDir, workspaceRoot, instanceId, spki, hold
  * @param {{ dataDir: string, workspaceRoot: string, instanceId: string, spki: () => Promise<string | null>, addresses: () => { host: string, port: number }[],
  *   projects: () => { id: string, name?: string, root: string }[], uploadNames: () => Record<string, string>, backup: import("../backup/service.js").BackupService,
  *   flush: () => Promise<any>, notify: (entry: any) => any, audit: (action: string, details: object) => void, log: (message: string) => void,
- *   hold: () => Promise<any>, onStandby: () => any, stopAgents?: () => Promise<any>, signedIn?: (engine: string) => Promise<boolean>, unfinished?: object | null }} options
+ *   hold: () => Promise<any>, onStandby: () => any, stopAgents?: () => Promise<any>, signedIn?: (engine: string) => Promise<boolean>, unfinished?: object | null,
+ *   outgoing?: ReturnType<typeof import("../backup/outgoing-hold.js").createOutgoingHold> | null,
+ *   restart?: () => Promise<boolean>, restartable?: () => Promise<boolean> }} options
  */
-export function createPeers({ dataDir, workspaceRoot, instanceId, spki, addresses, projects, uploadNames, backup, flush, notify, audit, log, hold, onStandby, stopAgents, signedIn, unfinished = null }) {
+export function createPeers({ dataDir, workspaceRoot, instanceId, spki, addresses, projects, uploadNames, backup, flush, notify, audit, log, hold, onStandby, stopAgents, signedIn, unfinished = null,
+  outgoing = null, restart, restartable }) {
   const name = machineName();
   const home = os.homedir();
   const keeper = new PeerKeeper({ dataDir, instanceId, name, spki, addresses, audit });
@@ -65,6 +77,8 @@ export function createPeers({ dataDir, workspaceRoot, instanceId, spki, addresse
     superseded: () => { void member.check().catch((error) => log(`group: ${error.message}`)); } });
   member = new PeerMember({ dataDir, home, keeper, source, projects, hold, onStandby, stopAgents, audit, log });
   const takeover = new Takeover({ dataDir, home, workspaceRoot, member, signedIn });
+  // Not while a takeover waits to be concluded: the group stays as it is until then.
+  const auto = outgoing && !unfinished ? createAuto({ dataDir, member, takeover, source, outgoing, stopAgents, restart, restartable, notify, audit, log }) : null;
   const schedule = new PeerSchedule({ source, watch: new ChangeWatch({ list: () => units({ dataDir, home, projects: projects() }) }), log });
   // Apart from the copies: these go on while outgoing actions are paused, so that the group learns who leads it.
   let watching = null;
@@ -79,8 +93,8 @@ export function createPeers({ dataDir, workspaceRoot, instanceId, spki, addresse
     })().catch((error) => log(`group: ${error.message}`)).finally(() => { watching = null; });
     return watching;
   };
-  const watch = () => { setInterval(() => { void keepGroup(); }, WATCH_MS).unref(); void keepGroup(); };
+  const watch = () => { setInterval(() => { void keepGroup(); }, WATCH_MS).unref(); void keepGroup(); auto?.start(); };
   /** What the screen shows of the group, on top of the pairings. */
-  const state = async () => ({ offers: await takeover.offers(), standby: await standbyState(dataDir), takeover: unfinished || await takeoverResult(dataDir) });
-  return { keeper, source, schedule, member, takeover, discover: search, watch, state };
+  const state = async () => ({ offers: await takeover.offers(), standby: await standbyState(dataDir), takeover: unfinished || await takeoverResult(dataDir), auto: await auto?.state() ?? null });
+  return { keeper, source, schedule, member, takeover, auto, discover: search, watch, state };
 }

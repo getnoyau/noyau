@@ -60,12 +60,34 @@ async function writeList(source, identity) {
   if (held && held.activeId !== identity.id) return null;
   const next = await members(source, data, held, identity);
   if (held && shape(held.members) === shape(next)) return held;
+  // Voters changing by more than one could make two majorities that share nobody; under three there is none.
+  const before = new Set((held?.members || []).map((item) => item.id));
+  const moved = next.filter((item) => !before.has(item.id)).length + [...before].filter((id) => !next.some((item) => item.id === id)).length;
+  const auto = Boolean(held?.auto) && moved <= 1 && next.length >= 3;
   const out = (held?.members || []).filter((item) => item.repository && !next.some((other) => other.id === item.id)).map(({ id, repository }) => ({ id, repository }));
   const removed = [...(held?.removed || []), ...out].slice(-REMOVED);
   const list = signList({ groupId: data.groupId, epoch: held?.epoch || 1, version: (held?.version || 0) + 1, activeId: identity.id, from: held?.from || null, members: next, removed,
-    ...(held?.by ? { by: held.by } : {}), ...(held?.auto ? { auto: true } : {}), ...(held?.votes ? { votes: held.votes } : {}) }, identity);
+    ...(held?.by ? { by: held.by } : {}), ...(auto ? { auto: true } : {}), ...(held?.votes ? { votes: held.votes } : {}) }, identity);
   await source.groups.set(list);
   return list;
+}
+
+/**
+ * The list that turns automatic takeover on or off, sent to every member. With `above`, under an epoch higher than it.
+ * @param {any} source @param {import("./identity.js").Identity} identity @param {boolean} on @param {{ above?: number }} [options]
+ */
+export async function setAuto(source, identity, on, { above = 0 } = {}) {
+  const { groupId } = await source.saved();
+  const held = await source.groups.get(groupId);
+  if (!held || held.activeId !== identity.id) return;
+  const { auto: _auto, votes, by, sig: _sig, ...body } = held;
+  const epoch = above ? above + 1 : held.epoch;
+  // A higher epoch is the owner's decision; at the same one, how this machine came to lead stays as proven.
+  const how = above ? { by: /** @type {const} */ ("owner") } : { ...(by ? { by } : {}), ...(votes ? { votes } : {}) };
+  const list = signList({ ...body, ...how, ...(on ? { auto: true } : {}), epoch, version: held.version + 1 }, identity);
+  await source.groups.set(list);
+  if (above) await source.change((data) => { for (const item of data.destinations) item.epoch = epoch; });
+  await publish(source, list, identity);
 }
 
 /** Sends the list to every member that does not have this version yet. */

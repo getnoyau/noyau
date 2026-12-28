@@ -6,7 +6,7 @@ import { isSignedInPerson } from "../http/signed-in-person.js";
 import { PeerError } from "../peer/limits.js";
 import { formGroup } from "../peer/source-group.js";
 
-export function peerRoutes({ source, keeper, discover, isOwner, adminAudit, state, takeover = null, group = null, restart = async () => false, scheduleNow = () => {}, request: ask = null }) {
+export function peerRoutes({ source, keeper, discover, isOwner, adminAudit, state, takeover = null, group = null, auto = null, restart = async () => false, scheduleNow = () => {}, request: ask = null }) {
   // Without a schedule (tests), a run starts at once.
   const request = ask || ((id, options) => { void source.run(id, options).catch(() => {}); });
   const router = express.Router();
@@ -48,6 +48,15 @@ export function peerRoutes({ source, keeper, discover, isOwner, adminAudit, stat
     route("delete", "/takeover-result", async () => { await takeover.dismiss(); return status(); });
     // Where the group's machines are, for the owner's phone.
     route("get", "/members", async () => group.member.addresses());
+  }
+  // A group replaces its active computer on its own.
+  if (auto) {
+    route("post", "/auto", async (body) => {
+      // The owner read that a computer without a majority stops.
+      if (typeof body.on !== "boolean" || body.confirm !== true) throw new PeerError(400, "consent", "Confirm the change.");
+      const result = await auto.set(body.on);
+      return { ...await status(), ...result };
+    }, "peer.auto");
   }
   // This machine receives.
   route("post", "/window", async (body) => { await keeper.openWindow(body); return status(); }, "peer.window");

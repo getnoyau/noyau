@@ -10,6 +10,7 @@ import path from "node:path";
 import express from "express";
 import { applyRestore } from "../backup/apply.js";
 import { createOutgoingHold } from "../backup/outgoing-hold.js";
+import { createAuto } from "../peer/auto.js";
 import { ensureLocalTls } from "../local-tls.js";
 import { certificatePin } from "../runner-routes.js";
 import { isPeerAddress } from "../peer/limits.js";
@@ -21,11 +22,19 @@ import { formGroup, syncGroup } from "../peer/source-group.js";
 import { Takeover } from "../peer/takeover.js";
 
 const MB = 1024 * 1024;
+/** Automatic takeover in seconds, not minutes. */
+export const FAST = { heartbeat: 200, lease: 2_500, quiet: 3_500, spread: 600 };
 export const put = async (file, content) => { await fs.mkdir(path.dirname(file), { recursive: true }); await fs.writeFile(file, content); };
 
 export async function machines(t) {
   const base = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), "noyau-takeover-")));
-  t.after(() => fs.rm(base, { recursive: true, force: true }));
+  const boxes = [];
+  // Everything stops before the folders go: a machine still running would write into them.
+  t.after(async () => {
+    for (const box of boxes) { box.auto.stop(); box.cut = true; }
+    for (const box of boxes) if (box.server) await box.kill();
+    await fs.rm(base, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  });
 
   async function machine(name) {
     const home = path.join(base, name), data = path.join(home, "data");
@@ -47,19 +56,31 @@ export async function machines(t) {
       box.source = new PeerSource({ dataDir: data, home, instanceId: `${name}-instance`, name, projects: () => box.projects(), allowed, log, self: () => ({ pin, addresses: addresses() }),
         superseded: () => { box.check = box.member.check(); } });
       box.member = new PeerMember({ dataDir: data, home, keeper: box.keeper, source: box.source, projects: () => box.projects(), hold: () => box.hold.engage(), stopAgents: async () => box.whileStopping?.(), allowed, log });
-      box.takeover = new Takeover({ dataDir: data, home, workspaceRoot: path.join(home, "code"), member: box.member });
+      box.takeover = new Takeover({ dataDir: data, home, workspaceRoot: path.join(home, "code"), member: box.member, release: () => box.hold.release() });
+      box.wire();
+    };
+    /** As createPeers does, after bootPeers decided whether this machine starts stopped. */
+    box.wire = () => {
+      box.auto?.stop();
+      box.stops = 0;
+      box.wantsRestart = false;
+      box.auto = createAuto({ dataDir: data, member: box.member, takeover: box.takeover, source: box.source, outgoing: box.hold, log: (message) => box.log.push(message), times: FAST,
+        stopAgents: async () => { box.stops += 1; },
+        restart: async () => { box.wantsRestart = true; return true; }, restartable: async () => true,
+        clock: { mono: () => performance.now(), wall: () => Date.now(), up: () => performance.now() + 1_000 } });
     };
     box.projects = () => box.projectList || [];
     box.listen = async () => {
       const app = express();
       // A machine cut off the network answers nobody.
       app.use((request, response, next) => (box.cut ? request.socket.destroy() : next()));
-      app.use((request, response, next) => peerKeeperRoutes({ keeper: box.keeper, member: box.member, address: (item) => item.socket.remoteAddress, allowLoopback: true })(request, response, next));
+      app.use((request, response, next) => peerKeeperRoutes({ keeper: box.keeper, member: box.member, auto: box.auto, address: (item) => item.socket.remoteAddress, allowLoopback: true })(request, response, next));
       box.server = https.createServer({ cert, key }, app);
       await new Promise((done) => box.server.listen(box.port, "127.0.0.1", done));
       box.port = box.server.address().port;
     };
     box.kill = async () => {
+      box.auto.stop();
       box.server.closeAllConnections();
       await new Promise((done) => box.server.close(done));
       box.server = null;
@@ -73,6 +94,9 @@ export async function machines(t) {
       await beforeFinish?.();
       const taken = await box.takeover.finish();
       if (!taken) await box.member.check({ timeoutMs: 1000 });
+      // As index.js does: the active machine of an automatic group starts stopped.
+      const list = await box.group();
+      if (list?.auto && list.activeId === (await box.member.identity()).id) { box.hold.freeze(); box.wire(); }
       return { report, taken };
     };
     /** The group's upkeep and one copy to each destination. */
@@ -84,7 +108,7 @@ export async function machines(t) {
     box.group = async () => box.member.groups.get((await box.source.saved()).groupId || (await box.keeper.pairings()).find((item) => item.groupId)?.groupId);
     load();
     await box.listen();
-    t.after(async () => { if (box.server) await box.kill(); });
+    boxes.push(box);
     return box;
   }
 

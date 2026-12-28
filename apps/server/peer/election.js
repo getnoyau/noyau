@@ -188,6 +188,8 @@ export function createElection({ id, group, copy = () => null, load, save, send,
       wait = times.spread / 3 + random() * times.spread;
       try { await campaign(list, mine); } finally { campaigning = false; }
     },
+    /** Whether the lease is still fresh, read from the clocks at this instant. */
+    valid,
     /** True while this machine may act as the active one. */
     async leased() {
       const list = await group();

@@ -99,14 +99,20 @@ export function groupStore(dataDir) {
       const result = await apply(groups);
       await fs.mkdir(path.dirname(file), { recursive: true, mode: 0o700 });
       await writeJsonAtomic(file, { groups }, { mode: 0o600 });
+      latest = tip(groups);
       return result;
     };
     const done = writing.then(write, write);
     writing = done.then(() => {}, () => {});
     return done;
   };
+  // The latest list of each group, kept for the election, which looks every second.
+  let latest = null;
+  const tip = (groups) => new Map(Object.entries(groups).map(([id, chain]) => [id, chain.at(-1)]));
   const store = {
     all,
+    /** @returns {Promise<List | null>} */
+    current: async (groupId) => (latest ||= tip(await all())).get(groupId) || null,
     /** @returns {Promise<List | null>} */
     get: async (groupId) => (await all())[groupId]?.at(-1) || null,
     history: async (groupId) => (await all())[groupId] || [],

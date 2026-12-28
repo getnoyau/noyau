@@ -10,7 +10,7 @@ const isLoopback = (value) => /^(::ffff:)?127\.|^::1$/.test(String(value || "").
 const forwarded = (headers) => Object.keys(headers).some((name) => /^(forwarded$|via$|x-forwarded-|x-real-ip$|cf-)/.test(name));
 const START_PER_MINUTE = 20;
 
-export function peerKeeperRoutes({ keeper, member = null, address, available = () => true, allowLoopback = false }) {
+export function peerKeeperRoutes({ keeper, member = null, auto = null, address, available = () => true, allowLoopback = false }) {
   const router = express.Router();
   const parser = (limit) => express.json({ limit, verify: (request, _response, raw) => { /** @type {any} */ (request).bodyHash = bodyHash(raw); } });
   const json = parser("1mb");
@@ -54,6 +54,7 @@ export function peerKeeperRoutes({ keeper, member = null, address, available = (
     group("get", "/state", (request) => member.state(request.params.groupId, request));
     group("put", "/list", (request) => member.receive(request.params.groupId, request.body?.lists), lists);
     group("post", "/repository", (request) => member.openRepository(request.params.groupId, request), json);
+    if (auto) group("post", "/election", (request) => auto.receive(request.params.groupId, request), json);
   }
 
   // Everything under a repository: the pairing token, or a signed request of the group's active machine.

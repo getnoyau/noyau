@@ -13,6 +13,7 @@ import { loadIdentity, verify } from "./identity.js";
 import { PeerError } from "./limits.js";
 import { callMember } from "./member-client.js";
 import { bodyHash, proven } from "./signed.js";
+import { readVote } from "./votes.js";
 
 export const standbyFile = (dataDir) => path.join(dataDir, "peers", "standby.json");
 export const standbyState = (dataDir) => readJsonFile(standbyFile(dataDir), null);
@@ -110,7 +111,7 @@ export class PeerMember {
     const asking = memberOf(list, String(request.headers["x-noyau-member"] || ""));
     if (!proven(request.headers, asking, { method: "GET", url: request.originalUrl, to: identity.id, body: bodyHash("") })) throw new PeerError(403, "not-a-member", "This machine is not a member of the group.");
     const copy = await this.copyOf(groupId);
-    return { memberId: identity.id, epoch: list.epoch, version: list.version, active: list.activeId === identity.id, lists: await this.groups.history(groupId),
+    return { memberId: identity.id, voted: (await readVote(this.options.dataDir, list.groupId))?.votedEpoch || 0, epoch: list.epoch, version: list.version, active: list.activeId === identity.id, lists: await this.groups.history(groupId),
       copy: copy && { epoch: copy.epoch, number: copy.number, at: copy.at, status: copy.status } };
   }
 

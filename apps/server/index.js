@@ -502,7 +502,7 @@ const workspaceRoot = path.resolve(process.env.NOYAU_WORKSPACE_ROOT || path.join
 // The public key this server shows: what another Noyau, or a runner, pins.
 const serverKeyPin = async () => certificatePin(await fs.readFile(process.env.NOYAU_TLS_CERT || "", "utf8").catch(() => ""))?.replace(/^sha256\/\//, "") || null;
 // A takeover just restored, or one that happened while this machine was off: settled before any state is read.
-const { taken } = await bootPeers({ dataDir, workspaceRoot, instanceId, spki: serverKeyPin, hold: () => outgoing.engage(), log: (message) => console.log(`[peer] ${message}`) });
+const { taken } = await bootPeers({ dataDir, workspaceRoot, instanceId, spki: serverKeyPin, hold: () => outgoing.engage(), release: () => outgoing.release(), freeze: () => outgoing.freeze(), log: (message) => console.log(`[peer] ${message}`) });
 if (taken) logEvent(taken.status === "taken" ? "info" : "warn", "takeover_applied", { status: taken.status, reason: taken.reason, held: taken.held.length });
 const { port, host, httpsPort } = serverConfig;
 // Hooks and agent tools use this server address, including any custom port.
@@ -1488,7 +1488,7 @@ const inputGate = new InputGate({
   },
 });
 tmux.inputGate = inputGate;
-tmux.refusal = (by) => standbyRefusal(dataDir, by);
+tmux.refusal = async (by) => (await standbyRefusal(dataDir, by)) || (outgoing.frozen() ? Object.assign(new Error("This computer is stopped: no majority of its group answers."), { statusCode: 409 }) : null);
 // which returns an absolute executable path when found; otherwise keep the original name.
 const installedAssistants = {
   codex: path.isAbsolute(codexBinary),
@@ -2216,7 +2216,7 @@ const backupService = new BackupService({
   outgoing,
 });
 if (process.env.NOYAU_BACKUP !== "off") backupService.start();
-if (outgoing.held()) void reminders.notify(primaryProfileId, { kind: "info", level: "alert", title: "Outgoing actions are paused", body: "This Noyau was restored. Turn them on in Administration > Storage and backups.", tag: `backup-outgoing-${outgoing.current()?.since}`, url: "/?view=admin&section=stockage" });
+if (outgoing.current()) void reminders.notify(primaryProfileId, { kind: "info", level: "alert", title: "Outgoing actions are paused", body: "This Noyau was restored. Turn them on in Administration > Storage and backups.", tag: `backup-outgoing-${outgoing.current()?.since}`, url: "/?view=admin&section=stockage" });
 // The restart that applies a restore; only the installed service can bring itself back, and a test instance never touches it.
 const restartForRestore = async () => {
   const command = platform.service.restartCommand?.();
@@ -2270,7 +2270,7 @@ const {
 } = workspacePolicy;
 
 
-/** Another machine took over: every agent stops working here. */
+/** Another machine took over, or may have: every agent stops working here. */
 async function stopAgents() {
   for (const [id, entry] of Object.entries(store.all())) if (!entry.hibernatedAt) await tmux.hibernate(id, { any: true }).catch(swallow("peer.standby"));
 }
@@ -2499,9 +2499,10 @@ const peers = createPeers({
   uploadNames: () => uploadNames.all(), flush: () => flushAllStores(3000), notify: (entry) => reminders.notify(primaryProfileId, entry),
   audit: (action, details) => { void adminAudit.record({ actorId: null, action, targetId: null, details }); }, log: (message) => console.log(`[peer] ${message}`),
   hold: () => outgoing.engage(), onStandby: () => standDown(), stopAgents, unfinished: taken?.status === "failed" ? taken : null,
+  outgoing, restart: () => restartForRestore(), restartable: async () => !testInstance && Boolean(platform.service.restartCommand?.()) && Boolean((await platform.service.status().catch(() => null))?.installed),
   signedIn: (engine) => engineSignedIn(engine, { providers: engineProviders, claudeAccounts }),
 });
-app.use(peerKeeperRoutes({ keeper: peers.keeper, member: peers.member, address: requestAddress, available: () => Boolean(secureServer) && !serverConfig.behindProxy, allowLoopback: process.env.NOYAU_TEST_PAIRING_LOOPBACK === "1" }));
+app.use(peerKeeperRoutes({ keeper: peers.keeper, member: peers.member, auto: peers.auto, address: requestAddress, available: () => Boolean(secureServer) && !serverConfig.behindProxy, allowLoopback: process.env.NOYAU_TEST_PAIRING_LOOPBACK === "1" }));
 // Replaced while this server was off: its agents are stopped by now, what it did alone can be listed.
 void peers.member.compare().catch(swallow("peer.compare"));
 if (process.env.NOYAU_BACKUP !== "off") {
@@ -3147,7 +3148,7 @@ app.use(profileRoutes({ profileService, profileAvatars, primaryProfileId, isAdmi
 app.use(systemRoutes({ adminOnly: primaryProfileOnly, agentCommunication, agentIsolation, agentUser, ownIsolationStatus, setOwnIsolation, archiveSession: (id, current) => sessionReset.archive(id, current), assertSessionOwned, commandSandbox, hardwareService, heavyReads, isAdminRequest, loopbackRequest, powerService, projects, root, sessionOwned, sessionVisible, store, systemResources, tmux }));
 app.use(storageRoutes({ storageUsage, storageMaintenance, categories: STORAGE_CATEGORIES, isAdminRequest, adminAudit }));
 app.use(backupRoutes({ backup: backupService, isOwner: (request) => request.profile?.id === primaryProfileId, adminAudit, restart: restartForRestore }));
-app.use(peerRoutes({ source: peers.source, keeper: peers.keeper, discover: peers.discover, takeover: peers.takeover, group: peers, restart: restartForRestore, isOwner: (request) => request.profile?.id === primaryProfileId, adminAudit,
+app.use(peerRoutes({ source: peers.source, keeper: peers.keeper, discover: peers.discover, takeover: peers.takeover, group: peers, auto: peers.auto, restart: restartForRestore, isOwner: (request) => request.profile?.id === primaryProfileId, adminAudit,
   state: async () => ({ ...await peers.state(), receiving: Boolean(secureServer) && !serverConfig.behindProxy && (process.env.NOYAU_TEST_PAIRING_LOOPBACK === "1" || reachableLanAddresses(wifiSecureHost()).length > 0), addresses: secureServer ? reachableLanAddresses(wifiSecureHost()).map((address) => `${address}:${httpsPort}`) : [] }),
   scheduleNow: () => { void peers.schedule.tick().catch((error) => console.log(`[peer] ${error.message}`)); },
   request: (id, options) => peers.schedule.request(id, options) }));
