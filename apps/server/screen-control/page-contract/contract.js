@@ -2,8 +2,10 @@
 // What every computer's `readDocument()` gives of a web page (drivers/README.md), checked on made-up pages: one contract for Linux, the helper
 // of the Mac and Windows. A comment is answered on the word of this reader: what it leaves out without saying so could be "I want a refund".
 import assert from "node:assert/strict";
-import { COMMENTS, DRAFT, LONG_LAST, POSTS } from "./site.js";
+import { COMMENTS, DRAFT, LONG_LAST, POSTS, shownName } from "./site.js";
 
+// The box of a new comment, which is never the one of an answer.
+const NEW_COMMENT = { instagram: "Add a comment…", tiktok: "Add comment..." };
 const KINDS = new Set(["text", "link", "button", "field"]);
 const oneSpace = (text) => String(text).replace(/\s+/g, " ").trim();
 
@@ -13,10 +15,11 @@ export function expectedLines(network) {
   return [
     ["text", "Version 2 is out"],
     ...COMMENTS.flatMap(({ author, date, text }) => [
-      ["link", isYouTube ? `@${author}` : author], ["link", date], ...text.map((line) => ["text", line]),
+      ["link", shownName(network, author)], ["link", date], ...text.map((line) => ["text", line]),
       ...(isYouTube ? [["button", "Like this comment"], ["text", "3"], ["button", "Dislike this comment"]] : [["button", "Like"]]), ["button", "Reply"],
+      ...(network === "tiktok" ? [["text", "7"]] : []),
     ]),
-    ...(isYouTube ? [] : [["field", "Add a comment…"], ["button", "Post"]]),
+    ...(isYouTube ? [] : [["field", NEW_COMMENT[network]], ["button", "Post"]]),
   ];
 }
 
@@ -39,10 +42,10 @@ export function checkDocument(network, document, { places = [], scale = 1, slack
   assert.ok(!said.includes("Nobody sees this line"), "nothing that nobody sees");
   assert.ok(!said.includes("a word the person typed"), "what a field holds is never told, only that it holds something");
   if (network === "youtube") assert.equal(document.fields.find(({ label }) => label === "Search")?.isFilled, true);
-  else assert.equal(document.fields.find(({ label }) => label === "Add a comment…")?.isFilled, false);
+  else assert.equal(document.fields.find(({ label }) => label === NEW_COMMENT[network])?.isFilled, false);
   const origin = new URL(address).origin;
   for (const [index, { author, date }] of COMMENTS.entries()) {
-    assert.ok(document.links.some(({ label, href }) => oneSpace(label).endsWith(author) && href.startsWith(`${origin}/`)), `the address of ${author}`);
+    assert.ok(document.links.some(({ label, href }) => oneSpace(label) === shownName(network, author) && href.startsWith(`${origin}/`)), `the address of ${author}`);
     assert.ok(document.links.some(({ label, href }) => oneSpace(label) === date && href === `${origin}/watch?v=abc123DEF45&lc=c${index}`), `the whole address of "${date}"`);
   }
   // The same buttons in the same order; a place only for those that show, and it is the right one.

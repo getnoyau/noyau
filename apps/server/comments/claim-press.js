@@ -3,7 +3,7 @@
 // they told it, it opens the reply box of the claimed comment only, types only the answer Noyau accepted, and presses "publish" once.
 // Then the server looks for the answer on the page: nothing else says that it was sent. Comments on others' posts keep their own rules.
 import { isOnNetwork } from "./account-readers.js";
-import { WITH_REPLY_BUTTON, buttonAt, isReplyLabel, mentionOf, readIncoming, showsAnswer } from "./own-posts.js";
+import { REPLY_FIELD, WITH_REPLY_BUTTON, buttonAt, isReplyLabel, mentionOf, readIncoming, showsAnswer } from "./own-posts.js";
 import { notClaimed, sanitizePreparedText } from "./send-guard.js";
 import { isActing, isPublish, showsMore } from "./site-labels.js";
 
@@ -11,8 +11,6 @@ const TYPES = new Set(["type", "fill"]);
 const LOOKS = new Set(["read", "scroll", "wait-text"]);
 const LEAVES = new Set(["navigate", "go", "back", "forward", "reload"]);
 const NOT_FIELDS = new Set(["a", "button", "select", "menuitem", "tab", "listitem", "option", "listbox"]);
-// The name a site gives the box of an answer, never the one of a new comment under the post.
-const REPLY_FIELD = /repl(?:y|ies)|répon|respuesta|responder|antwort/i;
 // Where the box of an answer is the one of the post: it is an answer only while it starts with the author's name, which the site writes.
 const NAMES_AUTHOR = new Set(["instagram"]);
 const POINT = /^@(\d{1,5}),(\d{1,5})$/;

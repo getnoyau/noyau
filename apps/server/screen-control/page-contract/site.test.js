@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { checkDocument, expectedLines } from "./contract.js";
-import { COMMENTS, POSTS, startSite } from "./site.js";
+import { COMMENTS, POSTS, TITLES, shownName, startSite } from "./site.js";
 
 test("the plain addresses give the pages of each site, their buttons and their answers, apart", async (t) => {
   const site = await startSite();
@@ -13,12 +13,12 @@ test("the plain addresses give the pages of each site, their buttons and their a
     const address = site.plain[network];
     assert.ok(address.startsWith("http://127.0.0.1:") && POSTS[network].endsWith(new URL(address).pathname + new URL(address).search));
     const page = await get(address);
-    assert.ok(page.includes(network === "youtube" ? "- YouTube</title>" : "- Instagram</title>") && page.includes(COMMENTS[0].author), network);
+    assert.ok(page.includes(`- ${TITLES[network]}</title>`) && page.includes(shownName(network, COMMENTS[0].author)), network);
     assert.ok(!page.includes("https://"), "no link leads out of this computer");
     const body = JSON.stringify({ of: 0, author: "acme", text: network });
     const answers = await (await fetch(new URL("/made-up/answer", address), { method: "POST", body })).json();
     assert.deepEqual(answers.map(({ text }) => text), [network]);
-    assert.ok((await get(address, network === "youtube" ? "/@acme" : "/acme/")).includes("<title>acme</title>"));
+    assert.ok((await get(address, network === "instagram" ? "/acme/" : "/@acme")).includes("<title>acme</title>"));
   }
   site.kind = "named";
   assert.ok((await get(site.plain.youtube)).includes("Edit note <span contenteditable>"));

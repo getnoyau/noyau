@@ -11,7 +11,8 @@ import path from "node:path";
 import { promisify } from "node:util";
 
 const exec = promisify(execFile);
-export const POSTS = { youtube: "https://www.youtube.com/watch?v=abc123DEF45", instagram: "https://www.instagram.com/p/Cx9abcDEF12/" };
+export const POSTS = { youtube: "https://www.youtube.com/watch?v=abc123DEF45", instagram: "https://www.instagram.com/p/Cx9abcDEF12/", tiktok: "https://www.tiktok.com/@acme/video/7301234567890123456" };
+export const TITLES = { youtube: "YouTube", instagram: "Instagram", tiktok: "TikTok" };
 export const QUESTION = "Does the desktop app run on Linux as well?";
 export const COMMENTS = [
   { author: "carl", date: "3 hours ago", text: ["Same words"] },
@@ -23,6 +24,8 @@ export const COMMENTS = [
 ];
 // Other states of the same YouTube address, set on the site as `kind`: a page longer than any reader's limit, one that never stops changing, and an answer typed but not sent.
 const LONG_COMMENTS = 9000;
+// TikTok shows the name a person chose, which is not the one of the account.
+export const shownName = (network, author) => ({ youtube: `@${author}`, tiktok: `${author[0].toUpperCase()}${author.slice(1).replace("_", " ")} here` }[network] || author);
 export const LONG_LAST = "This is the very last comment, and I want a refund";
 export const longPage = () => `<!doctype html><meta charset=utf-8><title>Version 2 is out - YouTube</title><main><h1>Version 2 is out</h1>${Array.from({ length: LONG_COMMENTS }, (_, index) => `<div><a href="/@fan${index}">@fan${index}</a> <span>2 hours ago</span><p>Comment number ${index} of a very long page, with a few words more</p><button>Reply</button></div>`).join("")}<div><a href="/@last">@last</a> <p>${LONG_LAST}</p><button>Reply</button></div></main>`;
 // The reply box is open and holds an answer that was not sent. It has no role, as on the real site as far as we know: only "editable" says it is a field.
@@ -33,7 +36,7 @@ export const namedPage = () => `<!doctype html><meta charset=utf-8><title>Versio
 export const changingPage = () => `<!doctype html><meta charset=utf-8><title>Version 2 is out - YouTube</title><main><h1>Version 2 is out</h1><div id=list></div></main><script>
 let n=0;const list=document.getElementById("list");const add=()=>{const d=document.createElement("div");d.innerHTML='<a href="/@fan'+n+'">@fan'+n+'</a> <p>Comment number '+n+'</p><button>Reply</button>';list.append(d);n+=1;if(list.children.length>400)list.firstChild.remove();};
 for(let i=0;i<400;i++)add();setInterval(()=>{for(let i=0;i<40;i++)add();},20);</script>`;
-const HOSTS = ["www.youtube.com", "www.instagram.com"];
+const HOSTS = Object.values(POSTS).map((address) => new URL(address).hostname);
 export const chromeFlags = (port) => [`--host-resolver-rules=${HOSTS.map((host) => `MAP ${host}:443 127.0.0.1:${port}`).join(",")}`, "--ignore-certificate-errors", "--test-type", "--no-first-run", "--no-default-browser-check", "--password-store=basic", "--disable-sync"];
 
 const escape = (text) => String(text).replace(/[&<>"]/g, (sign) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[sign]));
@@ -41,26 +44,26 @@ const STYLE = `body{margin:0;font:14px sans-serif}header,main{padding:8px 16px}.
 
 // The names, dates and buttons cannot be selected, as on real sites: a reader that goes through the selection loses them without a word.
 function commentHtml(network, { author, date, text }, index) {
-  const [profile, name] = network === "youtube" ? [`/@${author}`, `@${author}`] : [`/${author}/`, author];
+  const [profile, name] = [network === "instagram" ? `/${author}/` : `/@${author}`, shownName(network, author)];
   const likes = network === "youtube" ? `<button aria-label="Like this comment">+</button> <span>3</span> <button aria-label="Dislike this comment">-</button>` : `<button>Like</button>`;
-  return `<div class=c data-at=${index}><div class=nosel><a href="${profile}">${name}</a> <a href="/watch?v=abc123DEF45&lc=c${index}">${date}</a></div>${text.map((line) => `<p>${escape(line)}</p>`).join("")}<div class=nosel>${likes} <button class=reply>Reply</button></div><div class=answers></div><div class=box></div></div>`;
+  return `<div class=c data-at=${index}><div class=nosel><a href="${profile}">${name}</a> <a href="/watch?v=abc123DEF45&lc=c${index}">${date}</a></div>${text.map((line) => `<p>${escape(line)}</p>`).join("")}<div class=nosel>${likes} <button class=reply>Reply</button>${network === "tiktok" ? " <span>7</span>" : ""}</div><div class=answers></div><div class=box></div></div>`;
 }
 
 const SCRIPT = (network) => `
-const network=${JSON.stringify(network)},isYouTube=network==="youtube";let of=null;
+const network=${JSON.stringify(network)},isInstagram=network==="instagram",shown=${JSON.stringify(Object.fromEntries(["acme", "beacon"].map((name) => [name, shownName(network, name)])))};let of=null;
 const name=()=>document.body.dataset.front;
 const show=(answers)=>document.querySelectorAll(".c").forEach((c)=>{c.querySelector(".answers").innerHTML="";for(const a of answers.filter((a)=>a.of===Number(c.dataset.at))){
   const d=document.createElement("div");d.innerHTML='<div><a></a> <span>1 second ago</span></div><p></p><button>Reply</button>';
-  d.querySelector("a").textContent=(isYouTube?"@":"")+a.author;d.querySelector("a").href=(isYouTube?"/@":"/")+a.author;d.querySelector("p").textContent=a.text;c.querySelector(".answers").append(d);}});
+  d.querySelector("a").textContent=shown[a.author];d.querySelector("a").href=(isInstagram?"/":"/@")+a.author;d.querySelector("p").textContent=a.text;c.querySelector(".answers").append(d);}});
 const send=async(text)=>{show(await(await fetch("/made-up/answer",{method:"POST",body:JSON.stringify({network,of,author:name(),text})})).json());};
 document.addEventListener("click",(e)=>{
   const c=e.target.closest(".c");
   if(e.target.matches(".reply")){of=Number(c.dataset.at);
-    if(isYouTube){document.querySelectorAll(".box").forEach((b)=>{b.innerHTML="";});c.querySelector(".box").innerHTML='<div contenteditable aria-label="Add a reply..."></div><button class=cancel>Cancel</button> <button class=publish>Reply</button>';c.querySelector("[contenteditable]").focus();}
+    if(!isInstagram){document.querySelectorAll(".box").forEach((b)=>{b.innerHTML="";});c.querySelector(".box").innerHTML='<div contenteditable aria-label="Add a reply..."></div>${network === "tiktok" ? '<button aria-label="Emoji">:)</button> <button class=publish>Post</button>' : "<button class=cancel>Cancel</button> <button class=publish>Reply</button>"}';c.querySelector("[contenteditable]").focus();}
     else{const f=document.querySelector("textarea");f.value="@"+c.querySelector("a").textContent+" ";f.focus();f.setSelectionRange(f.value.length,f.value.length);}}
   if(e.target.matches(".cancel"))c.querySelector(".box").innerHTML="";
-  if(e.target.matches(".publish")){const f=isYouTube?c.querySelector("[contenteditable]"):document.querySelector("textarea");const text=(isYouTube?f.textContent:f.value).trim();
-    if(isYouTube)c.querySelector(".box").innerHTML="";else f.value="";if(text)void send(text);}
+  if(e.target.matches(".publish")){if(!c&&!isInstagram){of=null;return void send(document.querySelector("main>div:last-of-type [contenteditable]").textContent.trim());}const f=isInstagram?document.querySelector("textarea"):c.querySelector("[contenteditable]");const text=(isInstagram?f.value:f.textContent).trim();
+    if(isInstagram)f.value="";else c.querySelector(".box").innerHTML="";if(text)void send(text);}
 });
 // Where each button really is, in points of the screen: what a reader says of its place is compared with it.
 const places=()=>{const top=screenY+outerHeight-innerHeight,left=screenX+(outerWidth-innerWidth)/2;return [...document.querySelectorAll("button")].map((b)=>{const r=b.getBoundingClientRect();return{label:b.getAttribute("aria-label")||b.textContent,isShown:r.top>=0&&r.bottom<=innerHeight,x:r.x+left,y:r.y+top,width:r.width,height:r.height}});};
@@ -68,25 +71,29 @@ onload=async()=>{show(await(await fetch("/made-up/answers?network="+network)).js
 
 function postPage(network, front) {
   const isYouTube = network === "youtube";
-  const profile = isYouTube ? `/@${front}` : `/${front}/`;
-  // Instagram has one box for the whole post, with its own button; YouTube opens one under the comment.
+  const profile = network === "instagram" ? `/${front}/` : `/@${front}`;
+  // Instagram has one box for the whole post, with its own button; YouTube opens one under the comment; TikTok has both.
   // Its menu stays in view while the page scrolls, as on the real site: the account is read there.
   const menu = isYouTube ? "" : "<style>header{position:sticky;top:0;background:#fff}</style>";
-  const foot = isYouTube ? "" : `<div><textarea aria-label="Add a comment…" rows=2 cols=50></textarea> <button class=publish>Post</button></div>`;
-  return `<!doctype html><meta charset=utf-8><title>Loading: Version 2 is out - ${isYouTube ? "YouTube" : "Instagram"}</title><style>${STYLE}</style>${menu}<body data-front="${front}">
+  const foot = isYouTube ? "" : network === "tiktok" ? `<div><div contenteditable aria-label="Add comment..."></div> <button class=publish>Post</button></div>` : `<div><textarea aria-label="Add a comment…" rows=2 cols=50></textarea> <button class=publish>Post</button></div>`;
+  return `<!doctype html><meta charset=utf-8><title>Loading: Version 2 is out - ${TITLES[network]}</title><style>${STYLE}</style>${menu}<body data-front="${front}">
 <header>${isYouTube ? `<input aria-label="Search" value="a word the person typed">` : `<a href="${profile}">Profile</a>`}</header><main><h1>Version 2 is out</h1>
 <div style="display:none">Nobody sees this line</div>${COMMENTS.map((comment, index) => `${index === 3 ? "<div class=gap></div>" : ""}${commentHtml(network, comment, index)}`).join("")}${foot}</main><script>${SCRIPT(network)}</script>`;
 }
 
-// Our own page, with one post of ours and, on Instagram, a post of somebody else.
+// Our own page, with one post of ours and, except on YouTube, a post of somebody else.
 function profilePage(network, name) {
-  const links = network === "youtube" ? [["Version 2 is out", "/watch?v=abc123DEF45"], ["Another video", "/watch?v=zzz999YYY88"]] : [["Version 2 is out", "/p/Cx9abcDEF12/"], ["Shared from a friend", "/friend/p/Zz9abcDEF99/"]];
-  return `<!doctype html><meta charset=utf-8><title>${name}</title><style>${STYLE}</style><header>${network === "instagram" ? `<a href="/${name}/">Profile</a>` : ""}</header><main><h1>${name}</h1>${links.map(([label, href]) => `<p><a href="${href}">${label}</a></p>`).join("")}</main>`;
+  const links = {
+    youtube: [["Version 2 is out", "/watch?v=abc123DEF45"], ["Another video", "/watch?v=zzz999YYY88"]],
+    instagram: [["Version 2 is out", "/p/Cx9abcDEF12/"], ["Shared from a friend", "/friend/p/Zz9abcDEF99/"]],
+    tiktok: [["Version 2 is out", "/@acme/video/7301234567890123456"], ["Shared from a friend", "/@friend/video/7309999999999999999"]],
+  }[network];
+  return `<!doctype html><meta charset=utf-8><title>${name}</title><style>${STYLE}</style><header>${network === "youtube" ? "" : `<a href="${network === "tiktok" ? `/@${name}` : `/${name}/`}">Profile</a>`}</header><main><h1>${name}</h1>${links.map(([label, href]) => `<p><a href="${href}">${label}</a></p>`).join("")}</main>`;
 }
 
 const bodyOf = async (request) => { let text = ""; for await (const chunk of request) text += chunk; return JSON.parse(text || "{}"); };
 
-// front: the account signed in, which a test can change. answers: what was published, in order. plain: the same posts, { youtube, instagram }.
+// front: the account signed in, which a test can change. answers: what was published, in order. plain: the same posts, by network.
 export async function startSite({ front = "acme" } = {}) {
   const folder = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-made-up-site-"));
   const [key, cert] = ["key.pem", "cert.pem"].map((name) => path.join(folder, name));
@@ -103,13 +110,13 @@ export async function startSite({ front = "acme" } = {}) {
     site.visits.push(url.href);
     if (isPost && site.kind !== "post") return html({ long: longPage, changing: changingPage, named: namedPage, draft: () => draftPage(site.front) }[site.kind]());
     if (isPost) return html(postPage(network, site.front));
-    if (url.pathname === "/profile" && network === "youtube") { response.writeHead(302, { location: `/@${site.front}` }); return response.end(); }
-    return html(profilePage(network, network === "youtube" ? (/^\/@([^/]+)/.exec(url.pathname)?.[1] || site.front) : (/^\/([\w.]+)\/$/.exec(url.pathname)?.[1] || site.front)));
+    if (url.pathname === "/profile" && network !== "instagram") { response.writeHead(302, { location: `/@${site.front}` }); return response.end(); }
+    return html(profilePage(network, network !== "instagram" ? (/^\/@([^/]+)/.exec(url.pathname)?.[1] || site.front) : (/^\/([\w.]+)\/$/.exec(url.pathname)?.[1] || site.front)));
   };
   const listen = async (server) => { await new Promise((resolve) => { server.listen(0, "127.0.0.1", resolve); }); return server; };
   const named = await listen(https.createServer({ key: await fs.readFile(key), cert: await fs.readFile(cert) }, (request, response) => {
     const url = new URL(request.url, `https://${request.headers.host}`);
-    return serve(url.hostname.includes("instagram") ? "instagram" : "youtube", url, request, response);
+    return serve(Object.keys(POSTS).find((network) => new URL(POSTS[network]).hostname === url.hostname) || "youtube", url, request, response);
   }));
   // One port for each site: at a plain address, only the port says which one it is.
   const byPort = await Promise.all(Object.keys(POSTS).map((network) => listen(http.createServer((request, response) => serve(network, new URL(request.url, `http://${request.headers.host}`), request, response)))));

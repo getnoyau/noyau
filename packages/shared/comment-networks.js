@@ -14,7 +14,7 @@ export const COMMENT_NETWORKS = {
   threads: { label: "Threads", modes: ["copy", "browser", "browserAuto"], ownModes: ["copy", "tap", "auto"], maxTextLength: 500 },
   instagram: { label: "Instagram", modes: ["copy", "browser", "browserAuto"], ownModes: ["copy", "tap", "auto", "browserAuto"], maxTextLength: 600 },
   facebook: { label: "Facebook", modes: ["copy", "browser", "browserAuto"], ownModes: ["copy", "tap", "auto"], maxTextLength: 600 },
-  tiktok: { label: "TikTok", modes: ["copy", "browser", "browserAuto"], ownModes: ["copy", "tap", "auto"], maxTextLength: 150 },
+  tiktok: { label: "TikTok", modes: ["copy", "browser", "browserAuto"], ownModes: ["copy", "tap", "auto", "browserAuto"], maxTextLength: 150 },
   x: { label: "X", modes: ["copy", "browser", "browserAuto"], ownModes: ["copy"], maxTextLength: 280 },
   linkedin: { label: "LinkedIn", modes: ["copy", "browserAuto"], ownModes: [], maxTextLength: 600 },
   reddit: { label: "Reddit", modes: ["copy", "browserAuto"], ownModes: ["copy"], maxTextLength: 1000, hasCommunities: true },
@@ -27,9 +27,9 @@ export const SITE_SWITCHERS = new Set(["instagram", "x", "youtube", "facebook"])
 export const AUTO_SWITCHERS = new Set(["instagram", "x", "youtube"]);
 
 // Where the profile page of an account lists its posts with their exact address: Noyau can prove there that a post is the project's own.
-// and the reply button of one comment. TikTok, Threads and X come next. Never Facebook, which gives one post several addresses, nor
+// and the reply button of one comment. Threads and X come next. Never Facebook, which gives one post several addresses, nor
 // LinkedIn and Reddit, whose rules leave these answers to a person.
-export const OWN_ON_COMPUTER = new Set(["youtube", "instagram"]);
+export const OWN_ON_COMPUTER = new Set(["youtube", "instagram", "tiktok"]);
 
 // The person's own number is the only daily limit. These are what it starts from, and the number above which the page gives advice.
 export const defaultDailyMax = (network) => (network === "reddit" ? 1 : 2);

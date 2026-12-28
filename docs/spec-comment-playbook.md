@@ -85,14 +85,14 @@ Each project has one account per network, and all of them may share one Chrome. 
 
 ### Answers under our own posts, from the computer
 
-On YouTube and Instagram, the agent reads the comments under our posts on the person's computer and answers there, without an API. TikTok comes next, then Threads and X, X off by default with its rule shown. Facebook, LinkedIn and Reddit stay by hand: one Facebook post has several addresses, and the other two forbid it. The mode has its own consent for each network, given only in Noyau's window, and the same account lease, daily number, history and escalation as the rest.
+On YouTube, Instagram and TikTok, the agent reads the comments under our posts on the person's computer and answers there, without an API. Threads and X come next, X off by default with its rule shown. Facebook, LinkedIn and Reddit stay by hand: one Facebook post has several addresses, and the other two forbid it. The mode has its own consent for each network, given only in Noyau's window, and the same account lease, daily number, history and escalation as the rest.
 
 **The computer first.** There is one shape of page for every source: its address, its lines in order with what each one is, its links with their addresses, its buttons with their places. What matches a comment, presses and proves does not know which source was used.
 
 | Computer | How the page is read |
 |---|---|
 | Linux, X11 | The screen (`drivers/page-reader.py`). YouTube does not show the account on a video, so Noyau reads it in a window beside, which it closes: only when Google Chrome is the default browser, refused elsewhere with that reason |
-| Linux, Wayland | The screen for Instagram. No window can be closed there, so YouTube is by hand |
+| Linux, Wayland | The screen for Instagram and TikTok. No window can be closed there, so YouTube is by hand |
 | Mac | By hand until the next version of the helper app, and the page says so (`answersNeedHelper`): today's helper gives neither the addresses of links nor the order of the page |
 | Windows | By hand for now (`answersComing`). Its reader (UI Automation) gives controls and texts apart, so not in the order of the page; no address of links; a line that comes twice only once. It needs the same `readDocument()` |
 | Any | Noyau for Chrome when it is already connected, offered as the second button only |
@@ -107,9 +107,11 @@ The contract of `readDocument()` is in `screen-control/drivers/README.md`. `scre
 - **The person's 3 seconds**: every Noyau page shows which answer is about to leave, with Stop. Stop ends the claim, and the answer waits for the person. In Supervised mode the typing is announced too.
 - **Never twice**: the press is written on disk before it is made. After it, the answer never goes back to the list. "Sent" needs our answer to show on the page, under our name and under that comment; otherwise it is "unknown", whatever the agent says. A crash after the press gives "unknown".
 - **Pages of our answers without a claim** are only read: a stopped answer may still be in the box. The same holds for the real screen (`noyau-screen`): while a browser window shows such a page, or its address cannot be read, every click, key and typed text of that agent is refused (`notClaimed`), before the 3 seconds and again just before the action. Other agents and the person are not held to this.
+- **TikTok's names**: TikTok shows the name a person chose, and anybody can take ours. So the link behind a name says who wrote. "Sent" needs our words under a name that leads only to our profile on the whole page: with a namesake there, the answer is "unknown". A comment from our own account is left alone, whatever name it shows.
+- **TikTok's box**: a video has a box for a new comment, with "Post", and each answer opens another one, with "Post" too. Only the one under the claimed comment, after a field named as the box of an answer, is pressed. A box without a name the page reader can read is not typed in. All this is proven on made-up pages only: if the real site names its box otherwise, or folds the new answer under "View 1 reply", the comment waits or its answer is "unknown". TikTok often shows a captcha: it stops there for the person.
 - There is no fixed pause between two answers, unlike comments on others' posts. The texts of the consent say so.
 
-**What our history covers.** YouTube and Instagram show under a comment that it has answers, so the page itself prevents a second one. X and Threads do not. There, only our name just under the comment and Noyau's own log (`comments.json`, 12 months) will prevent it. An answer written by hand elsewhere on the site, or older than the log, is not known. After a restore, answers sent since the backup are not known either; after a move without the data folder, none is. So before X and Threads are offered, a log that is new or restored has to leave the comments older than itself to a person.
+**What our history covers.** YouTube, Instagram and TikTok show under a comment that it has answers, so the page itself prevents a second one. X and Threads do not. There, only our name just under the comment and Noyau's own log (`comments.json`, 12 months) will prevent it. An answer written by hand elsewhere on the site, or older than the log, is not known. After a restore, answers sent since the backup are not known either; after a move without the data folder, none is. So before X and Threads are offered, a log that is new or restored has to leave the comments older than itself to a person.
 
 **The clipboard route was tried and refused** (28 December 2026): select all, copy, then read the HTML of the clipboard, to do without a new helper on the Mac. Tried with Chrome 159 on Linux and made-up pages. Do not try it again without a new fact:
 
@@ -119,7 +121,7 @@ The contract of `readDocument()` is in `screen-control/drivers/README.md`. `scre
 - It gives neither the address of the page nor the place of a button.
 - Clipboard managers and Universal Clipboard can keep the whole page before the person's clipboard is put back. Putting it back, with all its types, worked on a private pasteboard of the Mac; after a crash it is not proven.
 
-**The rules**, read at their source on 28 December 2026: YouTube's terms forbid access "using any automated means" without its prior written permission, and allow it to suspend or end an account [22]. Its spam policy forbids "high-volume, repetitive, or deceptive comments" [2]. Meta's terms forbid automated access to its products without permission, and allow it to suspend an account [13]. Instagram's own page and Meta's terms on automated collection opened empty in our tools: not read.
+**The rules**, read at their source on 28 December 2026: YouTube's terms forbid access "using any automated means" without its prior written permission, and allow it to suspend or end an account [22]. Its spam policy forbids "high-volume, repetitive, or deceptive comments" [2]. Meta's terms forbid automated access to its products without permission, and allow it to suspend an account [13]. Instagram's own page and Meta's terms on automated collection opened empty in our tools: not read. TikTok's rules "strictly prohibit automation tools, scripts, or other tricks designed to bypass our systems", with content removal or an account ban; its terms for Europe (4.5) forbid extracting content "using any automated system or software" that TikTok does not provide [14].
 
 "Start a round now" runs the daily round at once, with the same limits, and never a second one beside it.
 
@@ -300,7 +302,7 @@ The Instagram account must be professional and have at least one post. Facebook,
 8. Decided on 25 December 2026: Added Step 6 to version 1 — a **Comments** tab in the Social plugin backed by a project-scoped core capability/permission (playbook still works standalone), with per-network queue, editable text, mode-appropriate actions, full history, daily counts vs caps, pause switch, and easy owner-only numeric quota controls per network and per kind (others' posts and own-post answers) bounded by core hard ceilings shown next to each field (keeping the 30-day YouTube start ceiling).
 9. Decided on 25 December 2026, replaces the ceilings of 1, 7 and 8: no imposed daily ceiling. The person's number is the only one, with advice above the usual number. Spacing, one comment per author and per subreddit a week, the separate check, consent and the pause after refusals stay.
 10. Decided on 25 December 2026: the account is chosen in a list, and modes are set from the Comments tab of the Social plugin, without opening the playbook.
-11. Decided on 28 December 2026: answers under our own posts leave from the person's computer without an API, YouTube and Instagram first, then TikTok, Threads and X, X off by default with its rule shown. The real screen is the main way; Noyau for Chrome is the second. The Mac waits for the reader of the signed helper.
+11. Decided on 28 December 2026: answers under our own posts leave from the person's computer without an API, YouTube, Instagram and TikTok first, then Threads and X, X off by default with its rule shown. The real screen is the main way; Noyau for Chrome is the second. The Mac waits for the reader of the signed helper.
 
 ## Not verified
 

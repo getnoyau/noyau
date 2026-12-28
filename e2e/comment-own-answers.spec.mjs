@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Answers under our own posts from the person's computer, without an API: the settings in Noyau, then the agent's own commands on a real
-// screen of their own (Xvfb), with a real Chrome on made-up YouTube and Instagram pages. No real site and no account is reached.
+// screen of their own (Xvfb), with a real Chrome on made-up YouTube, Instagram and TikTok pages. No real site and no account is reached.
 import { execFile, execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
 import fs from "node:fs/promises";
@@ -9,7 +9,7 @@ import path from "node:path";
 import { promisify } from "node:util";
 import { expect, test } from "@playwright/test";
 import { agentToken } from "../apps/server/agent-tokens.js";
-import { COMMENTS, POSTS, QUESTION, startSite } from "../apps/server/screen-control/page-contract/site.js";
+import { COMMENTS, POSTS, QUESTION, TITLES, shownName, startSite } from "../apps/server/screen-control/page-contract/site.js";
 import { TOKEN, startIsolatedNoyau } from "./isolated-noyau.mjs";
 import { auditUi } from "./ui-audit.mjs";
 
@@ -44,7 +44,7 @@ async function startModel() {
 
 // Each on a screen of its own, side by side.
 test.describe.configure({ mode: "parallel" });
-for (const network of ["youtube", "instagram"]) test(`own answers on the screen, ${network}: allowed in Noyau, under the right comment, once, and held back by a Stop or another account`, async ({ browser }, info) => {
+for (const network of Object.keys(POSTS)) test(`own answers on the screen, ${network}: allowed in Noyau, under the right comment, once, and held back by a Stop or another account`, async ({ browser }, info) => {
   test.setTimeout(300_000);
   const processes = [];
   const start = async (command, args, stream) => {
@@ -98,7 +98,7 @@ for (const network of ["youtube", "instagram"]) test(`own answers on the screen,
     await page.goto(`${noyau.url}/?view=playbooks&project=${project.id}&run=${run.id}`);
     const networks = page.getByTestId("comment-networks");
     {
-      const label = { youtube: "YouTube", instagram: "Instagram" }[network];
+      const label = TITLES[network];
       await page.setViewportSize({ width: 1280, height: 900 });
       await networks.getByRole("switch", { name: label, exact: true }).click();
       await networks.getByRole("checkbox", { name: "Commenter les posts d’autres comptes" }).uncheck();
@@ -122,8 +122,8 @@ for (const network of ["youtube", "instagram"]) test(`own answers on the screen,
     }
 
     await isDone(comments("start"));
-    expect(await isDone(comments("incoming"))).toContain({ youtube: "https://www.youtube.com/@acme/videos", instagram: "https://www.instagram.com/acme/" }[network]);
-    const answer = (network, author, incoming, text) => comments("answer", "--network", network, "--url", POSTS[network], "--author", author, "--title", "Version 2 is out", "--incoming", incoming, "--text", text);
+    expect(await isDone(comments("incoming"))).toContain({ youtube: "https://www.youtube.com/@acme/videos", instagram: "https://www.instagram.com/acme/", tiktok: "https://www.tiktok.com/@acme" }[network]);
+    const answer = (network, author, incoming, text) => comments("answer", "--network", network, "--url", POSTS[network], "--author", shownName(network, author), "--title", "Version 2 is out", "--incoming", incoming, "--text", text);
     const placeOf = async (network, label) => {
       const said = await isDone(onComputer("read"));
       const line = said.split("\n").findLast((item) => item.includes(label) && /@\d+,\d+/.test(item));
@@ -135,8 +135,8 @@ for (const network of ["youtube", "instagram"]) test(`own answers on the screen,
       for (const step of [["click", "600", "400"], ["click", "Reply"], ["type", "Hello"], ["press", "Enter"]]) expect(await onScreen(...step), `${when}: ${step.join(" ")}`).toContain("Claim the answer first");
       await isDone(onScreen("scroll", "100"));
     };
-    const publish = { youtube: "Reply", instagram: "Post" };
-    const box = { youtube: "Add a reply...", instagram: "Add a comment…" };
+    const publish = { youtube: "Reply", instagram: "Post", tiktok: "Post" };
+    const box = { youtube: "Add a reply...", instagram: "Add a comment…", tiktok: "Add a reply..." };
     const claimAndType = async (network, author, incoming, text) => {
       const cardId = /ca_\w+/.exec(await isDone(answer(network, author, incoming, text)))?.[0];
       expect(await isDone(comments("claim", cardId))).toContain("Our own post, proved by the server");

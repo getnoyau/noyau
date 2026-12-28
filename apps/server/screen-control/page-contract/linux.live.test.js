@@ -10,7 +10,7 @@ import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { checkChanging, checkDocument, checkDraft, checkLong, checkNamed } from "./contract.js";
-import { POSTS, startSite } from "./site.js";
+import { POSTS, TITLES, startSite } from "./site.js";
 
 const has = (binary) => { try { execFileSync("which", [binary], { stdio: "ignore" }); return true; } catch { return false; } };
 const canRun = process.platform === "linux" && process.env.NOYAU_PAGE_LIVE === "1" && ["Xvfb", "google-chrome", "dbus-run-session", "openssl"].every(has);
@@ -39,7 +39,7 @@ async function readUntil(t, { network = "youtube", kind = "post" }, check) {
   env.DBUS_SESSION_BUS_ADDRESS = String((await once(bus.stdout, "data"))[0]).trim();
   const chrome = spawn("google-chrome", [`--user-data-dir=${path.join(folder, "chrome")}`, "--force-renderer-accessibility", ...site.flags, "--window-position=0,0", "--window-size=1200,860", POSTS[network]], { env, detached: true, stdio: "ignore" });
   started.push(chrome);
-  const title = `Version 2 is out - ${network === "youtube" ? "YouTube" : "Instagram"} - Google Chrome`;
+  const title = `Version 2 is out - ${TITLES[network]} - Google Chrome`;
   let last = null;
   let failure = new Error("Chrome showed nothing");
   for (let look = 0; look < LOOKS; look += 1) {
@@ -53,7 +53,7 @@ async function readUntil(t, { network = "youtube", kind = "post" }, check) {
 }
 
 const options = { skip: !canRun, timeout: 100_000 };
-for (const network of ["youtube", "instagram"]) {
+for (const network of Object.keys(POSTS)) {
   test(`${network}: the whole page, in order, with its addresses and the places of its buttons`, options, (t) => readUntil(t, { network }, (document, site) => checkDocument(network, document, { places: site.places[network] })));
 }
 test("an answer typed but not sent is never told as a line of the page", options, (t) => readUntil(t, { kind: "draft" }, checkDraft));

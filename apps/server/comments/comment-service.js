@@ -747,10 +747,10 @@ export class CommentService {
     if (!precheck.refused) {
       if (parentCheck && parentCheck.owned === false) {
         answerCheck = { action: "refuse", verdict: "no", code: "notOwnPost", reason: parentCheck.detail || "This post does not belong to the connected account." };
-      } else if (parentCheck && !parentCheck.ok) {
-        answerCheck = { action: "escalate", verdict: "unsure", code: parentCheck.code || "parentUnreadable", reason: parentCheck.detail || "Could not verify post ownership or read the original comment from the API: waits for a person." };
       } else if (parentCheck?.isOwnComment) {
         answerCheck = { action: "skip", verdict: "no", code: "ownComment", reason: "Comment is from our own account." };
+      } else if (parentCheck && !parentCheck.ok) {
+        answerCheck = { action: "escalate", verdict: "unsure", code: parentCheck.code || "parentUnreadable", reason: parentCheck.detail || "Could not verify post ownership or read the original comment from the API: waits for a person." };
       } else {
         // Always triage on the FULL untruncated incoming text so nothing after char 1500 slips through.
         const triage = classifyOwnComment({ author: bareName(effectiveProposal.network, effectiveProposal.author), ownHandle: bareName(effectiveProposal.network, precheck.settings?.handle), isBot: effectiveProposal.isBot, incomingText: shownIncoming || fullIncomingText, answerText: effectiveProposal.text });

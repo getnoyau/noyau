@@ -7,7 +7,7 @@ import test from "node:test";
 import { AccountLeases } from "./account-leases.js";
 import { CommentService } from "./comment-service.js";
 import { isSameIncoming } from "./comment-rules.js";
-import { incomingId, mayBeOwnPage, isLinkToOwnPost, proveOwnPost, readIncoming } from "./own-posts.js";
+import { buttonAt, incomingId, mayBeOwnPage, isLinkToOwnPost, proveOwnPost, readIncoming } from "./own-posts.js";
 import { setupOf } from "./setup-state.js";
 
 const timing = { looks: 2, everyMs: 0 };
@@ -314,4 +314,31 @@ test("on the screen: a button is the site's, whatever a person wrote, and a hole
   assert.equal(find("bob", "Like this comment").code, "parentUnreadable", "a button is nobody's comment");
   const written = YOUTUBE.map(([kind, text]) => (text === "Reply" && kind === "button" ? ["text", text] : [kind, text]));
   assert.equal(readIncoming({ network: "youtube", page: screenPage(written), postKey: "abc123DEF45", author: "bob", text: "Good work" }).code, "incomingEndUnclear", "somebody's word never ends a comment");
+});
+
+test("TikTok: only the Post button of our own reply box, under that very comment, publishes the answer", () => {
+  const person = (name, handle, words) => [["link", name, `https://www.tiktok.com/@${handle}`], ["text", "2h"], ["text", words], ["button", "Reply"], ["text", "3"]];
+  const box = [["field", "Add a reply..."], ["button", "Emoji"], ["button", "Post"]];
+  const video = [["field", "Add comment..."], ["button", "Post"]];
+  const [dan, bob] = [person("Dan", "dan.1", "Nice"), person("Bob B", "bob_7", "Good work")];
+  const read = (way, ...parts) => {
+    const items = parts.flat().filter(([, text]) => way === "screen" || text !== "Emoji").map(([kind, text, href = ""], index) => ({ kind, text, href, center: { x: 1, y: index } }));
+    const controls = items.filter(({ kind }) => kind !== "text").map(({ kind, text, href, center }) => ({ tag: { link: "a", button: "button", field: "div" }[kind], label: text, href, center }));
+    const page = { url: "https://www.tiktok.com/@acme/video/77", controls, text: items.filter(({ kind }) => kind !== "field").map(({ text }) => text).join("\n"), ...(way === "screen" ? { lines: items.map(({ kind, text, center }) => ({ kind, text, center })) } : {}) };
+    const found = readIncoming({ network: "tiktok", page, postKey: "77", author: "Bob B", text: "Good work", own: "acme", box: { answer: "Thank you" } });
+    assert.equal(found.ok, true, found.detail);
+    // Without it nothing is typed either.
+    if (found.publishAt < 0) return null;
+    const post = buttonAt({ network: "tiktok", page, at: found.publishAt, author: "Bob B" });
+    return post && items[post.y].text === "Post" ? post.y - items.findIndex(({ text }) => text === "Bob B") : "no place";
+  };
+  for (const [way, at] of [["screen", 7], ["extension", 6]]) {
+    assert.equal(read(way, dan, bob, box, video), at, `${way}: the box of the comment`);
+    assert.equal(read(way, dan, bob, box), at, way);
+    assert.equal(read(way, dan, bob, video), null, `${way}: only the box of a new comment is there`);
+    assert.equal(read(way, dan, bob, [["button", "Post"]]), null, `${way}: a Post without its box`);
+    assert.equal(read(way, dan, box, bob, video), null, `${way}: the box is under somebody else`);
+    assert.equal(read(way, dan, bob, person("Eve", "eve", "Post"), video), null, `${way}: a word somebody wrote`);
+    assert.equal(read(way, bob, box, dan, box, video), way === "screen" ? at : null, `${way}: two boxes, and no way to tell without the kind of each line`);
+  }
 });

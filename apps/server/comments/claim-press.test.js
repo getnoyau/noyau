@@ -14,11 +14,14 @@ import { CommentSendGuard } from "./send-guard.js";
 import { SendNotices } from "./send-notices.js";
 
 const BY = { agentId: "a1", name: "Agent", profileId: "me" };
-const POSTS = { youtube: "https://www.youtube.com/watch?v=abc123", instagram: "https://www.instagram.com/p/Cx-9/" };
-const PROFILE = { youtube: (name) => `https://www.youtube.com/@${name}`, instagram: (name) => `https://www.instagram.com/${name}/` };
+const POSTS = { youtube: "https://www.youtube.com/watch?v=abc123", instagram: "https://www.instagram.com/p/Cx-9/", tiktok: "https://www.tiktok.com/@acme/video/7301234567" };
+const PROFILE = { youtube: (name) => `https://www.youtube.com/@${name}`, instagram: (name) => `https://www.instagram.com/${name}/`, tiktok: (name) => `https://www.tiktok.com/@${name}` };
+// TikTok shows the name a person chose, never the one of the account.
+const SHOWN = { acme: "Acme Studio", fan_one: "Fan One", beacon: "Beacon" };
+const named = (network, author) => (network === "tiktok" ? SHOWN[author] || author : author);
 const ASKED = "Does it work on Linux too?";
 const ANSWER = "Yes, it runs on Linux as well, from the same download page.";
-const WAYS = ["youtube", "instagram"].flatMap((network) => [[network, "screen"], [network, "extension"]]);
+const WAYS = ["youtube", "instagram", "tiktok"].flatMap((network) => [[network, "screen"], [network, "extension"]]);
 const code = (expected) => (error) => { assert.equal(error.code, expected, error.message); return true; };
 
 class Site {
@@ -28,22 +31,24 @@ class Site {
     this.answers = [];
   }
 
-  nameOf(author) { return this.network === "youtube" ? `@${author}` : author; }
+  nameOf({ author, shown }) { return this.network === "youtube" ? `@${author}` : shown || named(this.network, author); }
 
-  items() {
-    const isYouTube = this.network === "youtube";
+  items(way = "screen") {
+    const [isInstagram, isTikTok] = [this.network === "instagram", this.network === "tiktok"];
     const items = [{ kind: "link", text: "Profile", href: PROFILE[this.network](this.front) }, { kind: "text", text: "Version 2 is out" }];
-    const reply = (of) => ({ kind: "button", text: "Reply", click: () => { this.box = { of, value: isYouTube ? "" : `@${of.author} ` }; } });
+    const reply = (of) => ({ kind: "button", text: "Reply", click: () => { this.box = { of, value: isInstagram ? `@${of.author} ` : "" }; } });
     for (const comment of this.comments) {
-      items.push({ kind: "link", text: this.nameOf(comment.author), href: PROFILE[this.network](comment.author) }, { kind: "text", text: "2h" });
+      items.push({ kind: "link", text: this.nameOf(comment), href: PROFILE[this.network](comment.author) }, { kind: "text", text: "2h" });
       items.push(...comment.text.map((text) => ({ kind: "text", text })), { kind: "button", text: "Like" }, { kind: "text", text: "3" }, reply(comment));
-      if (isYouTube && this.box?.of === comment) items.push(this.field("Add a reply..."), { kind: "button", text: "Cancel" }, { kind: "button", text: "Reply", click: () => this.publish() });
+      if (isTikTok) items.push({ kind: "text", text: "7" });
+      if (!isInstagram && this.box?.of === comment) items.push(this.field("Add a reply..."), ...(isTikTok ? [{ kind: "button", text: "Emoji" }].slice(way === "screen" ? 0 : 1) : [{ kind: "button", text: "Cancel" }]), { kind: "button", text: isTikTok ? "Post" : "Reply", click: () => this.publish() });
       for (const answer of this.answers.filter(({ of }) => of === comment)) {
-        items.push({ kind: "link", text: this.nameOf(answer.author), href: PROFILE[this.network](answer.author) }, { kind: "text", text: "1s" }, { kind: "text", text: answer.text }, { kind: "button", text: "Reply" });
+        items.push({ kind: "link", text: this.nameOf(answer), href: PROFILE[this.network](answer.author) }, { kind: "text", text: "1s" }, { kind: "text", text: answer.text }, { kind: "button", text: "Reply" });
       }
     }
     items.push(...this.extra);
-    if (!isYouTube) items.push(this.field("Add a comment…"), { kind: "button", text: "Post", click: () => this.publish() });
+    if (isInstagram) items.push(this.field("Add a comment…"), { kind: "button", text: "Post", click: () => this.publish() });
+    if (isTikTok) items.push(this.field("Add comment..."), { kind: "button", text: "Post", click: () => { this.clicks.push("a comment of its own"); } });
     return items.map((item, index) => ({ ...item, center: { x: 100, y: 10 + index * 20 } }));
   }
 
@@ -52,11 +57,12 @@ class Site {
   publish() {
     this.clicks.push("publish");
     if (!this.isSlow) this.answers.push({ of: this.box.of, author: this.front, text: this.box.value.trim() });
+    if (this.answerAs) this.answers.push({ of: this.box.of, ...this.answerAs, text: this.box.value.trim() });
     this.box = null;
   }
 
   page(way) {
-    const items = this.items();
+    const items = this.items(way);
     const control = ({ kind, text, href = "", center }, index) => ({ tag: { link: "a", button: "button", field: "div" }[kind], type: "", label: text, href, selector: way === "screen" ? "" : `#c${index}`, center });
     const controls = items.map((item, index) => [item, index]).filter(([{ kind }]) => kind !== "text").map(([item, index]) => control(item, index));
     const lines = items.map(({ kind, text, center }) => ({ kind, text, ...(kind === "button" ? { center } : {}) }));
@@ -66,7 +72,7 @@ class Site {
 
   do(action, way) {
     const at = /^@(\d+),(\d+)$/.exec(action.selector || "");
-    const items = this.items();
+    const items = this.items(way);
     const item = at ? items.find(({ center }) => center.x === Number(at[1]) && center.y === Number(at[2])) : action.selector ? items[Number(action.selector.slice(2))] : items.find(({ center }) => center.x === action.x && center.y === action.y);
     if (action.type === "type") { this.box.value = way === "screen" ? this.box.value + action.text : action.text; return; }
     if (action.type !== "click") return;
@@ -90,7 +96,7 @@ async function start(t, network, way, { isSupervised = false, windowMs = 5 } = {
         runStatus: () => "active", projectProfileId: () => "me", projectDocs: async () => "It works on Linux.", chromeWay: () => way, readsComments: () => true,
         readAgentPage: async () => site.page(way), proveOwnPost: async () => ({ outcome: "proven" }),
         useAccount: async ({ wanted }) => ({ outcome: site.front === wanted ? "match" : "otherAccount", seen: site.front, inSwitcher: false }),
-        readAccount: async () => (network === "instagram" ? readAccountOnPost(network, site.page(way)) : { state: "signedIn", handle: site.front }),
+        readAccount: async () => (network !== "youtube" ? readAccountOnPost(network, site.page(way)) : { state: "signedIn", handle: site.front }),
         showsAnswer: (lease) => press.provesNow(lease),
       },
     });
@@ -119,7 +125,7 @@ async function start(t, network, way, { isSupervised = false, windowMs = 5 } = {
   world.reload = load;
   await world.comments.setNetwork("p1", network, { ownAnswersOn: true, handle: "acme", ownMode: "browserAuto", confirmOwnConsent: true });
   await world.comments.startRound("p1", BY);
-  world.propose = (author = "fan_one", incomingText = ASKED) => world.comments.proposeOwnAnswer("p1", { network, url: site.url, author, title: "Version 2", incomingText, text: ANSWER }, BY);
+  world.propose = (author = named(network, "fan_one"), incomingText = ASKED) => world.comments.proposeOwnAnswer("p1", { network, url: site.url, author, title: "Version 2", incomingText, text: ANSWER }, BY);
   world.claim = async (...what) => { const card = await world.propose(...what); await world.comments.claimCard("p1", card.id, BY); return card; };
   world.card = (id) => world.comments.state("p1").cards.find((card) => card.id === id);
   world.fieldNow = () => { const item = site.page(way).controls.find(({ label }) => label.startsWith("Add a")); return way === "screen" ? `@${item.center.x},${item.center.y}` : item.selector; };
@@ -198,7 +204,7 @@ for (const [network, way] of WAYS) {
   });
 
   test(`${network}, ${way}: another account in front, or another page, and nothing is typed or sent`, async (t) => {
-    for (const change of [(site) => { site.front = "beacon"; }, (site) => { site.url = site.url.replace(/abc123|Cx-9/, "Other1"); }]) {
+    for (const change of [(site) => { site.front = "beacon"; }, (site) => { site.url = site.url.replace(/abc123|Cx-9|7301234567/, "7309999999"); }]) {
       for (const step of [0, 1, 2]) {
         const it = await start(t, network, way);
         await it.claim();
@@ -309,6 +315,56 @@ test("a box that is not the one of the comment, or that already holds a text, is
   assert.ok(!changed.site.clicks.includes("publish"));
 });
 
+test("TikTok: a name anybody can take proves nothing, and our own comment is left alone whatever name it shows", async (t) => {
+  for (const way of ["screen", "extension"]) {
+    const typed = async (change = () => {}) => {
+      const it = await start(t, "tiktok", way);
+      change(it.site);
+      const card = await it.claim();
+      await it.act({ type: "click", selector: "Reply" });
+      await it.act({ type: "type", selector: it.fieldNow(), text: ANSWER });
+      return { it, card };
+    };
+    // Somebody took our name, and wrote our very words under the comment.
+    const { it, card } = await typed();
+    it.site.isSlow = true;
+    it.site.answerAs = { author: "copycat", shown: SHOWN.acme };
+    assert.equal((await it.act({ type: "click", selector: "Post" })).answer, "notShown", way);
+    assert.equal((await it.result(card.id, "sent")).status, "unknown");
+    // Somebody took our name elsewhere on the page: which of the two answered is not clear any more.
+    const twice = await typed((site) => { site.comments.push({ author: "copycat", shown: SHOWN.acme, text: ["Hello"] }); });
+    assert.equal((await twice.it.act({ type: "click", selector: "Post" })).answer, "notShown");
+    assert.equal(twice.it.site.answers.length, 1);
+
+    const own = await start(t, "tiktok", way);
+    own.site.comments.push({ author: "acme", text: ["Thanks for watching"] });
+    const ours = await own.propose(SHOWN.acme, "Thanks for watching");
+    assert.deepEqual([ours.status, ours.code], ["refused", "ownComment"]);
+    const shared = await start(t, "tiktok", way);
+    shared.site.comments.push({ author: "acme", text: ["Thanks for watching"] }, { author: "copycat", shown: SHOWN.acme, text: ["Hello"] });
+    const unclear = await shared.propose(SHOWN.acme, "Thanks for watching");
+    assert.deepEqual([unclear.needsPerson, unclear.escalationCode], [true, "ownComment"]);
+  }
+});
+
+test("TikTok: the Post button of a new comment is never the one that is pressed", async (t) => {
+  for (const way of ["screen", "extension"]) {
+    const it = await start(t, "tiktok", way);
+    const card = await it.claim("dan", "Same words");
+    await it.act({ type: "click", selector: "Reply" });
+    await it.act({ type: "type", selector: it.fieldNow(), text: ANSWER });
+    const { box } = it.site;
+    // The box closed by itself: under the last comment only the box of the video is left, with its own Post.
+    it.site.box = null;
+    await assert.rejects(it.act({ type: "click", selector: "Post" }));
+    // It opened again under somebody else.
+    it.site.box = { ...box, of: it.site.comments[1] };
+    await assert.rejects(it.act({ type: "click", selector: "Post" }));
+    assert.ok(!it.site.clicks.some((click) => ["publish", "a comment of its own"].includes(click)), way);
+    assert.equal(it.card(card.id).pressedAt, undefined);
+  }
+});
+
 test("a button out of view is not a press: it can be pressed again once it shows", async (t) => {
   const it = await start(t, "youtube", "extension");
   const card = await it.claim();
@@ -337,7 +393,7 @@ test("without a claim the agent of the comments only reads where our answers go,
 });
 
 test("the real screen: refused as such while the answer is claimed, and only for looking once a Stop left the text in the box", async (t) => {
-  for (const network of ["youtube", "instagram"]) {
+  for (const network of Object.keys(POSTS)) {
     const it = await start(t, network, "screen");
     const guard = new CommentSendGuard({ leases: it.leases, readsOnly: (sessionId) => (sessionId === "a1" ? it.press.readsOnly(sessionId) : []) });
     const screen = (action, sessionId = "a1", windows = [{ url: it.site.url }]) => guard.assertScreenAction({ sessionId, profileId: "me", actor: "agent", action, windows });

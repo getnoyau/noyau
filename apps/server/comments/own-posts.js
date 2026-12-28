@@ -5,7 +5,7 @@ import crypto from "node:crypto";
 import { parsePostUrl } from "../../../packages/shared/comment-networks.js";
 import { isOnNetwork, readOwnAccount } from "./account-readers.js";
 import { WEB_ID, isSameName, normalName } from "./comment-rules.js";
-import { isCancel, opensField } from "./site-labels.js";
+import { isCancel, isPublish, opensField } from "./site-labels.js";
 
 const LOOKS = 5;
 const LOOK_EVERY_MS = 1_500;
@@ -22,6 +22,12 @@ const REPLY = /^(?:reply|répondre|responder|antworten)(?:\s*\(?\d+\)?)?$/i;
 export const isReplyLabel = (label) => REPLY.test(oneSpace(label));
 export const mentionOf = (author) => `@${String(author || "").trim().replace(/^@/, "")}`;
 export const WITH_REPLY_BUTTON = new Set(["youtube", "instagram", "tiktok"]);
+// Where a comment shows the name a person chose, which anybody can take: only the profile behind it says who wrote.
+const SHOWS_CHOSEN_NAMES = new Set(["tiktok"]);
+// Where the box opened under a comment ends with "Post", like the one of the post itself.
+const POSTS_IN_BOX = new Set(["tiktok"]);
+// The name a site gives the box of an answer, never the one of a new comment under the post.
+export const REPLY_FIELD = /repl(?:y|ies)|répon|respuesta|responder|antwort/i;
 // "3 replies", "View all 3 replies": what the site writes under a comment that has answers.
 const ANSWERS = /^[—–-]*\s*(?:(?:view|show|hide|voir|afficher|masquer|ver|mostrar|ocultar)\s+)?(?:(?:all|more|les|las)\s+)?\(?\d*\)?\s*(?:more\s+)?(?:replies|reply|réponses?|respuestas?|antworten|antwort)(?:\s*\(?\d+\)?|\s+(?:anzeigen|ansehen|ausblenden))?$/i;
 const ABOUT_ANSWERS = /\brepl(?:y|ies|ied)\b|répon|respuesta|respond|antwort/i;
@@ -98,6 +104,18 @@ const COUNT = /^[\d.,\s]+[km]?$/i;
 const isDated = (lines, at) => lines.slice(at + 1, at + 3).some((line) => line.length <= MAX_DATE_CHARS && /\d/.test(line) && !COUNT.test(line));
 const isNamed = (line, who) => line.split(" ").some((word) => normalName(word.replace(/[,:•·]+$/, "")) === who) || normalName(line) === who;
 
+// The profiles the links with this name lead to. An address the page does not give counts, as nobody's.
+const profilesNamed = (network, page, line) => [...(page.controls || []).filter(({ tag, href }) => href || tag === "a"), ...(page.links || [])]
+  .filter(({ label }) => oneSpace(label) === line)
+  .map(({ href }) => (isOnNetwork(network, href) && PROFILE_PATH[network]?.test(pathOf(href)) ? normalName(pathOf(href).replace(/^\//, "")) : ""));
+// Our account, for sure: not one other profile on the page has the same name.
+function isSurelyOurs(network, page, line, own) {
+  if (!SHOWS_CHOSEN_NAMES.has(network)) return normalName(line.split(" ")[0]) === normalName(own);
+  const found = profilesNamed(network, page, line);
+  return found.length > 0 && found.every((name) => name === normalName(own));
+}
+const mayBeOurs = (network, page, line, own) => isNamed(line, normalName(own)) || (SHOWS_CHOSEN_NAMES.has(network) && profilesNamed(network, page, line).includes(normalName(own)));
+
 // Somebody else's comment starts here: a name that links to its profile, or a handle with its date. A mention alone is a part of the text.
 function startsComment({ network, page, lines, at }) {
   const line = lines[at];
@@ -110,6 +128,34 @@ function startsComment({ network, page, lines, at }) {
 function linesOn(page) {
   const lines = page.lines ? page.lines.map((line) => oneSpace(line.text)) : linesOf(page.text);
   return { lines, kindOf: (at) => page.lines?.[at]?.kind || null, isButton: (at) => (page.lines && lines[at] !== undefined ? page.lines[at].kind === "button" : null) };
+}
+
+// The button that publishes the answer to this person, on a page that gives its text and its controls apart: the only reply box is under
+// a link to their profile, and nobody else's link comes before its button.
+function postOfReplyBox(network, page, author) {
+  const controls = page.controls || [];
+  const boxes = controls.flatMap(({ tag, href, label }, index) => (!href && tag !== "button" && REPLY_FIELD.test(oneSpace(label)) ? [index] : []));
+  if (boxes.length !== 1) return null;
+  const isProfile = ({ href }) => Boolean(href) && isOnNetwork(network, href) && PROFILE_PATH[network].test(pathOf(href));
+  const above = controls.slice(0, boxes[0]).findLast(isProfile);
+  const next = controls.slice(boxes[0] + 1).find((control) => isProfile(control) || (!control.href && isPublish(control.label) && !isReplyLabel(control.label)));
+  return above && next && !next.href && isProfileOf(network, above, author) ? next : null;
+}
+
+// The same as replyBoxAfter, where the box ends with "Post": its field comes first, named as the box of an answer.
+function postBoxAfter({ network, page, read: { lines, kindOf, isButton }, at, box: { author, own, answer } }) {
+  if (!page.lines && !postOfReplyBox(network, page, author)) return -1;
+  const ours = new Set([answer, `${mentionOf(author)} ${answer}`, mentionOf(author), mentionOf(own)].map((line) => oneSpace(line).toLowerCase()));
+  let hasField = !page.lines;
+  for (let next = at + 1; next < Math.min(lines.length, at + REPLY_BOX_LINES); next += 1) {
+    const line = lines[next];
+    if (kindOf(next) === "field") { if (!REPLY_FIELD.test(line)) return -1; hasField = true; continue; }
+    if (REPLY.test(line)) return -1;
+    if (isPublish(line) && isButton(next) !== false) return hasField ? next : -1;
+    const isLikes = next === at + 1 && COUNT.test(line);
+    if (!isLikes && !isButton(next) && !(isButton(next) === null && (isCancel(line) || opensField(line))) && !ours.has(line.toLowerCase())) return -1;
+  }
+  return -1;
 }
 
 // Our own reply box, open under the comment at the line of its "Reply": the lines it adds are the site's or ours, down to its publish button.
@@ -136,7 +182,7 @@ function endOfComment({ network, page, read, after, box }) {
       // X writes the name above the handle: that line belongs to the next comment, and does no harm in this one.
       if (startsComment({ network, page, lines, at })) return { end: at };
     } else if (REPLY.test(lines[at]) && isButton(at) !== false) {
-      const publishAt = box ? replyBoxAfter(read, at, box) : -1;
+      const publishAt = !box ? -1 : POSTS_IN_BOX.has(network) ? postBoxAfter({ network, page, read, at, box }) : replyBoxAfter(read, at, box);
       const from = publishAt < 0 ? at : publishAt;
       // A commenter can write "Reply" too: after the site's own button comes the next comment, its answers, or nothing.
       const next = COUNT.test(lines[from + 1] || "") ? from + 2 : from + 1;
@@ -188,6 +234,9 @@ export function readIncoming({ network, page, postKey, author, text, own = "", b
   if (!places.length) return no("parentUnreadable", "The comment was not found on the page as written: waits for a person.");
   if (places.length > 1) return no("severalAlike", "This person wrote the same words more than once here, and Noyau cannot tell which one to answer: waits for a person.");
   const [{ from, start, after }] = places;
+  if (own && SHOWS_CHOSEN_NAMES.has(network) && profilesNamed(network, page, lines[from]).includes(normalName(own))) {
+    return { ...no("ownComment", "This comment may be from our own account: waits for a person."), isOwnComment: isSurelyOurs(network, page, lines[from], own) };
+  }
   if (CUT.test(wanted.at(-1)) || (lines[after] && CUT.test(lines[after]))) return no("incomingCut", "The page shows only the start of this comment: open it in full, or it waits for a person.");
   const { end, hasAnswers, publishAt = -1 } = endOfComment({ network, page, read, after, box: box && { author, own, answer: box.answer } });
   if (end < 0) return no("incomingEndUnclear", "The page does not show clearly where this comment ends: waits for a person.");
@@ -197,7 +246,7 @@ export function readIncoming({ network, page, postKey, author, text, own = "", b
   // Folded or further down, ours may be among them: nobody is answered twice in public.
   if (hasAnswers) return no("hasAnswers", "This comment already has answers, and ours may be one of them: waits for a person.");
   const below = publishAt < 0 ? end : publishAt + 1;
-  if (own && lines.slice(below, below + ANSWER_LINES).some((line) => isNamed(line, normalName(own)))) return no("maybeAnswered", "Our account already shows under this comment: waits for a person.");
+  if (own && lines.slice(below, below + ANSWER_LINES).some((line) => mayBeOurs(network, page, line, own))) return no("maybeAnswered", "Our account already shows under this comment: waits for a person.");
   const hasReply = WITH_REPLY_BUTTON.has(network);
   // Without a button the line that ends it is read too: if it was a part of the comment after all, the rules have seen it.
   return { ok: true, around: lines.slice(from + 1, hasReply ? end : end + 1).join("\n"), replyAt: hasReply ? end : -1, publishAt };
@@ -211,12 +260,11 @@ export function showsAnswer({ network, page, postKey, author, text, own, answer 
   const { lines, isButton } = read;
   const { places } = placesOf({ network, read, author, text });
   if (places.length !== 1 || !own) return false;
-  const name = normalName(own);
   const replyAt = lines.findIndex((line, at) => at >= places[0].after && REPLY.test(line) && isButton(at) !== false);
   if (replyAt < 0) return false;
   const expected = new Set([answer, `${mentionOf(author)} ${answer}`].map((line) => oneSpace(line)));
   for (let at = replyAt + 1; at < Math.min(lines.length, replyAt + SENT_LINES); at += 1) {
-    if (normalName(lines[at].split(" ")[0]) !== name) {
+    if (!isSurelyOurs(network, page, lines[at], own)) {
       // Somebody else's words come first: ours, further down, may be under another comment.
       if (startsComment({ network, page, lines, at })) return false;
       continue;
@@ -237,6 +285,7 @@ const isProfileOf = (network, { label, href }, author) => isOnNetwork(network, h
 export function buttonAt({ network, page, at, author }) {
   if (page.lines) return page.lines[at]?.center || null;
   const { lines } = linesOn(page);
+  if (POSTS_IN_BOX.has(network) && !REPLY.test(lines[at] || "")) return postOfReplyBox(network, page, author)?.center || null;
   const controls = page.controls || [];
   const written = lines.flatMap((line, index) => (REPLY.test(line) ? [index] : []));
   const buttons = controls.flatMap(({ label, href }, index) => (!href && REPLY.test(oneSpace(label)) ? [index] : []));
