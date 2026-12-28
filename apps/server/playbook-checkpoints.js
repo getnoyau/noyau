@@ -5,6 +5,7 @@ import crypto from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { depths, plan } from "../../packages/shared/playbook-plan.js";
+import { parseCommentProfileUrl } from "./comments/account-candidates.js";
 
 const list = (value) => (Array.isArray(value) ? value : []);
 const MIN = 60_000;
@@ -100,6 +101,20 @@ export const checkpointMethods = {
     if (step.check === "proof") return { ok: false, reason: "this step needs a proof that can be checked: a URL, file:<path> or vault:<name>" };
     if (given.value) return { ok: true, ...given };
     return step.check === "text" ? { ok: false, reason: "say in a few words what proves this step is done" } : { ok: true, kind: "none" };
+  },
+
+  // The profiles this project's account playbooks made or completed: the last address of each run that Noyau saw answer when its agent closed
+  // a step. A step reopened, skipped or closed by somebody's word proves none, and neither does an address of another network.
+  provenProfiles(projectId) {
+    const proven = this.runsOf(projectId).flatMap((run) => {
+      const network = this.books.get(run.playbookId)?.form?.network;
+      const steps = network ? Object.values(run.steps || {}) : [];
+      const shown = steps
+        .filter(({ state, by, proof }) => state === "done" && by === "agent" && proof?.kind === "url" && parseCommentProfileUrl(proof.value)?.network === network)
+        .sort((a, b) => (b.at || 0) - (a.at || 0));
+      return shown.length ? [shown[0].proof.value] : [];
+    });
+    return [...new Set(proven)];
   },
 
   // A failure the agent reports. The first one asks it to try another way; the second opens one question for the founder.

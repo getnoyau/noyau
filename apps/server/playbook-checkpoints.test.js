@@ -342,3 +342,30 @@ test("a step closed by the founder's approval needs no proof, and a step that de
     assert.equal((await f.service.setStep("p1", f.live.id, "u", { state: "done", by: "agent", note: "done as asked" })).steps.find((step) => step.id === "u").state, "done");
   } finally { await f.end(); }
 });
+
+test("the profiles a project's own account playbooks proved: finished steps only, of the playbook's network, and of no other project", async () => {
+  const f = await fixture();
+  try {
+    const { books } = f.service;
+    books.set("yt", { ...BOOK, id: "yt", form: { network: "youtube" } });
+    books.set("tk", { ...BOOK, id: "tk", form: { network: "tiktok" } });
+    const step = (value, over = {}) => ({ state: "done", by: "agent", at: 1, proof: { kind: "url", value }, ...over });
+    const put = (id, projectId, playbookId, steps, over = {}) => f.service.store.set(id, { id, projectId, playbookId, status: "active", startedAt: 1, steps, ...over });
+    const channel = "https://www.youtube.com/@atlas.tv";
+    await put("r1", "p2", "yt", { signup: step("https://www.youtube.com/channel/UCabcdefghijklmnopqrstuv"), profile: step(channel, { at: 2 }), report: step("https://www.youtube.com/watch?v=abc123DEF45", { at: 3 }) });
+    assert.deepEqual(f.service.provenProfiles("p2"), [channel], "a run that is not over, its last profile: a video is none");
+    assert.deepEqual(f.service.provenProfiles("p3"), [], "another project");
+    await put("r2", "p2", "tk", { profile: step("https://www.tiktok.com/@atlas"), report: step("https://www.youtube.com/@somebody", { at: 5 }) }, { status: "done", startedAt: 2 });
+    assert.deepEqual(f.service.provenProfiles("p2"), [channel, "https://www.tiktok.com/@atlas"]);
+    for (const [why, over] of Object.entries({
+      "not finished": { state: "doing" }, reopened: { state: "todo" }, skipped: { state: "skipped" }, "somebody's word": { by: "founder" },
+      words: { proof: { kind: "text", value: channel } }, "a file": { proof: { kind: "file", value: channel } }, "no proof": { proof: undefined },
+    })) {
+      await put("r1", "p2", "yt", { profile: step(channel, over) });
+      assert.deepEqual(f.service.provenProfiles("p2"), ["https://www.tiktok.com/@atlas"], why);
+    }
+    await put("r1", "p2", "yt", { profile: step(channel) }, { status: "removed" });
+    await put("r2", "p2", "ck", { d: step("https://www.tiktok.com/@atlas") });
+    assert.deepEqual(f.service.provenProfiles("p2"), [], "a run that was removed, and a playbook that is not about an account");
+  } finally { await f.end(); }
+});

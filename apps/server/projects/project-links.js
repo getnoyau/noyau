@@ -39,6 +39,26 @@ export function linksInText(text, hosts) {
 }
 
 /**
+ * The links of the folder, after the profile addresses the project's own playbooks proved. A link found both ways is one entry.
+ * @param {{ links: { url: string, count: number, file: string | null }[], truncated: boolean }} found
+ * @param {string[]} addresses
+ * @param {string[]} hosts
+ */
+export function withProvenProfiles({ links, truncated }, addresses, hosts) {
+  const proven = new Map();
+  for (const address of addresses) {
+    const { hostname, pathname } = new URL(address);
+    if (!hosts.some((host) => hostname === host || hostname.endsWith(`.${host}`))) continue;
+    const url = `https://${hostname}${pathname.replace(/\/+$/, "")}`;
+    const key = url.toLowerCase();
+    const known = links.find((link) => link.url.toLowerCase() === key);
+    proven.set(key, { url, count: known?.count || 0, file: known?.file || null, source: "playbook" });
+  }
+  const all = [...proven.values(), ...links.filter(({ url }) => !proven.has(url.toLowerCase()))];
+  return { links: all.slice(0, LINKS_MAX), truncated: truncated || all.length > LINKS_MAX };
+}
+
+/**
  * @param {string[]} roots
  * @param {string[]} hosts
  * @param {{ clock?: () => number, budgetMs?: number }} [options]

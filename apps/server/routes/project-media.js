@@ -9,11 +9,11 @@ import { PROJECT_PATTERN } from "../projects/project-id.js";
 import { readDesignBible, readDesignBibleImage } from "../projects/design-bible.js";
 import { readBrandFile, readProjectBrand } from "../projects/project-brand.js";
 import { readPluginData } from "../projects/plugin-data.js";
-import { findProjectLinks, linkHosts } from "../projects/project-links.js";
+import { findProjectLinks, linkHosts, withProvenProfiles } from "../projects/project-links.js";
 
 const DEFAULT_IMAGE_PAGE_SIZE = 30;
 
-export function projectMediaRoutes({ projectMediaFiles, projectImages, projectLogos, projectVisible, projects }) {
+export function projectMediaRoutes({ projectMediaFiles, projectImages, projectLogos, projectVisible, projects, provenProfiles = () => [] }) {
   const router = createRouter();
   router.get("/api/projects/:id/logo", async (request, response, next) => {
     try {
@@ -47,12 +47,13 @@ export function projectMediaRoutes({ projectMediaFiles, projectImages, projectLo
     }
   });
 
-  // Links to the given sites found in the project's folders, for plugins granted projects:links.
+  // Links to the given sites found in the project's folders, and the profiles its own playbooks proved, for plugins granted projects:links.
   router.get("/api/projects/:id/links", async (request, response, next) => {
     try {
       const { id } = request.params;
       if (!PROJECT_PATTERN.test(id) || !projects.get(id) || !projectVisible(request.profile.id, id)) throw Object.assign(new Error("Project not found."), { statusCode: 404 });
-      response.json(await findProjectLinks(projectImages.roots(id), linkHosts(request.query.hosts)));
+      const hosts = linkHosts(request.query.hosts);
+      response.json(withProvenProfiles(await findProjectLinks(projectImages.roots(id), hosts), provenProfiles(id), hosts));
     } catch (error) {
       next(error);
     }

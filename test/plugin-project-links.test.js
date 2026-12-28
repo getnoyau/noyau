@@ -1,15 +1,18 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import assert from "node:assert/strict";
+import { once } from "node:events";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
+import express from "express";
 import { testPlugin } from "../packages/plugin-sdk/index.js";
 import { validateManifest } from "../packages/shared/plugin-manifest.js";
 import { runNoyauCall } from "../apps/server/plugins/capabilities.js";
 import { PluginService } from "../apps/server/plugins/service.js";
 import { ProjectImages } from "../apps/server/projects/project-images.js";
-import { findProjectLinks, linkHosts, linksInText } from "../apps/server/projects/project-links.js";
+import { findProjectLinks, linkHosts, linksInText, withProvenProfiles } from "../apps/server/projects/project-links.js";
+import { projectMediaRoutes } from "../apps/server/routes/project-media.js";
 
 const temps = [];
 const tempDir = async (prefix) => { const dir = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), prefix))); temps.push(dir); return dir; };
@@ -74,6 +77,34 @@ test("project links: look-alike hosts are refused, time budget reports a partial
   await write(root, { "a.md": "https://x.com/a" });
   let now = 0;
   assert.equal((await findProjectLinks([root], ["x.com"], { clock: () => (now += 10), budgetMs: 5 })).truncated, true);
+});
+
+test("project links: the profiles proved by the playbooks come first, once, for the asked hosts only", () => {
+  const links = [{ url: "https://x.com/atlas", count: 2, file: "README.md" }, { url: "https://www.youtube.com/@Atlas.tv", count: 1, file: "docs/a.md" }];
+  const merged = withProvenProfiles({ links, truncated: false }, ["https://www.youtube.com/@atlas.tv/?si=abc#top", "https://www.tiktok.com/@atlas", "https://notyoutube.com/@evil"], ["x.com", "youtube.com"]);
+  assert.deepEqual(merged, { links: [{ url: "https://www.youtube.com/@atlas.tv", count: 1, file: "docs/a.md", source: "playbook" }, links[0]], truncated: false });
+  assert.deepEqual(withProvenProfiles({ links: [], truncated: false }, ["https://www.tiktok.com/@atlas"], ["tiktok.com"]).links, [{ url: "https://www.tiktok.com/@atlas", count: 0, file: null, source: "playbook" }]);
+  const many = Array.from({ length: 200 }, (_, index) => ({ url: `https://x.com/a${index}`, count: 1, file: "a.md" }));
+  const full = withProvenProfiles({ links: many, truncated: false }, ["https://x.com/atlas"], ["x.com"]);
+  assert.deepEqual([full.links.length, full.links[0].source, full.truncated], [200, "playbook", true], "never pushed out by the folder");
+});
+
+test("the route gives the proved profiles of the asked project, to the accounts that see it", async () => {
+  const [mine, other] = ["project-abc-0a1b2c", "project-def-0a1b2c"];
+  const asked = [];
+  const app = express();
+  app.use((request, _response, next) => { request.profile = { id: request.get("x-profile") }; next(); });
+  app.use(projectMediaRoutes({ projectImages: { roots: () => [] }, projectLogos: {}, projectVisible: (profile, id) => profile === "sam" && id === mine, projects: new Map([[mine, {}], [other, {}]]), provenProfiles: (id) => { asked.push(id); return ["https://www.youtube.com/@atlas.tv"]; } }));
+  app.use((error, _request, response, _next) => response.status(error.statusCode || 500).json({ error: error.message }));
+  const server = app.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  try {
+    const ask = (profile, id, hosts = "youtube.com") => fetch(`http://127.0.0.1:${server.address().port}/api/projects/${id}/links?hosts=${hosts}`, { headers: { "x-profile": profile } });
+    assert.deepEqual([(await ask("lea", mine)).status, (await ask("sam", other)).status, (await ask("sam", mine, "")).status, asked], [404, 404, 400, []]);
+    assert.deepEqual((await (await ask("sam", mine)).json()).links.map(({ url, source }) => [url, source]), [["https://www.youtube.com/@atlas.tv", "playbook"]]);
+    assert.deepEqual((await (await ask("sam", mine, "x.com")).json()).links, []);
+    assert.deepEqual(asked, [mine, mine]);
+  } finally { server.close(); }
 });
 
 test("ctx.noyau.projects.links: needs its permission and a real project id", async () => {
