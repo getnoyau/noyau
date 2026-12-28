@@ -26,13 +26,13 @@ const write = async (root, relative, content) => {
   await fs.writeFile(path.join(root, relative), content);
 };
 
-async function service(t) {
+async function service(t, options = {}) {
   const base = await folder(t);
   const dataDir = path.join(base, "data"), disk = path.join(base, "disk"), home = path.join(base, "home");
   for (const dir of [dataDir, disk, home]) await fs.mkdir(dir);
   await write(dataDir, "projects.json", "{}");
   const alerts = [];
-  const made = new BackupService({ dataDir, home, notify: (entry) => alerts.push(entry) });
+  const made = new BackupService({ dataDir, home, notify: (entry) => alerts.push(entry), ...options });
   const prepared = await made.prepare({ destination: disk });
   await made.activate({ confirmation: prepared.recoveryKey.split("-")[prepared.askGroup - 1] });
   return { base, dataDir, disk, service: made, alerts, root: await made.root(disk) };
@@ -102,18 +102,54 @@ test("an unencrypted backup keeps no secret from uncommitted files or settings",
   for (const kept of ["8080", "ABC-1", "https://example.com/mcp"]) assert.ok(scrubbed.includes(kept), kept);
 });
 
+// Snapshot names carry the second: runs within the same one are not ordered.
+const nextSecond = () => new Promise((resolve) => setTimeout(resolve, 1100));
+
+// flush is awaited by a run once it has read what was asked of it: what happens there crosses it for sure.
 test("what is asked while a backup runs is not lost at its end", async (t) => {
-  const f = await service(t);
+  let during = async () => {};
+  const f = await service(t, { flush: () => during() });
+  await write(f.dataDir, "uploads/asked-during-the-run.txt", "private");
+  await f.service.run();
   await f.service.saveState({ pruneSuspended: true, drops: [{ category: "core", before: 20, after: 1 }] });
-  const running = f.service.run();
-  while (!f.service.progress) await new Promise((resolve) => setImmediate(resolve));
-  await new Promise((resolve) => setTimeout(resolve, 5));
-  await f.service.forget("uploads/asked-during-the-run.txt");
-  await f.service.confirmDrops();
-  await running;
+  during = async () => {
+    during = async () => {};
+    await fs.rm(path.join(f.dataDir, "uploads/asked-during-the-run.txt"));
+    await f.service.forget("uploads/asked-during-the-run.txt");
+    await f.service.confirmDrops();
+  };
+  await f.service.run();
   const state = await f.service.state();
-  assert.deepEqual(state.forget, ["uploads/asked-during-the-run.txt"]);
+  assert.deepEqual(state.forget, ["uploads/asked-during-the-run.txt"], "this run had already taken its list: the next one does it");
   assert.equal(state.pruneSuspended, false);
+  await f.service.run();
+  assert.deepEqual((await f.service.state()).forget, []);
+  assert.deepEqual(await attachments(f), []);
+});
+
+// The attachments every kept version can still give back.
+async function attachments(f) {
+  const repository = await f.service.openOwn(await f.service.settings());
+  const { snapshots } = await repository.readAll();
+  return snapshots.flatMap(({ manifest }) => manifest.files).filter((entry) => entry.k === "attachments" && entry.c.every((id) => repository.has(id, true))).map((entry) => entry.p);
+}
+
+test("a forgotten attachment leaves the older versions too, also once the latest no longer holds it", async (t) => {
+  const f = await service(t);
+  await write(f.dataDir, "uploads/private.txt", "private");
+  await write(f.dataDir, "uploads/kept.txt", "kept");
+  await f.service.run();
+  await nextSecond();
+  // Attachments are no longer chosen: the newer versions do not list them, the older one still does.
+  await f.service.update({ option: "custom", custom: { attachments: false } });
+  await f.service.run();
+  const newest = async () => (await (await f.service.openOwn(await f.service.settings())).readAll({ first: true })).snapshots[0].manifest.files.filter((entry) => entry.k === "attachments");
+  assert.deepEqual(await newest(), []);
+  await nextSecond();
+  await f.service.forget("uploads/private.txt");
+  await f.service.run();
+  assert.deepEqual(await attachments(f), ["uploads/kept.txt"]);
+  assert.deepEqual((await f.service.state()).forget, []);
 });
 
 test("a damaged older version is set aside instead of stopping every backup", async (t) => {

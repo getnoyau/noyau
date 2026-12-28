@@ -1,0 +1,6 @@
+{
+  "kind": "patch",
+  "en": [
+    "Asking to remove an attachment from your backups now also removes it from older versions when the latest one no longer contains it."
+  ]
+}

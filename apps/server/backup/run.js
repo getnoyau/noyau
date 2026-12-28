@@ -204,6 +204,17 @@ export async function runBackup(repository, { dataDir, home = os.homedir(), work
   }
   const kept = forget.length ? files.filter((entry) => entry.k !== "attachments" || !forget.includes(entry.p)) : files;
   if (forget.length) removed.push(...files.filter((entry) => !kept.includes(entry)));
+  // Older versions may hold what the latest no longer lists (attachments left out since): asked to be forgotten, it
+  // leaves them too. A content another attachment shares stays.
+  const shared = [];
+  if (forget.length) {
+    const older = (await repository.readAll()).snapshots.flatMap(({ manifest }) => manifest.files.filter((entry) => entry.k === "attachments"));
+    const gone = new Set(removed.map((entry) => entry.p));
+    for (const entry of older) {
+      if (forget.includes(entry.p)) removed.push(entry);
+      else if (!gone.has(entry.p)) shared.push(entry);
+    }
+  }
 
   const manifest = {
     format: FORMAT,
@@ -221,7 +232,7 @@ export async function runBackup(repository, { dataDir, home = os.homedir(), work
     throw Object.assign(new Error(`The destination did not return what was written (${bad.length} damaged part${bad.length > 1 ? "s" : ""}).`), { code: "damaged" });
   }
   if (removed.length) {
-    const still = new Set(kept.filter((entry) => entry.b).flatMap((entry) => entry.c));
+    const still = new Set([...kept.filter((entry) => entry.b), ...shared].flatMap((entry) => entry.c));
     await repository.removeBlobs(removed.flatMap((entry) => entry.c).filter((id) => !still.has(id)));
   }
   await fs.rm(workDir, { recursive: true, force: true });
