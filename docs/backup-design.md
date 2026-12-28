@@ -245,7 +245,7 @@ Two machines pressed while apart both sign the same epoch. Every member keeps th
 
 A list carries the members removed (with their pairing). A takeover from a list that predates a removal asks the others before signing, and again while active, so a removed machine is taken out as soon as one member that knows can be reached.
 
-### 9.5 Automatic takeover (opt in, later)
+### 9.5 Automatic takeover (opt in, off by default)
 
 Election rules of Raft (the consensus of etcd and Consul) without its replicated log: data travels as copies, so only "who is active, at which epoch" is agreed.
 
@@ -254,6 +254,17 @@ Election rules of Raft (the consensus of etcd and Consul) without its replicated
 - **Active lease (CheckQuorum)**: the active stays active only while a majority of voters acknowledged it in the last 30 s. Heartbeat every 5 s. A voter that heard the active in the last 45 s grants no vote; candidates wait a random 45 to 60 s.
 - A candidate must be a "can take over" member that no longer reaches the active and holds no older copy than another reachable candidate. A voter that holds a copy refuses a candidate whose copy is older than its own.
 - **Losing the lease freezes the old active**: no schedule, send, publication or agent input, and agent processes are suspended (not killed). Time is checked on both the monotonic and the wall clock, and again after a sleep, before any outward action.
+
+As built:
+
+- The election is its own module without I/O (`peer/election.js`), wired by `peer/auto.js`. It reads three clocks: monotonic (stops during sleep), wall (can be set back by as much as the machine slept) and the system uptime. `test-support/election-sim.js` tries it against cuts, delays, lost messages, sleep, restarts and clock changes.
+- Voters are all the members, so a "keeps my copy" machine is the third voter. A voter counts for a lease only once it holds the active's list. Turning it on needs three members that all answer and Noyau installed as a service; a list change that moves more than one voter, or leaves fewer than three, turns it off.
+- A list made by an election carries the signed votes of a majority; members refuse it otherwise. Between two lists of one epoch, the owner's wins.
+- A frozen machine holds every outgoing action and refuses agent input. **Its agents are stopped, not suspended**: tmux resumes a pane process that is stopped, and agent CLIs are pane processes. Conversations are kept, the turn in progress is lost. Services already started stop with a restart of Noyau.
+- A plain restart of the active machine holds outgoing actions until a majority answers, and stops running agents only if none answers within the lease.
+- The elected machine restores its latest complete copy, restarts, signs the list and turns outgoing actions on. What was waiting to be sent stays listed for a person. Automations come back off, as after any restore.
+
+What this guarantees, and what it does not: two elected machines never hold a lease at once. A takeover by hand holds no lease: it goes above every vote it can learn of and turns automatic mode off, and it can run beside a leased machine until they hear of each other; an elected machine then stops at once, before comparing. A side of a cut that never saw the manual list can still elect a machine at a higher epoch.
 
 What this costs, plainly:
 - With automatic takeover on, an active laptop that leaves the network **stops working** after 30 s, because it cannot know whether the others replaced it. Manual mode keeps it working.
@@ -264,7 +275,7 @@ What this costs, plainly:
 
 ### 9.6 The witness
 
-A third voter for two machines: a small Noyau process on a NAS or a server, reached over the local network or VPN with a pinned certificate, holding the group id, the membership keys, the epoch and its vote, never data or a repository key. Any "keeps my copy" Noyau can be a voter, so a NAS already running Noyau needs nothing more. Behind one interface, `voter.preVote / vote / heartbeat / state`, implemented by a member and by the witness, so another kind (shared storage, an outside service) can be added later without touching the election.
+Any "keeps my copy" member votes, so a NAS or server already running Noyau is the witness: nothing more to install. A standalone witness process without Noyau is not built.
 
 ### 9.7 Why this and not the others
 
@@ -308,7 +319,8 @@ The phone app learns the members' addresses from the computer it is signed in to
 
 ## Not built yet
 
-- Automatic takeover and the witness (9.5, 9.6).
+- A standalone witness without Noyau (9.6).
+- Suspending agents instead of stopping them on a frozen machine (9.5): needs agents launched under a wrapper in their pane.
 - After a takeover, the recovery key of a copy made by the new active is shown to no one; the new active holds it.
 - "Delete from the backups too" for one attachment: the service and `POST /api/backups/forget` exist, no button yet.
 - Sandboxed members' Claude project folders are restored under their old folder names when the data folder path changes.
