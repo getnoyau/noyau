@@ -5,7 +5,7 @@ import crypto from "node:crypto";
 import { parsePostUrl } from "../../../packages/shared/comment-networks.js";
 import { isOnNetwork, readOwnAccount } from "./account-readers.js";
 import { WEB_ID, isSameName, normalName } from "./comment-rules.js";
-import { isCancel, isPublish, opensField } from "./site-labels.js";
+import { isActing, isCancel, isPublish, opensField } from "./site-labels.js";
 
 const LOOKS = 5;
 const LOOK_EVERY_MS = 1_500;
@@ -275,7 +275,9 @@ export function showsAnswer({ network, page, postKey, author, text, own, answer 
   for (let at = replyAt + 1; at < Math.min(lines.length, replyAt + SENT_LINES); at += 1) {
     if (!isSurelyOurs(network, page, lines[at], own)) {
       // Somebody else's words come first: ours, further down, may be under another comment.
-      if (startsComment({ network, page, lines, at }) || startsWithProfile(network, page, lines[at])) return false;
+      if (startsWithProfile(network, page, lines[at])) return false;
+      // The site's own "Share", just above our name and its date, is not a handle.
+      if (!(isButton(at) && isActing(lines[at])) && startsComment({ network, page, lines, at })) return false;
       continue;
     }
     for (let start = at + 1; start <= at + MAX_AUTHOR_GAP; start += 1) {

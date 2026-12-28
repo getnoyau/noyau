@@ -39,7 +39,7 @@ class Threads {
     const own = this.comments.find((comment) => this.url === this.addressOf(comment));
     const items = [{ kind: "link", text: "Profile", href: `${HOST}/@${this.front}` }, ...this.thread(ours, opens(ours))];
     for (const comment of own ? [own] : this.comments) items.push(...this.thread(comment, opens(comment)));
-    if (own) for (const answer of [...this.answers.filter(({ of }) => of === own), ...this.after]) items.push(...this.thread({ id: "A1", date: "1m", ...answer, text: [answer.text] }, opens(answer)));
+    if (own) for (const answer of [...this.answers.filter(({ of }) => of === own), ...this.after]) items.push(...this.thread({ id: "A1", date: "1s", ...answer, text: [answer.text] }, opens(answer)));
     items.push(...this.more);
     if (this.window) {
       const { of } = this.window;
