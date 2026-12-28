@@ -111,6 +111,7 @@ export function groupStore(dataDir) {
   const tip = (groups) => new Map(Object.entries(groups).map(([id, chain]) => [id, chain.at(-1)]));
   const store = {
     all,
+    ids: async () => [...(latest ||= tip(await all())).keys()],
     /** @returns {Promise<List | null>} */
     current: async (groupId) => (latest ||= tip(await all())).get(groupId) || null,
     /** @returns {Promise<List | null>} */

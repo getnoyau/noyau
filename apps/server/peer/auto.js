@@ -147,7 +147,7 @@ export function createAuto({ dataDir, member, takeover, source, outgoing, stopAg
 
   async function tick() {
     const identity = await member.identity();
-    for (const groupId of Object.keys(await member.groups.all())) {
+    for (const groupId of await member.groups.ids()) {
       const list = await member.groups.current(groupId);
       if (!list?.auto || !memberOf(list, identity.id)) continue;
       void (await election(groupId)).tick().catch((error) => log(`group: ${error.message}`));
