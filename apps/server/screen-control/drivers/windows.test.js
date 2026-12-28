@@ -51,9 +51,9 @@ test("the driver describes itself for drivers.js", () => {
 });
 
 test("detect refuses a services session and accepts a user session", () => {
-  assert.deepEqual(detect({ env: { SESSIONNAME: "Services" } }), { available: false, reason: "no-display" });
-  assert.deepEqual(detect({ env: { SESSIONNAME: "Console" } }), { available: true });
-  assert.deepEqual(detect({ env: {} }), { available: true });
+  assert.deepEqual(detect({ platform: "win32", env: { SESSIONNAME: "Services" } }), { available: false, reason: "no-display" });
+  assert.deepEqual(detect({ platform: "win32", env: { SESSIONNAME: "Console" } }), { available: true });
+  assert.deepEqual(detect({ platform: "win32", env: {} }), { available: true });
 });
 
 test("open reports the real input the host sends and size comes from the host", async () => {
