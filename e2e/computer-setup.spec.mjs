@@ -65,8 +65,8 @@ for (const viewport of VIEWPORTS) {
     const errors = [];
     page.on("pageerror", (error) => errors.push(error.message));
     const shoot = async (name, scope) => {
-      expect(await auditUi(page, { scope })).toEqual([]);
       await page.screenshot({ path: shotPath(`computer-setup-${name}-${viewport.name}.png`), fullPage: !scope.includes("modal") });
+      expect(await auditUi(page, { scope })).toEqual([]);
     };
 
     // Someone is waiting: said once, in the popup and in the conversation, with what is missing.
