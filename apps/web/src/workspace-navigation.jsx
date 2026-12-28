@@ -3,6 +3,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import "./workspace-navigation.css";
 import "./mobile/mobile.css";
 import { AppIcon } from "./app-icon.jsx";
+import { useComputer } from "./screen-control/setup-store.js";
 import { tr, trCount } from "./i18n.js";
 import { useModules } from "./app-modules.js";
 import { ATTENTION_STATES, sessionState } from "./shell/relative-time.js";
@@ -50,6 +51,7 @@ function useKeyboardOpen() {
 const SCREENS = ["threads", "space"];
 
 export function WorkspaceNavigation({ missionQuestions = 0, playbookLeft = 0, api, isAdmin = false, interactions = {}, projects = [], sessions = [], activeId, lastAgentId, view, projectId, onCloseProject, onAgent, onView, onProject, onNewAgent, onLogout, onCloseThread, onUsage, projectIcon, agentIcon, quotas = null, todoUnread = 0, shareCount = 0, profileCount = 1, profileId = "", onWarmSettings }) {
+  const isComputerMissing = Boolean(useComputer()?.need);
   const modules = useModules();
   const pluginNav = usePluginNav("more");
   const update = useUpdateAvailability();
@@ -222,7 +224,7 @@ export function WorkspaceNavigation({ missionQuestions = 0, playbookLeft = 0, ap
     { id: "playbooks", label: tr("common.playbooks"), count: playbookLeft || null, glyph: <SpaceGlyph name="playbooks" />, onOpen: () => goView("playbooks") },
     { id: "plans", label: tr("plans.navLabel"), glyph: <AppIcon name="list" size={18} />, onOpen: () => goView("plans") },
     { id: "skills", label: tr("common.skills"), glyph: <SpaceGlyph name="skills" />, onOpen: () => goView("skills") },
-    { id: "settings", label: tr("common.settings"), glyph: <AppIcon name="settings" size={18} />, onOpen: () => goView("settings") },
+    { id: "settings", label: tr("common.settings"), dot: isComputerMissing, glyph: <AppIcon name="settings" size={18} />, onOpen: () => goView("settings") },
     { id: "help", label: tr("common.helpGettingStarted"), glyph: <AppIcon name="help" size={18} />, onOpen: () => { setScreen(""); openHelp(); } },
     ...pluginNav.map((item) => ({ id: item.id, label: item.title, keywords: [tr("common.plugins")], glyph: <PluginGlyph plugin={item.plugin} size={18} />, onOpen: () => goView(item.id) })),
   ];

@@ -147,3 +147,15 @@ test("status starts the app again before believing that a permission is missing,
   server.close();
   assert.equal(restarts.length, 1);
 });
+
+test("an entry still refused by a restarted helper is cleared before it is asked again; a granted one is left alone", async () => {
+  const home = "/nonexistent-home";
+  for (const [isGranted, expected] of [[false, ["kickstart", "reset Accessibility", "open"]], [true, ["kickstart"]]]) {
+    const calls = [];
+    const run = async (command, args) => { calls.push(command.endsWith("tccutil") ? `reset ${args[1]}` : command.endsWith("open") ? "open" : args[0]); return { stdout: "" }; };
+    const connect = async () => ({ client: { request: async () => ({ result: { accessibility: isGranted } }), close() {} } });
+    const result = await openPane({ grant: "accessibility", home, run, connect });
+    assert.equal(result.granted, isGranted);
+    assert.deepEqual(calls, expected);
+  }
+});

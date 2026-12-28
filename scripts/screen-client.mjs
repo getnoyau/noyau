@@ -32,7 +32,7 @@ export function screenClient(env = process.env, fetchImpl = fetch) {
     if (!response.ok) {
       const payload = await response.json().catch(() => ({}));
       if (response.status === 403 && !skipEnable && pathname !== "" && String(payload.error || "").startsWith(NEEDS_ENABLE_PREFIX)) {
-        await askToEnable(() => process.stderr.write("Waiting for the founder to allow computer control (they were notified)...\n"));
+        await askToEnable(() => process.stderr.write("Waiting for the founder to allow or finish setting up computer control (they were notified)...\n"));
         return call(pathname, { method, body, skipEnable: true });
       }
       throw new Error(payload.error || `Noyau: error ${response.status}`);

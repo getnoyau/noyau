@@ -90,3 +90,31 @@
 .settings-page .settings-list article .screen-helper-actions { display: flex; flex-wrap: wrap; gap: var(--ny-space-2); }
 .settings-page .settings-list article .screen-helper-actions button { margin: 0; }
 @media (max-width: 640px) { .settings-page .settings-list article .screen-helper-grants button, .settings-page .settings-list article .screen-helper-actions button { min-height: var(--ny-touch-target); } }
+
+/* Guided set-up of computer control. */
+.computer-setup { display: flex; flex-direction: column; gap: var(--ny-space-3); }
+.computer-setup p { margin: 0; }
+.computer-setup-steps { display: flex; flex-direction: column; gap: var(--ny-space-2); margin: 0; padding: 0; list-style: none; }
+.computer-setup-steps li { display: flex; align-items: center; gap: var(--ny-space-2); color: var(--ny-text-muted); }
+.computer-setup-steps li.is-current { color: inherit; font-weight: 600; }
+.computer-setup-mark { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 20px; height: 20px; border: 1px solid var(--ny-border); border-radius: 50%; font-size: 12px; }
+.computer-setup-steps li.is-current .computer-setup-mark { border-color: var(--ny-accent); }
+.computer-setup-steps li.is-done .computer-setup-mark { border-color: var(--ny-state-available); color: var(--ny-state-available); }
+.computer-setup-done { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.computer-setup-note { color: var(--ny-text-muted); font-size: 13px; }
+.computer-setup-error { color: var(--ny-state-error); }
+.computer-setup-phone { display: none; }
+@media (pointer: coarse), (max-width: 759px) { .computer-setup-phone { display: block; } }
+.computer-setup-progress { height: 4px; overflow: hidden; border-radius: 2px; background: var(--ny-border); }
+.computer-setup-progress span { display: block; width: 40%; height: 100%; background: var(--ny-accent); animation: computer-setup-slide 1.2s ease-in-out infinite; }
+@keyframes computer-setup-slide { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
+@media (prefers-reduced-motion: reduce) { .computer-setup-progress span { width: 100%; animation: none; } }
+.ny-update-pin.alert { background: var(--ny-state-error); }
+.settings-page .settings-list article .computer-setup-missing { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ny-space-2); margin-top: var(--ny-space-2); }
+.settings-page .settings-list article .computer-setup-missing small { flex: 1 1 180px; margin: 0; color: var(--ny-state-error); }
+.settings-page .settings-list article .computer-setup-missing button { margin: 0; }
+@media (max-width: 640px) { .settings-page .settings-list article .computer-setup-missing button { min-height: var(--ny-touch-target); } }
+.computer-setup-card { display: flex; flex-direction: column; align-items: flex-start; gap: var(--ny-space-2); padding: var(--ny-space-3); border: 1px solid var(--ny-state-error); border-radius: var(--ny-radius-md); background: var(--ny-surface); }
+.computer-setup-card small { color: var(--ny-text-muted); }
+.computer-setup-card .computer-setup-phone { display: none; }
+@media (pointer: coarse), (max-width: 759px) { .computer-setup-card .computer-setup-phone { display: block; } .computer-setup-card .ny-btn { min-height: var(--ny-touch-target); } }

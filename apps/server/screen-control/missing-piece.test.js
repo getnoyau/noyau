@@ -55,3 +55,12 @@ test("the helper is asked rarely, more often while a permission is missing, and 
   await broken.refresh();
   assert.equal(broken.current(), null);
 });
+
+test("a service made before the helper comes before the helper itself, and a permission given is read from the same status", async () => {
+  const availability = { available: false, reason: "macos-helper", message: "install it", masterEnabled: true };
+  const helper = createHelperPermissions({ status: async () => ({ installed: false, permissions: null, service: { reason: "option-missing" } }) });
+  await helper.refresh();
+  assert.equal(missingPiece({ availability, isOwner: true, isAllowed: true, permissions: helper.current() }).code, "screenService");
+  assert.equal(missingPiece({ availability, isOwner: true, isAllowed: true }).code, "screenHelper");
+  assert.equal(missingPiece({ availability: { ...availability, reason: "wayland-consent" }, isOwner: true }).action, "computer");
+});

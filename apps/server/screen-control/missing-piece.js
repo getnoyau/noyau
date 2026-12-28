@@ -10,11 +10,16 @@ const WAIT_MS = 4_000;
 // action "computer": the set-up of computer control (COMPUTER_SETUP_URL). Nothing there helps a computer that cannot do it: only Noyau for Chrome is left.
 const piece = (code, message, action = "computer") => ({ code, action, alsoAction: "chrome", message });
 
-/** availability: ScreenControl.availability(). permissions: those of the macOS helper, null when unknown or when there is none. */
+// The reasons the set-up window can do something about on Linux: it says what to accept, install or restart.
+const SET_UP_HELPS = new Set(["wayland-consent", "wayland-deps", "wayland-extension-silent"]);
+
+/** availability: ScreenControl.availability(). permissions: those of the macOS helper, null when unknown or when there is none; its `service` says why the helper would turn this server away. */
 export function missingPiece({ availability, isOwner, isAllowed, permissions = null }) {
   const { available, reason, message, masterEnabled } = availability;
   if (!isOwner) return piece("screenNotOwner", "Computer control is reserved for the owner of this computer.", null);
-  if (!available) return reason === "macos-helper" ? piece("screenHelper", message) : piece("screenUnavailable", message, null);
+  // Before the helper: installing it would not be enough.
+  if (permissions?.service && (available || reason === "macos-helper")) return piece("screenService", "The Noyau service was created before the screen helper existed: update it in the set-up of computer control.");
+  if (!available) return reason === "macos-helper" ? piece("screenHelper", message) : piece("screenUnavailable", message, SET_UP_HELPS.has(reason) ? "computer" : null);
   if (!masterEnabled) return piece("screenOff", "Computer control is turned off: turn it on first.");
   if (!isAllowed) return piece("screenNotAllowed", "Computer control is not allowed for this project: allow all your agents, or only this project in its own settings.");
   const refused = permissions ? Object.keys(PERMISSION_LABEL).filter((name) => !permissions[name]) : [];
@@ -29,7 +34,10 @@ export function createHelperPermissions({ status, now = () => Date.now(), waitMs
   let running = null;
   const ask = () => {
     askedAt = now();
-    running = status().then((report) => { known = report.installed ? report.permissions : null; }, () => { known = null; }).finally(() => { running = null; });
+    running = status().then((report) => {
+      const service = report.service?.reason;
+      known = service ? { ...report.permissions, service } : report.installed ? report.permissions : null;
+    }, () => { known = null; }).finally(() => { running = null; });
     return running;
   };
   const isComplete = () => Boolean(known) && Object.keys(PERMISSION_LABEL).every((name) => known[name]);

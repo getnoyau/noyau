@@ -38,7 +38,7 @@ export function PhoneSettings({ sections = [], renderSection, initialId = "", ba
       <div className="ny-m-settings-rows">
         {group.sections.map((section) => <button type="button" key={section.id} className="ny-m-settings-row" data-section={section.id} onClick={() => (section.onOpen ? onLink?.(section.id) : setOpenId(section.id))}>
           {section.icon && <span className="ny-m-settings-icon" aria-hidden="true">{section.icon}</span>}
-          <span className="ny-m-settings-text"><strong>{section.title}{section.badge && <i className="ny-update-pin inline" role="img" aria-label={section.badge} />}</strong>{!compact && section.description && <small>{section.description}</small>}</span>
+          <span className="ny-m-settings-text"><strong>{section.title}{section.badge && <i className={`ny-update-pin inline${section.isAlert ? " alert" : ""}`} role="img" aria-label={section.badge} />}</strong>{!compact && section.description && <small>{section.description}</small>}</span>
           {section.value && <span className="ny-m-settings-value">{section.value}</span>}
           <Chevron dir="right"/>
         </button>)}

@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Settings > Agents: the global "Computer control" option, off by default. Not offered at all when this computer has no
 // graphical session (a headless server), nor to anyone but the computer owner.
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { AppIcon } from "../app-icon.jsx";
 import { tr } from "../i18n.js";
 import { SettingSwitch } from "../shell/setting-switch.jsx";
 import { ScreenHelper } from "./screen-helper.jsx";
+import { SetupDialog } from "./setup-dialog.jsx";
+import { errorKey, NEED_KEYS, needOfHelper, unavailableKey } from "./setup-steps.js";
+import { SETUP_EVENT, takeSetupRequest } from "./setup-store.js";
 import { ModeSelect } from "./supervision.jsx";
 import "./screen-control.css";
 import { stopKeyName } from "./stop-keys.js";
@@ -14,6 +17,14 @@ export function ComputerControlSettings({ api }) {
   const [computer, setComputer] = useState(null);
   const [error, setError] = useState("");
   const [revision, setRevision] = useState(0);
+  const [helper, setHelper] = useState(null);
+  const [isSetupOpen, setSetupOpen] = useState(takeSetupRequest);
+  useEffect(() => {
+    const open = () => { takeSetupRequest(); setSetupOpen(true); };
+    window.addEventListener(SETUP_EVENT, open);
+    return () => window.removeEventListener(SETUP_EVENT, open);
+  }, []);
+  const refresh = useCallback(() => setRevision((current) => current + 1), []);
   useEffect(() => {
     let isActive = true;
     api("/api/screen-control").then((reply) => { if (isActive) setComputer(reply?.computer || null); }).catch(() => {});
@@ -25,7 +36,7 @@ export function ComputerControlSettings({ api }) {
       await api(`/api/screen-control/${field === "enabled" ? "enabled" : "all-agents"}`, { method: "PUT", body: JSON.stringify({ enabled }) });
       setComputer((current) => ({ ...current, [field]: enabled }));
     } catch (failure) {
-      setError(failure.message);
+      setError(tr(errorKey(failure)));
     }
   }
   async function saveDefaultMode(mode) {
@@ -34,30 +45,43 @@ export function ComputerControlSettings({ api }) {
       await api("/api/screen-control/default-mode", { method: "PUT", body: JSON.stringify({ mode }) });
       setComputer((current) => ({ ...current, defaultMode: mode }));
     } catch (failure) {
-      setError(failure.message);
+      setError(tr(errorKey(failure)));
     }
   }
   if (!computer || (!computer.available && !computer.enabled && !computer.hasHelperApp)) return null;
+  // What the helper still misses, or why this computer cannot be controlled. Said before anything can be switched on.
+  const need = computer.hasHelperApp ? needOfHelper(helper) : computer.available ? null : "unavailable";
+  const isBlocked = computer.hasHelperApp ? Boolean(need) || !helper : false;
+  // Only someone who wants computer control is told off about it.
+  const isWanted = computer.enabled || Boolean(helper?.installed) || Boolean(computer.requests?.length);
+  const blockedHint = need && <small className="computer-setup-blocked">{tr("computerSetup.blocked")}</small>;
   return (
     <>
     <article data-testid="computer-control-setting">
       <span className="setting-symbol"><AppIcon name="eye" /></span>
       <div>
         <strong>{tr("screenControl.settingTitle")}</strong>
-        <small>{computer.available ? tr("screenControl.warning", stopKeyName()) : computer.message}</small>
+        <small>{computer.available || computer.reason === "macos-helper" ? tr("screenControl.warning", stopKeyName()) : tr(unavailableKey(computer.reason))}</small>
+        {need && isWanted && (
+          <span className="computer-setup-missing" data-testid="computer-setup-missing">
+            <small>{tr(NEED_KEYS[need])}</small>
+            <button type="button" className="primary" onClick={() => setSetupOpen(true)}>{tr("computerSetup.finish")}</button>
+          </span>
+        )}
         {error && <small className="error-text" role="alert">{error}</small>}
-        {computer.hasHelperApp && <ScreenHelper api={api} onChange={() => setRevision((current) => current + 1)} />}
+        {computer.hasHelperApp && <ScreenHelper api={api} onChange={refresh} onState={setHelper} onInstall={() => setSetupOpen(true)} />}
       </div>
-      <SettingSwitch checked={Boolean(computer.enabled)} onChange={(enabled) => save(enabled)} label={tr("screenControl.settingTitle")} />
+      <SettingSwitch checked={Boolean(computer.enabled)} disabled={isBlocked && !computer.enabled} onChange={(enabled) => save(enabled)} label={tr("screenControl.settingTitle")} />
     </article>
     <article data-testid="computer-control-all-agents">
       <span className="setting-symbol"><AppIcon name="robot" /></span>
       <div>
         <strong>{tr("screenControl.allAgentsTitle")}</strong>
         <small>{tr("screenControl.allAgentsHint")}</small>
+        {!computer.allAgents && blockedHint}
       </div>
       {/* With computer control off it gives nothing; left on, it can still be turned off. */}
-      <SettingSwitch checked={Boolean(computer.allAgents)} disabled={!computer.enabled && !computer.allAgents} onChange={(enabled) => save(enabled, "allAgents")} label={tr("screenControl.allAgentsTitle")} />
+      <SettingSwitch checked={Boolean(computer.allAgents)} disabled={(isBlocked || !computer.enabled) && !computer.allAgents} onChange={(enabled) => save(enabled, "allAgents")} label={tr("screenControl.allAgentsTitle")} />
     </article>
     <article data-testid="computer-control-default-mode">
       <span className="setting-symbol"><AppIcon name="eye" /></span>
@@ -67,6 +91,7 @@ export function ComputerControlSettings({ api }) {
       </div>
       <ModeSelect mode={computer.defaultMode} isBusy={!computer.enabled && computer.defaultMode !== "autonomous"} onChange={saveDefaultMode} label={tr("screenControl.defaultModeTitle")} testId="screen-control-default-mode" />
     </article>
+    {isSetupOpen && <SetupDialog api={api} onClose={() => { setSetupOpen(false); refresh(); }} onChange={refresh} />}
     </>
   );
 }

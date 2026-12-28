@@ -10,17 +10,23 @@ import { execFile } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { HelperClient } from "./helper-client.js";
+import { serviceState, startUpgrade, upgradeStatus } from "../../../platform/service-upgrade.js";
 
 const execFileAsync = promisify(execFile);
 const SOURCE_DIRECTORY = path.dirname(fileURLToPath(import.meta.url));
 const APP_NAME = "Noyau Screen Helper";
+// Not part of sourceHash: an installed app keeps its build, as a new signature would take its permissions back.
+const ICON = "Noyau.icns";
 const EXECUTABLE = "NoyauScreenHelper";
 const BUILD_TIMEOUT_MS = 240_000;
 const CONNECT_TIMEOUT_MS = 10_000;
 const RETRY_MS = 200;
 const BOOTSTRAP_TRIES = 20;
 // The panes of System Settings where the app is listed, as tccutil names them.
-const GRANTS = ["ScreenCapture", "Accessibility", "ListenEvent"];
+const GRANTS = { screen: "ScreenCapture", accessibility: "Accessibility", input: "ListenEvent" };
+// macOS ties an entry to one build: left by an earlier one, its switch shows on and gives nothing. Removing it is all
+// tccutil can do, and only for this application.
+const forget = (grant, id, run) => run("/usr/bin/tccutil", ["reset", GRANTS[grant], id]).catch(() => {});
 const NEEDS_TOOLS = "Install the Xcode command line tools (xcode-select --install) to build the screen helper.";
 
 // A second identity (id, folder, grants) for trying a checkout on a Mac without touching the installed app: see
@@ -52,7 +58,7 @@ const xml = (value) => String(value).replace(/&/g, "&amp;").replace(/</g, "&lt;"
 const plistOf = (entries) => `<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n<plist version="1.0"><dict>\n${entries}\n</dict></plist>\n`;
 const strings = (values) => Object.entries(values).map(([key, value]) => `<key>${key}</key><string>${xml(value)}</string>`).join("\n");
 
-export const infoPlist = (id, hash) => plistOf(`${strings({ CFBundleIdentifier: id, CFBundleName: APP_NAME, CFBundleDisplayName: APP_NAME, CFBundleExecutable: EXECUTABLE, CFBundlePackageType: "APPL", CFBundleVersion: "1", LSMinimumSystemVersion: "14.0", NoyauSourceHash: hash })}\n<key>LSUIElement</key><true/>`);
+export const infoPlist = (id, hash) => plistOf(`${strings({ CFBundleIdentifier: id, CFBundleName: APP_NAME, CFBundleDisplayName: APP_NAME, CFBundleExecutable: EXECUTABLE, CFBundlePackageType: "APPL", CFBundleVersion: "1", LSMinimumSystemVersion: "14.0", CFBundleIconFile: ICON, NoyauSourceHash: hash })}\n<key>LSUIElement</key><true/>`);
 // Started on demand (kickstart) and leaves by itself when idle: nothing runs with the grants while nobody needs the screen.
 export const agentPlist = (paths) => plistOf(`${strings({ Label: paths.id, LimitLoadToSessionType: "Aqua", ProcessType: "Interactive" })}\n<key>ProgramArguments</key><array><string>${xml(paths.executable)}</string></array>`);
 
@@ -63,6 +69,8 @@ async function buildApp(folder, { id, run }) {
   await fs.mkdir(path.join(contents, "MacOS"), { recursive: true });
   await run("sh", [path.join(SOURCE_DIRECTORY, "build.sh"), path.join(contents, "MacOS", EXECUTABLE)], { timeout: BUILD_TIMEOUT_MS });
   await fs.writeFile(path.join(contents, "Info.plist"), infoPlist(id, sourceHash()));
+  await fs.mkdir(path.join(contents, "Resources"), { recursive: true });
+  await fs.copyFile(path.join(SOURCE_DIRECTORY, ICON), path.join(contents, "Resources", ICON));
   // Ad hoc: macOS ties the grants to this exact build. A Developer ID signature would keep them across updates.
   await run("/usr/bin/codesign", ["--force", "--sign", "-", "--identifier", id, folder]);
 }
@@ -79,24 +87,30 @@ async function load(paths, run) {
 }
 
 // An app built from the same source is kept as it is: building it again would lose its permissions.
-export async function install({ home, isTest = false, run = execFileAsync, build = buildApp } = {}) {
+const failure = (message, publicCode, statusCode = 500) => Object.assign(new Error(message), { publicCode, statusCode });
+
+export async function install({ home, isTest = false, run = execFileAsync, build = buildApp, onStage = () => {} } = {}) {
   const paths = appPaths({ home, isTest });
   const isCurrent = isInstalled({ home, isTest }) && installedBuild({ home, isTest }) === sourceHash();
   if (!isCurrent) {
+    onStage("building");
     await fs.mkdir(path.dirname(paths.app), { recursive: true });
     const staging = await fs.mkdtemp(path.join(path.dirname(paths.app), ".noyau-screen-helper-"));
     try {
       const folder = path.join(staging, path.basename(paths.app));
       await build(folder, { id: paths.id, isTest, run }).catch((error) => {
-        throw new Error(/xcode|xcrun|ENOENT|command not found/i.test(`${error.stderr || ""}${error.message}`) ? NEEDS_TOOLS : `The screen helper did not build: ${String(error.stderr || error.message).split("\n").find((line) => /error/.test(line)) || error.message}`);
+        if (/xcode|xcrun|ENOENT|command not found/i.test(`${error.stderr || ""}${error.message}`)) throw failure(NEEDS_TOOLS, "screen-helper-needs-tools");
+        throw failure(`The screen helper did not build: ${String(error.stderr || error.message).split("\n").find((line) => /error/.test(line)) || error.message}`, "screen-helper-build-failed");
       });
       await run("/bin/launchctl", ["bootout", `${domain()}/${paths.id}`]).catch(() => {});
       await fs.rm(paths.app, { recursive: true, force: true });
       await fs.rename(folder, paths.app);
+      for (const grant of Object.keys(GRANTS)) await forget(grant, paths.id, run);
     } finally {
       await fs.rm(staging, { recursive: true, force: true });
     }
   }
+  onStage("starting");
   await fs.mkdir(paths.directory, { recursive: true, mode: 0o700 });
   await fs.mkdir(path.dirname(paths.plist), { recursive: true });
   await fs.writeFile(paths.plist, agentPlist(paths));
@@ -109,7 +123,7 @@ export async function remove({ home, isTest = false, run = execFileAsync } = {})
   const wasInstalled = fsSync.existsSync(paths.app) || fsSync.existsSync(paths.plist);
   await run("/bin/launchctl", ["bootout", `${domain()}/${paths.id}`]).catch(() => {});
   // While the app is still there: tccutil finds it by its id. It only takes back what was given to this app.
-  if (wasInstalled) for (const grant of GRANTS) await run("/usr/bin/tccutil", ["reset", grant, paths.id]).catch(() => {});
+  if (wasInstalled) for (const grant of Object.keys(GRANTS)) await forget(grant, paths.id, run);
   await Promise.all([paths.plist, paths.app, paths.directory].map((target) => fs.rm(target, { recursive: true, force: true })));
   return { removed: wasInstalled };
 }
@@ -139,10 +153,20 @@ export async function connectHelper({ home, isTest = false, run = execFileAsync,
 
 const readState = async (paths) => { try { return JSON.parse(await fs.readFile(paths.state, "utf8")); } catch { return {}; } };
 
-// The card asks for the status every few seconds while a permission is missing. Restarted each time, the app is held back
-// by launchd (ten seconds between two starts) and reads as unreachable.
+// macOS tells a running program late that Screen Recording was given: while a permission is missing (nothing can then be
+// using the screen), the app is started again before it is believed. Not on every look: restarted each time, launchd holds it
+// back (ten seconds between two starts) and it reads as unreachable.
 const RESTART_EVERY_MS = 20_000;
 const restartedAt = new Map();
+
+// -> whether it was restarted.
+export async function restartHelper({ home, isTest = false, run = execFileAsync, isForced = false } = {}) {
+  const paths = appPaths({ home, isTest });
+  if (!isForced && Date.now() - (restartedAt.get(paths.socket) || 0) < RESTART_EVERY_MS) return false;
+  restartedAt.set(paths.socket, Date.now());
+  await run("/bin/launchctl", ["kickstart", "-k", `${domain()}/${paths.id}`]);
+  return true;
+}
 
 // -> { installed, outdated, permissions, problem, lostAfterUpdate }. problem: "" | "refused" | "unreachable".
 export async function status({ home, isTest = false, run = execFileAsync, connect = connectHelper } = {}) {
@@ -157,12 +181,9 @@ export async function status({ home, isTest = false, run = execFileAsync, connec
   };
   try {
     let answer = await ask();
-    // macOS tells a running program late that Screen Recording was given: while a permission is missing (nothing can then
-    // be using the screen), the app is started again before it is believed.
-    if ((!answer.accessibility || !answer.screen) && Date.now() - (restartedAt.get(paths.socket) || 0) >= RESTART_EVERY_MS) {
-      restartedAt.set(paths.socket, Date.now());
+    if (!answer.accessibility || !answer.screen) {
       client.close();
-      await run("/bin/launchctl", ["kickstart", "-k", `${domain()}/${paths.id}`]);
+      await restartHelper({ home, isTest, run });
       answer = await ask();
     }
     const { accessibility, screen, input } = answer;
@@ -178,6 +199,21 @@ export async function status({ home, isTest = false, run = execFileAsync, connec
   return report;
 }
 
+// The real check at the end of the set-up: a picture is taken and thrown away.
+export async function checkCapture({ home, isTest = false, run = execFileAsync, connect = connectHelper } = {}) {
+  let client = null;
+  try {
+    ({ client } = await connect({ home, isTest, run }));
+    const { result, bytes } = await client.request("capture", {});
+    if (!(result?.widthPx > 0 && bytes?.length > 0)) throw new Error("The picture is empty.");
+    return { ok: true };
+  } catch (error) {
+    throw failure(`The screen could not be captured: ${error.message}`, "screen-helper-capture-failed", 409);
+  } finally {
+    client?.close();
+  }
+}
+
 // The pane of System Settings of each permission.
 const PANES = { accessibility: "Privacy_Accessibility", screen: "Privacy_ScreenCapture", input: "Privacy_ListenEvent" };
 
@@ -187,11 +223,26 @@ export async function requestPermissions({ home, isTest = false, run = execFileA
   try { await client.request("requestPermissions"); } finally { client.close(); }
 }
 
-// Opens the very pane of one permission. The request first only lists the app there: no dialog is waited for or relied on.
+// Still refused by an app just started: the entry, if any, is off or from an earlier build. -> whether it is given.
+async function forgetRefused({ grant, home, isTest, run, connect }) {
+  await restartHelper({ home, isTest, run, isForced: true });
+  const { client } = await connect({ home, isTest, run });
+  try {
+    if ((await client.request("permissions")).result[grant]) return true;
+  } finally {
+    client.close();
+  }
+  await forget(grant, appPaths({ home, isTest }).id, run);
+  return false;
+}
+
+// Has macOS ask for one permission and opens its very pane. The request lists the app there: no dialog is relied on.
 export async function openPane({ grant, home, isTest = false, run = execFileAsync, connect = connectHelper } = {}) {
   if (!Object.hasOwn(PANES, grant)) throw Object.assign(new Error("Name the permission: accessibility, screen or input."), { statusCode: 400 });
+  if (await forgetRefused({ grant, home, isTest, run, connect }).catch(() => false)) return { granted: true };
   await requestPermissions({ home, isTest, run, connect }).catch(() => {});
   await run("/usr/bin/open", [`x-apple.systempreferences:com.apple.preference.security?${PANES[grant]}`]);
+  return { granted: false };
 }
 
 // Shows the app in Finder, to drag it into a list that does not have it.
@@ -199,9 +250,76 @@ export async function reveal({ home, isTest = false, run = execFileAsync } = {})
   await run("/usr/bin/open", ["-R", appPaths({ home, isTest }).app]);
 }
 
-// What the server offers its owner on a Mac.
-export function screenHelperApp({ platform = process.platform, env = process.env, release = os.release() } = {}) {
+// The one thing still missing before an agent can use the screen, in the order a person gives them. null: ready.
+export function helperNeed(report) {
+  if (report.service?.reason) return "service";
+  if (!report.installed || report.problem || report.job?.state === "running") return "helper";
+  if (!report.permissions?.screen) return "screen-recording";
+  return report.permissions.accessibility ? null : "accessibility";
+}
+
+// How long an answer is believed: asking starts the helper.
+const BELIEVED_MS = { missing: 3000, ready: 60_000 };
+
+// What the server offers its owner on a Mac. service: the running server's own, to repair a service made before the helper.
+export function screenHelperApp({ platform = process.platform, env = process.env, release = os.release(), service = null, actions = { status, install, remove, openPane, reveal, checkCapture }, checkService = serviceState, repairService = startUpgrade, readUpgrade = upgradeStatus, now = Date.now } = {}) {
   if (platform !== "darwin" || isMacScreenOff(env) || isMacTooOld(release)) return null;
   const isTest = isTestHelper(env);
-  return { status: () => status({ isTest }), install: () => install({ isTest }), remove: () => remove({ isTest }), openPane: (grant) => openPane({ grant, isTest }), reveal: () => reveal({ isTest }) };
+  // The last install or removal, kept so that a page left and opened again still says where it stands.
+  let job = null;
+  async function track(action, work) {
+    if (job?.state === "running") throw failure("The screen helper is being installed or removed already.", "screen-helper-busy", 409);
+    job = { action, state: "running", stage: action === "install" ? "starting" : "removing", code: "" };
+    const current = job;
+    try {
+      const result = await work((stage) => { current.stage = stage; });
+      current.state = "done";
+      return result;
+    } catch (error) {
+      error.publicCode ||= `screen-helper-${action}-failed`;
+      Object.assign(current, { state: "failed", code: error.publicCode });
+      throw error;
+    }
+  }
+  const serviceReport = async () => {
+    if (!service) return { reason: "", why: "", canRepair: false, upgrade: null };
+    const { reason, why, canRepair } = await checkService();
+    return { reason, why, canRepair, upgrade: await readUpgrade(service.dataDir) };
+  };
+  let seen = { need: null, at: -Infinity };
+  async function read() {
+    // While it is being replaced there is nothing to ask it.
+    const report = job?.state === "running" ? { installed: isInstalled({ isTest }), outdated: false, permissions: null, problem: "", lostAfterUpdate: false } : await actions.status({ isTest });
+    const full = { ...report, job, service: await serviceReport() };
+    seen = { need: helperNeed(full), at: now() };
+    return full;
+  }
+  let reading = null;
+  return {
+    status: read,
+    // isFresh: an agent is about to use the screen, or waits for it.
+    async need({ isFresh = false } = {}) {
+      if (now() - seen.at >= (isFresh || seen.need ? BELIEVED_MS.missing : BELIEVED_MS.ready)) {
+        reading ||= read().catch(() => {}).finally(() => { reading = null; });
+        await reading;
+      }
+      return seen.need;
+    },
+    // Without waiting: what was last seen, asked again behind. For pages read often.
+    seen() {
+      void this.need().catch(() => {});
+      return seen.at === -Infinity ? undefined : seen.need;
+    },
+    isInstalled: () => isInstalled({ isTest }),
+    install: () => track("install", (onStage) => actions.install({ isTest, onStage })),
+    remove: () => track("remove", () => actions.remove({ isTest })),
+    openPane: (grant) => actions.openPane({ grant, isTest }),
+    reveal: () => actions.reveal({ isTest }),
+    check: () => actions.checkCapture({ isTest }),
+    async repairService() {
+      const state = service && await checkService();
+      if (!state?.canRepair) throw failure("This Noyau service cannot be updated from here.", "screen-service-unrepairable", 409);
+      await repairService({ ...service });
+    },
+  };
 }

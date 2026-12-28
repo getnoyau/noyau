@@ -14,7 +14,7 @@ const httpError = (message, statusCode) => Object.assign(new Error(message), { s
 
 // notifyAsk(sessionId, ask): pushes "Your turn on the screen"; tellAgent(sessionId): the user gave the screen back.
 // setEnabled(sessionId, isEnabled): keeps the setting on the agent; setProjectEnabled(projectId, isEnabled): on the project.
-export function screenControlRoutes({ isCreatingKey = () => false, sendGuard = null, screenControl, store, projects, primaryProfileId, sessionVisible, setEnabled, setProjectEnabled, setMaster = async () => {}, permissionOf = () => null, isAllAgents = () => false, setAllAgents = async () => {}, getDefaultMode = () => "supervised", setDefaultMode = async () => {}, notifyEnable = async () => {}, onDeclined = () => {}, notifyConfirm = async () => {}, notifyAsk = async () => {}, onResult = () => {}, tellAgent = () => {}, audit = () => {}, helperApp = null }) {
+export function screenControlRoutes({ isCreatingKey = () => false, sendGuard = null, screenControl, store, projects, primaryProfileId, sessionVisible, setEnabled, setProjectEnabled, setMaster = async () => {}, permissionOf = () => null, isAllAgents = () => false, setAllAgents = async () => {}, getDefaultMode = () => "supervised", setDefaultMode = async () => {}, notifyEnable = async () => {}, notifySetup = async () => {}, onDeclined = () => {}, notifyConfirm = async () => {}, notifyAsk = async () => {}, onResult = () => {}, tellAgent = () => {}, audit = () => {}, helperApp = null }) {
   const router = createRouter();
   const isOwner = (request) => !request.agentSessionId && !request.apiTokenId && request.profile?.id === primaryProfileId;
 
@@ -61,12 +61,20 @@ export function screenControlRoutes({ isCreatingKey = () => false, sendGuard = n
     return { enabled: screenControl.isEnabled(sessionId), source: permissionOf(sessionId), mode: screenControl.modeOf(sessionId), ...screenControl.availability(), open: Boolean(session), state: session?.state() || null };
   };
 
+  // What the red markers say: the missing thing, only to someone who turned computer control on, installed the helper or
+  // has an agent asking. Never waits for the helper.
+  function missingSetup({ available, reason, masterEnabled, hasRequest }) {
+    const need = helperApp?.seen?.() || (!available && reason !== "macos-helper" ? "unavailable" : available ? null : "helper");
+    const isWanted = masterEnabled || hasRequest || Boolean(helperApp?.isInstalled?.());
+    return need && isWanted ? { need } : {};
+  }
+
   // The banner of every Noyau window: which agent is on the screen now.
   router.get("/api/screen-control", (request, response) => {
     const active = isOwner(request) ? screenControl.active() : null;
-    const requests = isOwner(request) ? screenControl.pendingRequests().map(({ id, sessionId }) => ({ id, sessionId, name: store.get(sessionId)?.name || "" })) : [];
+    const requests = isOwner(request) ? screenControl.pendingRequests().map(({ id, sessionId, need }) => ({ id, sessionId, name: store.get(sessionId)?.name || "", ...(need ? { need } : {}) })) : [];
     const { available, reason, message, masterEnabled } = screenControl.availability();
-    response.set("Cache-Control", "no-store").json({ active: active && { ...active, name: store.get(active.sessionId)?.name || "" }, ...(isOwner(request) ? { computer: { available, reason, message, enabled: masterEnabled, allAgents: isAllAgents(), defaultMode: getDefaultMode(), requests, ...(helperApp ? { hasHelperApp: true } : {}) } } : {}) });
+    response.set("Cache-Control", "no-store").json({ active: active && { ...active, name: store.get(active.sessionId)?.name || "" }, ...(isOwner(request) ? { computer: { available, reason, message, enabled: masterEnabled, allAgents: isAllAgents(), defaultMode: getDefaultMode(), requests, ...missingSetup({ available, reason, masterEnabled, hasRequest: requests.length > 0 }), ...(helperApp ? { hasHelperApp: true } : {}) } } : {}) });
   });
 
   // macOS: the helper application that holds the permissions. The owner only, never an agent or an API key.
@@ -93,8 +101,16 @@ export function screenControlRoutes({ isCreatingKey = () => false, sendGuard = n
     return result;
   }));
   router.post("/api/screen-control/helper/permissions", handleHelper(async (request) => {
-    await helperApp.openPane(String(request.body?.grant || ""));
+    const opened = await helperApp.openPane(String(request.body?.grant || ""));
     audit("screen-control.helper-permissions", { profileId: request.profile.id });
+    return { ok: true, granted: opened?.granted === true };
+  }));
+  router.post("/api/screen-control/helper/check", handleHelper(() => helperApp.check()));
+  // A service made before the helper gets the option the helper asks for: the server restarts, so this answers first.
+  router.post("/api/screen-control/helper/service", handleHelper(async (request) => {
+    await screenControl.closeAll();
+    await helperApp.repairService();
+    audit("screen-control.service-update", { profileId: request.profile.id });
     return { ok: true };
   }));
   router.post("/api/screen-control/helper/reveal", handleHelper(async () => {
@@ -110,9 +126,12 @@ export function screenControlRoutes({ isCreatingKey = () => false, sendGuard = n
       if (isEnabled && !screenControl.availability().available) throw httpError(screenControl.availability().message, 409);
       await setMaster(isEnabled);
       if (isEnabled) {
-        for (const { sessionId } of screenControl.pendingRequests()) {
-          await setEnabled(sessionId, true);
-          screenControl.settleRequest(sessionId, "enabled");
+        const need = await screenControl.need();
+        for (const item of screenControl.pendingRequests()) {
+          await setEnabled(item.sessionId, true);
+          // Still missing something: the agent goes on waiting, and resumes once it is given.
+          if (need) item.need = need;
+          else screenControl.settleRequest(item.sessionId, "enabled");
         }
       } else {
         await screenControl.closeAll();
@@ -131,7 +150,7 @@ export function screenControlRoutes({ isCreatingKey = () => false, sendGuard = n
       const isEnabled = request.body?.enabled === true;
       if (isEnabled && !screenControl.availability().available) throw httpError(screenControl.availability().message, 409);
       await setAllAgents(isEnabled);
-      if (isEnabled && screenControl.isMasterOn()) {
+      if (isEnabled && screenControl.isMasterOn() && !(await screenControl.need())) {
         for (const { sessionId } of screenControl.pendingRequests()) if (screenControl.isEnabled(sessionId)) screenControl.settleRequest(sessionId, "enabled");
       }
       if (!isEnabled) await screenControl.closeDisabled();
@@ -170,11 +189,13 @@ export function screenControlRoutes({ isCreatingKey = () => false, sendGuard = n
 
   // The agent found screen control off: asks the owner (a card in Noyau) and waits for the answer.
   router.post("/api/sessions/:id/screen/enable-request", handle("agent", async ({ sessionId }) => {
+    const need = await screenControl.need();
     const alreadyAllowed = screenControl.isMasterOn() && screenControl.isEnabled(sessionId);
-    if (alreadyAllowed) return { id: "", status: "enabled" };
+    if (alreadyAllowed && !need) return { id: "", status: "enabled" };
     const wasPending = screenControl.pendingRequests().some((item) => item.sessionId === sessionId);
     const asked = screenControl.requestEnable(sessionId);
-    if (!wasPending) Promise.resolve(notifyEnable(sessionId)).catch(() => {});
+    asked.need = need;
+    if (need) { if (screenControl.isNewNeed(need)) Promise.resolve(notifySetup(sessionId, need)).catch(() => {}); } else if (!wasPending) Promise.resolve(notifyEnable(sessionId)).catch(() => {});
     return asked;
   }));
   router.get("/api/sessions/:id/screen/enable-request/:requestId", handle("agent", ({ request, sessionId }) => screenControl.waitForRequest(sessionId, String(request.params.requestId), Number(request.query.waitMs) || undefined)));

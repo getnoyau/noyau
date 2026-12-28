@@ -9,6 +9,8 @@ import { useScreenEvents } from "./use-screen-events.js";
 import { useWatchedScreen } from "./watched-screen.js";
 import "./screen-control.css";
 import { stopKeyName } from "./stop-keys.js";
+import { NEED_KEYS } from "./setup-steps.js";
+import { openComputerSetup, publishComputer } from "./setup-store.js";
 
 const POLL_MS = 3000;
 const LIVE_FIELDS = ["controller", "ask", "confirm", "mode", "planApproved", "pendingStop"];
@@ -20,6 +22,9 @@ export function ScreenControlBanner({ api, isEnabled, onOpen }) {
   const headless = useRef(false);
   const [isBusy, setIsBusy] = useState(false);
   const [error, setError] = useState("");
+  // A missing thing is said once: put aside, it is not popped up again by the next attempt.
+  const [putAside, setPutAside] = useState("");
+  useEffect(() => { publishComputer(computer); }, [computer]);
   const load = useCallback(() => api("/api/screen-control").then((reply) => { setActive(reply?.active || null); setComputer(reply?.computer || null); }), [api]);
   useEffect(() => {
     if (!isEnabled) { setActive(null); setComputer(null); return undefined; }
@@ -64,7 +69,8 @@ export function ScreenControlBanner({ api, isEnabled, onOpen }) {
   });
   const stopAction = () => run((base) => api(`${base}/stop-action`, { method: "POST" }));
 
-  headless.current = computer?.available === false;
+  // A computer that can never be controlled is not asked again; a Mac that misses its helper is.
+  headless.current = computer?.available === false && !computer.hasHelperApp;
   const request = computer?.enabled !== undefined ? computer.requests?.[0] : null;
   const answer = async (isAllowed) => {
     setIsBusy(true);
@@ -78,7 +84,19 @@ export function ScreenControlBanner({ api, isEnabled, onOpen }) {
       load().catch(() => {});
     }
   };
-  const card = request && (
+  const need = request && computer.need;
+  const setupPopup = need && putAside !== need && (
+    <aside className="nyds-banner nyds-request" role="alertdialog" aria-label={tr("computerSetup.waiting.heading")} data-testid="computer-setup-popup">
+      <span className="nyds-banner-text">
+        <strong>{tr("computerSetup.waiting.title", request.name || tr("common.agent"))}</strong>
+        <small>{tr(NEED_KEYS[need])}</small>
+        <small className="computer-setup-phone">{tr("computerSetup.onTheComputer")}</small>
+      </span>
+      <button type="button" className="ny-btn" onClick={() => setPutAside(need)} data-testid="computer-setup-later">{tr("computerSetup.later")}</button>
+      <button type="button" className="ny-btn ny-btn--primary" onClick={() => { setPutAside(need); openComputerSetup(); }} data-testid="computer-setup-finish">{tr("computerSetup.finish")}</button>
+    </aside>
+  );
+  const card = setupPopup || (request && !need && (
     <aside className="nyds-banner nyds-request" role="alertdialog" aria-label={tr("screenControl.requestTitle")} data-testid="computer-control-request">
       <span className="nyds-banner-text">
         <strong>{tr("screenControl.requestTitle")}</strong>
@@ -88,7 +106,7 @@ export function ScreenControlBanner({ api, isEnabled, onOpen }) {
       <button type="button" className="ny-btn" disabled={isBusy} onClick={() => answer(false)} data-testid="computer-control-request-deny">{tr("screenControl.requestDeny")}</button>
       <button type="button" className="ny-btn ny-btn--primary" disabled={isBusy} aria-busy={isBusy} onClick={() => answer(true)} data-testid="computer-control-request-enable">{tr("screenControl.requestEnable")}</button>
     </aside>
-  );
+  ));
   const confirm = active?.confirm;
   const answerConfirm = (isApproved) => run((base) => api(`${base}/confirm/${encodeURIComponent(confirm.id)}/answer`, { method: "POST", body: JSON.stringify({ approved: isApproved }) }));
   const confirmCard = confirm && <ConfirmCard key={confirm.id} confirm={confirm} name={active.name || tr("common.agent")} error={error} isBusy={isBusy} onAnswer={answerConfirm} onWatch={() => onOpen(active.sessionId)} />;

@@ -30,8 +30,9 @@ export class ScreenControl {
   // mouse; openPage(sessionId, url): see ScreenSession.
   // isMasterOn(): the computer owner's global "Computer control" option (off by default); canRequest(sessionId): this
   // agent may ask for it (an agent the owner stopped may not).
-  constructor({ dataDir, isEnabled, isMasterOn = () => true, canRequest = () => true, turnOff = async () => {}, chromeHolder = () => null, openPage = null, pick = pickDriver, nameOf = () => "", getMode = null, saveMode = () => {}, getDefaultMode = () => null, now = () => Date.now(), presenceCheckMs = PRESENCE_CHECK_MS, probeTimeoutMs = PROBE_TIMEOUT_MS }) {
-    Object.assign(this, { root: path.join(dataDir, "screen-control"), isEnabled, isMasterOn, canRequest, turnOff, chromeHolder, openPage, pick, nameOf, saveMode, getDefaultMode, now, presenceCheckMs, probeTimeoutMs });
+  constructor({ dataDir, isEnabled, isMasterOn = () => true, canRequest = () => true, turnOff = async () => {}, chromeHolder = () => null, openPage = null, pick = pickDriver, nameOf = () => "", getMode = null, saveMode = () => {}, getDefaultMode = () => null, setupNeed = null, now = () => Date.now(), presenceCheckMs = PRESENCE_CHECK_MS, probeTimeoutMs = PROBE_TIMEOUT_MS }) {
+    Object.assign(this, { root: path.join(dataDir, "screen-control"), isEnabled, isMasterOn, canRequest, turnOff, chromeHolder, openPage, pick, nameOf, saveMode, getDefaultMode, setupNeed, now, presenceCheckMs, probeTimeoutMs });
+    this.alerted = new Set();
     this.silent = null;
     this.probing = null;
     this.modes = new Map();
@@ -116,8 +117,9 @@ export class ScreenControl {
 
   // The agent asks the owner to turn computer control on. Headless servers have nothing to turn on: refused with why.
   requestEnable(sessionId) {
-    const { available, message } = this.availability();
-    if (!available) throw httpError(message, 503);
+    const { available, reason, message } = this.availability();
+    // A missing helper is something the person can give: the agent waits for it like for the switch.
+    if (!available && reason !== "macos-helper") throw httpError(message, 503);
     if (!this.canRequest(sessionId)) throw httpError(STOPPED, 403);
     const existing = this.requests.get(sessionId);
     if (existing?.status === "pending") return existing;
@@ -136,9 +138,25 @@ export class ScreenControl {
     for (;;) {
       const request = this.requests.get(sessionId);
       if (!request || request.id !== id) throw httpError("No such request is waiting.", 404);
+      // Allowed already, and what was missing has been given: the agent goes on by itself.
+      if (request.status === "pending" && request.need && this.isMasterOn() && this.isEnabled(sessionId) && !(await this.need())) request.status = "enabled";
       if (request.status !== "pending" || this.now() >= deadline) return { id, status: request.status };
       await pause(Math.min(250, Math.max(1, deadline - this.now())));
     }
+  }
+
+  // What this computer still misses before the screen can be used (the macOS helper and its permissions). null: nothing.
+  async need() {
+    const need = this.setupNeed ? await this.setupNeed() : null;
+    if (!need) this.alerted.clear();
+    return need;
+  }
+
+  // Whether the person has yet to be told about this missing thing: one alert each, not one per attempt.
+  isNewNeed(need) {
+    if (this.alerted.has(need)) return false;
+    this.alerted.add(need);
+    return true;
   }
 
   settleRequest(sessionId, status) {
@@ -188,6 +206,7 @@ export class ScreenControl {
     this.assertEnabled(sessionId);
     const existing = this.sessions.get(sessionId);
     if (existing && !existing.isClosed) return existing;
+    if (await this.need()) throw httpError(NEEDS_ENABLE, 403);
     if (this.probing) await this.probing;
     if (this.busyWith(sessionId) || (this.opening && this.opening.sessionId !== sessionId)) throw httpError("Another agent has the screen. Wait for it to finish, then try again.", 409);
     const chromeHolder = this.chromeHolder();

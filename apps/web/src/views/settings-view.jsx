@@ -19,6 +19,7 @@ import { useAllowedWidgets, setAllowedWidgets } from "../app-modules.js";
 import { requestWeatherLocation } from "../weather-location.js";
 import { AppIcon } from "../app-icon.jsx";
 import { ComputerControlSettings } from "../screen-control/computer-control-settings.jsx";
+import { useComputer } from "../screen-control/setup-store.js";
 import { SettingSwitch } from "../shell/setting-switch.jsx";
 import { MemoryLevelSetting } from "./memory-level-setting.jsx";
 import { SettingRowPending } from "./setting-row-pending.jsx";
@@ -452,6 +453,7 @@ export function SettingsView({ projects = [], sessions = [], permission, notific
   const phone = usePhone();
   const toAdmin = (section) => { openAdminSection(section); onView?.("admin"); };
   const themeValue = { noyau: tr("settings.dark"), light: tr("settings.light"), "moving-castle": tr("common.castle") }[activeProfile?.theme || "noyau"] || "";
+  const isComputerMissing = Boolean(useComputer()?.need);
   const notificationValue = { active: tr("settings.onFemininePlural"), denied: tr("settings.blockedPlural") }[permission] || "";
   const aboutRows = <>
     <article><span className="setting-symbol update-symbol"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 6.2M20 5v6h-6" /></svg></span><div><strong>{tr("settings.interfaceUpdate")}</strong><small>{versionInfo ? tr("settings.interfaceServerBuild", RUNNING_VERSION, versionInfo.version, versionInfo.build) : tr("settings.interfaceServerUnavailable", RUNNING_VERSION)}</small></div><button className="ghost" onClick={refreshApp} disabled={refreshing}>{refreshing ? tr("common.refreshing") : tr("settings.reloadLatestVersion")}</button></article>
@@ -502,7 +504,7 @@ export function SettingsView({ projects = [], sessions = [], permission, notific
         </AccountsSection>
         <EngineProvidersSettings api={api}/><SubscriptionSharesSettings api={api}/><NativeSessionsImport api={api}/>
       </SettingsSection>
-      <SettingsSection id="agents" group={tr("common.agents")} title={tr("settings.agentBehaviour")} description={tr("settings.contextReplyStyleHistory")}>
+      <SettingsSection id="agents" badge={isComputerMissing ? tr("computerSetup.marker") : ""} isAlert={isComputerMissing} group={tr("common.agents")} title={tr("settings.agentBehaviour")} description={tr("settings.contextReplyStyleHistory")}>
         <CoreAgentSettings/><ContextCompactSettings/><MemoryLevelSetting api={api}/><TerseRepliesSettings/><ComputerControlSettings api={api}/>
         <article>
           <span className="setting-symbol"><AppIcon name="trash"/></span>

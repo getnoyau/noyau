@@ -11,7 +11,7 @@ import { compareSemver } from "./update-check.js";
 const fail = (statusCode, message, extra = {}) => Object.assign(new Error(message), { statusCode, ...extra });
 const alive = (pid) => { try { process.kill(pid, 0); return true; } catch (error) { return error.code === "EPERM"; } };
 
-async function readUpdateStatus(dataDir) {
+export async function readUpdateStatus(dataDir) {
   const status = JSON.parse(await fs.readFile(path.join(dataDir, "update", "status.json"), "utf8").catch(() => "null"));
   // Process vanished mid-update (machine powered off): does not block a new attempt.
   const stale = status?.state === "running" && (status.pid ? !alive(status.pid) : Date.now() - Date.parse(status.startedAt || 0) > 60_000);

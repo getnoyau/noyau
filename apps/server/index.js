@@ -195,7 +195,7 @@ import { BiometricAuthService, biometricSessionRoutes } from "./biometric-auth.j
 import { PasskeyService, passkeyManageRoutes, passkeySessionRoutes, relyingParty } from "./passkey-auth.js";
 import { OidcAuthService, oidcAdminRoutes, oidcPublicRoutes } from "./oidc-auth.js";
 import { UpdateChecker } from "./update-check.js";
-import { updateRoutes } from "./update-routes.js";
+import { readUpdateStatus, updateRoutes } from "./update-routes.js";
 import { ApiTokenService } from "./api-tokens.js";
 import { createPluginApiTokens, pluginLoopbackHeaders } from "./plugins/api-token.js";
 import { createGateway } from "./gateway-routes.js";
@@ -264,6 +264,7 @@ import { missionBrowserUrl } from "./mission-browser/session.js";
 import { maskForAgent } from "./mission-browser/secret-mask.js";
 import { screenControlRoutes } from "./routes/screen-control.js";
 import { screenHelperApp } from "./screen-control/drivers/macos/app.js";
+import { upgradeOwnService } from "./platform/service-upgrade.js";
 import { ScreenControl } from "./screen-control/manager.js";
 import { ComputerBrowser } from "./computer-tab.js";
 import { ComputerTasks } from "./computer-tasks.js";
@@ -1085,7 +1086,11 @@ const screenPermissionOf = (sessionId, launching = null) => permissionOfEntry(se
 const screenControlEnabled = (sessionId, launching = null) => Boolean(screenPermissionOf(sessionId, launching));
 // Created before the agents are restored: their launch and their instructions ask it. What it calls is defined further down.
 const setScreenControl = (sessionId, isEnabled) => store.set(sessionId, { ...store.get(sessionId), screenControl: isEnabled, screenControlRun: undefined });
+// The helper application of a Mac. Its service details serve to repair a service made before it.
+const macScreenHelper = screenHelperApp({ service: { dataDir, port: serverConfig.port, host: serverConfig.host, version: appVersion } });
+const SERVICE_UPGRADE_DELAY_MS = 60_000;
 const screenControl = new ScreenControl({
+  setupNeed: macScreenHelper && (() => macScreenHelper.need({ isFresh: true })),
   dataDir, isEnabled: screenControlEnabled, isMasterOn: () => featureStore.get("computerControl")?.enabled === true,
   canRequest: (sessionId) => store.get(sessionId)?.screenControl !== false && store.get(sessionId)?.assistant !== "shell",
   turnOff: async (sessionId) => { if (!noyauBrowserSessions.delete(sessionId)) await setScreenControl(sessionId, false); },
@@ -3996,7 +4001,11 @@ setInterval(async () => {
 for (const signal of ["SIGTERM", "SIGINT"]) process.prependOnceListener(signal, () => screenControl.closeAll());
 app.use(computerTaskRoutes({ tasks: computerTasks, primaryProfileId }));
 app.use(screenControlRoutes({
-  helperApp: screenHelperApp(),
+  helperApp: macScreenHelper,
+  notifySetup: (sessionId) => {
+    const entry = store.get(sessionId);
+    return inboxNotify(primaryProfileId, { kind: "agent", level: "alert", title: "An agent is waiting for this computer to be set up", body: `${entry?.name ? `${entry.name}: ` : ""}Open Noyau and finish setting up computer control, on the computer itself.`, group: "computer-setup", url: "/?view=settings&section=agents&setup=computer" });
+  },
   isCreatingKey,
   sendGuard: commentSendGuard,
   screenControl, store, projects, primaryProfileId, sessionVisible, setEnabled: setScreenControl,
@@ -4271,6 +4280,8 @@ frontDoor.listen(port, host, () => {
   console.log(`Noyau actif: ${secureServer ? "https" : "http"}://localhost:${port}`);
   for (const address of addresses) console.log(`Network/VPN: ${secureServer ? "https" : "http"}://${address}:${port}`);
   syncWifiDiscovery();
+  // macOS: a service made before the screen helper gets the option it asks for, once, after an update has settled.
+  if (process.platform === "darwin") setTimeout(() => { void upgradeOwnService({ dataDir, port: serverConfig.port, host: serverConfig.host, version: appVersion, isBusy: async () => (await readUpdateStatus(dataDir))?.state === "running" }).catch((error) => console.warn(`Service update: ${error.message}`)); }, SERVICE_UPGRADE_DELAY_MS).unref();
   // Former modules that left the core come back from the signed catalogue, in the background; a failure shows the admin banner.
   setTimeout(() => { void plugins.reinstallPending().catch((error) => console.warn(`Plugin reinstall: ${error.message}`)); }, 5000).unref();
 });

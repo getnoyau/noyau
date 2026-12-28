@@ -169,7 +169,7 @@ export function SettingsLayout({ children, scope = "settings", title = "", class
   };
   const phone = usePhone();
   const sections = React.Children.toArray(children).filter((child) => child?.type === SettingsSection && (phone || !child.props.phoneOnly));
-  const meta = sections.map(({ props }) => ({ id: props.id, title: props.title, description: props.description, group: props.group || "", badge: props.badge || "", value: props.value || "", onOpen: props.onOpen || null, phoneUnlisted: Boolean(props.phoneUnlisted) }));
+  const meta = sections.map(({ props }) => ({ id: props.id, title: props.title, description: props.description, group: props.group || "", badge: props.badge || "", isAlert: Boolean(props.isAlert), value: props.value || "", onOpen: props.onOpen || null, phoneUnlisted: Boolean(props.phoneUnlisted) }));
   const links = new Map(meta.filter((item) => item.onOpen).map((item) => [item.id, item.onOpen]));
   const ids = meta.filter((item) => !item.onOpen).map((item) => item.id);
   const [initialSection] = useState(() => readSection(ids, scope));
@@ -349,7 +349,7 @@ export function SettingsLayout({ children, scope = "settings", title = "", class
                 {group.items.map((item) => (
                   <button type="button" key={item.id} className={active === item.id ? "active" : ""} aria-current={active === item.id ? "true" : undefined} onClick={() => open(item.id)}>
                     <SettingsIcon id={item.id} />
-                    <span>{item.title}{item.badge && <i className="ny-update-pin inline" role="img" aria-label={item.badge} />}</span>
+                    <span>{item.title}{item.badge && <i className={`ny-update-pin inline${item.isAlert ? " alert" : ""}`} role="img" aria-label={item.badge} />}</span>
                   </button>
                 ))}
               </div>

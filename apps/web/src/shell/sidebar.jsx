@@ -5,6 +5,7 @@ import { AppIcon } from "../app-icon.jsx";
 import { useDismiss } from "../use-dismiss.js";
 import { NewMenuList } from "../new-menu.jsx";
 import { moduleEnabled } from "../app-modules.js";
+import { useComputer } from "../screen-control/setup-store.js";
 import { tr, trCount } from "../i18n.js";
 import { HelpButton } from "../guide/help-center.jsx";
 import { useUpdateAvailability } from "../admin/update-store.js";
@@ -176,11 +177,20 @@ export function ShellSidebar({ missionQuestions = 0, playbookLeft = 0, sessions,
           {profileSlot}
           <HelpButton className="ny-foot-help" />
           {isAdmin && <AdminFootButton active={!activeId && view === "admin"} onClick={() => go("admin")} />}
-          <button type="button" data-tour="settings" className={`ny-foot-settings${!activeId && view === "settings" ? " active" : ""}`} aria-label={tr("common.settings")} title={tr("common.settings")} aria-current={!activeId && view === "settings" ? "page" : undefined} onClick={() => go("settings")}><AppIcon name="settings" size={17}/></button>
+          <SettingsFootButton active={!activeId && view === "settings"} onClick={() => go("settings")} />
         </div>
       </footer>
     </aside>
   );
+}
+
+// Red while computer control, wanted on this computer, misses something.
+function SettingsFootButton({ active, onClick }) {
+  const isMissing = Boolean(useComputer()?.need);
+  const label = isMissing ? `${tr("common.settings")}: ${tr("computerSetup.marker")}` : tr("common.settings");
+  return <button type="button" data-tour="settings" className={`ny-foot-settings has-update-pin${active ? " active" : ""}`} aria-label={label} title={label} aria-current={active ? "page" : undefined} onClick={onClick}>
+    <AppIcon name="settings" size={17}/>{isMissing && <i className="ny-update-pin alert" aria-hidden="true" />}
+  </button>;
 }
 
 function AdminFootButton({ active, onClick }) {

@@ -7,8 +7,9 @@ import os from "node:os";
 import fs from "node:fs";
 import { parseCombo } from "../keys.js";
 import { findApps, openApp } from "./macos/apps.js";
-import { connectHelper, isMacScreenOff, isMacTooOld, isTestHelper, isInstalled } from "./macos/app.js";
+import { restartHelper, connectHelper, isMacScreenOff, isMacTooOld, isTestHelper, isInstalled } from "./macos/app.js";
 import { HelperClient } from "./macos/helper-client.js";
+import { serviceState } from "../../platform/service-upgrade.js";
 
 const READY_TIMEOUT_MS = 10_000;
 const PANE = "System Settings > Privacy & Security";
@@ -31,6 +32,14 @@ function crop(data, stride, { x, y, width, height }) {
 
 const withTimeout = (promise, ms, message) => Promise.race([promise, new Promise((_, reject) => { setTimeout(() => reject(new Error(message)), ms).unref(); })]);
 
+// Why the helper turns this server away, as the agent that waits for the screen reads it.
+const REFUSALS = {
+  "": "The screen helper refused this Noyau server: restart Noyau, then try again.",
+  "not-service": "The screen helper only serves Noyau running as its service, and this server was not started by it.",
+  "option-missing": "The Noyau service was created before the screen helper existed: the founder updates it in Settings > Agents > Computer control.",
+  "node-old": "The screen helper needs a newer Node.js than the one running this Noyau server.",
+};
+
 export function macosDriver({ env = process.env, command = null, args = [] } = {}) {
   let helper = null;
   let starting = null;
@@ -46,12 +55,15 @@ export function macosDriver({ env = process.env, command = null, args = [] } = {
     return { client, hello };
   }
 
+  const restart = () => (command ? Promise.resolve(true) : restartHelper({ isTest: isTestHelper(env) }).catch(() => false));
+
   async function connected() {
     if (helper && !helper.isClosed) return helper;
     starting ||= (async () => {
-      const opened = await open().catch((error) => {
+      const opened = await open().catch(async (error) => {
         if (error.code !== "refused") throw error;
-        throw Object.assign(new Error("The screen helper only serves Noyau installed as a service (noyau service install)."), { isForAgent: true, statusCode: 503 });
+        const { reason } = command ? { reason: "" } : await serviceState();
+        throw Object.assign(new Error(REFUSALS[reason] || REFUSALS[""]), { isForAgent: true, statusCode: 503 });
       });
       permissions = opened.hello;
       helper = opened.client;
@@ -93,6 +105,12 @@ export function macosDriver({ env = process.env, command = null, args = [] } = {
       onPhysicalInput = listener;
       // Asked again: the person may have allowed it since the helper started.
       permissions = await result("permissions");
+      // Given while the helper was running: it only knows once started again.
+      if ((!permissions.screen || !permissions.accessibility) && await restart()) {
+        helper?.close();
+        helper = null;
+        permissions = await result("permissions");
+      }
       if (!permissions.screen) throw new Error(`Screen Recording is not allowed for Noyau Screen Helper: ${PANE} > Screen & System Audio Recording, switch it on. After an update of the helper, remove it from that list first.`);
       if (!permissions.accessibility) throw new Error(`Accessibility is not allowed for Noyau Screen Helper: ${PANE} > Accessibility, switch it on. After an update of the helper, remove it from that list first.`);
     },

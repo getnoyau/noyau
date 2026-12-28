@@ -2,6 +2,8 @@
 // macOS only: the small application that holds Screen Recording and Accessibility, installed, allowed and removed from here.
 import React, { useCallback, useEffect, useState } from "react";
 import { tr } from "../i18n.js";
+import { progressText } from "./setup-dialog.jsx";
+import { errorKey } from "./setup-steps.js";
 
 const BASE = "/api/screen-control/helper";
 const LIVE_MS = 3000;
@@ -9,6 +11,7 @@ const GRANTS = [["screen", "screenControl.grantScreen"], ["accessibility", "scre
 
 // The one sentence that says where the owner stands.
 export function helperState(helper) {
+  if (helper.service?.reason) return "computerSetup.missing.service";
   if (!helper.installed) return "screenControl.helperMissing";
   if (helper.problem === "refused") return "screenControl.helperRefused";
   if (helper.problem) return "screenControl.helperSilent";
@@ -18,17 +21,19 @@ export function helperState(helper) {
 }
 
 // onChange: the helper was installed or removed, so what the computer offers changed.
-export function ScreenHelper({ api, onChange = () => {} }) {
+export function ScreenHelper({ api, onChange = () => {}, onState = () => {}, onInstall = () => {} }) {
   const [helper, setHelper] = useState(null);
   const [isBusy, setIsBusy] = useState(false);
   const [error, setError] = useState("");
-  const load = useCallback(() => api(BASE).then(setHelper), [api]);
+  const load = useCallback(() => api(BASE).then((next) => { setHelper(next); onState(next); }), [api, onState]);
   useEffect(() => { load().catch(() => {}); }, [load]);
   const permissions = helper?.installed && !helper.problem ? helper.permissions : null;
   const isMissing = Boolean(permissions) && GRANTS.some(([grant]) => !permissions[grant]);
+  // An install started here or elsewhere is followed until it ends.
+  const isFollowing = isMissing || helper?.job?.state === "running" || helper?.service?.upgrade?.state === "running";
   // The owner switches them on in System Settings: the card follows while it is on screen.
   useEffect(() => {
-    if (!isMissing || isBusy) return undefined;
+    if (!isFollowing) return undefined;
     let timer;
     let isGone = false;
     const next = () => {
@@ -39,7 +44,7 @@ export function ScreenHelper({ api, onChange = () => {} }) {
     };
     next();
     return () => { isGone = true; clearTimeout(timer); };
-  }, [isMissing, isBusy, load]);
+  }, [isFollowing, load]);
 
   async function run(path, method, body) {
     setIsBusy(true);
@@ -49,14 +54,19 @@ export function ScreenHelper({ api, onChange = () => {} }) {
       await load();
       onChange();
     } catch (failure) {
-      setError(failure.message);
+      setError(tr(errorKey(failure)));
+      await load().catch(() => {});
     } finally {
       setIsBusy(false);
     }
   }
 
   if (!helper) return null;
-  const { installed, outdated } = helper;
+  const { installed, outdated, job } = helper;
+  const running = progressText(helper);
+  const isLocked = isBusy || Boolean(running);
+  const done = job?.state === "done" ? tr(job.action === "remove" ? "computerSetup.removed" : "computerSetup.installed") : "";
+  const failed = !error && job?.state === "failed" ? tr(errorKey({ code: job.code })) : "";
   return (
     <span className="screen-helper" data-testid="screen-helper">
       <small role="status">{tr(helperState(helper))}</small>
@@ -74,12 +84,15 @@ export function ScreenHelper({ api, onChange = () => {} }) {
       )}
       {isMissing && <small>{tr("screenControl.helperDrag")}</small>}
       <small>{tr("screenControl.helperCaptureDialog")}</small>
-      {error && <small className="error-text" role="alert">{error}</small>}
+      {running && <small role="status" data-testid="screen-helper-progress">{running}</small>}
+      {running && <span className="computer-setup-progress" role="progressbar" aria-label={running}><span /></span>}
+      {!running && done && <small role="status">{done}</small>}
+      {(error || failed) && <small className="error-text" role="alert">{error || failed}</small>}
       <span className="screen-helper-actions">
-        {(!installed || outdated) && <button type="button" className="ghost" disabled={isBusy} onClick={() => run(BASE, "POST")}>{tr(installed ? "screenControl.helperUpdate" : "screenControl.helperInstall")}</button>}
+        {(!installed || outdated) && <button type="button" className="ghost" disabled={isLocked} onClick={() => { onInstall(); run(BASE, "POST"); }}>{tr(installed ? "screenControl.helperUpdate" : "screenControl.helperInstall")}</button>}
         {isMissing && <button type="button" className="ghost" disabled={isBusy} onClick={() => run(`${BASE}/reveal`, "POST")}>{tr("screenControl.helperReveal")}</button>}
-        {installed && <button type="button" className="ghost" disabled={isBusy} onClick={() => run(BASE, "GET")}>{tr("screenControl.helperCheck")}</button>}
-        {installed && <button type="button" className="ghost danger" disabled={isBusy} onClick={() => run(BASE, "DELETE")}>{tr("screenControl.helperRemove")}</button>}
+        {installed && <button type="button" className="ghost" disabled={isLocked} onClick={() => run(BASE, "GET")}>{tr("screenControl.helperCheck")}</button>}
+        {installed && <button type="button" className="ghost danger" disabled={isLocked} onClick={() => run(BASE, "DELETE")}>{tr("screenControl.helperRemove")}</button>}
       </span>
     </span>
   );
