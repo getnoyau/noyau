@@ -1,6 +1,0 @@
-{
-  "kind": "minor",
-  "en": [
-    "Computer control on a Mac now guides you through its set-up: one step at a time, a red marker while something is missing, and an alert when an agent is waiting. Older Mac services are updated so the screen helper accepts them, installing shows its progress, permissions left by an earlier version are cleared, and the helper has the Noyau icon."
-  ]
-}
