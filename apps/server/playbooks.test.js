@@ -913,3 +913,14 @@ test("an agent that finds the account asks the founder, whose yes drops the pass
     assert.deepEqual([source(), credentials()], ["generate", "todo"]);
   } finally { await env.cleanup(); }
 });
+
+test("the YouTube brief separates the channel's language from the founder's and has the active account checked", async () => {
+  const { env, service, run } = await screenRun();
+  try {
+    const stored = service.owned("p1", run.id);
+    Object.assign(stored, { founderLanguage: "fr", inputs: { ...stored.inputs, language: "en" } });
+    const brief = service.brief(stored, service.book("youtube-channel"), service.book("youtube-channel").agents[0]);
+    assert.match(brief, /written in the account's language \(en\): translate the bio above/);
+    assert.match(brief, /after every navigation to YouTube Studio, run node \S*noyau-social\.mjs account pbr-\w+: go on only on "match"/);
+  } finally { await env.cleanup(); }
+});

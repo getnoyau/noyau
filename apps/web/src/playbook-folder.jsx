@@ -17,14 +17,14 @@ export function ProjectFolderPrompt({ api, projectId, proposals = [], onSaved })
       await onSaved();
     } catch (failure) { setError(failure.message); } finally { setBusy(false); }
   };
-  return <form className="pb-folder" onSubmit={save} data-testid="playbook-folder">
-    <header><AppIcon name="folder" size={14} /><b>{tr("playbooks.folderTitle")}</b></header>
+  return <form className="pb-fq" onSubmit={save} data-testid="playbook-folder">
+    <header className="pb-fq-head"><AppIcon name="folder" size={14} /><b>{tr("playbooks.folderTitle")}</b></header>
     <p className="pb-muted">{tr(proposals.length ? "playbooks.folderProposed" : "playbooks.folderWhy")}</p>
-    <div className="pb-folder-row">
+    <div className="pb-ai-field"><div className="pb-ai-row">
       <input type="text" value={folder} onChange={(event) => setFolder(event.target.value)} aria-label={tr("playbooks.folderTitle")} placeholder="/…" list="pb-folder-proposals" spellCheck={false} data-testid="playbook-folder-path" />
       <datalist id="pb-folder-proposals">{proposals.map((item) => <option key={item} value={item} />)}</datalist>
       <button type="submit" className="primary" disabled={busy || !folder.trim()} data-testid="playbook-folder-use">{tr("playbooks.folderUse")}</button>
-    </div>
+    </div></div>
     {error && <p className="pb-field-error" role="alert">{error}</p>}
   </form>;
 }

@@ -509,8 +509,7 @@
   .pb-avatar-choices.is-banner { grid-template-columns: minmax(0, 1fr); }
   .pb-avatar-actions button { min-height: 40px; }
   .pb-ai-offer button { min-height: var(--ny-control-lg); }
-  .pb-ai-row input, .pb-ai-field input, .pb-folder-row input { font-size: var(--ny-text-lg); }
-  .pb-folder-row input, .pb-folder-row button { flex-basis: 100%; }
+  .pb-ai-row input, .pb-ai-field input { font-size: var(--ny-text-lg); }
   .pb-ai-row input { flex-basis: 100%; }
   .pb-ai-row button.ghost { flex: 1 1 auto; }
   .pb-ai-link { min-height: var(--ny-control-lg); }
@@ -547,11 +546,6 @@
 }
 
 /* An agent's question to the founder: a card at the top of the run, a line under its step. */
-.pb-folder { display: grid; gap: var(--ny-space-2); padding: var(--ny-space-3) var(--ny-space-4); border: 1px solid var(--ny-accent); border-radius: var(--ny-radius-lg); background: var(--ny-accent-soft); min-width: 0; }
-.pb-folder > header { display: flex; align-items: center; gap: var(--ny-space-2); color: var(--ny-accent); }
-.pb-folder > p { margin: 0; }
-.pb-folder-row { display: flex; flex-wrap: wrap; gap: var(--ny-space-2); }
-.pb-folder-row input { flex: 1 1 240px; min-width: 0; }
 .pb-fqs { display: grid; gap: var(--ny-space-2); }
 .pb-fq { display: grid; gap: var(--ny-space-2); padding: var(--ny-space-3) var(--ny-space-4); border: 1px solid var(--ny-accent); border-radius: var(--ny-radius-lg); background: var(--ny-accent-soft); min-width: 0; }
 .pb-fq.answered { border-color: var(--ny-border); background: var(--ny-surface); }

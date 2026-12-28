@@ -102,6 +102,8 @@ export function browserCliDriver({ script = path.join(root, "scripts/noyau-brows
   return {
     open: (url) => call("open", url, browser === "chromium" ? "--isolated" : "--chrome"),
     async controls() { return parseControls(await call("read")); },
+    async read() { return parsePage(await call("read")); },
+    press: (key) => call("press", key),
     type: (selector, value) => call("type", selector, value),
     click: (selector) => call("click", selector),
     fillSecret: ({ name, generate, selector, username, email, url, notes }) => call("fill-secret", ...(generate ? ["--generate"] : []), "--name", name,
@@ -113,6 +115,14 @@ export function browserCliDriver({ script = path.join(root, "scripts/noyau-brows
       catch (error) { try { return JSON.parse(error.stdout); } catch { return { status: error.code === 2 ? "timeout" : "cancelled", note: "" }; } }
     },
   };
+}
+
+// The whole of `noyau-browser read`: "# title", the address, the page's text, then the controls.
+export function parsePage(output) {
+  const lines = String(output || "").split("\n");
+  const title = lines.findIndex((line) => line.startsWith("# "));
+  const controls = lines.findIndex((line) => line.trim() === "## Controls");
+  return { url: title < 0 ? "" : (lines[title + 1] || "").trim(), title: title < 0 ? "" : lines[title].slice(2), text: lines.slice(title + 2, controls < 0 ? undefined : controls).join("\n").trim(), controls: parseControls(output) };
 }
 
 // "## Controls" lines of `noyau-browser read`: "3. [input:email] E-mail  #email". On the real screen a control is named by its

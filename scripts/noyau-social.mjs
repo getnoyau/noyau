@@ -15,7 +15,9 @@ const USAGE = `Usage:
                                                               Generated banner (avatar <run> … for the avatar) in .noyau/social/<network>
   node scripts/noyau-social.mjs spec                         The design brief the generated images follow
   node scripts/noyau-social.mjs check-handle <network> <handle>  free | taken | unknown (unknown: check in the sign-up form)
-  node scripts/noyau-social.mjs signup <run>                  Fill the sign-up in the founder's Chrome (or the browser chosen for the run): answers the cookie banner, ticks the terms; captcha and codes go to the founder`;
+  node scripts/noyau-social.mjs account <run>                 YouTube: is the page in front signed in with the run's account? match (exit 0),
+                                                              other (3), signedOut or unknown (4)
+  node scripts/noyau-social.mjs signup <run>                  Fill the sign-up on this computer (or in the browser chosen for the run): answers the cookie banner, ticks the terms; captcha and codes go to the founder`;
 
 // The run's project decides where the images go, whatever folder the agent works in; --root is the explicit exception.
 export function projectFolder(run, flag) {
@@ -78,6 +80,17 @@ async function main([command, ...rest]) {
       overrides: { accent: option("accent"), background: option("background") }, outDir: path.join(root, ".noyau", "social", network) });
     console.log(`${command}: ${path.relative(root, result.file)} (${result.width}x${result.height}, variant ${variant + 1}${result.chromium ? "" : ", drawn without Chromium"})`);
     return console.log(`Look at it, then submit it: node ${path.join(path.dirname(fileURLToPath(import.meta.url)), "noyau-playbook.mjs")} review --kind image --file ${path.relative(root, result.file)} --title "${plan.label} ${command}" --run ${run.id} --step ${command === "banner" ? "banner" : "assets"}`);
+  }
+  if (command === "account") {
+    if (network !== "youtube") throw new Error("Only YouTube pages are read for their account.");
+    const { browserCliDriver } = await import("../apps/server/social-signup.js");
+    const { checkRunAccount } = await import("../apps/server/social-account-check.js");
+    const driver = browserCliDriver({ browser: run.browser });
+    const isCreated = run.credential?.source === "existing" || run.steps?.some((step) => step.id === "signup" && step.state === "done");
+    const found = await checkRunAccount({ email: plan.email, handles: plan.handles, brand: plan.brand, isCreated }, { read: driver.read, click: (control) => driver.click(control.selector), escape: () => driver.press("Escape") });
+    console.log(JSON.stringify({ ...found, expected: { email: plan.email, handles: plan.handles } }));
+    process.exitCode = { match: 0, other: 3 }[found.state] ?? 4;
+    return;
   }
   if (command === "signup") {
     if (run.credential?.source === "existing") throw new Error("This account already exists and is signed in: nothing to sign up, no password to make. Check the account on screen and close the signup step with its URL.");

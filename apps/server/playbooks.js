@@ -1027,6 +1027,8 @@ export class PlaybookService {
       run.browser === "chromium"
         ? "Browser: the founder chose the isolated mission browser for this run: noyau-browser open <url> --isolated."
         : this.browserRules(run),
+      `Everything published on the account (name, description, posts, trailer, approval drafts) is written in the account's language (${account.language}): translate the bio above if it is in another one. Only notes and questions to the founder use their language.`,
+      ...(book.form.network === "youtube" ? [`This browser may hold several Google accounts, and pages open on its default one, which may be another brand's. Before creating, changing or publishing anything, and again after every navigation to YouTube Studio, run node ${social} account ${run.id}: go on only on "match". On "other", switch in the page's account menu to the run's account (${account.email}) and check again. On "unknown", open https://www.youtube.com/profile and check again; still not "match": ask the founder which account is in front.`] : []),
       `Rules: one account for this brand on this network, never more; work only in that browser, which the founder can watch; ${CONSENT_RULE} Never solve a captcha, never use a captcha solver.`,
       "Finish with a summary: profile URL, handle, what was set (bio, avatar, banner, link, category, privacy) and what is left.",
     ].join("\n");
