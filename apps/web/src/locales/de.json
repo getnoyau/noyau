@@ -8241,7 +8241,7 @@
   "computerSetup.hint.input": "Aktivieren Sie sie unter „Eingabeüberwachung“, damit jede Taste, die Sie drücken, den Bildschirm zurückholt.",
   "computerSetup.hint.switch": "Erlauben Sie den Agenten, diesen Computer zu nutzen. Sie sehen alles live und können jederzeit alles stoppen.",
   "computerSetup.hint.allAgents": "Lassen Sie alle Ihre Agenten ihn nutzen, ohne sie einzeln zu erlauben.",
-  "computerSetup.hint.afterAsk": "Aktivieren Sie sie im geöffneten Fenster: Der Schritt wird von selbst abgehakt. Der Eintrag einer früheren Version wurde entfernt, aktivieren Sie sie also erneut.",
+  "computerSetup.hint.afterAsk": "Aktivieren Sie sie im geöffneten Fenster: Der Schritt wird von selbst abgehakt. Falls noch ein Schalter einer früheren Version aktiv war, hat Noyau ihn entfernt: Aktivieren Sie ihn erneut.",
   "computerSetup.hint.checkFailed": "Die Prüfung ist fehlgeschlagen.",
   "computerSetup.action.service": "Dienst aktualisieren",
   "computerSetup.action.reinstall": "App neu installieren",

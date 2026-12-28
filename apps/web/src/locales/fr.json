@@ -8241,7 +8241,7 @@
   "computerSetup.hint.input": "Active-la dans « Surveillance de l'entrée », pour que chaque touche que tu presses reprenne l'écran.",
   "computerSetup.hint.switch": "Autorise les agents à utiliser cet ordinateur. Tu vois tout en direct et tu peux tout arrêter à tout moment.",
   "computerSetup.hint.allAgents": "Laisse chacun de tes agents l'utiliser, sans les autoriser un par un.",
-  "computerSetup.hint.afterAsk": "Active-la dans la fenêtre qui s'est ouverte : l'étape se coche toute seule. L'ancienne entrée d'une version précédente a été retirée, il faut donc la réactiver.",
+  "computerSetup.hint.afterAsk": "Active-la dans la fenêtre qui s'est ouverte : l'étape se coche toute seule. Si un interrupteur était resté activé pour une version précédente, Noyau l'a retiré : réactive-le.",
   "computerSetup.hint.checkFailed": "La vérification a échoué.",
   "computerSetup.action.service": "Mettre à jour le service",
   "computerSetup.action.reinstall": "Réinstaller l'application",

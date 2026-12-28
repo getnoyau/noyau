@@ -4942,7 +4942,7 @@
   "computerSetup.hint.input": "Switch it on under Input Monitoring, so that any key you press takes the screen back.",
   "computerSetup.hint.switch": "Allow agents to use this computer. You watch live and can stop everything at any time.",
   "computerSetup.hint.allAgents": "Let every one of your agents use it, without allowing them one by one.",
-  "computerSetup.hint.afterAsk": "Switch it on in the window that opened: this step ticks by itself. A switch left by an earlier version has been cleared, so switch it on again.",
+  "computerSetup.hint.afterAsk": "Switch it on in the window that opened: this step ticks by itself. If a switch was already on for an earlier version, Noyau has cleared it: switch it on again.",
   "computerSetup.hint.checkFailed": "The check failed.",
   "computerSetup.action.service": "Update the service",
   "computerSetup.action.reinstall": "Reinstall the application",

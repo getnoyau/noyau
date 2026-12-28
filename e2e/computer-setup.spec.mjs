@@ -65,6 +65,8 @@ for (const viewport of VIEWPORTS) {
     const errors = [];
     page.on("pageerror", (error) => errors.push(error.message));
     const shoot = async (name, scope) => {
+      // The pointer left on a button by the last click would be audited in its hover state.
+      await page.mouse.move(0, 0);
       await page.screenshot({ path: shotPath(`computer-setup-${name}-${viewport.name}.png`), fullPage: !scope.includes("modal") });
       expect(await auditUi(page, { scope })).toEqual([]);
     };

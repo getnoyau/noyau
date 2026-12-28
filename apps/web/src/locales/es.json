@@ -8241,7 +8241,7 @@
   "computerSetup.hint.input": "Actívala en «Monitorización de entrada», para que cualquier tecla que pulses recupere la pantalla.",
   "computerSetup.hint.switch": "Permite que los agentes usen este ordenador. Lo ves en directo y puedes detenerlo todo en cualquier momento.",
   "computerSetup.hint.allAgents": "Deja que todos tus agentes lo usen, sin autorizarlos uno a uno.",
-  "computerSetup.hint.afterAsk": "Actívala en la ventana que se ha abierto: el paso se marca solo. La entrada de una versión anterior se ha eliminado, así que actívala de nuevo.",
+  "computerSetup.hint.afterAsk": "Actívala en la ventana que se ha abierto: el paso se marca solo. Si había un interruptor activado de una versión anterior, Noyau lo ha eliminado: vuelve a activarlo.",
   "computerSetup.hint.checkFailed": "La comprobación ha fallado.",
   "computerSetup.action.service": "Actualizar el servicio",
   "computerSetup.action.reinstall": "Reinstalar la aplicación",
