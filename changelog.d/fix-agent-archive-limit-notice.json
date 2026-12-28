@@ -1,6 +1,0 @@
-{
-  "kind": "patch",
-  "en": [
-    "Archived agents that have a conversation are no longer deleted automatically when the archive is full, and long lists of archived agents open faster. An agent is also started again once its missing engine has been installed."
-  ]
-}

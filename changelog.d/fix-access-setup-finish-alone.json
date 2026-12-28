@@ -1,6 +1,0 @@
-{
-  "kind": "patch",
-  "en": [
-    "\"Create it for me\" now finishes by itself after a pause: the agent takes its work up again after a question you answered late, a second click goes to the same agent, and only a real key is ever saved to the vault."
-  ]
-}
