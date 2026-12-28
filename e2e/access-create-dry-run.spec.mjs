@@ -199,7 +199,7 @@ for (const [service, fake] of Object.entries(SERVICES)) test(`dry run: the agent
     await page.goto(`${noyau.url}/?view=${encodeURIComponent("plugin:planner/main")}`);
     const frame = page.frameLocator("iframe.nyplug-frame");
     await expect(frame.locator("#out"), "a page cannot open the window by itself").toHaveText(/^error: /, { timeout: 30_000 });
-    await expect(frame.locator("#state")).toHaveText(JSON.stringify({ available: true, setup: null }));
+    await expect(frame.locator("#state")).toHaveText(JSON.stringify({ available: true, setup: null, stored: false }));
 
     // The founder: Connect, a master password for the vault, the isolated browser, then the start.
     await page.evaluate(() => { window.__gestures = true; });
@@ -236,7 +236,7 @@ for (const [service, fake] of Object.entries(SERVICES)) test(`dry run: the agent
     const said = await output();
     await page.screenshot({ path: shotPath("dry-run-connected.png") });
     await dialog.getByRole("button", { name: "Close" }).last().click();
-    await expect(frame.locator("#out")).toHaveText(JSON.stringify({ available: true, setup: { status: "connected", error: null } }));
+    await expect(frame.locator("#out")).toHaveText(JSON.stringify({ available: true, setup: { status: "connected", error: null }, stored: true }));
 
     // The agent did see the page of the key, masked, and could not take a picture of it.
     expect(site.created).toBe(1);
