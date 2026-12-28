@@ -39,7 +39,7 @@ Quand une étape demande une personne, une carte montre la fenêtre en direct da
 
 ### macOS
 
-macOS donne l'accès à l'écran à une application à part, Noyau Screen Helper : ni le serveur ni les terminaux de vos agents ne l'ont. Installez-la dans *Réglages > Agents > Contrôle de l'ordinateur*, qui vous guide pas à pas, ou avec `noyau screen-helper install`. Autorisez-la dans **Accessibilité** et **Enregistrement de l'écran** (Réglages Système) ; **Surveillance de l'entrée** est recommandée. Quand la version ne propose pas d'application signée, elle est compilée sur votre Mac, ce qui demande les outils en ligne de commande de Xcode. Sous macOS, le raccourci qui arrête tout est `Ctrl+Option+Échap`.
+macOS donne l'accès à l'écran à une application à part, Noyau Screen Helper : ni le serveur ni les terminaux de vos agents ne l'ont. Installez-la dans *Réglages > Comportement des agents > Contrôle de l'ordinateur*, qui vous guide pas à pas, ou avec `noyau screen-helper install`. Autorisez-la dans **Accessibilité** et **Enregistrement de l'écran** (Réglages Système) ; **Surveillance de l'entrée** est recommandée. Quand la version ne propose pas d'application signée, elle est compilée sur votre Mac, ce qui demande les outils en ligne de commande de Xcode. Sous macOS, le raccourci qui arrête tout est `Ctrl+Option+Échap`.
 
 ### Windows
 

@@ -39,7 +39,7 @@ When a step needs a person, a card shows the live window in Noyau, with a zoom o
 
 ### macOS
 
-macOS gives screen access to a separate application, Noyau Screen Helper, so that neither the server nor your agents' terminals hold it. Set it up in *Settings > Agents > Computer control*, which guides you step by step, or with `noyau screen-helper install`. Allow it **Accessibility** and **Screen Recording** in System Settings; **Input Monitoring** is recommended. When the release has no signed build of the helper, it is built on your Mac, which needs Xcode's command line tools. On macOS, the shortcut that stops everything is `Ctrl+Option+Esc`.
+macOS gives screen access to a separate application, Noyau Screen Helper, so that neither the server nor your agents' terminals hold it. Set it up in *Settings > Agent behaviour > Computer control*, which guides you step by step, or with `noyau screen-helper install`. Allow it **Accessibility** and **Screen Recording** in System Settings; **Input Monitoring** is recommended. When the release has no signed build of the helper, it is built on your Mac, which needs Xcode's command line tools. On macOS, the shortcut that stops everything is `Ctrl+Option+Esc`.
 
 ### Windows
 
