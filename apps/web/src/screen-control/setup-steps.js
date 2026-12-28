@@ -49,11 +49,14 @@ const UNAVAILABLE_KEYS = {
   "no-display": "computerSetup.unavailable.noDisplay",
   "wayland-consent": "computerSetup.unavailable.waylandConsent",
   "wayland-deps": "computerSetup.unavailable.waylandDeps",
-  "wayland-extension-silent": "computerSetup.unavailable.waylandExtension",
+  "wayland-extension": "computerSetup.unavailable.waylandExtension",
+  "wayland-extension-silent": "computerSetup.unavailable.waylandExtensionSilent",
   "wayland-gnome-only": "computerSetup.unavailable.waylandGnome",
-  wayland: "computerSetup.unavailable.waylandGnome",
+  wayland: "computerSetup.unavailable.waylandX11",
 };
 export const unavailableKey = (reason) => UNAVAILABLE_KEYS[reason] || "computerSetup.unavailable.other";
+// The command a server message names (the installer of the GNOME extension) is kept in the translated sentence.
+export const commandIn = (message) => /\b(?:bash|sudo|noyau) "?[^:]*?(?:\.sh"?|doctor)/.exec(message || "")?.[0] || "";
 
 const ERROR_KEYS = {
   "screen-helper-needs-tools": "computerSetup.error.needsTools",

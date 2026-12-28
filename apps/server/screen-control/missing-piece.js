@@ -11,7 +11,7 @@ const WAIT_MS = 4_000;
 const piece = (code, message, action = "computer") => ({ code, action, alsoAction: "chrome", message });
 
 // The reasons the set-up window can do something about on Linux: it says what to accept, install or restart.
-const SET_UP_HELPS = new Set(["wayland-consent", "wayland-deps", "wayland-extension-silent"]);
+const SET_UP_HELPS = new Set(["wayland-consent", "wayland-deps", "wayland-extension", "wayland-extension-silent"]);
 
 /** availability: ScreenControl.availability(). permissions: those of the macOS helper, null when unknown or when there is none; its `service` says why the helper would turn this server away. */
 export function missingPiece({ availability, isOwner, isAllowed, permissions = null }) {

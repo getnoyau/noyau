@@ -4,7 +4,7 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { tr } from "../i18n.js";
 import { Modal } from "../ui/modal.jsx";
-import { currentStep, errorKey, setupSteps, unavailableKey } from "./setup-steps.js";
+import { currentStep, errorKey, setupSteps, commandIn, unavailableKey } from "./setup-steps.js";
 
 const HELPER = "/api/screen-control/helper";
 const LIVE_MS = 2000;
@@ -117,7 +117,7 @@ export function SetupDialog({ api, onClose, onChange = () => {} }) {
       if (helper.service.reason === "node-old") return tr("computerSetup.service.nodeOld");
       return tr(helper.service.canRepair ? "computerSetup.service.outdated" : "computerSetup.service.manual");
     }
-    if (id === "unavailable") return tr(unavailableKey(state.computer.reason));
+    if (id === "unavailable") return tr(unavailableKey(state.computer.reason), commandIn(state.computer.message));
     if (id === "helper") return running || tr("screenControl.helperMissing");
     if (id === "check") return tr(check === "failed" ? "computerSetup.hint.checkFailed" : "computerSetup.progress.checking");
     return tr(HINTS[id]);

@@ -7,8 +7,8 @@ import { tr } from "../i18n.js";
 import { SettingSwitch } from "../shell/setting-switch.jsx";
 import { ScreenHelper } from "./screen-helper.jsx";
 import { SetupDialog } from "./setup-dialog.jsx";
-import { errorKey, NEED_KEYS, needOfHelper, unavailableKey } from "./setup-steps.js";
-import { SETUP_EVENT, takeSetupRequest } from "./setup-store.js";
+import { errorKey, NEED_KEYS, needOfHelper, commandIn, unavailableKey } from "./setup-steps.js";
+import { SETUP_EVENT, takeSetupRequest, useComputer } from "./setup-store.js";
 import { ModeSelect } from "./supervision.jsx";
 import "./screen-control.css";
 import { stopKeyName } from "./stop-keys.js";
@@ -18,6 +18,8 @@ export function ComputerControlSettings({ api }) {
   const [error, setError] = useState("");
   const [revision, setRevision] = useState(0);
   const [helper, setHelper] = useState(null);
+  // Seen by the banner, which looks every few seconds: a permission given or withdrawn elsewhere.
+  const seenNeed = useComputer()?.need || "";
   const [isSetupOpen, setSetupOpen] = useState(takeSetupRequest);
   useEffect(() => {
     const open = () => { takeSetupRequest(); setSetupOpen(true); };
@@ -29,7 +31,7 @@ export function ComputerControlSettings({ api }) {
     let isActive = true;
     api("/api/screen-control").then((reply) => { if (isActive) setComputer(reply?.computer || null); }).catch(() => {});
     return () => { isActive = false; };
-  }, [api, revision]);
+  }, [api, revision, seenNeed]);
   async function save(enabled, field = "enabled") {
     setError("");
     try {
@@ -61,7 +63,7 @@ export function ComputerControlSettings({ api }) {
       <span className="setting-symbol"><AppIcon name="eye" /></span>
       <div>
         <strong>{tr("screenControl.settingTitle")}</strong>
-        <small>{computer.available || computer.reason === "macos-helper" ? tr("screenControl.warning", stopKeyName()) : tr(unavailableKey(computer.reason))}</small>
+        <small>{computer.available || computer.reason === "macos-helper" ? tr("screenControl.warning", stopKeyName()) : tr(unavailableKey(computer.reason), commandIn(computer.message))}</small>
         {need && isWanted && (
           <span className="computer-setup-missing" data-testid="computer-setup-missing">
             <small>{tr(NEED_KEYS[need])}</small>
@@ -69,7 +71,7 @@ export function ComputerControlSettings({ api }) {
           </span>
         )}
         {error && <small className="error-text" role="alert">{error}</small>}
-        {computer.hasHelperApp && <ScreenHelper api={api} onChange={refresh} onState={setHelper} onInstall={() => setSetupOpen(true)} />}
+        {computer.hasHelperApp && <ScreenHelper api={api} revision={`${revision} ${seenNeed}`} onChange={refresh} onState={setHelper} onInstall={() => setSetupOpen(true)} />}
       </div>
       <SettingSwitch checked={Boolean(computer.enabled)} disabled={isBlocked && !computer.enabled} onChange={(enabled) => save(enabled)} label={tr("screenControl.settingTitle")} />
     </article>

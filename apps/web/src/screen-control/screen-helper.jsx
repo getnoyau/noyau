@@ -21,12 +21,12 @@ export function helperState(helper) {
 }
 
 // onChange: the helper was installed or removed, so what the computer offers changed.
-export function ScreenHelper({ api, onChange = () => {}, onState = () => {}, onInstall = () => {} }) {
+export function ScreenHelper({ api, revision = "", onChange = () => {}, onState = () => {}, onInstall = () => {} }) {
   const [helper, setHelper] = useState(null);
   const [isBusy, setIsBusy] = useState(false);
   const [error, setError] = useState("");
   const load = useCallback(() => api(BASE).then((next) => { setHelper(next); onState(next); }), [api, onState]);
-  useEffect(() => { load().catch(() => {}); }, [load]);
+  useEffect(() => { load().catch(() => {}); }, [load, revision]);
   const permissions = helper?.installed && !helper.problem ? helper.permissions : null;
   const isMissing = Boolean(permissions) && GRANTS.some(([grant]) => !permissions[grant]);
   // An install started here or elsewhere is followed until it ends.
