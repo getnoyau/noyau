@@ -17,6 +17,13 @@ const USAGE = `Usage:
   node scripts/noyau-social.mjs check-handle <network> <handle>  free | taken | unknown (unknown: check in the sign-up form)
   node scripts/noyau-social.mjs signup <run>                  Fill the sign-up in the founder's Chrome (or the browser chosen for the run): answers the cookie banner, ticks the terms; captcha and codes go to the founder`;
 
+// The run's project decides where the images go, whatever folder the agent works in; --root is the explicit exception.
+export function projectFolder(run, flag) {
+  if (flag) return path.resolve(flag);
+  if (run.folder && !run.folder.path) throw new Error(`This project has no folder. The owner chooses it on the run's screen (${run.folder.proposals[0] ? `proposed: ${run.folder.proposals[0]}` : "Playbooks, this run"}); ask them with noyau-playbook ask if it is not said yet.`);
+  return path.resolve(run.folder?.path || process.cwd());
+}
+
 export async function loadRun(api, runId) {
   if (!runId) throw new Error(USAGE);
   const { runs } = await api(`/api/agent/playbooks?run=${encodeURIComponent(runId)}`);
@@ -54,18 +61,18 @@ async function main([command, ...rest]) {
   }
   const api = await client();
   const { run, network, plan } = await loadRun(api, rest[0]);
-  if (command === "plan") return console.log(JSON.stringify({ ...plan, credentialSource: run.credential?.source, actions: signupActions(plan, { generate: run.credential?.source !== "founder" }) }, null, 2));
+  if (command === "plan") return console.log(JSON.stringify({ ...plan, credentialSource: run.credential?.source, folder: run.folder?.path || null, actions: run.credential?.source === "existing" ? [] : signupActions(plan, { generate: run.credential?.source !== "founder" }) }, null, 2));
   if (command === "assets") {
     const { renderAssets } = await import("../apps/server/social-assets.js");
     const flag = rest.indexOf("--root");
-    const root = path.resolve(flag >= 0 ? rest[flag + 1] : process.cwd());
+    const root = projectFolder(run, flag >= 0 ? rest[flag + 1] : null);
     const files = await renderAssets(plan, { projectRoot: root, locate: sourceLocator(api, run, plan, root), outDir: path.join(root, ".noyau", "social", network) });
     return console.log(files.map((file) => `${file.kind}: ${path.relative(root, file.file)} (${file.width}x${file.height})`).join("\n"));
   }
   if (command === "banner" || command === "avatar") {
     const { renderOne } = await import("../apps/server/social-assets.js");
     const option = (name) => { const index = rest.indexOf(`--${name}`); return index >= 0 ? rest[index + 1] : undefined; };
-    const root = path.resolve(option("root") || process.cwd());
+    const root = projectFolder(run, option("root"));
     const variant = Math.max(1, Math.min(3, Number(option("variant")) || 1)) - 1;
     const result = await renderOne(plan, { projectRoot: root, locate: sourceLocator(api, run, plan, root), kind: command, variant, seed: Number(option("seed")) || 1, tagline: option("tagline"),
       overrides: { accent: option("accent"), background: option("background") }, outDir: path.join(root, ".noyau", "social", network) });
@@ -73,6 +80,7 @@ async function main([command, ...rest]) {
     return console.log(`Look at it, then submit it: node ${path.join(path.dirname(fileURLToPath(import.meta.url)), "noyau-playbook.mjs")} review --kind image --file ${path.relative(root, result.file)} --title "${plan.label} ${command}" --run ${run.id} --step ${command === "banner" ? "banner" : "assets"}`);
   }
   if (command === "signup") {
+    if (run.credential?.source === "existing") throw new Error("This account already exists and is signed in: nothing to sign up, no password to make. Check the account on screen and close the signup step with its URL.");
     const { browserCliDriver, runSignup } = await import("../apps/server/social-signup.js");
     const result = await runSignup(signupActions(plan, { generate: run.credential?.source !== "founder" }), browserCliDriver({ browser: run.browser }), { plan, log: (line) => console.error(line) });
     console.log(JSON.stringify({ ok: result.ok, reason: result.reason || null, pending: result.pending.map((action) => action.field || action.type) }));

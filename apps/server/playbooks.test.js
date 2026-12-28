@@ -834,3 +834,82 @@ test("an agent that works on two runs keeps the screen until the last one ends",
     assert.equal(env.records.get("one").screenControl, undefined);
   } finally { await env.cleanup(); }
 });
+
+test("a project without a folder: the run asks for it, proposing where its agents work, and nothing is launched before", async () => {
+  const { env, service, run } = await screenRun();
+  try {
+    let folder = null;
+    service.deps.project = () => ({ id: "p1", name: "Projet", rootPath: folder, profileId: "me" });
+    service.deps.brandImages = { roots: () => [path.join(env.dir, "work")] };
+    assert.deepEqual(service.view(service.owned("p1", run.id)).folder, { path: null, proposals: [path.join(env.dir, "work")] });
+    await assert.rejects(service.launch("p1", run.id), (error) => error.statusCode === 409 && error.code === "no-folder" && /no folder/.test(error.message));
+    assert.equal(started(env).length, 0, "no agent starts in Noyau's own folder");
+    await assert.rejects(service.setStep("p1", run.id, "assets", { state: "done", by: "agent" }), /the project has no folder/);
+    await assert.rejects(service.setStep("p1", run.id, "handles", { state: "done", by: "agent", proof: "file:notes.txt" }), /this project has no folder/);
+    // The owner chooses it: the same run goes on.
+    folder = env.root;
+    const { run: launched } = await service.launch("p1", run.id);
+    assert.deepEqual(launched.folder, { path: env.root, proposals: [] });
+    assert.match(started(env)[0].input.prompt, new RegExp(`Project folder: ${env.root}`));
+  } finally { await env.cleanup(); }
+});
+
+test("a question is withdrawn by its agent, and goes when its step is closed; a waiting agent is told", async () => {
+  const { env, service, run } = await screenRun();
+  try {
+    const cleared = [];
+    service.deps.clearQuestion = (_run, id) => cleared.push(id);
+    const ids = () => service.view(service.owned("p1", run.id)).questions.map((item) => item.id);
+    const first = (await service.ask("p1", run.id, { question: "Which category?", stepId: "handles" })).question;
+    const second = (await service.ask("p1", run.id, { question: "Keep this name?", stepId: "bio" })).question;
+    const waiting = service.questionStatus("p1", run.id, first.id, { waitMs: 5_000 });
+    assert.equal((await service.withdraw("p1", run.id, first.id)).withdrawn, true);
+    assert.equal((await waiting).withdrawn, true);
+    assert.equal((await service.withdraw("p1", run.id, first.id)).withdrawn, true, "twice is not an error");
+    assert.deepEqual(ids(), [second.id]);
+    await service.setStep("p1", run.id, "bio", { state: "skipped" });
+    assert.deepEqual(ids(), []);
+    assert.deepEqual(cleared, [first.id, second.id], "their notifications are dismissed");
+    assert.equal(service.view(service.owned("p1", run.id)).founder.left, (await service.founderTodo("p1")).filter((item) => item.kind !== "question").length);
+    // A question asked about a closed step stays: it was asked knowing that.
+    const later = (await service.ask("p1", run.id, { question: "Another bio later?", stepId: "bio" })).question;
+    await service.inventory(service.owned("p1", run.id));
+    assert.deepEqual(ids(), [later.id]);
+    await assert.rejects(service.withdraw("p1", run.id, "pbq-nothing"), /not found/);
+  } finally { await env.cleanup(); }
+});
+
+test("an account that already exists: no password is generated or asked, and the login step is not required", async () => {
+  const { env, service, run } = await screenRun();
+  try {
+    await service.remove("p1", run.id);
+    const proposal = await service.prefill("p1", "youtube-channel");
+    const made = (await service.apply("me", "p1", "youtube-channel", { inputs: { ...proposal.values, email: "hi@projet.test", account: "existing" } })).run;
+    assert.equal(made.credential.source, "existing");
+    assert.equal(made.steps.find((step) => step.id === "credentials").state, "skipped");
+    const brief = service.brief(service.owned("p1", made.id), service.book("youtube-channel"), service.book("youtube-channel").agents[0]);
+    assert.match(brief, /never run signup, never generate, ask or store a password/);
+    assert.doesNotMatch(brief, /fill-secret --generate --name/);
+    // Said for one network only: the next one starts from the other answers.
+    await fs.writeFile(path.join(env.dir, "catalog", "x-account.json"), await fs.readFile(path.join(BOOK_DIR, "x-account.json"), "utf8"));
+    await service.load();
+    const other = await service.prefill("p1", "x-account");
+    assert.deepEqual([other.values.email, other.values.account], ["hi@projet.test", undefined]);
+  } finally { await env.cleanup(); }
+});
+
+test("an agent that finds the account asks the founder, whose yes drops the password and can be taken back", async () => {
+  const { env, service, run } = await screenRun();
+  try {
+    service.owned("p1", run.id).founderLanguage = "fr";
+    const { question } = await service.askExistingAccount("p1", run.id);
+    assert.deepEqual(question.options, ["Oui, il existe déjà", "Non, à créer"]);
+    const source = () => service.owned("p1", run.id).credential.source;
+    const credentials = () => service.owned("p1", run.id).steps.credentials.state;
+    assert.equal(source(), "generate");
+    await service.answer("p1", run.id, question.id, { option: question.options[0] });
+    assert.deepEqual([source(), credentials()], ["existing", "skipped"]);
+    await service.undoAnswer("p1", run.id, question.id);
+    assert.deepEqual([source(), credentials()], ["generate", "todo"]);
+  } finally { await env.cleanup(); }
+});

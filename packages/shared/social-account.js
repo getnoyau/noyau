@@ -83,6 +83,7 @@ export const GENERATED_FILE = /^[a-z]+-(?:avatar|banner)-[1-3]-\d+(?:_\d+)?\.png
 export const ACCOUNT_FORM = [
   { id: "brand", type: "text", label: "Brand name", required: true, min: 2, max: 40, help: "Display name on the profile." },
   { id: "email", type: "email", label: "E-mail for the account", required: true, max: 200, help: "Codes and recovery mails arrive here. Use a brand address you can read." },
+  { id: "account", type: "choice", label: "Account", required: false, options: ["new", "existing"], help: "An account already signed in gets no new password." },
   { id: "password", type: "secret", label: "Password", required: false, max: 200, help: "Leave empty: a strong one is generated and saved to the vault, you never type it." },
   { id: "handles", type: "text", label: "Handle wishes", required: false, max: 200, help: "Comma separated, in order of preference. The brand name is tried after them." },
   { id: "bio", type: "textarea", label: "Bio", required: false, max: 500, help: "Shortened to each network's limit, at a word boundary." },

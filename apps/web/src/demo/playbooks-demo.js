@@ -243,7 +243,7 @@ export function createPlaybooksDemo({ books = SHIPPED, now = () => Date.now(), p
       if (book.form) {
         const checked = validateAccountForm(body.inputs || {});
         if (!checked.ok) throw Object.assign(fail(Object.values(checked.errors)[0]), { body: { fields: checked.errors } });
-        account = { inputs: checked.values, credential: { name: vaultName(book.form.network, checked.values.brand), source: checked.secrets.password ? "founder" : "generate" } };
+        account = { inputs: checked.values, credential: { name: vaultName(book.form.network, checked.values.brand), source: checked.secrets.password ? "founder" : checked.values.account === "existing" ? "existing" : "generate" } };
       }
       const run = { id: `demo-run-${++seq}`, playbookId: book.id, projectId, status: "active", settings: defaultSettings(book), quizAt: null, steps: {}, access: {}, gates: {}, prereqs: {}, confirmed: {}, created: [], agentIds: {}, startedAt: now(), updatedAt: now(), launchedAt: null, ...account };
       runs.set(run.id, run);

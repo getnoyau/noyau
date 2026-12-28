@@ -27,6 +27,8 @@ const USAGE = `Usage:
        Ask the founder a yes/no (default) or a choice: a card with buttons on the run and a notification.
        --wait blocks until the answer and prints it (exit 2 on timeout: the answer still reaches your conversation)
   node scripts/noyau-playbook.mjs question <run> <question id> [--wait] [--timeout <minutes>]   Read (or wait for) an answer
+  node scripts/noyau-playbook.mjs withdraw <run> <question id>   Take back a question that no longer matters
+  node scripts/noyau-playbook.mjs existing-account <run> [--wait]   The account already exists: ask the founder, so that no password is made
   node scripts/noyau-playbook.mjs connections <run>        For a playbook that connects a plugin: which keys it has, and which accounts the plugin reads
   node scripts/noyau-playbook.mjs connect <run> <access>     Authorization URL for an access whose client ID and secret are in the vault:
        the founder approves it in Chrome, Noyau exchanges the code and stores the tokens`;
@@ -97,6 +99,7 @@ export function questionBody(flags) {
 
 export function formatQuestion(question) {
   const choices = question.options.join(" / ");
+  if (question.withdrawn) return `${question.id} · withdrawn, no answer needed · ${question.question}`;
   if (!question.answer) return `${question.id} · waiting for the founder · ${question.question} [${choices}]`;
   const answer = [question.answer.option, question.answer.text].filter(Boolean).join(" — ");
   return `${question.id} · answered: ${answer} · ${question.question}`;
@@ -108,7 +111,7 @@ async function waitAnswer(api, run, id, minutes) {
   let question = null;
   while (Date.now() < deadline) {
     question = await api(`/api/agent/playbooks/${encodeURIComponent(run)}/questions/${encodeURIComponent(id)}?waitMs=${Math.min(POLL_MS, Math.max(1000, deadline - Date.now()))}`);
-    if (question.answer) return question;
+    if (question.answer || question.withdrawn) return question;
   }
   return question;
 }
@@ -195,6 +198,23 @@ async function main() {
     if (!id) throw new Error(USAGE);
     const item = await api(`/api/agent/reviews/${encodeURIComponent(id)}/applied`, { method: "POST", body: JSON.stringify({ comments }) });
     console.log(formatReview(item));
+    return;
+  }
+  if (command === "withdraw") {
+    if (!rest[0] || !rest[1]) throw new Error(USAGE);
+    console.log(formatQuestion(await api(`/api/agent/playbooks/${encodeURIComponent(rest[0])}/questions/${encodeURIComponent(rest[1])}`, { method: "DELETE" })));
+    return;
+  }
+  if (command === "existing-account") {
+    if (!rest[0] || rest[0].startsWith("--")) throw new Error(USAGE);
+    const flags = parseFlags(rest.slice(1));
+    let question = await api(`/api/agent/playbooks/${encodeURIComponent(rest[0])}/existing-account`, { method: "POST", body: "{}" });
+    if (flags.wait && !question.answer) {
+      process.stderr.write("Waiting for the founder's answer (notified)...\n");
+      question = await waitAnswer(api, rest[0], question.id, Number(flags.timeout) || DEFAULT_WAIT_MINUTES);
+      if (!question.answer) process.exitCode = 2;
+    }
+    console.log(formatQuestion(question));
     return;
   }
   if (command === "ask" || command === "question") {

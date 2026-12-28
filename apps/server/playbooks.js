@@ -31,6 +31,15 @@ const MAX_ANSWER_TEXT = 1000;
 const YES_NO = { fr: ["Oui", "Non"], es: ["Sí", "No"], de: ["Ja", "Nein"], en: ["Yes", "No"] };
 export const NUDGE_MESSAGE = "[Noyau] The founder asks you to continue this run: re-read the steps with noyau-playbook and do the next one; write step notes in the founder's language.";
 
+// A playbook that writes into the project: an account's images, or a step proved by a file.
+const needsFolder = (book) => Boolean(book.form) || [...list(book.steps), ...list(book.prerequisites)].some((item) => list(item.detect?.files).length);
+export const NO_FOLDER = "This project has no folder: the playbook writes its files there. Choose one on the run's screen, then start the agents.";
+const ACCOUNT_EXISTS = {
+  fr: ["Ce compte existe-t-il déjà, connecté dans le navigateur, sans mot de passe à créer ?", "Oui, il existe déjà", "Non, à créer"],
+  es: ["¿Esta cuenta ya existe, con la sesión abierta en el navegador, sin contraseña que crear?", "Sí, ya existe", "No, hay que crearla"],
+  de: ["Gibt es dieses Konto schon, im Browser angemeldet, ohne neues Passwort?", "Ja, es besteht", "Nein, neu anlegen"],
+  en: ["Does this account already exist, signed in in the browser, with no password to create?", "Yes, it exists", "No, create it"],
+};
 const fail = (message, statusCode = 400) => Object.assign(new Error(message), { statusCode });
 const clean = (value, max) => String(value ?? "").trim().slice(0, max);
 const list = (value) => (Array.isArray(value) ? value : []);
@@ -182,10 +191,63 @@ export class PlaybookService {
   }
 
   async save(run) {
+    await this.dropStaleQuestions(run);
     if (["done", "removed"].includes(run.status) && run.screenGrants) await this.endScreen(run);
     run.updatedAt = this.now();
     await this.store.set(run.id, run);
     return run;
+  }
+
+  // A question about a step that has been closed since it was asked no longer matters.
+  async dropStaleQuestions(run) {
+    const stale = list(run.questions).filter((question) => {
+      const step = question.stepId ? run.steps?.[question.stepId] : null;
+      // afterClose: asked about a step already closed, knowing that.
+      return !question.answer && !question.afterClose && ["done", "skipped"].includes(step?.state);
+    });
+    for (const question of stale) await this.removeQuestion(run, question);
+  }
+
+  // Off every screen and the inbox; the id is kept so that an agent waiting on it is told rather than left with "not found".
+  async removeQuestion(run, question) {
+    run.questions = list(run.questions).filter((item) => item !== question);
+    run.withdrawn = [...list(run.withdrawn), { id: question.id, stepId: question.stepId, question: question.question, options: question.options }].slice(-20);
+    this.wake(question.id);
+    await Promise.resolve(this.deps.clearQuestion?.(run, question.id)).catch(() => {});
+  }
+
+  // The agent takes back a question it no longer needs answered.
+  async withdraw(projectId, runId, questionId) {
+    return this.serial(projectId, async () => {
+      const run = this.owned(projectId, runId);
+      const gone = list(run.withdrawn).find((item) => item.id === questionId);
+      if (gone) return { ...gone, answer: null, withdrawn: true };
+      const question = this.question(run, questionId);
+      if (question.answer) throw fail("This question already has an answer.", 409);
+      if (question.kind === "failure") throw fail("Noyau asked this question about a failed step: only the founder answers it.", 403);
+      await this.removeQuestion(run, question);
+      await this.save(run);
+      return { ...run.withdrawn.at(-1), answer: null, withdrawn: true };
+    });
+  }
+
+  // An agent finds the account already there: the founder says so, and then no password is asked or generated.
+  async askExistingAccount(projectId, runId, { agentId } = {}) {
+    const run = this.owned(projectId, runId);
+    if (!this.book(run.playbookId).form) throw fail("This playbook creates no account.", 409);
+    const [question, yes, no] = ACCOUNT_EXISTS[String(run.founderLanguage || "").slice(0, 2)] || ACCOUNT_EXISTS.en;
+    return this.ask(projectId, runId, { question, options: [yes, no], agentId, kind: "account" });
+  }
+
+  // The project's folder for a playbook that needs one, and what to propose when it has none: where its other agents work.
+  folderOf(run, book) {
+    const folder = this.deps.project?.(run.projectId)?.rootPath;
+    if (folder) return { path: path.resolve(folder), proposals: [] };
+    if (!needsFolder(book)) return null;
+    const own = path.isAbsolute(this.scriptPath) ? path.dirname(path.dirname(this.scriptPath)) : null;
+    // Noyau's own folder is where an agent without a project folder starts: never a proposal.
+    const proposals = list(this.deps.brandImages?.roots(run.projectId)).filter((root) => root !== own).slice(0, 4);
+    return { path: null, proposals };
   }
 
   // Idempotent: an active or paused run of the same playbook is resumed, never duplicated.
@@ -230,6 +292,8 @@ export class PlaybookService {
     const same = previous.find((run) => run.playbookId === playbookId);
     const remembered = same?.inputs || previous[0]?.inputs || null;
     const values = remembered ? { ...proposal, ...remembered } : proposal;
+    // Whether the account exists is said for one network only.
+    if (!same) delete values.account;
     const found = images ? await images.locate(projectId, proposal.avatar) : null;
     if (remembered && images) {
       // An earlier answer that is gone, or that fell back to Noyau's logo, gives way to the project's own.
@@ -243,7 +307,8 @@ export class PlaybookService {
   checkForm(book, inputs, passwordGiven = false) {
     const { values, secrets, errors, ok } = validateAccountForm(inputs || {});
     if (!ok) throw Object.assign(fail(Object.values(errors)[0]), { fields: errors });
-    return { inputs: values, credential: { name: vaultName(book.form.network, values.brand), source: secrets.password || passwordGiven ? "founder" : "generate" } };
+    const source = secrets.password || passwordGiven ? "founder" : values.account === "existing" ? "existing" : "generate";
+    return { inputs: values, credential: { name: vaultName(book.form.network, values.brand), source } };
   }
 
   cleanSettings(book, input = {}, previous = {}) {
@@ -290,7 +355,7 @@ export class PlaybookService {
     const urls = await this.urlFacts(book);
     const plugins = new Set([...book.steps, ...list(book.prerequisites)].map((item) => item.detect?.plugin).filter((id) => id && this.deps.pluginReady?.(id, run.profileId)));
     const connected = plan(book, run.settings).access.filter((item) => item.create).every((item) => run.access[item.id]?.linked);
-    return { secrets, files, agents, automations, cloudflare, credential, chrome: this.chromeReady(run), account, urls, plugins, connected, entries: list(vault?.entries), comments: this.deps.commentFacts?.(run.projectId) || null };
+    return { hasFolder: Boolean(project?.rootPath), secrets, files, agents, automations, cloudflare, credential, chrome: this.chromeReady(run), account, urls, plugins, connected, entries: list(vault?.entries), comments: this.deps.commentFacts?.(run.projectId) || null };
   }
 
   // The vault login an agent may type for a network: the one of its account playbook, else the only one with its name. Two are the founder's to tell apart.
@@ -403,8 +468,14 @@ export class PlaybookService {
       // A token that just appeared is unchecked (null), not failed; a failed check stays failed until re-verified.
       run.access[item.id] = { ...current, present, ok: present && current.present ? current.ok ?? null : null, ...(item.vaultLogin ? { logins: this.loginsFor(run.projectId, item, facts.entries).map((login) => login.entry) } : {}) };
     }
+    const isKeptElsewhere = run.credential?.source === "existing";
     for (const step of book.steps) {
       const state = run.steps[step.id] ||= { state: "todo", by: null, at: null, note: "" };
+      // The founder's existing account: there is no login to put in the vault.
+      if (step.detect?.credential && state.state !== "done") {
+        if (isKeptElsewhere && !facts.credential) { if (state.state !== "skipped") Object.assign(state, { state: "skipped", by: "founder", at, elsewhere: true }); continue; }
+        if (state.elsewhere) { Object.assign(state, { state: "todo", by: null, at: null }); delete state.elsewhere; }
+      }
       if (state.state === "done" || state.state === "skipped") continue;
       const accessDone = step.access ? run.access[step.access]?.present && run.access[step.access]?.ok !== false : false;
       if (accessDone || detectStep(step.detect, facts)) Object.assign(state, { state: "done", by: "inventory", at });
@@ -428,6 +499,8 @@ export class PlaybookService {
     const book = this.book(run.playbookId);
     const chrome = list(book.prerequisites).filter((item) => item.detect?.chrome);
     const view = chrome.length ? runView(book, { ...run, prereqs: { ...run.prereqs, ...Object.fromEntries(chrome.map((item) => [item.id, this.chromeReady(run)])) } }) : runView(book, run);
+    const folder = this.folderOf(run, book);
+    if (folder) view.folder = folder;
     if (chrome.length) Object.assign(view, this.browserState(run));
     // A site an agent of the run waits to have allowed in Chrome is the founder's turn too.
     const sites = run.status === "active" || run.status === "paused" ? list(this.deps.sitesWaiting?.(run)) : [];
@@ -581,7 +654,7 @@ export class PlaybookService {
 
   // A yes/no or a choice for the founder: a card on the run, a notification, an answer the agent can wait on.
   // Asking the same open question again returns it instead of a duplicate.
-  async ask(projectId, runId, { question, options, stepId, agentId } = {}) {
+  async ask(projectId, runId, { question, options, stepId, agentId, kind } = {}) {
     const text = clean(question, MAX_QUESTION);
     if (!text) throw fail("Write the question for the founder.");
     const choices = [...new Set(list(options).map((option) => clean(option, MAX_OPTION)).filter(Boolean))].slice(0, MAX_OPTIONS);
@@ -595,7 +668,7 @@ export class PlaybookService {
       const open = run.questions.find((item) => !item.answer && item.question === text && (item.stepId || null) === (stepId || null));
       if (open) return { question: open, run, created: false };
       this.markActed(run);
-      const item = { id: `pbq-${crypto.randomBytes(5).toString("hex")}`, stepId: stepId || null, question: text, options: choices.length ? choices : this.defaultOptions(run), by: agentId || null, askedAt: this.now(), answer: null, actedAt: null };
+      const item = { id: `pbq-${crypto.randomBytes(5).toString("hex")}`, stepId: stepId || null, question: text, options: choices.length ? choices : this.defaultOptions(run), by: agentId || null, askedAt: this.now(), answer: null, actedAt: null, ...(kind ? { kind } : {}), ...(step && ["done", "skipped"].includes(run.steps[step.id]?.state) ? { afterClose: true } : {}) };
       run.questions.push(item);
       await this.save(run);
       return { question: item, run, created: true };
@@ -606,9 +679,13 @@ export class PlaybookService {
 
   // The agent's side: the question with its answer, waiting up to waitMs for one.
   async questionStatus(projectId, runId, questionId, { waitMs = 0 } = {}) {
-    const current = () => this.question(this.owned(projectId, runId), questionId);
+    const current = () => {
+      const run = this.owned(projectId, runId);
+      const gone = list(run.withdrawn).find((item) => item.id === questionId);
+      return gone ? { ...gone, answer: null, withdrawn: true } : this.question(run, questionId);
+    };
     const question = current();
-    if (question.answer || waitMs <= 0) return question;
+    if (question.answer || question.withdrawn || waitMs <= 0) return question;
     await new Promise((resolve) => {
       const done = () => { clearTimeout(timer); this.waiters.get(questionId)?.delete(done); resolve(); };
       const timer = setTimeout(done, waitMs);
@@ -637,6 +714,11 @@ export class PlaybookService {
       question.actedAt = null;
       await this.save(run);
       if (question.kind === "failure") await this.settleFailure(run, question, question.answer);
+      if (question.kind === "account" && question.answer.option === question.options[0] && run.credential) {
+        question.previousSource = run.credential.source;
+        run.credential.source = "existing";
+        await this.inventory(run);
+      }
       return { run, question };
     });
     this.wake(questionId);
@@ -655,7 +737,11 @@ export class PlaybookService {
       if (question.actedAt) throw fail("The agent has already acted on this answer.", 409);
       const previous = question.answer;
       question.answer = null;
-      await this.save(run);
+      if (question.previousSource) {
+        run.credential.source = question.previousSource;
+        delete question.previousSource;
+        await this.inventory(run);
+      } else await this.save(run);
       return { run, question, previous };
     });
     void this.tellAsker(run, question, `[Noyau] The founder took back their answer '${previous.option || previous.text}' to: ${question.question}\nDo not act on it. Wait for the new answer: node ${this.scriptPath} question ${run.id} ${question.id} --wait`);
@@ -786,6 +872,7 @@ export class PlaybookService {
       const project = this.deps.project?.(projectId) || null;
       const missing = plan(book, run.settings).access.filter((item) => !item.optional && !agentSetupPending(run, item) && !(run.access[item.id]?.present && run.access[item.id]?.ok !== false));
       if (missing.length) throw fail(`Access session incomplete: ${missing.map((item) => item.service).join(", ")}.`, 409);
+      if (needsFolder(book) && !project?.rootPath) throw Object.assign(fail(NO_FOLDER, 409), { code: "no-folder" });
       const usesBrowser = needsBrowser(book) || plan(book, run.settings).access.some((item) => item.setup && agentSetupPending(run, item));
       if (usesBrowser) run.launchMode = await this.launchBrowser(run, book);
       // Full control: the agents this launch briefs or starts, and only these, may use the screen until the run ends.
@@ -858,7 +945,7 @@ export class PlaybookService {
       `State and steps: node ${this.scriptPath} status ${run.id}`,
       ...(this.books.get(run.playbookId)?.panel === "comments" ? [`Comments: node ${path.join(path.dirname(this.scriptPath), "noyau-comments.mjs")} help`] : []),
       `Close a step: node ${this.scriptPath} step ${run.id} <step> done "<what you did>" [--proof <https url | file:<path> | vault:<NAME>>] (doing, waiting, failed, done). A step is done only when its check passes: Noyau verifies the proof and refuses otherwise. If a step fails, report it with "failed" and the reason, try another way, and report again: the second failure asks the founder one question. After a crash or a restart, resume at the first step that is not done; never redo a verified step.`,
-      `Any yes/no or choice for the founder (accept a policy, pick a category, confirm a step): node ${this.scriptPath} ask --run ${run.id} [--step <step>] --question "…" [--option "A" --option "B"] --wait. Never put a question only in a step note: the founder gets no button and no notification for it.`,
+      `Any yes/no or choice for the founder (accept a policy, pick a category, confirm a step): node ${this.scriptPath} ask --run ${run.id} [--step <step>] --question "…" [--option "A" --option "B"] --wait. Never put a question only in a step note: the founder gets no button and no notification for it. A question that no longer matters is taken back: node ${this.scriptPath} withdraw ${run.id} <question id>.`,
       `"Founder approval" step: submit the content with node ${this.scriptPath} review --run ${run.id} --step <step> --title "…" [--text-file f] [--kind image --file <project file>], then use comments and applied for their feedback.`,
       "Never ask for a token: they are in the project's Vault (noyau-agent.mjs vault list / inject). Never display them.",
     ].join("\n");
@@ -872,9 +959,11 @@ export class PlaybookService {
   brief(run, book, role) {
     const view = this.view(run);
     const mine = this.roleSteps(view, role);
+    const folder = this.deps.project?.(run.projectId)?.rootPath;
     const lines = [
       `# ${pick(book.title)} — ${pick(role.title) || role.role}`,
       pick(role.prompt) || "",
+      ...(folder ? [`Project folder: ${folder}. Images, files and file: proofs belong there, whatever folder you started in.`] : []),
       `Objectif : ${pick(book.goal)}`,
       `Fini quand : ${pick(book.done)}`,
       "",
@@ -931,7 +1020,9 @@ export class PlaybookService {
       `Account: ${account.label} for "${account.brand}", e-mail ${account.email}, language ${account.language}, tone ${account.tone}.`,
       `Handle candidates in order: ${account.handles.map((handle) => `@${handle}`).join(", ") || "none valid, ask the founder"}.`,
       `Bio (max ${account.bioMax} characters): ${account.bio || "write one from the project"}${account.link ? ` · Link: ${account.link}` : ""}.`,
-      `Vault entry for the login: ${run.credential?.name} (${run.credential?.source === "founder" ? "the founder gave the password: fill it with noyau-browser fill-secret --name " + run.credential?.name : "generated: noyau-browser fill-secret --generate --name " + run.credential?.name + ", which saves it to the vault before typing it"}). You never see the value.`,
+      run.credential?.source === "existing"
+        ? "The account already exists and is signed in in the browser; its password is kept by the founder, elsewhere. Create nothing, never run signup, never generate, ask or store a password. For the signup step, check that the account on screen is this brand's and close it with its public URL. Signed out: hand the browser to the founder with noyau-browser ask."
+        : `Vault entry for the login: ${run.credential?.name} (${run.credential?.source === "founder" ? "the founder gave the password: fill it with noyau-browser fill-secret --name " + run.credential?.name : "generated: noyau-browser fill-secret --generate --name " + run.credential?.name + ", which saves it to the vault before typing it"}). You never see the value. If you find the account already exists, do not create a password: node ${this.scriptPath} existing-account ${run.id} --wait asks the founder.`,
       `Full plan: node ${social} plan ${run.id} · images: node ${social} assets ${run.id} (refine: node ${social} ${account.assets.banner ? "banner" : "avatar"} ${run.id} --variant 1-3, design brief: node ${social} spec) · handle check: node ${social} check-handle ${book.form.network} <handle> · assisted sign-up: node ${social} signup ${run.id}`,
       run.browser === "chromium"
         ? "Browser: the founder chose the isolated mission browser for this run: noyau-browser open <url> --isolated."

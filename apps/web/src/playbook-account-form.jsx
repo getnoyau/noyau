@@ -9,6 +9,7 @@ import { fitText, handleCandidates, NETWORKS, validateAccountForm, vaultName } f
 
 // Field labels and hints come from the shared form (English, also used by the server); the interface shows them translated.
 const fieldText = (field, part) => { const key = `playbooks.field.${field.id}.${part}`; const text = tr(key); return text && text !== key ? text : field[part] || ""; };
+const ACCOUNT_LABEL = { new: "playbooks.accountNew", existing: "playbooks.accountExisting" };
 const TONE_LABEL = { friendly: "playbooks.toneFriendly", professional: "playbooks.toneProfessional", playful: "playbooks.tonePlayful", bold: "playbooks.toneBold" };
 
 function Field({ field, value, error, onChange, wide = false, readOnly = false }) {
@@ -16,7 +17,7 @@ function Field({ field, value, error, onChange, wide = false, readOnly = false }
   const common = { id, name: field.id, value: value ?? "", onChange: (event) => onChange(field.id, event.target.value), "aria-invalid": Boolean(error), "aria-describedby": `${id}-help` };
   let control;
   if (field.type === "textarea") control = <textarea {...common} rows={3} maxLength={field.max} readOnly={readOnly} />;
-  else if (field.type === "choice") control = <select {...common}>{field.options.map((option) => <option key={option} value={option}>{field.id === "language" ? LANGUAGE_LABEL[option] || option : tr(TONE_LABEL[option] || option)}</option>)}</select>;
+  else if (field.type === "choice") control = <select {...common}>{field.options.map((option) => <option key={option} value={option}>{field.id === "language" ? LANGUAGE_LABEL[option] || option : tr(TONE_LABEL[option] || ACCOUNT_LABEL[option] || option)}</option>)}</select>;
   else control = <input {...common} type={field.type === "secret" ? "password" : field.type === "email" ? "email" : field.type === "url" ? "url" : "text"} maxLength={field.max}
     autoComplete={field.type === "secret" ? "new-password" : field.type === "email" ? "email" : "off"} spellCheck={field.type === "textarea"} placeholder={field.type === "secret" ? tr("playbooks.leaveEmptyToGenerate") : field.type === "url" ? "https://" : ""} />;
   return <label className={`pb-account-field ${field.type === "textarea" || wide ? "wide" : ""}`} htmlFor={id}>
@@ -58,7 +59,7 @@ export default function AccountForm({ api, card, projects, projectId, onProject,
       .catch((failure) => { if (live) { setValues({}); setError(failure.message); } });
     return () => { live = false; };
   }, [api, card.id, projectId]);
-  const change = (id, value) => { setValues((current) => ({ ...current, [id]: value })); setErrors((current) => ({ ...current, [id]: undefined })); };
+  const change = (id, value) => { setValues((current) => ({ ...current, [id]: value, ...(id === "account" && value === "existing" ? { password: "" } : {}) })); setErrors((current) => ({ ...current, [id]: undefined })); };
   const preview = useMemo(() => values ? {
     handles: handleCandidates(form.network, values).slice(0, 4),
     bio: fitText(values.bio, network.bioMax),
@@ -87,7 +88,9 @@ export default function AccountForm({ api, card, projects, projectId, onProject,
     }, 600);
     return () => { live = false; clearTimeout(timer); };
   }, [api, card.id, projectId, brand, wishes, values === null]); // eslint-disable-line react-hooks/exhaustive-deps
-  const gridFields = form.fields.filter((field) => field.type !== "textarea" && field.type !== "asset");
+  const isExisting = values?.account === "existing";
+  // An account already there keeps its password: none is asked or made.
+  const gridFields = form.fields.filter((field) => field.type !== "textarea" && field.type !== "asset" && !(isExisting && field.id === "password"));
   const needsVault = Boolean(values?.password) && !(vault?.unlocked && vaultSessions.get(projectId));
   const submit = async (event) => {
     event.preventDefault();
@@ -135,7 +138,7 @@ export default function AccountForm({ api, card, projects, projectId, onProject,
       {preview && <dl className="pb-account-preview">
         <div><dt>{tr("playbooks.handlesTried")}</dt><dd className="pb-account-handles">{preview.handles.length ? preview.handles.map((handle) => <span key={handle} className={`pb-handle ${checks[handle] || ""}`} title={checks[handle] === "free" ? tr("playbooks.handleFree") : checks[handle] === "taken" ? tr("playbooks.handleTaken") : tr("playbooks.handleCheckedAtSignUp")}>@{handle}{checks[handle] === "free" ? <AppIcon name="check" size={11} /> : null}</span>) : tr("playbooks.noValidHandle")}</dd></div>
         <div><dt>{tr("playbooks.bioOnNetwork", network.label)}</dt><dd>{preview.bio ? `${preview.bio.length}/${network.bioMax}` : `0/${network.bioMax}`}</dd></div>
-        <div><dt>{tr("playbooks.loginInVault")}</dt><dd><code>{preview.entry}</code> · {values.password ? tr("playbooks.yourPassword") : tr("playbooks.generatedPassword")}</dd></div>
+        <div><dt>{tr("playbooks.loginInVault")}</dt><dd>{isExisting ? tr("playbooks.passwordElsewhere") : <><code>{preview.entry}</code> · {values.password ? tr("playbooks.yourPassword") : tr("playbooks.generatedPassword")}</>}</dd></div>
       </dl>}
       {needsVault && vault && <div className="pb-access-lock">
         <p className="pb-muted">{tr("playbooks.unlockVaultForPassword")}</p>

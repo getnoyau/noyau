@@ -9,6 +9,7 @@ import AccountForm from "./playbook-account-form.jsx";
 import ReviewQueue from "./playbooks-reviews.jsx";
 import RehearsalPanel from "./playbook-rehearsal.jsx";
 import { RunBrowsers, useRunBrowsers } from "./playbook-run-browser.jsx";
+import { ProjectFolderPrompt } from "./playbook-folder.jsx";
 import { QuestionCard, RunQuestions } from "./playbook-run-questions.jsx";
 import { agentPhase } from "./playbook-run-agent-live.jsx";
 import { SERVICE_LOGOS } from "./service-logos.js";
@@ -733,6 +734,7 @@ function RunScreen({ api, project, runId, card, initial, focus, focusBrowser = f
   // Refused answers: the reason shows beside the button that sends them, as the top of the page may be out of sight.
   const isQuizError = Boolean(error) && screen === "quiz" && cache.unsavedAnswers.get(runId)?.error === error;
   const accessMissing = list(view.access).filter((item) => !item.optional && !(item.present && item.ok !== false));
+  const noFolder = Boolean(view.folder && !view.folder.path);
   const manualLeft = view.steps.filter((step) => step.kind !== "access" && !finished(step) && (step.owner === "founder" || (step.state === "waiting" && step.gate === "approve"))).length;
   const goStep = (stepId) => {
     const step = view.steps.find((item) => item.id === stepId);
@@ -758,7 +760,7 @@ function RunScreen({ api, project, runId, card, initial, focus, focusBrowser = f
         <p className="pb-muted">{project.name}{view.status === "paused" ? ` · ${tr("common.paused")}` : view.status === "done" ? ` · ${tr("common.done")}` : ""}</p>
       </div>
       <div className="pb-run-actions">
-        {view.status === "active" && !view.launchedAt && <button type="button" className="primary" disabled={busy || accessMissing.length > 0 || waitsBrowser} title={waitsBrowser ? tr("playbooks.browserFirst") : accessMissing.length ? tr("playbooks.finishAccessSessionFirst") : ""} data-testid="playbook-launch" onClick={() => act(() => api(`${base}/launch`, { method: "POST", body: JSON.stringify({ founderLanguage: LANGUAGE }) }).then((reply) => reply.run || reply))}>{tr("playbooks.startAgents")}</button>}
+        {view.status === "active" && !view.launchedAt && <button type="button" className="primary" disabled={busy || accessMissing.length > 0 || waitsBrowser || noFolder} title={noFolder ? tr("playbooks.folderFirst") : waitsBrowser ? tr("playbooks.browserFirst") : accessMissing.length ? tr("playbooks.finishAccessSessionFirst") : ""} data-testid="playbook-launch" onClick={() => act(() => api(`${base}/launch`, { method: "POST", body: JSON.stringify({ founderLanguage: LANGUAGE }) }).then((reply) => reply.run || reply))}>{tr("playbooks.startAgents")}</button>}
         <button type="button" className="ghost" disabled={busy} aria-busy={check?.busy || false} data-testid="playbook-recheck" onClick={async () => {
           const before = foundCount(view);
           setCheck({ busy: true });
@@ -776,6 +778,7 @@ function RunScreen({ api, project, runId, card, initial, focus, focusBrowser = f
     {view.status === "active" && !view.launchedAt && list(view.playbook.agents).length > 0 && <QuotaForecast api={api} agents={list(view.playbook.agents).length} />}
     {error && !isQuizError && <p className="pb-error" role="alert">{error}</p>}
     {notice && <p className={`pb-result pb-run-notice ${notice.tone}`} role="status" data-testid="playbook-run-notice"><span>{notice.text}</span><button type="button" className="ghost" aria-label={tr("common.close")} onClick={() => setNotice(null)}><AppIcon name="close" size={14} /></button></p>}
+    {noFolder && view.status === "active" && <ProjectFolderPrompt api={api} projectId={project.id} proposals={view.folder.proposals} onSaved={() => api(`${base}/inventory`, { method: "POST" }).then(accept)} />}
     <RunQuestions view={view} onAnswer={onAnswer} onUndo={onUndoAnswer} busy={busy} />
     <RunBrowsers api={api} project={project} agents={browsers} focusBrowser={focusBrowser} onChanged={() => setBrowserTick((tick) => tick + 1)} onNudge={view.status === "active" ? nudge : null} nudging={nudging} />
     <StageBar view={view} onGo={goStep} waiting={waiting} idleAgent={idleAgent} onAllow={allowFromBanner} />

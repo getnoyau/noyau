@@ -34,6 +34,7 @@ export function checkpointOf(book, run) {
 // Which parts of a step's check do not hold, in words the agent and the founder can act on.
 export function failingChecks(detect, facts) {
   const out = [];
+  if (list(detect?.files).length && facts.hasFolder === false) return ["the project has no folder: the owner chooses it on the run's screen"];
   for (const name of list(detect?.secrets)) if (!facts.secrets.has(name)) out.push(`vault entry ${name} is missing`);
   if (list(detect?.files).length && !list(detect.files).some((file) => facts.files.has(file))) out.push(`none of the files exists: ${detect.files.join(", ")}`);
   for (const url of list(detect?.urls)) if (!facts.urls?.has(url)) out.push(`${url} does not answer`);
@@ -87,6 +88,7 @@ export const checkpointMethods = {
     if (given.kind === "vault") return facts.secrets.has(given.value) ? { ok: true, ...given } : { ok: false, reason: `vault entry ${given.value} is missing` };
     if (given.kind === "file") {
       const root = this.deps.project?.(run.projectId)?.rootPath;
+      if (!root) return { ok: false, reason: `this project has no folder, so file ${given.value} cannot be checked: the owner chooses it on the run's screen` };
       const target = root ? path.resolve(root, given.value) : null;
       const inside = target && (target === path.resolve(root) || target.startsWith(path.resolve(root) + path.sep));
       return inside && await fs.stat(target).then(() => true, () => false) ? { ok: true, ...given } : { ok: false, reason: `file ${given.value} does not exist in the project` };

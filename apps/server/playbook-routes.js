@@ -316,6 +316,11 @@ export function agentPlaybookRoutes({ playbooks, callerProject, oauth = null, br
     const { question } = await playbooks.ask(projectId, request.params.run, { question: request.body?.question, options: request.body?.options, stepId: request.body?.stepId, agentId });
     return question;
   }));
+  router.delete("/:run/questions/:question", handle((request) => playbooks.withdraw(callerProject(request).projectId, request.params.run, request.params.question)));
+  router.post("/:run/existing-account", handle(async (request) => {
+    const { projectId, agentId } = callerProject(request);
+    return (await playbooks.askExistingAccount(projectId, request.params.run, { agentId })).question;
+  }));
   router.post("/:run/access/:item/connect", handle(async (request) => {
     const { projectId, agentId } = callerProject(request);
     if (!oauth) throw refuse("OAuth connections are not available on this server.", 503);

@@ -1780,6 +1780,7 @@ const playbooks = new PlaybookService({
     },
     notifyAgentDown: (run, { title }) => inboxNotify(run.profileId, { kind: "agent", title: "A playbook agent could not be restarted", body: `The agent stopped at "${title}" and Noyau could not restart it. Open the run to resume it.`, tag: `playbook-agent-down-${run.id}`, url: `/?view=playbooks&project=${encodeURIComponent(run.projectId)}&run=${encodeURIComponent(run.id)}` }),
     notifyStuck: (run, { title, minutes }) => inboxNotify(run.profileId, { kind: "agent", title: "A playbook has stopped moving", body: `Nothing moved for ${minutes} minutes at "${title}". Open the run to see what is missing.`, tag: `playbook-stuck-${run.id}`, url: `/?view=playbooks&project=${encodeURIComponent(run.projectId)}&run=${encodeURIComponent(run.id)}` }),
+    clearQuestion: (run, questionId) => reminders.dismissTag(run.profileId, `playbook-question-${questionId}`),
     notifyQuestion: (run, question) => {
       const entry = question.by ? store.get(question.by) : null;
       const url = `/?view=playbooks&project=${encodeURIComponent(run.projectId)}&run=${encodeURIComponent(run.id)}`;
