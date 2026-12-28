@@ -11,8 +11,9 @@ const GRANTS = [["screen", "screenControl.grantScreen"], ["accessibility", "scre
 
 // The one sentence that says where the owner stands.
 export function helperState(helper) {
-  if (helper.service?.reason) return "computerSetup.missing.service";
   if (!helper.installed) return "screenControl.helperMissing";
+  // The card above says it, with the way to fix it.
+  if (helper.service?.reason) return null;
   if (helper.problem === "refused") return "screenControl.helperRefused";
   if (helper.problem) return "screenControl.helperSilent";
   const { permissions } = helper;
@@ -69,7 +70,7 @@ export function ScreenHelper({ api, revision = "", onChange = () => {}, onState 
   const failed = !error && job?.state === "failed" ? tr(errorKey({ code: job.code })) : "";
   return (
     <span className="screen-helper" data-testid="screen-helper">
-      <small role="status">{tr(helperState(helper))}</small>
+      {helperState(helper) && <small role="status">{tr(helperState(helper))}</small>}
       {outdated && <small>{tr("screenControl.helperOutdated")}</small>}
       {permissions && (
         <ul className="screen-helper-grants">
