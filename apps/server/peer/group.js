@@ -11,18 +11,32 @@ import { PeerError } from "./limits.js";
 /** @typedef {{ id: string, name: string, signKey: string, boxKey: string, pin: string, addresses: { host: string, port: number }[], role: "takeover" | "keep", repository: string | null, keys: Record<string, string> }} Member */
 /**
  * `removed` remembers the members taken out, by their pairing, so that a list made without knowing cannot bring one back.
- * @typedef {{ groupId: string, epoch: number, version: number, activeId: string, from: { memberId: string, epoch: number, number: number } | null, members: Member[], removed?: { id: string, repository: string }[], sig: string }} List
+ * @typedef {{ groupId: string, epoch: number, version: number, activeId: string, from: { memberId: string, epoch: number, number: number } | null, members: Member[], removed?: { id: string, repository: string }[],
+ *   auto?: boolean, by?: "owner" | "election", votes?: { from: string, proof: string }[], sig: string }} List
  */
 
 /** Removals a list carries. */
 export const REMOVED = 100;
 
 /**
- * Of two lists two machines signed for the same epoch, the one every member keeps: it started from the newer copy, else
- * a fixed order of the machines decides.
+ * Of two lists two machines signed for the same epoch, the one every member keeps: the owner's press over an election,
+ * then the one that started from the newer copy, else a fixed order of the machines.
  * @param {List} a @param {List} b
  */
-export const outranks = (a, b) => ((a.from?.epoch || 0) - (b.from?.epoch || 0) || (a.from?.number || 0) - (b.from?.number || 0) || a.activeId.localeCompare(b.activeId)) > 0;
+export const outranks = (a, b) => (Number(a.by !== "election") - Number(b.by !== "election") || (a.from?.epoch || 0) - (b.from?.epoch || 0)
+  || (a.from?.number || 0) - (b.from?.number || 0) || a.activeId.localeCompare(b.activeId)) > 0;
+
+/** What a voter signs for a candidate. */
+export const voteOf = (groupId, epoch, candidate, voter) => ({ groupId, epoch, candidate, voter });
+
+/** A machine no person chose leads only with the votes of more than half of the members known here, three at least. */
+function elected(held, next) {
+  const voters = new Set((Array.isArray(next.votes) ? next.votes : []).filter((vote) => {
+    const voter = memberOf(held, vote?.from);
+    return voter && verify(voter.signKey, voteOf(next.groupId, next.epoch, next.activeId, voter.id), vote.proof);
+  }).map((vote) => vote.from));
+  return held.members.length >= 3 && voters.size > held.members.length / 2;
+}
 
 /** Lists kept, so that a member that was away can follow each step it missed. */
 export const HISTORY = 20;
@@ -58,6 +72,8 @@ export function follow(held, next) {
   if (next.epoch < held.epoch) throw new PeerError(409, "superseded", "Another machine took over since.");
   // A member's key never changes: a new key is a new member.
   if (next.members.some((item) => { const before = memberOf(held, item.id); return before && before.signKey !== item.signKey; })) throw new PeerError(400, "bad-request", "Invalid membership list.");
+  // A change of leader by election proves itself, at a higher epoch or against another machine of the same one.
+  if (next.by === "election" && (next.epoch > held.epoch || next.activeId !== held.activeId) && !elected(held, next)) throw new PeerError(403, "not-elected", "These votes do not make a majority.");
   if (next.epoch > held.epoch) return "newer";
   if (next.activeId !== held.activeId) {
     if (outranks(next, held)) return "newer";

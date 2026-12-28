@@ -9,7 +9,7 @@ import { promisify } from "node:util";
 import { machines, put } from "../test-support/peer-machines.js";
 import { keepApart } from "./apart.js";
 import { pickCopies } from "./copies.js";
-import { groupStore, memberOf, signList } from "./group.js";
+import { groupStore, memberOf, signList, voteOf } from "./group.js";
 import { loadIdentity } from "./identity.js";
 import { standbyRefusal, standbyState } from "./member.js";
 import { bodyHash, proofHeaders } from "./signed.js";
@@ -243,4 +243,24 @@ test("edits never committed on the replaced machine are listed by repository and
   const aside = await fs.readdir(path.join(apart.folder, "uncommitted"));
   const contents = await Promise.all(aside.map((name) => fs.readFile(path.join(apart.folder, "uncommitted", name, "kept.txt"), "utf8")));
   assert.deepEqual(contents.sort(), ["an agent's edit\n", "edited alone\n"]);
+});
+
+test("an elected list is followed only with the signed votes of a majority, and the owner's outranks it", async (t) => {
+  const base = await fs.mkdtemp(path.join((await import("node:os")).tmpdir(), "noyau-votes-"));
+  t.after(() => fs.rm(base, { recursive: true, force: true }));
+  const ids = {};
+  for (const name of "ABC") ids[name] = await loadIdentity(path.join(base, name));
+  const members = Object.entries(ids).map(([name, item]) => ({ id: item.id, name, signKey: item.signKey, boxKey: item.boxKey, pin: "p", addresses: [], role: "takeover", repository: null, keys: {} }));
+  const list = (name, epoch, extra = {}) => signList({ groupId: "group-1", epoch, version: epoch, activeId: ids[name].id, from: null, members, ...extra }, ids[name]);
+  const votes = (epoch, candidate, voters) => [...voters].map((voter) => ({ from: ids[voter].id, proof: ids[voter].sign(voteOf("group-1", epoch, ids[candidate].id, ids[voter].id)) }));
+  const first = list("A", 1);
+  const store = groupStore(path.join(base, "held"));
+  await store.set(first);
+  for (const bad of [[], votes(2, "B", "B"), votes(1, "B", "BC"), [...votes(2, "B", "B"), ...votes(2, "B", "B")], votes(2, "C", "BC")]) {
+    await assert.rejects(store.accept("group-1", [list("B", 2, { by: "election", votes: bad })]), { code: "not-elected" });
+  }
+  assert.equal((await store.accept("group-1", [list("B", 2, { by: "election", votes: votes(2, "B", "BC") })])).epoch, 2);
+  // The owner pressed on another machine for the same epoch: that one wins, whatever the order of the two machines.
+  assert.equal((await store.accept("group-1", [list("A", 2, { by: "owner" })])).activeId, ids.A.id);
+  await assert.rejects(store.accept("group-1", [list("B", 2, { by: "election", votes: votes(2, "B", "BC") })]), { code: "superseded" });
 });

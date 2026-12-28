@@ -62,7 +62,8 @@ async function writeList(source, identity) {
   if (held && shape(held.members) === shape(next)) return held;
   const out = (held?.members || []).filter((item) => item.repository && !next.some((other) => other.id === item.id)).map(({ id, repository }) => ({ id, repository }));
   const removed = [...(held?.removed || []), ...out].slice(-REMOVED);
-  const list = signList({ groupId: data.groupId, epoch: held?.epoch || 1, version: (held?.version || 0) + 1, activeId: identity.id, from: held?.from || null, members: next, removed }, identity);
+  const list = signList({ groupId: data.groupId, epoch: held?.epoch || 1, version: (held?.version || 0) + 1, activeId: identity.id, from: held?.from || null, members: next, removed,
+    ...(held?.by ? { by: held.by } : {}), ...(held?.auto ? { auto: true } : {}), ...(held?.votes ? { votes: held.votes } : {}) }, identity);
   await source.groups.set(list);
   return list;
 }
