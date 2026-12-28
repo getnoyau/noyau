@@ -58,3 +58,16 @@ test("while held: no comment is published or claimed, no alert sent, no bot star
   const automations = new AutomationService({ file: path.join(dir, "automations.json"), threads: { start: async () => assert.fail("started") }, outgoingHeld: () => true });
   for (const source of ["schedule", "webhook"]) assert.deepEqual(await automations.fire({ id: "a1" }, { prompt: "p", source }), { status: "paused" });
 });
+
+test("a hold that could not be written is still on, and the next call writes it", async (t) => {
+  const base = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-hold-"));
+  t.after(() => fs.rm(base, { recursive: true, force: true }));
+  // The data folder is not there yet: the write fails, as on a full disk.
+  const dataDir = path.join(base, "data");
+  const hold = createOutgoingHold(dataDir);
+  await assert.rejects(hold.engage(), { code: "ENOENT" });
+  assert.equal(hold.held(), true, "nothing goes out meanwhile");
+  await fs.mkdir(dataDir);
+  await hold.engage();
+  assert.equal(createOutgoingHold(dataDir).held(), true, "and the next start finds it");
+});
