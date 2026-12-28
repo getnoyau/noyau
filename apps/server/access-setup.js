@@ -25,6 +25,7 @@ const fail = (message, statusCode = 400, code) => Object.assign(new Error(messag
 const list = (value) => (Array.isArray(value) ? value : []);
 const clean = (value, max = MAX_ERROR) => String(value ?? "").trim().replace(/\s+/g, " ").slice(0, max);
 const keyOf = (projectId, serviceId) => `${projectId}:${serviceId}`;
+const fingerprint = (value) => crypto.createHash("sha256").update(value).digest("hex");
 
 export class AccessSetupService {
   // deps: project(id), browsers(profileId, projectId) -> { computer, chrome, missing }, probe(), grantScreen(agentId, setupId), regrantScreen(agentId, setupId) -> false when the person stopped it, releaseScreen(agentId, setupId),
@@ -34,6 +35,8 @@ export class AccessSetupService {
     this.store = new SessionStore(file);
     Object.assign(this, { vault, vaultScope, deps, fetchImpl, now, scriptDir });
     this.chains = new Map();
+    // setup id -> fingerprint of the key a new one was asked instead of. In memory only.
+    this.replaced = new Map();
   }
 
   async load() { await this.store.load(); return this; }
@@ -75,7 +78,9 @@ export class AccessSetupService {
     const isGone = setup.status === "working" && Boolean(setup.agentId) && !this.deps.agentAlive(setup.agentId);
     return {
       id: setup.id, service: setup.service, status: isGone ? "failed" : setup.status, error: isGone ? AGENT_GONE : setup.error, isMissing: Boolean(setup.isMissing), label: setup.label,
-      agentId: setup.agentId, origins: setup.origins.map(({ kind, run, plugin }) => ({ kind, ...(run ? { run } : {}), ...(plugin ? { plugin } : {}) })), updatedAt: setup.updatedAt,
+      agentId: setup.agentId, updatedAt: setup.updatedAt,
+      // served: they got this key before; nothing is delivered to them again.
+      origins: [...setup.origins, ...list(setup.served).map((origin) => ({ ...origin, served: true }))].map(({ kind, run, plugin, served }) => ({ kind, ...(run ? { run } : {}), ...(plugin ? { plugin } : {}), ...(served ? { served } : {}) })),
     };
   }
 
@@ -146,6 +151,19 @@ export class AccessSetupService {
     return this.vault.useValue(this.vaultScope(setup.projectId), { entry: entry.id || entry.service, name: accessService(setup.service).field, agent: "Noyau", purpose }, consume);
   }
 
+  // A new key was asked: the one the vault holds now will not do.
+  async noteReplaced(setup) {
+    if (await this.storedEntry(setup)) await this.use(setup, (value) => { this.replaced.set(setup.id, fingerprint(value)); }, "access-check");
+  }
+
+  async assertNewKey(setup) {
+    const former = this.replaced.get(setup.id);
+    if (!former) return;
+    let isSame = false;
+    await this.use(setup, (value) => { isSame = fingerprint(value) === former; }, "access-check");
+    if (isSame) throw fail("The vault still holds the former key, and a new one was asked: save it with save-secret first, then check again.", 409, "no-new-key");
+  }
+
   async verify(setup) {
     const { field, verify } = accessService(setup.service);
     let result = null;
@@ -175,7 +193,8 @@ export class AccessSetupService {
       if (!result.refused) throw fail(result.error, 502);
     }
     const way = await this.browserFor(setup.profileId, setup.projectId, browser);
-    const hasScreen = await this.revive(setup, { way, logins, isFresh, ...(founderLanguage ? { founderLanguage } : {}) });
+    if (isFresh && !this.replaced.has(setup.id)) await this.noteReplaced(setup);
+    const hasScreen = await this.revive(setup, { way, logins, isFresh, served: [], ...(founderLanguage ? { founderLanguage } : {}) });
     const isTold = hasScreen && await Promise.resolve(this.deps.sendAgent(setup.profileId, setup.agentId, goOn(this.brief(setup)))).then(() => true, () => false);
     if (isTold) return this.view(setup);
     await this.save(setup, { status: "failed", error: AGENT_GONE });
@@ -208,10 +227,17 @@ export class AccessSetupService {
         founderLanguage: language, createdAt: at, updatedAt: at, former,
         formerAgents: [...list(current?.formerAgents), current?.agentId].filter(Boolean).slice(-MAX_FORMER_AGENTS),
       };
-      if (use === "new") setup.isFresh = true;
-      else if (await this.storedEntry(setup)) {
+      if (use === "new") {
+        setup.isFresh = true;
+        await this.noteReplaced(setup);
+      } else if (await this.storedEntry(setup)) {
         const result = await this.verify(setup);
-        if (result.ok) return this.view(await this.finish(setup, result));
+        if (result.ok) {
+          // The same key: those it was already given to stay said, the playbook's button does not come back for them.
+          const had = current?.status === "cancelled" ? [] : [...list(current?.served), ...(current?.status === "connected" ? current.origins : [])];
+          setup.served = [...new Map(had.map((item) => [JSON.stringify(item), item])).values()].filter((item) => JSON.stringify(item) !== JSON.stringify(origin));
+          return this.view(await this.finish(setup, result));
+        }
         if (!result.refused) throw fail(result.error, 502);
         if (use === "vault") throw fail(`The key in the vault does not work: ${result.error}`, 409, "key-refused");
       } else if (use === "vault") throw fail("This project's vault holds no key for this service.", 404, "no-key");
@@ -253,7 +279,10 @@ export class AccessSetupService {
       if (setup.status === "failed" && caller === "own") await this.revive(setup);
       else if (!LIVE.includes(setup.status) && !(setup.status === "failed" && caller === "former")) throw fail("This key creation is over.", 409);
       let result;
-      try { result = await this.verify(setup); }
+      try {
+        await this.assertNewKey(setup);
+        result = await this.verify(setup);
+      }
       catch (error) {
         if (error.statusCode !== 423) throw error;
         const isNew = setup.status !== "vault-locked";

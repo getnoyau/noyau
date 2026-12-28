@@ -24,7 +24,12 @@ export async function connectBridge(plugin, data, api, open, tr = plain) {
   const service = reply?.services.find((item) => item.id === target.service);
   if (!service) return { available: false, setup: null };
   const shown = (setup) => ({ available: true, setup: setup ? { status: setup.status, error: setup.error || null } : null, stored: Boolean(service.isStored), ...(service.isStored && reply.vaultLocked ? { locked: true } : {}) });
-  const mine = (setup) => (setup?.origins.some((origin) => origin.plugin === plugin.id) ? setup : null);
+  // A plugin that got the key earlier stays connected, whatever happens to a later hand-over to another one.
+  const mine = (setup) => {
+    const origin = setup?.origins.find((item) => item.plugin === plugin.id);
+    if (!origin) return null;
+    return origin.served ? { status: "connected" } : setup;
+  };
   if (target.op === "status") return shown(mine(reply.setups.find((item) => item.service === target.service)));
   const listed = await api("/api/projects");
   const project = (Array.isArray(listed) ? listed : listed?.projects || []).find((item) => item.id === target.project);

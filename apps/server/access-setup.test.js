@@ -450,3 +450,31 @@ test("a new key is created even when the vault holds a working one, and a second
     assert.deepEqual([again.id, again.status, env.delivered.length, env.sent.length], [fresh.id, "working", 0, 1]);
   } finally { await env.close(); }
 });
+
+test("a key given to a second plugin keeps the first one said, without delivering to it again", async () => {
+  const env = await setup();
+  try {
+    await save(env, GOOD);
+    await env.start({ origin: PLUGIN, use: "vault" });
+    const other = { kind: "plugin", plugin: "stats", connection: "zernio" };
+    const shared = await env.start({ origin: other, use: "vault" });
+    assert.deepEqual(shared.origins, [{ kind: "plugin", plugin: "stats" }, { kind: "plugin", plugin: "social", served: true }]);
+    assert.deepEqual(env.delivered.map((item) => item.origin.plugin), ["social", "stats"]);
+    const again = await env.start();
+    assert.deepEqual(again.origins.map(({ plugin, served }) => [plugin, Boolean(served)]), [[undefined, false], ["social", true], ["stats", true]]);
+  } finally { await env.close(); }
+});
+
+test("a new key asked: the former one of the vault does not pass for it", async () => {
+  const env = await setup();
+  try {
+    await save(env, GOOD);
+    const { id } = await env.start({ use: "new" });
+    await assert.rejects(env.service.check("p1", id, { caller: "own" }), (error) => error.code === "no-new-key" && !error.message.includes("0123456789abcdef"));
+    assert.equal(env.service.list("p1")[0].status, "working");
+    assert.equal(env.delivered.length, 0);
+    await save(env, OLD);
+    await assert.rejects(env.service.check("p1", id, { caller: "own" }), (error) => error.code === "key-refused", "another key is checked as usual");
+    assert.doesNotMatch(await fs.readFile(path.join(env.dir, "access-setups.json"), "utf8"), /[0-9a-f]{64}/);
+  } finally { await env.close(); }
+});

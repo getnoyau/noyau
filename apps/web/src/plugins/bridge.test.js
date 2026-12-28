@@ -110,7 +110,9 @@ test("a plugin learns whether the project's vault has the key of its own connect
   const ask = (service) => connectBridge(plugin, { op: "status", service, project: "shop" }, api, () => assert.fail("nothing opens"));
   assert.deepEqual(await ask("youtube"), { available: true, setup: null, stored: true });
   assert.deepEqual(await ask("zernio"), { available: false, setup: null }, "not a connection of this plugin");
-  reply = { ...reply, vaultLocked: true };
+  reply = { ...reply, setups: [{ service: "youtube", status: "failed", error: "Stats refused it", origins: [{ plugin: "stats" }, { plugin: "social", served: true }] }] };
+  assert.deepEqual((await ask("youtube")).setup, { status: "connected", error: null }, "got it earlier");
+  reply = { ...reply, setups: [], vaultLocked: true };
   assert.deepEqual(await ask("youtube"), { available: true, setup: null, stored: true, locked: true });
   reply = { services: [{ id: "youtube" }], setups: [], vaultLocked: true };
   assert.deepEqual(await ask("youtube"), { available: true, setup: null, stored: false });
