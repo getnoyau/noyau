@@ -24,20 +24,21 @@ test("search and To handle can be cancelled on phone", async ({ page }) => {
   await expect(page.locator(".palette")).toHaveCount(0);
 });
 
-// The screen control banner loads after the home: held back here, its arrival must not move what is about to be tapped.
+// The screen control banner and its styles load after the home: held back here, their arrival must not move what is about to
+// be tapped. Other views ask for the same styles when idle, so those are held too.
 test("the phone home does not move when the screen control banner arrives", async ({ page }) => {
   let release;
   const held = new Promise((resolve) => { release = resolve; });
-  await page.route(/screen-control-banner\.jsx/, async (route) => { await held; await route.continue(); });
+  await page.route(/screen-control(-banner\.jsx|\.css)/, async (route) => { await held; await route.continue(); });
   await seedStorage(page, { lang: null, demo: true });
   await page.goto("/?demo=1", { waitUntil: "commit" });
   const search = page.locator(".mobile-home-search");
   await expect(search).toBeVisible();
   await page.evaluate(() => document.fonts.ready);
   const before = await search.boundingBox();
-  const arrived = page.waitForResponse(/screen-control\.css/);
   release();
-  await arrived;
+  // Applied, whoever asked for it first: that is when an empty slot stops taking room.
+  await page.waitForFunction(() => [...document.styleSheets].some((sheet) => [...sheet.cssRules].some((rule) => rule.selectorText === ".nyds-banner-dot" || rule.selectorText?.startsWith(".nyds-banner"))));
   await page.waitForTimeout(500);
   expect(await search.boundingBox()).toEqual(before);
 });
