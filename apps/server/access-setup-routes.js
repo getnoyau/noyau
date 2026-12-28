@@ -22,14 +22,16 @@ export function accessSetupRoutes({ setups, ownerProject, canUseVault, browsers,
   };
   router.get(P, handle(async (request) => {
     const projectId = owner(request);
-    return { services: Object.values(ACCESS_SERVICES).map(publicService), setups: setups.list(projectId), browsers: await browsers(request.profile.id, projectId) };
+    const { locked, entries } = await setups.stored(projectId, Object.keys(ACCESS_SERVICES));
+    const services = Object.values(ACCESS_SERVICES).map((service) => ({ ...publicService(service), ...(entries[service.id] ? { isStored: true, storedEntry: entries[service.id] } : {}) }));
+    return { services, setups: setups.list(projectId), browsers: await browsers(request.profile.id, projectId), vaultLocked: locked };
   }));
   router.post(P, handle(async (request) => {
     const projectId = owner(request);
-    const { service, browser, founderLanguage } = request.body || {};
+    const { service, browser, founderLanguage, use } = request.body || {};
     if (!accessService(service)) throw refuse("Noyau cannot create a key for this service.", 404);
     const origin = originOf(projectId, request.profile.id, request.body, service);
-    return { setup: await setups.start(request.profile.id, projectId, service, { origin, browser, founderLanguage, logins: await loginsOf(projectId, origin) }) };
+    return { setup: await setups.start(request.profile.id, projectId, service, { origin, browser, founderLanguage, logins: await loginsOf(projectId, origin), use: ["vault", "new"].includes(use) ? use : null }) };
   }));
   router.post(`${P}/:setup/check`, handle(async (request) => ({ setup: await setups.check(owner(request), request.params.setup) })));
   router.delete(`${P}/:setup`, handle(async (request) => ({ setup: await setups.cancel(owner(request), request.params.setup) })));

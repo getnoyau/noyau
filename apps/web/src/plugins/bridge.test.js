@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import assert from "node:assert/strict";
 import test from "node:test";
-import { commentsBridge, commentsRequest, dialogGate, navigationTarget, playbookNavigation } from "./bridge.js";
+import { commentsBridge, commentsRequest, dialogGate, navigationTarget, playbookNavigation, connectBridge } from "./bridge.js";
 
 test("navigationTarget allows playbooks and playbookNavigation validates playbook + project", () => {
   assert.equal(navigationTarget("noyau-social", { view: "playbooks" }), "playbooks");
@@ -101,4 +101,19 @@ test("comments: the account and the round open Noyau's window, a place is one of
   assert.deepEqual(places, ["/?view=settings&section=automations", "/?session=s%201", "/?view=settings&section=agents&setup=computer"]);
   await assert.rejects(commentsBridge(SOCIAL, { op: "open", project: "p1", target: "conversation" }, api, never, undefined, goTo));
   assert.throws(() => commentsRequest(SOCIAL, { op: "open", project: "p1", target: "https://evil.example" }));
+});
+
+test("a plugin learns whether the project's vault has the key of its own connection: yes or no, never the entry", async () => {
+  const plugin = { id: "social", connections: [{ id: "youtube", create: "youtube", title: "YouTube" }] };
+  let reply = { services: [{ id: "youtube", isStored: true, storedEntry: "YouTube API key" }, { id: "zernio", isStored: true, storedEntry: "Zernio" }], setups: [], vaultLocked: false };
+  const api = async () => reply;
+  const ask = (service) => connectBridge(plugin, { op: "status", service, project: "shop" }, api, () => assert.fail("nothing opens"));
+  assert.deepEqual(await ask("youtube"), { available: true, setup: null, stored: true });
+  assert.deepEqual(await ask("zernio"), { available: false, setup: null }, "not a connection of this plugin");
+  reply = { ...reply, vaultLocked: true };
+  assert.deepEqual(await ask("youtube"), { available: true, setup: null, stored: true, locked: true });
+  reply = { services: [{ id: "youtube" }], setups: [], vaultLocked: true };
+  assert.deepEqual(await ask("youtube"), { available: true, setup: null, stored: false });
+  const refused = await connectBridge(plugin, { op: "status", service: "youtube", project: "shop" }, async () => { throw Object.assign(new Error("no"), { status: 403 }); }, () => {});
+  assert.deepEqual(refused, { available: false, setup: null });
 });

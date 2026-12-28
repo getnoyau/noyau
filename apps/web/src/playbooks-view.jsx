@@ -481,7 +481,7 @@ function AccessSession({ api, project, view, focus, onRun }) {
         {item.url && <a className="ghost pb-link" href={item.url} target="_blank" rel="noreferrer"><AppIcon name="external" size={14} />{tr("common.open2", item.service)}</a>}
       </header>
       {canCreate && <Segmented className="pb-access-way" label={tr("accessCreate.way")} value={way} onChange={(value) => setWays({ ...ways, [item.id]: value })} options={[{ value: "agent", label: tr("accessCreate.create") }, { value: "self", label: tr("accessCreate.paste") }]} />}
-      {canCreate && way === "agent" && <AccessCreate key={item.id} api={api} project={project} serviceId={item.create.id} logins={item.logins} origin={{ run: view.id, access: item.id }} onChange={(setup) => { if (setup) setWays((current) => ({ ...current, [item.id]: "agent" })); created(setup); }} onUnavailable={() => setNoCreation(true)} />}
+      {canCreate && way === "agent" && <AccessCreate key={item.id} api={api} project={project} serviceId={item.create.id} logins={item.logins} given={item.linked && view.playbook.connects ? [view.playbook.connects.plugin] : []} origin={{ run: view.id, access: item.id }} onChange={(setup) => { if (setup) setWays((current) => ({ ...current, [item.id]: "agent" })); created(setup); }} onUnavailable={() => setNoCreation(true)} />}
       {way === "self" && <>{item.scopes.length > 0 && <div className="pb-scopes"><b>{tr("playbooks.exactPermissionsTick")}</b><ul>{item.scopes.map((scope) => <li key={pick(scope)}>{pick(scope)}</li>)}</ul></div>}
       <Tips text={item.tips} />
       <form ref={form} onSubmit={submit} autoComplete="off" className="pb-access-form">

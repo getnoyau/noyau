@@ -14,14 +14,16 @@ export function connectTarget(plugin, data, tr = plain) {
   return connection ? { op, project, connection: connection.id, service: connection.create, title: connection.title } : null;
 }
 
-// What a page learns of a key being created: whether Noyau can do it, and where it stands. Never the key, nor which agent.
+// What a page learns of a key: whether Noyau can create it, where that stands, and whether the project's vault already has it
+// (stored; locked: the vault has to be opened before it can be used). Never the key, the entry's name, nor which agent.
 export async function connectBridge(plugin, data, api, open, tr = plain) {
   const target = connectTarget(plugin, data, tr);
   if (!target) return { available: false, setup: null };
-  const shown = (setup) => ({ available: true, setup: setup ? { status: setup.status, error: setup.error || null } : null });
   // Another project of the account or one this account does not own answers like a service that cannot be created.
   const reply = await api(`/api/projects/${encodeURIComponent(target.project)}/access-setups`).catch((error) => { if ([403, 404].includes(error.status)) return null; throw error; });
-  if (!reply?.services.some((item) => item.id === target.service)) return { available: false, setup: null };
+  const service = reply?.services.find((item) => item.id === target.service);
+  if (!service) return { available: false, setup: null };
+  const shown = (setup) => ({ available: true, setup: setup ? { status: setup.status, error: setup.error || null } : null, stored: Boolean(service.isStored), ...(service.isStored && reply.vaultLocked ? { locked: true } : {}) });
   const mine = (setup) => (setup?.origins.some((origin) => origin.plugin === plugin.id) ? setup : null);
   if (target.op === "status") return shown(mine(reply.setups.find((item) => item.service === target.service)));
   const listed = await api("/api/projects");

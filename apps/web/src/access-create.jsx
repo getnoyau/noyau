@@ -29,14 +29,30 @@ function Parts({ service }) {
   </div>;
 }
 
+// A key just connected for a playbook: the installed plugins that take the same one, one tap each, never alone.
+function AlsoUse({ api, serviceId, used, busy, onUse }) {
+  const [plugins, setPlugins] = useState([]);
+  useEffect(() => {
+    let isShown = true;
+    api("/api/plugins/contributions").then((data) => { if (isShown) setPlugins(data?.plugins || []); }).catch(() => {});
+    return () => { isShown = false; };
+  }, [api]);
+  return plugins.flatMap((plugin) => (used.includes(plugin.id) ? [] : (plugin.connections || []).filter((item) => item.create === serviceId).slice(0, 1).map((item) => (
+    <Button key={plugin.id} variant="primary" busy={busy === `share:${plugin.id}`} onClick={() => onUse(plugin.id, item.id)}>{tr("accessCreate.alsoUse", plugin.name)}</Button>
+  ))));
+}
+
 // origin: { run, access } for a playbook, { plugin, connection } for a plugin. onChange(setup) after each new state.
 // logins: names of the vault logins the agent may type here, once the person agreed.
 // unlock: shows the vault's lock here (a playbook already did it above).
-export function AccessCreate({ api, project, serviceId, origin, logins = [], unlock = false, onChange, onUnavailable }) {
+// given: plugins that already have this key.
+export function AccessCreate({ api, project, serviceId, origin, logins = [], unlock = false, given = [], onChange, onUnavailable }) {
   const [data, setData] = useState(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState("");
   const [isolated, setIsolated] = useState(false);
+  // The service refused the key the vault holds: only a new one is offered then.
+  const [isRefused, setRefused] = useState(false);
   const [vault, setVault] = useState(null);
   const path = setupsPath(project.id);
   const vaultPath = `/api/projects/${encodeURIComponent(project.id)}/vault`;
@@ -72,10 +88,13 @@ export function AccessCreate({ api, project, serviceId, origin, logins = [], unl
   const run = async (what, work) => {
     setBusy(what); setError("");
     try { put((await work()).setup); }
-    catch (failure) { setError(failure.message); if (failure.status === 423) void readVault(); }
+    catch (failure) { setError(failure.message); if (failure.status === 423) void readVault(); if (what === "stored" && failure.status === 409) setRefused(true); }
     finally { setBusy(""); }
   };
-  const start = () => run("start", () => api(path, { method: "POST", body: JSON.stringify({ service: serviceId, ...origin, ...(isolated ? { browser: "chromium" } : {}), founderLanguage: LANGUAGE }) }));
+  const post = (from, use) => api(path, { method: "POST", body: JSON.stringify({ service: serviceId, ...from, ...(use ? { use } : {}), ...(isolated ? { browser: "chromium" } : {}), founderLanguage: LANGUAGE }) });
+  const start = (use) => run("start", () => post(origin, use));
+  const useStored = () => run("stored", () => post(origin, "vault"));
+  const share = (plugin, connection) => run(`share:${plugin}`, () => post({ plugin, connection }, "vault"));
   const check = () => run("check", () => api(`${path}/${encodeURIComponent(setup.id)}/check`, { method: "POST", body: "{}" }));
   const cancel = () => run("cancel", () => api(`${path}/${encodeURIComponent(setup.id)}`, { method: "DELETE" }));
   const opened = (reply) => {
@@ -103,21 +122,27 @@ export function AccessCreate({ api, project, serviceId, origin, logins = [], unl
     {failure}
     {vault?.unlocked || !unlock ? <div className="nykey-actions"><Button variant="primary" busy={busy === "check"} onClick={check}>{tr("accessCreate.checkKey")}</Button></div> : lock}
   </div>;
-  if (setup?.status === "connected" && !busy) return <div className="nykey" data-testid="access-create" data-status="connected">
+  if (setup?.status === "connected" && (!busy || busy.startsWith("share:"))) return <div className="nykey" data-testid="access-create" data-status="connected">
     <Banner tone="success" title={tr("accessCreate.connected", service.name)}>{tr("accessCreate.connectedHint")}</Banner>
     {note}
     {failure}
-    <div className="nykey-actions"><Button variant="secondary" busy={busy === "start"} onClick={start}>{tr("accessCreate.checkAgain")}</Button></div>
+    <div className="nykey-actions">
+      <Button variant="secondary" busy={busy === "start"} onClick={() => start()}>{tr("accessCreate.checkAgain")}</Button>
+      {origin.run && <AlsoUse api={api} serviceId={serviceId} used={[...given, ...setup.origins.map((item) => item.plugin).filter(Boolean)]} busy={busy} onUse={share} />}
+    </div>
   </div>;
 
   const { computer, chrome, missing } = data.browsers;
   const notReady = !computer && !chrome && !isolated;
+  // A key the vault already holds needs no browser, computer or agent.
+  const isStored = Boolean(service.isStored) && !isRefused;
   const setUp = missing?.action === "computer" && <Button size="sm" onClick={openComputerSetup}>{tr("computerSetup.title")}</Button>;
   return <div className="nykey" data-testid="access-create" data-status={setup?.status || "idle"}>
     {setup?.status === "failed" && !error && (setup.isMissing && service.needs
       ? <Banner tone="warning">{pick(service.needs.missing)}<span className="nykey-browsers"><Button size="sm" onClick={() => openPlaybook(service.needs.playbook)}>{tr("accessCreate.openPlaybook")}</Button></span></Banner>
       : <Banner tone="error">{setup.error}</Banner>)}
-    {failure}
+    {isRefused && error ? <Banner tone="error" title={tr("accessCreate.storedRefused")}>{error}</Banner> : failure}
+    {isStored && <Banner tone="info" title={tr("accessCreate.stored")}><span data-testid="access-create-stored">{tr("accessCreate.storedEntry", service.storedEntry)}</span></Banner>}
     <Parts service={service} />
     {logins.length > 0 && <p className="nykey-about" data-testid="access-create-logins"><AppIcon name="lock" size={14} /><span>{tr("accessCreate.vaultLogins", logins.join(", "))}</span></p>}
     {note}
@@ -137,7 +162,10 @@ export function AccessCreate({ api, project, serviceId, origin, logins = [], unl
       </Banner>}
       <div className="nykey-actions">
         {isolated && <span className="nykey-note">{tr("playbooks.isolatedChosen")}</span>}
-        <Button variant="primary" busy={busy === "start"} disabled={notReady} onClick={start}>{setup?.status === "failed" ? tr("accessCreate.tryAgain") : tr("accessCreate.create")}</Button>
+        {isStored && <Button variant="primary" busy={busy === "stored"} onClick={useStored}>{tr("accessCreate.useStored")}</Button>}
+        {service.isStored
+          ? <Button variant={isStored ? "secondary" : "primary"} busy={busy === "start"} disabled={notReady} onClick={() => start("new")}>{tr("accessCreate.createNew")}</Button>
+          : <Button variant="primary" busy={busy === "start"} disabled={notReady} onClick={() => start()}>{setup?.status === "failed" ? tr("accessCreate.tryAgain") : tr("accessCreate.create")}</Button>}
       </div>
     </>}
   </div>;

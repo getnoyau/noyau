@@ -1,0 +1,6 @@
+{
+  "kind": "minor",
+  "en": [
+    "When the project vault already holds the key a plugin or playbook needs, \"Create it for me\" says so and connects it in one tap, without a browser or an agent, and a key connected by a playbook can be given to your plugins too."
+  ]
+}

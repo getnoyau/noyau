@@ -125,6 +125,8 @@ await call({ type: "noyau:connect", op: "start", service: "zernio", project: "<p
 // both answer { available, setup: { status, error } | null }
 ```
 
+The reply of both is `{ available, setup: { status, error } | null, stored, locked? }`. `stored` is `true` when the vault of that project already holds the key of that connection's service, for a person who may use that vault; `locked: true` comes with it while the vault has to be opened first. The page never gets the key or the name of its entry. When `stored` is true, offer "Connect": the same `op: "start"` opens Noyau's window, whose first button is "Use the key in the vault", and no browser or agent is needed. A Noyau without this field leaves `stored` undefined: show nothing then.
+
 - `service` is the connection's `id`, `project` the project the key is for. `available: false` means that this Noyau, this account or this project cannot do it: keep your key form as the way in.
 - `start` needs a click in the page. It opens Noyau's own window, which names the plugin, the service and the project, and answers when the person closes it. Nothing starts before they click there.
 - `status` is `working`, `vault-locked` (the key is saved, the person must unlock the vault), `connected`, `failed` (with `error`) or `cancelled`. Ask again every few seconds while it is `working` or `vault-locked`.

@@ -216,6 +216,13 @@ test("routes: the owner starts it, only its own agent ends it, tokens are refuse
     const start = (headers = {}) => call("POST", base, { body: { service: "zernio" }, ...headers });
     for (const [headers, status] of [[{ "x-agent": "agent-1" }, 403], [{ "x-token": "t" }, 403], [{ "x-profile": "guest" }, 403], [{ "x-profile": "other" }, 404]]) assert.equal((await start(headers)).status, status);
     assert.equal((await call("POST", base, { body: { service: "constructor" } })).status, 404);
+    await save(env, GOOD);
+    const named = (await call("GET", base)).body;
+    assert.deepEqual(named.services.filter((item) => item.isStored).map(({ id, storedEntry }) => [id, storedEntry]), [["zernio", "Zernio"]]);
+    assert.doesNotMatch(JSON.stringify(named), /0123456789abcdef/);
+    for (const headers of [{ "x-agent": "agent-1" }, { "x-token": "t" }, { "x-profile": "guest" }]) assert.equal((await call("GET", base, headers)).status, 403);
+    await env.vault.useValue(SCOPE, { entry: "Zernio", name: "ZERNIO_API_KEY", agent: "a", purpose: "test" }, () => {});
+    await save(env, OLD);
     const { setup } = (await start()).body;
     const seen = (await call("GET", base)).body;
     assert.equal(seen.setups[0].id, setup.id);
@@ -408,4 +415,38 @@ test("routes: an agent resumes its own work only, and a replaced one cannot fail
     await save(env, GOOD);
     assert.equal((await call(first.id, "check", "agent-1")).body.status, "connected");
   } finally { server.close(); server.closeAllConnections(); await env.close(); }
+});
+
+test("a key the vault holds is named, and connected without any browser or agent; a refused or missing one starts nothing", async () => {
+  const env = await setup({ chrome: false });
+  try {
+    assert.deepEqual(await env.service.stored("p1", ["zernio", "youtube"]), { locked: false, entries: {} });
+    await assert.rejects(env.start({ use: "vault" }), (error) => error.code === "no-key");
+    await save(env, OLD);
+    await assert.rejects(env.start({ use: "vault" }), (error) => error.code === "key-refused" && !error.message.includes("fedcba"));
+    assert.deepEqual([env.started.length, env.service.list("p1")], [0, []]);
+    await save(env, GOOD);
+    assert.deepEqual(await env.service.stored("p1", ["zernio", "youtube"]), { locked: false, entries: { zernio: "Zernio" } });
+    assert.deepEqual((await env.service.stored("p2", ["zernio"])).entries, {}, "another project's key is never named");
+    env.vault.lock(SCOPE);
+    assert.deepEqual(await env.service.stored("p1", ["zernio"]), { locked: true, entries: { zernio: "Zernio" } });
+    await assert.rejects(env.start({ use: "vault" }), (error) => error.statusCode === 423);
+    await env.vault.unlock(SCOPE, PASSWORD);
+    const done = await env.start({ origin: PLUGIN, use: "vault" });
+    assert.deepEqual([done.status, done.agentId, env.started.length], ["connected", null, 0]);
+    assert.deepEqual(env.delivered.map(({ origin, key }) => [origin, key]), [[PLUGIN, GOOD]]);
+    assert.equal(env.service.isCreating("agent-1", "p1"), false);
+  } finally { await env.close(); }
+});
+
+test("a new key is created even when the vault holds a working one, and a second click does not fall back on the old one", async () => {
+  const env = await setup();
+  try {
+    await save(env, GOOD);
+    const fresh = await env.start({ use: "new" });
+    assert.deepEqual([fresh.status, fresh.agentId], ["working", "agent-1"]);
+    await env.service.failed("p1", fresh.id, "No answer.");
+    const again = await env.start();
+    assert.deepEqual([again.id, again.status, env.delivered.length, env.sent.length], [fresh.id, "working", 0, 1]);
+  } finally { await env.close(); }
 });

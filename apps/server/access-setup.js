@@ -122,11 +122,22 @@ export class AccessSetupService {
   }
 
   // The entry that holds the key: the service's own one first, else any that has this secret.
-  async storedEntry(setup) {
-    const { entries } = await this.vault.names(this.vaultScope(setup.projectId));
-    const { field, entry: name } = accessService(setup.service);
+  holderIn(entries, serviceId) {
+    const { field, entry: name } = accessService(serviceId);
     const holders = list(entries).filter((entry) => list(entry.secrets).includes(field) && !list(entry.missing).includes(field));
     return holders.find((entry) => entry.service.toLowerCase() === name.toLowerCase()) || holders[0] || null;
+  }
+
+  async storedEntry(setup) {
+    const { entries } = await this.vault.names(this.vaultScope(setup.projectId));
+    return this.holderIn(entries, setup.service);
+  }
+
+  // Which services this project's vault already has the key of: names only, readable while it is locked. Never a value.
+  async stored(projectId, serviceIds) {
+    const { initialized, unlocked, entries } = await this.vault.names(this.vaultScope(projectId));
+    const held = serviceIds.map((id) => [id, initialized ? this.holderIn(entries, id)?.service : null]).filter(([, entry]) => entry);
+    return { locked: Boolean(initialized && !unlocked), entries: Object.fromEntries(held) };
   }
 
   async use(setup, consume, purpose) {
@@ -156,22 +167,24 @@ export class AccessSetupService {
   }
 
   // A new click while the agent of the failed work is still there: the same conversation goes on. null: start another.
-  async continueWith(setup, { origin, browser, founderLanguage, logins }) {
+  async continueWith(setup, { origin, browser, founderLanguage, logins, isFresh }) {
     if (!setup.origins.some((item) => JSON.stringify(item) === JSON.stringify(origin))) setup.origins = [...setup.origins, origin];
-    if (await this.storedEntry(setup)) {
+    if (!isFresh && await this.storedEntry(setup)) {
       const result = await this.verify(setup);
       if (result.ok) return this.view(await this.finish(setup, result));
       if (!result.refused) throw fail(result.error, 502);
     }
     const way = await this.browserFor(setup.profileId, setup.projectId, browser);
-    const hasScreen = await this.revive(setup, { way, logins, ...(founderLanguage ? { founderLanguage } : {}) });
+    const hasScreen = await this.revive(setup, { way, logins, isFresh, ...(founderLanguage ? { founderLanguage } : {}) });
     const isTold = hasScreen && await Promise.resolve(this.deps.sendAgent(setup.profileId, setup.agentId, goOn(this.brief(setup)))).then(() => true, () => false);
     if (isTold) return this.view(setup);
     await this.save(setup, { status: "failed", error: AGENT_GONE });
     return null;
   }
 
-  start(profileId, projectId, serviceId, { origin, browser = "chrome", founderLanguage = null, logins = [] } = {}) {
+  // use: "vault" connects the key the vault holds and never starts an agent; "new" creates one even so; else a stored key
+  // that works is used and one the service refuses is replaced.
+  start(profileId, projectId, serviceId, { origin, browser = "chrome", founderLanguage = null, logins = [], use = null } = {}) {
     const service = accessService(serviceId);
     if (!service) throw fail("Noyau cannot create a key for this service.", 404);
     return this.serial(keyOf(projectId, serviceId), async () => {
@@ -183,8 +196,8 @@ export class AccessSetupService {
       const { initialized, unlocked } = await this.vault.names(this.vaultScope(projectId));
       if (!initialized || !unlocked) throw fail("Unlock this project's vault first: the key goes there.", 423, "vault-locked");
       const language = /^[a-z]{2}(?:-[A-Z]{2})?$/.test(String(founderLanguage || "")) ? founderLanguage : null;
-      if (current?.status === "failed" && current.agentId && this.deps.agentAlive(current.agentId)) {
-        const resumed = await this.continueWith(current, { origin, browser, founderLanguage: language, logins });
+      if (use !== "vault" && current?.status === "failed" && current.agentId && this.deps.agentAlive(current.agentId)) {
+        const resumed = await this.continueWith(current, { origin, browser, founderLanguage: language, logins, isFresh: use === "new" || Boolean(current.isFresh) });
         if (resumed) return resumed;
       }
       const at = this.now();
@@ -195,12 +208,13 @@ export class AccessSetupService {
         founderLanguage: language, createdAt: at, updatedAt: at, former,
         formerAgents: [...list(current?.formerAgents), current?.agentId].filter(Boolean).slice(-MAX_FORMER_AGENTS),
       };
-      // A key this project already has is used as it is; only one the service refuses is replaced.
-      if (await this.storedEntry(setup)) {
+      if (use === "new") setup.isFresh = true;
+      else if (await this.storedEntry(setup)) {
         const result = await this.verify(setup);
         if (result.ok) return this.view(await this.finish(setup, result));
         if (!result.refused) throw fail(result.error, 502);
-      }
+        if (use === "vault") throw fail(`The key in the vault does not work: ${result.error}`, 409, "key-refused");
+      } else if (use === "vault") throw fail("This project's vault holds no key for this service.", 404, "no-key");
       setup.way = await this.browserFor(profileId, projectId, browser);
       // Saved before the agent starts: its first call must find it.
       await this.save(setup);

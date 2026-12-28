@@ -18,7 +18,7 @@ const SETUPS = "/api/projects/shop/access-setups";
 
 const OFF = { code: "screenOff", action: "computer", message: "Computer control is turned off: turn it on first." };
 async function mockServer(page, { browsers = { computer: true, chrome: false, missing: null }, unlocked = true } = {}) {
-  const server = { browsers, unlocked, setup: null, present: false, calls: [], refuse: null };
+  const server = { browsers, unlocked, setup: null, present: false, calls: [], refuse: null, stored: null, refusedKey: null, plugins: [] };
   const setupOf = (status, error = null) => ({ id: "acs-1", service: "zernio", status, error, label: null, agentId: "agent-1", origins: [], updatedAt: 1 });
   server.to = (status, error) => { server.setup = setupOf(status, error); };
   const run = () => ({ id: "run-1", playbookId: BOOK.id, projectId: "shop", status: "active", settings: {}, gates: {}, steps: {}, access: server.present ? { zernio: { present: true, ok: true, label: "Zernio" } } : {}, created: [], agentIds: {}, startedAt: 1, updatedAt: 7, launchedAt: null, quizAt: 3 });
@@ -32,8 +32,20 @@ async function mockServer(page, { browsers = { computer: true, chrome: false, mi
     if (pathname === "/api/projects/shop/playbooks/run-1") return json(runView(BOOK, run()));
     if (pathname === "/api/projects/shop/vault/status") return json({ initialized: true, unlocked: server.unlocked });
     if (pathname === "/api/projects/shop/vault/unlock") { server.unlocked = true; return json({ token: "vault-token" }); }
-    if (pathname === SETUPS && method === "GET") return json({ services: Object.values(ACCESS_SERVICES).map(publicService), setups: server.setup ? [server.setup] : [], browsers: server.browsers });
+    if (pathname === SETUPS && method === "GET") {
+      const services = Object.values(ACCESS_SERVICES).map((service) => ({ ...publicService(service), ...(server.stored && service.id === "zernio" ? { isStored: true, storedEntry: server.stored } : {}) }));
+      return json({ services, setups: server.setup ? [server.setup] : [], browsers: server.browsers, vaultLocked: !server.unlocked });
+    }
+    if (pathname === "/api/plugins/contributions") return json({ plugins: server.plugins });
     if (pathname === SETUPS) {
+      const body = request.postDataJSON();
+      if (body.use === "vault") {
+        if (server.refusedKey) return json({ error: server.refusedKey, code: "key-refused" }, 409);
+        server.present = true;
+        server.to("connected");
+        server.setup.origins = [body.plugin ? { kind: "plugin", plugin: body.plugin } : { kind: "playbook", run: body.run }];
+        return json({ setup: server.setup });
+      }
       if (server.refuse) return json({ error: server.refuse }, 502);
       server.to("working");
       return json({ setup: server.setup });
@@ -195,5 +207,53 @@ for (const { tag, ...viewport } of VIEWS) for (const theme of ["noyau", "light"]
       await expect(card.getByRole("button", { name: "Configurer le contrôle de l'ordinateur" })).toHaveCount(!browsers.computer && browsers.missing?.action ? 1 : 0);
       await look(page, `plugin-fr-${name}`, "[role=dialog]");
     }
+  });
+
+  test(`plugin window ${tag} ${theme}: the key the vault holds comes first, and a refused one leads to a new one`, async ({ page }) => {
+    const errors = [];
+    onPageError(page, (error) => errors.push(error.message));
+    await page.addInitScript(() => localStorage.setItem("noyau:lang", "en"));
+    const server = await mockServer(page, { browsers: { computer: false, chrome: false, missing: OFF } });
+    server.stored = "Zernio";
+    await page.goto(`/e2e/access-create.html?theme=${theme}`);
+    const card = page.getByTestId("access-create");
+    const use = card.getByRole("button", { name: "Use the key in the vault" });
+    const fresh = card.getByRole("button", { name: "Create a new one" });
+    await expect(card.getByTestId("access-create-stored")).toContainText("Zernio");
+    await expect(use).toBeEnabled();
+    await expect(fresh).toBeDisabled();
+    await look(page, "plugin-stored", "[role=dialog]");
+    server.refusedKey = "The key in the vault does not work: HTTP 401";
+    await use.click();
+    await expect(card).toContainText("The key in the vault was refused");
+    await expect(use).toHaveCount(0);
+    await look(page, "plugin-stored-refused", "[role=dialog]");
+    server.refusedKey = null;
+    await page.reload();
+    await use.click();
+    await expect(card).toHaveAttribute("data-status", "connected");
+    expect(server.calls.at(-1).body).toEqual({ service: "zernio", plugin: "social", connection: "zernio", use: "vault", founderLanguage: "en" });
+    expect(errors).toEqual([]);
+  });
+
+  test(`playbook ${tag} ${theme}: a connected key is offered to the plugin that takes it too, on one tap`, async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem("noyau:lang", "en"));
+    const server = await mockServer(page);
+    server.plugins = [{ id: "social", name: "Social", connections: [{ id: "zernio", create: "zernio", title: "Zernio" }] }, { id: "other", name: "Other" }];
+    server.stored = "Zernio";
+    server.to("connected");
+    server.present = true;
+    await page.goto(`/e2e/playbook-run.html?theme=${theme}&run=run-1`);
+    await page.locator(".pb-tabs").getByRole("tab", { name: /^Access/ }).click();
+    await page.locator(".vault-lock input[type=password]").first().fill("correct horse battery");
+    await page.locator(".vault-lock button[type=submit]").click();
+    const card = page.getByTestId("access-create");
+    const share = card.getByRole("button", { name: "Also use it in Social" });
+    await expect(share).toBeVisible();
+    expect(server.calls.filter((call) => call.pathname === SETUPS)).toEqual([]);
+    await look(page, "playbook-also-use", ".pb-access");
+    await share.click();
+    await expect(share).toHaveCount(0);
+    expect(server.calls.at(-1).body).toEqual({ service: "zernio", plugin: "social", connection: "zernio", use: "vault", founderLanguage: "en" });
   });
 });
