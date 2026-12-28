@@ -9846,7 +9846,7 @@
   "peer.auto.on": "Einschalten",
   "peer.auto.off": "Ausschalten",
   "peer.auto.frozen": "Dieser Computer ist angehalten",
-  "peer.auto.frozen.body": "Die Mehrheit deiner Computer antwortet nicht, ein anderer hat vielleicht übernommen. Es wird nichts gesendet und die Agenten sind angehalten. Er läuft wieder, sobald sie antworten. Um hier weiterzuarbeiten, schalte die automatische Übernahme aus.",
+  "peer.auto.frozen.body": "Die Mehrheit deiner Computer antwortet nicht, ein anderer hat vielleicht übernommen. Es wird nichts gesendet und die Agenten sind angehalten. Er läuft wieder, sobald sie antworten. Um hier weiterzuarbeiten, schalte die automatische Übernahme aus. Noyau startet neu, um alles anzuhalten, was es gestartet hatte, und wartet vor jedem weiteren Neustart länger.",
   "peer.auto.unreached": "Noch nicht informiert: {0}",
   "peer.auto.unreached.body": "Sie erfahren es, sobald sie erreichbar sind. Bis dahin könnten sie diesen Computer noch ersetzen.",
   "peer.take.superseded": "Ein anderer Computer hat zuerst übernommen",

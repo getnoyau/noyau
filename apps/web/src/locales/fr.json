@@ -9846,7 +9846,7 @@
   "peer.auto.on": "Activer",
   "peer.auto.off": "Désactiver",
   "peer.auto.frozen": "Cet ordinateur est arrêté",
-  "peer.auto.frozen.body": "La majorité de tes ordinateurs ne répond pas : un autre a peut-être pris la relève. Rien n'est envoyé et les agents sont arrêtés. Il repart quand ils répondent. Pour continuer à travailler ici, désactive la reprise automatique.",
+  "peer.auto.frozen.body": "La majorité de tes ordinateurs ne répond pas : un autre a peut-être pris la relève. Rien n'est envoyé et les agents sont arrêtés. Il repart quand ils répondent. Pour continuer à travailler ici, désactive la reprise automatique. Noyau redémarre pour arrêter tout ce qu'il avait lancé, et attend plus longtemps avant chaque nouveau redémarrage.",
   "peer.auto.unreached": "Pas encore prévenus : {0}",
   "peer.auto.unreached.body": "Ils l'apprendront dès qu'ils seront joignables. D'ici là, ils pourraient encore remplacer cet ordinateur.",
   "peer.take.superseded": "Un autre ordinateur a pris la relève avant",

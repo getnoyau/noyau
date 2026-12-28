@@ -9846,7 +9846,7 @@
   "peer.auto.on": "Turn on",
   "peer.auto.off": "Turn off",
   "peer.auto.frozen": "This computer is stopped",
-  "peer.auto.frozen.body": "Most of your computers do not answer, so another one may have taken over. Nothing is sent and agents are stopped. It starts again when they answer. To keep working here, turn automatic takeover off.",
+  "peer.auto.frozen.body": "Most of your computers do not answer, so another one may have taken over. Nothing is sent and agents are stopped. It starts again when they answer. To keep working here, turn automatic takeover off. Noyau restarts to stop everything it had started, and waits longer before each new restart.",
   "peer.auto.unreached": "Not told yet: {0}",
   "peer.auto.unreached.body": "They learn it when they can be reached. Until then they could still replace this computer.",
   "peer.take.superseded": "Another computer took over first",

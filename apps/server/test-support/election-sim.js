@@ -13,7 +13,10 @@ const seeded = (seed) => () => {
 const settle = () => new Promise((done) => setImmediate(done));
 const outranks = (a, b) => a.epoch > b.epoch || (a.epoch === b.epoch && a.activeId !== b.activeId && ((a.by === "owner") - (b.by === "owner") || a.activeId.localeCompare(b.activeId)) > 0);
 
-export async function simulate({ seed, size = 3, minutes = 20, faults = true, manual = false, times = TIMES }) {
+/** After the faults, time for an election and a restore before the lease must never be missing again. */
+const SETTLED_MS = 4 * 60_000;
+
+export async function simulate({ seed, size = 3, minutes = 20, faults = true, manual = false, calmFor = 8, times = TIMES }) {
   const random = seeded(seed);
   const between = (a, b) => a + random() * (b - a);
   let now = 0, order = 0;
@@ -21,7 +24,7 @@ export async function simulate({ seed, size = 3, minutes = 20, faults = true, ma
   const at = (delay, run) => { const event = { time: now + delay, order: order++, run }; let i = queue.length; while (i && (queue[i - 1].time < event.time || (queue[i - 1].time === event.time && queue[i - 1].order < event.order))) i -= 1; queue.splice(i, 0, event); };
   const ids = Array.from({ length: size }, (_, i) => `m${i}`);
   const cuts = new Set();
-  const report = { violations: [], elections: 0, manual: 0, leasedAtEnd: 0 };
+  const report = { violations: [], elections: 0, manual: 0, leasedAtEnd: 0, gaps: 0 };
   const nodes = ids.map((id) => ({ id, mono: between(0, 1e6), booted: between(0, 1e9), skew: between(-3600e3, 3600e3), rate: between(0.99, 1.01), asleep: false, at: 0,
     list: { epoch: 1, version: 1, activeId: "m0", by: "owner", auto: true, voters: ids, takers: ids }, kept: null, election: null }));
   const byId = new Map(nodes.map((node) => [node.id, node]));
@@ -74,7 +77,7 @@ export async function simulate({ seed, size = 3, minutes = 20, faults = true, ma
   nodes.forEach(tick);
 
   const end = minutes * 60_000;
-  const calm = end - 8 * 60_000;
+  const calm = end - calmFor * 60_000;
   const fault = () => at(between(2_000, 40_000), () => {
     if (now >= calm) { cuts.clear(); for (const node of nodes) { advance(node); node.asleep = false; } return; }
     const node = nodes[Math.floor(random() * size)];
@@ -114,6 +117,7 @@ export async function simulate({ seed, size = 3, minutes = 20, faults = true, ma
     for (const node of nodes) if (!node.asleep && node.list.auto && await node.election.leased()) leased.push(node);
     if (leased.length > 1) report.violations.push({ now, leased: leased.map((node) => `${node.id}@${node.list.epoch}`) });
     report.leasedAtEnd = leased.length;
+    if (now >= calm + SETTLED_MS && !leased.length) report.gaps += 1;
   }
   report.epoch = Math.max(...nodes.map((node) => node.list.epoch));
   report.active = new Set(nodes.map((node) => node.list.activeId)).size;

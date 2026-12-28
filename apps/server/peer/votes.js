@@ -29,4 +29,4 @@ function update(dataDir, groupId, change) {
 
 export const writeVote = (dataDir, groupId, kept) => update(dataDir, groupId, () => kept);
 /** A lead won and not taken. */
-export const forgetWin = (dataDir, groupId) => update(dataDir, groupId, (kept) => (kept?.won ? { ...kept, won: false } : null));
+export const forgetWin = (dataDir, groupId) => update(dataDir, groupId, (kept) => (kept?.won || kept?.keeps ? { votedEpoch: kept.votedEpoch, votedFor: kept.votedFor, won: false } : null));

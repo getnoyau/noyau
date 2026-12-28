@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // @ts-check
 import assert from "node:assert/strict";
+import fs from "node:fs/promises";
+import path from "node:path";
 import test from "node:test";
 import { FAST, machines } from "../test-support/peer-machines.js";
 import { takeoverNotice } from "./takeover.js";
@@ -131,4 +133,29 @@ test("the active computer of an automatic group starts stopped, and keeps its ag
   await new Promise((done) => setTimeout(done, FAST.lease / 2));
   assert.equal(a.stops, 0, "a majority still has time to answer");
   await until("then its agents stop", () => a.stops === 1);
+});
+
+test("restarts caused by a lost majority wait longer each time, and a computer without a group pays nothing", { timeout: 120_000 }, async (t) => {
+  const world = await machines(t);
+  const alone = await world.machine("dune");
+  await alone.auto.tick();
+  await assert.rejects(fs.stat(path.join(alone.data, "peers")), { code: "ENOENT" });
+
+  const { a, b, c } = await three(t);
+  await a.auto.set(true);
+  start(a, b, c);
+  a.hold.start("schedules", () => {});
+  const cut = async () => { a.wantsRestart = false; b.cut = c.cut = true; await until("it stops", () => a.auto.frozen()); };
+  const back = async () => { b.cut = c.cut = false; await until("it acts again", () => !a.auto.frozen()); };
+  // Only the active's own restarts are watched here: nobody else should stand.
+  b.auto.stop(); start(b);
+  await cut();
+  await until("the first restart is at once", () => a.wantsRestart, 2_000);
+  await back();
+  await cut();
+  await new Promise((done) => setTimeout(done, 300));
+  assert.equal(a.wantsRestart, false, "the second one waits");
+  assert.ok(a.hold.held(), "and nothing goes out meanwhile");
+  await until("then happens, the majority still missing", () => a.wantsRestart);
+  await back();
 });

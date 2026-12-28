@@ -9846,7 +9846,7 @@
   "peer.auto.on": "Activar",
   "peer.auto.off": "Desactivar",
   "peer.auto.frozen": "Este ordenador está detenido",
-  "peer.auto.frozen.body": "La mayoría de tus ordenadores no responde, así que otro puede haber tomado el relevo. No se envía nada y los agentes están detenidos. Se reanuda cuando respondan. Para seguir trabajando aquí, desactiva el relevo automático.",
+  "peer.auto.frozen.body": "La mayoría de tus ordenadores no responde, así que otro puede haber tomado el relevo. No se envía nada y los agentes están detenidos. Se reanuda cuando respondan. Para seguir trabajando aquí, desactiva el relevo automático. Noyau se reinicia para detener todo lo que había iniciado, y espera más antes de cada nuevo reinicio.",
   "peer.auto.unreached": "Aún sin avisar: {0}",
   "peer.auto.unreached.body": "Lo sabrán en cuanto sean accesibles. Hasta entonces aún podrían sustituir a este ordenador.",
   "peer.take.superseded": "Otro ordenador tomó el relevo antes",

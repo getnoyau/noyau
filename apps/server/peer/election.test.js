@@ -18,6 +18,7 @@ test("never two leases at once, whatever is cut, delayed, asleep or restarted, a
       const report = await simulate({ seed: seed * 10 + size, size });
       assert.deepEqual(report.violations, [], `seed ${seed}, ${size} machines`);
       assert.equal(report.leasedAtEnd, 1, `seed ${seed}, ${size} machines: no active once the network is back`);
+      assert.equal(report.gaps, 0, `seed ${seed}, ${size} machines: the lease comes and goes once the network is back`);
       elections += report.elections;
     }
   }
@@ -51,4 +52,26 @@ test("a wall clock set back by as long as the machine slept does not revive its 
   // Two minutes asleep, during which the clock was also set two minutes back.
   time.up += 120_000;
   assert.equal(await election.leased(), false);
+});
+
+test("a machine left above the others by a vote it lost neither breaks the active's lease nor stays outside", { timeout: 600_000 }, async () => {
+  for (const seed of [700009, 700147]) {
+    const report = await simulate({ seed, size: 5, minutes: 52, calmFor: 40 });
+    assert.deepEqual([report.violations, report.gaps], [[], 0], `seed ${seed}`);
+  }
+});
+
+test("the stuck voter counts again: the active renews its lead above its epoch", async () => {
+  const kept = {}, elections = {}, ids = ["a", "b", "c"];
+  let time = 0;
+  const list = { epoch: 2, version: 1, activeId: "a", voters: ids, takers: ids };
+  // b stored its own vote for epoch 3 and never won.
+  kept.b = { votedEpoch: 3, votedFor: "b", won: false };
+  for (const id of ids) {
+    elections[id] = createElection({ id, group: () => list, copy: () => ({ epoch: 1, number: 1 }), load: () => kept[id] || null, save: (next) => { kept[id] = next; },
+      send: async (to, message) => elections[to].handle(id, message), clock: { mono: () => time, wall: () => time, up: () => time } });
+  }
+  const turn = async () => { await elections.a.tick(); for (let i = 0; i < 20; i += 1) await new Promise((done) => setImmediate(done)); time += 5_000; };
+  for (let i = 0; i < 6; i += 1) await turn();
+  assert.deepEqual([await elections.a.leased(), kept.a.votedEpoch, kept.a.won, kept.b.votedEpoch, kept.c.votedEpoch], [true, 4, true, 4, 4]);
 });

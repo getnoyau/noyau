@@ -64,7 +64,7 @@ export async function machines(t) {
       box.auto?.stop();
       box.stops = 0;
       box.wantsRestart = false;
-      box.auto = createAuto({ dataDir: data, member: box.member, takeover: box.takeover, source: box.source, outgoing: box.hold, log: (message) => box.log.push(message), times: FAST,
+      box.auto = createAuto({ dataDir: data, member: box.member, takeover: box.takeover, source: box.source, outgoing: box.hold, log: (message) => box.log.push(message), times: FAST, restartWait: 4_000,
         stopAgents: async () => { box.stops += 1; },
         restart: async () => { box.wantsRestart = true; return true; }, restartable: async () => true,
         clock: { mono: () => performance.now(), wall: () => Date.now(), up: () => performance.now() + 1_000 } });

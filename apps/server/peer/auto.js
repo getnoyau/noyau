@@ -2,7 +2,10 @@
 // @ts-check
 // Automatic takeover, wired: who votes, what a lost majority stops here, and what a won election starts. Off until the
 // owner turns it on for a group; the rules themselves are in election.js.
+import fs from "node:fs/promises";
 import os from "node:os";
+import path from "node:path";
+import { readJsonFile, writeJsonAtomic } from "../json-file.js";
 import { createElection, TIMES } from "./election.js";
 import { memberOf, voteOf } from "./group.js";
 import { PeerError } from "./limits.js";
@@ -17,6 +20,8 @@ import { forgetWin, readVote, writeVote } from "./votes.js";
 const RESTORING_MS = 30 * 60_000;
 /** After a takeover that failed to start, this machine does not stand again for this long. */
 const FAILED_MS = 60 * 60_000;
+/** Restarts caused by a lost majority wait twice as long each time, up to an hour; forgotten after a calm day. */
+const RESTART = { wait: 60_000, most: 60 * 60_000, forget: 24 * 60 * 60_000 };
 const CLOCK = { mono: () => performance.now(), wall: () => Date.now(), up: () => os.uptime() * 1000 };
 
 const view = (list) => ({ epoch: list.epoch, version: list.version, activeId: list.activeId, voters: list.members.map((item) => item.id), takers: list.members.filter((item) => item.role === "takeover").map((item) => item.id) });
@@ -25,10 +30,10 @@ const view = (list) => ({ epoch: list.epoch, version: list.version, activeId: li
  * @param {{ dataDir: string, member: import("./member.js").PeerMember, takeover: import("./takeover.js").Takeover, source: import("./source.js").PeerSource,
  *   outgoing: ReturnType<typeof import("../backup/outgoing-hold.js").createOutgoingHold>, stopAgents?: () => Promise<any>,
  *   restart?: () => Promise<boolean>, restartable?: () => Promise<boolean>, notify?: (entry: any) => any, audit?: (action: string, details: object) => void,
- *   log?: (message: string) => void, clock?: import("./election.js").Clock, times?: typeof TIMES, random?: () => number }} options
+ *   log?: (message: string) => void, clock?: import("./election.js").Clock, times?: typeof TIMES, restartWait?: number, random?: () => number }} options
  */
 export function createAuto({ dataDir, member, takeover, source, outgoing, stopAgents = async () => {}, restart = async () => false, restartable = async () => false,
-  notify = () => {}, audit = () => {}, log = () => {}, clock = CLOCK, times = TIMES, random }) {
+  notify = () => {}, audit = () => {}, log = () => {}, clock = CLOCK, times = TIMES, restartWait = RESTART.wait, random }) {
   /** @type {Map<string, ReturnType<typeof createElection>>} */
   const elections = new Map();
   const failed = new Map();
@@ -38,6 +43,8 @@ export function createAuto({ dataDir, member, takeover, source, outgoing, stopAg
   // At start a majority has the time of a lease to answer before running agents are stopped: a plain restart keeps them.
   let spare = frozen ? clock.mono() + times.lease : 0;
   let stopped = false;
+  let restarted = false;
+  const restarts = path.join(dataDir, "peers", "restarts.json");
   /** Just turned on: time for a majority to answer a first time. */
   let graceUntil = 0;
   let governing = Promise.resolve();
@@ -48,8 +55,9 @@ export function createAuto({ dataDir, member, takeover, source, outgoing, stopAg
     const known = elections.get(groupId);
     if (known) return known;
     const identity = await member.identity();
-    // Won before a restart, with nothing left to take over and no list signed: given up.
-    if (!await takeoverPending(dataDir)) await forgetWin(dataDir, groupId);
+    // Won before a restart, with nothing left to take over and no list signed: given up. An active computer that renewed
+    // its lead keeps it.
+    if (!await takeoverPending(dataDir) && (await member.groups.current(groupId))?.activeId !== identity.id) await forgetWin(dataDir, groupId);
     if (elections.has(groupId)) return elections.get(groupId);
     const list = () => member.groups.current(groupId);
     const made = createElection({
@@ -76,10 +84,10 @@ export function createAuto({ dataDir, member, takeover, source, outgoing, stopAg
 
   /** A voter that lacks the latest list gets it; a higher epoch is learned by asking. */
   async function behind(groupId, peer, epoch) {
-    const held = await member.groups.current(groupId);
+    let held = await member.groups.current(groupId);
     if (!held) return;
-    if (epoch > held.epoch) return void await member.check();
-    if (held.activeId !== (await member.identity()).id) return;
+    if (epoch > held.epoch) { await member.check(); held = await member.groups.current(groupId); }
+    if (held?.activeId !== (await member.identity()).id) return;
     await source.change((data) => { delete data.told[peer]; });
     await syncGroup(source);
   }
@@ -104,9 +112,19 @@ export function createAuto({ dataDir, member, takeover, source, outgoing, stopAg
   }
 
   // Agents are stopped, their conversations kept: a paused process is not possible, tmux resumes what it runs.
+  /** Whether enough time passed since the last restart a lost majority caused; noted if so, on disk for the next start. */
+  async function mayRestart() {
+    const past = await readJsonFile(restarts, { count: 0, at: 0 });
+    const since = Date.now() - past.at;
+    const count = since > RESTART.forget ? 0 : past.count;
+    if (count && since < Math.min(restartWait * 2 ** (count - 1), RESTART.most)) return false;
+    await fs.mkdir(path.dirname(restarts), { recursive: true, mode: 0o700 });
+    await writeJsonAtomic(restarts, { count: count + 1, at: Date.now() }, { mode: 0o600 });
+    return true;
+  }
+
   async function freeze() {
-    const first = !frozen, ran = outgoing.ran();
-    if (first) {
+    if (!frozen) {
       frozen = true;
       outgoing.freeze();
       log("group: no majority answers, this computer stops until one does");
@@ -116,14 +134,19 @@ export function createAuto({ dataDir, member, takeover, source, outgoing, stopAg
       stopped = true;
       await stopAgents().catch((error) => log(`group: agents not stopped: ${error.message}`));
     }
-    // What was already started stops with a restart; it starts again when a majority answers.
-    if (first && ran) await restart();
+    // What was already started stops with a restart; it starts again when a majority answers. Asked again at each look
+    // until the wait is over: a majority that comes and goes never makes a loop.
+    if (!restarted && outgoing.ran() && await mayRestart()) {
+      restarted = true;
+      await restart();
+    }
   }
 
   async function thaw() {
     if (!frozen) return;
     frozen = false;
     stopped = false;
+    restarted = false;
     spare = 0;
     await outgoing.thaw();
     audit("peer.thawed", {});
@@ -146,8 +169,11 @@ export function createAuto({ dataDir, member, takeover, source, outgoing, stopAg
   const governSoon = () => { governing = governing.then(govern).catch((error) => log(`group: ${error.message}`)); return governing; };
 
   async function tick() {
+    const groups = await member.groups.ids();
+    // Without a group, a computer pays nothing for this, not even an identity.
+    if (!groups.length && !governed && !frozen) return;
     const identity = await member.identity();
-    for (const groupId of await member.groups.ids()) {
+    for (const groupId of groups) {
       const list = await member.groups.current(groupId);
       if (!list?.auto || !memberOf(list, identity.id)) continue;
       void (await election(groupId)).tick().catch((error) => log(`group: ${error.message}`));
