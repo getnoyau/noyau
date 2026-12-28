@@ -10,7 +10,8 @@ const CLOSE_MS = 3_000;
 const fail = (message, statusCode, code) => Object.assign(new Error(message), { statusCode, code });
 const pause = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
 
-export function createAccountBrowser({ sessions, lentTabs, computerBrowser, holdMs = HOLD_MS, retryMs = SCREEN_RETRY_MS }) {
+// whyNot({ projectId, profileId }): the sentence that says what computer control misses.
+export function createAccountBrowser({ sessions, lentTabs, computerBrowser, whyNot = () => "", holdMs = HOLD_MS, retryMs = SCREEN_RETRY_MS }) {
   const stopped = () => fail("The check was stopped.", 409, "stopped");
 
   async function throughExtension({ id, profileId }) {
@@ -30,7 +31,7 @@ export function createAccountBrowser({ sessions, lentTabs, computerBrowser, hold
   }
 
   // own: an agent asked. Its own screen session is used, so the approvals the person set for it still apply.
-  async function throughScreen({ id, profileId, own = false }) {
+  async function throughScreen({ id, profileId, projectId, own = false }) {
     const browser = computerBrowser();
     const open = async (url) => {
       for (let attempt = 1; ; attempt += 1) {
@@ -38,9 +39,9 @@ export function createAccountBrowser({ sessions, lentTabs, computerBrowser, hold
         if (!own && !sessions.has(id)) throw stopped();
         try {
           if (await browser.route({ sessionId: id, profileId, body: { url } })) return;
-          throw fail("Chrome is not connected to Noyau on this computer.", 409, "chromeMissing");
+          throw fail(whyNot({ projectId, profileId }) || "Noyau cannot use this computer from here.", 409, "computerMissing");
         } catch (error) {
-          if (error.statusCode !== 409 || error.code === "chromeMissing" || attempt >= SCREEN_TRIES) throw error;
+          if (error.statusCode !== 409 || error.code === "computerMissing" || attempt >= SCREEN_TRIES) throw error;
           await pause(retryMs);
         }
       }
@@ -64,7 +65,7 @@ export function createAccountBrowser({ sessions, lentTabs, computerBrowser, hold
       const own = Boolean(agentSession) && !isPaired;
       const id = own ? agentSession : `noyau-check-${crypto.randomBytes(6).toString("hex")}`;
       if (!own) sessions.set(id, { profileId, projectId, name: "Noyau: account check" });
-      const browser = await (isPaired ? throughExtension : throughScreen)({ id, profileId, own });
+      const browser = await (isPaired ? throughExtension : throughScreen)({ id, profileId, projectId, own });
       let timer;
       const late = new Promise((_resolve, reject) => { timer = setTimeout(() => reject(fail("Chrome did not answer in time: is the computer awake and Chrome open?", 504, "timeout")), holdMs); });
       const left = new Promise((_resolve, reject) => { signal?.addEventListener("abort", () => reject(stopped()), { once: true }); });

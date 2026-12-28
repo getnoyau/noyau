@@ -79,7 +79,7 @@ export default function CommentsPanel({ api, projectId, projectName = "", runSta
       {!view.queue.length && <EmptyState icon={<AppIcon name="chat" size={20} />} title={tr(isAnyOn ? "comments.nothingWaits" : "comments.noNetwork")} description={tr(isAnyOn ? "comments.nothingWaitsHelp" : "comments.noNetworkHelp")} />}
     </section>
     <NetworksCard networks={view.networks} senders={view.senders} accountCandidates={accountsData?.accounts} socialView={accountsData?.socialView || null} onAction={onAction} onAsk={setAsked} />
-    {asked && <CommentRequestDialog api={api} request={{ ...asked, project: { id: projectId, name: projectName }, sender: view.senders[asked.network.id], chromeWay: view.chromeWay, candidates: accountsData?.accounts?.[asked.network.id] || [] }} onClose={(isChanged) => { setAsked(null); if (isChanged) { void read(); void readAccounts(); } }} />}
+    {asked && <CommentRequestDialog api={api} request={{ ...asked, project: { id: projectId, name: projectName }, sender: view.senders[asked.network.id], chromeWay: view.chromeWay, computerMissing: view.computerMissing, candidates: accountsData?.accounts?.[asked.network.id] || [] }} onClose={(isChanged) => { setAsked(null); if (isChanged) { void read(); void readAccounts(); } }} />}
     <TopicsCard topics={view.topics} onAction={onAction} />
     {view.networks.some((network) => network.id === "reddit" && network.isOn) && <CommunitiesCard communities={view.communities} onAction={onAction} />}
     <CommentLog api={api} base={base} labels={labels} version={settledKey} />

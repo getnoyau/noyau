@@ -11,10 +11,10 @@ const API_MODES = new Set(["tap", "auto"]);
 const at = (handle) => `@${String(handle || "").replace(/^@/, "")}`;
 const todo = (code, action, message, extra = {}) => ({ state: "todo", code, action, message, ...extra });
 
-function browserStep({ network, settings, hasChrome, now, mode }) {
+function browserStep({ network, settings, missing, now, mode }) {
   const { label } = COMMENT_NETWORKS[network];
   const check = settings.accountCheck;
-  if (!hasChrome) return todo("chromeMissing", "chrome", "Chrome is not connected to Noyau: connect it, then check this account.");
+  if (missing) return todo(missing.code, missing.action, missing.message, { alsoAction: missing.alsoAction });
   if (!check || !isSameName(network, check.handle, settings.handle)) return todo("neverChecked", "check", `Nobody has checked yet that Chrome is signed in to ${label} as ${at(settings.handle)}.`);
   if (now - check.at >= CHECK_LIFE_MS) return todo("checkOld", "check", `The last check of ${at(settings.handle)} is too old: check it again.`, { checkedAt: check.at });
   if (check.outcome === "signedOut") return todo("signedOut", "signIn", `Chrome is signed out of ${label}: sign in as ${at(settings.handle)}, then check again.`, { checkedAt: check.at });
@@ -51,6 +51,12 @@ function stepOf(mode, input) {
   return { state: "manual", code: "byHand", action: null, message: "You post each comment yourself: nothing leaves on its own." };
 }
 
+// By hand or on the official API, the computer stays one click away. Never where the server would refuse it, nor while paused.
+function withComputer(step, { mode, modes }) {
+  if (BROWSER_MODES.has(mode) || !modes.includes("browserAuto") || step.state === "paused" || step.action === "useComputer") return step;
+  return step.action ? { ...step, alsoAction: "useComputer" } : { ...step, action: "useComputer" };
+}
+
 const pausedBy = (block) => ({ state: "paused", code: block.code, action: ["refusedTwice", "refusedPause"].includes(block.code) ? "resume" : null, message: block.message, ...(block.until ? { until: block.until } : {}) });
 
 function kindState({ kind, mode, modes, runStatus, ...input }) {
@@ -58,15 +64,16 @@ function kindState({ kind, mode, modes, runStatus, ...input }) {
     const block = (kind === "own" ? ownAnswerBlock : networkBlock)({ settings: input.settings, runStatus, now: input.now });
     if (block) return pausedBy(block);
   }
-  const step = stepOf(mode, { ...input, modes, kind });
+  const step = withComputer(stepOf(mode, { ...input, modes, kind }), { mode, modes });
   return runStatus === "none" && step.state !== "todo" ? todo("notStarted", "start", "Comments are not started in this project yet.") : step;
 }
 
-// { state: ready|manual|todo|paused|off, code, action, message, kind, kinds }. Comments on others' posts speak for the network;
+// missing: what keeps Noyau from using this computer (screen-control/missing-piece.js), null when it can.
+// { state: ready|manual|todo|paused|off, code, action, alsoAction, message, kind, kinds }. Comments on others' posts speak for the network;
 // kinds has the state of each kind that is on, so that one with something missing never hides one that works.
-export function setupOf({ network, settings, sender = null, runStatus, hasChrome = false, now }) {
+export function setupOf({ network, settings, sender = null, runStatus, missing = null, now }) {
   if (!settings?.isOn && !settings?.ownAnswersOn) return { state: "off", code: settings?.handle ? "off" : "noAccount", action: settings?.handle ? null : "account", message: settings?.handle ? "Comments are off on this network." : "No account is connected for this project yet.", kinds: {} };
-  const input = { network, settings, sender, hasChrome, now, runStatus };
+  const input = { network, settings, sender, missing, now, runStatus };
   const { modes, ownModes } = COMMENT_NETWORKS[network];
   const kinds = {
     ...(settings.isOn ? { others: kindState({ ...input, kind: "others", mode: settings.mode, modes }) } : {}),

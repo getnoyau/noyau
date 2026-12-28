@@ -136,7 +136,9 @@ for (const view of [{ tag: "desktop", width: 1280, height: 900, phone: false }, 
     await audit(); await shot("browser-auto-form");
     await networks.getByRole("checkbox", { name: /I understand this account could be restricted/ }).check();
     await networks.getByRole("button", { name: "Turn on" }).click();
-    await expect(networks).toContainText("To do · Chrome is not connected to Noyau");
+    // Nothing can use this test machine: the page says what the computer misses, never that Chrome does.
+    await expect(networks).toContainText(/To do · (This computer has no screen session|Computer control is turned off)/);
+    await expect(networks).not.toContainText("Chrome is not connected");
 
     // The round: subjects, a subreddit to allow, two copy comments + one browserAuto comment claimed and sent by the agent.
     await cli(agentId, ["topics", "coding agents", "tmux"]);
@@ -148,7 +150,7 @@ for (const view of [{ tag: "desktop", width: 1280, height: 900, phone: false }, 
     expect(igProposed).toContain("Ready for automatic browser send");
     const igCardId = igProposed.match(/cc_[a-f0-9]+/)[0];
     // Without Chrome nothing is claimed, and the comment stays in the list. With it, the server reads the account first.
-    await expect(cli(agentId, ["claim", igCardId])).rejects.toThrow("Chrome is not connected to Noyau on this computer.");
+    await expect(cli(agentId, ["claim", igCardId])).rejects.toThrow(/This computer has no screen session|Computer control is turned off/);
     expect(await cli(agentId, ["status"])).toContain(igCardId);
     const chrome = await startFakeChrome({ noyau, context, show: (url) => ({ url, controls: [{ label: "Profile", href: "https://www.instagram.com/acme_ig/" }] }) });
     expect(await cli(agentId, ["claim", igCardId])).toContain("Account in front: acme_ig");
@@ -439,4 +441,61 @@ test("comment account picker: none, one, several, Another account, saved handle,
   } finally {
     await fs.rm(projectDir, { recursive: true, force: true });
   }
+});
+
+test("the computer first: what it misses leads to its setting, and a network by hand offers it", async ({ browser }, info) => {
+  test.setTimeout(150_000);
+  const admin = await browser.newContext({ ignoreHTTPSErrors: true, serviceWorkers: "block" });
+  await noyau.login(admin);
+  const { project } = await noyau.api(admin, "POST", "/api/projects", { name: "Computer first", rootPath: noyau.directory });
+  const base = `/api/projects/${project.id}`;
+  const { run } = await noyau.api(admin, "POST", `${base}/playbooks`, { playbookId: "useful-comments" });
+  await noyau.api(admin, "POST", `${base}/playbooks/${run.id}/launch`, { founderLanguage: "en" });
+  const put = (network, body) => noyau.api(admin, "PUT", `${base}/comments/networks/${network}`, body);
+  const missing = { code: "screenHelper", action: "computer", alsoAction: "chrome", message: "Screen control needs its helper app on this Mac: install it in Settings > Agents, or run noyau screen-helper install." };
+  for (const look of [{ tag: "desktop", width: 1280, height: 900, phone: false }, { tag: "phone", width: 390, height: 844, phone: true }]) {
+    await put("instagram", { isOn: true, handle: "acme", mode: "browserAuto", confirmRisk: true, ownAnswersOn: true, ownMode: "auto", confirmOwnConsent: true });
+    await put("x", { isOn: true, handle: "acme", mode: "copy" });
+    const context = await browser.newContext({ ignoreHTTPSErrors: true, serviceWorkers: "block", viewport: { width: look.width, height: look.height }, isMobile: look.phone, hasTouch: look.phone });
+    await noyau.login(context);
+    await context.addInitScript(() => { localStorage.setItem("noyau:lang", "en"); });
+    // This machine is not a Mac without its helper: only that answer is made up.
+    await context.route(`**${base}/comments`, async (route) => {
+      const response = await route.fetch();
+      const view = await response.json();
+      const asMac = (setup) => (setup?.code?.startsWith("screen") ? { ...setup, ...missing } : setup);
+      return route.fulfill({ response, json: { ...view, computerMissing: missing, networks: view.networks.map((network) => ({ ...network, setup: { ...asMac(network.setup), kinds: Object.fromEntries(Object.entries(network.setup.kinds).map(([kind, setup]) => [kind, asMac(setup)])) } })) } });
+    });
+    const page = await context.newPage();
+    const errors = [];
+    onPageError(page, (error) => errors.push(error.message));
+    const address = `${noyau.url}/?view=playbooks&project=${project.id}&run=${run.id}`;
+    await page.goto(address);
+    const networks = page.getByTestId("comment-networks");
+    await expect(networks).toContainText("To do · Screen control needs its helper app on this Mac", { timeout: 30_000 });
+    await expect(networks).not.toContainText("Chrome is not connected");
+    await expect(networks.getByRole("button", { name: "Use my computer instead" }), "X only: Instagram is there already").toHaveCount(1);
+    expect(await auditUi(page, { scope: ".pb-run" }), look.tag).toEqual([]);
+    await networks.scrollIntoViewIfNeeded();
+    await networks.screenshot({ path: info.outputPath(`${look.tag}-computer-first.png`) });
+
+    await networks.getByRole("button", { name: "Use my computer instead" }).click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog).toContainText("Automatic, on your computer");
+    expect(await auditUi(page, { scope: ".ny-modal" }), `${look.tag} window`).toEqual([]);
+    await page.screenshot({ path: info.outputPath(`${look.tag}-x-window.png`) });
+    await dialog.getByRole("checkbox").first().check();
+    await dialog.getByRole("button", { name: "Allow" }).click();
+    await expect(dialog).toHaveCount(0);
+    expect((await noyau.api(admin, "GET", `${base}/comments`)).networks.find(({ id }) => id === "x").mode).toBe("browserAuto");
+
+    await expect(networks.getByRole("button", { name: "Set up computer control" })).toHaveCount(2);
+    await networks.getByRole("button", { name: "Set up computer control" }).first().click();
+    await expect.poll(() => page.url()).toContain("section=agents");
+    await expect(page.getByText("Agent behaviour").first()).toBeVisible();
+    await page.screenshot({ path: info.outputPath(`${look.tag}-setting.png`) });
+    expect(errors).toEqual([]);
+    await context.close();
+  }
+  await admin.close();
 });

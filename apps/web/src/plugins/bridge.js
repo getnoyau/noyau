@@ -3,6 +3,7 @@ import { DEVICE_FILE_LIMITS, DEVICE_FILE_MAX_BYTES, DOWNLOAD_IMAGE_MAX_BYTES, IM
 
 // Checks behind the postMessage bridge of plugin frame pages (plugin-views.jsx). Kept free of React so tests can load it.
 import { trEnglish as plain } from "../i18n.js";
+import { COMPUTER_SETUP_URL } from "../screen-control/setup-url.js";
 
 // noyau:connect: the declared connection whose key an agent can create, and the project it is for. Null when there is none.
 export function connectTarget(plugin, data, tr = plain) {
@@ -34,7 +35,7 @@ const PROJECT_ID = /^[\w-]{1,120}$/;
 
 const COMMENT_OPS = ["settings", "connect", "start", "account", "round", "open"];
 const WHOLE_PROJECT_OPS = ["start", "round", "open"];
-const COMMENT_PLACES = ["conversation", "schedule", "chrome"];
+const COMMENT_PLACES = ["conversation", "schedule", "chrome", "computer"];
 // noyau:comments: a page asks for something only a person may give (a consent, a key, a start), or for a place of Noyau. It never says what the window shows.
 export function commentsRequest(plugin, data, tr = plain) {
   if (!granted(plugin, "projects:comments")) throw new Error(tr("plugins.permissionNotGranted", "projects:comments"));
@@ -64,7 +65,7 @@ export async function commentsBridge(plugin, data, api, open, tr = plain, goTo =
   if (ask.op === "open") {
     const sessionId = view.round?.open?.sessionId;
     if (ask.target === "conversation" && !sessionId) throw new Error(tr("plugins.commentsNoRound"));
-    goTo({ conversation: `/?session=${encodeURIComponent(sessionId || "")}`, schedule: "/?view=settings&section=automations", chrome: "/?view=settings&section=chrome" }[ask.target]);
+    goTo({ conversation: `/?session=${encodeURIComponent(sessionId || "")}`, schedule: "/?view=settings&section=automations", chrome: "/?view=settings&section=chrome", computer: COMPUTER_SETUP_URL }[ask.target]);
     return { confirmed: true };
   }
   if (ask.op === "round") {
@@ -76,7 +77,7 @@ export async function commentsBridge(plugin, data, api, open, tr = plain, goTo =
   const { mode, ownMode } = ask.change;
   if (!network || (mode !== undefined && !network.modes.includes(mode)) || (ownMode !== undefined && !network.ownModes.includes(ownMode))) throw new Error(tr("plugins.invalidAction"));
   if (ask.op === "connect" && (!sender || sender.connected)) throw new Error(tr("plugins.invalidAction"));
-  return { confirmed: (await open({ ...shown, network, sender, chromeWay: view.chromeWay, candidates: found?.accounts?.[network.id] || [], change: ask.change })) === true };
+  return { confirmed: (await open({ ...shown, network, sender, chromeWay: view.chromeWay, computerMissing: view.computerMissing, candidates: found?.accounts?.[network.id] || [], change: ask.change })) === true };
 }
 
 // How long a click counts as a person's action for the browser.

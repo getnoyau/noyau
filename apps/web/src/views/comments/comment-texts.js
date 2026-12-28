@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { LANGUAGE, tr } from "../../i18n.js";
+import { COMPUTER_SETUP_URL } from "../../screen-control/setup-url.js";
 
 const DAY_MS = 86_400_000;
 
@@ -22,7 +23,10 @@ export const modeOptions = (modes) => MODE_ORDER.filter((mode) => modes.includes
 const MODE_HELP = { browserAuto: "comments.wayComputerHelp", browser: "comments.wayPreparedHelp", copy: "comments.wayCopyHelp", auto: "comments.wayApiAutoHelp", tap: "comments.wayApiTapHelp" };
 export const modeHelp = (mode, network) => tr(MODE_HELP[mode], network);
 export const STATE_LABEL = { ready: tr("comments.stateReady"), manual: tr("comments.stateManual"), todo: tr("comments.stateTodo"), paused: tr("comments.statePaused"), off: "" };
-export const ACTION_LABEL = { check: tr("comments.actionCheck"), signIn: tr("comments.actionSignIn"), useComputer: tr("comments.actionUseComputer"), byHand: tr("comments.actionByHand") };
+export const ACTION_LABEL = { check: tr("comments.actionCheck"), signIn: tr("comments.actionSignIn"), useComputer: tr("comments.actionUseComputer"), byHand: tr("comments.actionByHand"), computer: tr("comments.actionComputer"), chrome: tr("comments.actionChrome") };
+// The settings a step leads to, when it is not a window of its own.
+export const ACTION_PLACE = { computer: COMPUTER_SETUP_URL, chrome: "/?view=settings&section=chrome" };
+export const goToPlace = (action) => window.dispatchEvent(new CustomEvent("noyau:navigate", { detail: { url: ACTION_PLACE[action] } }));
 
 // Plain-English risk shown before a person turns on "Prepared in the browser" (agent types, person clicks Send).
 export const BROWSER_PREPARED_RISK = {

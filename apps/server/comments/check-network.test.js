@@ -61,9 +61,11 @@ test("an account changed while Chrome was read keeps no answer about the old one
   assert.equal(setupOf(comments, "x").code, "neverChecked");
 });
 
-test("without Chrome the check says so, and a failed one frees the button", async (t) => {
+test("a computer that cannot be used says what is missing, and a failed check frees the button", async (t) => {
   const { comments } = await start(t, { chromeWay: () => null, checkAccount: sees("acme") });
-  await assert.rejects(comments.checkNetwork("p1", "x"), { code: "chromeMissing", statusCode: 409 });
+  await assert.rejects(comments.checkNetwork("p1", "x"), { code: "screenUnavailable", statusCode: 409 });
+  comments.deps.computerMissing = () => ({ code: "screenHelper", action: "computer", message: "Install the helper." });
+  await assert.rejects(comments.checkNetwork("p1", "x"), { code: "screenHelper", message: "Install the helper.", statusCode: 409 });
   comments.deps.chromeWay = () => "extension";
   comments.deps.checkAccount = async () => { throw new Error("gone"); };
   await assert.rejects(comments.checkNetwork("p1", "x"), /gone/);

@@ -23,6 +23,7 @@ async function start(t, extra = {}) {
     request.profile = { id: as, name: "Ana" };
     if (as === "agent") request.agentSessionId = "s1";
     if (as === "api") request.apiTokenId = "t1";
+    if (as === "plugin") request.pluginApiId = "noyau-social";
     next();
   });
   app.use("/api/agent/comments", agentCommentRoutes({ comments, callerProject: () => ({ projectId: "p1", agentId: "s1", name: "Comments" }) }));
@@ -58,6 +59,23 @@ test("an agent, an API token and a guest change nothing: every person's action a
   for (const [as, canChange] of [["owner", true], ["agent", false], ["api", false], ["guest", false]]) assert.equal((await call(as, "GET", P)).body.canChange, canChange, as);
   const { body } = await call("owner", "GET", P);
   assert.deepEqual([body.queue[0].status, body.networks[0].dailyMax, body.communities.length], ["ready", 2, 0]);
+});
+
+test("a plugin gets a step every version of it knows, and the true one beside it", async (t) => {
+  const missing = { code: "screenHelper", action: "computer", alsoAction: "chrome", message: "Install the helper." };
+  let refreshed = 0;
+  const call = await start(t, { deps: { runStatus: () => "active", chromeWay: () => null, computerMissing: () => missing, refreshComputer: async () => { refreshed += 1; } } });
+  const P = "/api/projects/p1/comments";
+  await call("owner", "PUT", `${P}/networks/instagram`, { isOn: true, handle: "acme", mode: "browserAuto", confirmRisk: true });
+  await call("owner", "PUT", `${P}/networks/x`, { isOn: true, handle: "acme", mode: "copy" });
+  const setupFor = async (as, network) => (await call(as, "GET", P)).body.networks.find(({ id }) => id === network).setup;
+  const plugin = await setupFor("plugin", "instagram");
+  assert.deepEqual([plugin.code, plugin.action, plugin.step, plugin.message], ["screenHelper", "check", "computer", missing.message]);
+  assert.deepEqual([plugin.kinds.others.action, plugin.kinds.others.step], ["check", "computer"]);
+  const own = await setupFor("owner", "instagram");
+  assert.deepEqual([own.action, own.step], ["computer", undefined]);
+  assert.equal((await setupFor("plugin", "x")).action, "useComputer");
+  assert.equal(refreshed, 3, "read again before the page is shown");
 });
 
 test("the agent's own routes are open to its token, and nothing next to them", () => {

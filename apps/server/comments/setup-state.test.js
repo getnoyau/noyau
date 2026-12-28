@@ -9,11 +9,13 @@ const check = (extra = {}) => ({ at: NOW - HOUR, handle: "acme", outcome: "match
 const browser = (extra = {}) => ({ isOn: true, handle: "acme", mode: "browserAuto", ...extra });
 const api = (extra = {}) => ({ isOn: true, handle: "acme", mode: "auto", ...extra });
 const sender = (extra = {}) => ({ connected: true, handle: "acme", updatedAt: NOW - HOUR, ...extra });
-const setup = (settings, extra = {}) => setupOf({ network: "instagram", settings, runStatus: "active", hasChrome: true, now: NOW, ...extra });
+const setup = (settings, extra = {}) => setupOf({ network: "instagram", settings, runStatus: "active", now: NOW, ...extra });
 const brief = ({ state, code, action }) => [state, code, action];
 
 test("browser: each missing step has its own state and its own button", () => {
-  assert.deepEqual(brief(setup(browser({ accountCheck: check() }), { hasChrome: false })), ["todo", "chromeMissing", "chrome"]);
+  const missing = { code: "screenHelper", action: "computer", alsoAction: "chrome", message: "Install the helper." };
+  const setupState = setup(browser({ accountCheck: check() }), { missing });
+  assert.deepEqual([...brief(setupState), setupState.alsoAction, setupState.message], ["todo", "screenHelper", "computer", "chrome", "Install the helper."]);
   assert.deepEqual(brief(setup(browser())), ["todo", "neverChecked", "check"]);
   assert.deepEqual(brief(setup(browser({ accountCheck: check({ outcome: "signedOut", seen: "" }) }))), ["todo", "signedOut", "signIn"]);
   const other = setup(browser({ accountCheck: check({ outcome: "otherAccount", seen: "other.brand" }) }));
@@ -57,7 +59,8 @@ test("API: no permission, read only, expired, another account, never or long ago
   assert.deepEqual(brief(setup(api(), { sender: sender({ handle: "other" }) })), ["todo", "apiOtherAccount", "connect"]);
   assert.deepEqual(brief(setup(api(), { sender: sender({ updatedAt: null }) })), ["todo", "neverChecked", "check"]);
   assert.deepEqual(brief(setup(api(), { sender: sender({ updatedAt: NOW - CHECK_LIFE_MS }) })), ["todo", "checkOld", "check"]);
-  assert.deepEqual(brief(setup(api(), { sender: sender() })), ["ready", "apiConnected", null]);
+  assert.deepEqual(brief(setup(api(), { sender: sender() })), ["ready", "apiConnected", "useComputer"]);
+  assert.equal(setup(api(), { sender: sender({ canWrite: false }) }).alsoAction, "useComputer", "the repair first, the computer beside it");
 });
 
 test("ready is impossible without a recent check in every mode where something leaves or is typed without the person", () => {
@@ -94,5 +97,7 @@ test("off, paused, not started and by hand", () => {
   assert.deepEqual(brief(setup(browser({ needsPerson: true }))), ["paused", "refusedTwice", "resume"]);
   assert.deepEqual(brief(setup(api({ retryAfter: NOW + HOUR }), { sender: sender() })), ["paused", "retryLater", null]);
   assert.deepEqual(brief(setup(browser({ accountCheck: check() }), { runStatus: "none" })), ["todo", "notStarted", "start"]);
-  assert.deepEqual(brief(setup({ isOn: true, handle: "acme", mode: "copy" })), ["manual", "byHand", null]);
+  assert.deepEqual(brief(setup({ isOn: true, handle: "acme", mode: "copy" })), ["manual", "byHand", "useComputer"]);
+  assert.deepEqual(brief(setup({ isOn: true, handle: "acme", mode: "copy" }, { network: "x" })), ["manual", "byHand", "useComputer"]);
+  assert.deepEqual(brief(setup({ ownAnswersOn: true, handle: "acme", ownMode: "copy" }, { network: "x" })), ["manual", "byHand", null], "answers have no such way");
 });

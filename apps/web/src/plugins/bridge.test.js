@@ -81,7 +81,7 @@ test("dialogGate: a person's action each time, one window at a time, and the cli
   assert.equal(opened, 2);
 });
 
-test("comments: the account and the round open Noyau's window, a place is one of three, and an older core refuses", async () => {
+test("comments: the account and the round open Noyau's window, a place is one of four, and an older core refuses", async () => {
   const { api } = fakeApi();
   let shown = null;
   const open = async (request) => { shown = request; return true; };
@@ -97,7 +97,8 @@ test("comments: the account and the round open Noyau's window, a place is one of
   const never = async () => assert.fail("a window opened");
   await commentsBridge(SOCIAL, { op: "open", project: "p1", target: "schedule", url: "https://evil.example" }, api, never, undefined, goTo);
   await commentsBridge(SOCIAL, { op: "open", project: "p1", target: "conversation" }, withRound({ open: { sessionId: "s 1" } }), never, undefined, goTo);
-  assert.deepEqual(places, ["/?view=settings&section=automations", "/?session=s%201"]);
+  await commentsBridge(SOCIAL, { op: "open", project: "p1", target: "computer" }, api, never, undefined, goTo);
+  assert.deepEqual(places, ["/?view=settings&section=automations", "/?session=s%201", "/?view=settings&section=agents&setup=computer"]);
   await assert.rejects(commentsBridge(SOCIAL, { op: "open", project: "p1", target: "conversation" }, api, never, undefined, goTo));
   assert.throws(() => commentsRequest(SOCIAL, { op: "open", project: "p1", target: "https://evil.example" }));
 });

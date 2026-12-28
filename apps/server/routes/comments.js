@@ -20,6 +20,11 @@ const CSV_COLUMNS = ["createdAt", "decidedAt", "network", "status", "detail", "a
 const csvCell = (value) => `"${String(value ?? "").replace(/^(?=[=+\-@\t\r])/, "'").replaceAll('"', '""')}"`;
 const csvRow = (card) => CSV_COLUMNS.map((name) => csvCell(name.endsWith("At") ? (card[name] ? new Date(card[name]).toISOString() : "") : card[name])).join(",");
 
+// An older Social knows neither the step "computer" nor a computer that cannot do it. It gets "check", which opens Noyau's own window:
+// that one says what is missing and leads there. A newer one reads the true step in `step`.
+const knownStep = (setup) => (setup.code?.startsWith("screen") ? { ...setup, action: "check", step: setup.action } : setup);
+const forPlugin = (network) => ({ ...network, setup: { ...knownStep(network.setup), kinds: Object.fromEntries(Object.entries(network.setup.kinds).map(([kind, setup]) => [kind, knownStep(setup)])) } });
+
 // /api/projects/:id/comments… : reading needs project read access; every change is the owner's, from the interface.
 export function commentRoutes({ comments, readProject, ownerProject, listAccounts = null }) {
   const router = express.Router();
@@ -32,7 +37,12 @@ export function commentRoutes({ comments, readProject, ownerProject, listAccount
 
   // canChange: the same right every change below asks for, so a window about this project never opens for someone who cannot use it.
   const canChange = (request) => { try { owner(request); return true; } catch { return false; } };
-  router.get(P, handler((request) => ({ ...comments.view(readProject(request)), canChange: canChange(request) })));
+  router.get(P, handler(async (request) => {
+    const projectId = readProject(request);
+    await comments.refreshComputer(projectId);
+    const view = comments.view(projectId);
+    return { ...view, ...(request.pluginApiId ? { networks: view.networks.map(forPlugin) } : {}), canChange: canChange(request) };
+  }));
   router.get(`${P}/accounts`, handler(async (request) => {
     const projectId = readProject(request);
     const view = comments.view(projectId);

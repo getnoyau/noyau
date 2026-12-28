@@ -62,7 +62,7 @@ const oneLine = (value, max) => clean(value, max).replace(/\s+/g, " ");
 
 export class CommentService {
   // deps: roundTask(projectId) the automation of the daily round or null, runRound(projectId) runs it now -> { status, error },
-  // checkAccount({ projectId, network, wanted }) reads the account signed in to Chrome (account-check.js), chromeWay(projectId) how the person's Chrome is reached: "extension", "screen" or null, runStatus(projectId) "active" | "paused" | "none", productName(projectId), projectDocs(projectId),
+  // checkAccount({ projectId, network, wanted }) reads the account signed in to Chrome (account-check.js), chromeWay(projectId) how the person's Chrome is reached: "extension", "screen" or null, computerMissing(projectId) what is missing when it is null (screen-control/missing-piece.js), refreshComputer(projectId) reads that again, runStatus(projectId) "active" | "paused" | "none", productName(projectId), projectDocs(projectId),
   // useAccount({ projectId, network, wanted, sessionId, remember }) puts an account already signed in in front, readAccount({ projectId, network, sessionId }) reads the one the agent acts with, canRestoreAlone(profileId): Chrome can be reached with no agent,
   // onRoundEnded({ projectId, round, waiting }), onProgress(projectId)
   // senders: { youtube?: YouTubeCommentSender }; checker: async (...) => { ok, verdict, code, reason }; sendGuard: CommentSendGuard; leases: AccountLeases
@@ -363,8 +363,18 @@ export class CommentService {
     return { check: { outcome: "match", seen: handle, inSwitcher: false }, view: this.view(projectId) };
   }
 
+  // Before a person looks at the page: what a permission given meanwhile changes.
+  async refreshComputer(projectId) { await this.deps.refreshComputer?.(projectId); }
+
+  // What keeps Noyau from using this computer, null when it can.
+  missingFor(projectId) {
+    if (this.deps.checkAccount && this.deps.chromeWay?.(projectId)) return null;
+    return this.deps.computerMissing?.(projectId) || { code: "screenUnavailable", action: null, alsoAction: "chrome", message: "Noyau cannot use this computer from here." };
+  }
+
   async checkBrowser(projectId, network, key, signal) {
-    if (!this.deps.checkAccount || !this.deps.chromeWay?.(projectId)) throw fail("Chrome is not connected to Noyau on this computer.", 409, "chromeMissing");
+    const missing = this.missingFor(projectId);
+    if (missing) throw fail(missing.message, 409, missing.code);
     if (this.leases?.active(this.profileOf(projectId), network)) throw fail("A comment is being sent on this site in the same Chrome: check again in a few minutes.", 409, "accountBusy");
     const wanted = this.state(projectId).networks[network]?.handle || "";
     const { outcome, seen, inSwitcher } = await this.deps.checkAccount({ projectId, network, wanted, signal });
@@ -1397,7 +1407,7 @@ export class CommentService {
     const now = this.now();
     const runStatus = this.runStatus(projectId);
     const chromeWay = this.deps.chromeWay?.(projectId) || null;
-    const hasChrome = Boolean(chromeWay);
+    const computerMissing = chromeWay ? null : this.missingFor(projectId);
     const networks = Object.entries(COMMENT_NETWORKS).map(([id, offered]) => {
       const settings = state.networks[id] || { isOn: false, handle: "", mode: "copy", dailyMax: defaultDailyMax(id), browserAutoConfirmedAt: null, browserConfirmedAt: null, autoConsentAt: null, ownAnswersOn: false, ownMode: "copy", ownDailyMax: OWN_ANSWER_DEFAULT, ownConsentAt: null };
       const blocked = (settings.isOn || settings.ownAnswersOn) && runStatus === "active" ? (settings.isOn ? networkBlock({ settings, runStatus, now }) : ownAnswerBlock({ settings, runStatus, now })) : null;
@@ -1425,7 +1435,7 @@ export class CommentService {
         ownConsentLimit: finite(ownConsentLimitOf(settings)),
         sentTodayOwn,
         blocked: blocked ? { code: blocked.code, until: blocked.until || null } : null,
-        setup: setupOf({ network: id, settings, sender: this.senders[id]?.status(projectId) || null, runStatus, hasChrome, now }),
+        setup: setupOf({ network: id, settings, sender: this.senders[id]?.status(projectId) || null, runStatus, missing: computerMissing, now }),
       };
     });
     const senderStatus = (id) => this.senders[id]?.status(projectId) || { connected: false, channelId: "", accountId: "", handle: "", title: "", updatedAt: null, notTriedOnRealService: ["facebook", "threads", "tiktok"].includes(id) };
@@ -1449,7 +1459,7 @@ export class CommentService {
       .filter((card) => card.preparedTabUnclosed === true)
       .map((card) => ({ id: card.id, network: card.network, title: card.title, url: card.url, status: card.status, browserKind: card.preparedBrowserKind || "unknown" }));
     return {
-      runStatus, chromeWay, networks, senders, topics: state.topics, lockedTabs, queue: queue.sort((a, b) => Number(b.status === "sending" || b.status === "opened" || b.status === "prepared") - Number(a.status === "sending" || a.status === "opened" || a.status === "prepared") || Number(Boolean(a.wait)) - Number(Boolean(b.wait)) || b.score - a.score),
+      runStatus, chromeWay, computerMissing, networks, senders, topics: state.topics, lockedTabs, queue: queue.sort((a, b) => Number(b.status === "sending" || b.status === "opened" || b.status === "prepared") - Number(a.status === "sending" || a.status === "opened" || a.status === "prepared") || Number(Boolean(a.wait)) - Number(Boolean(b.wait)) || b.score - a.score),
       communities: Object.entries(state.communities).map(([name, community]) => ({ name, hasRules: Boolean(community.rules), rulesAt: community.rulesAt, verdict: community.verdict, reason: community.reason, isUsable: !communityBlock(community, now), isOld: communityBlock(community, now)?.code === "rulesOld" })),
       round: roundState({ task: this.deps.roundTask?.(projectId) || null, state, runStatus, networks, now }),
       lastRound: state.rounds.filter((round) => round.endedAt).at(-1) || null, isRoundOpen: state.rounds.some((round) => !round.endedAt),

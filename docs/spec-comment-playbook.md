@@ -44,8 +44,24 @@ The server says it (`apps/server/comments/setup-state.js`), with one step to do.
 | Ready | The account was read in Chrome, or the API connection checked, less than 7 days ago, and it is the account of the project |
 | Ready, "Noyau switches account" | Another account is in front, and the project's one is signed in too, on a network where Noyau chooses it for each automatic comment, and the person has agreed to it |
 | By hand | Copy + open: nothing leaves by itself, so nothing is checked |
-| To do | Never checked, signed out, another account (outside the case above, the person switches), API without the permission to write or whose key was refused, Chrome not connected |
+| To do | Never checked, signed out, another account (outside the case above, the person switches), API without the permission to write or whose key was refused, computer control not ready |
 | Paused | The comments or the network are paused, or the network rests after a refusal |
+
+**The computer comes first.** Where comments leave from the computer and it cannot be used, the server names the one missing piece, read from the checks of computer control (`screen-control/missing-piece.js`, the one answer every page uses), never "Chrome is not connected":
+
+| Code | What is missing | Step |
+|---|---|---|
+| `screenHelper` | The helper app of this Mac | Settings > Agents > Agent behaviour |
+| `screenOff` | Computer control is turned off | The same |
+| `screenNotAllowed` | Not allowed for this project | The same |
+| `screenPermission` | Screen Recording or Accessibility, as the helper itself answers. It is only asked when nothing else is missing, because asking starts it | The same |
+| `screenUnavailable`, `screenNotOwner` | This computer cannot be controlled, or belongs to someone else | None there: Noyau for Chrome |
+
+Noyau for Chrome stays a second way, on a secondary button (`alsoAction`), and is still used when it is paired.
+
+On every network where comments leave by hand or through the official API, "Use my computer instead" is offered when the network has that mode, X included. It opens Noyau's window with the risk of that network: nothing switches by itself. A mode the server refuses is never offered, so answers under our own posts, which have no such mode, do not show it.
+
+A plugin gets `action: "check"` for these codes, with the true step in `step`: an older Social opens Noyau's window, which says what is missing and leads there.
 
 Comments on others' posts and answers under our own posts each have their state. The closed line shows the first one, and the answers as a short note when they need something. The round counts each alone: "Instagram answers" can be missing while "Instagram" leaves.
 

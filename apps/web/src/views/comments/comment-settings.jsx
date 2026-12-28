@@ -15,7 +15,7 @@ import { AccountField, sameHandle, useAccountChoice } from "./account-field.jsx"
 import { ConsentBox, consentKind } from "./consent-box.jsx";
 import { DailyField, isDailyNumber } from "./daily-field.jsx";
 import { SenderForm } from "./sender-form.jsx";
-import { ACTION_LABEL, MODE_LABEL, STATE_LABEL, modeHelp, modeOptions, shortDate, waitText } from "./comment-texts.js";
+import { ACTION_LABEL, ACTION_PLACE, MODE_LABEL, STATE_LABEL, goToPlace, modeHelp, modeOptions, shortDate, waitText } from "./comment-texts.js";
 
 const API_MODES = ["tap", "auto"];
 
@@ -144,15 +144,21 @@ export function NetworksCard({ networks, senders = {}, accountCandidates = {}, s
     }
     return parts.join(" · ");
   };
-  // The one step the server asks for. A connection is typed in the form below; the rest opens Noyau's window.
-  const stepOf = (network) => {
-    // Comments that need nothing leave the button to the answers.
-    const { action, kind } = [network.setup, network.setup?.kinds?.own].find((step) => step?.action) || {};
+  // What a step does. A connection is typed in the form below; a setting is opened; the rest opens Noyau's window.
+  const buttonOf = (network, action) => {
     if (action === "connect") return { label: tr("comments.connectSocial", network.label), run: () => setConnectOpen(network.id) };
     if (!ACTION_LABEL[action]) return null;
     if (action === "byHand") return { label: ACTION_LABEL.byHand, run: () => save(network.id, { ownMode: "copy" }) };
-    const change = kind === "own" ? { ownMode: "browserAuto", ownAnswersOn: true } : { mode: "browserAuto", isOn: true };
-    return { label: ACTION_LABEL[action], run: () => onAsk(action === "useComputer" ? { op: "settings", network, change } : { op: "account", network, change: {} }) };
+    if (ACTION_PLACE[action]) return { label: ACTION_LABEL[action], run: () => goToPlace(action) };
+    return { label: ACTION_LABEL[action], run: () => onAsk(action === "useComputer" ? { op: "settings", network, change: { mode: "browserAuto", isOn: true } } : { op: "account", network, change: {} }) };
+  };
+  // What is missing comes first, for the comments then for the answers. The computer instead of a way that works is only an offer, beside it.
+  const stepsOf = (network) => {
+    const kinds = [network.setup, network.setup?.kinds?.own].filter(Boolean);
+    const needed = kinds.find((step) => step.state === "todo" && (step.action || step.alsoAction));
+    const main = needed && (needed.action || needed.alsoAction);
+    const hasOffer = main !== "useComputer" && kinds.some((step) => [step.action, step.alsoAction].includes("useComputer"));
+    return [main && buttonOf(network, main), hasOffer && { ...buttonOf(network, "useComputer"), variant: "ghost" }].filter(Boolean);
   };
   const youtube = networks.find((network) => network.id === "youtube");
   const showYoutubeSender = Boolean(senders.youtube?.connected || editing === "youtube" || connectOpen === "youtube" || (youtube?.isOn && (youtube.mode === "tap" || youtube.mode === "auto")) || (youtube?.ownAnswersOn && (youtube.ownMode === "tap" || youtube.ownMode === "auto")));
@@ -162,11 +168,11 @@ export function NetworksCard({ networks, senders = {}, accountCandidates = {}, s
   return <Card title={tr("comments.networks")} description={tr("comments.networksIntro")} data-testid="comment-networks">
     {networks.map((network) => {
       const active = Boolean(network.isOn || network.ownAnswersOn);
-      const step = active && editing !== network.id ? stepOf(network) : null;
+      const steps = active && editing !== network.id ? stepsOf(network) : [];
       return <React.Fragment key={network.id}>
         <SettingsRow label={network.label} hint={hintOf(network)}>
           {active && network.blocked && <Button size="sm" onClick={() => onAction("POST", `/networks/${network.id}/resume`)}>{tr("common.resume")}</Button>}
-          {step && <Button size="sm" onClick={step.run}>{step.label}</Button>}
+          {steps.map((step) => <Button key={step.label} size="sm" variant={step.variant} onClick={step.run}>{step.label}</Button>)}
           {active && editing !== network.id && <Button size="sm" variant="ghost" aria-label={tr("comments.editNetwork", network.label)} onClick={() => setEditing(network.id)}>{tr("common.edit")}</Button>}
           <Switch label={network.label} checked={active || editing === network.id} onChange={(isOn) => {
             if (isOn) return setEditing(network.id);

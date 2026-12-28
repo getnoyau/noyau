@@ -266,6 +266,7 @@ import { screenControlRoutes } from "./routes/screen-control.js";
 import { screenHelperApp } from "./screen-control/drivers/macos/app.js";
 import { upgradeOwnService } from "./platform/service-upgrade.js";
 import { ScreenControl } from "./screen-control/manager.js";
+import { createHelperPermissions, missingPiece } from "./screen-control/missing-piece.js";
 import { ComputerBrowser } from "./computer-tab.js";
 import { ComputerTasks } from "./computer-tasks.js";
 import { computerTaskRoutes } from "./routes/computer-tasks.js";
@@ -1812,7 +1813,11 @@ async function readProjectDocsSnippet(projectId) {
   }
   return "";
 }
-const accountBrowser = createAccountBrowser({ sessions: noyauBrowserSessions, lentTabs: () => lentTabs, computerBrowser: () => computerBrowser });
+const helperPermissions = macScreenHelper && createHelperPermissions({ status: macScreenHelper.status });
+// What computer control still needs before Noyau comments from this computer for this project, null when nothing.
+const computerMissing = ({ projectId, profileId }) => missingPiece({ availability: screenControl.availability(), isOwner: profileId === primaryProfileId, isAllowed: screenControlEnabled("", { profileId, projectId }), permissions: helperPermissions?.current() });
+const ownerOfProject = (projectId) => projects.get(projectId)?.profileId || primaryProfileId;
+const accountBrowser = createAccountBrowser({ sessions: noyauBrowserSessions, lentTabs: () => lentTabs, computerBrowser: () => computerBrowser, whyNot: (asked) => computerMissing(asked)?.message });
 const commentRoundTask = (projectId) => {
   const run = playbooks.panelRun(projectId, "comments");
   const made = run?.created.filter((item) => item.kind === "automation" && item.key === "round" && item.live !== false).at(-1);
@@ -1838,8 +1843,16 @@ const comments = new CommentService({
     },
     // "extension", or "screen" when the check moves the mouse; null: Chrome cannot be reached.
     chromeWay: (projectId) => {
-      const profileId = projects.get(projectId)?.profileId || primaryProfileId;
-      return lentTabs.extensionReachable(profileId) ? "extension" : canDriveChrome(profileId, projectId) ? "screen" : null;
+      const profileId = ownerOfProject(projectId);
+      return lentTabs.extensionReachable(profileId) ? "extension" : computerMissing({ projectId, profileId }) ? null : "screen";
+    },
+    computerMissing: (projectId) => computerMissing({ projectId, profileId: ownerOfProject(projectId) }),
+    // The helper is only started when its permissions are the one thing left to know, and never under an agent at work.
+    refreshComputer: async (projectId) => {
+      const profileId = ownerOfProject(projectId);
+      if (!helperPermissions || lentTabs.extensionReachable(profileId) || screenControl.active()) return;
+      const missing = computerMissing({ projectId, profileId });
+      if (!missing || missing.code === "screenPermission") await helperPermissions.refresh();
     },
     checkAccount: ({ projectId, network, wanted, signal }) => accountBrowser.use({ projectId, profileId: projects.get(projectId)?.profileId || primaryProfileId }, (browser) => checkAccount({ network, wanted, browser }), { signal, closesTab: ({ outcome }) => outcome === "match" }),
     useAccount: ({ projectId, network, wanted, sessionId, canSwitch, remember, from }) => accountBrowser.use(
