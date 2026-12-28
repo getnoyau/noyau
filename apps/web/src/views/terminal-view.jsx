@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import "./terminal-view.css";
+import { ScreenPillSlot } from "../screen-control/pill-slot.jsx";
 import React, { useState, useRef, useEffect, useCallback } from "react";
 import { useEscape } from "../use-dismiss.js";
 import { tr } from "../i18n.js";
@@ -743,6 +744,7 @@ export function LoadedTerminalView({ session, sessions, projects = [], onOpenMap
       )}
 
       <div className="agent-workspace">
+        <ScreenPillSlot />
         <EngineUpdateBar session={session} api={api} onDone={onRefresh} />
         <div className="terminal-frame" ref={terminalNode} />
         {terminalLink && !conversationMode && (

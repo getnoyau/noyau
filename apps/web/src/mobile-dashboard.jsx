@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { LimitResetChip } from "./limit-reset-chip.jsx";
+import { ScreenPillSlot } from "./screen-control/pill-slot.jsx";
 import React, { useEffect, useState } from "react";
 import { EngineLogo, hasEngineLogo } from "./engine-logo.jsx";
 import { AppIcon } from "./app-icon.jsx";
@@ -63,6 +64,7 @@ export function MobileDashboard({ onConnectEngine, onView, sessions, projects, g
       <span className="ny-home-brand" aria-hidden="true"><NyMark />Noyau</span>
       <div className="ny-home-top-end">{api && <UsageRings api={api} />}{onCreate ? <button type="button" className="ny-round-button ny-home-new" data-tour="new-agent" aria-haspopup="dialog" aria-label={tr("common.new")} onClick={() => window.dispatchEvent(new CustomEvent("noyau:mobile-menu", { detail: { sheet: "new" } }))}><AppIcon name="plus" size={22} /></button> : <button type="button" className="ny-round-button" data-tour="new-agent" onClick={onNew} aria-label={tr("common.newAgent")}><AppIcon name="edit" size={20} /></button>}</div>
     </header>
+    <ScreenPillSlot />
     <section className="ny-home-hello">
       <h1 title={profileName || undefined}>{greeting}{first ? `, ${first}` : ""}</h1>
       <p className="ny-home-status">

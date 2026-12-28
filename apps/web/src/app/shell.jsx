@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { refreshPluginUpdates, refreshUpdateAvailability, setPluginUpdateCount, setUpdateAvailability, useUpdateAvailability } from "../admin/update-store.js";
+import { ScreenPillSlot } from "../screen-control/pill-slot.jsx";
 import { AvatarFace } from "../user-avatar.jsx";
 import { useEffect, useRef, useState } from "react";
 import { ShellSidebar } from "../shell/sidebar.jsx";
@@ -97,7 +98,7 @@ export function Sidebar({ missionQuestions = 0, playbookLeft = 0, sessions, proj
 export function Header({ title, subtitle, onMenu, actionLabel = tr("common.newAgent"), onAction, onCreate, onBack, backLabel, phoneBar = true, pageHead = false, phoneDescription = true, ownTitle = false }) {
   const [network, setNetwork] = useState(null);
   useEffect(() => { if (!isNative) return; let disposed = false; const update = () => nativeNetworkStatus().then((value) => { if (!disposed) setNetwork(value); }).catch(() => {}); update(); window.addEventListener("noyau:network-return", update); return () => { disposed = true; window.removeEventListener("noyau:network-return", update); }; }, []);
-  return <>{phoneBar && <PhoneViewBar title={title} onBack={onBack} backLabel={backLabel} />}<TopBar title={pageHead || ownTitle ? null : title} subtitle={ownTitle ? null : subtitle} note={isNative && network ? `${tr(networkLabel(network))} ${tr("app.vpnCantVerified")}` : null} onMenu={onMenu} actionLabel={actionLabel} onAction={onAction} actionSlot={onCreate ? <NewMenuButton onSelect={onCreate} /> : null} onBack={onBack} backLabel={backLabel} inboxSlot={<><SyncStatus /><UsageRings api={api} /><NotificationBell api={api} /></>} />{pageHead && <PageHead title={title} description={subtitle} desktopOnly={!phoneBar} phoneDescription={phoneDescription} />}</>;
+  return <>{phoneBar && <PhoneViewBar title={title} onBack={onBack} backLabel={backLabel} />}<TopBar title={pageHead || ownTitle ? null : title} subtitle={ownTitle ? null : subtitle} note={isNative && network ? `${tr(networkLabel(network))} ${tr("app.vpnCantVerified")}` : null} onMenu={onMenu} actionLabel={actionLabel} onAction={onAction} actionSlot={onCreate ? <NewMenuButton onSelect={onCreate} /> : null} onBack={onBack} backLabel={backLabel} inboxSlot={<><SyncStatus /><UsageRings api={api} /><NotificationBell api={api} /></>} />{pageHead && <PageHead title={title} description={subtitle} desktopOnly={!phoneBar} phoneDescription={phoneDescription} />}{phoneBar && <ScreenPillSlot />}</>;
 }
 
 // Native fullscreen: available on the PC (Firefox, Chrome), missing on iOS where the API does not exist.

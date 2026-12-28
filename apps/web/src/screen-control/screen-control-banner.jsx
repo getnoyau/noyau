@@ -11,6 +11,7 @@ import "./screen-control.css";
 import { stopKeyName } from "./stop-keys.js";
 import { errorKey, NEED_KEYS } from "./setup-steps.js";
 import { openComputerSetup, publishComputer } from "./setup-store.js";
+import { PlacedPill } from "./pill-slot.jsx";
 import { publishScreenHolder, setScreenSignHidden, turnOf, useScreenHolder } from "./screen-holder.js";
 
 const POLL_MS = 3000;
@@ -143,15 +144,17 @@ export function ScreenControlBanner({ api, isEnabled, onOpen }) {
     return (
       <>
         {card}
-        <aside className={`nyds-pill${isAgentDriving ? " is-agent" : ""}`} role="status" data-testid="screen-control-pill" data-controller={active.controller} {...swipeAway(() => setScreenSignHidden(true))}>
-          <button type="button" className="nyds-pill-open" aria-expanded="false" aria-label={title} title={title} onClick={() => setOpenTurn(turn)} data-testid="screen-control-pill-open">
-            <span className="nyds-banner-dot" aria-hidden="true" />
-            <span className="nyds-pill-name">{name}</span>
-          </button>
-          {active.pendingStop && <StopActionButton isBusy={isBusy} onStop={stopAction} />}
-          <button type="button" className="ny-btn ny-btn--danger nyds-pill-icon" disabled={isBusy} aria-label={tr("screenControl.stop")} title={tr("screenControl.stopHint", stopKeyName())} onClick={stop} data-testid="screen-control-banner-stop"><AppIcon name="stop" size={14} /></button>
-          <button type="button" className="ny-btn nyds-pill-icon nyds-pill-hide" aria-label={tr("screenControl.hide")} title={tr("screenControl.hide")} onClick={() => setScreenSignHidden(true)} data-testid="screen-control-pill-hide"><AppIcon name="close" size={14} /></button>
-        </aside>
+        <PlacedPill>
+          <aside className={`nyds-pill${isAgentDriving ? " is-agent" : ""}`} role="status" data-testid="screen-control-pill" data-controller={active.controller} {...swipeAway(() => setScreenSignHidden(true))}>
+            <button type="button" className="nyds-pill-open" aria-expanded="false" aria-label={title} title={title} onClick={() => setOpenTurn(turn)} data-testid="screen-control-pill-open">
+              <span className="nyds-banner-dot" aria-hidden="true" />
+              <span className="nyds-pill-name">{name}</span>
+            </button>
+            {active.pendingStop && <StopActionButton isBusy={isBusy} onStop={stopAction} />}
+            <button type="button" className="ny-btn ny-btn--danger nyds-pill-icon" disabled={isBusy} aria-label={tr("screenControl.stop")} title={tr("screenControl.stopHint", stopKeyName())} onClick={stop} data-testid="screen-control-banner-stop"><AppIcon name="stop" size={14} /></button>
+            <button type="button" className="ny-btn nyds-pill-icon nyds-pill-hide" aria-label={tr("screenControl.hide")} title={tr("screenControl.hide")} onClick={() => setScreenSignHidden(true)} data-testid="screen-control-pill-hide"><AppIcon name="close" size={14} /></button>
+          </aside>
+        </PlacedPill>
       </>
     );
   }
