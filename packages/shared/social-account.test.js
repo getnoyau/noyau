@@ -6,7 +6,7 @@ import { accountPlan, ACCOUNT_FORM, fitText, handleCandidates, isFinishedAsset, 
 const good = { brand: "Noyau", email: "team@example.com", handles: "getnoyau", bio: "The command center for your AI agents.", tone: "friendly", link: "https://getnoyau.com", avatar: "docs/brand/logo-dark.svg", language: "en" };
 
 test("the form asks the project first-hand facts, with e-mail and brand required and the password optional", () => {
-  assert.deepEqual(ACCOUNT_FORM.map((field) => field.id), ["brand", "email", "password", "handles", "bio", "tone", "link", "avatar", "banner", "language"]);
+  assert.deepEqual(ACCOUNT_FORM.map((field) => field.id), ["brand", "email", "account", "password", "handles", "bio", "tone", "link", "avatar", "banner", "language"]);
   assert.deepEqual(ACCOUNT_FORM.filter((field) => field.required).map((field) => field.id), ["brand", "email"]);
   assert.equal(ACCOUNT_FORM.find((field) => field.id === "password").type, "secret");
 });
