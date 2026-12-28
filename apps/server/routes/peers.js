@@ -3,8 +3,10 @@
 // token, the machine key, a plugin or a chat channel, since a pairing sends everything this machine holds or takes it in.
 import express from "express";
 import { isSignedInPerson } from "../http/signed-in-person.js";
+import { PeerError } from "../peer/limits.js";
+import { formGroup } from "../peer/source-group.js";
 
-export function peerRoutes({ source, keeper, discover, isOwner, adminAudit, state, scheduleNow = () => {}, request: ask = null }) {
+export function peerRoutes({ source, keeper, discover, isOwner, adminAudit, state, takeover = null, group = null, restart = async () => false, scheduleNow = () => {}, request: ask = null }) {
   // Without a schedule (tests), a run starts at once.
   const request = ask || ((id, options) => { void source.run(id, options).catch(() => {}); });
   const router = express.Router();
@@ -24,6 +26,25 @@ export function peerRoutes({ source, keeper, discover, isOwner, adminAudit, stat
 
   route("get", "", status);
   route("get", "/discover", async () => ({ found: await discover() }));
+  // This machine takes over, or lets its machines do so.
+  if (takeover) {
+    route("post", "/group", async () => { await formGroup(source); return status(); }, "peer.group");
+    route("get", "/takeover/:groupId", async (_body, { groupId }) => takeover.survey(groupId));
+    route("post", "/takeover/:groupId", async (body, { groupId }) => {
+      // The owner read what it replaces and what could run twice.
+      if (body.confirm !== true) throw new PeerError(400, "consent", "Confirm the takeover.");
+      const result = await takeover.start(groupId);
+      return { ...result, restarting: await restart() };
+    }, "peer.takeover");
+    route("post", "/takeover/:groupId/resume", async (body, { groupId }) => {
+      if (body.confirm !== true) throw new PeerError(400, "consent", "Confirm the takeover.");
+      await takeover.resume(groupId);
+      scheduleNow();
+      return status();
+    }, "peer.takeover-resume");
+    // Where the group's machines are, for the owner's phone.
+    route("get", "/members", async () => group.member.addresses());
+  }
   // This machine receives.
   route("post", "/window", async (body) => { await keeper.openWindow(body); return status(); }, "peer.window");
   route("delete", "/window", async () => { keeper.closeWindow(); return status(); });

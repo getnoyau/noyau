@@ -27,6 +27,11 @@ export function createOutgoingHold(dataDir, { log = () => {} } = {}) {
     held: () => hold !== null,
     /** Runs a service's start now, or when the person turns outgoing actions on. */
     start(label, run) { if (hold) waiting.push({ label, run }); else run(); },
+    /** Stops outward actions from now on: another machine took over. */
+    async engage() {
+      hold ||= { since: new Date().toISOString() };
+      await fs.writeFile(file, `${JSON.stringify(hold)}\n`, { mode: 0o600 });
+    },
     assertAllowed() { if (hold) throw backupError("outgoing-paused", "Outgoing actions are paused since a restore. Turn them on in Administration > Storage and backups.", 409); },
     async release() {
       await fs.rm(file, { force: true });

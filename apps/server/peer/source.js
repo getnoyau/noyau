@@ -12,6 +12,9 @@ import { Repository } from "../backup/repository.js";
 import { prune, runBackup } from "../backup/run.js";
 import { parseAddress, peerError, peerRequest, PinnedAgent } from "./client.js";
 import { cleanName } from "./keeper.js";
+import { groupStore } from "./group.js";
+import { loadIdentity } from "./identity.js";
+import { namesOf, syncGroup } from "./source-group.js";
 import { PeerError } from "./limits.js";
 import { comparisonCode, envelopeKey, generateKeyPair, open, randomNonce, ROLES, seal, transcriptHash, verifyCommitment } from "./protocol.js";
 import { PeerStore } from "./peer-store.js";
@@ -28,6 +31,8 @@ export const staysOnMachine = (item) => (SIGN_IN.test(item.p) && (item.r === "ho
 const FINAL = new Set(["revoked", "superseded"]);
 /** Copies at once, at most: each holds a pack and an index in memory. */
 export const MAX_RUNNING = 4;
+/** Copies whose content list is kept. */
+const HISTORY_COPIES = 30;
 /** The keeper's addresses kept for one pairing. */
 const ADDRESSES = 12;
 
@@ -37,11 +42,16 @@ export class PeerSource {
    *   projects?: () => { id: string, name?: string, root: string }[], uploadNames?: () => Record<string, string>,
    *   choice?: () => Promise<object> | object, flush?: () => Promise<any>, busy?: () => boolean, pace?: () => Promise<any>,
    *   notify?: (entry: object) => any, audit?: (action: string, details: object) => void, now?: () => number,
-   *   log?: (message: string) => void, allowed?: (ip: string) => boolean, discover?: () => Promise<{ address: string }[]> }} options
+   *   log?: (message: string) => void, allowed?: (ip: string) => boolean, discover?: () => Promise<{ address: string }[]>,
+   *   self?: () => Promise<{ pin: string, addresses: { host: string, port: number }[] }> | { pin: string, addresses: { host: string, port: number }[] },
+   *   superseded?: () => void }} options
    */
-  constructor({ dataDir, home = os.homedir(), instanceId, name, workspaceRoot = "", projects = () => [], uploadNames = () => ({}), choice = () => ({}), flush, busy = () => false, pace, notify = () => {}, audit = () => {}, now = Date.now, log = () => {}, allowed, discover = async () => [] }) {
-    this.options = { dataDir, home, instanceId, name: cleanName(name), workspaceRoot, projects, uploadNames, choice, flush, busy, pace, notify, audit, now, log, allowed, discover };
+  constructor({ dataDir, home = os.homedir(), instanceId, name, workspaceRoot = "", projects = () => [], uploadNames = () => ({}), choice = () => ({}), flush, busy = () => false, pace, notify = () => {}, audit = () => {}, now = Date.now, log = () => {}, allowed, discover = async () => [], self = () => ({ pin: "", addresses: [] }), superseded = () => {} }) {
+    this.options = { dataDir, home, instanceId, name: cleanName(name), workspaceRoot, projects, uploadNames, choice, flush, busy, pace, notify, audit, now, log, allowed, discover, self, superseded };
     this.folder = path.join(dataDir, "peers");
+    this.groups = groupStore(dataDir);
+    /** This machine's identity, once read. @type {import("./identity.js").Identity | null} */
+    this.self = null;
     /** @type {any} */
     this.pending = null;
     this.refused = false;
@@ -54,7 +64,11 @@ export class PeerSource {
   }
 
   file() { return path.join(this.folder, "source.json"); }
-  async saved() { const data = await readJsonFile(this.file(), {}); return { destinations: data.destinations || [], removed: data.removed || [] }; }
+  async saved() {
+    const data = await readJsonFile(this.file(), {});
+    return { ...data, destinations: data.destinations || [], removed: data.removed || [], told: data.told || {}, groupId: data.groupId || "" };
+  }
+  async identity() { return this.self ||= await loadIdentity(this.options.dataDir); }
   /** One write at a time. */
   change(apply) {
     const write = async () => {
@@ -69,9 +83,17 @@ export class PeerSource {
     return done;
   }
   async destination(id) {
-    const found = (await this.saved()).destinations.find((item) => item.id === id);
+    const data = await this.saved();
+    const found = data.destinations.find((item) => item.id === id);
     if (!found) throw new PeerError(404, "unknown", "Unknown pairing.");
-    return found;
+    return this.signedAs(found, data.groupId);
+  }
+
+  /** A member of the group is written to under the group's current epoch, with this machine's signature. */
+  async signedAs(destination, groupId) {
+    if (!destination.grouped) return destination;
+    await this.identity();
+    return { ...destination, groupId, epoch: (await this.groups.get(groupId))?.epoch || destination.epoch };
   }
   update(id, patch) {
     return this.change((data) => { const item = data.destinations.find((entry) => entry.id === id); if (item) Object.assign(item, typeof patch === "function" ? patch(item) : patch); return item; });
@@ -193,6 +215,11 @@ export class PeerSource {
       this.options.audit("peer.destination-added", { name: destination.name, role: destination.role });
     } finally { store.close(); }
     this.drop();
+    // A machine that may take over makes a group with this one: the owner agreed to it when pairing.
+    if (pending.role === "takeover") await this.change((data) => { data.groupId ||= crypto.randomBytes(18).toString("hex"); });
+    if ((await this.saved()).groupId) {
+      await syncGroup(this).catch((error) => this.options.log(`group: ${error.message}`));
+    }
     return this.status();
   }
 
@@ -200,7 +227,7 @@ export class PeerSource {
 
   storeFor(destination, ledger = {}, extra = {}) {
     return new PeerStore({ addresses: destination.addresses, pin: destination.pin, repository: destination.repository || destination.id, token: destination.token,
-      epoch: destination.epoch || 1, ledger, cacheDir: path.join(this.folder, "cache", destination.repository || destination.id), allowed: this.options.allowed,
+      epoch: destination.epoch || 1, signed: destination.grouped && this.self ? { identity: this.self, groupId: destination.groupId } : null, ledger, cacheDir: path.join(this.folder, "cache", destination.repository || destination.id), allowed: this.options.allowed,
       candidates: () => this.found(), ...extra });
   }
 
@@ -255,9 +282,10 @@ export class PeerSource {
       release = await repository.lock();
       const previous = (await repository.readAll({ first: true })).snapshots[0]?.manifest || null;
       const { dataDir, home, workspaceRoot, projects, uploadNames, choice, flush, pace } = this.options;
+      const number = await this.change((data) => (data.copies = (data.copies || 0) + 1));
       const result = await runBackup(repository, { dataDir, home, workspaceRoot, projects: projects(), uploadNames: uploadNames(), choice: await choice(), previous, flush, pace,
         skip: staysOnMachine, unchanged, workDir: path.join(this.folder, "work", id), now: () => new Date(this.options.now()),
-        suspended: Boolean(destination.pruneSuspended), extra: { machine: { instanceId: this.options.instanceId, epoch: destination.epoch } },
+        suspended: Boolean(destination.pruneSuspended), extra: { machine: { instanceId: this.options.instanceId, epoch: destination.epoch, number, ...(this.self ? { memberId: this.self.id } : {}) } },
         onProgress: (done, total) => { this.running.set(id, { done, total }); } });
       let { lastPruneAt = startedAt, lastFullCheckAt = startedAt } = destination;
       const due = (since, every) => this.options.now() - Date.parse(since) >= every;
@@ -280,8 +308,10 @@ export class PeerSource {
         addresses: this.addresses(store.addresses[0], [...(given || []), ...store.addresses.slice(1)]).slice(0, ADDRESSES), ...(complete ? { lastCompleteCheckAt: startedAt } : {}),
         ...(manifest.status === "complete" ? { lastGoodAt: startedAt, alertedAt: null } : {}),
         last: { ...result.summary, at: startedAt, failedItems: manifest.failed.slice(0, 100) } });
+      await this.remember(number, result.manifest).catch((error) => this.options.log(`paired copy: ${error.message}`));
       ok = true;
     } catch (error) {
+      if (error.code === "superseded") this.options.superseded();
       const code = error.code || "failed";
       this.options.log(`paired copy failed: ${error.message}`);
       await this.update(id, (item) => {
@@ -300,6 +330,17 @@ export class PeerSource {
     return ok;
   }
 
+  /** What a copy held, so that a machine that was replaced can tell what it had changed since. */
+  async remember(number, manifest) {
+    const folder = path.join(this.folder, "history");
+    await fs.mkdir(folder, { recursive: true, mode: 0o700 });
+    await writeJsonAtomic(path.join(folder, `${number}.json`), { number, epoch: manifest.machine?.epoch || 1, at: manifest.createdAt,
+      files: manifest.files.filter((entry) => !entry.d && !entry.r.startsWith("git:")).map((entry) => [entry.r, entry.p, entry.s, entry.m]),
+      repos: manifest.repos.map((repo) => ({ root: repo.root, refs: repo.refs })) }, { space: 0, mode: 0o600 });
+    const old = (await fs.readdir(folder)).map((name) => Number.parseInt(name, 10)).filter(Number.isSafeInteger).sort((a, b) => b - a).slice(HISTORY_COPIES);
+    await Promise.all(old.map((item) => fs.rm(path.join(folder, `${item}.json`), { force: true })));
+  }
+
   async pause(id, paused) { await this.update(id, { paused: paused === true }); return this.status(); }
   async setAlert(id, hours) {
     if (!ALERT_HOURS.includes(hours)) throw new PeerError(400, "bad-request", "Invalid delay.");
@@ -310,22 +351,24 @@ export class PeerSource {
   /** The token and the key are deleted here at once; the keeper is told now, or at the next chance. */
   async unpair(id) {
     const destination = await this.destination(id);
-    const { token, pin, addresses } = destination;
+    const { token, pin, addresses, grouped } = destination;
     await this.change((data) => {
       data.destinations = data.destinations.filter((item) => item.id !== id);
-      data.removed.push({ id, token, pin, addresses });
+      data.removed.push({ id, token, pin, addresses, ...(grouped ? { grouped } : {}) });
     });
     await fs.rm(this.ledgerFile(id), { force: true });
     await fs.rm(path.join(this.folder, "cache", id), { recursive: true, force: true });
     this.options.audit("peer.destination-removed", { name: destination.name });
     await this.tellRemoved();
+    await syncGroup(this);
     return this.status();
   }
 
   async tellRemoved() {
     // All at once: one keeper that does not answer holds back no other.
-    await Promise.all((await this.saved()).removed.map(async (item) => {
-      const store = this.storeFor(item);
+    const saved = await this.saved();
+    await Promise.all(saved.removed.map(async (item) => {
+      const store = this.storeFor(await this.signedAs(item, saved.groupId));
       try { await store.ok("DELETE", ""); }
       // Only the keeper itself can say the token is gone: anything else is tried again.
       catch (error) { if (error.code !== "revoked") return; }
@@ -341,8 +384,10 @@ export class PeerSource {
   }
 
   async status() {
-    const { destinations } = await this.saved();
-    return { waiting: this.waiting, destinations: destinations.map(({ token, key, pin, ledger, ...item }) => ({ ...item, stale: this.stale(item), progress: this.running.get(item.id) || null, queued: this.queued.has(item.id) })) };
+    const { destinations, groupId } = await this.saved();
+    const list = groupId ? await this.groups.get(groupId) : null;
+    return { waiting: this.waiting, group: list ? { epoch: list.epoch, active: list.activeId === (await this.identity()).id, names: namesOf(list) } : null,
+      destinations: destinations.map(({ token, key, pin, ledger, card, ...item }) => ({ ...item, stale: this.stale(item), progress: this.running.get(item.id) || null, queued: this.queued.has(item.id) })) };
   }
 
   /** Alerts at most once a day for a copy that is too old. */

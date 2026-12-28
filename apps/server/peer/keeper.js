@@ -7,7 +7,10 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { readJsonFile, writeJsonAtomic } from "../json-file.js";
 import { FolderStore } from "../backup/repository.js";
+import { follow, groupStore, memberOf } from "./group.js";
+import { loadIdentity } from "./identity.js";
 import { isFolderName, isObjectName, LIMITS, objectLimit, PeerError } from "./limits.js";
+import { proven } from "./signed.js";
 import { commitment, comparisonCode, envelopeKey, generateKeyPair, importPublicKey, open, randomNonce, ROLES, seal, transcriptHash } from "./protocol.js";
 
 export const WINDOW_MS = 5 * 60_000;
@@ -47,6 +50,7 @@ export class PeerKeeper {
   constructor({ dataDir, instanceId, name, spki, addresses = () => [], audit = () => {}, now = Date.now, freeBytes = freeBytesOf, limits = {} }) {
     this.dataDir = dataDir;
     this.folder = path.join(dataDir, "peers");
+    this.groups = groupStore(dataDir);
     this.instanceId = instanceId;
     this.name = cleanName(name);
     this.spki = spki;
@@ -238,6 +242,64 @@ export class PeerKeeper {
     const pairing = (await this.pairings()).find((item) => same(item.tokenHash, hash));
     if (!pairing) throw new PeerError(401, "revoked", "This pairing no longer exists.");
     if (pairing.id !== repository) throw new PeerError(403, "other-repository", "This token does not open that copy.");
+    if (pairing.groupId) throw new PeerError(401, "signature", "This copy now takes requests signed by its group.");
+    return pairing;
+  }
+
+  /** A signed request of the machine that is active for the current epoch, and of no other. */
+  async authorize(repository, request, body) {
+    const pairing = (await this.pairings()).find((item) => item.id === repository);
+    if (!pairing?.tokenHash || !pairing.groupId) throw new PeerError(401, "revoked", "This pairing no longer exists.");
+    const list = await this.groups.get(pairing.groupId);
+    const active = memberOf(list, list?.activeId);
+    const epoch = Number(request.headers["x-noyau-epoch"]);
+    if (list && epoch < list.epoch) throw new PeerError(409, "superseded", "Another machine took over since: this one no longer writes.");
+    if (!proven(request.headers, active, { method: request.method, url: request.originalUrl, to: repository, body })) throw new PeerError(403, "not-active", "Only the active machine of this group writes here.");
+    // The list says who is active: a newer epoch is first shown with its list.
+    if (epoch !== list.epoch) throw new PeerError(409, "stale-list", "Send the membership list first.");
+    return pairing;
+  }
+
+  /** Who this machine is, as a member of the group this pairing may join. */
+  async card(pairing) {
+    const identity = await loadIdentity(this.dataDir);
+    return { id: identity.id, name: this.name, signKey: identity.signKey, boxKey: identity.boxKey, pin: await this.spki(), addresses: this.addresses(), role: pairing.role };
+  }
+
+  /** The source, known by the pairing's token, brings this machine into its group. */
+  async join(pairing, list) {
+    const identity = await loadIdentity(this.dataDir);
+    const me = memberOf(list, identity.id);
+    if (!me || me.signKey !== identity.signKey || me.repository !== pairing.id || me.role !== pairing.role) throw new PeerError(400, "bad-request", "Invalid membership list.");
+    const held = await this.groups.get(list.groupId);
+    if (held) await this.groups.accept(list.groupId, [list]);
+    else {
+      const active = memberOf(list, list.activeId);
+      // Signed by the machine it names as active, which is one that can take over.
+      follow({ ...list, version: 0, members: active ? [active] : [] }, list);
+      await this.groups.set(list);
+    }
+    await this.change((items) => { const item = items.find((entry) => entry.id === pairing.id); if (item) item.groupId = list.groupId; });
+    this.audit("peer.group-joined", { name: pairing.sourceName });
+    return {};
+  }
+
+  /** A copy for the group's active machine on a member that had none, such as the machine it took over from. */
+  async openForGroup(groupId, sourceName) {
+    const existing = (await this.pairings()).find((item) => item.groupId === groupId && item.tokenHash);
+    if (existing) return existing;
+    await fs.mkdir(this.folder, { recursive: true, mode: 0o700 });
+    const { free, available } = await this.room(this.folder);
+    if (free - this.limits.freeFloorBytes <= 0) throw new PeerError(507, "disk-full", "This machine has less than 2 GB free for a copy. Free some space or choose another disk.");
+    if (available < this.limits.quotaMinBytes) throw new PeerError(507, "space-promised", "The free space of this disk is already promised to other copies. Allow one of them less, or delete one.");
+    const id = crypto.randomBytes(12).toString("hex");
+    const root = path.join(this.folder, "received", id, "noyau-backup", groupId);
+    await fs.mkdir(root, { recursive: true, mode: 0o700 });
+    const quotaBytes = Math.floor(Math.min(this.limits.quotaBytes, available, Math.max(available / 2, this.limits.quotaStartBytes)));
+    // No token was ever made: nothing but the group's signature opens it.
+    const pairing = { id, sourceId: groupId, sourceName: cleanName(sourceName), role: "takeover", tokenHash: "group", groupId, root, quotaBytes, epoch: 1, createdAt: new Date(this.now()).toISOString(), lastWriteAt: null };
+    await this.change((list) => { list.push(pairing); });
+    this.audit("peer.paired", { name: pairing.sourceName, role: "takeover" });
     return pairing;
   }
 
@@ -377,10 +439,16 @@ export class PeerKeeper {
     this.locks.set(pairing.id, { owner: String(owner), until: this.now() + LOCK_MS });
   }
 
+  /** Another machine leads the group: the writer's lock of the former one is dropped. */
+  async releaseGroup(groupId) {
+    for (const pairing of await this.pairings()) if (pairing.groupId === groupId) this.locks.delete(pairing.id);
+  }
+
   unlock(pairing, owner) { if (this.locks.get(pairing.id)?.owner === owner) this.locks.delete(pairing.id); }
 
   /** The repository key of a "can take over" pairing, sent by the source after its owner consented. */
   async keepKey(pairing, key) {
+    if (pairing.groupId) throw new PeerError(409, "grouped", "The keys of a group travel in its membership list.");
     if (pairing.role !== "takeover") throw new PeerError(403, "role", "This pairing only keeps the copy: it takes no key.");
     if (!/^[A-Za-z0-9+/]{43}=$/.test(String(key))) throw new PeerError(400, "bad-request", "Invalid key.");
     const dir = path.join(this.folder, "keys");

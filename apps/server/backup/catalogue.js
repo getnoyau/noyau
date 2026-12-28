@@ -21,7 +21,7 @@ const DATA = new Map([
     not-questions.json note-files notebooks.json notes.json notification-feed.json ollama.json plans.json playbook-evals.json
     playbooks-marks.json playbooks.json plugins power-state.json pr-reviews profile-activity.json profiles profiles.json
     project-files-folders project-files-sort project-memory project-order.json project-servers.json projects.json
-    prompt-recaps.json provider-state.json quota-links.json quota-stats recipe-import-jobs.json retired-profiles.json
+    prompt-recaps.json reminders.json provider-state.json quota-links.json quota-stats recipe-import-jobs.json retired-profiles.json
     reviews.json server.json sessions.json skills skills-meta.json skills-trash storage-maintenance.json subscription-shares.json
     subscriptions.json task-reviews.json teams.json thread-pins.json thread-settings.json todo-boards.json todo-seen.json
     tracking upload-names.json usage-prices.json voice-aliases.json workflows listen-host-migration.json`).map((name) => [name.replace("~", " "), "core"]),

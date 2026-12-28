@@ -37,6 +37,7 @@ const RUNS_WHILE_PAUSED = {
   "sessionReaper.start": "brings lost agents back asleep",
   "startAgentMemoryGuard(": "puts idle agents to sleep; it is told of the pause and wakes none",
   "startHostGate(": "serves a preview when a person opens one",
+  "peers.schedule.start": "at once only right after a takeover the owner asked for: this machine leads its group now",
 };
 
 const STARTS = /\bsetInterval\(|\.(?:start|resume[A-Z]\w*|startAll|startSchedules|startWatchdog)\(|(?<![.\w])start[A-Z]\w*\(/g;

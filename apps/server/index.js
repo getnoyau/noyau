@@ -221,7 +221,8 @@ import { remindersRoutes } from "./reminders-routes.js";
 import { aiWorkerRoutes } from "./routes/ai-workers.js";
 import { storageRoutes } from "./routes/storage.js";
 import { backupRoutes } from "./routes/backups.js";
-import { createPeers } from "./peer/index.js";
+import { bootPeers, createPeers } from "./peer/index.js";
+import { standbyState } from "./peer/member.js";
 import { peerKeeperRoutes } from "./peer/keeper-routes.js";
 import { peerRoutes } from "./routes/peers.js";
 import { BackupService } from "./backup/service.js";
@@ -497,6 +498,11 @@ const instanceId = await ensureInstanceId(dataDir);
 const tlsExtraNames = [serverConfig.publicUrl ? new URL(serverConfig.publicUrl).hostname : "", ...(serverConfig.allowedHosts || [])].filter(Boolean);
 if (!serverConfig.behindProxy) await ensureLocalTls(dataDir, process.env, { extraNames: tlsExtraNames }).catch((error) => logEvent("warn", "local_tls_generation_failed", { message: error.message }));
 const workspaceRoot = path.resolve(process.env.NOYAU_WORKSPACE_ROOT || path.join(os.homedir(), "projects"));
+// The public key this server shows: what another Noyau, or a runner, pins.
+const serverKeyPin = async () => certificatePin(await fs.readFile(process.env.NOYAU_TLS_CERT || "", "utf8").catch(() => ""))?.replace(/^sha256\/\//, "") || null;
+// A takeover just restored, or one that happened while this machine was off: settled before any state is read.
+const { taken } = await bootPeers({ dataDir, workspaceRoot, instanceId, spki: serverKeyPin, hold: () => outgoing.engage(), log: (message) => console.log(`[peer] ${message}`) });
+if (taken) logEvent(taken.status === "taken" ? "info" : "warn", "takeover_applied", { status: taken.status, reason: taken.reason, held: taken.held.length });
 const { port, host, httpsPort } = serverConfig;
 // Hooks and agent tools use this server address, including any custom port.
 const localApiHost = !host || ["0.0.0.0", "::"].includes(host) ? "127.0.0.1" : host;
@@ -2272,6 +2278,8 @@ const restorePlan = await tmux.initializeRestorePlan();
 tmux.restoreAsleep = (id, entry) => outgoing.held() || !neverHibernate(entry) && entry.agentState === "available" && Date.now() - Date.parse(entry.agentStateUpdatedAt || 0) > 30 * 60_000
   && !(entry.autonomy?.enabled && missionActive(entry.autonomy) && !entry.autonomy.paused);
 const restoreResult = await tmux.restorePersisted();
+// Agents that kept running in tmux while this machine was replaced stop here.
+if (await standbyState(dataDir)) for (const [id, entry] of Object.entries(store.all())) if (!entry.hibernatedAt) await tmux.hibernate(id).catch(swallow("peer.standby"));
 // Sessions that outlived the server (tmux kept them) still carry the token issued by the previous run.
 void tmux.refreshSessionEnvs().then(({ refreshed, failed }) => { if (refreshed || failed) logEvent("info", "agent_environment_refreshed", { refreshed, failed }); });
 if (restorePlan.migrated || restoreResult.restored.length || restoreResult.failed.length) {
@@ -2452,7 +2460,6 @@ registerExposureProbe(app, { instanceId });
 const wifiSettings = () => ({ visible: authSettingsStore.get("wifiVisible")?.on !== false, pairing: authSettingsStore.get("wifiPairing")?.on !== false });
 const wifiSecureHost = () => process.env.NOYAU_HTTPS_HOST || host;
 const wifiOnLan = () => Boolean(secureServer) && reachableLanAddresses(wifiSecureHost()).length > 0;
-const serverKeyPin = async () => certificatePin(await fs.readFile(process.env.NOYAU_TLS_CERT || "", "utf8").catch(() => ""))?.replace(/^sha256\/\//, "") || null;
 const wifiPairing = new WifiPairing({
   spki: serverKeyPin,
   enabled: () => wifiSettings().pairing,
@@ -2482,9 +2489,21 @@ const peers = createPeers({
   projects: () => Object.entries(projects.all()).map(([id, project]) => ({ id, name: project.name, root: project.rootPath })),
   uploadNames: () => uploadNames.all(), flush: () => flushAllStores(3000), notify: (entry) => reminders.notify(primaryProfileId, entry),
   audit: (action, details) => { void adminAudit.record({ actorId: null, action, targetId: null, details }); }, log: (message) => console.log(`[peer] ${message}`),
+  hold: () => outgoing.engage(), onStandby: () => standDown(),
 });
-app.use(peerKeeperRoutes({ keeper: peers.keeper, address: requestAddress, available: () => Boolean(secureServer) && !serverConfig.behindProxy, allowLoopback: process.env.NOYAU_TEST_PAIRING_LOOPBACK === "1" }));
-if (process.env.NOYAU_BACKUP !== "off") outgoing.start("paired-copies", () => peers.schedule.start());
+app.use(peerKeeperRoutes({ keeper: peers.keeper, member: peers.member, address: requestAddress, available: () => Boolean(secureServer) && !serverConfig.behindProxy, allowLoopback: process.env.NOYAU_TEST_PAIRING_LOOPBACK === "1" }));
+if (process.env.NOYAU_BACKUP !== "off") {
+  // Just taken over, the other machines get their copies from this one at once, outgoing actions still paused.
+  if (taken?.status === "taken") peers.schedule.start(); else outgoing.start("paired-copies", () => peers.schedule.start());
+  peers.watch();
+}
+/** Another machine took over: agents stop working here, and the services that were started stop with a restart. */
+async function standDown() {
+  for (const [id, entry] of Object.entries(store.all())) {
+    if (!entry.hibernatedAt) await tmux.hibernate(id).catch(swallow("peer.standby"));
+  }
+  await restartForRestore();
+}
 const extensionPairing = new ExtensionPairing({ apiTokens, audit: (action, details) => { void adminAudit.record({ actorId: details?.profileId || null, action, targetId: details?.tokenId || null, details }); } });
 registerChromeExtensionPublicRoutes(app, {
   pairing: extensionPairing, throttle: createLoginThrottle({ limit: 10 }), requestThrottle: createLoginThrottle({ limit: 6 }), address: requestAddress,
@@ -3110,8 +3129,8 @@ app.use(profileRoutes({ profileService, profileAvatars, primaryProfileId, isAdmi
 app.use(systemRoutes({ adminOnly: primaryProfileOnly, agentCommunication, agentIsolation, agentUser, ownIsolationStatus, setOwnIsolation, archiveSession: (id, current) => sessionReset.archive(id, current), assertSessionOwned, commandSandbox, hardwareService, heavyReads, isAdminRequest, loopbackRequest, powerService, projects, root, sessionOwned, sessionVisible, store, systemResources, tmux }));
 app.use(storageRoutes({ storageUsage, storageMaintenance, categories: STORAGE_CATEGORIES, isAdminRequest, adminAudit }));
 app.use(backupRoutes({ backup: backupService, isOwner: (request) => request.profile?.id === primaryProfileId, adminAudit, restart: restartForRestore }));
-app.use(peerRoutes({ source: peers.source, keeper: peers.keeper, discover: peers.discover, isOwner: (request) => request.profile?.id === primaryProfileId, adminAudit,
-  state: async () => ({ receiving: Boolean(secureServer) && !serverConfig.behindProxy && (process.env.NOYAU_TEST_PAIRING_LOOPBACK === "1" || reachableLanAddresses(wifiSecureHost()).length > 0), addresses: secureServer ? reachableLanAddresses(wifiSecureHost()).map((address) => `${address}:${httpsPort}`) : [] }),
+app.use(peerRoutes({ source: peers.source, keeper: peers.keeper, discover: peers.discover, takeover: peers.takeover, group: peers, restart: restartForRestore, isOwner: (request) => request.profile?.id === primaryProfileId, adminAudit,
+  state: async () => ({ ...await peers.state(), receiving: Boolean(secureServer) && !serverConfig.behindProxy && (process.env.NOYAU_TEST_PAIRING_LOOPBACK === "1" || reachableLanAddresses(wifiSecureHost()).length > 0), addresses: secureServer ? reachableLanAddresses(wifiSecureHost()).map((address) => `${address}:${httpsPort}`) : [] }),
   scheduleNow: () => { void peers.schedule.tick().catch((error) => console.log(`[peer] ${error.message}`)); },
   request: (id, options) => peers.schedule.request(id, options) }));
 

@@ -2,26 +2,70 @@
 // @ts-check
 // Pairing of two Noyau, wired: the keeper (this machine receives) and the source (this machine is copied).
 import os from "node:os";
+import path from "node:path";
+import { readJsonFile } from "../json-file.js";
 import { ChangeWatch, units } from "./change.js";
 import { discover } from "./discover.js";
 import { PeerKeeper } from "./keeper.js";
+import { PeerMember, standbyState } from "./member.js";
+import { syncGroup } from "./source-group.js";
+import { Takeover, takeoverResult } from "./takeover.js";
 import { PeerSchedule } from "./schedule.js";
 import { PeerSource } from "./source.js";
 import { discoveryId, machineName } from "../wifi-discovery.js";
 
+/** How often the active machine asks whether another took over, and brings the group up to date. */
+const WATCH_MS = 30_000;
+
+/**
+ * Before anything reads the restored state or acts on its own: a takeover just applied is concluded, and a machine that
+ * was replaced while it was off learns it.
+ * @param {{ dataDir: string, workspaceRoot: string, instanceId: string, spki: () => Promise<string | null>, hold: () => Promise<any>, log: (message: string) => void }} options
+ */
+export async function bootPeers({ dataDir, workspaceRoot, instanceId, spki, hold, log }) {
+  const home = os.homedir();
+  const name = machineName();
+  const keeper = new PeerKeeper({ dataDir, instanceId, name, spki });
+  const source = new PeerSource({ dataDir, home, instanceId, name, log, self: async () => ({ pin: await spki() || "", addresses: [] }) });
+  const projects = () => [];
+  const member = new PeerMember({ dataDir, home, keeper, source, projects: () => projects(), hold, log });
+  const taken = await new Takeover({ dataDir, home, workspaceRoot, member }).finish();
+  if (taken) return { taken };
+  const saved = Object.entries(await readJsonFile(path.join(dataDir, "projects.json"), {})).map(([id, project]) => ({ id, name: project.name, root: project.rootPath }));
+  member.options.projects = () => saved;
+  await member.check({ timeoutMs: 3000 }).catch((error) => log(`group: ${error.message}`));
+  return { taken: null };
+}
+
 /**
  * @param {{ dataDir: string, workspaceRoot: string, instanceId: string, spki: () => Promise<string | null>, addresses: () => { host: string, port: number }[],
  *   projects: () => { id: string, name?: string, root: string }[], uploadNames: () => Record<string, string>, backup: import("../backup/service.js").BackupService,
- *   flush: () => Promise<any>, notify: (entry: any) => any, audit: (action: string, details: object) => void, log: (message: string) => void }} options
+ *   flush: () => Promise<any>, notify: (entry: any) => any, audit: (action: string, details: object) => void, log: (message: string) => void,
+ *   hold: () => Promise<any>, onStandby: () => any, signedIn?: (engine: string) => Promise<boolean> }} options
  */
-export function createPeers({ dataDir, workspaceRoot, instanceId, spki, addresses, projects, uploadNames, backup, flush, notify, audit, log }) {
+export function createPeers({ dataDir, workspaceRoot, instanceId, spki, addresses, projects, uploadNames, backup, flush, notify, audit, log, hold, onStandby, signedIn }) {
   const name = machineName();
   const home = os.homedir();
   const keeper = new PeerKeeper({ dataDir, instanceId, name, spki, addresses, audit });
   // A test server never looks at the real network.
   const search = () => (process.env.NOYAU_TEST_PAIRING_LOOPBACK === "1" ? Promise.resolve([]) : discover({ ownId: discoveryId(instanceId) }));
+  let member = null;
   const source = new PeerSource({ dataDir, home, instanceId, name, workspaceRoot, projects, uploadNames, flush, notify, audit, log, discover: search,
-    choice: () => backup.settings(), busy: () => Boolean(backup.progress) });
+    choice: () => backup.settings(), busy: () => Boolean(backup.progress),
+    // A test server is reached on loopback, which is never among the addresses of the network.
+    self: async () => ({ pin: await spki() || "", addresses: addresses() }),
+    superseded: () => { void member.check().catch((error) => log(`group: ${error.message}`)); } });
+  member = new PeerMember({ dataDir, home, keeper, source, projects, hold, onStandby, audit, log });
+  const takeover = new Takeover({ dataDir, home, workspaceRoot, member, signedIn });
   const schedule = new PeerSchedule({ source, watch: new ChangeWatch({ list: () => units({ dataDir, home, projects: projects() }) }), log });
-  return { keeper, source, schedule, discover: search };
+  // Apart from the copies: these go on while outgoing actions are paused, so that the group learns who leads it.
+  let watching = null;
+  const keepGroup = () => {
+    watching ||= (async () => { if (!(await member.check())) await syncGroup(source); })().catch((error) => log(`group: ${error.message}`)).finally(() => { watching = null; });
+    return watching;
+  };
+  const watch = () => { setInterval(() => { void keepGroup(); }, WATCH_MS).unref(); void keepGroup(); };
+  /** What the screen shows of the group, on top of the pairings. */
+  const state = async () => ({ offers: await takeover.offers(), standby: await standbyState(dataDir), takeover: await takeoverResult(dataDir) });
+  return { keeper, source, schedule, member, takeover, discover: search, watch, state };
 }

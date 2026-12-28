@@ -251,7 +251,10 @@ export const stagingDir = (dataDir) => path.join(dataDir, "backup", "restore");
 export async function stage(repository, described, scope, target, options = {}) {
   const { manifest } = described;
   const map = createMapping(manifest.host, target);
-  const chosen = selectEntries(described, scope, options);
+  const picked = selectEntries(described, scope, options);
+  // Entries of the data folder that stay as they are on this machine, such as its certificate.
+  const keep = options.keep || [];
+  const chosen = { ...picked, files: picked.files.filter((entry) => !(entry.r === "data" && keep.includes(entry.p.split("/")[0]))) };
   const staging = stagingDir(target.dataDir);
   await cancelRestore(target.dataDir);
   await fs.mkdir(path.join(staging, "files"), { recursive: true, mode: 0o700 });
@@ -294,7 +297,7 @@ export async function stage(repository, described, scope, target, options = {}) 
   }
   // A full restore only sets aside what the backup can give back: an unencrypted one leaves today's keys in place.
   const categories = [...new Set(chosen.files.filter((entry) => entry.r === "data").map((entry) => entry.k))];
-  const plan = { home: target.home, workspaceRoot: target.workspaceRoot, createdAt: new Date().toISOString(), snapshot: manifest.createdAt, full: scope.type === "all", categories, scope, ops, repos, unavailable };
+  const plan = { home: target.home, workspaceRoot: target.workspaceRoot, createdAt: new Date().toISOString(), snapshot: manifest.createdAt, full: scope.type === "all", categories, keep, scope, ops, repos, unavailable };
   await fs.writeFile(path.join(staging, "plan.json.part"), JSON.stringify(plan), { mode: 0o600 });
   await fs.rename(path.join(staging, "plan.json.part"), path.join(staging, "plan.json"));
   return { files: ops.length, repositories: repos.length, unavailable };

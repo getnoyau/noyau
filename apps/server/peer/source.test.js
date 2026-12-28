@@ -139,7 +139,7 @@ test("paired copy: only what changed travels, and it restores elsewhere item by 
 
   const repository = await w.open();
   const latest = await newest(repository);
-  assert.deepEqual(latest.manifest.machine, { instanceId: "source-instance", epoch: 1 });
+  assert.deepEqual(latest.manifest.machine, { instanceId: "source-instance", epoch: 1, number: 2 });
   const paths = latest.manifest.files.map((entry) => entry.p);
   assert.ok(!paths.some((item) => item.startsWith("peers/")), "neither tokens nor keys");
   assert.ok(!paths.includes(".claude/.credentials.json"), "the sign-in stays on the machine");

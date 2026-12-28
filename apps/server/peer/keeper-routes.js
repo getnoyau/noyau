@@ -3,15 +3,19 @@
 // paired source, which accepts its token and nothing else. Local network and VPN only.
 import express from "express";
 import { isPeerAddress, PeerError } from "./limits.js";
+import { bodyHash } from "./signed.js";
 
 const isLoopback = (value) => /^(::ffff:)?127\.|^::1$/.test(String(value || "").toLowerCase());
 // A proxy or a tunnel to the HTTPS port would make the whole Internet look local.
 const forwarded = (headers) => Object.keys(headers).some((name) => /^(forwarded$|via$|x-forwarded-|x-real-ip$|cf-)/.test(name));
 const START_PER_MINUTE = 20;
 
-export function peerKeeperRoutes({ keeper, address, available = () => true, allowLoopback = false }) {
+export function peerKeeperRoutes({ keeper, member = null, address, available = () => true, allowLoopback = false }) {
   const router = express.Router();
-  const json = express.json({ limit: "1mb" });
+  const parser = (limit) => express.json({ limit, verify: (request, _response, raw) => { /** @type {any} */ (request).bodyHash = bodyHash(raw); } });
+  const json = parser("1mb");
+  // Membership lists carry a sealed key per member and per copy, and several steps at once.
+  const lists = parser("16mb");
   let starts = [];
 
   const guard = (request, response, next) => {
@@ -44,13 +48,24 @@ export function peerKeeperRoutes({ keeper, address, available = () => true, allo
   pair("alive", ({ body }) => keeper.alive(body || {}));
   pair("cancel", ({ body }) => keeper.cancel(body || {}));
 
-  // Everything under a repository: the pairing token, for that repository.
+  // What members of a group say to each other. Lists prove themselves by their signature; the rest is a signed request.
+  if (member) {
+    const group = (method, path, handler, parse = null) => router[method](`/api/peer/v1/group/:groupId${path}`, guard, ...(parse ? [parse] : []), answer(handler));
+    group("get", "/state", (request) => member.state(request.params.groupId, request));
+    group("put", "/list", (request) => member.receive(request.params.groupId, request.body?.lists), lists);
+    group("post", "/repository", (request) => member.openRepository(request.params.groupId, request), json);
+  }
+
+  // Everything under a repository: the pairing token, or a signed request of the group's active machine.
   const repo = (method, path, handler, { write = false, parse = null } = {}) => router[method](`/api/peer/v1/repositories/:id${path}`, guard, ...(parse ? [parse] : []), answer(async (request, response) => {
-    const token = /^Noyau-Peer ([\w-]{20,100})$/.exec(request.headers.authorization || "")?.[1];
-    const pairing = await keeper.authenticate(token, request.params.id);
+    const signed = Boolean(request.headers["x-noyau-signature"]);
+    const pairing = signed
+      // The object's own hash is what was signed: the bytes are checked against it as they arrive.
+      ? await keeper.authorize(request.params.id, request, String(request.headers["x-noyau-sha256"] || /** @type {any} */ (request).bodyHash || bodyHash("")))
+      : await keeper.authenticate(/^Noyau-Peer ([\w-]{20,100})$/.exec(request.headers.authorization || "")?.[1], request.params.id);
     const leave = keeper.enter(pairing);
     try {
-      if (write) await keeper.checkEpoch(pairing, Number(request.headers["x-noyau-epoch"]));
+      if (write && !signed) await keeper.checkEpoch(pairing, Number(request.headers["x-noyau-epoch"]));
       return await handler(pairing, request, response);
     } finally { leave(); }
   }));
@@ -77,5 +92,8 @@ export function peerKeeperRoutes({ keeper, address, available = () => true, allo
   repo("post", "/lock", (pairing, { body }) => keeper.lock(pairing, body?.owner), { write: true, parse: json });
   repo("delete", "/lock", (pairing, { query }) => keeper.unlock(pairing, String(query.owner || "")));
   repo("put", "/key", (pairing, { body }) => keeper.keepKey(pairing, body?.key), { write: true, parse: json });
+  // The pairing enters a group: who this machine is, then the group's first list. Once in, only signed requests count.
+  repo("get", "/member", (pairing) => keeper.card(pairing));
+  repo("put", "/group", (pairing, { body }) => keeper.join(pairing, body?.list), { write: true, parse: lists });
   return router;
 }

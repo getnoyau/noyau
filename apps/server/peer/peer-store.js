@@ -7,6 +7,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { peerError, peerRequest, PinnedAgent } from "./client.js";
 import { PeerError } from "./limits.js";
+import { bodyHash, proofHeaders } from "./signed.js";
 
 const sha256 = (bytes) => crypto.createHash("sha256").update(bytes).digest("hex");
 const RETRIES = 6;
@@ -15,9 +16,9 @@ const BATCH = 1000;
 export class PeerStore {
   /**
    * @param {{ addresses: { host: string, port: number }[], pin: string, repository: string, token: string, epoch?: number,
-   *   ledger?: Record<string, string>, cacheDir?: string, timeoutMs?: number, agent?: PinnedAgent, save?: () => any, candidates?: (() => Promise<{ host: string, port: number }[]>) | null, allowed?: (ip: string) => boolean, wait?: (ms: number) => Promise<any> }} options
+   *   signed?: { identity: import("./identity.js").Identity, groupId: string } | null, ledger?: Record<string, string>, cacheDir?: string, timeoutMs?: number, agent?: PinnedAgent, save?: () => any, candidates?: (() => Promise<{ host: string, port: number }[]>) | null, allowed?: (ip: string) => boolean, wait?: (ms: number) => Promise<any> }} options
    */
-  constructor({ addresses, pin, repository, token, epoch = 1, ledger = {}, cacheDir = "", agent, allowed, timeoutMs, save, candidates = null, wait = (ms) => new Promise((done) => setTimeout(done, ms)) }) {
+  constructor({ addresses, pin, repository, token, epoch = 1, ledger = {}, cacheDir = "", agent, allowed, timeoutMs, save, candidates = null, signed = null, wait = (ms) => new Promise((done) => setTimeout(done, ms)) }) {
     this.addresses = addresses;
     this.repository = repository;
     this.token = token;
@@ -27,6 +28,7 @@ export class PeerStore {
     this.timeoutMs = timeoutMs;
     this.save = save;
     this.candidates = candidates;
+    this.signed = signed;
     this.unsaved = 0;
     /** @type {Record<string, string>} */
     this.ledger = ledger;
@@ -43,7 +45,11 @@ export class PeerStore {
     const search = new URLSearchParams(query).toString();
     const url = `/api/peer/v1/repositories/${encodeURIComponent(this.repository)}${suffix}${search ? `?${search}` : ""}`;
     const payload = json === undefined ? body : Buffer.from(JSON.stringify(json));
-    const all = { authorization: `Noyau-Peer ${this.token}`, "x-noyau-epoch": String(this.epoch), ...(json === undefined ? {} : { "content-type": "application/json" }), ...(body ? { "content-type": "application/octet-stream" } : {}), ...headers };
+    // In a group, the request is signed by this machine instead of carrying the token of the pairing.
+    const who = this.signed
+      ? proofHeaders(this.signed.identity, { method, url, groupId: this.signed.groupId, epoch: this.epoch, to: this.repository, body: headers["x-noyau-sha256"] || bodyHash(payload) })
+      : { authorization: `Noyau-Peer ${this.token}`, "x-noyau-epoch": String(this.epoch) };
+    const all = { ...who, ...(json === undefined ? {} : { "content-type": "application/json" }), ...(body ? { "content-type": "application/octet-stream" } : {}), ...headers };
     for (let attempt = 0; ; attempt += 1) {
       const reached = await this.reach(this.addresses, method, url, all, payload);
       let { response } = reached;

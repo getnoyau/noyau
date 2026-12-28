@@ -122,7 +122,7 @@ async function swap(journal, plan, { dataDir, staging, aside, failed }) {
     // Today's state leaves as a whole, so nothing newer than the backup stays mixed with it.
     for (const name of await fs.readdir(dataDir)) {
       const category = classifyDataEntry(name.replace(/\.prev$/, "")) ?? "secrets";
-      if (name !== "backup" && plan.categories.includes(category)) await journal.setAside(path.join(dataDir, name), path.join(aside, "data", name));
+      if (name !== "backup" && !plan.keep?.includes(name) && plan.categories.includes(category)) await journal.setAside(path.join(dataDir, name), path.join(aside, "data", name));
     }
   }
   // Before today's files are replaced: restored state is never in place without the hold.

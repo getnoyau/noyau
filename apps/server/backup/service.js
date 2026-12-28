@@ -11,6 +11,7 @@ import { applySelection, CATEGORIES, DEFAULT_LIMIT_BYTES, estimate, NOT_COVERED,
 import { backupError, newRecoveryKey, parseRecoveryKey } from "./format.js";
 import { Repository, repositoryPath } from "./repository.js";
 import { collect, prune, RETENTION, runBackup } from "./run.js";
+import { standbyState } from "../peer/member.js";
 import { cancelRestore, describeSnapshot, pendingRestore, preview, stage } from "./restore.js";
 
 const HOUR = 3_600_000;
@@ -252,7 +253,12 @@ export class BackupService {
   /** The person has seen the mass drop: retention and removals start again at the next run. */
   async confirmDrops() { await this.saveState({ pruneSuspended: false, drops: [] }); return this.status(); }
 
-  async resumeOutgoing() { await this.#options.outgoing?.release(); return this.status(); }
+  async resumeOutgoing() {
+    // Another machine leads this one's group: resuming here would do everything twice.
+    if (await standbyState(this.#options.dataDir)) throw backupError("standby", "Another machine took over. Take over here before resuming outgoing actions.", 409);
+    await this.#options.outgoing?.release();
+    return this.status();
+  }
 
   /** What restores have set aside: kept until the person deletes it. */
   async setAside() {
