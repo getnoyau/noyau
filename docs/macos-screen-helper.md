@@ -16,6 +16,9 @@ started by launchd as its own program. Neither the server nor tmux ever holds th
   Permissions are asked and read from Settings only (the command is not served, see below).
 - The card opens the pane of each permission on the Mac, follows its state while one is missing, and shows the app in
   Finder to drag it into a list. It never relies on a dialog of macOS.
+- Settings guides the set-up one step at a time (service, install, Screen Recording, Accessibility, Input Monitoring,
+  the switch, all agents, one real capture). A red marker stays while computer control is wanted and something is missing,
+  and an agent that asks for the screen waits, with one alert per missing thing, then goes on by itself.
 - Install builds the app on each Mac with the Xcode command line tools; without them it says which command installs them.
   Releases ship no signed build.
 - It is started on demand and leaves after ten idle minutes. `noyau uninstall` removes it.
@@ -26,7 +29,9 @@ started by launchd as its own program. Neither the server nor tmux ever holds th
 
 The app is signed ad hoc, so macOS ties its permissions to that exact build. A Noyau update never rebuilds it by itself:
 Settings says a newer helper exists. Updating it loses the permissions; System Settings may still show the switch on, and
-the app has to be removed from the list and allowed again. With a Developer ID signature the permissions would follow the
+the app has to be removed from the list and allowed again. Noyau clears such entries itself (`tccutil reset`, this app
+only) at install, update and removal, and before asking again for a permission a restarted helper still lacks. The icon is
+not part of what triggers a rebuild: an installed app takes it at its next build. With a Developer ID signature the permissions would follow the
 team and bundle id across updates (Apple's rule, not verified here).
 
 ## The "bypass the private window picker" dialog
@@ -48,6 +53,10 @@ The socket is `~/Library/Application Support/Noyau/screen-helper/helper.sock` (f
 connection only from the process launchd reports as the service `dev.noyau.server` of this user. It takes no argument and no
 environment variable for this, because whoever starts it gets an application that holds its permissions. A server started by
 hand (`noyau start`, `npm run dev`) is refused.
+
+The service must also start Node with `--disable-sigusr1`. A LaunchAgent made before that option gets it added, every other
+byte kept: by itself after an update when Noyau wrote the file, else on one click in the set-up. The old file is copied to
+`<data>/backups/service/` and put back if the server does not answer (`platform/service-upgrade.js`).
 
 ## What this does not protect against
 

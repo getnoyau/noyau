@@ -97,13 +97,13 @@
 .computer-setup-steps { display: flex; flex-direction: column; gap: var(--ny-space-2); margin: 0; padding: 0; list-style: none; }
 .computer-setup-steps li { display: flex; align-items: center; gap: var(--ny-space-2); color: var(--ny-text-muted); }
 .computer-setup-steps li.is-current { color: inherit; font-weight: 600; }
-.computer-setup-mark { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 20px; height: 20px; border: 1px solid var(--ny-border); border-radius: 50%; font-size: 12px; }
+.computer-setup-mark { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 1.25rem; height: 1.25rem; border: 1px solid var(--ny-border); border-radius: 50%; font-size: 12px; }
 .computer-setup-steps li.is-current .computer-setup-mark { border-color: var(--ny-accent); }
 .computer-setup-steps li.is-done .computer-setup-mark { border-color: var(--ny-state-available); color: var(--ny-state-available); }
-.computer-setup-done { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.computer-setup-done { position: absolute; width: 1px; height: 0.0625rem; overflow: hidden; clip-path: inset(50%); }
 .computer-setup-note { color: var(--ny-text-muted); font-size: 13px; }
 .computer-setup-error { color: var(--ny-state-error); }
-.computer-setup-progress { height: 4px; overflow: hidden; border-radius: 2px; background: var(--ny-border); }
+.computer-setup-progress { height: var(--ny-space-1); overflow: hidden; border-radius: var(--ny-radius-pill); background: var(--ny-border); }
 .computer-setup-progress span { display: block; width: 40%; height: 100%; background: var(--ny-accent); animation: computer-setup-slide 1.2s ease-in-out infinite; }
 @keyframes computer-setup-slide { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
 @media (prefers-reduced-motion: reduce) { .computer-setup-progress span { width: 100%; animation: none; } }

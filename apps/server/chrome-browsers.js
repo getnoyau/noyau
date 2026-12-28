@@ -5,6 +5,7 @@ import { execFile, spawn } from "node:child_process";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { zipSync } from "fflate";
 import { HEAVY_SLICE, hasScopes, heavyProperties } from "./heavy-process.js";
@@ -174,6 +175,8 @@ async function linuxUnpersist(spec, { home }) {
   }
 }
 
+const NOYAU_ICON = fileURLToPath(new URL("./screen-control/drivers/macos/Noyau.icns", import.meta.url));
+
 // ---------- macOS: an app next to the browser's that opens it with the extension (Dock, Spotlight) ----------
 
 export function macLauncherScript(exe, extensionDir) {
@@ -186,7 +189,9 @@ async function macPersist(browser, found, extensionDir, { home }) {
   const name = "launcher";
   await fs.mkdir(path.join(app, "Contents", "MacOS"), { recursive: true });
   await fs.writeFile(path.join(app, "Contents", "MacOS", name), macLauncherScript(found.exe, extensionDir), { mode: 0o755 });
-  await fs.writeFile(path.join(app, "Contents", "Info.plist"), `<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n<plist version="1.0"><dict><key>CFBundleExecutable</key><string>${name}</string><key>CFBundleName</key><string>${browser.name} with Noyau</string><key>CFBundleIdentifier</key><string>com.getnoyau.launcher.${browser.id}</string><key>CFBundlePackageType</key><string>APPL</string></dict></plist>\n`);
+  await fs.writeFile(path.join(app, "Contents", "Info.plist"), `<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n<plist version="1.0"><dict><key>CFBundleExecutable</key><string>${name}</string><key>CFBundleName</key><string>${browser.name} with Noyau</string><key>CFBundleIdentifier</key><string>com.getnoyau.launcher.${browser.id}</string><key>CFBundlePackageType</key><string>APPL</string><key>CFBundleIconFile</key><string>Noyau.icns</string></dict></plist>\n`);
+  await fs.mkdir(path.join(app, "Contents", "Resources"), { recursive: true });
+  await fs.copyFile(NOYAU_ICON, path.join(app, "Contents", "Resources", "Noyau.icns"));
   return [app];
 }
 

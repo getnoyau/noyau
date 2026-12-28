@@ -67,6 +67,9 @@ for (const viewport of VIEWPORTS) {
     const shoot = async (name, scope) => {
       // The pointer left on a button by the last click would be audited in its hover state.
       await page.mouse.move(0, 0);
+      // A button that has just been enabled, or left by the pointer, fades to its colours: audited in between, its contrast
+      // is whatever the fade had reached. The progress bar never ends and is not waited for.
+      await page.waitForFunction(() => document.getAnimations().every((animation) => animation.playState !== "running" || animation.effect.getTiming().iterations === Infinity));
       await page.screenshot({ path: shotPath(`computer-setup-${name}-${viewport.name}.png`), fullPage: !scope.includes("modal") });
       expect(await auditUi(page, { scope })).toEqual([]);
     };
