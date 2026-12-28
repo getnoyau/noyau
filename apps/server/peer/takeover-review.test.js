@@ -264,3 +264,23 @@ test("an elected list is followed only with the signed votes of a majority, and 
   assert.equal((await store.accept("group-1", [list("A", 2, { by: "owner" })])).activeId, ids.A.id);
   await assert.rejects(store.accept("group-1", [list("B", 2, { by: "election", votes: votes(2, "B", "BC") })]), { code: "superseded" });
 });
+
+test("at the same epoch and version, a voter holding the elected list takes the owner's, which turns automatic mode off", async (t) => {
+  const base = await fs.mkdtemp(path.join((await import("node:os")).tmpdir(), "noyau-tie-"));
+  t.after(() => fs.rm(base, { recursive: true, force: true }));
+  const ids = {};
+  for (const name of "ABC") ids[name] = await loadIdentity(path.join(base, name));
+  const members = Object.entries(ids).map(([name, item]) => ({ id: item.id, name, signKey: item.signKey, boxKey: item.boxKey, pin: "p", addresses: [], role: "takeover", repository: null, keys: {} }));
+  const list = (name, epoch, extra = {}) => signList({ groupId: "group-1", epoch, version: 5, activeId: ids[name].id, from: null, members, ...extra }, ids[name]);
+  const votes = [..."BC"].map((voter) => ({ from: ids[voter].id, proof: ids[voter].sign(voteOf("group-1", 2, ids.B.id, ids[voter].id)) }));
+  const elected = list("B", 2, { by: "election", auto: true, votes });
+  // Whatever the two machines' order: the owner's press is on either one.
+  for (const owner of ["A", "C"]) {
+    const store = groupStore(path.join(base, `voter-${owner}`));
+    await store.set(signList({ groupId: "group-1", epoch: 1, version: 4, activeId: ids.A.id, from: null, members, auto: true }, ids.A));
+    await store.accept("group-1", [elected]);
+    const held = await store.accept("group-1", [list(owner, 2, { by: "owner" })]);
+    assert.deepEqual([held.activeId, held.auto, (await store.current("group-1")).activeId], [ids[owner].id, undefined, ids[owner].id]);
+    await assert.rejects(store.accept("group-1", [elected]), { code: "superseded" });
+  }
+});
