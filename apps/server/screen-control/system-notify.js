@@ -29,7 +29,7 @@ const run = (command, args, options = {}) => new Promise((resolve, reject) => {
   execFile(command, args, { timeout: TIMEOUT_MS, windowsHide: true, ...options }, (error, stdout, stderr) => (error ? reject(new Error(oneLine(stderr) || error.message)) : resolve(String(stdout))));
 });
 
-export function systemNotifier({ platform = process.platform, env = process.env, exec = run, start = spawn } = {}) {
+export function systemNotifier({ platform = process.platform, env = process.env, exec = run, start = spawn, helper = null } = {}) {
   let linuxHasActions = null;
 
   async function open(url) {
@@ -76,6 +76,10 @@ export function systemNotifier({ platform = process.platform, env = process.env,
     open,
     // Never rejects: a channel that does not work is something to say, with its reason.
     async notify(message) {
+      // Refused to Noyau's helper is the person's answer: it is not reached under another name.
+      const own = await helper?.notify(message);
+      if (own?.ok) return { ok: true };
+      if (own?.reason === "denied") return { ok: false, reason: "denied" };
       try {
         await send(message);
         return { ok: true };
@@ -83,8 +87,14 @@ export function systemNotifier({ platform = process.platform, env = process.env,
         return { ok: false, reason: error.code === "ENOENT" ? "missing" : oneLine(error.message) };
       }
     },
+    // Only the helper can take a notification back.
+    async dismiss(key) {
+      await helper?.dismiss(key);
+    },
     // How long the person has not touched the computer; null when the system does not say.
     async idleMs() {
+      const own = await helper?.idleMs();
+      if (Number.isFinite(own)) return own;
       try {
         if (platform === "darwin") {
           const found = /"HIDIdleTime" = (\d+)/.exec(await exec("/usr/sbin/ioreg", ["-c", "IOHIDSystem"], { env, maxBuffer: 4 * 1024 * 1024 }));

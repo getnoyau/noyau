@@ -10,6 +10,7 @@ import { NotQuestionsStore } from "./not-questions.js";
 import { PromptTriage } from "./todos/prompt-triage.js";
 import { createLocalTlsServer, ensureLocalTls, refreshLocalTls } from "./local-tls.js";
 import { DevicePresence } from "./device-presence.js";
+import { helperAlerts } from "./screen-control/helper-alerts.js";
 import { systemNotifier } from "./screen-control/system-notify.js";
 import { createWaitingAlerts } from "./screen-control/waiting-alerts.js";
 import { followMove } from "./data-move.js";
@@ -4022,7 +4023,7 @@ function notifyScreenAsk(sessionId, ask) {
 }
 // Everything that waits for the person while an agent drives the screen. Test servers stay silent on the real computer.
 const waitingAlerts = createWaitingAlerts({
-  screenControl, notifier: systemNotifier(),
+  screenControl, notifier: systemNotifier({ helper: process.platform === "darwin" ? helperAlerts() : null }),
   isEnabled: () => process.env.NOYAU_SYSTEM_ALERTS !== "0" && !process.env.NODE_TEST_CONTEXT && !outgoing.held(),
   inboxNotify: (entry) => inboxNotify(primaryProfileId, entry),
   nameOf: (sessionId) => store.get(sessionId)?.name || "",

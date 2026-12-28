@@ -45,12 +45,13 @@ export function createPersonAlert({ notifier, text, raiseDelayMs = RAISE_DELAY_M
   }
 
   // idleMs: how long since the person touched the computer, null when unknown: then nothing is brought in front of them.
-  function watch({ url, desktop, isPending, isHeld, idleMs, typingMs, onRestored }) {
+  function watch({ key, url, desktop, isPending, isHeld, idleMs, typingMs, onRestored }) {
     const until = now() + GIVE_UP_MS;
     const afterAnswer = (restore) => async () => {
       if (now() > until) return;
       if (await isPending()) later(afterAnswer(restore), watchMs);
       else {
+        await notifier.dismiss?.(key);
         await restore();
         onRestored();
       }
@@ -72,10 +73,10 @@ export function createPersonAlert({ notifier, text, raiseDelayMs = RAISE_DELAY_M
       if (seen.has(key)) return { ok: !failure, repeated: true };
       seen.add(key);
       if (seen.size > MAX_REMEMBERED) seen.delete(seen.values().next().value);
-      watch({ url, desktop, isPending, isHeld, idleMs, typingMs, onRestored });
-      return notify({ ...text(kind, { name, detail }), url });
+      watch({ key, url, desktop, isPending, isHeld, idleMs, typingMs, onRestored });
+      return notify({ ...text(kind, { name, detail }), url, key });
     },
-    test: (url) => notify({ ...text("test"), url }),
+    test: (url) => notify({ ...text("test"), url, key: "test", mayAsk: true }),
     failure: () => failure,
     close() { for (const timer of timers) clearTimeout(timer); timers.clear(); },
   };
