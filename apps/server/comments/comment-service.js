@@ -715,6 +715,7 @@ export class CommentService {
     let effectiveProposal = { ...proposal };
     let fullIncomingText = rawInputIncoming;
     let shownIncoming = "";
+    let isTooOld = false;
     if (!precheck.refused && (precheck.settings?.ownMode === "auto" || precheck.settings?.ownMode === "tap")) {
       const sender = this.senders[input.network];
       if (!sender?.readParentComment) {
@@ -757,8 +758,10 @@ export class CommentService {
       if (parentCheck.ok && OWN_ON_COMMENT_PAGE.has(input.network)) {
         const found = addressOfComment({ network: input.network, page, postKey: post.key, author: proposal.author, text: rawInputIncoming });
         if (!found.ok) parentCheck = found;
-        else if (this.isOlderThanLog(this.state(projectId), found.age)) parentCheck = { ok: false, ...OLDER_THAN_LOG };
-        else effectiveProposal = { ...proposal, commentPage: { key: found.key, url: found.url } };
+        else {
+          isTooOld = this.isOlderThanLog(this.state(projectId), found.age);
+          if (!isTooOld) effectiveProposal = { ...proposal, commentPage: { key: found.key, url: found.url } };
+        }
       }
     }
 
@@ -775,6 +778,9 @@ export class CommentService {
         const triage = classifyOwnComment({ author: bareName(effectiveProposal.network, effectiveProposal.author), ownHandle: bareName(effectiveProposal.network, precheck.settings?.handle), isBot: effectiveProposal.isBot, incomingText: shownIncoming || fullIncomingText, answerText: effectiveProposal.text });
         if (triage.action !== "check") {
           answerCheck = { ...triage, verdict: "no" };
+        } else if (isTooOld) {
+          // After the safety rules: "refund" tells the person more than the age of the comment.
+          answerCheck = { action: "escalate", verdict: "unsure", code: OLDER_THAN_LOG.code, reason: OLDER_THAN_LOG.detail };
         } else if ((shownIncoming || fullIncomingText).length > LIMITS.excerpt) {
           answerCheck = { action: "escalate", verdict: "unsure", code: "incomingTooLong", reason: "Incoming comment is over 1500 characters; a person must review it." };
         } else if (OWN_ALONE.has(precheck.settings?.ownMode)) {

@@ -65,9 +65,15 @@ class Site {
     const items = this.items(way);
     const control = ({ kind, text, href = "", center }, index) => ({ tag: { link: "a", button: "button", field: "div" }[kind], type: "", label: text, href, selector: way === "screen" ? "" : `#c${index}`, center });
     const controls = items.map((item, index) => [item, index]).filter(([{ kind }]) => kind !== "text").map(([item, index]) => control(item, index));
-    const lines = items.map(({ kind, text, center }) => ({ kind, text, ...(kind === "button" ? { center } : {}) }));
+    // As the reader of the screen gives it: the links are given apart too, and a date that is not a link is on the line of the name (isJoinedBelow: in the answers).
+    const links = items.filter(({ kind }) => kind === "link").map(({ text, href }) => ({ label: text, href }));
+    const lines = items.flatMap(({ kind, text, center }, index) => {
+      if (this.isJoinedBelow && /^\d+s$/.test(text) && items[index - 1]?.kind === "link") return [];
+      const date = this.isJoinedBelow && kind === "link" && /^\d+s$/.test(items[index + 1]?.text) ? ` ${items[index + 1].text}` : "";
+      return [{ kind: date ? "text" : kind, text: `${text}${date}`, ...(kind === "button" ? { center } : {}) }];
+    });
     const shown = lines.filter(({ kind }) => kind !== "field").map(({ text }) => text).join("\n");
-    return { url: this.url, text: shown, controls, ...(way === "screen" ? { lines, links: [], hasGap: false, isTruncated: false } : {}) };
+    return { url: this.url, text: shown, controls, ...(way === "screen" ? { lines, links, hasGap: false, isTruncated: false } : {}) };
   }
 
   do(action, way) {
@@ -331,6 +337,23 @@ test("TikTok: a name anybody can take proves nothing, and our own comment is lef
     it.site.answerAs = { author: "copycat", shown: SHOWN.acme };
     assert.equal((await it.act({ type: "click", selector: "Post" })).answer, "notShown", way);
     assert.equal((await it.result(card.id, "sent")).status, "unknown");
+    // The same, with their name and the date on one line.
+    if (way === "screen") {
+      for (const answers of [[{ author: "copycat", shown: SHOWN.acme }], [{ author: "copycat", shown: "Eve" }, { author: "acme" }]]) {
+        const joined = await typed((site) => { site.isJoinedBelow = true; });
+        joined.it.site.isSlow = true;
+        const { publish } = joined.it.site;
+        joined.it.site.publish = function press() { const of = this.box.of; publish.call(this); this.answers.push(...answers.map((answer) => ({ of, ...answer, text: ANSWER }))); };
+        assert.equal((await joined.it.act({ type: "click", selector: "Post" })).answer, "notShown", JSON.stringify(answers));
+      }
+      const right = await typed((site) => { site.isJoinedBelow = true; });
+      assert.equal((await right.it.act({ type: "click", selector: "Post" })).answer, "shown", "our name and the date on one line");
+      const already = await start(t, "tiktok", way);
+      already.site.isJoinedBelow = true;
+      already.site.answers.push({ of: already.site.comments[1], author: "acme", text: "Yes it does" });
+      const second = await already.propose();
+      assert.deepEqual([second.needsPerson, second.escalationCode], [true, "incomingEndUnclear"], "never answered twice");
+    }
     // Somebody took our name elsewhere on the page: which of the two answered is not clear any more.
     const twice = await typed((site) => { site.comments.push({ author: "copycat", shown: SHOWN.acme, text: ["Hello"] }); });
     assert.equal((await twice.it.act({ type: "click", selector: "Post" })).answer, "notShown");

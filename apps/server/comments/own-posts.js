@@ -33,7 +33,7 @@ const ANSWERS = /^[—–-]*\s*(?:(?:view|show|hide|voir|afficher|masquer|ver|mo
 export const ABOUT_ANSWERS = /\brepl(?:y|ies|ied)\b|répon|respuesta|respond|antwort/i;
 const HANDLE = /^@?[\w.-]{2,40}$/;
 const MAX_DATE_CHARS = 25;
-const PROFILE_PATH = { youtube: /^\/@[^/]+$/, instagram: /^\/[\w.]+$/, tiktok: /^\/@[^/]+$/ };
+const PROFILE_PATH = { youtube: /^\/@[^/]+$/, instagram: /^\/[\w.]+$/, tiktok: /^\/@[^/]+$/, threads: /^\/@[^/]+$/ };
 export const CUT = /(?:^|\s|…|\.{3})(?:see more|show more|read more|more|voir plus|afficher plus|lire la suite|plus|ver más|mostrar más|más|mehr anzeigen|mehr ansehen|mehr)$|(?:…|\.{3})$/i;
 const pause = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
 export const oneSpace = (text) => String(text ?? "").replace(/\s+/g, " ").trim();
@@ -104,12 +104,15 @@ export const incomingId = ({ postKey, author, text }) => `${WEB_ID}${crypto.crea
 
 // "2h", "5-12", "il y a 3 jours" just after a name. A number alone counts likes or answers, under anybody's words.
 export const COUNT = /^[\d.,\s]+[km]?$/i;
-const isDated = (lines, at) => lines.slice(at + 1, at + 3).some((line) => line.length <= MAX_DATE_CHARS && /\d/.test(line) && !COUNT.test(line));
+const isDate = (line) => line.length <= MAX_DATE_CHARS && /\d/.test(line) && !COUNT.test(line);
+const isDated = (lines, at) => lines.slice(at + 1, at + 3).some(isDate);
+// The name of a link, alone or with the date on the same line: "Acme here 2h". A date that is not a link itself is read that way.
+const isNameLine = (line, label) => Boolean(label) && (line === label || (line.startsWith(`${label} `) && isDate(line.slice(label.length + 1))));
 export const isNamed = (line, who) => line.split(" ").some((word) => normalName(word.replace(/[,:•·]+$/, "")) === who) || normalName(line) === who;
 
 // The profiles the links with this name lead to. An address the page does not give counts, as nobody's.
 const profilesNamed = (network, page, line) => [...(page.controls || []).filter(({ tag, href }) => href || tag === "a"), ...(page.links || [])]
-  .filter(({ label }) => oneSpace(label) === line)
+  .filter(({ label }) => isNameLine(line, oneSpace(label)))
   .map(({ href }) => (isOnNetwork(network, href) && PROFILE_PATH[network]?.test(pathOf(href)) ? normalName(pathOf(href).replace(/^\//, "")) : ""));
 // Our account, for sure: not one other profile on the page has the same name.
 function isSurelyOurs(network, page, line, own) {
@@ -126,6 +129,9 @@ function startsComment({ network, page, lines, at }) {
   if (HANDLE.test(line) && isDated(lines, at)) return true;
   return !line.startsWith("@") && [...(page.controls || []), ...(page.links || [])].some(({ label, href }) => oneSpace(label) === line && isOnNetwork(network, href) && PROFILE_PATH[network].test(pathOf(href)));
 }
+
+// The same, for a name and its date on one line. Only to stop looking for our answer: a line of a comment can be written that way too.
+const startsWithProfile = (network, page, line) => [...(page.controls || []), ...(page.links || [])].some(({ label, href }) => isNameLine(line, oneSpace(label)) && isOnNetwork(network, href) && Boolean(PROFILE_PATH[network]?.test(pathOf(href))));
 
 // Every line of the page, and what the page says of each: isButton is null where it does not tell what its lines are.
 export function linesOn(page) {
@@ -269,7 +275,7 @@ export function showsAnswer({ network, page, postKey, author, text, own, answer 
   for (let at = replyAt + 1; at < Math.min(lines.length, replyAt + SENT_LINES); at += 1) {
     if (!isSurelyOurs(network, page, lines[at], own)) {
       // Somebody else's words come first: ours, further down, may be under another comment.
-      if (startsComment({ network, page, lines, at })) return false;
+      if (startsComment({ network, page, lines, at }) || startsWithProfile(network, page, lines[at])) return false;
       continue;
     }
     for (let start = at + 1; start <= at + MAX_AUTHOR_GAP; start += 1) {

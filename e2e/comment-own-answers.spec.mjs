@@ -93,6 +93,7 @@ for (const network of Object.keys(POSTS)) test(`own answers on the screen, ${net
 
     // The person allows it, network by network, in Noyau's own page.
     await noyau.api(context, "PUT", `${base}/comments/networks/${network}`, { isOn: false, handle: "acme" });
+    const loggedSince = Date.now();
     const page = await context.newPage();
     page.setDefaultTimeout(20_000);
     await page.goto(`${noyau.url}/?view=playbooks&project=${project.id}&run=${run.id}`);
@@ -155,6 +156,8 @@ for (const network of Object.keys(POSTS)) test(`own answers on the screen, ${net
     };
 
     {
+      // On Threads a comment older than Noyau's log waits for a person: the made-up ones say 6 seconds at most.
+      if (network === "threads") await expect.poll(() => Date.now() - loggedSince, { timeout: 15_000 }).toBeGreaterThan(8_000);
       await isDone(onComputer("open", POSTS[network]));
       await isScreenRefused("before a claim");
       expect(await answer(network, "fan_one", "Something nobody wrote", ANSWER)).toContain("parentUnreadable");

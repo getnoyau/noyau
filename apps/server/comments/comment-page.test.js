@@ -58,9 +58,10 @@ class Threads {
   page() {
     const items = this.items();
     const controls = items.filter(({ kind }) => kind !== "text").map(({ kind, text, href = "", center }) => ({ tag: { link: "a", button: "button", field: "input" }[kind], type: "", label: text, href, selector: "", center }));
+    const links = items.filter(({ kind }) => kind === "link").map(({ text, href = "" }) => ({ label: text, href }));
     const lines = items.filter(({ text }) => text).map(({ kind, text, center, inDialog }) => ({ kind, text, ...(kind === "button" ? { center } : {}), ...(inDialog ? { inDialog } : {}) }));
     return {
-      url: this.url, text: lines.map(({ text }) => text).join("\n"), controls, lines, links: [], hasGap: false, isTruncated: this.isTruncated,
+      url: this.url, text: lines.map(({ text }) => text).join("\n"), controls, lines, links, hasGap: false, isTruncated: this.isTruncated,
       ...(this.knowsWindows ? { dialogs: (this.window ? 1 : 0) + this.extraWindows } : {}), dialogFields: items.filter(({ kind, inDialog }) => kind === "field" && inDialog).map(({ text, center }) => ({ label: text, center })),
     };
   }
@@ -238,6 +239,11 @@ test("after the press: only our words under our name, on that page, once the win
     assert.equal((await it.act({ type: "click", selector: "Post" })).answer, "notShown", name);
     assert.equal((await it.result(card.id, "sent")).status, "unknown", name);
   }
+});
+
+test("a refund is told as a refund, however old the comment may be", async (t) => {
+  const it = await start(t, { logSince: Date.now(), change: (site) => { site.comments[1].text = ["I want a refund"]; } });
+  assert.equal((await it.propose("fan_one", "I want a refund")).escalationCode, "refund");
 });
 
 test("a comment that may be older than Noyau's log waits for a person: a new log, a restored one, a date that says nothing", async (t) => {
