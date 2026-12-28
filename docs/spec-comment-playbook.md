@@ -61,6 +61,8 @@ Noyau for Chrome stays a second way, on a secondary button (`alsoAction`), and i
 
 On every network where comments leave by hand or through the official API, "Use my computer instead" is offered when the network has that mode, X included. It opens Noyau's window with the risk of that network: nothing switches by itself. A mode the server refuses is never offered, so answers under our own posts, which have no such mode, do not show it.
 
+Noyau's own page and windows say each reason from its code, in the language of the interface (`setup-text.js`). The server's English sentence is only shown for a code they do not know.
+
 A plugin gets `action: "check"` for these codes, with the true step in `step`: an older Social opens Noyau's window, which says what is missing and leads there.
 
 Comments on others' posts and answers under our own posts each have their state. The closed line shows the first one, and the answers as a short note when they need something. The round counts each alone: "Instagram answers" can be missing while "Instagram" leaves.

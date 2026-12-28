@@ -7,7 +7,7 @@ import test from "node:test";
 import { COMMENT_NETWORKS } from "../../../packages/shared/comment-networks.js";
 import { UNAVAILABLE } from "../screen-control/drivers.js";
 import { CommentService } from "./comment-service.js";
-import { missingPiece } from "../screen-control/missing-piece.js";
+import { createHelperPermissions, missingPiece } from "../screen-control/missing-piece.js";
 import { setupOf } from "./setup-state.js";
 
 const NOW = Date.parse("2026-12-28T09:00:00Z");
@@ -65,4 +65,26 @@ test("no step offered on any network, in any mode, is refused by the server", as
     }
   }
   assert.ok(offers > 20);
+});
+
+test("a permission withdrawn later takes 'Ready' away, and one given again brings it back", async (t) => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-comment-withdrawn-"));
+  t.after(() => fs.rm(dir, { recursive: true, force: true }));
+  const clock = { now: NOW };
+  let screen = true;
+  const helper = createHelperPermissions({ now: () => clock.now, status: async () => ({ installed: true, permissions: { screen, accessibility: true, input: true } }) });
+  const missing = () => ask({ permissions: helper.current() });
+  const comments = new CommentService({ file: path.join(dir, "comments.json"), now: () => clock.now, deps: { runStatus: () => "active", chromeWay: () => (missing() ? null : "screen"), computerMissing: missing, refreshComputer: () => helper.refresh(), checkAccount: async () => ({ outcome: "match", seen: "acme", inSwitcher: false }) } });
+  await comments.load();
+  const look = async () => { await comments.refreshComputer("p1"); const { state, code, action } = comments.view("p1").networks.find(({ id }) => id === "instagram").setup; return [state, code, action]; };
+  await comments.setNetwork("p1", "instagram", { isOn: true, handle: "acme", mode: "browserAuto", confirmRisk: true });
+  await comments.checkNetwork("p1", "instagram");
+  assert.deepEqual(await look(), ["ready", "signedIn", null]);
+  screen = false;
+  clock.now += 5 * 60_000;
+  assert.deepEqual(await look(), ["todo", "screenPermission", "computer"], "the check of the account is still recent, and no longer enough");
+  await assert.rejects(comments.checkNetwork("p1", "instagram"), { code: "screenPermission", statusCode: 409 });
+  screen = true;
+  clock.now += 15_000;
+  assert.deepEqual(await look(), ["ready", "signedIn", null]);
 });

@@ -1847,12 +1847,12 @@ const comments = new CommentService({
       return lentTabs.extensionReachable(profileId) ? "extension" : computerMissing({ projectId, profileId }) ? null : "screen";
     },
     computerMissing: (projectId) => computerMissing({ projectId, profileId: ownerOfProject(projectId) }),
-    // The helper is only started when its permissions are the one thing left to know, and never under an agent at work.
+    // Not installed, asking starts nothing. Installed, it is only started when its permissions are the one thing left to know, and never under an agent at work.
     refreshComputer: async (projectId) => {
       const profileId = ownerOfProject(projectId);
       if (!helperPermissions || lentTabs.extensionReachable(profileId) || screenControl.active()) return;
       const missing = computerMissing({ projectId, profileId });
-      if (!missing || missing.code === "screenPermission") await helperPermissions.refresh();
+      if (!missing || ["screenPermission", "screenHelper", "screenService"].includes(missing.code)) await helperPermissions.refresh();
     },
     checkAccount: ({ projectId, network, wanted, signal }) => accountBrowser.use({ projectId, profileId: projects.get(projectId)?.profileId || primaryProfileId }, (browser) => checkAccount({ network, wanted, browser }), { signal, closesTab: ({ outcome }) => outcome === "match" }),
     useAccount: ({ projectId, network, wanted, sessionId, canSwitch, remember, from }) => accountBrowser.use(

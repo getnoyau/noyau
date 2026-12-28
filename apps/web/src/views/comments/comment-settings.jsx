@@ -11,10 +11,11 @@ import { Chip } from "../../ui/chip.jsx";
 import { Field, TextArea, TextInput } from "../../ui/field.jsx";
 import { SettingsRow } from "../../ui/settings-row.jsx";
 import { Switch } from "../../ui/switch.jsx";
-import { AccountField, sameHandle, useAccountChoice } from "./account-field.jsx";
+import { AccountField, sameHandle, shownHandle, useAccountChoice } from "./account-field.jsx";
 import { ConsentBox, consentKind } from "./consent-box.jsx";
 import { DailyField, isDailyNumber } from "./daily-field.jsx";
 import { SenderForm } from "./sender-form.jsx";
+import { reasonText } from "./setup-text.js";
 import { ACTION_LABEL, ACTION_PLACE, MODE_LABEL, STATE_LABEL, goToPlace, modeHelp, modeOptions, shortDate, waitText } from "./comment-texts.js";
 
 const API_MODES = ["tap", "auto"];
@@ -132,7 +133,8 @@ export function NetworksCard({ networks, senders = {}, accountCandidates = {}, s
     if (network.blocked) return waitText(network.blocked);
     const own = network.setup?.kind === "others" ? network.setup.kinds?.own : null;
     const ownNote = own?.state === "todo" ? tr(own.code === "apiMissing" ? "comments.answersNotYet" : "comments.answersTodo") : "";
-    if (network.setup?.state === "todo") return [`${STATE_LABEL.todo} · ${network.setup.message}`, ownNote].filter(Boolean).join(" · ");
+    const { setup } = network;
+    if (setup?.state === "todo") return [`${STATE_LABEL.todo} · ${reasonText(setup, { label: network.label, account: shownHandle(network.id, network.handle), mode: setup.kind === "own" ? network.ownMode : network.mode, seen: shownHandle(network.id, setup.seen || "") })}`, ownNote].filter(Boolean).join(" · ");
     const parts = [STATE_LABEL[network.setup?.state], tr("comments.fromAccount", network.handle)].filter(Boolean);
     if (network.isOn) {
       if (network.mode !== "copy") parts.push(MODE_LABEL[network.mode] || network.mode);
@@ -165,14 +167,14 @@ export function NetworksCard({ networks, senders = {}, accountCandidates = {}, s
   const replySenders = ["instagram", "facebook", "threads", "tiktok"]
     .map((id) => networks.find((n) => n.id === id))
     .filter((network) => network && (senders[network.id]?.connected || editing === network.id || connectOpen === network.id || (network.ownAnswersOn && (network.ownMode === "tap" || network.ownMode === "auto"))));
-  return <Card title={tr("comments.networks")} description={tr("comments.networksIntro")} data-testid="comment-networks">
+  return <Card className="cmt-networks" title={tr("comments.networks")} description={tr("comments.networksIntro")} data-testid="comment-networks">
     {networks.map((network) => {
       const active = Boolean(network.isOn || network.ownAnswersOn);
       const steps = active && editing !== network.id ? stepsOf(network) : [];
       return <React.Fragment key={network.id}>
         <SettingsRow label={network.label} hint={hintOf(network)}>
           {active && network.blocked && <Button size="sm" onClick={() => onAction("POST", `/networks/${network.id}/resume`)}>{tr("common.resume")}</Button>}
-          {steps.map((step) => <Button key={step.label} size="sm" onClick={step.run}>{step.label}</Button>)}
+          {steps.map((step) => <Button key={step.label} className="cmt-step" size="sm" onClick={step.run}>{step.label}</Button>)}
           {active && editing !== network.id && <Button size="sm" variant="ghost" aria-label={tr("comments.editNetwork", network.label)} onClick={() => setEditing(network.id)}>{tr("common.edit")}</Button>}
           <Switch label={network.label} checked={active || editing === network.id} onChange={(isOn) => {
             if (isOn) return setEditing(network.id);

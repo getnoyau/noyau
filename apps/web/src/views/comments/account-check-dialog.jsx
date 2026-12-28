@@ -7,6 +7,7 @@ import { Banner } from "../../ui/banner.jsx";
 import { Modal } from "../../ui/modal.jsx";
 import { shownHandle } from "./account-field.jsx";
 import { ACTION_LABEL, goToPlace } from "./comment-texts.js";
+import { reasonText } from "./setup-text.js";
 import "./comments.css";
 import { stopKeyName } from "../../screen-control/stop-keys.js";
 
@@ -37,7 +38,7 @@ export function AccountCheckDialog({ api, request, onClose, onNeedsConsent }) {
   const read = useCallback(async () => {
     setIsWaiting(false); setIsBusy(true); setError(""); setFound(null);
     running.current = new AbortController();
-    try { setFound((await api(`${base}/check`, { method: "POST", body: JSON.stringify({ through }), signal: running.current.signal })).check); } catch (failure) { setError(failure.message); } finally { setIsBusy(false); }
+    try { setFound((await api(`${base}/check`, { method: "POST", body: JSON.stringify({ through }), signal: running.current.signal })).check); } catch (failure) { setError(reasonText({ code: failure.body?.code, message: failure.message })); } finally { setIsBusy(false); }
   }, [api, base, through]);
   // The click that opened this window asked for the check.
   useEffect(() => { if (!isStarted.current && !movesMouse && !missing) { isStarted.current = true; void read(); } }, [read, movesMouse, missing]);
@@ -45,7 +46,7 @@ export function AccountCheckDialog({ api, request, onClose, onNeedsConsent }) {
   const keep = async () => {
     if (network.handle && sendsAlone(network)) return onNeedsConsent(found.seen);
     setIsBusy(true); setError("");
-    try { await api(base, { method: "PUT", body: JSON.stringify({ handle: found.seen }) }); onClose(true); } catch (failure) { setError(failure.message); setIsBusy(false); }
+    try { await api(base, { method: "PUT", body: JSON.stringify({ handle: found.seen }) }); onClose(true); } catch (failure) { setError(reasonText({ code: failure.body?.code, message: failure.message })); setIsBusy(false); }
   };
   const isNew = found?.outcome === "match" && !network.handle;
   const isDone = found?.outcome === "match" && Boolean(network.handle);
@@ -56,7 +57,8 @@ export function AccountCheckDialog({ api, request, onClose, onNeedsConsent }) {
   // A check changed what the page behind shows, even when nothing was kept.
   const close = () => { running.current?.abort(); onClose(Boolean(found)); };
   const leadTo = (action, variant) => ({ label: ACTION_LABEL[action], variant, onClick: () => { onClose(false); goToPlace(action); } });
-  const actions = missing ? [{ label: tr("common.close"), onClick: close }, missing.alsoAction && leadTo(missing.alsoAction, missing.action ? undefined : "primary"), missing.action && leadTo(missing.action, "primary")].filter(Boolean)
+  // With two steps to offer, × closes: a third button would not fit in French.
+  const actions = missing ? [!(missing.action && missing.alsoAction) && { label: tr("common.close"), onClick: close }, missing.alsoAction && leadTo(missing.alsoAction, missing.action ? undefined : "primary"), missing.action && leadTo(missing.action, "primary")].filter(Boolean)
     : isWaiting ? [{ label: tr("common.cancel"), onClick: () => onClose(false) }, { label: tr("comments.checkStart"), variant: "primary", onClick: read, disabled: !isArmed }]
     : isBusy && !found ? [{ label: tr("comments.checkStop"), onClick: close }]
     : isDone ? [{ label: tr("common.done"), variant: "primary", onClick: () => onClose(true) }]
@@ -66,7 +68,7 @@ export function AccountCheckDialog({ api, request, onClose, onNeedsConsent }) {
     : [{ label: tr("common.close"), onClick: close }, { ...again, variant: "primary" }];
   return <Modal open title={tr("comments.checkTitle", network.label)} description={tr("comments.dialogProject", project.name)} onClose={close} bodyClassName="cmt-dialog" actions={actions}>
     <div className="cmt-dialog-body" data-testid="comment-request" aria-live="polite">
-      {missing && <Banner tone="warning" title={tr("comments.checkMissing")}>{missing.message}</Banner>}
+      {missing && <Banner tone="warning" title={tr("comments.checkMissing")}>{reasonText(missing)}</Banner>}
       {isWaiting && <Banner title={tr("comments.checkMoves")}>{tr("comments.checkMovesHelp", network.label, stopKeyName())}</Banner>}
       {isBusy && !found && <>
         <p className="cmt-why">{tr(through === "api" ? "comments.checkApiReading" : "comments.checkReading", network.label)}</p>

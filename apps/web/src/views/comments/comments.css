@@ -37,6 +37,10 @@
   .cmt-card .cmt-actions > .nyp-primary { flex: 1 1 100%; }
   .cmt-expiry { flex: 1 1 100%; margin-left: 0; }
   .cmt-account-select .ny-menu-select-trigger { min-height: var(--ny-control-touch); }
+  /* The step takes its own line: its French label, Edit and the switch are wider than the row. The switches stay in one column. */
+  .cmt-networks .nyp-row-control { flex-wrap: wrap; }
+  .cmt-networks .cmt-step { flex: 1 1 100%; }
+  .cmt-networks .nyp-row-control > .nyp-switch { margin-left: auto; }
 }
 .cmt-daily-field { display: grid; gap: var(--ny-space-1); min-width: 0; }
 .cmt-dialog-body { display: grid; gap: var(--ny-space-4); min-width: 0; }

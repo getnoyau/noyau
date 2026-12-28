@@ -137,7 +137,7 @@ for (const view of [{ tag: "desktop", width: 1280, height: 900, phone: false }, 
     await networks.getByRole("checkbox", { name: /I understand this account could be restricted/ }).check();
     await networks.getByRole("button", { name: "Turn on" }).click();
     // Nothing can use this test machine: the page says what the computer misses, never that Chrome does.
-    await expect(networks).toContainText(/To do · (This computer has no screen session|Computer control is turned off)/);
+    await expect(networks).toContainText(/To do · (Noyau cannot control the computer it runs on|Computer control is turned off)/);
     await expect(networks).not.toContainText("Chrome is not connected");
 
     // The round: subjects, a subreddit to allow, two copy comments + one browserAuto comment claimed and sent by the agent.
@@ -472,7 +472,7 @@ test("the computer first: what it misses leads to its setting, and a network by 
     const address = `${noyau.url}/?view=playbooks&project=${project.id}&run=${run.id}`;
     await page.goto(address);
     const networks = page.getByTestId("comment-networks");
-    await expect(networks).toContainText("To do · Screen control needs its helper app on this Mac", { timeout: 30_000 });
+    await expect(networks).toContainText("To do · Computer control needs its helper app on this Mac.", { timeout: 30_000 });
     await expect(networks).not.toContainText("Chrome is not connected");
     await expect(networks.getByRole("button", { name: "Use my computer instead" }), "X only: Instagram is there already").toHaveCount(1);
     expect(await auditUi(page, { scope: ".pb-run" }), look.tag).toEqual([]);
@@ -484,7 +484,8 @@ test("the computer first: what it misses leads to its setting, and a network by 
     await networks.getByRole("switch", { name: "TikTok" }).click();
     await networks.getByRole("button", { name: "Connect TikTok", exact: true }).click();
     await expect(dialog).toContainText("Noyau cannot use this computer yet.");
-    await expect(dialog).toContainText(missing.message);
+    await expect(dialog).toContainText("Computer control needs its helper app on this Mac.");
+    await expect(dialog).not.toContainText("noyau screen-helper install");
     await expect(dialog.getByRole("button", { name: "Set up computer control" })).toBeInViewport({ ratio: 1 });
     expect(await auditUi(page, { scope: ".ny-modal" }), `${look.tag} missing`).toEqual([]);
     await page.screenshot({ path: info.outputPath(`${look.tag}-missing-window.png`), animations: "disabled" });
@@ -505,7 +506,32 @@ test("the computer first: what it misses leads to its setting, and a network by 
     await networks.getByRole("button", { name: "Set up computer control" }).first().click();
     await expect.poll(() => page.url()).toContain("section=agents");
     await expect(page.getByText("Agent behaviour").first()).toBeVisible();
-    await page.screenshot({ path: info.outputPath(`${look.tag}-setting.png`) });
+
+    // In French, no sentence of the server: the reasons and the window are said from their codes.
+    await put("youtube", { isOn: true, handle: "acme", mode: "auto", confirmConsent: true });
+    const french = await context.newPage();
+    await french.addInitScript(() => { localStorage.setItem("noyau:lang", "fr"); });
+    onPageError(french, (error) => errors.push(error.message));
+    await french.goto(address);
+    const rows = french.getByTestId("comment-networks");
+    await expect(rows).toContainText("À faire · Le contrôle de l'ordinateur a besoin de son application d'aide sur ce Mac.", { timeout: 30_000 });
+    await expect(rows).toContainText("Réglé sur l'API officielle de YouTube, qui n'est pas connectée");
+    await expect(rows).not.toContainText(/helper app|Set to the official|Screen control/);
+    expect(await auditUi(french, { scope: ".pb-run" }), `${look.tag} fr`).toEqual([]);
+    // Long French labels never push a switch out of its column.
+    const edges = await rows.getByRole("switch").evaluateAll((items) => items.map((item) => Math.round(item.getBoundingClientRect().right)));
+    expect(new Set(edges).size, `${look.tag} switches ${edges}`).toBe(1);
+    await rows.getByRole("switch", { name: "TikTok" }).click();
+    await rows.getByTestId("cmt-account-empty-tiktok").getByRole("button").first().click();
+    const frenchWindow = french.getByRole("dialog");
+    await expect(frenchWindow).toContainText("Le contrôle de l'ordinateur a besoin de son application d'aide sur ce Mac.");
+    await expect(frenchWindow.getByRole("button", { name: "Configurer le contrôle de l'ordinateur" })).toBeInViewport({ ratio: 1 });
+    expect(await auditUi(french, { scope: ".ny-modal" }), `${look.tag} fr window`).toEqual([]);
+    await french.screenshot({ path: info.outputPath(`${look.tag}-fr-window.png`), animations: "disabled" });
+    await frenchWindow.getByRole("button").last().press("Escape");
+    await rows.scrollIntoViewIfNeeded();
+    await french.screenshot({ path: info.outputPath(`${look.tag}-fr-rows.png`), animations: "disabled" });
+    await put("youtube", { isOn: false });
     expect(errors).toEqual([]);
     await context.close();
   }
