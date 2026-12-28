@@ -11,7 +11,8 @@
 // A higher epoch that nobody won does not end a lease: whoever does win took a majority's votes, each voter of it having
 // been quiet longer than the lease, so the old lease died first. But the machine left above that epoch must count again:
 // the leader then renews its lead above it, by a real vote. A voter gives that one at once, only to the machine it
-// follows, since no other lease rests on it.
+// follows, since no other lease rests on it, and nobody else gives it: a leader replaced without knowing would otherwise
+// take the lead back with old data.
 //
 // Three clocks, since none is enough alone: `mono` stops while a machine sleeps, and `wall` can be set back by as much as
 // it slept. `up` (os.uptime) counts the sleep and ignores the clock's settings, to the second only on some systems.
@@ -83,6 +84,8 @@ export function createElection({ id, group, copy = () => null, load, save, send,
     const current = epochNow(list, mine);
     if (message.type === "heartbeat") {
       if (message.epoch < current) return { ok: false, epoch: current };
+      // A leader whose list is older than this one can never count it: it must not keep it waiting either.
+      if (message.version < list.version) return { ok: false, epoch: current, version: list.version };
       // A higher epoch ends this machine's lead, however it was decided.
       if (message.epoch > list.epoch || from !== list.activeId) leaseFrom = null;
       if (message.epoch > mine.votedEpoch) await store({ votedEpoch: message.epoch, votedFor: from, won: false });
@@ -98,8 +101,8 @@ export function createElection({ id, group, copy = () => null, load, save, send,
     if (!list.voters.includes(id) || !list.takers.includes(from)) return refused;
     if (message.version < list.version) return refused;
     if (message.epoch <= current && !(message.type === "vote" && mine.votedEpoch === message.epoch && mine.votedFor === from)) return refused;
-    // The one it follows, renewing its lead, takes nothing from anyone.
-    if (!(message.renew && followed === from) && (shortest(heard) < holdFor || valid())) return refused;
+    // A lead is renewed by those following it, at once since it takes nothing from anyone, and by no one else.
+    if (message.renew ? followed !== from : shortest(heard) < holdFor || valid()) return refused;
     if (newer(await copy(), message.copy)) return refused;
     if (message.type === "preVote") return { granted: true, epoch: current };
     await store({ votedEpoch: message.epoch, votedFor: from, won: false });
@@ -127,7 +130,7 @@ export function createElection({ id, group, copy = () => null, load, save, send,
         if (reply.epoch > epoch) { above = Math.max(above, reply.epoch); return void onBehind(peer, reply.epoch); }
         // A voter counts once it holds this list: two different sets of voters never each make a majority.
         if (reply.ok && reply.version === list.version) acked.add(peer);
-        else if (reply.ok) return void onBehind(peer, reply.epoch);
+        else if (reply.ok || reply.version > list.version) return void onBehind(peer, reply.epoch);
         count();
       }, () => {});
     }

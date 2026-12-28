@@ -55,8 +55,8 @@ test("a wall clock set back by as long as the machine slept does not revive its 
 });
 
 test("a machine left above the others by a vote it lost neither breaks the active's lease nor stays outside", { timeout: 600_000 }, async () => {
-  for (const seed of [700009, 700147]) {
-    const report = await simulate({ seed, size: 5, minutes: 52, calmFor: 40 });
+  for (const [seed, size, minutes, calmFor] of [[700009, 5, 52, 40], [700147, 5, 52, 40], [2243, 3, 20, 8]]) {
+    const report = await simulate({ seed, size, minutes, calmFor });
     assert.deepEqual([report.violations, report.gaps], [[], 0], `seed ${seed}`);
   }
 });
@@ -74,4 +74,19 @@ test("the stuck voter counts again: the active renews its lead above its epoch",
   const turn = async () => { await elections.a.tick(); for (let i = 0; i < 20; i += 1) await new Promise((done) => setImmediate(done)); time += 5_000; };
   for (let i = 0; i < 6; i += 1) await turn();
   assert.deepEqual([await elections.a.leased(), kept.a.votedEpoch, kept.a.won, kept.b.votedEpoch, kept.c.votedEpoch], [true, 4, true, 4, 4]);
+});
+
+test("a leader replaced without knowing it cannot renew its way back", async () => {
+  const kept = { a: null }, ids = ["a", "b", "c"];
+  let time = 100_000;
+  const list = { epoch: 1, version: 1, activeId: "a", voters: ids, takers: ids };
+  const elections = Object.fromEntries(ids.map((id) => [id, createElection({ id, group: () => list, copy: () => ({ epoch: 1, number: 9 }), load: () => kept[id] || null, save: (next) => { kept[id] = next; },
+    send: async (to, message) => elections[to].handle(id, message), clock: { mono: () => time, wall: () => time, up: () => time } })]));
+  // c voted for another at epoch 2 and has heard nobody since it restarted, long ago.
+  kept.c = { votedEpoch: 2, votedFor: "b", won: false };
+  time += 100_000;
+  assert.equal((await elections.c.handle("a", { type: "vote", epoch: 3, version: 1, renew: true, copy: { epoch: 3, number: 0 } })).granted, false);
+  // Once it follows a leader, that one may.
+  await elections.c.handle("a", { type: "heartbeat", epoch: 2, version: 1 });
+  assert.equal((await elections.c.handle("a", { type: "vote", epoch: 3, version: 1, renew: true, copy: { epoch: 3, number: 0 } })).granted, true);
 });
