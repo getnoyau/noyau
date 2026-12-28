@@ -114,6 +114,18 @@ print(String(decoding: try JSONSerialization.data(withJSONObject: reply), as: UT
   assert.deepEqual([box.fields.map(({ isFilled }) => isFilled), box.hasGap], [[true, false], false]);
   const inner = read(group(words("shown")), group({ ...words("typed and not sent"), inside: true }));
   assert.deepEqual([inner.lines.map(({ text }) => text), inner.hasGap], [["shown"], true], "inside a box whose edge was not seen");
+  const typed = { ...words("a draft the person typed"), inside: true };
+  const editor = { role: "AXGroup", root: true, kids: [group(typed)] };
+  const named = read({ role: "AXLink", href: "https://x.test/e", kids: [words("Edit"), group(editor)] }, { role: "AXButton", kids: [words("Send"), editor] });
+  assert.deepEqual([named.links.map(({ label }) => label), named.lines.map(({ text }) => text)], [["Edit"], ["Edit", "Send"]], "a box never names the link or the button around it");
+  assert.doesNotMatch(JSON.stringify(named), /draft/);
+  assert.equal(named.hasGap, false);
+  const unseen = read({ role: "AXLink", href: "https://x.test/r", kids: [words("Reply"), group(typed)] });
+  assert.deepEqual([unseen.links.map(({ label }) => label), unseen.hasGap], [["Reply"], true], "naming, inside a box whose edge was not seen");
+  assert.doesNotMatch(JSON.stringify(unseen), /draft/);
+  const filled = read({ role: "AXGroup", root: true, name: "Note", kids: [group(typed)] }, { role: "AXGroup", root: true, name: "Nested", kids: [editor] });
+  assert.deepEqual([filled.fields.map(({ isFilled }) => isFilled), filled.hasGap], [[true, true], false], "a box still reads its own content to say it is filled");
+  assert.doesNotMatch(JSON.stringify(filled), /draft/);
   assert.equal(read(group(words("a")), { role: "AXGroup", mute: true }).hasGap, true, "an element that does not answer");
   assert.equal(read({ role: "AXGroup", lost: true, kids: [words("a")] }).hasGap, true, "children that could not all be read");
   assert.equal(read().hasGap, true, "a page with nothing in it was not read");

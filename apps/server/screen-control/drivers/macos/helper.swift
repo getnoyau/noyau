@@ -694,16 +694,22 @@ struct DocumentWalk<Node> {
             return (child, info)
         }
     }
-    // The words an element shows, for a link or a button that has no name of its own.
-    mutating func words(_ node: Node, _ depth: Int = 0) throws -> String {
+    // The words an element shows: the name of a link or a button that has none of its own, so never what the person typed.
+    // isHeld reads a box's own content instead, only to say whether it is filled.
+    mutating func words(_ node: Node, _ depth: Int = 0, isHeld: Bool = false) throws -> String {
         if depth > 8 { return "" }
         var found = ""
         for (child, info) in kids(node) where !info.isHidden {
             try count()
+            if !isHeld {
+                if info.isEditableRoot { continue }
+                // Inside a box whose edge was not seen.
+                if info.isInEditable { hasGap = true; continue }
+            }
             if info.role == "AXStaticText" { found += info.value ?? info.name }
             else if fieldRoles.contains(info.role) { continue }
             else {
-                let inner = try words(child, depth + 1)
+                let inner = try words(child, depth + 1, isHeld: isHeld)
                 found += inner.isEmpty ? info.name : inner
             }
         }
@@ -719,7 +725,7 @@ struct DocumentWalk<Node> {
             if !isSecret {
                 // A box without a text role may hold its words as children: they are looked at, never told.
                 var held = info.value
-                if info.isEditableRoot && (held ?? "").isEmpty { held = try words(node) }
+                if info.isEditableRoot && (held ?? "").isEmpty { held = try words(node, isHeld: true) }
                 if let held { filled = !held.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
             }
             fields.append(["label": String(info.name.prefix(120)), "isFilled": filled])
