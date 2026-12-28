@@ -212,6 +212,8 @@ export class PlaybookService {
   async removeQuestion(run, question) {
     run.questions = list(run.questions).filter((item) => item !== question);
     run.withdrawn = [...list(run.withdrawn), { id: question.id, stepId: question.stepId, question: question.question, options: question.options }].slice(-20);
+    // Whoever still holds the question itself (its alert on the computer) sees that nobody waits on it any more.
+    question.withdrawn = true;
     this.wake(question.id);
     await Promise.resolve(this.deps.clearQuestion?.(run, question.id)).catch(() => {});
   }

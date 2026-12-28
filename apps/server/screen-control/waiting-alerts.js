@@ -62,7 +62,7 @@ export function createWaitingAlerts({ screenControl, notifier, inboxNotify, name
     }),
     // Questions and reviews have their own inbox entry: only the agent that drives the screen adds the computer's.
     question: (sessionId, question, url) => (sessionOf(sessionId) ? send(sessionId, {
-      key: `question:${question.id}`, kind: "question", detail: question.question, url, isPending: () => !question.answer,
+      key: `question:${question.id}`, kind: "question", detail: question.question, url, isPending: () => !question.answer && !question.withdrawn,
     }) : null),
     review: (sessionId, item, url) => (sessionOf(sessionId) ? send(sessionId, {
       key: `review:${item.id}:${item.updatedAt}`, kind: "question", detail: item.title, url, isPending: () => reviewStatus(item) === "pending",
