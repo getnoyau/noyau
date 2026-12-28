@@ -5,7 +5,7 @@
 // package.json's version (test/changelog.test.js). A release translates it, then takes its notes from it (scripts/release-notes.mjs).
 export const CHANGELOG = [
   {
-    from: "0.367.0", to: "0.379.0", start: "2026-12-26", end: "2026-12-28",
+    from: "0.367.0", to: "0.379.1", start: "2026-12-26", end: "2026-12-28",
     en: { title: "Latest improvements", items: [
       "Comments: each network now says whether it is ready to send, and gives the one thing left to do. Noyau reads which account is signed in to your Chrome, without typing anything, and asks before it keeps it for the project. “Automatic” now means your own computer, the official APIs are an advanced choice, and you can start a round at any time.",
       "Comments: several projects can now comment from one Chrome, each with its own account. Noyau reads the signed-in account again before typing and before sending. If two projects need the same site, the second one waits its turn, and no other agent can act on that site meanwhile. If another account is in front, nothing is sent and the page says which one to choose.",
@@ -46,6 +46,7 @@ export const CHANGELOG = [
       "When the active computer is down, another paired computer can take over with one press, with the same projects, agents and conversations. The old one steps back when it returns, and the phone app opens the active one.",
       "Messages that Noyau itself sends to an agent, such as a mission reminder, no longer look like yours in the conversation: they appear in purple under the name Noyau.",
       "Automatic takeover, off by default: with three or more paired computers, another one can take over when the active one stops answering. A computer left alone for 30 seconds stops sending and stops its agents.",
+      "With automatic takeover on, the active computer works again when the one chosen to replace it could not finish taking over, instead of staying stopped.",
     ] },
   },
   {
