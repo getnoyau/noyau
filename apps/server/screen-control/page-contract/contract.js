@@ -1,0 +1,79 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// What every computer's `readDocument()` gives of a web page (drivers/README.md), checked on made-up pages: one contract for Linux, the helper
+// of the Mac and Windows. A comment is answered on the word of this reader: what it leaves out without saying so could be "I want a refund".
+import assert from "node:assert/strict";
+import { COMMENTS, DRAFT, LONG_LAST, POSTS } from "./site.js";
+
+const KINDS = new Set(["text", "link", "button", "field"]);
+const oneSpace = (text) => String(text).replace(/\s+/g, " ").trim();
+
+// The lines of the page from its first to its last, each with what it is. Other lines may come between, none of these may be missing or moved.
+export function expectedLines(network) {
+  const isYouTube = network === "youtube";
+  return [
+    ["text", "Version 2 is out"],
+    ...COMMENTS.flatMap(({ author, date, text }) => [
+      ["link", isYouTube ? `@${author}` : author], ["link", date], ...text.map((line) => ["text", line]),
+      ...(isYouTube ? [["button", "Like this comment"], ["text", "3"], ["button", "Dislike this comment"]] : [["button", "Like"]]), ["button", "Reply"],
+    ]),
+    ...(isYouTube ? [] : [["field", "Add a comment…"], ["button", "Post"]]),
+  ];
+}
+
+// places: where the page itself says its buttons are. scale: units of the reader per point of the screen.
+export function checkDocument(network, document, { places = [], scale = 1, slackPx = 4 } = {}) {
+  assert.equal(document.url, POSTS[network], "the whole address of the page, never what a page says of itself");
+  assert.deepEqual([document.hasGap, document.isTruncated], [false, false], "a page read to its end says so");
+  for (const { kind } of document.lines) assert.ok(KINDS.has(kind), `unknown kind of line: ${kind}`);
+  const lines = document.lines.map(({ kind, text }) => [kind, oneSpace(text)]);
+  let from = 0;
+  for (const wanted of expectedLines(network)) {
+    const at = lines.findIndex((line, index) => index >= from && line[0] === wanted[0] && line[1] === wanted[1]);
+    assert.ok(at >= 0, `missing or out of order after line ${from}: ${wanted.join(" ")}\n${lines.map((line) => line.join(" ")).join("\n")}`);
+    from = at + 1;
+  }
+  const said = lines.map(([, text]) => text).join("\n");
+  assert.equal(lines.filter(([, text]) => text === "Same words").length, 2, "what is written twice comes twice");
+  assert.ok(lines.some(([kind, text]) => kind === "text" && text === "Reply"), "a word a person wrote is never a button");
+  assert.ok(!said.includes("Nobody sees this line"), "nothing that nobody sees");
+  assert.ok(!said.includes("a word the person typed"), "what a field holds is never told, only that it holds something");
+  if (network === "youtube") assert.equal(document.fields.find(({ label }) => label === "Search")?.isFilled, true);
+  else assert.equal(document.fields.find(({ label }) => label === "Add a comment…")?.isFilled, false);
+  const origin = new URL(POSTS[network]).origin;
+  for (const [index, { author, date }] of COMMENTS.entries()) {
+    assert.ok(document.links.some(({ label, href }) => oneSpace(label).endsWith(author) && href.startsWith(`${origin}/`)), `the address of ${author}`);
+    assert.ok(document.links.some(({ label, href }) => oneSpace(label) === date && href === `${origin}/watch?v=abc123DEF45&lc=c${index}`), `the whole address of "${date}"`);
+  }
+  // The same buttons in the same order; a place only for those that show, and it is the right one.
+  const buttons = document.lines.filter(({ kind }) => kind === "button");
+  const isNear = (one, two) => Math.abs(one - two) <= slackPx * scale;
+  assert.deepEqual(buttons.map(({ text }) => oneSpace(text)), places.map(({ label }) => oneSpace(label)));
+  for (const [index, { box, text }] of buttons.entries()) {
+    const place = places[index];
+    assert.equal(Boolean(box), place.isShown, `${text} number ${index}: a place while it shows, none otherwise`);
+    if (box) assert.ok(isNear(box.x + box.width / 2, (place.x + place.width / 2) * scale) && isNear(box.y + box.height / 2, (place.y + place.height / 2) * scale), `${text} number ${index}: ${JSON.stringify(box)} is not ${JSON.stringify(place)}`);
+  }
+}
+
+// A page that is too long: its end is there, or the reader says that it is missing.
+export function checkLong(document) {
+  const isWhole = document.lines?.some(({ text }) => oneSpace(text) === LONG_LAST);
+  assert.ok(document.isTruncated || document.hasGap || isWhole, "the end of a long page was left out without a word");
+  const numbers = (document.lines || []).flatMap(({ text }) => /^Comment number (\d+) /.exec(text)?.[1] ?? []).map(Number);
+  if (!document.hasGap) assert.ok(numbers.length > 100 && numbers.every((number, index) => number === index), "what comes before the cut is whole");
+}
+
+// A page that changes under the reader: it says so, or what it gives has no hole.
+export function checkChanging(document) {
+  if (document.hasGap) return;
+  const numbers = document.lines.flatMap(({ text }) => /^Comment number (\d+)$/.exec(text)?.[1] ?? []).map(Number);
+  assert.ok(numbers.length > 0 && numbers.every((number, index) => index === 0 || number === numbers[index - 1] + 1), `a comment vanished from a page said to be whole: ${numbers.slice(0, 40)}`);
+}
+
+// An answer typed but not sent is in a field: told as a line of the page, it would pass for an answer already published.
+export function checkDraft(document) {
+  assert.ok(!JSON.stringify(document).includes(DRAFT), "what the reply box holds is never told");
+  if (document.hasGap) return;
+  assert.equal(document.fields.find(({ label }) => label === "Add a reply...")?.isFilled, true);
+  assert.ok(document.lines.some(({ kind, text }) => kind === "field" && oneSpace(text) === "Add a reply..."));
+}

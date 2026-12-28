@@ -6,9 +6,10 @@ const API_MODES = ["tap", "auto"];
 // {0} the network, {1} the project's account, {2} the account seen.
 const TEXT = {
   screenHelper: "comments.needsHelper", screenService: "comments.needsService", screenPermission: "comments.needsPermission", screenOff: "comments.needsSwitch",
-  screenNotAllowed: "comments.needsProject", screenUnavailable: "comments.computerUnavailable", screenNotOwner: "comments.computerNotOwner",
+  screenNotAllowed: "comments.needsProject", screenShared: "comments.needsProjectShared", screenUnavailable: "comments.computerUnavailable", screenNotOwner: "comments.computerNotOwner",
   neverChecked: "comments.needsCheck", checkOld: "comments.checkTooOld", signedOut: "comments.needsSignIn", unreadable: "comments.accountUnreadable", otherAccount: "comments.otherAccountSeen",
   apiMissing: "comments.apiNotConnected", writeMissing: "comments.apiCannotWrite", apiExpired: "comments.apiPermissionExpired", apiOtherAccount: "comments.apiOfAnother", notStarted: "comments.needsStart",
+  answersComing: "comments.answersComing", answersNeedHelper: "comments.answersNeedHelper", ownPostsUnread: "comments.ownPostsUnread",
   // Refusals of the account window.
   accountBusy: "comments.accountInUse", checking: "comments.alreadyChecking", timeout: "comments.chromeSilent", computerMissing: "comments.computerUnavailable",
 };

@@ -1,6 +1,6 @@
 """AT-SPI reader for Wayland. Same answers as ../page-reader.py, but Wayland clients report their controls relative to
 their own window: every position is moved to screen pixels with the window place the shell extension gave
-(NOYAU_SHELL_WINDOWS, JSON). Modes: password | windows | read TITLE | value X Y | (none: the front window)."""
+(NOYAU_SHELL_WINDOWS, JSON). Modes: password | windows | document | read TITLE | value X Y | (none: the front window)."""
 import importlib.util, json, os, sys, time
 
 import gi
@@ -428,6 +428,8 @@ def read_page(title=None):
                     entry = {"tag": tag, "type": kind, "label": label[:120], "x": x + w // 2, "y": y + h // 2, "width": w, "height": h}
                     if name in ("CHECK_BOX", "RADIO_BUTTON", "TOGGLE_BUTTON"):
                         entry["checked"] = has(node, Atspi.StateType.CHECKED)
+                    if name == "LINK" and has_own_lists:
+                        entry["href"] = base.link_url(node)
                     if tag == "menuitem" and base.is_in_open_menu(node):
                         entry["inMenu"] = True
                     if is_own:
@@ -460,6 +462,12 @@ def read_page(title=None):
     elif not controls and not texts:
         result["note"] = "The page exposes no accessibility tree (Chrome starts it only with accessibility on): use screenshots."
     return result
+
+
+def read_document():
+    """The whole web page in front, line by line (../page-reader.py). Never the page of a window that only may be in front."""
+    item = proven(frames())
+    return base.document_in(item[1], lambda node: extents(node, item[2])) if item else {"note": "The window in front did not answer: use screenshots.", "hasGap": True}
 
 
 def value_at(px, py):
@@ -507,6 +515,8 @@ def main(argv):
         return json.dumps(browser_windows())
     if mode == "read":
         return json.dumps(read_page(argv[1]))
+    if mode == "document":
+        return json.dumps(read_document())
     if mode == "value":
         return json.dumps({"value": value_at(int(argv[1]), int(argv[2]))})
     return json.dumps(read_page())

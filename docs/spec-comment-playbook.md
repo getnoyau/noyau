@@ -41,7 +41,7 @@ The server says it (`apps/server/comments/setup-state.js`), with one step to do.
 
 | State | When |
 |---|---|
-| Ready | The account was read in Chrome, or the API connection checked, less than 7 days ago, and it is the account of the project |
+| Ready | The account was read in the person's browser, or the API connection checked, less than 7 days ago, and it is the account of the project |
 | Ready, "Noyau switches account" | Another account is in front, and the project's one is signed in too, on a network where Noyau chooses it for each automatic comment, and the person has agreed to it |
 | By hand | Copy + open: nothing leaves by itself, so nothing is checked |
 | To do | Never checked, signed out, another account (outside the case above, the person switches), API without the permission to write or whose key was refused, computer control not ready |
@@ -55,11 +55,12 @@ The server says it (`apps/server/comments/setup-state.js`), with one step to do.
 | `screenOff` | Computer control is turned off | The same |
 | `screenNotAllowed` | Not allowed for this project | The same |
 | `screenPermission` | Screen Recording or Accessibility, as the helper itself answers. It is only asked when nothing else is missing, because asking starts it | The same |
+| `answersNeedHelper` | Answers only: the helper app of this Mac does not read a page to its end yet | Answer by hand |
 | `screenUnavailable`, `screenNotOwner` | This computer cannot be controlled, or belongs to someone else | None there: Noyau for Chrome |
 
 Noyau for Chrome stays a second way, on a secondary button (`alsoAction`), and is still used when it is paired.
 
-On every network where comments leave by hand or through the official API, "Use my computer instead" is offered when the network has that mode, X included. It opens Noyau's window with the risk of that network: nothing switches by itself. A mode the server refuses is never offered, so answers under our own posts, which have no such mode, do not show it.
+On every network where comments leave by hand or through the official API, "Use my computer instead" is offered when the network has that mode, X included. It opens Noyau's window with the risk of that network: nothing switches by itself. A mode the server refuses is never offered, so answers under our own posts show it on YouTube and Instagram only. For answers it asks for answers only, never for comments on others' posts.
 
 Noyau's own page and windows say each reason from its code, in the language of the interface (`setup-text.js`). The server's English sentence is only shown for a code they do not know.
 
@@ -73,14 +74,52 @@ Comments on others' posts and answers under our own posts each have their state.
 
 Each project has one account per network, and all of them may share one Chrome. A claimed comment holds that Chrome for its network (`account-leases.js`), whatever the project, from before the account is changed until the earlier one is back. Another comment waits in its list: it is neither lost nor failed. The hold ends with the agent's `result`, when the agent stops, or after 15 minutes without a sign of it.
 
-- **Choosing the account**: the server does it, with fixed steps, in the site's own menu and only among accounts already signed in: Instagram, X and YouTube. Only a control inside the open menu counts, or one that was not there before it opened: never a link, never "Follow @acme". It then reads the page again: a click proves nothing. An account that is not there gives "Sign in to @x in Chrome". It never types and never signs in.
+- **Choosing the account**: the server does it, with fixed steps, in the site's own menu and only among accounts already signed in: Instagram, X and YouTube. Only a control inside the open menu counts, or one that was not there before it opened: never a link, never "Follow @acme". It then reads the page again: a click proves nothing. An account that is not there asks the person to sign in to @x. It never types and never signs in.
 - **Only with the person's agreement** (`switchConsentAt`, asked in Noyau's own window, per project and network): without it Noyau reads the account and changes nothing, and the network stays "To do".
 - **Where it does not**: Facebook (its list only opens the page), LinkedIn (the page is chosen inside each comment box), Threads, TikTok and Reddit (no menu to rely on). There the network stays "To do" until the person switches.
 - **Before typing, and again before anything that can send**: `noyau-comments.mjs account <card>` makes the server read the account. Without a reading less than a minute old, the server refuses to type, click or press. No key is pressed before the text is typed, and any action that is not named (read, scroll, click, type, press, open) is refused. A changed account stops that comment for good; it goes back to the list.
 - **Other agents**: while the site is held, the server reads the address of their page before each of their actions, in Chrome and on the screen. A tab of this site opened earlier is refused, and so is a page whose address cannot be read.
-- **How it is read**: with Noyau for Chrome, in a tab of its own, so the typed text stays. On the screen, on the post itself, from the site's own menu; YouTube and Facebook do not show it there, so they need Noyau for Chrome.
+- **How it is read**: with Noyau for Chrome, in a tab of its own, so the typed text stays. On the screen, on the post itself, from the site's own menu. YouTube and Facebook do not show it there: for an answer under our own video, Noyau reads it in a window beside; for the rest they need Noyau for Chrome.
 - **Giving the earlier account back**: after every result. If the agent stopped before, the next comment does it, or Noyau alone, once, with Noyau for Chrome. An account the person chose meanwhile stays.
 - A comment prepared for the person ("you press Send") holds its site too, until it is settled.
+
+### Answers under our own posts, from the computer
+
+On YouTube and Instagram, the agent reads the comments under our posts on the person's computer and answers there, without an API. TikTok comes next, then Threads and X, X off by default with its rule shown. Facebook, LinkedIn and Reddit stay by hand: one Facebook post has several addresses, and the other two forbid it. The mode has its own consent for each network, given only in Noyau's window, and the same account lease, daily number, history and escalation as the rest.
+
+**The computer first.** There is one shape of page for every source: its address, its lines in order with what each one is, its links with their addresses, its buttons with their places. What matches a comment, presses and proves does not know which source was used.
+
+| Computer | How the page is read |
+|---|---|
+| Linux, X11 | The screen (`drivers/page-reader.py`). YouTube does not show the account on a video, so Noyau reads it in a window beside, which it closes: only when Google Chrome is the default browser, refused elsewhere with that reason |
+| Linux, Wayland | The screen for Instagram. No window can be closed there, so YouTube is by hand |
+| Mac | By hand until the next version of the helper app, and the page says so (`answersNeedHelper`): today's helper gives neither the addresses of links nor the order of the page |
+| Windows | By hand for now (`answersComing`). Its reader (UI Automation) gives controls and texts apart, so not in the order of the page; no address of links; a line that comes twice only once. It needs the same `readDocument()` |
+| Any | Noyau for Chrome when it is already connected, offered as the second button only |
+
+The contract of `readDocument()` is in `screen-control/drivers/README.md`. `screen-control/page-contract/` checks it with made-up pages in a real browser, the same for every computer.
+
+**What the agent does, and what the server does:**
+
+- **Finding the comment** (`own-posts.js`): when the agent proposes an answer, the server reads the page itself. The page must be that post, and the comment must be there word for word under its author's name. Cut, partly left out, twice the same by one person, already answered, or with our own name just under it: it waits for a person. Its end must be clear, by the site's own "Reply" button. A commenter's words never end it, and a language whose button is not known waits for a person. The safety rules and the check model read all that the page shows of it.
+- **Whose post it is**: at the claim, once the project's account is in front, the server opens that account's own page and looks for the post's exact id among the addresses of its links. Where the address carries an author, it must be this account. A post that is not on the first page waits for a person.
+- **Pressing** (`claim-press.js`): once an answer is claimed, the agent can only open, read, scroll, click and type. Whichever "Reply" it names, the server clicks the one of the claimed comment. It types only the accepted text, once, in a box proven to answer that comment. Before the box is opened, before the text is typed and before the press, the server reads again the account and the comment. Before the press it also reads the text in the box.
+- **The person's 3 seconds**: every Noyau page shows which answer is about to leave, with Stop. Stop ends the claim, and the answer waits for the person. In Supervised mode the typing is announced too.
+- **Never twice**: the press is written on disk before it is made. After it, the answer never goes back to the list. "Sent" needs our answer to show on the page, under our name and under that comment; otherwise it is "unknown", whatever the agent says. A crash after the press gives "unknown".
+- **Pages of our answers without a claim** are only read: a stopped answer may still be in the box.
+- There is no fixed pause between two answers, unlike comments on others' posts. The texts of the consent say so.
+
+**What our history covers.** YouTube and Instagram show under a comment that it has answers, so the page itself prevents a second one. X and Threads do not. There, only our name just under the comment and Noyau's own log (`comments.json`, 12 months) will prevent it. An answer written by hand elsewhere on the site, or older than the log, is not known. After a restore, answers sent since the backup are not known either; after a move without the data folder, none is. So before X and Threads are offered, a log that is new or restored has to leave the comments older than itself to a person.
+
+**The clipboard route was tried and refused** (28 December 2026): select all, copy, then read the HTML of the clipboard, to do without a new helper on the Mac. Tried with Chrome 159 on Linux and made-up pages. Do not try it again without a new fact:
+
+- What a site marks as not selectable is missing without a word. Names, dates and "Reply" buttons often are, and a part of a comment could be: a refund request would go unseen. This alone rules it out.
+- A site can replace what is copied, or refuse it. It sees the keys and the copy, so "no key before the text is typed" no longer holds.
+- With the keyboard in a field, only the draft of the person is copied. What is not loaded yet is missing, and texts that nobody sees are included.
+- It gives neither the address of the page nor the place of a button.
+- Clipboard managers and Universal Clipboard can keep the whole page before the person's clipboard is put back. Putting it back, with all its types, worked on a private pasteboard of the Mac; after a crash it is not proven.
+
+**The rules**, read at their source on 28 December 2026: YouTube's terms forbid access "using any automated means" without its prior written permission, and allow it to suspend or end an account [22]. Its spam policy forbids "high-volume, repetitive, or deceptive comments" [2]. Meta's terms forbid automated access to its products without permission, and allow it to suspend an account [13]. Instagram's own page and Meta's terms on automated collection opened empty in our tools: not read.
 
 "Start a round now" runs the daily round at once, with the same limits, and never a second one beside it.
 
@@ -261,12 +300,14 @@ The Instagram account must be professional and have at least one post. Facebook,
 8. Decided on 25 December 2026: Added Step 6 to version 1 — a **Comments** tab in the Social plugin backed by a project-scoped core capability/permission (playbook still works standalone), with per-network queue, editable text, mode-appropriate actions, full history, daily counts vs caps, pause switch, and easy owner-only numeric quota controls per network and per kind (others' posts and own-post answers) bounded by core hard ceilings shown next to each field (keeping the 30-day YouTube start ceiling).
 9. Decided on 25 December 2026, replaces the ceilings of 1, 7 and 8: no imposed daily ceiling. The person's number is the only one, with advice above the usual number. Spacing, one comment per author and per subreddit a week, the separate check, consent and the pause after refusals stay.
 10. Decided on 25 December 2026: the account is chosen in a list, and modes are set from the Comments tab of the Social plugin, without opening the playbook.
+11. Decided on 28 December 2026: answers under our own posts leave from the person's computer without an API, YouTube and Instagram first, then TikTok, Threads and X, X off by default with its rule shown. The real screen is the main way; Noyau for Chrome is the second. The Mac waits for the reader of the signed helper.
 
 ## Not verified
 
 - Meta: comments from the public while the app is in development mode; needs one real test.
 - Threads: whether Meta would approve keyword search for this use.
 - YouTube: whether one standing consent is enough for later automatic comments. This is our reading of its rule.
+- Answers from the computer: nothing was tried on the real sites or with a real account, only on made-up pages. Real pages of YouTube and Instagram may name their buttons or order their lines another way: then the answer waits for a person.
 - Reddit's User Agreement and spam page could not be opened by our tools.
 
 ## Sources
@@ -294,3 +335,4 @@ Read on 25 December 2026. "Excerpt" means known only through search results.
 19. LinkedIn, [Developer AI Policy](https://learn.microsoft.com/en-us/linkedin/marketing/developer-ai-policy?view=li-lms-2026-11), 14 January 2026
 20. Google, [YouTube quota costs](https://developers.google.com/youtube/v3/determine_quota_cost)
 21. Google, [OAuth refresh tokens](https://developers.google.com/identity/protocols/oauth2)
+22. YouTube, [Terms of Service](https://www.youtube.com/t/terms), effective 15 December 2023, read on 28 December 2026

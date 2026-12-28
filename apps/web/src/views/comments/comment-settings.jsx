@@ -12,11 +12,13 @@ import { Field, TextArea, TextInput } from "../../ui/field.jsx";
 import { SettingsRow } from "../../ui/settings-row.jsx";
 import { Switch } from "../../ui/switch.jsx";
 import { AccountField, sameHandle, shownHandle, useAccountChoice } from "./account-field.jsx";
-import { ConsentBox, consentKind } from "./consent-box.jsx";
+import { computerChange } from "./comment-request.js";
+import { ConsentBox, consentKind, ownConsentKind } from "./consent-box.jsx";
 import { DailyField, isDailyNumber } from "./daily-field.jsx";
 import { SenderForm } from "./sender-form.jsx";
 import { reasonText } from "./setup-text.js";
 import { ACTION_LABEL, ACTION_PLACE, MODE_LABEL, STATE_LABEL, goToPlace, modeHelp, modeOptions, shortDate, waitText } from "./comment-texts.js";
+import { tellCommentSettings } from "./use-comment-action.js";
 
 const API_MODES = ["tap", "auto"];
 
@@ -51,7 +53,7 @@ function NetworkForm({ network, sender, candidates = [], socialView = null, onCo
   const goesPast = (value, saved, limit, wasOn) => limit != null && Number(value) > limit && (Number(value) > saved || !wasOn);
   const consentAt = { auto: network.autoConsentAt, browser: network.browserConfirmedAt, browserAuto: network.browserAutoConfirmedAt };
   const needsConfirm = commentsOn && Boolean(consentKind(mode)) && (network.mode !== mode || !consentAt[mode] || !isSameAccount || goesPast(dailyMax, network.dailyMax, network.consentLimit, network.isOn));
-  const needsOwnConfirm = ownAnswersOn && ownMode === "auto" && (network.ownMode !== "auto" || !network.ownConsentAt || !isSameAccount || goesPast(ownDailyMax, network.ownDailyMax, network.ownConsentLimit, network.ownAnswersOn));
+  const needsOwnConfirm = ownAnswersOn && Boolean(consentKind(ownMode)) && (network.ownMode !== ownMode || !network.ownConsentAt || !isSameAccount || goesPast(ownDailyMax, network.ownDailyMax, network.ownConsentLimit, network.ownAnswersOn));
   const submit = async (event) => {
     event.preventDefault();
     if ((commentsOn || ownAnswersOn) && !handle.trim()) return setHandleError(tr("comments.accountMissing"));
@@ -101,7 +103,8 @@ function NetworkForm({ network, sender, candidates = [], socialView = null, onCo
             : <Banner tone="warning">{tr("comments.socialSenderMissingHint", network.label)}</Banner>
         )}
         {sender?.notTriedOnRealService && (ownMode === "auto" || ownMode === "tap") && <p className="cmt-why">{tr("comments.notTriedRealService")}</p>}
-        {needsOwnConfirm && <ConsentBox network={network} kind="own" asks checked={isOwnConfirmed} onCheck={(next) => { setIsOwnConfirmed(next); setConfirmError(""); }} error={needsConfirm && !isConfirmed ? "" : confirmError} />}
+        {!network.isOwnOnComputer && <p className="cmt-why">{tr("comments.ownNotOnComputer", network.label)}</p>}
+        {needsOwnConfirm && <ConsentBox network={network} kind={ownConsentKind(ownMode)} asks checked={isOwnConfirmed} onCheck={(next) => { setIsOwnConfirmed(next); setConfirmError(""); }} error={needsConfirm && !isConfirmed ? "" : confirmError} />}
         <DailyField label={tr("comments.ownMostPerDay")} value={ownDailyMax} advice={network.ownAdviceDailyMax} error={ownDailyError} onChange={(value) => { setOwnDailyMax(value); setOwnDailyError(""); }} />
       </>}
     </div>}
@@ -127,7 +130,7 @@ export function NetworksCard({ networks, senders = {}, accountCandidates = {}, s
   const [connectOpen, setConnectOpen] = useState(null);
   // A form closes itself once saved: only that one, not the form opened meanwhile.
   const toggleConnect = (id, isOpen) => setConnectOpen((current) => (isOpen ? id : current === id ? null : current));
-  const save = (id, body) => onAction("PUT", `/networks/${id}`, body, { name: networks.find((network) => network.id === id)?.label || id });
+  const save = async (id, body) => { const isSaved = await onAction("PUT", `/networks/${id}`, body, { name: networks.find((network) => network.id === id)?.label || id }); tellCommentSettings(); return isSaved; };
   const hintOf = (network) => {
     if (!network.isOn && !network.ownAnswersOn) return "";
     if (network.blocked) return waitText(network.blocked);
@@ -147,20 +150,20 @@ export function NetworksCard({ networks, senders = {}, accountCandidates = {}, s
     return parts.join(" · ");
   };
   // What a step does. A connection is typed in the form below; a setting is opened; the rest opens Noyau's window.
-  const buttonOf = (network, action) => {
+  const buttonOf = (network, action, kind) => {
     if (action === "connect") return { label: tr("comments.connectSocial", network.label), run: () => setConnectOpen(network.id) };
     if (!ACTION_LABEL[action]) return null;
     if (action === "byHand") return { label: ACTION_LABEL.byHand, run: () => save(network.id, { ownMode: "copy" }) };
     if (ACTION_PLACE[action]) return { label: ACTION_LABEL[action], run: () => goToPlace(action) };
-    return { label: ACTION_LABEL[action], run: () => onAsk(action === "useComputer" ? { op: "settings", network, change: { mode: "browserAuto", isOn: true } } : { op: "account", network, change: {} }) };
+    return { label: ACTION_LABEL[action], run: () => onAsk(action === "useComputer" ? { op: "settings", network, change: computerChange(kind) } : { op: "account", network, change: {} }) };
   };
   // What is missing comes first, for the comments then for the answers. The computer instead of a way that works is only an offer, beside it.
   const stepsOf = (network) => {
-    const kinds = [network.setup, network.setup?.kinds?.own].filter(Boolean);
+    const kinds = Object.entries(network.setup?.kinds || {}).map(([kind, step]) => ({ ...step, kind }));
     const needed = kinds.find((step) => step.state === "todo" && (step.action || step.alsoAction));
     const main = needed && (needed.action || needed.alsoAction);
-    const hasOffer = main !== "useComputer" && kinds.some((step) => [step.action, step.alsoAction].includes("useComputer"));
-    return [main && buttonOf(network, main), hasOffer && buttonOf(network, "useComputer")].filter(Boolean);
+    const offer = main !== "useComputer" && kinds.find((step) => [step.action, step.alsoAction].includes("useComputer"));
+    return [main && buttonOf(network, main, needed.kind), offer && buttonOf(network, "useComputer", offer.kind)].filter(Boolean);
   };
   const youtube = networks.find((network) => network.id === "youtube");
   const showYoutubeSender = Boolean(senders.youtube?.connected || editing === "youtube" || connectOpen === "youtube" || (youtube?.isOn && (youtube.mode === "tap" || youtube.mode === "auto")) || (youtube?.ownAnswersOn && (youtube.ownMode === "tap" || youtube.ownMode === "auto")));

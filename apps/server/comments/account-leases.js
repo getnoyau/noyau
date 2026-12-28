@@ -4,12 +4,12 @@
 import { SessionStore } from "../session-store.js";
 import { swallow } from "../observability.js";
 import { isOnNetwork } from "./account-readers.js";
+import { holdsKeys } from "./typed-text.js";
 
 // Without a sign of the agent for this long, the next comment may take over.
 export const LEASE_IDLE_MS = 15 * 60_000;
 // An account read this long ago says nothing of the page the agent acts on now.
 export const ACCOUNT_FRESH_MS = 60_000;
-const LINE_BREAK = /[\r\n\u2028\u2029]/;
 const LEAVES_PAGE = new Set(["navigate", "go", "back", "forward", "reload"]);
 const LOOKS = new Set(["scroll", "read", "wait-text"]);
 const TYPES = new Set(["type", "fill"]);
@@ -34,6 +34,8 @@ export class AccountLeases {
     const lease = this.store.get(`${profileId}:${network}`);
     return this.isLive(lease) ? lease : null;
   }
+
+  list(profileId) { return Object.values(this.store.all()).filter((lease) => lease.profileId === String(profileId || "") && this.isLive(lease)); }
 
   forSession(sessionId) {
     return sessionId ? Object.values(this.store.all()).find((lease) => lease.sessionId === sessionId && this.isLive(lease)) || null : null;
@@ -145,7 +147,7 @@ export class AccountLeases {
     const isTyping = TYPES.has(type);
     if (!isTyping && !CAN_SEND.has(type)) throw fail(`"${type || "unknown"}" is not allowed while a comment is claimed: read, scroll, click and type only.`, 403, "leaseAction");
     if (type === "press" && !own.hasTyped) throw fail("Type the comment with the type command first: no key is pressed before.", 403, "leaseAction");
-    if (isTyping && LINE_BREAK.test(String(action.text ?? ""))) throw fail("Type the comment without line breaks: Enter can send it.", 403, "lineBreak");
+    if (isTyping && holdsKeys(action.text)) throw fail("Type the comment without line breaks: Enter can send it.", 403, "lineBreak");
     const isFresh = own.checkedAt !== null && this.now() - own.checkedAt < ACCOUNT_FRESH_MS;
     if (!isFresh && (isTyping || own.hasTyped)) throw fail(`Read the account first: node scripts/noyau-comments.mjs account ${own.cardId}`, 409, "accountUnchecked");
     // One reading serves one step: after the text is typed, the account is read again.

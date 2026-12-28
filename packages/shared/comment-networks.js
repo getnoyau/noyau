@@ -10,9 +10,9 @@ export const READY_COMMENT_MODES = ["copy", "tap", "auto", "browser", "browserAu
 // modes = offered for comments on other accounts' posts; ownModes = offered for answers under our own posts (LinkedIn stays by hand).
 // Every network starts on "copy" for others' posts.
 export const COMMENT_NETWORKS = {
-  youtube: { label: "YouTube", modes: ["copy", "tap", "auto", "browser", "browserAuto"], ownModes: ["copy", "tap", "auto"], maxTextLength: 600 },
+  youtube: { label: "YouTube", modes: ["copy", "tap", "auto", "browser", "browserAuto"], ownModes: ["copy", "tap", "auto", "browserAuto"], maxTextLength: 600 },
   threads: { label: "Threads", modes: ["copy", "browser", "browserAuto"], ownModes: ["copy", "tap", "auto"], maxTextLength: 500 },
-  instagram: { label: "Instagram", modes: ["copy", "browser", "browserAuto"], ownModes: ["copy", "tap", "auto"], maxTextLength: 600 },
+  instagram: { label: "Instagram", modes: ["copy", "browser", "browserAuto"], ownModes: ["copy", "tap", "auto", "browserAuto"], maxTextLength: 600 },
   facebook: { label: "Facebook", modes: ["copy", "browser", "browserAuto"], ownModes: ["copy", "tap", "auto"], maxTextLength: 600 },
   tiktok: { label: "TikTok", modes: ["copy", "browser", "browserAuto"], ownModes: ["copy", "tap", "auto"], maxTextLength: 150 },
   x: { label: "X", modes: ["copy", "browser", "browserAuto"], ownModes: ["copy"], maxTextLength: 280 },
@@ -25,6 +25,11 @@ export const COMMENT_NETWORKS = {
 export const SITE_SWITCHERS = new Set(["instagram", "x", "youtube", "facebook"]);
 // Where Noyau can choose the project's account in that menu and prove it afterwards. Facebook's list only opens the page: the person switches there.
 export const AUTO_SWITCHERS = new Set(["instagram", "x", "youtube"]);
+
+// Where the profile page of an account lists its posts with their exact address: Noyau can prove there that a post is the project's own.
+// and the reply button of one comment. TikTok, Threads and X come next. Never Facebook, which gives one post several addresses, nor
+// LinkedIn and Reddit, whose rules leave these answers to a person.
+export const OWN_ON_COMPUTER = new Set(["youtube", "instagram"]);
 
 // The person's own number is the only daily limit. These are what it starts from, and the number above which the page gives advice.
 export const defaultDailyMax = (network) => (network === "reddit" ? 1 : 2);

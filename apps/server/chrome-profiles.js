@@ -63,12 +63,12 @@ export class ChromeProfiles {
     return launched ? { ok: true, email, profile, launched: true } : { ok: false, email, profile, reason: "Chrome was not found on this computer." };
   }
 
-  launch(profile, target) {
+  launch(profile, ...targets) {
     const env = { ...this.env, DISPLAY: this.env.DISPLAY || ":0" };
     return new Promise((resolve) => {
       // Accessibility on: page text for screen control. It applies when Chrome starts here, not to one already running.
       try {
-        const child = this.spawn(this.binary, [...this.launchArgs, "--force-renderer-accessibility", `--profile-directory=${profile.directory}`, target], { env, detached: true, stdio: "ignore" });
+        const child = this.spawn(this.binary, [...this.launchArgs, "--force-renderer-accessibility", ...(profile ? [`--profile-directory=${profile.directory}`] : []), ...targets], { env, detached: true, stdio: "ignore" });
         child.once?.("error", () => resolve(false));
         // open starts whatever it is asked and only its exit says that there is no such application.
         if (this.launchArgs.length && child.once) child.once("exit", (code) => resolve(code === 0));
@@ -80,10 +80,11 @@ export class ChromeProfiles {
   }
 
   // A page in the profile already signed in to that address (its Google account included): url is checked by the caller.
-  async openPage(email, url) {
+  // A window beside the page of the person: without such a profile, in the one Chrome last used, where that page is.
+  async openPage(email, url, { isNewWindow = false } = {}) {
     const profile = await this.profileFor(email);
-    if (!profile) throw Object.assign(new Error("No Chrome profile is signed in to this agent's account. Ask the user to open the page."), { statusCode: 409 });
-    if (!await this.launch(profile, url)) throw Object.assign(new Error("Chrome was not found on this computer."), { statusCode: 503 });
+    if (!profile && !isNewWindow) throw Object.assign(new Error("No Chrome profile is signed in to this agent's account. Ask the user to open the page."), { statusCode: 409 });
+    if (!await this.launch(profile, ...(isNewWindow ? ["--new-window"] : []), url)) throw Object.assign(new Error("Chrome was not found on this computer."), { statusCode: 503 });
   }
 
   // Waits for a live native host, plus the announcement delay to the claude.ai relay; retries the reconnection once halfway.

@@ -18,6 +18,8 @@
   .nyds-banner[data-controller] .nyds-banner-text { min-width: 260px; }
 }
 @media (min-width: 641px) and (max-width: 900px) { .nyds-banner[data-controller] { flex-wrap: wrap; } .nyds-banner[data-controller] .nyds-banner-text { flex-basis: calc(100% - 32px); } }
+/* A comment in Chrome while an agent has the screen: at the other end of the page, so no banner hides a Stop. */
+.nyds-banner ~ .nyds-banner--comment { top: auto; bottom: calc(var(--ny-safe-bottom, 0px) + 88px); }
 .nyds-banner.is-agent { border-color: var(--ny-accent); }
 .nyds-banner-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--ny-text-muted); }
 .nyds-banner.is-agent .nyds-banner-dot { background: var(--ny-accent); animation: nyds-pulse 1.4s ease-in-out infinite; }

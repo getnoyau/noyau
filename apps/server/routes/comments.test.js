@@ -263,7 +263,7 @@ test("own-post answers HTTP adversarial checks: lying agent (stranger post, fake
   const briefAfterEsc = (await call("agent", "GET", "/api/agent/comments")).body;
   assert.equal(briefAfterEsc.readyToSend.some((item) => item.id === liedRes.body.id), false);
   const claimEsc = await call("agent", "POST", `/api/agent/comments/cards/${liedRes.body.id}/claim`);
-  assert.deepEqual([claimEsc.status, claimEsc.body.code], [403, "ownAnswerNotBrowserAuto"]);
+  assert.deepEqual([claimEsc.status, claimEsc.body.code], [403, "needsPerson"]);
   const prepEsc = await call("agent", "POST", `/api/agent/comments/cards/${liedRes.body.id}/prepare`);
   assert.deepEqual([prepEsc.status, prepEsc.body.code], [403, "ownAnswerNotBrowser"]);
 

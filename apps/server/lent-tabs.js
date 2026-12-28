@@ -451,6 +451,14 @@ export class LentTab {
     return { name: result.service, secret: result.secret, filled: true };
   }
 
+  // What a field holds now, for Noyau's own check of an answer it types. The extension says "not found" of an empty one.
+  async fieldText(selector) {
+    try { return String((await this.dispatch({ type: "capture", selector: text(selector, MAX_SELECTOR_CHARS) }))?.value ?? ""); } catch (error) {
+      if (error.code === "not-found") return "";
+      throw error;
+    }
+  }
+
   // A key the page shows, read by the extension and stored in the vault at once: the agent gets the names back, never the value.
   async captureSecret(actor, { name, secret, selector, shape }, store) {
     this.assertAgentCanAct(actor);

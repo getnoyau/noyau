@@ -3,6 +3,8 @@
 with the centre in screen pixels.
 {"title": str, "url": str, "text": str, "controls": [{"tag", "type", "label", "x", "y", "width", "height", "checked"?, "inMenu"?}], "note"?, "withoutPlaces"?, "isPartial"?}
 "read TITLE": the same for the window with that exact title.
+"document WINDOW": the whole web page in front, line by line in its own order, for a text that has to be read to its end:
+{"title", "url", "lines": [{"text", "kind", "box"?}], "links": [{"label", "href"}], "fields": [{"label", "isFilled"}], "isTruncated", "hasGap", "note"?}
 "windows": the browser windows of every process: title, address of the page shown, place and whether in front.
 "value X Y WINDOW": {"value"}, the text of the element under that screen point in that window (a key a console shows).
 "field WINDOW": {"value"}, the text of the focused editable field of the front window, null when nothing can say.
@@ -10,6 +12,7 @@ with the centre in screen pixels.
 WINDOW is what the window system says: {"pid", "title"}, {} when no window has the keyboard, null when it cannot tell."""
 import json
 import os
+import re
 import sys
 import time
 
@@ -23,12 +26,14 @@ except (ImportError, ValueError):
 DEBUG = bool(os.environ.get("NOYAU_PAGE_DEBUG"))
 MAX_SECONDS = 6.0
 FOCUS_SECONDS = 3.0
+DOCUMENT_SECONDS = 12.0
 CALL_TIMEOUT_MS = 1500
 MAX_NODES = 12000
 MAX_DEPTH = 100
 MAX_FOCUS_NODES = 20000
 MAX_TEXT_CHARS = 20000
 MAX_TITLE_CHARS = 200
+MAX_URL_CHARS = 2000  # a cut address would lead elsewhere: a longer one is left out
 MAX_CONTROLS = 2000  # the core shows the agent fewer, and looks for a name in all of them
 NO_PLACES = "This application (GTK 4) gives wrong places for its controls: they are listed in the text without a place. Find them on a screenshot."
 UNANSWERED = "The window in front did not answer: use screenshots."
@@ -314,6 +319,15 @@ def doc_url(node, Atspi):
         return ""
 
 
+def link_url(node):
+    """The full address a link of a web page leads to; "" where the page gives none (a script behind role=link)."""
+    try:
+        address = ask(ask(node.get_hyperlink).get_uri, 0) or ""
+    except Exception:
+        return ""
+    return address if address.startswith(("https://", "http://")) and len(address) <= MAX_URL_CHARS else ""
+
+
 def omnibox_url(node, Atspi):
     """The text of the address bar (Chrome shows the address of the page in front, often without the scheme)."""
     try:
@@ -387,6 +401,14 @@ def is_in_page(node):
     return True
 
 
+def is_plain_field(node):
+    """A box to write in that says nothing else of itself, as the reply boxes of some sites: the outermost part, not each line in it."""
+    if not has(node, Atspi.StateType.EDITABLE):
+        return False
+    parent = ask(node.get_parent)
+    return not parent or not has(parent, Atspi.StateType.EDITABLE)
+
+
 def read_page(title=None, wanted=None):
     if title is not None:
         pair = next((pair for pair in windows_of(applications()) if title_of(pair[1]) == title), None)
@@ -423,6 +445,8 @@ def read_page(title=None, wanted=None):
                 name = ""
             if name in ("HEADING", "PARAGRAPH", "STATIC", "LABEL", "LIST_ITEM", "TABLE_CELL", "SECTION") and visible and label:
                 texts.append(label)
+            if name not in ROLES and name != "DOCUMENT_WEB" and visible and is_plain_field(node):
+                name = "ENTRY"
             if name in ROLES and visible and is_placeless:
                 if label:
                     tag, kind = ROLES[name]
@@ -434,6 +458,8 @@ def read_page(title=None, wanted=None):
                     item = {"tag": tag, "type": kind, "label": label[:120], "x": box.x + box.width // 2, "y": box.y + box.height // 2, "width": box.width, "height": box.height}
                     if name in ("CHECK_BOX", "RADIO_BUTTON", "TOGGLE_BUTTON"):
                         item["checked"] = has(node, Atspi.StateType.CHECKED)
+                    if name == "LINK" and has_own_lists:
+                        item["href"] = link_url(node)
                     if tag == "menuitem" and is_in_open_menu(node):
                         item["inMenu"] = True
                     controls.append(item)
@@ -463,6 +489,194 @@ def read_page(title=None, wanted=None):
     return result
 
 
+ONE_LINE = ("button", "input", "select", "menuitem", "tab", "listitem", "option", "listbox")
+MAX_DOCUMENT_CHARS = 200000
+MAX_DOCUMENT_NODES = 60000
+BATCH = 500
+LETTER = re.compile(r"[^\W\d_]")
+
+
+def web_document(window, deadline):
+    """-> (page, tabs): the web document that shows, and how many tabs the window itself has (None when not all of it was seen).
+    Nothing inside a page is looked at: a page has tabs and documents of its own."""
+    queue, page, tabs = [window], None, 0
+    while queue:
+        if time.monotonic() > deadline:
+            return page, None
+        node = queue.pop(0)
+        role = ask(node.get_role)
+        if role == Atspi.Role.DOCUMENT_WEB:
+            page = page or (node if has(node, Atspi.StateType.SHOWING) else None)
+            continue
+        tabs += role == Atspi.Role.PAGE_TAB
+        queue += children(node)
+    return page, tabs
+
+
+def screen_box(node):
+    box = ask(node.get_extents, Atspi.CoordType.SCREEN)
+    return box.x, box.y, box.width, box.height
+
+
+class OutOfRoom(Exception):
+    pass
+
+
+class Document:
+    """A web page from its first line to its last, also what is scrolled out of view, in the order of the page and with what comes
+    twice. Each line says what it is, so that words a person wrote are never taken for a button of the site.
+    is_truncated: the end is missing, and what comes before is whole. has_gap: something is missing somewhere.
+    box: where a button is on the screen, only while it shows: the same words can be on many buttons of a page."""
+
+    def __init__(self, deadline, place=None):
+        self.deadline = deadline
+        self.place = place or screen_box
+        self.lines, self.links, self.fields = [], [], []
+        self.parts = []
+        self.seen = self.size = 0
+        self.is_truncated = self.has_gap = False
+
+    def read(self, page):
+        try:
+            self.walk(page)
+        except OutOfRoom:
+            self.is_truncated = True
+        self.end_line()
+
+    def end_line(self, kind="text", box=None):
+        text = " ".join("".join(self.parts).split())
+        if text:
+            self.lines.append({"text": text, "kind": kind, **({"box": box} if box else {})})
+            self.size += len(text)
+        self.parts = []
+
+    def add(self, text):
+        for index, part in enumerate(text.split("\n")):
+            if index:
+                self.end_line()
+            self.parts.append(part)
+
+    def alone(self, text, kind, box=None):
+        self.end_line()
+        self.parts.append(text)
+        self.end_line(kind, box)
+
+    def box_of(self, node, states):
+        if not states.contains(Atspi.StateType.SHOWING):
+            return None
+        x, y, width, height = self.place(node)
+        return {"x": x, "y": y, "width": width, "height": height} if width > 0 and height > 0 else None
+
+    def inside(self, node, count):
+        """The children a few at a time, each read before the next ones are asked for: a list of thousands takes longer than the
+        page has, and what comes before the cut is whole."""
+        last = None
+        for start in range(0, count, BATCH):
+            # The list moved while its first part was read: some of it may have been skipped.
+            if start and (last is None or ask(node.get_child_at_index, start - 1) != last):
+                self.has_gap = True
+            found = []
+            for index in range(start, min(start + BATCH, count)):
+                if time.monotonic() > self.deadline:
+                    raise OutOfRoom
+                last = ask(node.get_child_at_index, index)
+                if last:
+                    found.append(last)
+                else:
+                    # One that went away while the page changed.
+                    self.has_gap = True
+            yield from found
+
+    def walk(self, node, depth=0, is_inline=False):
+        self.seen += 1
+        if self.seen > MAX_DOCUMENT_NODES or self.size > MAX_DOCUMENT_CHARS or time.monotonic() > self.deadline:
+            raise OutOfRoom
+        if depth > MAX_DEPTH:
+            self.has_gap = True
+            return
+        try:
+            self.take(node, depth, is_inline)
+        except OutOfRoom:
+            raise
+        except Exception:
+            self.has_gap = True
+
+    def take(self, node, depth, is_inline):
+        states = ask(node.get_state_set)
+        if not states.contains(Atspi.StateType.VISIBLE):
+            return
+        name = ask(node.get_role).value_nick.upper().replace("-", "_")
+        label = ask(node.get_name) or ""
+        tag, kind = ROLES.get(name, ("", ""))
+        if states.contains(Atspi.StateType.EDITABLE) or kind in ("text", "password"):
+            # What it holds is never told: only whether it holds something, null when nobody can know.
+            self.fields.append({"label": label[:120], "isFilled": None if kind == "password" else bool(text_in(node).strip())})
+            self.alone(label, "field")
+            return
+        if tag == "a":
+            text = label.strip()
+            self.links.append({"label": text[:120], "href": link_url(node)})
+            if is_inline:
+                self.add(text)
+            else:
+                self.alone(text, "link")
+            return
+        if tag in ONE_LINE:
+            self.alone(label.strip() or text_in(node).replace("\ufffc", " "), "button" if tag == "button" else tag, self.box_of(node, states) if tag == "button" else None)
+            # An entry of a list can hold a whole comment.
+            if tag != "listitem":
+                return
+        count = ask(node.get_child_count)
+        if count <= 0:
+            self.add(text_in(node) if name == "STATIC" else label)
+            return
+        is_block = name != "STATIC"
+        if is_block:
+            self.end_line()
+            # A link among words belongs to their line; beside a date or other links it stands alone.
+            is_inline = bool(LETTER.search(self.words(node)))
+        for child in self.inside(node, count):
+            self.walk(child, depth + 1, is_inline)
+        if is_block:
+            self.end_line()
+
+    def words(self, node):
+        try:
+            return text_in(node)
+        except TimeoutError:
+            raise
+        except Exception:
+            return ""  # it has no text of its own
+
+
+def address_of(page):
+    """The page's own word for its address (Chrome, then Firefox): the address bar can hold what somebody is typing."""
+    return ask(page.get_document_attribute_value, "URI") or ask(page.get_document_attribute_value, "DocURL") or ""
+
+
+def document_in(window, place=None):
+    known = len(SILENT)
+    deadline = time.monotonic() + DOCUMENT_SECONDS
+    try:
+        page, tabs = web_document(window, deadline)
+        url = address_of(page) if page else ""
+        if not url:
+            return {"note": "The window in front shows no web page that can be read.", "hasGap": True}
+        document = Document(deadline, place)
+        document.read(page)
+        # A page that went elsewhere meanwhile was read in two halves.
+        has_gap = document.has_gap or address_of(page) != url or len(SILENT) > known
+    except Exception:
+        return {"note": UNANSWERED, "hasGap": True}
+    return {"title": title_of(window), "url": url, "lines": document.lines, "links": document.links, "fields": document.fields, "tabs": tabs, "isTruncated": document.is_truncated, "hasGap": has_gap}
+
+
+def read_document(wanted=None):
+    """The whole web page of the window in front."""
+    pair, note = in_front(wanted)
+    return document_in(pair[1]) if pair else {"note": note, "hasGap": True}
+
+
 def run(mode="front", *args):
     if mode == "windows":
         return browser_windows()
@@ -473,6 +687,8 @@ def run(mode="front", *args):
     wanted = json.loads(args[0]) if args else None
     if mode == "field":
         return {"value": field_value(wanted)}
+    if mode == "document":
+        return read_document(wanted)
     if mode == "password":
         return {"focus": password_focus(wanted)}
     return read_page(wanted=wanted)

@@ -474,7 +474,7 @@ test("the computer first: what it misses leads to its setting, and a network by 
     const networks = page.getByTestId("comment-networks");
     await expect(networks).toContainText("To do · Computer control needs its helper app on this Mac.", { timeout: 30_000 });
     await expect(networks).not.toContainText("Chrome is not connected");
-    await expect(networks.getByRole("button", { name: "Use my computer instead" }), "X only: Instagram is there already").toHaveCount(1);
+    await expect(networks.getByRole("button", { name: "Use my computer instead" }), "X, and the answers of Instagram on an API that is not connected").toHaveCount(2);
     expect(await auditUi(page, { scope: ".pb-run" }), look.tag).toEqual([]);
     await networks.scrollIntoViewIfNeeded();
     await networks.screenshot({ path: info.outputPath(`${look.tag}-computer-first.png`) });
@@ -492,7 +492,7 @@ test("the computer first: what it misses leads to its setting, and a network by 
     await dialog.getByRole("button", { name: "Close" }).last().click();
     await networks.getByRole("button", { name: "Cancel" }).first().click();
 
-    await networks.getByRole("button", { name: "Use my computer instead" }).click();
+    await networks.getByRole("button", { name: "Use my computer instead" }).last().click();
     await expect(dialog).toContainText("Automatic, on your computer");
     expect(await auditUi(page, { scope: ".ny-modal" }), `${look.tag} window`).toEqual([]);
     await expect(dialog.getByRole("button", { name: "Allow" })).toBeInViewport({ ratio: 1 });

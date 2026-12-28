@@ -80,11 +80,14 @@ test("comments that work are never hidden by answers that cannot leave", () => {
   for (const network of ["instagram", "facebook"]) {
     const state = setup(both, { network });
     assert.deepEqual([state.state, state.code, state.kind, state.action], ["ready", "signedIn", "others", null], network);
-    assert.deepEqual(brief(state.kinds.own), ["todo", "apiMissing", "byHand"], "the official API is never the only way out");
+    assert.deepEqual(brief(state.kinds.own), ["todo", "apiMissing", network === "instagram" ? "useComputer" : "byHand"], "the official API is never the only way out");
     assert.equal(state.kinds.own.alsoAction, "connect");
   }
-  assert.deepEqual(brief(setup({ ...both, isOn: false })), ["todo", "apiMissing", "byHand"]);
-  assert.deepEqual(brief(setup({ ...both, ownMode: "copy" }).kinds.own), ["manual", "byHand", null]);
+  assert.deepEqual(brief(setup({ ...both, isOn: false })), ["todo", "apiMissing", "useComputer"]);
+  assert.deepEqual(brief(setup({ ...both, ownMode: "copy" }).kinds.own), ["manual", "byHand", "useComputer"]);
+  assert.deepEqual(brief(setup({ ...both, ownMode: "copy" }, { network: "facebook" }).kinds.own), ["manual", "byHand", null]);
+  const computer = setup({ ...both, ownMode: "browserAuto" }, { readingNeeds: "helper" });
+  assert.deepEqual([computer.state, ...brief(computer.kinds.own), computer.kinds.own.alsoAction], ["ready", "todo", "answersNeedHelper", "byHand", "chrome"], "Chrome is never the first way out");
   const apiBusy = setup({ ...both, retryAfter: NOW + HOUR }, { sender: sender() });
   assert.deepEqual([apiBusy.state, apiBusy.kinds.own.code], ["ready", "retryLater"], "the wait of the API is not the wait of the computer");
 });

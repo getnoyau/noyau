@@ -31,22 +31,27 @@ export const WorkflowsModal = React.lazy(() => import("../workflows-panel.jsx").
 export const ProjectFiles = React.lazy(() => import("../project-files/project-files.jsx").then((module) => ({ default: module.ProjectFiles })));
 
 const BANNER_RETRY_MS = 10_000;
-// The computer owner only: nobody else downloads it. It sits outside every view: a load that fails (offline, an update under
-// way) must not take the app down, and is tried again, as this is where Stop and the agents' requests are.
-export function ScreenControlBanner(props) {
-  const [Banner, setBanner] = useState(null);
-  useEffect(() => {
-    let isGone = false;
-    let timer = null;
-    const load = () => import("../screen-control/screen-control-banner.jsx").then(
-      (module) => { if (!isGone) setBanner(() => module.ScreenControlBanner); },
-      () => { if (!isGone) timer = setTimeout(load, BANNER_RETRY_MS); },
-    );
-    load();
-    return () => { isGone = true; clearTimeout(timer); };
-  }, []);
-  return Banner && <Banner {...props} />;
+// They sit outside every view: a load that fails (offline, an update under way) must not take the app down, and is tried again,
+// as this is where Stop and the agents' requests are.
+function lazyBanner(importBanner) {
+  return function LazyBanner(props) {
+    const [Banner, setBanner] = useState(null);
+    useEffect(() => {
+      let isGone = false;
+      let timer = null;
+      const load = () => importBanner().then(
+        (loaded) => { if (!isGone) setBanner(() => loaded); },
+        () => { if (!isGone) timer = setTimeout(load, BANNER_RETRY_MS); },
+      );
+      load();
+      return () => { isGone = true; clearTimeout(timer); };
+    }, []);
+    return Banner && <Banner {...props} />;
+  };
 }
+// The computer owner only: nobody else downloads it.
+export const ScreenControlBanner = lazyBanner(() => import("../screen-control/screen-control-banner.jsx").then((module) => module.ScreenControlBanner));
+export const CommentActionBanner = lazyBanner(() => import("../views/comments/comment-action-banner.jsx").then((module) => module.CommentActionBanner));
 
 // Heavy views loaded on demand: the initial bundle stays light.
 export const NotesView = React.lazy(() => import("../notes.jsx").then((module) => ({ default: module.NotesView })));

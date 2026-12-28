@@ -98,14 +98,24 @@ export function checkOwnAnswerText({ network, text }) {
 }
 
 // Rules for an answer under one of our own posts: 1 per comment, at most 2 to the same person under 1 post, the daily number of the person, no links.
+export const WEB_ID = "web-";
+// Read on a page, a comment has no id of its own: two copies of one comment can differ by the lines the agent took, or come from the API.
+export function isSameIncoming(network, one, other) {
+  if (one.parentCommentId === other.parentCommentId) return true;
+  if (![one, other].some(({ parentCommentId }) => String(parentCommentId || "").startsWith(WEB_ID))) return false;
+  if (one.postKey !== other.postKey || !isSameName(network, one.author, other.author)) return false;
+  const [a, b] = [one, other].map(({ incomingText }) => String(incomingText || "").replace(/\s+/g, " ").trim().toLowerCase());
+  return Boolean(a && b) && (a.includes(b) || b.includes(a));
+}
+
 export function checkOwnAnswerProposal({ proposal, settings, cards, runStatus, now }) {
-  const { network, postKey, parentCommentId, author, text } = proposal;
+  const { network, postKey, author, text } = proposal;
   const blocked = ownAnswerBlock({ settings, runStatus, now });
   if (blocked) return blocked;
   const textRefused = checkOwnAnswerText({ network, text });
   if (textRefused) return textRefused;
   const others = cards.filter((card) => card.kind === "ownAnswer" && card.network === network && card.status !== "refused");
-  if (others.some((card) => card.parentCommentId === parentCommentId)) return refusal("sameComment", "This comment was already answered.");
+  if (others.some((card) => isSameIncoming(network, card, proposal))) return refusal("sameComment", "This comment was already answered.");
   const toSamePerson = others.filter((card) => card.postKey === postKey && isSameName(network, card.author, author) && ON_NETWORK.has(card.status));
   if (toSamePerson.length >= 2) return refusal("maxRepliesToPerson", "At most two answers to the same person under one post.");
   if (others.filter((card) => card.status === "ready").length >= ownDailyMaxOf(settings)) return refusal("queueFull", "Enough answers already wait on this network.");

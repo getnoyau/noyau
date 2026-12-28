@@ -27,27 +27,36 @@ class Node:
     def get_role(self): return self.tell(types.SimpleNamespace(value_nick=self.spec.get("role", "frame")) if self.spec.get("role") != "password-text" else "PASSWORD", None)
     def get_parent(self): return self.tell(self.parent, None)
     def get_role_name(self): return self.tell(self.spec.get("role", "frame"), "")
-    def get_state_set(self): return self.tell(States(["SHOWING", "VISIBLE"] + self.spec.get("states", [])), States([]))
+    def get_state_set(self): return self.tell(States(([] if self.spec.get("isHidden") else ["VISIBLE"] if self.spec.get("isOffScreen") else ["SHOWING", "VISIBLE"]) + self.spec.get("states", [])), States([]))
     def get_child_count(self): return self.tell(len(self.spec.get("children", [])), -1)
     def get_child_at_index(self, index):
-        child = Node(self.spec["children"][index])
+        # The same element is the same object each time, as in the real library. movesAfter: its list loses its first entry after so many calls.
+        self.calls = getattr(self, "calls", 0) + 1
+        self.known = getattr(self, "known", {})
+        if self.calls == self.spec.get("movesAfter"): self.spec["children"].append(self.spec["children"].pop(0))
+        child = self.known.setdefault(id(self.spec["children"][index]), Node(self.spec["children"][index]))
         child.is_frozen = child.is_frozen or self.is_frozen
         child.parent = self
         return self.tell(child, None)
     def get_extents(self, _):
         x, y, width, height = self.tell(self.spec.get("box", [0, 0, 1000, 700]), [0, 0, 0, 0])
         return types.SimpleNamespace(x=x, y=y, width=width, height=height)
+    def get_hyperlink(self): return types.SimpleNamespace(get_uri=lambda _: self.tell(self.spec["href"], "")) if "href" in self.spec else None
     def get_process_id(self): return self.spec.get("pid", 0)
     def get_toolkit_name(self): return hang("") if self.spec.get("isToolkitSilent") else self.spec.get("toolkit", "fake")
     def get_toolkit_version(self): return "4.22"
     def get_attributes(self): return {"DocURL": self.spec.get("url", "")}
+    def get_document_attribute_value(self, name):
+        address = self.spec.get("address", "")
+        if isinstance(address, list): address = address.pop(0) if len(address) > 1 else address[0]
+        return self.tell(address if name == self.spec.get("addressKey", "URI") else "", "")
 def set_timeout(ms, startup_ms): clock["limit"] = ms / 1000 if startup_ms == -1 else 15.0
 def text_of(node, *_): return node.tell(node.spec.get("text", ""), "")
 desktop = Node({"children": json.loads(sys.argv[2])})
 desktop.parent = None
 Atspi = types.SimpleNamespace(init=lambda: None, set_timeout=set_timeout, get_desktop=lambda _: desktop,
     Text=types.SimpleNamespace(get_text=text_of, get_character_count=lambda node: node.tell(len(node.spec.get("text", "")), -1)),
-    CoordType=types.SimpleNamespace(SCREEN=0), Role=types.SimpleNamespace(PASSWORD_TEXT="PASSWORD", MENU=types.SimpleNamespace(value_nick="menu"), MENU_BAR=types.SimpleNamespace(value_nick="menu-bar"), DOCUMENT_WEB=types.SimpleNamespace(value_nick="document-web")),
+    CoordType=types.SimpleNamespace(SCREEN=0), Role=types.SimpleNamespace(PASSWORD_TEXT="PASSWORD", MENU=types.SimpleNamespace(value_nick="menu"), MENU_BAR=types.SimpleNamespace(value_nick="menu-bar"), DOCUMENT_WEB=types.SimpleNamespace(value_nick="document-web"), PAGE_TAB=types.SimpleNamespace(value_nick="page-tab")),
     StateType=types.SimpleNamespace(**{name: name for name in ("ACTIVE", "FOCUSED", "EDITABLE", "SHOWING", "VISIBLE", "CHECKED")}))
 gi = types.ModuleType("gi"); gi.require_version = lambda *_: None
 repository = types.ModuleType("gi.repository"); repository.Atspi = Atspi
@@ -70,6 +79,24 @@ const PARTLY_READ = "This window was only partly read: what is missing here may 
 test("an element that never answers does not hide the browser window that holds it", () => {
   const { windows } = read([program(20, "Google Chrome", NEWS, { states: ["ACTIVE"], children: [{ isFrozen }] })], "windows");
   assert.deepEqual(windows, [{ title: NEWS, url: "", x: 0, y: 0, width: 1000, height: 700, active: true }]);
+});
+
+test("a reply box that says no more than \"editable\" is a field with its place, once, and never the lines in it", () => {
+  const states = ["EDITABLE"];
+  const box = { role: "section", name: "Add a reply...", states, box: [20, 300, 400, 20], children: [{ role: "paragraph", name: "", states, box: [20, 300, 400, 20], children: [{ role: "static", name: "Hello", states, box: [20, 300, 50, 20] }] }] };
+  const page = { role: "document-web", name: "Post", states, children: [{ role: "section", name: "Not to write in", box: [20, 100, 400, 20] }] };
+  const of = (children) => read([program(20, "Google Chrome", NEWS, { states: ["ACTIVE"], children })], "front", { pid: 20, title: NEWS }).controls.map(({ tag, type, label, x, y }) => [tag, type, label, x, y]);
+  assert.deepEqual(of([box]), [["input", "text", "Add a reply...", 220, 310]]);
+  assert.deepEqual(of([page]), []);
+});
+
+test("a link of a page says where it leads, and one that gives no address keeps its place without one", () => {
+  const link = (name, rest) => ({ role: "link", name, box: [10, 10, 100, 20], ...rest });
+  const links = [link("Post", { href: "https://www.example.com/p/abc/?a=1" }), link("Script", {}), link("Odd", { href: "javascript:void(0)" }), link("Long", { href: `https://example.com/${"a".repeat(3000)}` })];
+  const { controls } = read([program(20, "Google Chrome", NEWS, { states: ["ACTIVE"], children: links })], "front", { pid: 20, title: NEWS });
+  assert.deepEqual(controls.map(({ label, href }) => [label, href]), [["Post", "https://www.example.com/p/abc/?a=1"], ["Script", ""], ["Odd", ""], ["Long", ""]]);
+  const mail = read([program(30, "Mail", "Inbox", { states: ["ACTIVE"], children: [links[0]] })], "front", { pid: 30, title: "Inbox" });
+  assert.equal(mail.controls[0].href, undefined, "only a browser shows web pages");
 });
 
 test("a frozen window in front is never replaced by another one", () => {
@@ -184,4 +211,53 @@ test("every control of a busy window is given; past the limit, the window counts
   assert.deepEqual([some.controls.length, some.isPartial], [400, undefined]);
   const many = busy(2100);
   assert.deepEqual([many.controls.length, many.isPartial], [2000, true]);
+});
+
+const words = (text, rest) => ({ role: "static", text, ...rest });
+const block = (children, rest) => ({ role: "section", children, ...rest });
+const POST = "https://social.test/p/1";
+const site = (children, rest = {}) => ({ role: "document-web", name: "Post", address: POST, children, ...rest });
+const documentOf = (children, { rest, beside = [], ...more } = {}) => read([program(20, "Google Chrome", NEWS, { states: ["ACTIVE"], children: [{ role: "page-tab", name: "Post" }, ...beside, site(children, rest)], ...more })], "document", { pid: 20, title: NEWS });
+const textsOf = (answer) => answer.lines.map((line) => line.text);
+
+test("a whole page is read in its own order, with what comes twice, what is scrolled away, and what each line is", () => {
+  const comment = (name, text, rest) => block([{ role: "link", name, href: `https://social.test/${name}` }, block([words(text)]), { role: "push-button", name: "Reply", box: [10, 40, 60, 20], ...rest }], rest);
+  const answer = documentOf([comment("ana", "Same words"), comment("bob", "Same words", { isOffScreen: true }), block([words("Never shown")], { isHidden: true }), { role: "entry", name: "Add a comment", text: "half a thought", states: ["EDITABLE"] }]);
+  assert.deepEqual(answer.lines, [
+    { text: "ana", kind: "link" }, { text: "Same words", kind: "text" }, { text: "Reply", kind: "button", box: { x: 10, y: 40, width: 60, height: 20 } },
+    { text: "bob", kind: "link" }, { text: "Same words", kind: "text" }, { text: "Reply", kind: "button" },
+    { text: "Add a comment", kind: "field" },
+  ]);
+  assert.deepEqual([answer.url, answer.tabs, answer.isTruncated, answer.hasGap], [POST, 1, false, false]);
+  assert.deepEqual(answer.links.map((link) => link.href), ["https://social.test/ana", "https://social.test/bob"]);
+  assert.deepEqual(answer.fields, [{ label: "Add a comment", isFilled: true }], "what a person typed is never told, only that there is something");
+  assert.ok(!JSON.stringify(answer).includes("half a thought"));
+});
+
+test("a document that was not read whole says where: at its end, or somewhere", () => {
+  const isWhole = ({ isTruncated, hasGap }) => [isTruncated, hasGap];
+  const slow = documentOf([block([words("First")]), ...Array.from({ length: 30 }, (_, index) => block([words(`Line ${index}`, { slowS: 0.3 })]))]);
+  assert.deepEqual([textsOf(slow)[0], ...isWhole(slow)], ["First", true, false]);
+  assert.deepEqual(isWhole(documentOf([block([words("Read")]), block([words("Lost")], { isFrozen })])), [false, true], "a program that stops answering leaves a hole, not an end");
+  assert.equal(documentOf([block([words("Read")])], { rest: { address: [POST, "https://social.test/p/2"] } }).hasGap, true, "the page went elsewhere meanwhile");
+});
+
+test("a very long list is read in order up to the cut, and one that moves meanwhile has a hole", () => {
+  const list = (rest, slowS = 0) => documentOf([block(Array.from({ length: 1200 }, (_, index) => block([words(`Line ${index}`, { slowS })])), rest)]);
+  const isInOrder = (answer) => textsOf(answer).every((text, index) => text === `Line ${index}`);
+  const whole = list({});
+  assert.deepEqual([textsOf(whole).length, isInOrder(whole), whole.isTruncated, whole.hasGap], [1200, true, false, false]);
+  const cut = list({}, 0.01);
+  assert.ok(textsOf(cut).length > 100 && textsOf(cut).length < 1200 && isInOrder(cut), "what comes before the cut is there");
+  assert.deepEqual([cut.isTruncated, cut.hasGap], [true, false]);
+  assert.equal(list({ movesAfter: 501 }).hasGap, true, "one entry was skipped without a word");
+});
+
+test("a document has the address its page gives, never one from a bar, and no other window is read in its place", () => {
+  const firefox = documentOf([words("Hello")], { rest: { addressKey: "DocURL" } });
+  assert.equal(firefox.url, POST);
+  const none = documentOf([words("Hello")], { rest: { address: "" }, beside: [{ role: "entry", name: "Address and search bar", text: POST, states: ["EDITABLE"] }] });
+  assert.deepEqual([none.url, none.lines, none.hasGap], [undefined, undefined, true]);
+  const behind = read([bank(), program(20, "Google Chrome", NEWS, { children: [site([words("Hello")])] })], "document", BANK);
+  assert.deepEqual([behind.lines, behind.hasGap], [undefined, true]);
 });

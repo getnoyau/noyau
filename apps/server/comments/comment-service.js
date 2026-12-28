@@ -2,7 +2,7 @@
 // Useful comments, per project: networks a person turned on, rounds run by an agent, the queue a person sends from, and the log.
 // The agent only proposes. Every limit is checked here, whatever the agent or the page asks.
 import crypto from "node:crypto";
-import { COMMENT_NETWORKS, MOST_BY_SPACING, OWN_ANSWER_ADVICE, OWN_ANSWER_DEFAULT, READY_COMMENT_MODES, adviceDailyMax, defaultDailyMax, parsePostUrl } from "../../../packages/shared/comment-networks.js";
+import { COMMENT_NETWORKS, MOST_BY_SPACING, OWN_ANSWER_ADVICE, OWN_ANSWER_DEFAULT, OWN_ON_COMPUTER, READY_COMMENT_MODES, adviceDailyMax, defaultDailyMax, parsePostUrl } from "../../../packages/shared/comment-networks.js";
 import { SessionStore } from "../session-store.js";
 import {
   CARD_LIFE_MS, DAY_MS, LIMITS_VERSION, REFUSAL_PAUSE_MS, SENDING_LIFE_MS, bareName, checkOwnAnswerProposal, checkOwnAnswerText, checkProposal, checkText, communityBlock, consentLimitOf, dailyMaxOf, freezeOldLimits, isSameName, networkBlock, nextOwnAnswerSlotAt, nextSlotAt, ownAnswerBlock, ownConsentLimitOf, ownDailyMaxOf, proposalRoomOf, refusal,
@@ -10,6 +10,8 @@ import {
 import { classifyOwnComment } from "./own-answer-check.js";
 import { sanitizePreparedText } from "./send-guard.js";
 import { roundState } from "./round-state.js";
+import { isOnNetwork } from "./account-readers.js";
+import { incomingId, mayBeOwnPage, profilePagesOf, readIncoming } from "./own-posts.js";
 import { setupOf } from "./setup-state.js";
 
 const LIMITS = { handle: 80, author: 120, title: 300, reason: 300, text: 2_000, disclosure: 200, topic: 80, rules: 20_000, by: 120, excerpt: 1_500 };
@@ -60,9 +62,21 @@ const accountRefusal = ({ network, account }, { outcome, seen }) => {
 };
 const oneLine = (value, max) => clean(value, max).replace(/\s+/g, " ");
 
+// Answers under our own posts that leave without a person: through the official API, or in Chrome.
+const OWN_ALONE = new Set(["auto", "browserAuto"]);
+// Why this card may not be sent by the agent in Chrome, or null.
+function claimRefusal(card, settings) {
+  const isOwn = card.kind === "ownAnswer";
+  const isSet = isOwn ? settings?.ownAnswersOn && settings.ownMode === "browserAuto" && settings.ownConsentAt : settings?.isOn && settings.mode === "browserAuto";
+  if (!isSet || card.fallbackCode || (card.account && !isSameName(card.network, card.account, settings.handle))) return refusal("modeNotBrowserAuto", "This network is not set to automatic browser publishing: only a person can send it.");
+  if (card.needsPerson || (isOwn && card.checkVerdict !== "yes")) return refusal("needsPerson", "This one waits for a person.");
+  return null;
+}
+const slotOf = (card, settings, cards, now) => (card.kind === "ownAnswer" ? nextOwnAnswerSlotAt : nextSlotAt)({ network: card.network, settings, cards, card, now });
+
 export class CommentService {
   // deps: roundTask(projectId) the automation of the daily round or null, runRound(projectId) runs it now -> { status, error },
-  // checkAccount({ projectId, network, wanted }) reads the account signed in to Chrome (account-check.js), chromeWay(projectId) how the person's Chrome is reached: "extension", "screen" or null, computerMissing(projectId) what is missing when it is null (screen-control/missing-piece.js), refreshComputer(projectId) reads that again, runStatus(projectId) "active" | "paused" | "none", productName(projectId), projectDocs(projectId),
+  // checkAccount({ projectId, network, wanted }) reads the account signed in to Chrome (account-check.js), chromeWay(projectId) how the person's browser is reached: "screen", "extension" or null, computerMissing(projectId) what is missing when it is null (screen-control/missing-piece.js), refreshComputer(projectId) reads that again, runStatus(projectId) "active" | "paused" | "none", productName(projectId), projectDocs(projectId),
   // useAccount({ projectId, network, wanted, sessionId, remember }) puts an account already signed in in front, readAccount({ projectId, network, sessionId }) reads the one the agent acts with, canRestoreAlone(profileId): Chrome can be reached with no agent,
   // onRoundEnded({ projectId, round, waiting }), onProgress(projectId)
   // senders: { youtube?: YouTubeCommentSender }; checker: async (...) => { ok, verdict, code, reason }; sendGuard: CommentSendGuard; leases: AccountLeases
@@ -273,10 +287,12 @@ export class CommentService {
         if (needsRisk && safeInput.confirmRisk !== true) throw fail("Confirm the risk warning before turning on automatic browser publishing.", 400, "riskNotConfirmed");
         if (safeInput.confirmRisk === true) Object.assign(next, { browserAutoConfirmedAt: now, browserAutoConfirmedBy: clean(by, LIMITS.by), consentVersion: LIMITS_VERSION });
       } else if (next.mode !== "browserAuto") {
-        Object.assign(next, { browserAutoConfirmedAt: null, browserAutoConfirmedBy: "", switchConsentAt: null, switchConsentBy: "" });
+        Object.assign(next, { browserAutoConfirmedAt: null, browserAutoConfirmedBy: "" });
       }
       // A consent of its own: the earlier text did not say that Noyau changes the account in front.
-      if (next.mode === "browserAuto" && next.isOn && safeInput.confirmSwitch === true) Object.assign(next, { switchConsentAt: now, switchConsentBy: clean(by, LIMITS.by) });
+      const isAloneInChrome = (next.mode === "browserAuto" && next.isOn) || (next.ownMode === "browserAuto" && next.ownAnswersOn);
+      if (!isAloneInChrome && next.mode !== "browserAuto" && next.ownMode !== "browserAuto") Object.assign(next, { switchConsentAt: null, switchConsentBy: "" });
+      else if (isAloneInChrome && safeInput.confirmSwitch === true) Object.assign(next, { switchConsentAt: now, switchConsentBy: clean(by, LIMITS.by) });
       if (next.mode === "browser" && next.isOn) {
         const needsRisk = before.mode !== "browser" || !next.browserConfirmedAt || handleChanged || pastConsent;
         if (needsRisk && fromPlugin) throw fail("Open Useful comments in Noyau to confirm the risk warning before turning on prepared browser mode.", 403, "consentInNoyau");
@@ -293,14 +309,14 @@ export class CommentService {
       } else if (next.mode !== "auto") {
         Object.assign(next, { autoConsentAt: null, autoConsentBy: "" });
       }
-      if (next.ownMode === "auto" && next.ownAnswersOn) {
-        const needsOwnConsent = before.ownMode !== "auto" || !next.ownConsentAt || handleChanged || pastOwnConsent;
+      if (OWN_ALONE.has(next.ownMode) && next.ownAnswersOn) {
+        const needsOwnConsent = before.ownMode !== next.ownMode || !next.ownConsentAt || handleChanged || pastOwnConsent;
         if (needsOwnConsent && fromPlugin) throw fail("Open Useful comments in Noyau to confirm consent before turning on automatic own-post answers.", 403, "consentInNoyau");
         if (needsOwnConsent && safeInput.confirmOwnConsent !== true) {
           throw fail("Confirm consent before turning on automatic answers under your own posts.", 400, "consentNotConfirmed");
         }
         if (safeInput.confirmOwnConsent === true) Object.assign(next, { ownConsentAt: now, ownConsentBy: clean(by, LIMITS.by), ownConsentVersion: LIMITS_VERSION });
-      } else if (next.ownMode !== "auto") {
+      } else if (!OWN_ALONE.has(next.ownMode)) {
         Object.assign(next, { ownConsentAt: null, ownConsentBy: "" });
       }
       if (handleChanged || next.mode !== before.mode || next.ownMode !== before.ownMode || (next.isOn && !before.isOn)) {
@@ -510,13 +526,11 @@ export class CommentService {
       }];
     });
     const readyToSend = state.cards.flatMap((card) => {
-      if (card.kind === "ownAnswer" || card.needsPerson) return [];
-      if (card.status !== "ready" || card.fallbackCode) return [];
+      if (card.status !== "ready" || claimRefusal(card, state.networks[card.network])) return [];
       const settings = state.networks[card.network];
-      if (!settings?.isOn || settings?.mode !== "browserAuto") return [];
-      const blocked = networkBlock({ settings, runStatus, now }) || (card.community ? communityBlock(state.communities[card.community], now) : null);
-      if (blocked || nextSlotAt({ network: card.network, settings, cards: state.cards, card, now }) > now) return [];
-      return [{ id: card.id, network: card.network, account: settings.handle, url: card.url, title: card.title }];
+      if (card.kind === "ownAnswer" && !this.readsAnswers(projectId, card.network)) return [];
+      if (this.claimBlock(projectId, state, card, now) || slotOf(card, settings, state.cards, now) > now) return [];
+      return [{ id: card.id, network: card.network, account: settings.handle, url: card.url, title: card.title, ...(card.kind === "ownAnswer" ? { isOwnAnswer: true } : {}) }];
     });
     return {
       status: runStatus, productName: this.deps.productName?.(projectId) || "", topics: state.topics, networks, readyToSend,
@@ -652,7 +666,8 @@ export class CommentService {
     if (!offered.ownModes?.length) throw fail(`${offered.label} only supports answering comments by hand.`, 403, "modeNotOffered");
     const post = parsePostUrl(input.network, input.url);
     if (!post) throw fail("Give the https address of one post on this network.");
-    const parentCommentId = oneLine(input.parentCommentId, 160);
+    const isInChrome = this.state(projectId).networks[input.network]?.ownMode === "browserAuto";
+    const parentCommentId = isInChrome ? incomingId({ postKey: post.key, author: oneLine(input.author, LIMITS.author), text: input.incomingText }) : oneLine(input.parentCommentId, 160);
     if (!parentCommentId) throw fail("Missing: parentCommentId.");
     const rawInputIncoming = String(input.incomingText ?? "").trim();
     const proposal = {
@@ -686,6 +701,7 @@ export class CommentService {
     let serverVerifiedOwnPost = false;
     let effectiveProposal = { ...proposal };
     let fullIncomingText = rawInputIncoming;
+    let shownIncoming = "";
     if (!precheck.refused && (precheck.settings?.ownMode === "auto" || precheck.settings?.ownMode === "tap")) {
       const sender = this.senders[input.network];
       if (!sender?.readParentComment) {
@@ -719,6 +735,14 @@ export class CommentService {
       }
     }
 
+    if (!precheck.refused && isInChrome) {
+      const page = await this.deps.readAgentPage?.(by.agentId || null);
+      if (!page) throw fail("Open this post on the person's computer first (noyau-browser open <url>), show the comment, then propose the answer.", 409, "noChromePage");
+      parentCheck = readIncoming({ network: input.network, page, postKey: post.key, author: proposal.author, text: rawInputIncoming, own: precheck.settings.handle });
+      // The safety rules read all that the page shows of the comment, not only what the agent copied.
+      if (parentCheck.ok) shownIncoming = parentCheck.around;
+    }
+
     let answerCheck = null;
     if (!precheck.refused) {
       if (parentCheck && parentCheck.owned === false) {
@@ -729,12 +753,12 @@ export class CommentService {
         answerCheck = { action: "skip", verdict: "no", code: "ownComment", reason: "Comment is from our own account." };
       } else {
         // Always triage on the FULL untruncated incoming text so nothing after char 1500 slips through.
-        const triage = classifyOwnComment({ author: bareName(effectiveProposal.network, effectiveProposal.author), ownHandle: bareName(effectiveProposal.network, precheck.settings?.handle), isBot: effectiveProposal.isBot, incomingText: fullIncomingText, answerText: effectiveProposal.text });
+        const triage = classifyOwnComment({ author: bareName(effectiveProposal.network, effectiveProposal.author), ownHandle: bareName(effectiveProposal.network, precheck.settings?.handle), isBot: effectiveProposal.isBot, incomingText: shownIncoming || fullIncomingText, answerText: effectiveProposal.text });
         if (triage.action !== "check") {
           answerCheck = { ...triage, verdict: "no" };
-        } else if (fullIncomingText.length > LIMITS.excerpt) {
+        } else if ((shownIncoming || fullIncomingText).length > LIMITS.excerpt) {
           answerCheck = { action: "escalate", verdict: "unsure", code: "incomingTooLong", reason: "Incoming comment is over 1500 characters; a person must review it." };
-        } else if (precheck.settings?.ownMode === "auto") {
+        } else if (OWN_ALONE.has(precheck.settings?.ownMode)) {
           const projectDocs = await Promise.resolve(this.deps.projectDocs?.(projectId)).catch(() => "");
           if (!this.ownAnswerChecker) {
             answerCheck = { action: "escalate", verdict: "unsure", code: "checkUnsure", reason: "No check model is configured: waits for a person." };
@@ -743,7 +767,7 @@ export class CommentService {
               author: effectiveProposal.author,
               ownHandle: precheck.settings?.handle || "",
               isBot: effectiveProposal.isBot,
-              incomingText: fullIncomingText,
+              incomingText: shownIncoming || fullIncomingText,
               answerText: effectiveProposal.text,
               productName: this.deps.productName?.(projectId) || "",
               projectDocs: projectDocs || "",
@@ -947,19 +971,20 @@ export class CommentService {
         this.openRound(state, by);
         const card = state.cards.find((item) => item.id === cardId);
         if (!card) throw fail("Comment not found.", 404);
-        if (card.kind === "ownAnswer" || card.needsPerson) throw fail("Own-post answers and escalated cards cannot be sent via automatic browser mode.", 403, "ownAnswerNotBrowserAuto");
+        if (card.needsPerson) throw fail("This one waits for a person.", 403, "needsPerson");
         if (card.status !== "ready") throw fail(card.status === "expired" ? "This comment expired after 48 hours." : "This comment was already handled.", 409, "handled");
         const settings = state.networks[card.network];
-        if (settings?.mode !== "browserAuto" || card.fallbackCode || (card.account && !isSameName(card.network, card.account, settings.handle))) throw fail("This network is not set to automatic browser publishing: only a person can send it.", 403, "modeNotBrowserAuto");
+        const refused = claimRefusal(card, settings);
+        if (refused) throw fail(refused.message, 403, refused.code);
+        if (card.kind === "ownAnswer" && !this.readsAnswers(projectId, card.network)) throw fail(`Noyau cannot read a whole ${COMMENT_NETWORKS[card.network].label} page on this computer now: leave the answers in the list.`, 409, "answersUnread");
         const now = this.now();
-        const blocked = networkBlock({ settings, runStatus: this.runStatus(projectId), now }) || (card.community ? communityBlock(state.communities[card.community], now) : null);
+        const blocked = this.claimBlock(projectId, state, card, now);
         if (blocked) throw fail(blocked.message, 409, blocked.code);
-        const freeAt = nextSlotAt({ network: card.network, settings, cards: state.cards, card, now });
-        if (freeAt > now) throw fail("The limit of this network is reached: this comment has to wait.", 409, "wait");
+        if (slotOf(card, settings, state.cards, now) > now) throw fail("The limit of this network is reached: this comment has to wait.", 409, "wait");
         lease = this.leases?.take({ profileId: this.profileOf(projectId, by), network: card.network, projectId, cardId, sessionId: by.agentId || null, account: settings.handle }) || null;
         Object.assign(card, { status: "sending", mode: "browserAuto", openedAt: now, sendingBy: by.agentId || null, account: settings.handle });
         // Typed without line breaks: Enter sends on most sites.
-        return { card, account: settings.handle, url: card.url, text: lease ? sanitizePreparedText(card.text) : card.text };
+        return { card, account: settings.handle, url: card.url, text: sanitizePreparedText(card.text) };
       });
     } catch (error) {
       if (lease) await this.leases.release(lease);
@@ -972,10 +997,36 @@ export class CommentService {
     await this.noteAccount(lease, found.outcome === "match" && found.earlier ? { outcome: "otherAccount", seen: found.earlier, inSwitcher: true } : found);
     if (found.outcome === "match") {
       if (!this.leases.current(lease)?.earlier) await this.rememberEarlier(lease, found.seen);
+      if (claim.card.kind === "ownAnswer") await this.proveClaim(lease, claim.card);
       return claim;
     }
     await this.unclaim(lease);
     throw fail(accountRefusal(lease, found), 409, "accountMissing");
+  }
+
+  // Our own post, proved by the profile page of the account that is now in front, in the same Chrome that is about to answer.
+  async proveClaim(lease, { id, postKey }) {
+    let outcome;
+    try { ({ outcome } = await this.deps.proveOwnPost({ projectId: lease.projectId, network: lease.network, handle: lease.account, postKey, sessionId: lease.sessionId })); } catch (error) { await this.unclaim(lease); throw error; }
+    if (!this.leases.current(lease)) throw fail("This comment is no longer claimed: nothing is sent.", 409, "claimOver");
+    await this.change(lease.projectId, (state) => {
+      const card = state.cards.find((item) => item.id === id);
+      const settings = state.networks[lease.network];
+      // No link at all is about this computer or this site, not about this post: the network says so.
+      if (settings && (outcome === "proven" || outcome === "noLinks")) settings.ownProof = { at: this.now(), outcome };
+      if (card && outcome === "proven") card.serverVerifiedOwnPost = true;
+      if (card && outcome === "notFound") Object.assign(card, { needsPerson: true, escalationCode: "postNotProven", escalationReason: "This post is not on the first page of the account's profile, so Noyau cannot prove that it is ours: waits for a person." });
+    });
+    if (outcome === "proven") return;
+    await this.unclaim(lease);
+    throw fail(outcome === "notFound" ? "Noyau could not prove that this post is ours: the answer waits for a person. Go on with the next one."
+      : outcome === "noLinks" ? "The profile page shows no address here, so Noyau cannot prove that a post is ours: leave the answers in the list."
+      : "The profile page could not be read: leave this answer in the list and go on with the next one.", 409, outcome === "notFound" ? "postNotProven" : "proofUnread");
+  }
+
+  claimBlock(projectId, state, card, now) {
+    const input = { settings: state.networks[card.network], runStatus: this.runStatus(projectId), now };
+    return card.kind === "ownAnswer" ? ownAnswerBlock(input) : networkBlock(input) || (card.community ? communityBlock(state.communities[card.community], now) : null);
   }
 
   profileOf(projectId, by = {}) {
@@ -1031,9 +1082,17 @@ export class CommentService {
     const state = this.state(projectId);
     const settings = state.networks[lease.network];
     if (lease.isStopped) return stop("The account changed.", "accountStopped");
-    if (!settings?.isOn || settings.mode !== "browserAuto" || !isSameName(lease.network, settings.handle, lease.account)) return stop("The person changed this network.", "consentGone");
-    const blocked = networkBlock({ settings, runStatus: this.runStatus(projectId), now: this.now() });
+    const card = state.cards.find((item) => item.id === cardId);
+    if (!card || claimRefusal(card, settings) || (card.kind === "ownAnswer" && !card.serverVerifiedOwnPost) || !isSameName(lease.network, settings.handle, lease.account)) return stop("The person changed this network.", "consentGone");
+    const blocked = this.claimBlock(projectId, state, card, this.now());
     if (blocked) return stop(blocked.message, blocked.code);
+    if (card.kind === "ownAnswer") {
+      const changed = await this.readClaimedComment(lease, card, settings.handle);
+      if (changed) {
+        await this.change(projectId, (current) => { const held = current.cards.find((item) => item.id === cardId); if (held) Object.assign(held, { needsPerson: true, escalationCode: changed.code, escalationReason: changed.reason }); });
+        return stop(changed.reason, changed.code);
+      }
+    }
     const own = await this.deps.readAccount({ projectId, network: lease.network, sessionId: lease.sessionId });
     if (own.state === "unreadable") throw fail("The page does not show which account is signed in: nothing may be typed or sent. Read the page and try again, or give up with result notSent.", 409, "accountUnreadable");
     const isSame = own.state === "signedIn" && isSameName(lease.network, own.handle, lease.account);
@@ -1041,6 +1100,66 @@ export class CommentService {
     if (!isSame) return stop(own.state === "signedIn" ? `Your browser is now signed in as ${own.handle}, not ${lease.account}.` : `Your browser is signed out of ${lease.network}.`, "accountStopped");
     if (!await this.leases.update(lease, { checkedAt: this.now(), touchedAt: this.now() })) throw fail("This comment is no longer claimed: nothing is sent.", 409, "claimOver");
     return { cardId, account: lease.account, isRight: true };
+  }
+
+  // Whether some answers under our own posts leave from the person's computer by themselves.
+  answersAlone(projectId) { return Object.values(this.store.get(projectId)?.networks || {}).some((settings) => settings.ownAnswersOn && settings.ownMode === "browserAuto" && settings.ownConsentAt); }
+
+  // Whether this computer reads the pages of this network to their end now: on the screen, or in a Chrome already connected.
+  readsAnswers(projectId, network) { return OWN_ON_COMPUTER.has(network) && Boolean(this.deps.readsComments?.(projectId, network)); }
+
+  // Written before the press, so that no restart or takeover ever offers this answer again.
+  notePress(projectId, cardId, isPressed) {
+    return this.change(projectId, (state) => {
+      const card = state.cards.find((item) => item.id === cardId);
+      if (card?.status !== "sending") throw fail("This answer is no longer being sent: nothing is sent.", 409, "claimOver");
+      card.pressedAt = isPressed ? this.now() : null;
+    });
+  }
+
+  // Without a claim, the agent of the comments only reads the sites where our answers go: a stopped or unproven one may still be in the box there.
+  // A comment the person sends themselves is typed by that agent under its own guard.
+  // -> those networks.
+  readsOnly({ projectId, sessionId }) {
+    if (!sessionId || !projectId) return [];
+    const state = this.state(projectId);
+    if (!state.rounds.some((round) => round.agentId === sessionId) || this.sendGuard?.forSession(sessionId)) return [];
+    return Object.entries(state.networks).filter(([, settings]) => settings.ownAnswersOn && settings.ownMode === "browserAuto" && settings.ownConsentAt).map(([network]) => network);
+  }
+
+  // What the server saw, before what the agent says: "sent" needs our answer on the page, and after the press nothing goes back to the list.
+  async provenOutcome(card, lease, { outcome, detail }) {
+    if (card?.kind !== "ownAnswer" || card.status !== "sending" || card.mode !== "browserAuto") return { outcome, detail };
+    if (!card.pressedAt) {
+      if (outcome === "sent") throw fail("The publish button was not pressed for this answer: report notSent.", 409, "notPressed");
+      return { outcome, detail };
+    }
+    if (lease && await Promise.resolve(this.deps.showsAnswer?.(lease)).catch(() => false)) return { outcome: "sent", detail };
+    if (outcome === "refused") return { outcome, detail };
+    return { outcome: "unknown", detail: "Publish was pressed, and the answer does not show on the page yet: look at the post before you send it again." };
+  }
+
+  // Answers under our own posts need the whole page, line by line: this agent, at this address, is doing that work now.
+  // Before a claim, the pages of our own posts while its round is open; after it, the site of the claimed answer. Never another comment's.
+  answersOwnPosts({ projectId, sessionId, url }) {
+    if (!sessionId || !projectId || this.runStatus(projectId) !== "active") return false;
+    const state = this.state(projectId);
+    const isOnComputer = (settings) => Boolean(settings?.ownAnswersOn && settings.ownMode === "browserAuto" && settings.ownConsentAt);
+    const lease = this.leases?.forSession(sessionId);
+    if (lease) return isOnNetwork(lease.network, url) && isOnComputer(state.networks[lease.network]) && state.cards.find(({ id }) => id === lease.cardId)?.kind === "ownAnswer";
+    if (!state.rounds.some((round) => !round.endedAt && round.agentId === sessionId)) return false;
+    return Object.entries(state.networks).some(([network, settings]) => isOnComputer(settings) && mayBeOwnPage(network, url, settings.handle));
+  }
+
+  // Up to two days can pass since the answer was written: the comment is read again on the page that is about to receive it.
+  // -> null when nothing changed, else why it waits for a person.
+  async readClaimedComment(lease, card, handle) {
+    const page = await this.deps.readAgentPage?.(lease.sessionId);
+    const found = page ? readIncoming({ network: card.network, page, postKey: card.postKey, author: card.author, text: card.incomingText, own: handle, box: lease.isOpened ? { answer: sanitizePreparedText(card.text) } : null }) : null;
+    if (!found || found.code === "otherPage") throw fail("Open the post on the person's computer and show the comment first, then read the account again. Nothing may be typed before.", 409, "noChromePage");
+    if (!found.ok) return { code: found.code, reason: found.detail };
+    const { action, code, reason } = classifyOwnComment({ author: card.author, ownHandle: handle, incomingText: found.around, answerText: card.text });
+    return action === "check" ? null : { code, reason };
   }
 
   // An agent that stopped in the middle: the earlier account comes back without waiting for the next comment.
@@ -1056,6 +1175,8 @@ export class CommentService {
   async reportSend(projectId, cardId, { outcome, detail = "", commentUrl = "" } = {}, by = {}) {
     if (!AGENT_OUTCOMES.has(outcome)) throw fail("Expected: sent, notSent, refused, captcha or unknown.");
     const lease = this.leases?.forCard(cardId) || null;
+    const asked = this.state(projectId).cards.find((item) => item.id === cardId);
+    if (asked?.sendingBy === (by.agentId || null)) ({ outcome, detail } = await this.provenOutcome(asked, lease, { outcome, detail }));
     const settled = await this.change(projectId, (state) => {
       const card = state.cards.find((item) => item.id === cardId);
       if (!card) throw fail("Comment not found.", 404);
@@ -1064,6 +1185,11 @@ export class CommentService {
       const now = this.now();
       const note = oneLine(detail, LIMITS.reason);
       const actor = clean(by.name, LIMITS.by) || "Agent (browser)";
+      // Pressed while this was being decided.
+      if (card.kind === "ownAnswer" && card.pressedAt && (outcome === "notSent" || outcome === "captcha")) outcome = "unknown";
+      if (outcome === "notSent" && lease?.stoppedBy === "person") {
+        return Object.assign(card, { status: "ready", mode: "copy", openedAt: null, sendingBy: null, fallbackCode: "stoppedByPerson", fallbackDetail: "You stopped it: nothing was sent." });
+      }
       // Another account was in front: the comment is as good as before, and waits for its own account.
       if (outcome === "notSent" && lease?.isStopped) return Object.assign(card, { status: "ready", openedAt: null, sendingBy: null });
       if (outcome === "captcha" || outcome === "notSent") {
@@ -1100,9 +1226,12 @@ export class CommentService {
       : Object.keys(COMMENT_NETWORKS).filter((id) => state.networks[id]?.ownAnswersOn);
     const items = [];
     const errors = [];
+    // Read by the agent in Chrome: it opens these pages itself, and the server reads each comment again when an answer is proposed.
+    const browser = [];
     for (const id of targetNetworks) {
       const settings = state.networks[id];
       if (!settings?.ownAnswersOn) continue;
+      if (settings.ownMode === "browserAuto") { browser.push({ network: id, account: settings.handle, pages: profilePagesOf(id, settings.handle) }); continue; }
       const sender = this.senders[id];
       if (!sender?.listRecentOwnComments || !sender.status(projectId).connected) continue;
       const answered = new Set(state.cards.filter((c) => c.kind === "ownAnswer" && c.network === id && c.status !== "refused").map((c) => c.parentCommentId));
@@ -1116,7 +1245,7 @@ export class CommentService {
         items.push({ network: id, ...item });
       }
     }
-    return { items, errors };
+    return { items, errors, browser };
   }
 
   // Reserve a ready comment for "Prepared in the browser": activates the server send guard so the agent can only type, never send.
@@ -1417,6 +1546,7 @@ export class CommentService {
         id, label: offered.label,
         modes: offered.modes.filter((mode) => this.readyModes.includes(mode)),
         ownModes: offered.ownModes || [],
+        isOwnOnComputer: OWN_ON_COMPUTER.has(id),
         isOn: settings.isOn, handle: settings.handle, mode: settings.mode,
         browserAutoConfirmedAt: settings.browserAutoConfirmedAt || null,
         browserConfirmedAt: settings.browserConfirmedAt || null,
@@ -1435,7 +1565,7 @@ export class CommentService {
         ownConsentLimit: finite(ownConsentLimitOf(settings)),
         sentTodayOwn,
         blocked: blocked ? { code: blocked.code, until: blocked.until || null } : null,
-        setup: setupOf({ network: id, settings, sender: this.senders[id]?.status(projectId) || null, runStatus, missing: computerMissing, now }),
+        setup: setupOf({ network: id, settings, sender: this.senders[id]?.status(projectId) || null, runStatus, missing: computerMissing, readsComments: this.readsAnswers(projectId, id), readingNeeds: this.deps.readingNeeds?.() || null, now }),
       };
     });
     const senderStatus = (id) => this.senders[id]?.status(projectId) || { connected: false, channelId: "", accountId: "", handle: "", title: "", updatedAt: null, notTriedOnRealService: ["facebook", "threads", "tiktok"].includes(id) };

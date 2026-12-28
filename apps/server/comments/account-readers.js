@@ -60,6 +60,12 @@ const addressOf = (page) => { try { return new URL(page.url); } catch { return n
 const isOn = (url, hosts) => hosts.some((host) => url.hostname === host || url.hostname.endsWith(`.${host}`));
 export const isOnNetwork = (network, address) => { const url = addressOf({ url: address }); return Boolean(url && ACCOUNT_READERS[network] && isOn(url, ACCOUNT_READERS[network].hosts)); };
 
+// Is this page still the site that was asked for? Its sign-in page counts.
+export function isSiteAsked(asked, address) {
+  const network = Object.keys(ACCOUNT_READERS).find((id) => isOnNetwork(id, asked));
+  return Boolean(network) && (isOnNetwork(network, address) || (network === "youtube" && addressOf({ url: address })?.hostname === "accounts.google.com"));
+}
+
 // -> { state: "signedIn", handle } | { state: "signedOut" } | { state: "unreadable" }
 export function readOwnAccount(network, page) {
   const reader = ACCOUNT_READERS[network];
@@ -117,6 +123,7 @@ export function isInSwitcher(network, page, handle, before = null) {
 
 // The account the agent acts with, read on the post itself: only the site's own menu says it, never the address or the author of the post.
 const ON_POST = { x: [fromProfileLink(X_NAME), xMenuName], instagram: [fromProfileLink(META_NAME)], tiktok: [fromProfileLink(atPath)], threads: [fromProfileLink(atPath)] };
+export const showsAccountOnPost = (network) => Boolean(ON_POST[network]);
 export function readAccountOnPost(network, page) {
   if (page.captcha || !isOnNetwork(network, page.url)) return { state: "unreadable" };
   if (LOGIN_PATH.test(addressOf(page).pathname)) return { state: "signedOut" };

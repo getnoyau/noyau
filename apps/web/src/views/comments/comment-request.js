@@ -9,7 +9,7 @@ export function planRequest({ network, change, isNewAccount, dailyMax, ownDailyM
   const ownMode = change.ownMode ?? network.ownMode;
   // Everything automatic that this window changes is allowed again here, in full view, even when an older consent could cover it.
   const asksOthers = isOn && CONSENT_MODES.includes(mode) && (isNewAccount || !network.isOn || mode !== network.mode || Number(dailyMax) !== network.dailyMax);
-  const asksOwn = ownAnswersOn && ownMode === "auto" && (isNewAccount || !network.ownAnswersOn || ownMode !== network.ownMode || Number(ownDailyMax) !== network.ownDailyMax);
+  const asksOwn = ownAnswersOn && CONSENT_MODES.includes(ownMode) && (isNewAccount || !network.ownAnswersOn || ownMode !== network.ownMode || Number(ownDailyMax) !== network.ownDailyMax);
   return { mode, ownMode, asksOthers, asksOwn, showsOthers: asksOthers || (isOn && !asksOwn) };
 }
 
@@ -22,3 +22,6 @@ export function requestBody({ plan, handle, dailyMax, ownDailyMax }) {
     ...(asksOwn ? { ownAnswersOn: true, ownMode, ownDailyMax: Number(ownDailyMax), confirmOwnConsent: true } : {}),
   };
 }
+
+// The computer is asked for the comments it was offered for: an offer about the answers never turns on comments on other people's posts.
+export const computerChange = (kind) => (kind === "own" ? { ownMode: "browserAuto", ownAnswersOn: true } : { mode: "browserAuto", isOn: true });

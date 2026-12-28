@@ -14,7 +14,7 @@ const USAGE = `Usage:
   node scripts/noyau-comments.mjs propose --network <id> --url <post> --author <name> --title <title> --published <ISO date>
        --score <0-100> --reason <why this post> (--text <comment> | --text-file <file>) [--disclosure <the sentence of the comment that says who writes>]
   node scripts/noyau-comments.mjs incoming [--network <id>]  List recent unanswered comments on your own posts with API parent IDs
-  node scripts/noyau-comments.mjs answer --network <id> --url <ownPost> --parent <commentId> --author <commenter> --title <postTitle>
+  node scripts/noyau-comments.mjs answer --network <id> --url <ownPost> [--parent <commentId>, not needed when read on the computer] --author <commenter> --title <postTitle>
        --incoming "<commenter text>" (--text <answer> | --text-file <file>) [--bot]
   node scripts/noyau-comments.mjs claim <cardId>       Reserve a ready card on a browserAuto network before sending in the browser
   node scripts/noyau-comments.mjs account <cardId>     Have the server read the signed-in account: before typing, and again before sending
@@ -50,7 +50,7 @@ export function formatBrief(brief) {
   }
   if (brief.readyToSend?.length) {
     lines.push("Ready to send now in browser (browserAuto):");
-    for (const card of brief.readyToSend) lines.push(`  ${card.id} · ${card.network} (${card.account}) · ${card.url} — ${card.title}`);
+    for (const card of brief.readyToSend) lines.push(`  ${card.id} · ${card.network} (${card.account}) · ${card.isOwnAnswer ? "answer under our own post " : ""}${card.url} — ${card.title}`);
   }
   if (brief.communities.length) lines.push("Subreddits:");
   for (const community of brief.communities) {
@@ -71,12 +71,18 @@ export const formatCard = (card) => {
   return `Waiting for the person: ${card.id}`;
 };
 
+const OWN_STEPS = (id) => [
+  "Steps: open the post with noyau-browser open, click \"Reply\" (the server clicks the one of this very comment), type the text once, then click the site's button that publishes it. The server checks the account, the comment and the text at each step, gives the person 3 seconds to stop it, and looks for the answer on the page.",
+  `Anything refused, a captcha or a sign-in page: stop, do not try another way, and report it. The text may only be pressed once. If the click says "notShown", run the result with unknown.`,
+  `If the person stops ${id}, it is theirs: go on with the next one.`,
+];
 export const formatClaim = ({ card, account, url, text }) => [
   `Claimed ${card.id} (${card.network}, auto in browser).`,
   `Account in front: ${account}. The server chose it and puts the earlier one back after your result: never open the account menu yourself.`,
   `Post URL: ${url}`,
+  ...(card.kind === "ownAnswer" ? [`Our own post, proved by the server. Answer this comment of ${card.author}, with its own Reply button:\n${card.incomingText}`] : []),
   `Comment text:\n${text}`,
-  `Steps: open the post, run "node scripts/noyau-comments.mjs account ${card.id}", type the text, run it again, then press the site's own button. Any other answer than "right account": stop and report notSent.`,
+  ...(card.kind === "ownAnswer" ? OWN_STEPS(card.id) : [`Steps: open the post, run "node scripts/noyau-comments.mjs account ${card.id}", type the text, run it again, then press the site's own button. Any other answer than "right account": stop and report notSent.`]),
   `After sending, run: node scripts/noyau-comments.mjs result ${card.id} sent (or captcha / refused / notSent / unknown).`,
 ].join("\n");
 
@@ -88,8 +94,9 @@ async function main([command = "status", ...rest]) {
   if (command === "status") return console.log(formatBrief(await api(API)));
   if (command === "incoming") {
     const query = values.network ? `?network=${encodeURIComponent(values.network)}` : "";
-    const { items = [], errors = [] } = await api(`${API}/incoming${query}`);
-    if (!items.length && !errors.length) return console.log("No unanswered comments found under your own posts.");
+    const { items = [], errors = [], browser = [] } = await api(`${API}/incoming${query}`);
+    for (const { network, account, pages } of browser) console.log(`${network}: read the comments on the person's computer (noyau-browser open <url>), under the recent posts of ${account}: ${pages.join(" , ")}\n  Keep the post open with the whole comment on the page when you run answer: the server reads it there.`);
+    if (!items.length && !errors.length && !browser.length) return console.log("No unanswered comments found under your own posts.");
     for (const item of items) console.log(`${item.network} · parent=${item.parentCommentId} · post=${item.postKey} · ${item.author}: "${item.text}" (${item.url})`);
     for (const err of errors) console.log(`Warning (${err.network}): ${err.detail}`);
     return;

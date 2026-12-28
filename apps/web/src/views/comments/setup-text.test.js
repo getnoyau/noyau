@@ -13,15 +13,17 @@ const check = (outcome, extra = {}) => ({ accountCheck: { at: NOW, handle: "acme
 const setup = (settings, extra) => setupOf({ network: "youtube", settings: { isOn: true, handle: "acme", mode: "browserAuto", ...settings }, runStatus: "active", now: NOW, ...extra });
 const api = (sender) => setup({ mode: "auto" }, { sender: { connected: true, handle: "acme", updatedAt: NOW, ...sender } });
 const missing = (code) => setup({}, { missing: { code, action: "computer", alsoAction: "chrome", message: "English." } });
+const OWN = { isOn: false, ownAnswersOn: true, ownMode: "browserAuto" };
 const REASONS = [
-  ...["screenHelper", "screenService", "screenPermission", "screenOff", "screenNotAllowed", "screenUnavailable", "screenNotOwner"].map((code) => ["browserAuto", missing(code)]),
+  ...["screenHelper", "screenService", "screenPermission", "screenOff", "screenNotAllowed", "screenShared", "screenUnavailable", "screenNotOwner"].map((code) => ["browserAuto", missing(code)]),
   ...[setup({}), setup(check("match", { at: OLD })), setup(check("signedOut")), setup(check("unreadable")), setup(check("otherAccount")), setup(check("match"), { runStatus: "none" })].map((state) => ["browserAuto", state]),
+  ...[setup(OWN, { readingNeeds: "helper" }), setup(OWN, { readingNeeds: "later" }), setup({ ...OWN, ownProof: { at: NOW, outcome: "noLinks" } }, { readsComments: true })].map((state) => ["browserAuto", state]),
   ...[setup({ mode: "auto" }), api({ canWrite: false }), api({ isRefused: true }), api({ handle: "other.brand" }), api({ updatedAt: null }), api({ updatedAt: OLD })].map((state) => ["auto", state]),
 ];
 
 test("every reason a network can be 'to do' is said in the four languages, never with the server's English sentence", () => {
   const codes = new Set(REASONS.map(([, { code }]) => code));
-  assert.equal(codes.size, 17);
+  assert.equal(codes.size, 21);
   const said = {};
   for (const id of Object.keys(LOCALES)) {
     said[id] = REASONS.map(([mode, reason]) => {

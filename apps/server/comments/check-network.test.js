@@ -91,7 +91,7 @@ test("Chrome is given back after an answer, an error and a page that never answe
   const sessions = new Map();
   const sent = [];
   const lentTabs = { extensionReachable: () => true, request: () => ({ read: () => new Promise(() => {}), dispatch: async (action) => { sent.push(action.type); } }), stop: (id) => stopped.push(id) };
-  const browser = createAccountBrowser({ sessions, lentTabs: () => lentTabs, computerBrowser: () => null, holdMs: 20 });
+  const browser = createAccountBrowser({ sessions, lentTabs: () => lentTabs, computerBrowser: () => null, wayOf: () => "extension", holdMs: 20 });
   const who = { projectId: "p1", profileId: "me" };
   assert.equal(await browser.use(who, async () => "done"), "done");
   await assert.rejects(browser.use(who, async () => { throw new Error("no"); }), /no/);

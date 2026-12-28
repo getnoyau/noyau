@@ -8,7 +8,8 @@ import { checkAccount, useAccount } from "./account-check.js";
 import { AccountLeases, LEASE_IDLE_MS } from "./account-leases.js";
 import { readAccountOnPost, switcherControl } from "./account-readers.js";
 import { CommentService } from "./comment-service.js";
-import { CommentSendGuard } from "./send-guard.js";
+import { CommentSendGuard, sanitizePreparedText } from "./send-guard.js";
+import { COMMENT_NETWORKS } from "../../../packages/shared/comment-networks.js";
 
 const MINUTE = 60_000;
 const ONE = { agentId: "a1", name: "Agent one", profileId: "me" };
@@ -368,3 +369,20 @@ test("on the post itself, the author is never taken for the signed-in account", 
   assert.equal(readAccountOnPost("youtube", { url: "https://www.youtube.com/watch?v=1", controls: [] }).state, "unreadable");
   assert.equal(readAccountOnPost("x", { url: "https://evil.example/", controls: [profile("https://x.com/acme")] }).state, "unreadable");
 });
+
+// A line break is typed as Enter, which sends on most sites, and a tab as Tab, which leaves the box: whatever the driver of the computer does with them.
+for (const network of Object.keys(COMMENT_NETWORKS).filter((id) => [...COMMENT_NETWORKS[id].modes, ...(COMMENT_NETWORKS[id].ownModes || [])].includes("browserAuto"))) {
+  test(`${network}: a text of several lines is typed on one, and typed any other way it is refused`, async (t) => {
+    const { leases } = await start(t);
+    const url = { youtube: "https://www.youtube.com/watch?v=abc123DEF45", threads: "https://www.threads.com/@acme/post/C1", reddit: "https://www.reddit.com/r/node/comments/1/a/" }[network] || `https://www.${network}.com/acme`;
+    leases.take({ profileId: "me", network, projectId: "p1", cardId: "ca_1", sessionId: "a1", account: "acme" });
+    const type = (text, action = "type") => leases.assertAction({ sessionId: "a1", profileId: "me", action: { type: action, selector: "#c", text }, pageUrl: url });
+    const written = "First line.\nSecond line.\r\n\r\nThird\tpart.\u2028Fourth.\u0085Fifth.\u001b";
+    assert.equal(sanitizePreparedText(written), "First line. Second line. Third part. Fourth. Fifth.");
+    for (const text of [written, "One\ntwo", "One\rtwo", "One\ttwo", "One\u2028two", "One\u2029two", "One\u0085two"]) {
+      for (const action of ["type", "fill"]) assert.throws(() => type(text, action), refusedWith("lineBreak"), JSON.stringify(text));
+    }
+    leases.touch(leases.forSession("a1"), { checkedAt: leases.now() });
+    type(sanitizePreparedText(written));
+  });
+}

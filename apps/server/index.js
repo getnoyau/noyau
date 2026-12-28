@@ -173,14 +173,19 @@ import { agentReviewRoutes, reviewRoutes } from "./review-routes.js";
 import { CommentService } from "./comments/comment-service.js";
 import { createAccountBrowser } from "./comments/account-browser.js";
 import { checkAccount, useAccount } from "./comments/account-check.js";
+import { proveOwnPost } from "./comments/own-posts.js";
 import { AccountLeases } from "./comments/account-leases.js";
-import { readAccountOnPost } from "./comments/account-readers.js";
+import { ClaimPress } from "./comments/claim-press.js";
+import { SendNotices } from "./comments/send-notices.js";
+import { isOnNetwork, readAccountOnPost, showsAccountOnPost } from "./comments/account-readers.js";
 import { createProxyChecker } from "./comments/comment-check.js";
 import { createOwnAnswerProxyChecker } from "./comments/own-answer-check.js";
 import { CommentSendGuard } from "./comments/send-guard.js";
 import { SocialReplySender } from "./comments/social-reply-senders.js";
 import { YouTubeCommentSender } from "./comments/youtube-sender.js";
 import { agentCommentRoutes, commentRoutes } from "./routes/comments.js";
+import { commentActionRoutes } from "./routes/comment-actions.js";
+import { COMMENT_NETWORKS } from "../../packages/shared/comment-networks.js";
 import { listCommentAccountCandidates } from "./comments/account-candidates.js";
 import { findProjectLinks } from "./projects/project-links.js";
 import { AiWorkers } from "./ai-workers.js";
@@ -1098,21 +1103,23 @@ const screenControl = new ScreenControl({
   setupNeed: macScreenHelper && (() => macScreenHelper.need({ isFresh: true })),
   dataDir, isEnabled: screenControlEnabled, isMasterOn: () => featureStore.get("computerControl")?.enabled === true,
   canRequest: (sessionId) => store.get(sessionId)?.screenControl !== false && store.get(sessionId)?.assistant !== "shell",
-  turnOff: async (sessionId) => { if (!noyauBrowserSessions.delete(sessionId)) await setScreenControl(sessionId, false); },
+  onActionStopped: (sessionId) => stopAnswer(sessionId),
+  turnOff: async (sessionId) => { stopAnswer(sessionId); if (!noyauBrowserSessions.delete(sessionId)) await setScreenControl(sessionId, false); },
   // Nothing to supervise: fixed steps the person just asked for, that type nothing.
   getMode: (sessionId) => (noyauBrowserSessions.has(sessionId) ? "autonomous" : featureStore.get("computerControlModes")?.[sessionId]),
   getDefaultMode: () => featureStore.get("computerControl")?.defaultMode,
   saveMode: (sessionId, mode) => featureStore.set("computerControlModes", { ...(featureStore.get("computerControlModes") || {}), [sessionId]: mode }),
   chromeHolder: () => chromeLock.status(null).holder,
   nameOf: (sessionId) => store.get(sessionId)?.name,
-  openPage: async (sessionId, address, browser = null) => {
+  openPage: async (sessionId, address, browser = null, { isNewWindow = false } = {}) => {
     const url = missionBrowserUrl(address, [port, httpsPort].filter(Boolean));
     if (!url) throw Object.assign(new Error("Only http(s) addresses are allowed, and never Noyau itself."), { statusCode: 400 });
-    const accountId = store.get(sessionId)?.claudeAccountId;
+    // Our own answers use the Chrome profile whose site accounts were checked, whatever Claude account their agent runs on.
+    const accountId = isAnswerWork(sessionId, url.toString()) ? null : store.get(sessionId)?.claudeAccountId;
     // The browser the person uses, whichever it is; on macOS they may name another.
-    const openChromeProfile = async (target) => chromeProfiles.openPage(await claudeAccountEmail(accountId && accountId !== "primary" ? claudeAccounts.configFor(accountId) : null), target);
-    const opened = browser && platform.name === "darwin" ? openApp(browser, url.toString()).then(() => true, () => false) : openInDefaultBrowser(url.toString(), { platformName: platform.name, openChromeProfile });
-    if (!await opened) throw Object.assign(new Error("The page could not be opened on this computer."), { statusCode: 503 });
+    const openChromeProfile = async (target) => chromeProfiles.openPage(await claudeAccountEmail(accountId && accountId !== "primary" ? claudeAccounts.configFor(accountId) : null), target, { isNewWindow });
+    const opened = browser && platform.name === "darwin" ? openApp(browser, url.toString()).then(() => true, () => false) : openInDefaultBrowser(url.toString(), { platformName: platform.name, openChromeProfile, isNewWindow });
+    if (!await opened) throw Object.assign(new Error(isNewWindow ? "Noyau could not open a window of its own to read the account. On this computer it can only when Google Chrome is the default browser: nothing is sent." : "The page could not be opened on this computer."), { statusCode: 503 });
     return url.origin;
   },
 });
@@ -1839,7 +1846,45 @@ const computerMissing = ({ projectId, profileId }) => {
   return missingPiece({ availability: screenControl.availability(), isOwner: profileId === primaryProfileId, isAllowed: screenControlEnabled("", entry), isShared: isAllAgents() && screenReach("", entry) === "shared", permissions: helperPermissions?.current() });
 };
 const ownerOfProject = (projectId) => projects.get(projectId)?.profileId || primaryProfileId;
-const accountBrowser = createAccountBrowser({ sessions: noyauBrowserSessions, lentTabs: () => lentTabs, computerBrowser: () => computerBrowser, whyNot: (asked) => computerMissing(asked)?.message });
+// How Noyau reaches the person's own browser: this computer first, Noyau for Chrome when it cannot be used.
+const browserWay = ({ projectId, profileId }) => (!computerMissing({ projectId, profileId }) ? "screen" : lentTabs.extensionReachable(profileId) ? "extension" : null);
+// The way of the agent itself: what it sees and what Noyau reads must be the same browser. No agent left: only the extension goes unseen.
+const agentWay = (sessionId, projectId) => claimedWay(sessionId) || (sessionId && computerBrowser.usable(sessionId) ? "screen" : lentTabs.extensionReachable(ownerOfProject(projectId)) ? "extension" : null);
+const accountBrowser = createAccountBrowser({ sessions: noyauBrowserSessions, lentTabs: () => lentTabs, computerBrowser: () => computerBrowser, wayOf: browserWay, whyNot: (asked) => computerMissing(asked)?.message });
+// Computers whose reader passed screen-control/page-contract in a real browser. Until then nothing is sent, nor said to be sent, on its word:
+// the Mac waits for that trial in Safari, Firefox and Chrome, even once its helper can read a page.
+const PROVEN_READERS = new Set(["linux"]);
+// Answers under our own posts: their pages are read to the end on the screen, where this computer can; else in a Chrome already connected.
+const answerWay = (projectId, network) => {
+  const profileId = ownerOfProject(projectId);
+  const isOnScreen = !computerMissing({ projectId, profileId }) && PROVEN_READERS.has(platform.name) && screenControl.readsDocuments() && (showsAccountOnPost(network) || screenControl.closesWindows());
+  return isOnScreen ? "screen" : lentTabs.extensionReachable(profileId) ? "extension" : null;
+};
+const cardOfClaim = (lease) => comments.state(lease.projectId).cards.find(({ id }) => id === lease.cardId) || null;
+// The way of the answer this agent has claimed, null for any other work.
+const claimedWay = (sessionId) => { const lease = claimPress.claimOf(sessionId); return lease && answerWay(lease.projectId, lease.network); };
+const isAnswerWork = (sessionId, url) => comments.answersOwnPosts({ projectId: store.get(sessionId)?.projectId, sessionId, url });
+const claimPress = new ClaimPress({
+  leases: accountLeases, cardOf: cardOfClaim,
+  checkAccount: (lease) => comments.checkClaim(lease.projectId, lease.cardId, { agentId: lease.sessionId, profileId: lease.profileId }),
+  pageOf: (sessionId) => computerBrowser.get(sessionId) || lentTabs.get(sessionId) || null,
+  // Supervised, the screen announces each step itself. Elsewhere the press always is, and the typing too for whom supervises.
+  announce: async (lease, step) => {
+    const isSupervised = screenControl.modeOf(lease.sessionId) === "supervised";
+    if (isSupervised ? !computerBrowser.get(lease.sessionId) : step === "publish") await sendNotices.announce(lease, step);
+  },
+  notePress: (lease, isPressed) => comments.notePress(lease.projectId, lease.cardId, isPressed),
+  readsOnly: (sessionId) => comments.readsOnly({ projectId: store.get(sessionId)?.projectId, sessionId }),
+});
+// A person's Stop: the claim ends at once, whatever its agent does next, and the answer waits for them.
+function stopAnswer(sessionId) {
+  const lease = claimPress.stop(sessionId);
+  if (lease) void comments.reportSend(lease.projectId, lease.cardId, { outcome: "notSent" }, { agentId: lease.sessionId, profileId: lease.profileId, name: "You" }).catch(swallow("comments.stop"));
+}
+const sendNotices = new SendNotices({
+  leases: accountLeases, isOnScreen: (sessionId) => Boolean(computerBrowser.get(sessionId)), covers: (lease) => cardOfClaim(lease)?.kind === "ownAnswer", onStop: (lease) => stopAnswer(lease.sessionId),
+  describe: (lease) => ({ projectName: projects.get(lease.projectId)?.name || "", networkLabel: COMMENT_NETWORKS[lease.network]?.label || lease.network, title: cardOfClaim(lease)?.title || "" }),
+});
 const commentRoundTask = (projectId) => {
   const run = playbooks.panelRun(projectId, "comments");
   const made = run?.created.filter((item) => item.kind === "automation" && item.key === "round" && item.live !== false).at(-1);
@@ -1863,31 +1908,35 @@ const comments = new CommentService({
       if (!task) return { status: "error", error: "The daily round no longer exists in Automations." };
       return automations.runNow(playbooks.panelRun(projectId, "comments").profileId, task.id);
     },
-    // "extension", or "screen" when the check moves the mouse; null: Chrome cannot be reached.
-    chromeWay: (projectId) => {
-      const profileId = ownerOfProject(projectId);
-      return lentTabs.extensionReachable(profileId) ? "extension" : computerMissing({ projectId, profileId }) ? null : "screen";
-    },
+    // "screen" when the check moves the mouse, or "extension"; null: the browser cannot be reached.
+    chromeWay: (projectId) => browserWay({ projectId, profileId: ownerOfProject(projectId) }),
     computerMissing: (projectId) => computerMissing({ projectId, profileId: ownerOfProject(projectId) }),
     // Not installed, asking starts nothing. Installed, it is only started when its permissions are the one thing left to know, and never under an agent at work.
     refreshComputer: async (projectId) => {
       const profileId = ownerOfProject(projectId);
-      if (!helperPermissions || lentTabs.extensionReachable(profileId) || screenControl.active()) return;
+      if (!helperPermissions || screenControl.active()) return;
       const missing = computerMissing({ projectId, profileId });
       if (!missing || ["screenPermission", "screenHelper", "screenService"].includes(missing.code)) await helperPermissions.refresh();
     },
     checkAccount: ({ projectId, network, wanted, signal }) => accountBrowser.use({ projectId, profileId: projects.get(projectId)?.profileId || primaryProfileId }, (browser) => checkAccount({ network, wanted, browser }), { signal, closesTab: ({ outcome }) => outcome === "match" }),
     useAccount: ({ projectId, network, wanted, sessionId, canSwitch, remember, from }) => accountBrowser.use(
-      { projectId, profileId: projects.get(projectId)?.profileId || primaryProfileId }, (browser) => useAccount({ network, wanted, browser, canSwitch, remember, from }), { agentSession: sessionId, closesTab: ({ outcome }) => outcome === "match" },
+      { projectId, profileId: projects.get(projectId)?.profileId || primaryProfileId }, (browser) => useAccount({ network, wanted, browser, canSwitch, remember, from }), { agentSession: sessionId, way: agentWay(sessionId, projectId), closesTab: ({ outcome }) => outcome === "match" },
     ),
     // On the screen the agent's own page is read: a second tab would come in front of the text it typed.
     readAccount: async ({ projectId, network, sessionId }) => {
       const onScreen = computerBrowser?.get(sessionId);
-      if (onScreen) return readAccountOnPost(network, await onScreen.read());
-      if (!lentTabs.get(sessionId)) throw Object.assign(new Error("Open the post in the founder's Chrome first (noyau-browser open --chrome)."), { statusCode: 409, code: "noChromePage" });
-      const { outcome, seen } = await accountBrowser.use({ projectId, profileId: projects.get(projectId)?.profileId || primaryProfileId }, (browser) => checkAccount({ network, browser }), { closesTab: () => true });
+      const isBeside = claimedWay(sessionId) === "screen" && !showsAccountOnPost(network);
+      if (onScreen && !isBeside) return readAccountOnPost(network, await onScreen.readWhole());
+      if (!onScreen && !lentTabs.get(sessionId)) throw Object.assign(new Error("Open the post on the person's computer first (noyau-browser open <url>)."), { statusCode: 409, code: "noChromePage" });
+      const { outcome, seen } = await accountBrowser.use({ projectId, profileId: projects.get(projectId)?.profileId || primaryProfileId }, (browser) => checkAccount({ network, browser }), { closesTab: () => true, ...(isBeside ? { agentSession: sessionId, way: "screen", isBeside } : { way: "extension" }) });
       return outcome === "match" ? { state: "signedIn", handle: seen } : { state: outcome, handle: "" };
     },
+    readAgentPage: async (sessionId) => { const onScreen = sessionId ? computerBrowser?.get(sessionId) : null; return onScreen ? onScreen.readWhole() : (sessionId && await lentTabs.get(sessionId)?.read()) || null; },
+    readsComments: (projectId, network) => Boolean(answerWay(projectId, network)),
+    // The reader of a Mac gives neither the addresses of links nor the order of the page yet, nor does the one of Windows.
+    readingNeeds: () => ({ darwin: "helper", win32: "later" }[platform.name] || null),
+    showsAnswer: (lease) => claimPress.provesNow(lease),
+    proveOwnPost: ({ projectId, network, handle, postKey, sessionId }) => accountBrowser.use({ projectId, profileId: projects.get(projectId)?.profileId || primaryProfileId }, (browser) => proveOwnPost({ network, handle, postKey, browser }), { agentSession: sessionId, way: answerWay(projectId, network), closesTab: () => true }),
     canRestoreAlone: (profileId) => lentTabs.extensionOnline(profileId),
     closeAgentBrowser: async (sessionId, { browserKind = "unknown" } = {}) => {
       if (!sessionId) return false;
@@ -2800,6 +2849,10 @@ const tellReviewer = (profileId, item, message) => item.createdBy?.agentId && st
   ? threadService.send(profileId, item.createdBy.agentId, { message: `${message}\nFeedback: node ${playbooks.scriptPath} comments ${item.id}; then applied ${item.id} once addressed.`, full: true, callerName: "Review queue" })
   : null;
 app.use("/api/agent/comments", agentCommentRoutes({ comments, callerProject: playbookCaller }));
+app.use("/api/comment-actions", commentActionRoutes({
+  notices: sendNotices,
+  mayComment: (profileId) => Object.entries(projects.all()).some(([id, project]) => (project.profileId || primaryProfileId) === profileId && comments.answersAlone(id)),
+}));
 app.use("/api", commentRoutes({
   comments,
   readProject: (request) => requireProject(request, "read"),
@@ -4006,7 +4059,12 @@ for (const signal of ["SIGTERM", "SIGINT"]) process.prependOnceListener(signal, 
 app.use(missionBrowserRoutes({
   isCreatingKey, fillRefusal: (sessionId, fill) => accessSetups.fillRefusal(agentNames(sessionId), fill),
   sendGuard: commentSendGuard,
-  missionBrowsers, lentTabs, notifyConfirm: (sessionId, confirmation) => notifyScreenConfirm(sessionId, confirmation), computerBrowser: { route: (options) => computerBrowser.route(options), get: (id) => computerBrowser.get(id), stop: (id) => computerBrowser.stop(id) }, primaryProfileId, profileUploadDir, sessionVisible, store, vault, tellAgent: tellBrowserHandedBack,
+  claimPress,
+  prefersExtension: (sessionId, url) => {
+    const network = Object.keys(COMMENT_NETWORKS).find((id) => isOnNetwork(id, url));
+    return Boolean(network) && isAnswerWork(sessionId, url) && answerWay(store.get(sessionId).projectId, network) === "extension";
+  },
+  missionBrowsers, lentTabs, notifyConfirm: (sessionId, confirmation) => notifyScreenConfirm(sessionId, confirmation), computerBrowser: { route: (options) => computerBrowser.route(options), get: (id) => computerBrowser.get(id), stop: (id) => computerBrowser.stop(id), usable: (id) => computerBrowser.usable(id) }, primaryProfileId, profileUploadDir, sessionVisible, store, vault, tellAgent: tellBrowserHandedBack,
   vaultProject: (projectId, profileId) => (ownerAccess.ownedBy(projects.get(projectId), profileId) ? vaultScope(projectId) : null),
   notifyAsk: (sessionId, ask) => {
     const entry = store.get(sessionId);
@@ -4040,7 +4098,7 @@ const computerTasks = new ComputerTasks({
   createAgent: async ({ name, prompt, projectId, profileId }) => (await agentCommunication.create({ name, prompt, projectId, pickByQuota: true, callerName: "Computer task", profileId })).agent.sessionId,
   enable: async (sessionId) => setScreenControl(sessionId, true),
 });
-const computerBrowser = new ComputerBrowser({ screenControl, notifyEnable: notifyEnableCard, notifyAsk: notifyScreenAsk, prefersChrome: (sessionId) => playbooks.runOfAgent(sessionId)?.launchMode === "chrome" });
+const computerBrowser = new ComputerBrowser({ screenControl, readsWhole: isAnswerWork, notifyEnable: notifyEnableCard, notifyAsk: notifyScreenAsk, prefersChrome: (sessionId) => playbooks.runOfAgent(sessionId)?.launchMode === "chrome" });
 setInterval(async () => {
   if (!screenControl.sessions.size) return;
   const live = await tmux.list().catch(() => null);

@@ -64,6 +64,11 @@ test("openPage opens an address in the profile signed in to the account, and say
   await profiles.openPage("a@example.com", "https://example.com/");
   assert.deepEqual(launches, [["--force-renderer-accessibility", "--profile-directory=Profile 1", "https://example.com/"]]);
   await assert.rejects(profiles.openPage("b@example.com", "https://example.com/"), { statusCode: 409 });
+  const windows = [];
+  const beside = new ChromeProfiles({ localState: profiles.localState, launchArgs: [], spawn: (_command, args) => { windows.push(args); return {}; } });
+  await beside.openPage("a@example.com", "https://example.com/", { isNewWindow: true });
+  await beside.openPage("b@example.com", "https://example.com/", { isNewWindow: true });
+  assert.deepEqual(windows.map((args) => args.filter((arg) => arg !== "--force-renderer-accessibility")), [["--profile-directory=Profile 1", "--new-window", "https://example.com/"], ["--new-window", "https://example.com/"]], "a window beside opens in the Chrome in use when no profile has that address");
   await fs.rm(root, { recursive: true, force: true });
 });
 

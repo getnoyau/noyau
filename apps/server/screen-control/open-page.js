@@ -10,12 +10,14 @@ const GOOGLE_CHROME = /^google-chrome(?!-beta|-unstable)[^/]*\.desktop$/;
 // A service may not know its desktop, and a browser started for the agent must expose its pages to be read.
 export const desktopEnv = (env) => ({ ...env, DISPLAY: env.DISPLAY || ":0", ACCESSIBILITY_ENABLED: "1", GNOME_ACCESSIBILITY: "1" });
 
-export async function openInDefaultBrowser(url, { platformName, env = process.env, openChromeProfile = null, ask = run, open = openUrl, spawnImpl = heavySpawn("user-browser") }) {
+export async function openInDefaultBrowser(url, { platformName, env = process.env, openChromeProfile = null, isNewWindow = false, ask = run, open = openUrl, spawnImpl = heavySpawn("user-browser") }) {
   if (platformName !== "linux") return open(url, {});
   const desktop = desktopEnv(env);
   // Google Chrome as the default browser: its profile signed in to the agent's account, as before.
   if (openChromeProfile && GOOGLE_CHROME.test(await ask("xdg-settings", ["get", "default-web-browser"], desktop))) {
     if (await openChromeProfile(url).then(() => true, () => false)) return true;
   }
+  // Only Chrome is asked for a window of its own: elsewhere the page would open over the one to keep.
+  if (isNewWindow) return false;
   return open(url, { spawnImpl: (command, args, options) => spawnImpl(command, args, { ...options, env: desktop }) });
 }

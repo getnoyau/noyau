@@ -29,12 +29,20 @@ export const NO_PICTURES = "Pictures of the page are off for an agent that creat
 // isCreatingKey(sessionId): this agent was started by "Create it for me" (access-setup.js), whether it is done or not.
 // vault and vaultProject are optional: without them "Save to vault" answers 503.
 // notifyAsk(sessionId, ask) pushes "Your turn in the browser" to the owner's devices.
+// prefersExtension(sessionId, url): this page is read line by line, which only Noyau for Chrome does, even when computer control is on.
+// claimPress: what the agent of an answer under our own post may click, type and press (comments/claim-press.js).
 // tellAgent(sessionId, url): the user handed the mission browser back after taking it over without an ask.
-export function missionBrowserRoutes({ missionBrowsers, lentTabs = null, computerBrowser = null, sendGuard = null, primaryProfileId, profileUploadDir, sessionVisible, store, vault = null, vaultProject = () => null, isCreatingKey = () => false, fillRefusal = () => null, notifyAsk = async () => {}, notifyConfirm = async () => {}, tellAgent = () => {} }) {
+export function missionBrowserRoutes({ missionBrowsers, lentTabs = null, computerBrowser = null, sendGuard = null, prefersExtension = () => false, claimPress = { act: (_sessionId, action, perform) => perform(action) }, primaryProfileId, profileUploadDir, sessionVisible, store, vault = null, vaultProject = () => null, isCreatingKey = () => false, fillRefusal = () => null, notifyAsk = async () => {}, notifyConfirm = async () => {}, tellAgent = () => {} }) {
   const router = createRouter();
   // The computer tab (the founder's Chrome through the screen) answers like a lent tab: one set of routes for both.
   const lentOf = (sessionId) => computerBrowser?.get(sessionId) || lentTabs?.get(sessionId) || null;
   const browserKindOf = (sessionId) => (computerBrowser?.get(sessionId) ? "computer" : lentTabs?.get(sessionId) ? "lent" : missionBrowsers.get(sessionId) ? "server" : "unknown");
+  // Tabs opened through the extension while the agent's own way is the screen: for that work and its pages, nothing wider.
+  const workTabs = new WeakSet();
+  const workTabOf = (sessionId) => { const tab = lentTabs?.get(sessionId); return tab && workTabs.has(tab) ? tab : null; };
+  const WORK_TAB_ONLY = "This tab only serves the answers under our own posts. For another page, use: noyau-browser open <url>";
+  const assertNotWorkTab = (actor, sessionId) => { if (actor === "agent" && workTabOf(sessionId)) throw httpError(WORK_TAB_ONLY, 409); };
+  const assertWorkPlace = (sessionId, url) => { if (!prefersExtension(sessionId, url)) throw httpError(WORK_TAB_ONLY, 409); };
   const profileOf = (sessionId) => store.get(sessionId)?.profileId || primaryProfileId;
   // Read in the page itself: an address remembered from the last step says nothing of a link followed since.
   const addressOf = async (sessionId) => {
@@ -193,7 +201,10 @@ export function missionBrowserRoutes({ missionBrowsers, lentTabs = null, compute
   router.post("/api/sessions/:id/browser/open", handle(async ({ request, actor, sessionId }) => {
     sendGuard?.assertBrowserOpen({ sessionId, profileId: profileOf(sessionId), actor, url: request.body?.url });
     // The one routing point: the founder's Chrome through computer control when it is on, else the paths below.
-    const routed = actor === "agent" ? await computerBrowser?.route({ sessionId, profileId: store.get(sessionId)?.profileId || primaryProfileId, body: request.body }) : null;
+    const isWork = actor === "agent" && request.body?.browser !== "isolated" && Boolean(computerBrowser?.usable?.(sessionId)) && prefersExtension(sessionId, request.body?.url);
+    if (isWork) computerBrowser.stop(sessionId);
+    else if (actor === "agent" && workTabOf(sessionId)) lentTabs.stop(sessionId, "agent");
+    const routed = actor === "agent" && !isWork ? await computerBrowser?.route({ sessionId, profileId: store.get(sessionId)?.profileId || primaryProfileId, body: request.body }) : null;
     if (routed) {
       await missionBrowsers.close(sessionId);
       if (lentTabs?.get(sessionId)) lentTabs.stop(sessionId, "agent");
@@ -201,17 +212,19 @@ export function missionBrowserRoutes({ missionBrowsers, lentTabs = null, compute
     }
     const lent = lentOf(sessionId);
     if (lent) {
+      if (isWork) workTabs.add(lent);
       if (request.body?.url) await lent.act(actor, { type: "navigate", url: request.body.url }, { blockedPorts: lentTabs.blockedPorts });
       return lent.state();
     }
     // browser "chrome": the user's own Chrome through Noyau for Chrome; refused (409) when none is paired, never Chromium instead.
-    if (request.body?.browser === "chrome") {
+    if (isWork || request.body?.browser === "chrome") {
       if (!lentTabs) throw httpError("Chrome is not available on this server.", 409);
       const target = missionBrowserUrl(request.body?.url || "https://www.google.com/", lentTabs.blockedPorts);
       if (!target) throw httpError("Only http(s) addresses are allowed, and never Noyau itself.", 400);
       await missionBrowsers.close(sessionId);
       const entry = store.get(sessionId);
       const tab = lentTabs.request({ sessionId, profileId: entry?.profileId || primaryProfileId, url: target.toString(), agentName: entry?.name || "" });
+      if (isWork) workTabs.add(tab);
       return { ...tab.state(), chrome: true };
     }
     const session = await missionBrowsers.open(sessionId, { viewport: request.body?.viewport });
@@ -246,23 +259,33 @@ export function missionBrowserRoutes({ missionBrowsers, lentTabs = null, compute
     return { closed };
   }));
 
-  router.post("/api/sessions/:id/browser/action", handle(async ({ request, actor, sessionId }) => {
-    const action = request.body || {};
+  router.post("/api/sessions/:id/browser/action", handle((context) => {
+    const { request, actor, sessionId } = context;
+    const asked = request.body || {};
+    return actor === "agent" ? claimPress.act(sessionId, asked, (action, checks) => perform(context, action, checks)) : perform(context, asked);
+  }));
+
+  // recheck(): the last look before the press that publishes an answer; says: that step in words, for the person who may stop it.
+  async function perform({ request, actor, sessionId }, action, { recheck = null, says = "" } = {}) {
+    const workTab = actor === "agent" ? workTabOf(sessionId) : null;
+    if (workTab) assertWorkPlace(sessionId, action.type === "navigate" ? action.url : await workTab.addressNow());
     const browserKind = browserKindOf(sessionId);
     const lockedGuard = await assertAction({ sessionId, actor, action, browserKind });
     if (lockedGuard) await sendGuard.persistLock(lockedGuard);
     const lent = lentOf(sessionId);
+    if (recheck && browserKind !== "computer") await recheck();
     if (lent) {
-      const step = actor === "agent" ? await lent.act(actor, action, { blockedPorts: lentTabs.blockedPorts }) : await lent.input(action);
+      const step = actor === "agent" ? await lent.act(actor, action, { blockedPorts: lentTabs.blockedPorts, recheck, says }) : await lent.input(action);
       return { step, state: lent.state() };
     }
     const session = openSession(request);
     const step = await session.act(actor, action);
     return { step, state: session.state() };
-  }));
+  }
 
   // Only an image inside the agent's own working folder: the page never receives other files of this computer.
   router.post("/api/sessions/:id/browser/upload", handle(async ({ request, actor, sessionId }) => {
+    assertNotWorkTab(actor, sessionId);
     await assertAction({ sessionId, actor, action: { type: "upload" }, browserKind: browserKindOf(sessionId) });
     agentOnly(actor, "Pick the file in the page yourself.");
     const root = store.get(sessionId)?.cwd;
@@ -284,7 +307,11 @@ export function missionBrowserRoutes({ missionBrowsers, lentTabs = null, compute
     return { step, state: session.state() };
   }));
 
-  router.get("/api/sessions/:id/browser/read", handle(({ request, sessionId }) => (lentOf(sessionId) || openSession(request)).read()));
+  router.get("/api/sessions/:id/browser/read", handle(async ({ request, actor, sessionId }) => {
+    const page = await (lentOf(sessionId) || openSession(request)).read();
+    if (actor === "agent" && workTabOf(sessionId)) assertWorkPlace(sessionId, page.url);
+    return page;
+  }));
 
   // A picture could show the key this agent is creating: read masks keys, an image cannot.
   const noPictures = (sessionId) => { if (isCreatingKey(sessionId)) throw httpError(NO_PICTURES, 409); };
@@ -387,6 +414,7 @@ export function missionBrowserRoutes({ missionBrowsers, lentTabs = null, compute
 
   // generate: a new password, saved to the vault then typed; otherwise the vault value is typed.
   router.post("/api/sessions/:id/browser/fill-secret", handle(async ({ request, actor, sessionId }) => {
+    assertNotWorkTab(actor, sessionId);
     await assertAction({ sessionId, actor, action: { type: "fill-secret" }, browserKind: browserKindOf(sessionId) });
     const body = request.body || {};
     const session = browserOf(request);
@@ -414,6 +442,7 @@ export function missionBrowserRoutes({ missionBrowsers, lentTabs = null, compute
   // secret: the name the value takes in the entry (YOUTUBE_CLIENT_SECRET); the value goes from the page to the vault only.
   router.post("/api/sessions/:id/browser/save-secret", handle(({ request, actor, sessionId }) => {
     agentOnly(actor, "Only an agent saves a value from the page; you can add it in the vault yourself.");
+    assertNotWorkTab(actor, sessionId);
     const body = request.body || {};
     if (!validEntryName(body.name)) throw httpError(BAD_ENTRY_NAME, 400);
     if (!SECRET_FIELD.test(String(body.secret || ""))) throw httpError("Give the secret's name: --secret YOUTUBE_CLIENT_SECRET (letters, digits, _ . - : /).", 400);

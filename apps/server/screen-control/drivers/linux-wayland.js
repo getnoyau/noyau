@@ -394,6 +394,7 @@ export function linuxWaylandDriver({ env = process.env, tokenFile = null, comman
     },
 
     async readPage() { return readOf("page", {}, { note: "The accessibility service did not answer: use screenshots." }); },
+    async readDocument() { return readOf("document", {}, { note: "The accessibility service did not answer: use screenshots.", hasGap: true }); },
     async readPageOf(title) { return readOf("readpage", { title }, { note: "The accessibility service did not answer: use screenshots." }); },
     async readValueAt(point) {
       const reply = await readOf("value", { x: point.x, y: point.y }, { value: "" });

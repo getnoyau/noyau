@@ -3,6 +3,7 @@
 // the same calls as a tab lent through the extension, so `noyau-browser` and every playbook work unchanged; the router
 // below is the one place that decides between this, the extension and the isolated browser.
 import { behindListRefusal, controlsNamed, isBehindList, isSignIn, isUnplaced, labelsSeen, shownPage, unplacedRefusal } from "./screen-control/labels.js";
+import { cleanPageUrl } from "./chrome-extension.js";
 import { LentTab, fail } from "./lent-tabs.js";
 import { checkedKey, maskPage, noteShown, onlySecret, showsSecret } from "./mission-browser/secret-mask.js";
 import { missionBrowserUrl } from "./mission-browser/session.js";
@@ -14,6 +15,12 @@ const MAX_SCROLL_PX = 5000;
 const SETTLE_MS = 350;
 const WAIT_POLL_MS = 500;
 const MAX_WAIT_MS = 60_000;
+const WHOLE_TRIES = 3;
+const BESIDE_POLL_MS = 250;
+const BESIDE_WAIT_MS = 12_000;
+// A window of ours shows its page by then, or it is not known to be ours.
+const BESIDE_SITE_MS = 6_000;
+const BROWSER_WINDOW = /chrom/i;
 const FIELD_TAGS = new Set(["input", "textarea", "select"]);
 const KEY_FIELD_TAGS = new Set(["input", "textarea"]);
 const CHOICE_TAGS = new Set(["select", "button", "input", "combobox"]);
@@ -72,11 +79,30 @@ function changeBetween(before, after) {
   return { changed: true, from: { url: before.url, title: before.title }, to: { url: after.url, title: after.title } };
 }
 
+const PARTLY_READ = "Only a part of this page could be read: what is missing may matter.";
+const ENDS_EARLY = "The page is longer than what was read: its end is missing.";
+// What the page says from its first line to its last. draftFields: how many text fields hold something, null when nobody can know.
+function wholePage({ url, lines = [], links = [], fields = [], isTruncated = false, hasGap = false, note }, seen) {
+  const isKnown = !isTruncated && !hasGap && fields.every(({ isFilled }) => isFilled !== null);
+  return {
+    // Another page than the one whose controls were read just after: neither says anything of the other.
+    url: url || seen.url, hasGap: hasGap || !url, isTruncated, lines, links: links.map(({ label, href }) => ({ label, href: cleanPageUrl(href) })),
+    text: lines.map(({ text }) => text).join("\n"), draftFields: isKnown ? fields.filter(({ isFilled }) => isFilled).length : null,
+    note: [seen.note, note || (hasGap ? PARTLY_READ : isTruncated ? ENDS_EARLY : "")].filter(Boolean).join(" "),
+  };
+}
+
 export class ComputerTab extends LentTab {
-  constructor({ sessionId, profileId, url, now, screenControl, notifyAsk = async () => {} }) {
+  // readsWhole(sessionId, url): this page is read to its end, in its own order (somebody's comment has to be found in it).
+  constructor({ sessionId, profileId, url, now, screenControl, notifyAsk = async () => {}, readsWhole = () => false }) {
     super({ sessionId, profileId, tokenId: "computer", url, title: "", now, mode: "lend" });
     this.screenControl = screenControl;
     this.notifyAsk = notifyAsk;
+    this.readsWhole = readsWhole;
+    // The window to work in when it is known by its id, and the one Noyau opened beside it.
+    this.windowId = null;
+    this.beside = null;
+    this.hasOpened = false;
     this.computer = true;
   }
 
@@ -175,6 +201,12 @@ export class ComputerTab extends LentTab {
   // The page of the window the agent works in, brought to the front first: another window or another Chrome process is
   // never a reason to fail. With no browser window at all, Chrome is launched on the page.
   async ensureFront(session) {
+    if (this.windowId) {
+      if (await session.showWindow(this.windowId)) return true;
+      // The window beside is gone: another one is never read in its place.
+      if (this.beside) throw fail("The window Noyau opened to read the account is gone: nothing is sent.", 409, "windowLost");
+      this.windowId = null;
+    }
     const windows = await session.browserWindows();
     if (!windows) return true;
     if (!windows.length) {
@@ -193,13 +225,14 @@ export class ComputerTab extends LentTab {
     return session.focusTitled(target.title);
   }
 
-  async act(actor, rawAction) {
+  // recheck(): asked once more after the 3 seconds of the announcement, just before the action. says: the step in the words of the banner.
+  async act(actor, rawAction, { recheck = null, says = "" } = {}) {
     const session = await this.session();
     const type = String(rawAction?.type || "");
     // One announced step for the founder (Supervised): its small actions follow without a second wait.
-    const label = `${type} ${rawAction?.selector || rawAction?.url || rawAction?.text || rawAction?.key || ""}`.trim();
+    const label = says || `${type} ${rawAction?.selector || rawAction?.url || rawAction?.text || rawAction?.key || ""}`.trim();
     const done = actor === "agent"
-      ? await this.onceUnlocked(() => session.batch(label, () => this.perform(actor, rawAction), { isMutating: !NON_MUTATING.has(type) }), { canRepeat: NON_MUTATING.has(type) })
+      ? await this.onceUnlocked(() => session.batch(label, async () => { await recheck?.(); return this.perform(actor, rawAction); }, { isMutating: !NON_MUTATING.has(type) }), { canRepeat: NON_MUTATING.has(type) })
       : await this.perform(actor, rawAction);
     if (actor !== "agent" || !CAPTCHA_AFTER.has(rawAction?.type)) return done;
     const outcome = await this.holdForCaptcha();
@@ -293,6 +326,8 @@ export class ComputerTab extends LentTab {
         if (!target) throw fail("Only http(s) addresses are allowed, and never Noyau itself.", 400);
         const done = await step({ type: "open", url: target.toString() });
         this.url = target.toString();
+        this.hasOpened = true;
+        if (!this.beside) this.windowId = null;
         await pause(NAVIGATE_SETTLE_MS);
         return done;
       }
@@ -390,32 +425,73 @@ export class ComputerTab extends LentTab {
   }
 
   // What the agent asked to read: the one place that tells it what the person did meanwhile.
-  read() {
-    return this.onceUnlocked(() => this.readForAgent(), { canRepeat: true });
+  // isWhole: it asked for the page to its end, and is told whether a field holds something, as Noyau for Chrome tells it.
+  read({ isWhole = false } = {}) {
+    return this.onceUnlocked(() => this.readForAgent({ isWhole }), { canRepeat: true });
   }
 
-  async readForAgent() {
+  async readForAgent({ isWhole = false } = {}) {
     const session = await this.session();
     if (session.controller === "agent") session.noteLook();
     const before = this.lastRead;
-    const page = await this.readPage();
+    const page = await this.readPage({ isWhole: isWhole || this.readsWhole(this.sessionId, this.url) });
     // The places it gives are clicked next: that click is compared with this moment, not with an older screenshot.
     await session.lookAgain();
     const handBack = session.takeHandBack();
     this.lastRead = pageMark(page);
-    const shown = shownPage(page);
+    const { lines: _lines, links: _links, draftFields, ...rest } = page;
+    const told = isWhole ? { ...rest, draftFields } : rest;
+    const shown = shownPage(told);
     return maskPage(this, handBack ? { handBack: { ...handBack, ...changeBetween(before, this.lastRead) }, ...shown } : shown);
   }
 
   // Unmasked: for what Noyau does itself (find a control, save a key), never for an answer.
-  async readPage() {
+  // An empty field answers with its own name; no answer at all proves nothing.
+  async fieldState({ label, center }) {
+    const session = await this.session();
+    const value = String(await session.readValueAt(center).catch(() => "") || "").trim();
+    if (!value) return "unknown";
+    // The browser's own address bar is on the screen too.
+    const bare = (address) => String(address || "").replace(/^https?:\/\//, "").replace(/^www\./, "").replace(/\/+$/, "");
+    if (this.url && bare(value) === bare(this.url)) return "empty";
+    return label && value === String(label).trim() ? "empty" : "filled";
+  }
+
+  // The typed field keeps the keyboard until something else is clicked; what is under a point is only a part of a long text.
+  async fieldText(selector) {
+    const session = await this.session();
+    await this.ensureFront(session);
+    const focused = await session.focusedText();
+    if (focused !== null) return focused;
+    return String(await session.readValueAt((await this.target(selector)).point) || "");
+  }
+
+  // For the server only: every control of the page, and its text to the end.
+  readWhole() {
+    return this.onceUnlocked(() => this.readPage({ isWhole: true }), { canRepeat: true });
+  }
+
+  // While a page loads, a part of it can go away under the reader: read again before saying that something is missing.
+  async readDocument(session) {
+    let whole;
+    for (let turn = 0; turn < WHOLE_TRIES; turn += 1) {
+      if (turn) await pause(SETTLE_MS * 2);
+      whole = await session.readDocument();
+      if (!whole.hasGap) break;
+    }
+    return whole;
+  }
+
+  async readPage({ isWhole = false } = {}) {
     const session = await this.session();
     // The person is solving a bot check: reading waits for them instead of failing or asking again.
     if (session.ask?.captcha && await this.holdForCaptcha() === "waiting") throw fail("Still waiting for the person to solve the captcha: call again to keep waiting.", 409, "captcha-waiting");
     if (session.controller === "agent" && await session.isPasswordAsked().catch(() => false)) throw fail(UNLOCK_NEEDED, 409, "unlock-needed");
     session.isUnseen = false;
     await this.ensureFront(session);
-    const { page } = await session.act("agent", { type: "read", isInternal: true });
+    const whole = isWhole ? await this.readDocument(session) : null;
+    const { page: seen } = await session.act("agent", { type: "read", isInternal: true });
+    const page = whole ? { ...seen, ...wholePage(whole, seen) } : seen;
     noteShown(this, page);
     this.url = page.url || this.url;
     this.seenUrl = page.url || null;
@@ -423,16 +499,96 @@ export class ComputerTab extends LentTab {
     const captcha = detectCaptcha(page);
     const read = {
       url: this.url, title: this.title, text: String(page.text || ""), isTruncated: false, untrusted: true,
+      ...(whole ? { isTruncated: page.isTruncated, hasGap: page.hasGap, lines: page.lines, links: page.links, draftFields: page.draftFields } : {}),
       ...(captcha ? { captcha } : {}),
       ...(page.note ? { note: page.note } : {}),
       ...(page.withoutPlaces ? { withoutPlaces: true } : {}),
       ...(page.hasOpenList ? { hasOpenList: true } : {}),
       ...(page.unplaced?.length ? { unplaced: page.unplaced } : {}),
-      controls: (page.controls || []).map((control) => ({ tag: control.tag, type: control.type || "", label: control.label || "", href: "", selector: "", center: { x: Math.round(control.x + control.width / 2), y: Math.round(control.y + control.height / 2) }, ...(control.checked === undefined ? {} : { checked: control.checked }), ...(control.inMenu ? { inMenu: true } : {}), ...(control.inBrowserList ? { inBrowserList: true } : {}) })),
+      controls: (page.controls || []).map((control) => ({ tag: control.tag, type: control.type || "", label: control.label || "", href: cleanPageUrl(control.href), selector: "", center: { x: Math.round(control.x + control.width / 2), y: Math.round(control.y + control.height / 2) }, ...(control.checked === undefined ? {} : { checked: control.checked }), ...(control.inMenu ? { inMenu: true } : {}), ...(control.inBrowserList ? { inBrowserList: true } : {}) })),
     };
     // What the page was before the person acted stays, until the agent is told.
     if (!session.handBack) this.lastRead = pageMark(read);
     return read;
+  }
+
+  // ---------- a window of Noyau's own beside the page, which stays as it is, typed text included ----------
+
+  // The new window is the one Chrome opened between two lists, known by its id. When that is not clear, nothing goes on and nothing is closed.
+  // isSiteAsked(asked, address), isSamePage(address, wanted): how the window that opened, and the page to come back to, are known by what they show.
+  async openBeside(url, { isSiteAsked, isSamePage }) {
+    const session = await this.session();
+    if (this.hasOpened) await this.bringBack(session, isSamePage);
+    const listed = await session.openWindows();
+    const before = new Set(listed.map(({ id }) => id));
+    const home = listed.find(({ isActive }) => isActive)?.id || null;
+    await session.act("agent", { type: "open", url, isNewWindow: true, skipsEffect: true });
+    const opened = async () => (await session.openWindows()).filter((window) => !before.has(window.id) && BROWSER_WINDOW.test(`${window.app} ${window.appId || ""}`));
+    let found = [];
+    for (const deadline = this.now() + BESIDE_WAIT_MS; !found.length && this.now() < deadline;) {
+      await pause(BESIDE_POLL_MS);
+      found = await opened();
+    }
+    // Another one may come right after it.
+    await pause(BESIDE_POLL_MS * 2);
+    let isOurs = false;
+    for (const deadline = this.now() + BESIDE_SITE_MS; found.length === 1 && !isOurs;) {
+      isOurs = await session.showWindow(found[0].id) && isSiteAsked(url, await this.addressInFront(session));
+      if (isOurs || this.now() >= deadline) break;
+      await pause(BESIDE_POLL_MS);
+      found = await opened();
+    }
+    found = await opened();
+    if (found.length !== 1 || !isOurs) {
+      if (home) await session.showWindow(home);
+      throw fail("Noyau could not tell which Chrome window it had just opened: it left them all open, and nothing is sent.", 409, "windowUnknown");
+    }
+    this.beside = { id: found[0].id, home, isOwnHome: this.hasOpened, homeUrl: this.url, tabs: 1, asked: url, opened, isSiteAsked };
+    this.windowId = found[0].id;
+    this.url = url;
+  }
+
+  // What the window in front shows; "" when it cannot be read, or may not be.
+  async addressInFront(session) {
+    return String((await session.readDocument().catch(() => null))?.url || "");
+  }
+
+  // The page of the comment comes in front, known by its address: a window of the person is never taken for it.
+  async bringBack(session, isSamePage) {
+    const isShown = async () => isSamePage(await this.addressInFront(session), this.url);
+    await this.ensureFront(session);
+    if (await isShown()) return;
+    const listed = await session.openWindows();
+    for (const { id } of listed.filter((window) => BROWSER_WINDOW.test(`${window.app} ${window.appId || ""}`))) {
+      if (await session.showWindow(id) && await isShown()) { this.windowId = id; return; }
+    }
+    const front = listed.find(({ isActive }) => isActive);
+    if (front) await session.showWindow(front.id);
+    throw fail("The page you were on is no longer the one in Chrome: read the page (or open the post again), then try again. Nothing is sent.", 409, "pageChanged");
+  }
+
+  // Another address in the same window: Chrome opens it in the window that is in front.
+  async goBeside(url) {
+    const session = await this.session();
+    if (!await session.showWindow(this.beside.id)) throw fail("The window Noyau opened to read the account is gone: nothing is sent.", 409, "windowLost");
+    await session.act("agent", { type: "open", url, skipsEffect: true });
+    this.beside.tabs += 1;
+    this.beside.asked = url;
+    this.url = url;
+    await pause(NAVIGATE_SETTLE_MS);
+  }
+
+  // Closes that window, by its id, and comes back to the page. A tab that Noyau did not open there, another site, or one more new window keeps it open.
+  async closeBeside() {
+    const { beside } = this;
+    if (!beside) return;
+    Object.assign(this, { beside: null, windowId: beside.isOwnHome ? beside.home : null, url: beside.homeUrl });
+    const session = await this.session();
+    if (await session.showWindow(beside.id)) {
+      const { tabs, url } = await session.readDocument();
+      if (tabs === beside.tabs && beside.isSiteAsked(beside.asked, url) && (await beside.opened()).length === 1) await session.closeWindow(beside.id);
+    }
+    if (beside.home && !await session.showWindow(beside.home)) throw fail("The page of the comment did not come back in front: nothing is sent.", 409, "windowLost");
   }
 
   // The founder's one-tap approval card (sign-in, payment, deletion, public post): the agent waits, the card is theirs.
@@ -496,8 +652,8 @@ export class ComputerTab extends LentTab {
 //   otherwise: today's path (Chrome through the extension, else the isolated browser); where the computer would help,
 //   the founder is offered the Enable card, once in a while.
 export class ComputerBrowser {
-  constructor({ screenControl, now = () => Date.now(), notifyEnable = async () => {}, notifyAsk = async () => {}, prefersChrome = () => false }) {
-    Object.assign(this, { screenControl, now, notifyEnable, notifyAsk, prefersChrome });
+  constructor({ screenControl, now = () => Date.now(), notifyEnable = async () => {}, notifyAsk = async () => {}, prefersChrome = () => false, readsWhole = () => false }) {
+    Object.assign(this, { screenControl, now, notifyEnable, notifyAsk, prefersChrome, readsWhole });
     this.tabs = new Map();
     this.declined = new Map();
   }
@@ -524,6 +680,12 @@ export class ComputerBrowser {
     return true;
   }
 
+  tabOf({ sessionId, profileId, url }) {
+    const tab = this.tabs.get(sessionId) || new ComputerTab({ sessionId, profileId, url, now: this.now, screenControl: this.screenControl, notifyAsk: this.notifyAsk, readsWhole: this.readsWhole });
+    this.tabs.set(sessionId, tab);
+    return tab;
+  }
+
   // -> the tab's state when this open goes to the computer, null when the caller continues with today's path.
   async route({ sessionId, profileId, body }) {
     const requested = body?.browser;
@@ -533,8 +695,7 @@ export class ComputerBrowser {
     if (this.usable(sessionId)) {
       const target = missionBrowserUrl(body?.url || "https://www.google.com/", []);
       if (!target) throw fail("Only http(s) addresses are allowed, and never Noyau itself.", 400);
-      const tab = this.tabs.get(sessionId) || new ComputerTab({ sessionId, profileId, url: target.toString(), now: this.now, screenControl: this.screenControl, notifyAsk: this.notifyAsk });
-      this.tabs.set(sessionId, tab);
+      const tab = this.tabOf({ sessionId, profileId, url: target.toString() });
       await tab.act("agent", { type: "navigate", url: target.toString() });
       return { ...tab.state(), chrome: true };
     }

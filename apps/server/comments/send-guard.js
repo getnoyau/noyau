@@ -5,6 +5,7 @@
 // - Once typing starts: the tab is locked synchronously (and persisted on disk) against all further agent actions; the person's clicks still work.
 // - Scope is limited to the same person's profile: other users' browsers and screens are never affected, and unknown screen windows are not blocked.
 // - Confirmation reads only non-editable page text from the server (never agent-supplied text) and keeps nothing else of the page.
+import { holdsKeys, onOneLine } from "./typed-text.js";
 
 const NETWORK_HOSTS = {
   youtube: ["youtube.com", "youtu.be"],
@@ -25,13 +26,12 @@ const NETWORK_TITLE_HINTS = {
 };
 
 const ALLOWED_WHILE_PREPARING = new Set(["scroll", "click", "type", "fill", "wait-text", "read"]);
-const LINE_BREAK = /[\r\n\u2028\u2029]/;
 const fail = (message, statusCode = 403, code) => Object.assign(new Error(message), { statusCode, ...(code ? { code } : {}) });
 const hostMatches = (hostname, allowed) => hostname === allowed || hostname.endsWith(`.${allowed}`);
 const normalizeSpace = (text) => String(text ?? "").replace(/\s+/g, " ").trim();
 
 // Line breaks are removed before typing because Enter sends on Instagram, Facebook, TikTok, Threads, X and YouTube.
-export const sanitizePreparedText = (text) => String(text ?? "").replace(/[\r\n\u2028\u2029]+/g, " ").replace(/\s+/g, " ").trim();
+export const sanitizePreparedText = onOneLine;
 
 function hostOf(value) {
   try { return new URL(String(value || "")).hostname.toLowerCase(); } catch { return ""; }
@@ -239,7 +239,7 @@ export class CommentSendGuard {
     }
     if (type === "type" || type === "fill") {
       const raw = String(action?.text ?? "");
-      if (LINE_BREAK.test(raw)) {
+      if (holdsKeys(raw)) {
         throw fail("Send guard: line breaks are refused because Enter can send the comment.", 403, "sendGuardLineBreak");
       }
       if (raw !== own.text) {

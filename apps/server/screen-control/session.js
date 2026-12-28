@@ -15,6 +15,7 @@ import { noteShown } from "../mission-browser/secret-mask.js";
 import { NOT_A_PASSWORD_FIELD } from "../mission-browser/secrets.js";
 import { CANCEL_POWER, focusToCancel, isCancel, isPowerChord, isPowerDialog } from "./power-choices.js";
 import { POWER_STILL_OPEN, PowerGuard } from "./power-guard.js";
+import { StopWindow } from "./stop-window.js";
 import { AGENT_MAX_WIDTH_PX, scaledSize, toScreenPoint, toScreenRegion, toViewBox, windowAt } from "./scale.js";
 
 const MAX_STEPS = 200;
@@ -50,7 +51,6 @@ const BUTTONS = new Set(["left", "middle", "right"]);
 export const MODES = ["supervised", "autonomous"];
 // What changes something on screen: in Supervised mode each of these shows for a moment, and the founder can stop it.
 const MUTATING = new Set(["click", "type", "press", "scroll", "drag"]);
-const STOP_WINDOW_MS = 3000;
 // Text longer than this goes through the clipboard; so does any non-ASCII text.
 const PASTE_FROM_CHARS = 40;
 const VERIFY_SETTLE_MS = 250;
@@ -78,7 +78,6 @@ const NAMED_RETRY_MS = 400;
 const PARTIAL_TRIES = 2;
 const LAST_ACTION_MS = 2000;
 const BROWSERS = /chrom|firefox|msedge|microsoft.edge|brave|opera|vivaldi|safari/i;
-const STOP_SLICE_MS = 100;
 export const PLAN_NEEDED = "Supervised mode: show your plan first. Run noyau-screen plan \"1. first step\" \"2. second step\" (or noyau-browser confirm plan \"...\"), wait for the founder's approval, then act. In Autonomous mode there is no plan to approve.";
 
 // What a driver does not name is as on Linux and Windows.
@@ -104,15 +103,18 @@ const UNREADABLE = "The system did not say what is on the screen (window in fron
 // Only a sentence the driver wrote for the agent passes; its technical errors do not.
 const unreadable = (error) => { throw httpError(error?.isForAgent ? error.message : UNREADABLE, 503); };
 
-// onStop: the user pressed the stop shortcut; openPage(url): opens a page in the founder's signed-in Chrome, gives its site.
+const SHOW_TURNS = 12;
+const centerOf = ({ x, y, width, height }) => ({ x: Math.round(x + width / 2), y: Math.round(y + height / 2) });
+// onStop: the user pressed the stop shortcut; openPage(url): opens a page in the founder's signed-in Chrome, gives its site;
+// onActionStopped(): the user stopped an announced action within its 3 seconds.
 export class ScreenSession {
-  constructor({ sessionId, driver, now = () => Date.now(), onStep = () => {}, onStop = () => {}, openPage = null, mode = "supervised", onMode = () => {}, onKept = null }) {
+  constructor({ sessionId, driver, now = () => Date.now(), onStep = () => {}, onStop = () => {}, openPage = null, mode = "supervised", onMode = () => {}, onKept = null, onActionStopped = () => {} }) {
     this.onKept = onKept;
-    Object.assign(this, { sessionId, driver, now, onStep, onStop, openPage, onMode });
+    Object.assign(this, { sessionId, driver, now, onStep, onStop, openPage, onMode, onActionStopped });
     this.openedAtMs = now();
     this.mode = MODES.includes(mode) ? mode : "supervised";
     this.planApproved = false;
-    this.pendingStop = null;
+    this.stopWindow = new StopWindow({ now, onChange: () => this.broadcast("state", this.state()) });
     // Follows the calls made by a batch, so an action sent by someone else meanwhile is not taken for one of its steps.
     this.batchScope = new AsyncLocalStorage();
     this.announcements = Promise.resolve();
@@ -183,10 +185,12 @@ export class ScreenSession {
       confirm: this.confirmations.view(),
       mode: this.mode,
       planApproved: this.planApproved,
-      pendingStop: this.pendingStop && { label: this.pendingStop.label, untilMs: this.pendingStop.untilMs },
+      pendingStop: this.pendingStop,
       url: "",
     };
   }
+
+  get pendingStop() { return this.stopWindow.view(); }
 
   isWatched() {
     return [...this.subscribers.values()].some(Boolean);
@@ -568,16 +572,15 @@ export class ScreenSession {
           attempt -= 1;
         }
       }
-      const placed = (control) => ({ x: Math.round(control.x + control.width / 2), y: Math.round(control.y + control.height / 2) });
-      // The control that is meant may be the one that did not answer: a toolbar button of the same name would be clicked instead.
+            // The control that is meant may be the one that did not answer: a toolbar button of the same name would be clicked instead.
       if (page.isPartial) throw httpError(`${page.note} Nothing was clicked: "${label}" may be in the part that is missing. Take a screenshot and click it by its place.`, 409);
       if (!found.length) throw httpError(`No control shows "${label}" in the window in front (${page.title || "no title"}). ${labelsSeen(page.controls) ? `It has: ${labelsSeen(page.controls)}.` : page.note || "It names no control: use screenshots."}`, 404);
       let same = found.filter((control) => rankOf(control, label) === rankOf(found[0], label));
       // An open menu takes the next click: its entry is meant, not the toolbar button with the same name.
       if (same.some((control) => control.inMenu)) same = same.filter((control) => control.inMenu);
       const [target] = same;
-      if (same.length > 1) throw httpError(`${same.length} controls match "${label}": ${same.slice(0, 5).map((control) => `[${control.tag}] ${control.label} at ${placed(control).x} ${placed(control).y}`).join(" ; ")}. Click the right one by its place.`, 409);
-      const step = await this.act("agent", { type: "click", ...placed(target), button, count, ...(intent || isSignIn(target, page.controls) ? { intent: intent || "sign-in" } : {}) });
+      if (same.length > 1) throw httpError(`${same.length} controls match "${label}": ${same.slice(0, 5).map((control) => `[${control.tag}] ${control.label} at ${centerOf(control).x} ${centerOf(control).y}`).join(" ; ")}. Click the right one by its place.`, 409);
+      const step = await this.act("agent", { type: "click", ...centerOf(target), button, count, ...(intent || isSignIn(target, page.controls) ? { intent: intent || "sign-in" } : {}) });
       return { ...step, control: { tag: target.tag, label: target.label } };
     });
   }
@@ -722,7 +725,7 @@ export class ScreenSession {
       // A browser the person names, else the one this computer uses.
       const browser = action.browser ? await this.allowedApp(action.browser) : null;
       if (browser && !BROWSERS.test(`${browser.name} ${browser.bundleId}`)) throw httpError(`${browser.name} is not a web browser.`, 400);
-      return { action: "open", fields: { site: await this.openPage(String(action.url || ""), browser) } };
+      return { action: "open", fields: { site: await this.openPage(String(action.url || ""), browser, { isNewWindow: action.isNewWindow === true }) } };
     }
     if (actor === "agent" && type === "open-app") {
       const app = await this.allowedApp(action.name);
@@ -825,6 +828,53 @@ export class ScreenSession {
     this.logStep("agent", "focus", { title: String(title).slice(0, MAX_LOGGED_CHARS) });
     await pause(FOCUS_SETTLE_MS * 2);
     return true;
+  }
+
+  // ---------- for Noyau's own checks, never an action of the agent ----------
+
+  // The whole web page in front, in its own order. Anything that says it is not whole proves nothing.
+  async readDocument() {
+    this.assertCanAct("agent");
+    await this.assertUnlocked();
+    await this.assertNotDenied();
+    const whole = await this.driver.readDocument?.();
+    if (!whole) return { note: "This computer cannot read a page to its end.", hasGap: true };
+    const view = scaledSize(this.screen);
+    // center: where a button that shows is clicked, in the same measure as the controls of a page.
+    return { ...whole, ...(whole.lines ? { lines: whole.lines.map(({ box, ...line }) => (box ? { ...line, center: centerOf(toViewBox(box, view)) } : line)) } : {}) };
+  }
+
+  // What the field that has the keyboard holds; null when nothing can say.
+  async focusedText() {
+    this.assertCanAct("agent");
+    await this.assertNotDenied();
+    return await this.driver.fieldValue?.() ?? null;
+  }
+
+  get closesWindows() { return Boolean(this.driver.closeWindow); }
+
+  async openWindows() {
+    this.assertCanAct("agent");
+    return this.driver.windows();
+  }
+
+  // true once this very window is the one in front.
+  async showWindow(id) {
+    for (let turn = 0; turn < SHOW_TURNS; turn += 1) {
+      const window = (await this.openWindows()).find((item) => item.id === id);
+      if (!window) return false;
+      if (window.isActive) return true;
+      await this.driver.focusWindow(id);
+      await pause(FOCUS_SETTLE_MS);
+    }
+    return false;
+  }
+
+  // id: a window Noyau opened, known by nothing else than its id.
+  async closeWindow(id) {
+    this.assertCanAct("agent");
+    this.logStep("agent", "close-window", {});
+    return this.driver.closeWindow(id);
   }
 
   // The text shown under a point (a key a console displays); only used to store it in the vault.
@@ -1070,17 +1120,12 @@ export class ScreenSession {
     this.assertCanAct("agent");
     if (this.turn !== turn) throw httpError(TAKEN_OVER, 409);
     if (!this.planApproved) throw httpError(PLAN_NEEDED, 409);
-    const until = this.now() + STOP_WINDOW_MS;
-    const pending = { label: String(label || "").slice(0, MAX_LOGGED_CHARS), untilMs: until, cancelled: false };
-    this.pendingStop = pending;
-    this.broadcast("state", this.state());
-    while (this.now() < until && !pending.cancelled && this.turn === turn && !this.isClosed) await pause(STOP_SLICE_MS);
-    this.pendingStop = null;
-    if (pending.cancelled) this.planApproved = false;
+    const isStopped = await this.stopWindow.run(label, () => this.turn !== turn || this.isClosed);
+    if (isStopped) { this.planApproved = false; this.onActionStopped(); }
     this.broadcast("state", this.state());
     this.assertCanAct("agent");
     if (this.turn !== turn) throw httpError(TAKEN_OVER, 409);
-    if (pending.cancelled) throw httpError("The founder stopped this action in its 3-second window. Do not repeat it: ask what they want, or show a new plan.", 409);
+    if (isStopped) throw httpError("The founder stopped this action in its 3-second window. Do not repeat it: ask what they want, or show a new plan.", 409);
   }
 
   // The batch this call belongs to, while it runs.
@@ -1110,8 +1155,8 @@ export class ScreenSession {
 
   stopPending() {
     if (!this.pendingStop) throw httpError("Too late to stop only this action: it has started. Stop or Take back ends the agent's control.", 404);
-    this.pendingStop.cancelled = true;
     this.logStep("user", "stop-action", { note: this.pendingStop.label });
+    this.stopWindow.stop();
     return { ok: true };
   }
 

@@ -4,7 +4,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { COMMENT_NETWORKS } from "../../../packages/shared/comment-networks.js";
+import { COMMENT_NETWORKS, OWN_ON_COMPUTER } from "../../../packages/shared/comment-networks.js";
 import { UNAVAILABLE } from "../screen-control/drivers.js";
 import { CommentService } from "./comment-service.js";
 import { createHelperPermissions, missingPiece } from "../screen-control/missing-piece.js";
@@ -59,7 +59,13 @@ test("no step offered on any network, in any mode, is refused by the server", as
           assert.deepEqual([setup(network).code, setup(network).action], ["screenHelper", "computer"]);
           await comments.setNetwork("p1", network, start);
         }
-        assert.ok(![own?.action, own?.alsoAction].includes("useComputer"), `${network}: answers have no way from the computer`);
+        const isOwnOffered = [own?.action, own?.alsoAction].includes("useComputer");
+        assert.equal(isOwnOffered, OWN_ON_COMPUTER.has(network) && ["copy", "tap", "auto"].includes(ownMode), `${network} ${ownMode}: only where the server accepts it`);
+        if (isOwnOffered) {
+          await assert.rejects(comments.setNetwork("p1", network, { ownMode: "browserAuto" }), { code: "consentNotConfirmed" });
+          await comments.setNetwork("p1", network, { ownMode: "browserAuto", confirmOwnConsent: true });
+          await comments.setNetwork("p1", network, start);
+        }
         if (own?.action === "byHand") await comments.setNetwork("p1", network, { ownMode: "copy" });
       }
     }

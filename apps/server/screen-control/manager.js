@@ -30,8 +30,8 @@ export class ScreenControl {
   // mouse; openPage(sessionId, url): see ScreenSession.
   // isMasterOn(): the computer owner's global "Computer control" option (off by default); canRequest(sessionId): this
   // agent may ask for it (an agent the owner stopped may not).
-  constructor({ dataDir, isEnabled, isMasterOn = () => true, canRequest = () => true, turnOff = async () => {}, chromeHolder = () => null, openPage = null, pick = pickDriver, nameOf = () => "", getMode = null, saveMode = () => {}, getDefaultMode = () => null, setupNeed = null, onKept = null, now = () => Date.now(), presenceCheckMs = PRESENCE_CHECK_MS, probeTimeoutMs = PROBE_TIMEOUT_MS }) {
-    Object.assign(this, { root: path.join(dataDir, "screen-control"), isEnabled, isMasterOn, canRequest, turnOff, chromeHolder, openPage, pick, nameOf, saveMode, getDefaultMode, setupNeed, now, presenceCheckMs, probeTimeoutMs, onKept });
+  constructor({ dataDir, isEnabled, isMasterOn = () => true, canRequest = () => true, turnOff = async () => {}, chromeHolder = () => null, openPage = null, pick = pickDriver, nameOf = () => "", getMode = null, saveMode = () => {}, getDefaultMode = () => null, setupNeed = null, onKept = null, onActionStopped = () => {}, now = () => Date.now(), presenceCheckMs = PRESENCE_CHECK_MS, probeTimeoutMs = PROBE_TIMEOUT_MS }) {
+    Object.assign(this, { root: path.join(dataDir, "screen-control"), isEnabled, isMasterOn, canRequest, turnOff, chromeHolder, openPage, pick, nameOf, saveMode, getDefaultMode, setupNeed, now, presenceCheckMs, probeTimeoutMs, onKept, onActionStopped });
     this.alerted = new Set();
     this.silent = null;
     this.probing = null;
@@ -108,6 +108,12 @@ export class ScreenControl {
   silence() {
     return this.silent && this.now() - this.silent.atMs < SILENT_KEPT_MS ? this.silent.message : null;
   }
+
+  // Whether a page can be read to its end here (somebody's comment).
+  readsDocuments() { return Boolean(this.pick().driver?.readDocument); }
+
+  // Whether Noyau can open a window of its own beside a page, and close that very one.
+  closesWindows() { return Boolean(this.pick().driver?.closeWindow); }
 
   // Whether this agent drives the owner's Chrome through the screen, and so gets no other way to it: Claude in Chrome would
   // bypass the sites off limits, the confirmation cards and the live view. launching: an agent whose record is not saved yet.
@@ -224,7 +230,8 @@ export class ScreenControl {
       onMode: (mode) => { this.modes.set(sessionId, mode); this.saveMode(sessionId, mode); },
       onStop: () => { void this.stop(sessionId); },
       onKept: () => this.onKept?.(sessionId),
-      openPage: this.openPage && ((url, browser) => this.openPage(sessionId, url, browser)),
+      onActionStopped: () => this.onActionStopped(sessionId),
+      openPage: this.openPage && ((url, browser, options) => this.openPage(sessionId, url, browser, options)),
       onStep: ({ atMs: _atMs, actor, action, ...details }) => { if (isStarted) void this.logOf(sessionId).record({ actorId: actor, action, details }); },
     });
     try {

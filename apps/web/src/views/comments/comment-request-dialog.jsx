@@ -7,10 +7,11 @@ import { AccountCheckDialog } from "./account-check-dialog.jsx";
 import { AccountField, sameHandle, useAccountChoice } from "./account-field.jsx";
 import { planRequest, requestBody } from "./comment-request.js";
 import { MODE_LABEL } from "./comment-texts.js";
-import { ConsentBox, consentKind } from "./consent-box.jsx";
+import { ConsentBox, consentKind, ownConsentKind } from "./consent-box.jsx";
 import { DailyField, isDailyNumber } from "./daily-field.jsx";
 import { SenderForm } from "./sender-form.jsx";
 import { useArmed } from "./use-armed.js";
+import { tellCommentSettings } from "./use-comment-action.js";
 import "./comments.css";
 
 function useSend() {
@@ -42,7 +43,7 @@ function SettingsDialog({ api, request, onClose }) {
     if ((showsOthers && !isDailyNumber(dailyMax)) || (asksOwn && !isDailyNumber(ownDailyMax))) return setError(tr("comments.dailyWhole"));
     if ((asksOthers && !ticked.others) || (asksOwn && !ticked.own)) return setError(tr("comments.dialogTickFirst"));
     const body = requestBody({ plan, handle: account.handle, dailyMax, ownDailyMax });
-    if (await send(() => api(`/api/projects/${encodeURIComponent(project.id)}/comments/networks/${network.id}`, { method: "PUT", body: JSON.stringify(body) }))) onClose(true);
+    if (await send(() => api(`/api/projects/${encodeURIComponent(project.id)}/comments/networks/${network.id}`, { method: "PUT", body: JSON.stringify(body) }))) { tellCommentSettings(); onClose(true); }
   };
   const tick = (key) => (value) => { setTicked((before) => ({ ...before, [key]: value })); setError(""); };
   return <Modal open title={title} description={tr("comments.dialogProject", project.name)} dismissible={!busy} onClose={() => onClose(false)} bodyClassName="cmt-dialog"
@@ -57,8 +58,8 @@ function SettingsDialog({ api, request, onClose }) {
       </section>}
       {asksOwn && <section className="cmt-dialog-part">
         <h3>{tr("comments.dialogOwnMode", MODE_LABEL[ownMode])}</h3>
-        <p className="cmt-why">{tr("comments.dialogOwnHelp")}</p>
-        <ConsentBox network={network} kind="own" asks checked={ticked.own} onCheck={tick("own")} />
+        <p className="cmt-why">{tr(ownMode === "browserAuto" ? "comments.dialogOwnComputerHelp" : "comments.dialogOwnHelp")}</p>
+        <ConsentBox network={network} kind={ownConsentKind(ownMode)} asks checked={ticked.own} onCheck={tick("own")} />
         <DailyField label={tr("comments.ownMostPerDay")} value={ownDailyMax} advice={network.ownAdviceDailyMax} onChange={(value) => { setOwnDailyMax(value); setError(""); }} />
       </section>}
       {error && <p className="cmt-error" role="alert">{error}</p>}

@@ -161,6 +161,20 @@ export class X11Windows {
     return found.map((window) => (window.id === focused && isPowerDialog(window) ? { ...window, takesKeyboard: true } : window));
   }
 
+  // Asks this very window to close, as its own close button does, and no other. false: it is gone already.
+  async close(id) {
+    if (!(await this.stack()).includes(id)) return false;
+    const event = Buffer.alloc(32);
+    event[0] = CLIENT_MESSAGE;
+    event[1] = 32;
+    event.writeUInt32LE(id, 4);
+    event.writeUInt32LE(await this.atom("WM_PROTOCOLS"), 8);
+    event.writeUInt32LE(await this.atom("WM_DELETE_WINDOW"), 12);
+    this.client.send(REQUEST.sendEvent, 0, Buffer.concat([words(id, 0), event]));
+    await this.client.sync();
+    return true;
+  }
+
   // false: the window is gone.
   async focus(id) {
     const { root } = this.client.setup;

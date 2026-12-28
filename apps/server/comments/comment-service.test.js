@@ -624,7 +624,8 @@ test("YouTube automatic mode: requires consent, runs tool-less check, enforces 3
   crashSvc.checker = checker;
   await crashSvc.startRound("p1", AGENT);
   const hanging = crashSvc.propose("p1", post("youtube", { text: TEXTS[5], publishedAt: new Date(clock.now).toISOString() }), AGENT);
-  await new Promise((resolve) => setTimeout(resolve, 25));
+  // The state is on disk before the sender is called: from there on, the crash.
+  for (let tries = 0; crashingYt.sent.length === 0 && tries < 400; tries += 1) await new Promise((resolve) => setTimeout(resolve, 5));
   assert.equal(crashSvc.view("p1").queue.find((item) => item.status === "sending")?.status, "sending");
   clock.now += 15 * MINUTE;
   const afterRestart = await create();

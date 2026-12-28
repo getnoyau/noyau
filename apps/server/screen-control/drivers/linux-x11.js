@@ -28,6 +28,7 @@ const GNOME_POWER = fileURLToPath(new URL("./gnome-power.py", import.meta.url));
 const GNOME_POWER_TIMEOUT_MS = 4000;
 const PAGE_READER = fileURLToPath(new URL("./page-reader.py", import.meta.url));
 const PAGE_READER_TIMEOUT_MS = 12_000;
+const DOCUMENT_TIMEOUT_MS = 16_000;
 const PASSWORD_TIMEOUT_MS = 10_000;
 // A desktop without the service, unlike one whose service is slow, will never say more: the library ends the reader with this.
 const NO_ACCESSIBILITY = /Couldn't connect to accessibility bus/;
@@ -186,6 +187,11 @@ export function linuxX11Driver({ env = process.env, connect = (options) => X11Cl
       try { return await read(["front", await front()]); } catch { return { note: SILENT_PAGE }; }
     },
 
+    // The whole web page in front, line by line: for a text that has to be read to its end, such as somebody's comment.
+    async readDocument() {
+      try { return await read(["document", await front()], DOCUMENT_TIMEOUT_MS); } catch { return { note: SILENT_PAGE, hasGap: true }; }
+    },
+
     // Every browser window of every process, with the address of the page it shows.
     async chromeWindows() {
       return (await read(["windows"]).catch(() => null))?.windows || [];
@@ -234,6 +240,11 @@ export function linuxX11Driver({ env = process.env, connect = (options) => X11Cl
     async focusWindow(id) {
       await connected();
       return windows.focus(id);
+    },
+
+    async closeWindow(id) {
+      await connected();
+      return windows.close(id);
     },
 
     async capture(region) {
