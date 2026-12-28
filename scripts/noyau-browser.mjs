@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // The agent's browser: the user's own Chrome (open --chrome, through Noyau for Chrome) or the isolated mission Chromium
 // on the Noyau server; either way the user watches it live and can take over.
+import { NOT_ALERTED } from "./screen-client.mjs";
 import { print } from "./agent-cli.mjs";
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -90,6 +91,7 @@ async function ask(rest, flag) {
   const reason = rest.join(" ").trim();
   if (!reason) throw new Error('Say what the user should do: ask "Solve the captcha, then hand back".');
   const asked = await api("/ask", { method: "POST", body: { reason } });
+  if (asked.notAlerted) process.stderr.write(NOT_ALERTED);
   if (asked.botCheck) process.stderr.write(`${botCheckLine(asked.botCheck)}\n`);
   process.stderr.write("Waiting for the user to act in the browser (notified)...\n");
   const deadline = Date.now() + minutes * 60_000;
@@ -112,6 +114,7 @@ async function confirm(rest, flag) {
   const short = flag("--summary");
   const [kind, ...summary] = rest;
   const asked = await api("/confirm", { method: "POST", body: { kind, summary: summary.join(" "), ...(short ? { short } : {}) } });
+  if (asked.notAlerted) process.stderr.write(NOT_ALERTED);
   process.stderr.write("Waiting for the founder to approve (notified)...\n");
   const deadline = Date.now() + minutes * 60_000;
   while (Date.now() < deadline) {

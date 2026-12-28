@@ -12,10 +12,11 @@ import { stopKeyName } from "./stop-keys.js";
 import { errorKey, NEED_KEYS } from "./setup-steps.js";
 import { openComputerSetup, publishComputer } from "./setup-store.js";
 import { PlacedPill } from "./pill-slot.jsx";
+import { markTab } from "./tab-signal.js";
 import { publishScreenHolder, setScreenSignHidden, turnOf, useScreenHolder } from "./screen-holder.js";
 
 const POLL_MS = 3000;
-const LIVE_FIELDS = ["controller", "ask", "confirm", "mode", "planApproved", "pendingStop"];
+const LIVE_FIELDS = ["controller", "isKeptWaiting", "ask", "confirm", "mode", "planApproved", "pendingStop"];
 
 const SWIPE_PX = 40;
 // A swipe to either side puts the pill away, like a notification.
@@ -47,7 +48,8 @@ export function ScreenControlBanner({ api, isEnabled, onOpen }) {
   const load = useCallback(() => api("/api/screen-control").then((reply) => { setActive(reply?.active || null); setComputer(reply?.computer || null); }), [api]);
   useEffect(() => {
     if (!isEnabled) { setActive(null); setComputer(null); return undefined; }
-    const poll = () => { if (!document.hidden && !headless.current) load().catch(() => {}); };
+    // Also while hidden: the tab's title has to say that something waits.
+    const poll = () => { if (!headless.current) load().catch(() => {}); };
     poll();
     const timer = setInterval(poll, POLL_MS);
     document.addEventListener("visibilitychange", poll);
@@ -59,6 +61,9 @@ export function ScreenControlBanner({ api, isEnabled, onOpen }) {
   const isWatched = Boolean(polled) && watchedId === polled.sessionId;
   const live = useScreenEvents(isWatched ? null : polled?.sessionId, reload);
   const active = polled && live ? { ...polled, ...Object.fromEntries(LIVE_FIELDS.map((field) => [field, live[field]])) } : polled;
+
+  const isWaiting = Boolean(computer?.requests?.length || active?.confirm || active?.ask || active?.isKeptWaiting);
+  useEffect(() => { markTab(isWaiting); return () => markTab(false); }, [isWaiting]);
 
   async function run(work) {
     setIsBusy(true);
@@ -135,9 +140,9 @@ export function ScreenControlBanner({ api, isEnabled, onOpen }) {
   if (!active) return card || null;
   const name = active.name || tr("common.agent");
   const isAgentDriving = active.controller === "agent";
-  const title = active.ask ? tr("screenControl.bannerAsk", name) : tr(isAgentDriving ? "screenControl.bannerAgent" : "screenControl.bannerYou", name);
+  const title = active.ask ? tr("screenControl.bannerAsk", name) : active.isKeptWaiting ? tr("screenControl.bannerKept", name) : tr(isAgentDriving ? "screenControl.bannerAgent" : "screenControl.bannerYou", name);
   // In full only when the person is needed; else the pill, which they may put away for this turn.
-  const isNeeded = Boolean(active.ask || error);
+  const isNeeded = Boolean(active.ask || active.isKeptWaiting || error);
   const turn = turnOf(active);
   const isOpen = isNeeded || openTurn === turn;
   const stopButton = <button type="button" className="ny-btn ny-btn--danger" disabled={isBusy} title={tr("screenControl.stopHint", stopKeyName())} onClick={stop} data-testid="screen-control-banner-stop">{tr("screenControl.stop")}</button>;

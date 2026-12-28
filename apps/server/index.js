@@ -10,6 +10,8 @@ import { NotQuestionsStore } from "./not-questions.js";
 import { PromptTriage } from "./todos/prompt-triage.js";
 import { createLocalTlsServer, ensureLocalTls, refreshLocalTls } from "./local-tls.js";
 import { DevicePresence } from "./device-presence.js";
+import { systemNotifier } from "./screen-control/system-notify.js";
+import { createWaitingAlerts } from "./screen-control/waiting-alerts.js";
 import { followMove } from "./data-move.js";
 import { geminiPrivacySettings } from "./engine-privacy.js";
 import crypto from "node:crypto";
@@ -1779,8 +1781,10 @@ const playbooks = new PlaybookService({
     notifyQuestion: (run, question) => {
       const entry = question.by ? store.get(question.by) : null;
       const url = `/?view=playbooks&project=${encodeURIComponent(run.projectId)}&run=${encodeURIComponent(run.id)}`;
+      if (question.by && run.profileId === primaryProfileId) void waitingAlerts.question(question.by, question, url)?.catch(swallow("playbook-question.alert"));
       return inboxNotify(run.profileId, { kind: "agent", title: "Your answer is needed", body: `${entry?.name ? `${entry.name}: ` : ""}${question.question}`, tag: `playbook-question-${question.id}`, group: question.by ? `agent:${question.by}` : null, url });
     },
+    onAnswered: (_run, question) => { if (question.by) waitingAlerts.answered(question.by); },
   },
 });
 await playbooks.load();
@@ -2785,6 +2789,7 @@ app.use("/api", commentRoutes({
 app.use("/api/agent/reviews", agentReviewRoutes({
   reviews, callerProject: playbookCaller,
   linkStep: ({ projectId, runId, stepId }) => playbooks.setStep(projectId, runId, stepId, { state: "waiting", by: "agent" }),
+  onSubmitted: ({ projectId, agentId, item }) => waitingAlerts.review(agentId, item, `/?view=playbooks&project=${encodeURIComponent(projectId)}`),
 }));
 app.use(secretAccessRoutes({
   reviews, callerProject: playbookCaller,
@@ -3099,7 +3104,7 @@ app.use(setupProgressRoutes({ featureStore, isAdminRequest }));
 
 
 
-app.use(presenceRoutes({ presence, powerService, loopbackRequest, validSessionId, onLooked: (profileId) => void claudeAccountQuotas.look((id) => canUseSubscription(profileId, `claude:${id}`)).catch(swallow("claude-quotas.look")) }));
+app.use(presenceRoutes({ presence, powerService, loopbackRequest, validSessionId, onLooked: (profileId) => void claudeAccountQuotas.look((id) => canUseSubscription(profileId, `claude:${id}`)).catch(swallow("claude-quotas.look")), onPage: (profileId, page) => { if (profileId === primaryProfileId) waitingAlerts.notePage(page); } }));
 
 // Remove account access, tokens, automations, and linked data, but leave the profile directory on disk.
 // Everything that would let a removed account (or its linked services) keep acting, whichever screen removed it.
@@ -3984,22 +3989,23 @@ app.use(missionBrowserRoutes({
     return inboxNotify(entry?.profileId, { kind: "agent", title: "Your turn in the browser", body: `${entry?.name ? `${entry.name}: ` : ""}${ask.reason}`, group: `agent:${sessionId}`, url });
   },
 }));
-const notifyScreenConfirm = (sessionId, confirmation) => {
-  const entry = store.get(sessionId);
-  return inboxNotify(primaryProfileId, { kind: "agent", title: "Approve with one tap", body: `${entry?.name ? `${entry.name}: ` : ""}${confirmation.summary || confirmation.kind}`, group: `agent:${sessionId}:confirm`, url: `/?session=${encodeURIComponent(sessionId)}&screen=1` });
-};
-const notifyEnableCard = (sessionId) => {
-  const entry = store.get(sessionId);
-  return inboxNotify(primaryProfileId, { kind: "agent", title: "An agent wants to control this computer", body: `${entry?.name ? `${entry.name}: ` : ""}Open Noyau to allow or refuse.`, group: `agent:${sessionId}:enable`, url: `/?session=${encodeURIComponent(sessionId)}` });
-};
+const notifyScreenConfirm = (sessionId, confirmation) => waitingAlerts.confirm(sessionId, confirmation);
+const notifyEnableCard = (sessionId) => waitingAlerts.enable(sessionId);
 function notifyScreenAsk(sessionId, ask) {
-  const entry = store.get(sessionId);
   const run = playbooks.runOfAgent(sessionId);
-  const url = run
-    ? `/?view=playbooks&project=${encodeURIComponent(run.projectId)}&run=${encodeURIComponent(run.id)}&browser=1`
-    : `/?session=${encodeURIComponent(sessionId)}&screen=1`;
-  return inboxNotify(primaryProfileId, { kind: "agent", title: ask.captcha ? "Captcha to solve" : "Your turn on the screen", body: `${entry?.name ? `${entry.name}: ` : ""}${ask.reason}`, group: `agent:${sessionId}`, url });
+  return waitingAlerts.ask(sessionId, ask, run && `/?view=playbooks&project=${encodeURIComponent(run.projectId)}&run=${encodeURIComponent(run.id)}&browser=1`);
 }
+// Everything that waits for the person while an agent drives the screen. Test servers stay silent on the real computer.
+const waitingAlerts = createWaitingAlerts({
+  screenControl, notifier: systemNotifier(),
+  isEnabled: () => process.env.NOYAU_SYSTEM_ALERTS !== "0" && !process.env.NODE_TEST_CONTEXT && !outgoing.held(),
+  inboxNotify: (entry) => inboxNotify(primaryProfileId, entry),
+  nameOf: (sessionId) => store.get(sessionId)?.name || "",
+  ownerIsLooking: () => presence.attended(primaryProfileId).length > 0,
+  localOrigin: () => `${secureServer ? "https" : "http"}://localhost:${frontDoor.address()?.port ?? port}`,
+  reviewStatus: (item) => reviews.list(item.projectId, {}).find((entry) => entry.id === item.id)?.status || null,
+});
+screenControl.onKept = (sessionId) => { void waitingAlerts.kept(sessionId)?.catch(swallow("screen-control.kept-alert")); };
 const computerTasks = new ComputerTasks({
   screenControl,
   createAgent: async ({ name, prompt, projectId, profileId }) => (await agentCommunication.create({ name, prompt, projectId, pickByQuota: true, callerName: "Computer task", profileId })).agent.sessionId,
@@ -4015,10 +4021,8 @@ for (const signal of ["SIGTERM", "SIGINT"]) process.prependOnceListener(signal, 
 app.use(computerTaskRoutes({ tasks: computerTasks, primaryProfileId }));
 app.use(screenControlRoutes({
   helperApp: macScreenHelper,
-  notifySetup: (sessionId) => {
-    const entry = store.get(sessionId);
-    return inboxNotify(primaryProfileId, { kind: "agent", level: "alert", title: "An agent is waiting for this computer to be set up", body: `${entry?.name ? `${entry.name}: ` : ""}Open Noyau and finish setting up computer control, on the computer itself.`, group: "computer-setup", url: "/?view=settings&section=agents&setup=computer" });
-  },
+  notifySetup: (sessionId) => waitingAlerts.setup(sessionId),
+  alerts: waitingAlerts,
   isCreatingKey,
   sendGuard: commentSendGuard,
   screenControl, store, projects, primaryProfileId, sessionVisible, setEnabled: setScreenControl,
@@ -4029,14 +4033,8 @@ app.use(screenControlRoutes({
   setAllAgents: (allAgents) => featureStore.set("computerControl", { ...featureStore.get("computerControl"), allAgents }),
   getDefaultMode: () => screenControl.defaultMode(),
   setDefaultMode: (defaultMode) => featureStore.set("computerControl", { ...featureStore.get("computerControl"), defaultMode }),
-  notifyConfirm: (sessionId, confirmation) => {
-    const entry = store.get(sessionId);
-    return inboxNotify(primaryProfileId, { kind: "agent", title: "Approve with one tap", body: `${entry?.name ? `${entry.name}: ` : ""}${confirmation.summary || confirmation.kind}`, group: `agent:${sessionId}:confirm`, url: `/?session=${encodeURIComponent(sessionId)}&screen=1` });
-  },
-  notifyEnable: (sessionId) => {
-    const entry = store.get(sessionId);
-    return inboxNotify(primaryProfileId, { kind: "agent", title: "An agent wants to control this computer", body: `${entry?.name ? `${entry.name}: ` : ""}Open Noyau to allow or refuse.`, group: `agent:${sessionId}:enable`, url: `/?session=${encodeURIComponent(sessionId)}` });
-  },
+  notifyConfirm: notifyScreenConfirm,
+  notifyEnable: notifyEnableCard,
   audit: (action, details) => { void adminAudit.record({ actorId: details.profileId, action, targetId: details.sessionId || details.projectId, details }); },
   tellAgent: (sessionId) => threadService.send(primaryProfileId, sessionId, { message: "[Noyau] The founder gave the screen back to you. Take a new screenshot (noyau-screen screenshot) before acting: it says what they left and which of your actions was cut. Go on from that state: do not start over or redo what they did.", full: true, callerName: "Noyau" }).catch(swallow("screen-control.giveBack")),
   notifyAsk: notifyScreenAsk,

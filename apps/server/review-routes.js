@@ -53,7 +53,7 @@ export function reviewRoutes({ reviews, readProject, ownerProject, onComment, on
 
 // /api/agent/reviews… : an agent submits to its own project's queue, reads the founder's comments and marks them applied; it never decides.
 // linkStep({ projectId, runId, stepId }): puts the linked playbook step in "waiting" and refuses an unknown run or step.
-export function agentReviewRoutes({ reviews, callerProject, linkStep }) {
+export function agentReviewRoutes({ reviews, callerProject, linkStep, onSubmitted }) {
   const router = express.Router();
   router.get("/", handler((request) => {
     const { projectId } = callerProject(request);
@@ -66,7 +66,9 @@ export function agentReviewRoutes({ reviews, callerProject, linkStep }) {
     const target = body.id ? reviews.get(projectId, String(body.id)) : body;
     if (target.status === "approved") throw refuse("Already approved. Submit a new item.", 409);
     if (target.runId && target.stepId && linkStep) await linkStep({ projectId, runId: String(target.runId), stepId: String(target.stepId) });
-    return reviews.submit(projectId, body, { agentId, name });
+    const item = await reviews.submit(projectId, body, { agentId, name });
+    if (onSubmitted) quietly(() => onSubmitted({ projectId, agentId, item }));
+    return item;
   }));
   router.post("/:item/applied", handler((request) => {
     const { projectId } = callerProject(request);

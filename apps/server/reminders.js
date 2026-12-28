@@ -205,7 +205,7 @@ export class RemindersService {
     await this.feedStore.set(profileId, { items: [item, ...kept].slice(0, MAX_FEED) });
     this.emit(profileId);
     if (push && item.level !== "info") {
-      try { item.devices = await this.deliver({ title: item.title, body: item.body, tag: item.group || item.tag || item.id, url: item.url || "/", ...(item.level === "action" ? { kind: "waiting" } : {}), ...(item.target?.kind === "session" ? { sessionId: item.target.id } : {}) }, profileId); }
+      try { item.devices = await this.deliver({ title: item.title, body: item.body, tag: item.group || item.tag || item.id, url: item.url || "/", ...(item.level === "action" ? { kind: "waiting" } : {}), ...(entry.ignoreInUse ? { ignoreInUse: true } : {}), ...(item.target?.kind === "session" ? { sessionId: item.target.id } : {}) }, profileId); }
       catch (error) { this.log.error?.(`Notification ${item.id} : ${error.message}`); }
     }
     return item;

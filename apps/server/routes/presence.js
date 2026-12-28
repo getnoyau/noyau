@@ -13,9 +13,10 @@ const LOOKING_IDLE_MS = 5 * 60_000;
  *   loopbackRequest: (request: import("express").Request) => boolean,
  *   validSessionId: (id: string) => boolean,
  *   onLooked?: (profileId: string) => void,
+ *   onPage?: (profileId: string, page: { origin: string, language: string }) => void,
  * }} deps
  */
-export function presenceRoutes({ presence, powerService, loopbackRequest, validSessionId, onLooked }) {
+export function presenceRoutes({ presence, powerService, loopbackRequest, validSessionId, onLooked, onPage }) {
   const router = createRouter();
   router.post("/api/presence", (request, response) => {
     const deviceId = String(request.body?.deviceId || "").slice(0, 64);
@@ -23,6 +24,7 @@ export function presenceRoutes({ presence, powerService, loopbackRequest, validS
     presence.update(/** @type {any} */ (request).profile.id, deviceId, sessionId, request.body?.visible !== false, Number(request.body?.idleMs));
     // The quota shows in the top bar of every screen: one being used has it in sight.
     if (request.body?.visible !== false && !(Number(request.body?.idleMs) >= LOOKING_IDLE_MS)) onLooked?.(/** @type {any} */ (request).profile.id);
+    if (request.body?.visible !== false) onPage?.(/** @type {any} */ (request).profile.id, { origin: String(request.headers.origin || ""), language: String(request.body?.language || "") });
     // An open remote screen indicates a reader; an unattended local kiosk does not count.
     if (request.body?.visible !== false && !loopbackRequest(request)) powerService.touchClient();
     response.status(204).end();

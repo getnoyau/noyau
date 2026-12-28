@@ -640,6 +640,7 @@ export class PlaybookService {
       return { run, question };
     });
     this.wake(questionId);
+    this.deps.onAnswered?.(run, question);
     const said = question.answer.option ? `'${question.answer.option}'${question.answer.text ? ` (${question.answer.text})` : ""}` : `'${question.answer.text}'`;
     void this.tellAsker(run, question, `[Noyau] The founder answered ${said} to: ${question.question}`);
     return this.view(run);

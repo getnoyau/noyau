@@ -38,6 +38,8 @@ const MOTION_EVENTS_TO_TAKE = 6;
 const MOTION_WINDOW_MS = 400;
 // The hand that just clicked "Give back" on this computer is still on the mouse.
 const HAND_BACK_GRACE_MS = 2500;
+// After an answer the hand is still on the mouse.
+const ANSWER_GRACE_MS = 6000;
 // The focus moves a moment after the click or Tab that asked for it.
 const FOCUS_SETTLE_MS = 120;
 const FRAME_INTERVAL_MS = 700;
@@ -104,7 +106,8 @@ const unreadable = (error) => { throw httpError(error?.isForAgent ? error.messag
 
 // onStop: the user pressed the stop shortcut; openPage(url): opens a page in the founder's signed-in Chrome, gives its site.
 export class ScreenSession {
-  constructor({ sessionId, driver, now = () => Date.now(), onStep = () => {}, onStop = () => {}, openPage = null, mode = "supervised", onMode = () => {} }) {
+  constructor({ sessionId, driver, now = () => Date.now(), onStep = () => {}, onStop = () => {}, openPage = null, mode = "supervised", onMode = () => {}, onKept = null }) {
+    this.onKept = onKept;
     Object.assign(this, { sessionId, driver, now, onStep, onStop, openPage, onMode });
     this.openedAtMs = now();
     this.mode = MODES.includes(mode) ? mode : "supervised";
@@ -122,6 +125,8 @@ export class ScreenSession {
     this.agentName = null;
     // Why the user drives: "noyau" (Take back), "input" (real mouse or keyboard), "ask" (the agent asked).
     this.takenBy = null;
+    this.isKeptWaiting = false;
+    this.lastInputAtMs = null;
     this.steps = [];
     this.subscribers = new Map();
     this.asks = new BrowserAsks({ now });
@@ -169,6 +174,7 @@ export class ScreenSession {
     return {
       controller: this.controller,
       takenBy: this.takenBy,
+      isKeptWaiting: this.isKeptWaiting,
       isScreenLocked: this.isScreenLocked,
       widthPx: this.screen.widthPx,
       heightPx: this.screen.heightPx,
@@ -199,6 +205,7 @@ export class ScreenSession {
       if (kind !== "motion") this.powerGuard.stop();
       return;
     }
+    this.lastInputAtMs = this.now();
     if (kind === "stop") return this.onStop();
     if (this.controller === "user" || this.now() < this.graceUntilMs) return;
     if (kind === "motion") {
@@ -223,6 +230,7 @@ export class ScreenSession {
     const isChange = controller !== this.controller;
     this.controller = controller;
     this.takenBy = controller === "user" ? takenBy : null;
+    this.isKeptWaiting = false;
     this.lastActiveAtMs = this.now();
     this.motion = { count: 0, sinceMs: 0 };
     if (isChange) {
@@ -257,6 +265,11 @@ export class ScreenSession {
     this.broadcast("step", step);
     this.broadcast("state", this.state());
     return step;
+  }
+
+  // Another window was brought in front of the agent: what it saw last no longer holds.
+  disturbed() {
+    if (!this.isClosed) this.mustLook = true;
   }
 
   noteLook() {
@@ -305,8 +318,18 @@ export class ScreenSession {
   assertCanAct(actor) {
     if (this.isClosed) throw httpError("The screen is not being controlled.", 404);
     this.lastActiveAtMs = this.now();
-    if (actor === "agent" && this.controller === "user") throw httpError(TAKEN_OVER, 409);
+    if (actor === "agent" && this.controller === "user") throw this.refuseTaken();
     if (actor === "user" && this.controller === "agent") throw httpError("Take the screen back before acting on it.", 409);
+  }
+
+  // Taken by a touch of the mouse or a key, perhaps without the person knowing: once the agent waits for it, that is said.
+  refuseTaken() {
+    if (this.takenBy === "input" && !this.isKeptWaiting) {
+      this.isKeptWaiting = true;
+      this.onKept?.();
+      this.broadcast("state", this.state());
+    }
+    return httpError(TAKEN_OVER, 409);
   }
 
   // The person can show in clear what they type there: the agent gets no picture of it either. A desktop that does not answer
@@ -984,7 +1007,7 @@ export class ScreenSession {
   }
 
   requestUser(reason) {
-    if (this.controller === "user" && !this.ask) throw httpError(TAKEN_OVER, 409);
+    if (this.controller === "user" && !this.ask) throw this.refuseTaken();
     const ask = this.asks.request(reason);
     this.setController("user", { takenBy: "ask" });
     this.logStep("agent", "ask", { note: ask.reason });
@@ -1092,8 +1115,16 @@ export class ScreenSession {
     return { ok: true };
   }
 
+  // Reaching to answer takes the screen: the answer gives it back. "Take back", pressed on purpose, stays.
+  giveBackIfTouched() {
+    if (this.isClosed || this.controller !== "user" || this.takenBy !== "input") return;
+    this.setController("agent");
+    this.graceUntilMs = this.now() + ANSWER_GRACE_MS;
+  }
+
   answerConfirm(id, isApproved) {
     const confirmation = this.confirmations.settle(id, isApproved);
+    this.giveBackIfTouched();
     if (confirmation.kind === "plan") {
       this.planApproved = isApproved;
       this.broadcast("state", this.state());

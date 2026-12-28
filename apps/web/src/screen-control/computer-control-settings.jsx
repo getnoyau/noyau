@@ -15,6 +15,8 @@ import { stopKeyName } from "./stop-keys.js";
 
 export function ComputerControlSettings({ api }) {
   const [computer, setComputer] = useState(null);
+  const [tested, setTested] = useState(null);
+  const testAlerts = () => api("/api/screen-control/alerts/test", { method: "POST" }).then((reply) => setTested(reply?.ok === true), () => setTested(false));
   const [error, setError] = useState("");
   const [revision, setRevision] = useState(0);
   const [helper, setHelper] = useState(null);
@@ -75,6 +77,13 @@ export function ComputerControlSettings({ api }) {
       </div>
       <SettingSwitch checked={Boolean(computer.enabled)} disabled={isBlocked && !computer.enabled} onChange={(enabled) => save(enabled)} label={tr("screenControl.settingTitle")} />
     </article>
+    {computer.enabled && <article data-testid="computer-control-alerts">
+      <div>
+        <strong>{tr("screenControl.alertsTitle")}</strong>
+        <small className={tested === false || computer.alertsBroken ? "computer-setup-blocked" : ""}>{tr(tested === false || (tested === null && computer.alertsBroken) ? "screenControl.alertsBroken" : tested ? "screenControl.alertsSent" : "screenControl.alertsHint")}</small>
+      </div>
+      <button type="button" className="ny-btn" onClick={testAlerts} data-testid="computer-control-alerts-test">{tr("screenControl.alertsTest")}</button>
+    </article>}
     <article data-testid="computer-control-all-agents">
       <span className="setting-symbol"><AppIcon name="robot" /></span>
       <div>

@@ -273,6 +273,31 @@ for (const viewport of VIEWPORTS) {
   });
 }
 
+for (const viewport of VIEWPORTS) {
+  test.describe(() => {
+    test.use({ locale: "fr-FR" });
+    test(`computer control ${viewport.name}: a request that comes while the Noyau tab is hidden marks the tab, then is answered`, async ({ page }) => {
+      await page.setViewportSize({ width: viewport.width, height: viewport.height });
+      const active = { sessionId: "atlas-agent", since: 1, name: "Atlas", controller: "agent", ask: null, confirm: null, mode: "autonomous", planApproved: true, pendingStop: null };
+      const server = await mockServer(page, { active });
+      await page.goto("/e2e/computer-control.html");
+      await expect(page.getByTestId("screen-control-pill")).toBeVisible();
+      await page.evaluate(() => { Object.defineProperty(document, "hidden", { configurable: true, get: () => true }); });
+      const title = await page.title();
+      server.active = { ...active, confirm: { id: "confirm-1", kind: "publish", summary: "Publier la photo" } };
+      await expect(page).toHaveTitle(`● ${title}`, { timeout: 10_000 });
+      const card = page.getByTestId("screen-control-confirm");
+      await expect(card).toContainText("Publier la photo");
+      expect(await auditUi(page, { scope: ".nyds-request" })).toEqual([]);
+      await page.screenshot({ path: shotPath(`screen-hidden-request-${viewport.name}.png`) });
+      server.active = active;
+      await card.getByTestId("screen-control-confirm-approve").click();
+      await expect(page).toHaveTitle(title, { timeout: 10_000 });
+      expect(server.answers).toHaveLength(1);
+    });
+  });
+}
+
 // macOS: the card of the helper application, from "not installed" to allowed and removed.
 for (const viewport of VIEWPORTS) {
   test(`computer control ${viewport.name}: the macOS helper is installed, allowed and removed from the setting`, async ({ page }) => {

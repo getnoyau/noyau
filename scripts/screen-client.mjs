@@ -6,15 +6,20 @@ const NEEDS_ENABLE_PREFIX = "Screen control is off. The founder must turn it on"
 export const MS_PER_SECOND = 1000;
 export const MS_PER_MINUTE = 60 * MS_PER_SECOND;
 
+export const NOT_ALERTED = "Nobody could be alerted: no notification of this computer, no push, and no Noyau screen open. Say it now in your conversation, with what you need from them.\n";
+
 export function screenClient(env = process.env, fetchImpl = fetch) {
   const { NOYAU_AGENT_TOKEN: token, NOYAU_SESSION_ID: sessionId, NOYAU_API_URL: apiBase = "https://127.0.0.1:4242" } = env;
   if (!token || !sessionId) throw new Error("Run this from a Noyau agent (NOYAU_AGENT_TOKEN and NOYAU_SESSION_ID are missing).");
+
+  const warn = (asked) => { if (asked.notAlerted) process.stderr.write(NOT_ALERTED); };
 
   // Screen control is off: the founder gets an "An agent wants to control this computer" card, and the command goes on
   // once they enable it. A computer with no screen session, or an agent they stopped, fails with a one-line reason.
   async function askToEnable(onWaiting = () => {}) {
     const asked = await call("/enable-request", { method: "POST", skipEnable: true });
     if (asked.status === "enabled") return;
+    warn(asked);
     onWaiting();
     const deadline = Date.now() + ENABLE_WAIT_MS;
     while (Date.now() < deadline) {
@@ -66,6 +71,7 @@ export function screenClient(env = process.env, fetchImpl = fetch) {
     // Long-polls until the user gives the screen back; a timeout withdraws the question so no stale card stays.
     async ask(reason, timeoutMs, onWaiting = () => {}) {
       const asked = await call("/ask", { method: "POST", body: { reason } });
+      warn(asked);
       onWaiting();
       const deadline = Date.now() + timeoutMs;
       while (Date.now() < deadline) {
@@ -78,6 +84,7 @@ export function screenClient(env = process.env, fetchImpl = fetch) {
     // The founder's one-tap approval of an irreversible action; the next action of that kind is then allowed.
     async confirm(kind, summary, timeoutMs, onWaiting = () => {}, short = "") {
       const asked = await call("/confirm", { method: "POST", body: { kind, summary, ...(short ? { short } : {}) } });
+      warn(asked);
       onWaiting();
       const deadline = Date.now() + timeoutMs;
       while (Date.now() < deadline) {

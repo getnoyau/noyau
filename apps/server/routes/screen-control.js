@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // /api/sessions/:id/screen: an agent on this computer's real screen. Off until the computer owner turns it on for that
 // agent; the agent then captures and acts with its own token, the owner watches, takes back, gives back and stops it.
+import { unreached } from "../screen-control/unreached.js";
 import { createRouter } from "./router.js";
 import { validSessionId } from "../tmux.js";
 import { maskError, maskForAgent, setCreatesKey } from "../mission-browser/secret-mask.js";
@@ -14,7 +15,7 @@ const httpError = (message, statusCode) => Object.assign(new Error(message), { s
 
 // notifyAsk(sessionId, ask): pushes "Your turn on the screen"; tellAgent(sessionId): the user gave the screen back.
 // setEnabled(sessionId, isEnabled): keeps the setting on the agent; setProjectEnabled(projectId, isEnabled): on the project.
-export function screenControlRoutes({ isCreatingKey = () => false, sendGuard = null, screenControl, store, projects, primaryProfileId, sessionVisible, setEnabled, setProjectEnabled, setMaster = async () => {}, permissionOf = () => null, isAllAgents = () => false, setAllAgents = async () => {}, getDefaultMode = () => "supervised", setDefaultMode = async () => {}, notifyEnable = async () => {}, notifySetup = async () => {}, onDeclined = () => {}, notifyConfirm = async () => {}, notifyAsk = async () => {}, onResult = () => {}, tellAgent = () => {}, audit = () => {}, helperApp = null }) {
+export function screenControlRoutes({ isCreatingKey = () => false, sendGuard = null, screenControl, store, projects, primaryProfileId, sessionVisible, setEnabled, setProjectEnabled, setMaster = async () => {}, permissionOf = () => null, isAllAgents = () => false, setAllAgents = async () => {}, getDefaultMode = () => "supervised", setDefaultMode = async () => {}, notifyEnable = async () => {}, notifySetup = async () => {}, onDeclined = () => {}, notifyConfirm = async () => {}, notifyAsk = async () => {}, onResult = () => {}, tellAgent = () => {}, audit = () => {}, helperApp = null, alerts = null }) {
   const router = createRouter();
   const isOwner = (request) => !request.agentSessionId && !request.apiTokenId && request.profile?.id === primaryProfileId;
 
@@ -74,7 +75,18 @@ export function screenControlRoutes({ isCreatingKey = () => false, sendGuard = n
     const active = isOwner(request) ? screenControl.active() : null;
     const requests = isOwner(request) ? screenControl.pendingRequests().map(({ id, sessionId, need }) => ({ id, sessionId, name: store.get(sessionId)?.name || "", ...(need ? { need } : {}) })) : [];
     const { available, reason, message, masterEnabled } = screenControl.availability();
-    response.set("Cache-Control", "no-store").json({ active: active && { ...active, name: store.get(active.sessionId)?.name || "" }, ...(isOwner(request) ? { computer: { available, reason, message, enabled: masterEnabled, allAgents: isAllAgents(), defaultMode: getDefaultMode(), requests, ...missingSetup({ available, reason, masterEnabled, hasRequest: requests.length > 0 }), ...(helperApp ? { hasHelperApp: true } : {}) } } : {}) });
+    response.set("Cache-Control", "no-store").json({ active: active && { ...active, name: store.get(active.sessionId)?.name || "" }, ...(isOwner(request) ? { computer: { available, reason, message, enabled: masterEnabled, allAgents: isAllAgents(), defaultMode: getDefaultMode(), requests, ...missingSetup({ available, reason, masterEnabled, hasRequest: requests.length > 0 }), ...(helperApp ? { hasHelperApp: true } : {}), ...(alerts?.failure() ? { alertsBroken: true } : {}) } } : {}) });
+  });
+
+  // The owner tries this computer's notification, from Settings.
+  router.post("/api/screen-control/alerts/test", async (request, response, next) => {
+    try {
+      if (!isOwner(request)) throw httpError("Screen control is reserved for the computer owner.", 403);
+      const result = await alerts?.test();
+      response.set("Cache-Control", "no-store").json({ ok: result?.ok === true });
+    } catch (error) {
+      next(error);
+    }
   });
 
   // macOS: the helper application that holds the permissions. The owner only, never an agent or an API key.
@@ -195,8 +207,8 @@ export function screenControlRoutes({ isCreatingKey = () => false, sendGuard = n
     const wasPending = screenControl.pendingRequests().some((item) => item.sessionId === sessionId);
     const asked = screenControl.requestEnable(sessionId);
     asked.need = need;
-    if (need) { if (screenControl.isNewNeed(need)) Promise.resolve(notifySetup(sessionId, need)).catch(() => {}); } else if (!wasPending) Promise.resolve(notifyEnable(sessionId)).catch(() => {});
-    return asked;
+    const sent = need ? (screenControl.isNewNeed(need) ? notifySetup(sessionId, need) : null) : (wasPending ? null : notifyEnable(sessionId));
+    return { ...asked, ...await unreached(sent) };
   }));
   router.get("/api/sessions/:id/screen/enable-request/:requestId", handle("agent", ({ request, sessionId }) => screenControl.waitForRequest(sessionId, String(request.params.requestId), Number(request.query.waitMs) || undefined)));
   router.delete("/api/sessions/:id/screen/enable-request/:requestId", handle("agent", ({ request, sessionId }) => { screenControl.withdrawRequest(sessionId, String(request.params.requestId)); return { ok: true }; }));
@@ -278,8 +290,7 @@ export function screenControlRoutes({ isCreatingKey = () => false, sendGuard = n
     const session = await screenControl.acquire(sessionId);
     await session.assertAskable(request.body?.reason);
     const ask = session.requestUser(request.body?.reason);
-    Promise.resolve(notifyAsk(sessionId, ask)).catch(() => {});
-    return ask;
+    return { ...ask, ...await unreached(notifyAsk(sessionId, ask)) };
   }));
 
   router.get("/api/sessions/:id/screen/ask/:askId", handle("agent", ({ request, sessionId }) => openSession(sessionId).waitForAsk(askId(request), Number(request.query.waitMs) || undefined)));
@@ -290,8 +301,7 @@ export function screenControlRoutes({ isCreatingKey = () => false, sendGuard = n
   router.post("/api/sessions/:id/screen/confirm", handle("agent", async ({ request, sessionId }) => {
     const session = await screenControl.acquire(sessionId);
     const confirmation = session.requestConfirm(String(request.body?.kind || ""), request.body?.summary, request.body?.short);
-    Promise.resolve(notifyConfirm(sessionId, confirmation)).catch(() => {});
-    return confirmation;
+    return { ...confirmation, ...await unreached(notifyConfirm(sessionId, confirmation)) };
   }));
   router.get("/api/sessions/:id/screen/confirm/:confirmId", handle("agent", ({ request, sessionId }) => openSession(sessionId).confirmations.wait(String(request.params.confirmId), Number(request.query.waitMs) || undefined)));
   router.delete("/api/sessions/:id/screen/confirm/:confirmId", handle("agent", ({ request, sessionId }) => { openSession(sessionId).confirmations.cancel(String(request.params.confirmId)); return { ok: true }; }));

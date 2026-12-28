@@ -5,6 +5,7 @@
 // press, scroll, ask and close; that tab runs in the user's own browser, so the owner rule above does not apply to it.
 // The user watches it live and drives it from the pane once the extension streams it (chrome.debugger); the agent
 // never gets its frames.
+import { unreached } from "../screen-control/unreached.js";
 import crypto from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -370,8 +371,7 @@ export function missionBrowserRoutes({ missionBrowsers, lentTabs = null, compute
   router.post("/api/sessions/:id/browser/confirm", handle(async ({ request, actor, sessionId }) => {
     agentOnly(actor, "Only the agent asks for an approval.");
     const confirmation = await computerOf(sessionId).requestConfirm(String(request.body?.kind || ""), request.body?.summary, request.body?.short);
-    Promise.resolve(notifyConfirm(sessionId, confirmation)).catch(() => {});
-    return confirmation;
+    return { ...confirmation, ...await unreached(notifyConfirm(sessionId, confirmation)) };
   }));
   router.get("/api/sessions/:id/browser/confirm/:confirmId", handle(({ request, actor, sessionId }) => { agentOnly(actor, "Only the agent waits for an approval."); return computerOf(sessionId).waitForConfirm(String(request.params.confirmId), Number(request.query.waitMs) || undefined); }));
   router.delete("/api/sessions/:id/browser/confirm/:confirmId", handle(({ request, actor, sessionId }) => { agentOnly(actor, "Only the agent withdraws an approval."); return computerOf(sessionId).cancelConfirm(String(request.params.confirmId)); }));

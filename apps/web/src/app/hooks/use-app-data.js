@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { LANGUAGE } from "../../i18n.js";
 import { startSessionUpdates } from "../../session-updates.js";
 import { RECONNECT_NOW_EVENT, restartReads } from "../../server-link.js";
 import { setAssigneeProfiles } from "../../assignees.jsx";
@@ -186,7 +187,7 @@ export function useAppData({ auth, setAuth, offlineMode, profileId, setProfileId
       method: "POST",
       quiet: true,
       keepalive,
-      body: JSON.stringify({ sessionId: activeId, deviceId: deviceId(), visible, idleMs: Date.now() - lastInput }),
+      body: JSON.stringify({ sessionId: activeId, deviceId: deviceId(), visible, idleMs: Date.now() - lastInput, language: LANGUAGE }),
     }).catch(() => {});
     const ping = () => sendPresence(document.visibilityState === "visible");
     // Back from idle: claim the alerts now rather than at the next ping.

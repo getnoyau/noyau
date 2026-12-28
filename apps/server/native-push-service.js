@@ -105,13 +105,15 @@ export class NotificationGateway {
   async send(payload, profileId = null, activeDeviceId = null, { everywhere = false, inFeed = false } = {}) {
     // A restored copy stays silent on other devices until the person turns outgoing actions on; a test or a pairing code still goes.
     if (!everywhere && this.muted()) return 0;
-    const active = everywhere ? null : activeDeviceId || this.activeDevice(profileId);
+    // ignoreInUse: a page showing Noyau may be hidden behind the one an agent put in front.
+    const { ignoreInUse = false, ...message } = payload;
+    const active = everywhere || ignoreInUse ? null : activeDeviceId || this.activeDevice(profileId);
     if (active && !this.reachable(profileId, active)) {
       console.info(`[push] held for profile ${profileId}: device ${deviceRef(active)} is in use and shows it in-app`);
-      if (!inFeed) await Promise.resolve(this.onHeld?.(payload, profileId)).catch(() => {});
+      if (!inFeed) await Promise.resolve(this.onHeld?.(message, profileId)).catch(() => {});
       return 0;
     }
-    const args = [this.contentFree(profileId) ? contentFreePayload(payload) : payload, profileId, active];
+    const args = [this.contentFree(profileId) ? contentFreePayload(message) : message, profileId, active];
     const results = await Promise.allSettled([this.web.send(...args), this.native.send(...args), ...(this.background ? [this.background.send(...args)] : [])]);
     const count = results.reduce((sum, result) => sum + (result.status === "fulfilled" ? result.value : 0), 0);
     if (!count && results.some((result) => result.status === "rejected")) throw results.find((result) => result.status === "rejected").reason;

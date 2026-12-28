@@ -30,8 +30,8 @@ export class ScreenControl {
   // mouse; openPage(sessionId, url): see ScreenSession.
   // isMasterOn(): the computer owner's global "Computer control" option (off by default); canRequest(sessionId): this
   // agent may ask for it (an agent the owner stopped may not).
-  constructor({ dataDir, isEnabled, isMasterOn = () => true, canRequest = () => true, turnOff = async () => {}, chromeHolder = () => null, openPage = null, pick = pickDriver, nameOf = () => "", getMode = null, saveMode = () => {}, getDefaultMode = () => null, setupNeed = null, now = () => Date.now(), presenceCheckMs = PRESENCE_CHECK_MS, probeTimeoutMs = PROBE_TIMEOUT_MS }) {
-    Object.assign(this, { root: path.join(dataDir, "screen-control"), isEnabled, isMasterOn, canRequest, turnOff, chromeHolder, openPage, pick, nameOf, saveMode, getDefaultMode, setupNeed, now, presenceCheckMs, probeTimeoutMs });
+  constructor({ dataDir, isEnabled, isMasterOn = () => true, canRequest = () => true, turnOff = async () => {}, chromeHolder = () => null, openPage = null, pick = pickDriver, nameOf = () => "", getMode = null, saveMode = () => {}, getDefaultMode = () => null, setupNeed = null, onKept = null, now = () => Date.now(), presenceCheckMs = PRESENCE_CHECK_MS, probeTimeoutMs = PROBE_TIMEOUT_MS }) {
+    Object.assign(this, { root: path.join(dataDir, "screen-control"), isEnabled, isMasterOn, canRequest, turnOff, chromeHolder, openPage, pick, nameOf, saveMode, getDefaultMode, setupNeed, now, presenceCheckMs, probeTimeoutMs, onKept });
     this.alerted = new Set();
     this.silent = null;
     this.probing = null;
@@ -178,7 +178,7 @@ export class ScreenControl {
     const open = [...this.sessions.values()].sort((a, b) => Number(b.controller === "agent") - Number(a.controller === "agent") || b.lastActiveAtMs - a.lastActiveAtMs);
     const session = open[0];
     if (!session) return null;
-    return { sessionId: session.sessionId, since: session.openedAtMs, controller: session.controller, takenBy: session.takenBy, ask: session.askView(), confirm: session.confirmations.view(), mode: session.mode, planApproved: session.planApproved, pendingStop: session.pendingStop && { label: session.pendingStop.label, untilMs: session.pendingStop.untilMs }, step: session.steps.at(-1) || null };
+    return { sessionId: session.sessionId, since: session.openedAtMs, controller: session.controller, takenBy: session.takenBy, isKeptWaiting: session.isKeptWaiting, ask: session.askView(), confirm: session.confirmations.view(), mode: session.mode, planApproved: session.planApproved, pendingStop: session.pendingStop && { label: session.pendingStop.label, untilMs: session.pendingStop.untilMs }, step: session.steps.at(-1) || null };
   }
 
   logOf(sessionId) {
@@ -223,6 +223,7 @@ export class ScreenControl {
       sessionId, driver, now: this.now, mode: this.modeOf(sessionId),
       onMode: (mode) => { this.modes.set(sessionId, mode); this.saveMode(sessionId, mode); },
       onStop: () => { void this.stop(sessionId); },
+      onKept: () => this.onKept?.(sessionId),
       openPage: this.openPage && ((url, browser) => this.openPage(sessionId, url, browser)),
       onStep: ({ atMs: _atMs, actor, action, ...details }) => { if (isStarted) void this.logOf(sessionId).record({ actorId: actor, action, details }); },
     });
