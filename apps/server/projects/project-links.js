@@ -6,6 +6,11 @@ import { projectWalk, readPlainFile } from "./project-walk.js";
 
 const TEXT_FILE = /\.(?:html?|xhtml|md|mdx|txt|rst|jsx?|mjs|cjs|tsx?|vue|svelte|astro|php|twig|blade|erb|ejs|hbs|liquid|njk|py|rb|go|rs|java|kt|swift|dart|cs|json|ya?ml|toml|xml|plist|strings|arb|po|css|scss)$/i;
 const GENERATED_FILE = /(?:\.min\.[a-z]+|\.map|[.-]lock(?:\.[a-z]+)?)$|^(?:package-lock|npm-shrinkwrap)\.json$/i;
+// Tests and their samples hold invented profiles, not the project's own.
+const TEST_FILE = /[._-](?:test|spec|e2e|stories)\.[a-z]+$/i;
+const TEST_DIRS = new Set(["test", "tests", "__tests__", "__mocks__", "e2e", "fixtures", "__fixtures__", "mocks", "samples", "examples"]);
+// Where a project shows its own profiles: named before the code that also holds the link.
+const SHOWN = /^(?:readme[^/]*|docs\/.+)$|\.(?:x?html?|astro)$/i;
 const FILE_MAX_BYTES = 512 * 1024;
 const TOTAL_MAX_CHARS = 96 * 1024 * 1024;
 const LINKS_MAX = 200;
@@ -39,11 +44,11 @@ export function linksInText(text, hosts) {
  * @param {{ clock?: () => number, budgetMs?: number }} [options]
  */
 export async function findProjectLinks(roots, hosts, options) {
-  const walk = projectWalk(options);
+  const walk = projectWalk({ ...options, skipDir: (name) => TEST_DIRS.has(name) });
   /** @type {Map<string, { url: string, files: Set<string> }>} */
   const found = new Map();
   let chars = 0;
-  for await (const { file, relative } of walk.files(roots, (name) => TEXT_FILE.test(name) && !GENERATED_FILE.test(name))) {
+  for await (const { file, relative } of walk.files(roots, (name) => TEXT_FILE.test(name) && !GENERATED_FILE.test(name) && !TEST_FILE.test(name))) {
     const text = await readPlainFile(file, FILE_MAX_BYTES);
     chars += text.length;
     for (const url of linksInText(text, hosts)) {
@@ -55,7 +60,7 @@ export async function findProjectLinks(roots, hosts, options) {
     if (chars > TOTAL_MAX_CHARS) { walk.truncated = true; break; }
   }
   const links = [...found.values()]
-    .map(({ url, files }) => ({ url, count: files.size, file: [...files][0] }))
+    .map(({ url, files }) => ({ url, count: files.size, file: [...files].find((file) => SHOWN.test(file.replaceAll("\\", "/"))) || [...files][0] }))
     .sort((a, b) => b.count - a.count || a.url.localeCompare(b.url));
   return { links: links.slice(0, LINKS_MAX), truncated: walk.truncated || links.length > LINKS_MAX };
 }

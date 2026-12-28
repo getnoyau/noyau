@@ -973,7 +973,7 @@ const acpStateRoot = path.join(dataDir, "acp");
 const memberRoot = createMemberRoot({ applies: (profileId) => Boolean(tmux.sandbox?.applies(profileId)), homeFor: (profileId) => sandboxHome(profileId), accountsFor: (profileId) => sandboxAccounts(profileId) });
 const usage = new UsageService({ providerState, claudeRootForAccount, acpRoot: acpStateRoot, memberRoot });
 const projectLogos = new ProjectLogoService();
-const projectImages = new ProjectImages({ projects, store, profileService, projectLogos, dataDir, workspaceRoot });
+const projectImages = new ProjectImages({ projects, store, profileService, projectLogos, dataDir, workspaceRoot, appRoot: root });
 const migrations = new Map();
 function watchingSession(profileId, sessionId) { return presence.watching(profileId, sessionId); }
 function activeDevice(profileId) { return presence.active(profileId); }

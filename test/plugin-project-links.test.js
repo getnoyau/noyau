@@ -8,6 +8,7 @@ import { testPlugin } from "../packages/plugin-sdk/index.js";
 import { validateManifest } from "../packages/shared/plugin-manifest.js";
 import { runNoyauCall } from "../apps/server/plugins/capabilities.js";
 import { PluginService } from "../apps/server/plugins/service.js";
+import { ProjectImages } from "../apps/server/projects/project-images.js";
 import { findProjectLinks, linkHosts, linksInText } from "../apps/server/projects/project-links.js";
 
 const temps = [];
@@ -37,16 +38,32 @@ test("project links: finds the asked hosts, ignores vendor, build, hidden, gener
     ".env": "https://x.com/hidden",
     ".git/config.txt": "https://x.com/git",
     "photo.png": "https://x.com/binary",
+    "src/footer.test.jsx": "https://x.com/acme",
+    "e2e/post.spec.mjs": "https://x.com/brand",
+    "test/sample.md": "https://x.com/sample",
+    "examples/post.md": "https://x.com/example",
+    "app/links.js": "https://t.me/atlas_help",
+    "docs/guide/contact.md": "https://t.me/atlas_help",
   });
   await fs.symlink(path.join(outside, "secret.md"), path.join(root, "link.md"));
   await fs.symlink(path.join(outside, "deep"), path.join(root, "linked"));
   const { links, truncated } = await findProjectLinks([root, root, path.join(root, "gone")], ["x.com", "instagram.com", "t.me"]);
   assert.equal(truncated, false);
   assert.deepEqual(links, [
+    { url: "https://t.me/atlas_help", count: 2, file: path.join("docs", "guide", "contact.md") },
     { url: "https://x.com/atlas", count: 2, file: "README.md" },
     { url: "https://t.me/atlas_news", count: 1, file: "src/data.json" },
     { url: "https://www.instagram.com/atlas.app", count: 1, file: "README.md" },
   ]);
+});
+
+test("project folders: an agent that works in Noyau's own program does not make it a folder of the project", () => {
+  const app = path.resolve("/srv/noyau-app");
+  const session = (cwd) => ({ projectId: "p", cwd });
+  const store = { all: () => ({ a: session(app), b: session(path.join(app, "apps")), c: session("/srv/atlas") }) };
+  const images = (rootPath) => new ProjectImages({ projects: { get: () => ({ id: "p", rootPath }) }, store, dataDir: "/srv/data", workspaceRoot: "/srv/work", appRoot: app });
+  assert.deepEqual(images(null).roots("p"), [path.resolve("/srv/atlas")]);
+  assert.deepEqual(images(app).roots("p"), [app, path.resolve("/srv/atlas")], "the project whose folder it is keeps it");
 });
 
 test("project links: look-alike hosts are refused, time budget reports a partial result", async () => {

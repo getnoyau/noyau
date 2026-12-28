@@ -10,8 +10,8 @@ import { sendConfined } from "../safe-file.js";
 
 // Images of a project: its folder plus its agents' folders, so the whole team shares the same logo.
 export class ProjectImages {
-  constructor({ projects, store, profileService, projectLogos, dataDir, workspaceRoot }) {
-    Object.assign(this, { projects, store, profileService, projectLogos, dataDir, workspaceRoot });
+  constructor({ projects, store, profileService, projectLogos, dataDir, workspaceRoot, appRoot = null }) {
+    Object.assign(this, { projects, store, profileService, projectLogos, dataDir, workspaceRoot, appRoot });
   }
 
   roots(projectId) {
@@ -19,9 +19,11 @@ export class ProjectImages {
     if (!project) return [];
     // An agent started in a broad folder (home, workspace, /) would expose every image under it to the project's readers.
     const broad = (dir) => [os.homedir(), this.workspaceRoot, this.dataDir].some((base) => insidePath(base, dir));
+    // Noyau's own program, where an agent of a project without a folder starts: its files say nothing of the project.
+    const isApp = (dir) => Boolean(this.appRoot) && (insidePath(dir, this.appRoot) || insidePath(this.appRoot, dir));
     const roots = [
       project.rootPath,
-      ...Object.values(this.store.all()).filter((session) => session.projectId === projectId && session.cwd && !broad(path.resolve(session.cwd))).map((session) => session.cwd),
+      ...Object.values(this.store.all()).filter((session) => session.projectId === projectId && session.cwd && !broad(path.resolve(session.cwd)) && !isApp(path.resolve(session.cwd))).map((session) => session.cwd),
     ].filter(Boolean);
     return [...new Set(roots.map((root) => path.resolve(root)))];
   }
