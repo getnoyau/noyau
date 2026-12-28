@@ -36,7 +36,10 @@ export function pickDriver({ platform = process.platform, env = process.env, dri
   for (const module of candidates) {
     const verdict = module.detect({ env, platform, ...detectOptions });
     if (verdict.available) return { driver: module.create({ env }), reason: null };
-    firstReason ||= verdict.reason;
+    // isFinal: no other driver may stand in (under WSL, one for Linux would drive the wrong screen).
+    if (verdict.isFinal) return { driver: null, reason: verdict.reason };
+    // isElsewhere: a driver for another kind of computer, whose reason would hide the one of this computer's own.
+    if (!verdict.isElsewhere) firstReason ||= verdict.reason;
   }
   return { driver: null, reason: firstReason || PLATFORM_REASON[platform] || "unsupported" };
 }

@@ -2,6 +2,7 @@
 // The computer's own notification, opener and idle time, asked by the server: no browser and no browser permission.
 // Text from an agent never reaches a shell or a script: it goes as an argument or an environment variable.
 import { execFile, spawn } from "node:child_process";
+import { windowsEnv, windowsSide } from "./wsl.js";
 
 const TIMEOUT_MS = 8000;
 const MAX_TEXT = 240;
@@ -23,20 +24,27 @@ $l = New-Object L; $l.s = 8; if (-not [I]::GetLastInputInfo([ref]$l)) { exit 1 }
 
 const oneLine = (text) => [...String(text ?? "").replace(/[\u0000-\u001f\u007f\u2028\u2029]+/g, " ").trim()].slice(0, MAX_TEXT).join("");
 const webUrl = (url) => (/^https?:\/\/[^\s'"<>`]+$/.test(String(url)) ? String(url) : "");
+// What a Windows program started from WSL receives of this environment.
+const WSL_PASSED = ["NOYAU_ALERT_TITLE", "NOYAU_ALERT_BODY", "NOYAU_ALERT_URL"];
 const powershell = (script) => ["-NoProfile", "-NonInteractive", "-EncodedCommand", Buffer.from(script, "utf16le").toString("base64")];
 
 const run = (command, args, options = {}) => new Promise((resolve, reject) => {
   execFile(command, args, { timeout: TIMEOUT_MS, windowsHide: true, ...options }, (error, stdout, stderr) => (error ? reject(new Error(oneLine(stderr) || error.message)) : resolve(String(stdout))));
 });
 
-export function systemNotifier({ platform = process.platform, env = process.env, exec = run, start = spawn, helper = null } = {}) {
+export function systemNotifier({ platform: system = process.platform, env = process.env, exec = run, start = spawn, helper = null, wsl = system === "linux" ? windowsSide({ env }) : null } = {}) {
   let linuxHasActions = null;
+  // Under WSL the person looks at Windows: a Linux notification would reach nobody.
+  const platform = wsl?.isOn ? "win32" : system;
+  const powershellPath = wsl?.isOn ? wsl.powershell : "powershell.exe";
+  const rundll32Path = wsl?.isOn ? wsl.rundll32 : "rundll32.exe";
+  const windows = (extra = {}) => (wsl?.isOn ? { ...windowsEnv(env), ...extra, WSLENV: [env.WSLENV, ...WSL_PASSED].filter(Boolean).join(":") } : { ...env, ...extra });
 
   async function open(url) {
     const address = webUrl(url);
     if (!address) throw new Error("Not a web address.");
     if (platform === "darwin") await exec("/usr/bin/open", [address], { env });
-    else if (platform === "win32") await exec("rundll32.exe", ["url.dll,FileProtocolHandler", address], { env });
+    else if (platform === "win32") await exec(rundll32Path, ["url.dll,FileProtocolHandler", address], { env: windows() });
     else await exec("xdg-open", [address], { env });
   }
 
@@ -64,7 +72,7 @@ export function systemNotifier({ platform = process.platform, env = process.env,
   async function send({ title, body, url }) {
     const [head, text, address] = [oneLine(title), oneLine(body), webUrl(url)];
     if (platform === "darwin") return exec("/usr/bin/osascript", [...MAC_SCRIPT.flatMap((line) => ["-e", line]), "--", text, head], { env });
-    if (platform === "win32") return exec("powershell.exe", powershell(WINDOWS_TOAST), { env: { ...env, NOYAU_ALERT_TITLE: head, NOYAU_ALERT_BODY: text, NOYAU_ALERT_URL: address } });
+    if (platform === "win32") return exec(powershellPath, powershell(WINDOWS_TOAST), { env: windows({ NOYAU_ALERT_TITLE: head, NOYAU_ALERT_BODY: text, NOYAU_ALERT_URL: address }) });
     // Notification servers read the body as markup.
     const safe = text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
     const args = ["--app-name=Noyau", "--urgency=critical", "--hint=string:sound-name:message-new-instant", "--", head, safe];
@@ -101,7 +109,7 @@ export function systemNotifier({ platform = process.platform, env = process.env,
           return found ? Number(found[1]) / 1e6 : null;
         }
         const out = platform === "win32"
-          ? await exec("powershell.exe", powershell(WINDOWS_IDLE), { env })
+          ? await exec(powershellPath, powershell(WINDOWS_IDLE), { env: windows() })
           : await exec("gdbus", ["call", "--session", "--dest", "org.gnome.Mutter.IdleMonitor", "--object-path", "/org/gnome/Mutter/IdleMonitor/Core", "--method", "org.gnome.Mutter.IdleMonitor.GetIdletime"], { env }).catch(() => exec("xprintidle", [], { env }));
         const found = /(\d+)\D*$/.exec(out.trim());
         return found ? Number(found[1]) : null;

@@ -3,14 +3,19 @@
 import { execFile } from "node:child_process";
 import { openUrl } from "../platform/index.js";
 import { heavySpawn } from "../heavy-process.js";
+import { windowsEnv, windowsSide } from "./wsl.js";
 
 const run = (command, args, env) => new Promise((resolve) => { execFile(command, args, { env, timeout: 5000 }, (error, stdout) => resolve(error ? "" : String(stdout).trim())); });
 const GOOGLE_CHROME = /^google-chrome(?!-beta|-unstable)[^/]*\.desktop$/;
 
+const execute = (command, args, env) => new Promise((resolve) => { execFile(command, args, { env, timeout: 15_000 }, (error) => resolve(!error)); });
+
 // A service may not know its desktop, and a browser started for the agent must expose its pages to be read.
 export const desktopEnv = (env) => ({ ...env, DISPLAY: env.DISPLAY || ":0", ACCESSIBILITY_ENABLED: "1", GNOME_ACCESSIBILITY: "1" });
 
-export async function openInDefaultBrowser(url, { platformName, env = process.env, openChromeProfile = null, isNewWindow = false, ask = run, open = openUrl, spawnImpl = heavySpawn("user-browser") }) {
+export async function openInDefaultBrowser(url, { platformName, env = process.env, openChromeProfile = null, isNewWindow = false, ask = run, open = openUrl, spawnImpl = heavySpawn("user-browser"), wsl = platformName === "linux" ? windowsSide({ env }) : null }) {
+  // Under WSL the person's browser is the Windows one. Not through cmd.exe, which reads an address as a command line.
+  if (wsl?.isOn) return isNewWindow ? false : Boolean(await execute(wsl.rundll32, ["url.dll,FileProtocolHandler", url], windowsEnv(env)));
   if (platformName !== "linux") return open(url, {});
   const desktop = desktopEnv(env);
   // Google Chrome as the default browser: its profile signed in to the agent's account, as before.

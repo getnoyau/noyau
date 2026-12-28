@@ -35,7 +35,7 @@ Quand une étape demande une personne, une carte montre la fenêtre en direct da
 | Linux, GNOME sous Wayland | Fonctionne avec l'extension GNOME de Noyau, version 6 ou ultérieure |
 | Linux, autres bureaux Wayland | Non pris en charge : ouvrez une session X11 |
 | macOS 14 ou ultérieur | Fonctionne avec l'application Noyau Screen Helper |
-| Windows, installation habituelle (WSL2) | Ne pilote pas encore l'écran de Windows |
+| Windows, installation habituelle (WSL2) | Fonctionne, essayé sur une machine virtuelle Windows 11 seulement |
 
 ### macOS
 
@@ -43,7 +43,12 @@ macOS donne l'accès à l'écran à une application à part, Noyau Screen Helper
 
 ### Windows
 
-L'installateur Windows fait tourner Noyau dans WSL2, un environnement Linux qui ne peut pas piloter l'écran de Windows : cette installation ne pilote pas encore l'écran de Windows. Un pilote d'écran pour Windows existe ; il n'a été essayé que seul, sur une machine virtuelle Windows 11.
+L'installateur Windows fait tourner Noyau dans WSL2. Noyau pilote l'écran de Windows en lançant un programme PowerShell côté Windows (l'interopérabilité de WSL). Il n'ouvre aucun port réseau, ne s'exécute jamais en administrateur, et vous laisse l'écran verrouillé, les demandes d'administrateur (UAC) et les mots de passe. Il a été essayé sur une machine virtuelle Windows 11, pas encore sur un PC physique.
+
+- **Ouvrez une session Windows et laissez Noyau démarrer WSL.** Sa tâche planifiée le fait à l'ouverture de session. Si quelque chose sans bureau a démarré WSL en premier (SSH, un service, une tâche qui tourne hors session), Noyau peut ne pas voir l'écran : redémarrez Windows et ouvrez une session.
+- **L'interopérabilité doit rester active** (`[interop] enabled=true` dans `/etc/wsl.conf`, la valeur par défaut).
+- **Ce que les cartes d'approbation ne couvrent pas.** Tant que l'interopérabilité est active, tout agent dans WSL peut déjà lancer des programmes Windows de lui-même, avec ou sans le contrôle de l'ordinateur. Les cartes guident les agents qui suivent les règles ; elles n'arrêtent pas un agent hostile.
+- Le raccourci qui arrête tout est `Ctrl+Alt+Échap`. Après lui, le programme Windows refuse de lui-même toute saisie, même si Noyau est bloqué.
 
 ### Arrêt, redémarrage et déconnexion sous X11
 

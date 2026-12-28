@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Screen driver for Windows: GDI capture, SendInput, Win32 windows and UI Automation, all in one PowerShell host
+// Screen driver for Windows, also used by Noyau inside WSL2 (../wsl.js): GDI capture, SendInput, Win32 windows and UI Automation, all in one PowerShell host
 // (windows-host.ps1) that runs in the signed-in user's session. The contract is in drivers/README.md.
 // The UAC prompt and the lock screen run on a desktop no ordinary process can read or drive: isLocked() reports them
 // and the core hands the screen to a person.
-import { spawn } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { inflateRawSync } from "node:zlib";
 import { parseCombo } from "../keys.js";
+import { interopSockets, useDesktopSocket, windowsEnv, windowsSide } from "../wsl.js";
 
 const HOST_SCRIPT = fileURLToPath(new URL("./windows-host.ps1", import.meta.url));
 const REQUEST_TIMEOUT_MS = 20_000;
@@ -31,11 +32,18 @@ const SHIFT_STATE = 1;
 const CONTROL_STATE = 2;
 const ALT_STATE = 4;
 
+const SESSION_PROBE = ["-NoProfile", "-NonInteractive", "-Command", "[Diagnostics.Process]::GetCurrentProcess().SessionId"];
+export const NO_DESKTOP = "Noyau cannot see your Windows screen: WSL was started without your desktop (by SSH, a service or a scheduled task). Restart Windows, sign in, and let Noyau start WSL: do not open it another way first.";
+// The Windows session of what starts with this environment: 0 has no screen; null when nothing answers.
+const sessionOf = (command, env) => new Promise((resolve) => {
+  execFile(command, SESSION_PROBE, { env, timeout: 15_000 }, (error, stdout) => resolve(error || !/^\d+\s*$/.test(String(stdout)) ? null : Number(stdout)));
+});
+
 const httpError = (message, statusCode = 400) => Object.assign(new Error(message), { statusCode });
 // The host reads ASCII only: anything else travels as a JSON escape.
 const asAscii = (text) => text.replace(/[\u007f-\uffff]/g, (char) => `\\u${char.charCodeAt(0).toString(16).padStart(4, "0")}`);
 
-export function windowsDriver({ command = "powershell.exe", args = ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", HOST_SCRIPT], spawnHost = spawn, pageTimeoutMs = PAGE_TIMEOUT_MS, panelSteadyMs = PANEL_STEADY_MS } = {}) {
+export function windowsDriver({ command = "powershell.exe", args = ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", HOST_SCRIPT], spawnHost = spawn, pageTimeoutMs = PAGE_TIMEOUT_MS, panelSteadyMs = PANEL_STEADY_MS, wsl = null, probeSession = sessionOf, sockets = interopSockets } = {}) {
   let host = null;
   let starting = null;
   let nextId = 1;
@@ -70,7 +78,7 @@ export function windowsDriver({ command = "powershell.exe", args = ["-NoProfile"
   }
 
   function launch() {
-    const child = spawnHost(command, args, { stdio: ["pipe", "pipe", "pipe"], windowsHide: true });
+    const child = spawnHost(command, args, { stdio: ["pipe", "pipe", "pipe"], windowsHide: true, ...(wsl ? { cwd: wsl.system32, env: windowsEnv() } : {}) });
     let buffered = "";
     child.stdout.setEncoding("utf8");
     child.stdout.on("data", (chunk) => {
@@ -110,11 +118,29 @@ export function windowsDriver({ command = "powershell.exe", args = ["-NoProfile"
     send("banner", bannerName === null ? { isShown: false } : { isShown: true, name: bannerName }).catch(() => {});
   }
 
+  async function startHost() {
+    host = launch();
+    try { await send("init", {}, START_TIMEOUT_MS); } catch (error) { host?.kill(); host = null; throw error; }
+  }
+
+  // Under WSL, what Windows programs see is decided by what started WSL. Started without a desktop, the interop socket of a
+  // process of the signed-in person (the task that keeps WSL awake) can still lead to it.
+  async function startOnDesktop() {
+    try { return await startHost(); } catch (error) {
+      if (!wsl || await probeSession(command, windowsEnv()) !== 0) throw error;
+    }
+    for (const socket of sockets()) {
+      if (!(await probeSession(command, { ...process.env, WSL_INTEROP: socket }) > 0)) continue;
+      useDesktopSocket(socket);
+      return startHost();
+    }
+    throw Object.assign(httpError(NO_DESKTOP, 503), { isForAgent: true });
+  }
+
   async function connected() {
     if (host) return;
     starting ||= (async () => {
-      host = launch();
-      try { await send("init", {}, START_TIMEOUT_MS); } catch (error) { host?.kill(); host = null; throw error; }
+      await startOnDesktop();
       if (bannerName !== null) sendBanner();
     })().finally(() => { starting = null; });
     await starting;
@@ -146,6 +172,7 @@ export function windowsDriver({ command = "powershell.exe", args = ["-NoProfile"
 
   return {
     id: "windows",
+    ...(wsl ? { fileDialogHint: `in the dialog type the file's Windows path (${wsl.windowsPath("/")}… for /… in this Linux) in the File name box and press Enter` } : {}),
 
     async open(listener) {
       onPhysicalInput = listener;
@@ -251,12 +278,27 @@ export function windowsDriver({ command = "powershell.exe", args = ["-NoProfile"
 }
 
 // ---------- driver contract (drivers/README.md) ----------
-export const info = { id: "windows", platforms: ["win32"], priority: 10 };
+// Before the Linux drivers: under WSL they could only reach the Linux windows of WSLg, not the person's screen.
+export const info = {
+  id: "windows", platforms: ["win32", "linux"], priority: 30,
+  keys: "This screen is Windows: Meta is the Windows key. In a file dialog type a Windows path; a file of a WSL install is under \\\\wsl.localhost\\<distribution>\\.",
+  messages: { "wsl-interop": "Noyau runs in WSL and cannot start Windows programs: set enabled=true under [interop] in /etc/wsl.conf, then restart Windows." },
+};
 
 // A Windows service runs in the "Services" session; the host checks the session itself at open().
-export function detect({ env = process.env } = {}) {
+export function detect({ env = process.env, platform = process.platform, side = windowsSide } = {}) {
+  if (platform === "linux") {
+    const wsl = side({ env, platform });
+    // Outside WSL the Linux drivers say why.
+    if (!wsl) return { available: false, reason: "unsupported", isElsewhere: true };
+    return wsl.isOn ? { available: true } : { available: false, reason: "wsl-interop", isFinal: true };
+  }
   if (env.SESSIONNAME === "Services") return { available: false, reason: "no-display" };
   return { available: true };
 }
 
-export const create = () => windowsDriver();
+export function create({ env = process.env } = {}) {
+  const wsl = windowsSide({ env });
+  if (!wsl) return windowsDriver();
+  return windowsDriver({ wsl, command: wsl.powershell, args: ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", wsl.windowsPath(HOST_SCRIPT)] });
+}

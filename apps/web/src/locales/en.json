@@ -5046,6 +5046,7 @@
   "computerSetup.unavailable.waylandExtension": "Noyau's GNOME Shell extension is missing, turned off or too old: run {0}, then log out and back in.",
   "computerSetup.unavailable.waylandGnome": "Screen control under Wayland works with GNOME only: sign in to an X11 session.",
   "computerSetup.unavailable.waylandX11": "Screen control is not available yet under Wayland: sign in to an X11 session (\"Ubuntu on Xorg\").",
+  "computerSetup.unavailable.wslInterop": "Noyau runs in WSL and cannot start Windows programs: set enabled=true under [interop] in /etc/wsl.conf, then restart Windows.",
   "computerSetup.unavailable.waylandExtensionSilent": "Noyau's GNOME Shell extension does not answer; GNOME may still be starting. If it lasts, log out and back in.",
   "computerSetup.unavailable.other": "Screen control is not available on this computer.",
   "computerSetup.progress.downloading": "Downloading the application…",

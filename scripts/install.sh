@@ -108,6 +108,12 @@ case "$OS" in
 esac
 WSL=0
 if [ "$OS" = Linux ] && { [ -n "${WSL_DISTRO_NAME:-}" ] || grep -qi microsoft /proc/sys/kernel/osrelease 2>/dev/null; }; then WSL=1; fi
+# Computer control of the Windows screen starts Windows programs from WSL (interop).
+wsl_interop_note() {
+  [ "$WSL" = 1 ] && [ -n "${WSL_DISTRO_NAME:-}" ] || return 0
+  [ -e /proc/sys/fs/binfmt_misc/WSLInterop ] || [ -e /proc/sys/fs/binfmt_misc/WSLInterop-late ] ||
+    say "Note: WSL interop is off, so computer control of the Windows screen will not work (set enabled=true under [interop] in /etc/wsl.conf)."
+}
 
 USER="${USER:-$(id -un)}"
 SUDO=""
@@ -125,6 +131,7 @@ elif has zypper; then PM=zypper
 fi
 
 say "System: $OS$([ "$WSL" = 1 ] && echo ' (WSL2)'), package manager: ${PM:-none}$([ "$DRY_RUN" = 1 ] && echo ', dry run')"
+wsl_interop_note
 
 install_packages() {
   [ $# -eq 0 ] && return 0

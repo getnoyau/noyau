@@ -6,7 +6,8 @@ import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { isSensitivePanel } from "../settings-panels.js";
-import { create, detect, info, windowsDriver } from "./windows.js";
+import { useDesktopSocket } from "../wsl.js";
+import { create, detect, info, NO_DESKTOP, windowsDriver } from "./windows.js";
 
 // A host in Node: answers the same line protocol and records what it was asked.
 const HOST = `
@@ -44,7 +45,7 @@ async function withHost(run, env = {}, options = {}) {
 
 test("the driver describes itself for drivers.js", () => {
   assert.equal(info.id, "windows");
-  assert.deepEqual(info.platforms, ["win32"]);
+  assert.deepEqual(info.platforms, ["win32", "linux"]);
   assert.equal(typeof create, "function");
   assert.equal(create().id, "windows");
 });
@@ -242,4 +243,33 @@ test("the banner starts no host by itself, follows the core and comes back with 
     driver.banner(null);
   }, { SEEN: seen, HANGS: "1" }, { pageTimeoutMs: 200 });
   fs.rmSync(path.dirname(seen), { recursive: true, force: true });
+});
+
+// Under WSL, a host that refuses to start as long as its environment has no desktop socket.
+const WSL_HOST = `
+require("node:readline").createInterface({ input: process.stdin }).on("line", (line) => {
+  const q = JSON.parse(line);
+  const desktop = process.env.WSL_INTEROP === "/run/WSL/2_interop";
+  process.stdout.write(JSON.stringify(desktop ? { id: q.id, ok: true, result: { widthPx: 4, heightPx: 2 } } : { id: q.id, error: "services session (0)" }) + "\\n");
+});
+`;
+const wslDriver = (options) => windowsDriver({ command: process.execPath, args: ["-e", WSL_HOST], wsl: { system32: os.tmpdir(), windowsPath: () => "\\\\wsl.localhost\\Ubuntu\\" }, ...options });
+
+test("WSL started without a desktop: the socket that leads to it is used, else the person is told what to do", async () => {
+  const session = async (command, env) => (env.WSL_INTEROP === "/run/WSL/2_interop" ? 1 : 0);
+  const lost = wslDriver({ probeSession: session, sockets: () => ["/run/WSL/1_interop"] });
+  await assert.rejects(lost.open(() => {}), { message: NO_DESKTOP, isForAgent: true });
+  lost.close();
+  const found = wslDriver({ probeSession: session, sockets: () => ["/run/WSL/1_interop", "/run/WSL/2_interop"] });
+  try {
+    await found.open(() => {});
+    assert.deepEqual(await found.size(), { widthPx: 4, heightPx: 2 });
+    assert.match(found.fileDialogHint, /wsl\.localhost/);
+  } finally { found.close(); useDesktopSocket(""); }
+});
+
+test("a WSL host that fails for another reason keeps its own error", async () => {
+  const driver = wslDriver({ probeSession: async () => 1, sockets: () => [] });
+  await assert.rejects(driver.open(() => {}), /services session/);
+  driver.close();
 });

@@ -8345,6 +8345,7 @@
   "computerSetup.unavailable.waylandExtension": "Die GNOME-Shell-Erweiterung von Noyau fehlt, ist deaktiviert oder veraltet: Führen Sie {0} aus und melden Sie sich neu an.",
   "computerSetup.unavailable.waylandGnome": "Unter Wayland funktioniert die Bildschirmsteuerung nur mit GNOME: Melden Sie sich in einer X11-Sitzung an.",
   "computerSetup.unavailable.waylandX11": "Die Bildschirmsteuerung ist unter Wayland noch nicht verfügbar: Melden Sie sich in einer X11-Sitzung an („Ubuntu on Xorg“).",
+  "computerSetup.unavailable.wslInterop": "Noyau läuft in WSL und kann keine Windows-Programme starten: Setze enabled=true unter [interop] in /etc/wsl.conf und starte Windows neu.",
   "computerSetup.unavailable.waylandExtensionSilent": "Die GNOME-Shell-Erweiterung von Noyau antwortet nicht; GNOME startet vielleicht noch. Bleibt es so, melden Sie sich neu an.",
   "computerSetup.unavailable.other": "Die Bildschirmsteuerung ist auf diesem Computer nicht verfügbar.",
   "computerSetup.progress.downloading": "App wird heruntergeladen…",

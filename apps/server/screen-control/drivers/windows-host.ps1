@@ -158,6 +158,12 @@ public static class N
         while (GetMessageW(out msg, IntPtr.Zero, 0, 0) > 0) { }
     }
 
+    static volatile bool isStopped;
+    static void AssertNotStopped()
+    {
+        if (isStopped) throw new Exception("The person pressed the stop shortcut: nothing more is done on this screen.");
+    }
+
     static void Event(string kind) { Write("{\"event\":\"input\",\"kind\":\"" + kind + "\"}"); }
 
     static IntPtr KeyHook(int code, IntPtr wParam, IntPtr lParam)
@@ -174,6 +180,9 @@ public static class N
                 bool isDown = message == 0x100 || message == 0x104;
                 if (isDown && vk == 0x1B && (GetAsyncKeyState(0x11) & 0x8000) != 0 && (GetAsyncKeyState(0x12) & 0x8000) != 0)
                 {
+                    // Refused here from now on, even when the server is too stuck to hear it. A new host starts a new turn.
+                    isStopped = true;
+                    ThreadPool.QueueUserWorkItem(delegate { ReleaseAll(); });
                     Event("stop");
                     return (IntPtr)1;
                 }
@@ -234,6 +243,7 @@ public static class N
 
     public static string Move(int x, int y)
     {
+        AssertNotStopped();
         int nx = (int)Math.Round(Math.Max(0, Math.Min(widthPx - 1, x)) * 65535.0 / Math.Max(1, widthPx - 1));
         int ny = (int)Math.Round(Math.Max(0, Math.Min(heightPx - 1, y)) * 65535.0 / Math.Max(1, heightPx - 1));
         List<INPUT> l = new List<INPUT>(); l.Add(Mouse(MOUSE_MOVE | MOUSE_ABSOLUTE | MOUSE_VIRTUALDESK, nx, ny, 0));
@@ -261,6 +271,7 @@ public static class N
 
     public static string Button(string name, bool isDown)
     {
+        AssertNotStopped();
         uint flag = name == "right" ? (isDown ? MOUSE_RIGHTDOWN : MOUSE_RIGHTUP) : name == "middle" ? (isDown ? MOUSE_MIDDLEDOWN : MOUSE_MIDDLEUP) : (isDown ? MOUSE_LEFTDOWN : MOUSE_LEFTUP);
         List<INPUT> l = new List<INPUT>(); l.Add(Mouse(flag, 0, 0, 0));
         POINT at; bool isOnShell = !GetCursorPos(out at) || IsShellWindow(GetAncestor(WindowFromPoint(at), 2));
@@ -274,6 +285,7 @@ public static class N
 
     public static string Wheel(int notches)
     {
+        AssertNotStopped();
         List<INPUT> l = new List<INPUT>(); l.Add(Mouse(MOUSE_WHEEL, 0, 0, unchecked((uint)(notches * 120))));
         Send(l);
         return "null";
@@ -291,6 +303,7 @@ public static class N
     // events: pairs (vk, isDown) of one chord, sent in one call so nothing interleaves with it.
     public static string Keys(int[] vks, bool[] downs)
     {
+        AssertNotStopped();
         if (Array.IndexOf(downs, true) >= 0) AssertKeyboard();
         List<INPUT> l = new List<INPUT>();
         for (int n = 0; n < vks.Length; n++)
@@ -317,6 +330,7 @@ public static class N
 
     public static string Text(string text)
     {
+        AssertNotStopped();
         AssertKeyboard();
         List<INPUT> l = new List<INPUT>();
         foreach (char c in text)
@@ -856,6 +870,7 @@ public static class N
 
     public static string Focus(long id)
     {
+        AssertNotStopped();
         IntPtr h = new IntPtr(id);
         if (!IsWindow(h)) return "false";
         if (IsIconic(h)) ShowWindow(h, 9);

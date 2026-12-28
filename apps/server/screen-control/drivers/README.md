@@ -17,6 +17,9 @@ export function detect({ env, platform, ...options }) // -> { available: true } 
 export function create({ env })                      // -> driver (below); nothing is opened or asked yet
 ```
 
+Under WSL2, `drivers/windows.js` also runs on `linux` (`../wsl.js`): `isElsewhere: true` marks a refusal that is not about this
+computer, `isFinal: true` one that no other driver may replace.
+
 `reason` is a short key; its sentence comes from `info.messages` (merged into `UNAVAILABLE`). Shared keys: `no-display`
 (headless server, container), `macos`, `windows`, `unsupported`, `wayland`. A headless machine must say `no-display`.
 

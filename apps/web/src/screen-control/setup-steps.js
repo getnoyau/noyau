@@ -53,6 +53,7 @@ const UNAVAILABLE_KEYS = {
   "wayland-extension-silent": "computerSetup.unavailable.waylandExtensionSilent",
   "wayland-gnome-only": "computerSetup.unavailable.waylandGnome",
   wayland: "computerSetup.unavailable.waylandX11",
+  "wsl-interop": "computerSetup.unavailable.wslInterop",
 };
 export const unavailableKey = (reason) => UNAVAILABLE_KEYS[reason] || "computerSetup.unavailable.other";
 // The command a server message names (the installer of the GNOME extension) is kept in the translated sentence.

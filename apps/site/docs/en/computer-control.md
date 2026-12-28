@@ -35,7 +35,7 @@ When a step needs a person, a card shows the live window in Noyau, with a zoom o
 | Linux, GNOME under Wayland | Works with Noyau's GNOME extension, version 6 or later |
 | Linux, other Wayland desktops | Not supported: sign in to an X11 session |
 | macOS 14 or newer | Works with the Noyau Screen Helper app |
-| Windows, standard install (WSL2) | Does not control the Windows screen yet |
+| Windows, standard install (WSL2) | Works, tried on a Windows 11 virtual machine only |
 
 ### macOS
 
@@ -43,7 +43,12 @@ macOS gives screen access to a separate application, Noyau Screen Helper, so tha
 
 ### Windows
 
-The Windows installer runs Noyau inside WSL2, a Linux environment that cannot drive the Windows screen: this install does not control the Windows screen yet. A Windows screen driver exists; it has only been tried on its own, on one Windows 11 virtual machine.
+The Windows installer runs Noyau inside WSL2. Noyau controls the Windows screen by starting a PowerShell program on the Windows side (WSL interop). It opens no network port, never runs as administrator, and leaves the lock screen, administrator prompts (UAC) and passwords to you. It has been tried on a Windows 11 virtual machine, not yet on a physical PC.
+
+- **Sign in to Windows and let Noyau start WSL.** Its scheduled task does so at sign-in. If something without a desktop started WSL first (SSH, a service, a task that runs signed out), Noyau may not see the screen: restart Windows and sign in.
+- **Interop must stay on** (`[interop] enabled=true` in `/etc/wsl.conf`, the default).
+- **What the approval cards do not cover.** While interop is on, any agent inside WSL can already start Windows programs by itself, with or without computer control. The cards guide agents that follow the rules; they do not contain a hostile one.
+- The shortcut that stops everything is `Ctrl+Alt+Esc`. After it, the Windows program refuses input by itself, even if Noyau is stuck.
 
 ### Shutting down, restarting and logging out on X11
 

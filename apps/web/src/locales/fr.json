@@ -8345,6 +8345,7 @@
   "computerSetup.unavailable.waylandExtension": "L'extension GNOME Shell de Noyau est absente, désactivée ou trop ancienne : lance {0}, puis ferme la session et rouvre-la.",
   "computerSetup.unavailable.waylandGnome": "Sous Wayland, le contrôle de l'écran ne marche qu'avec GNOME : ouvre une session X11.",
   "computerSetup.unavailable.waylandX11": "Le contrôle de l'écran n'est pas encore disponible sous Wayland : ouvre une session X11 (« Ubuntu on Xorg »).",
+  "computerSetup.unavailable.wslInterop": "Noyau tourne dans WSL et ne peut pas lancer de programmes Windows : mets enabled=true sous [interop] dans /etc/wsl.conf, puis redémarre Windows.",
   "computerSetup.unavailable.waylandExtensionSilent": "L'extension GNOME Shell de Noyau ne répond pas ; GNOME démarre peut-être encore. Si cela dure, ferme la session puis rouvre-la.",
   "computerSetup.unavailable.other": "Le contrôle de l'écran n'est pas disponible sur cet ordinateur.",
   "computerSetup.progress.downloading": "Téléchargement de l'application…",
