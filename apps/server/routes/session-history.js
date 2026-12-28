@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import { archiveView } from "../agent-archive-service.js";
 import { AiJobs } from "../ai-jobs.js";
 import { readAgentConversation } from "../agent-conversation.js";
 import { redact } from "../agent-map.js";
@@ -20,7 +21,7 @@ function countLabel(count, one, many = `${one}s`) {
 export function sessionHistoryRoutes({ LLM_PROXY_URL, accessToken, activeProfileIds, agentArchiveService, agentMap, aiFetch, aiJobs, assertLaunchAllowed, assertSessionOwned, assertSessionWritable, handover, missionBrowsers, profileService, screenControl, sessionOwned, sessionReset, store, tmux }) {
   const router = createRouter();
   const nextPrompts = new NextPromptService({ url: LLM_PROXY_URL, fetchImpl: aiFetch.suggestions });
-  const archivesOf = (profileId) => agentArchiveService.list({ profileId });
+  const archivesOf = async (profileId) => (await agentArchiveService.list({ profileId })).map(archiveView);
 
   // Same agent, empty context: requests, last answer and displayed history all survive.
   router.post("/api/sessions/:id/fresh", async (request, response, next) => {

@@ -1978,7 +1978,8 @@ a.ghost { display: inline-flex; align-items: center; justify-content: center; te
 .agent-archives > summary strong { font-size: 12px; font-weight: 650; color: var(--text); }
 .agent-archives > summary small { margin-left: auto; font-size: 10px; color: var(--ny-text-muted); }
 .agent-archives[open] > summary .agent-group-chevron { transform: rotate(90deg); }
-.agent-archive-limit { margin: 0; padding: var(--ny-space-2) var(--ny-space-4) var(--ny-space-3); color: var(--ny-state-waiting); font-size: var(--ny-text-xs); line-height: 1.5; }
+.agent-archive-limit { margin: 0; padding: var(--ny-space-2) var(--ny-space-4) var(--ny-space-3); color: var(--ny-text-muted); font-size: var(--ny-text-xs); line-height: 1.5; }
+.agent-archive-more { min-height: var(--ny-control-md); margin: var(--ny-space-2) var(--ny-space-4); border: 1px solid var(--ny-border); border-radius: var(--ny-radius-md); background: transparent; color: var(--ny-text-muted); font-size: var(--ny-text-xs); cursor: pointer; }
 .agent-archive-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; }
 .agent-archive-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 14px; border-top: 1px solid var(--line); }
 .agent-archive-row__info { min-width: 0; flex: 1; }

@@ -112,12 +112,16 @@ export function DashboardAgentCard({ session, onOpen, onEdit, onFavorite, onArch
   );
 }
 
+const ARCHIVES_SHOWN = 50;
+
 export function AgentArchives({ onOpen, compact = false }) {
   const [archives, setArchives] = useState([]);
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
   const [limit, setLimit] = useState(0);
+  // Hundreds of rows are not drawn at once: the newest first, the rest on request.
+  const [shown, setShown] = useState(ARCHIVES_SHOWN);
 
   const load = useCallback(async () => {
     try {
@@ -153,7 +157,7 @@ export function AgentArchives({ onOpen, compact = false }) {
   }
 
   async function forget(archive) {
-    if (!await noyauConfirm(tr(archive.hasHistory ? "app.permanentlyForgetArchiveWithConversation" : "app.permanentlyForgetArchive", archive.name), { tone: "danger", confirmLabel: tr("common.delete") })) return;
+    if (!await noyauConfirm(tr(archive.hasConversation ? "app.permanentlyForgetArchiveWithConversation" : "app.permanentlyForgetArchive", archive.name), { tone: "danger", confirmLabel: tr("common.delete") })) return;
     setBusy(archive.id);
     try {
       const result = await api(`/api/agents/archives/${encodeURIComponent(archive.id)}`, { method: "DELETE" });
@@ -166,6 +170,9 @@ export function AgentArchives({ onOpen, compact = false }) {
     }
   }
 
+  // The one the next closed agent will delete by itself: only a full archive, only one without a conversation.
+  const next = limit > 0 && archives.length >= limit ? archives.findLast((archive) => !archive.hasConversation) : null;
+
   return (
     <details className={`agent-archives ${compact ? "compact" : ""}`} open={open} onToggle={(event) => setOpen(event.currentTarget.open)}>
       <summary>
@@ -174,9 +181,9 @@ export function AgentArchives({ onOpen, compact = false }) {
         <small>{archives.length ? tr(archives.length > 1 ? "misc.restorablePlural" : "{0} restorable", archives.length) : tr("common.none")}</small>
       </summary>
       {error && <p className="finance-error">{error}</p>}
-      {limit > 0 && archives.length >= limit * 0.9 && <p className="agent-archive-limit" role="status">{tr("app.archiveNearLimit", archives.length, limit)}</p>}
+      {next && <p className="agent-archive-limit" role="status">{tr("app.archiveFullNext", next.name)}</p>}
       <div className="agent-archive-list">
-        {archives.map((archive) => (
+        {archives.slice(0, shown).map((archive) => (
           <article className="agent-archive-row" key={archive.id} title={archive.cwd || ""}>
             <div className="agent-archive-row__info">
               <strong>{archive.name}</strong>
@@ -193,6 +200,7 @@ export function AgentArchives({ onOpen, compact = false }) {
             </div>
           </article>
         ))}
+        {archives.length > shown && <button type="button" className="agent-archive-more" onClick={() => setShown((count) => count + ARCHIVES_SHOWN)}>{tr("app.archivesShowMore", archives.length - shown)}</button>}
         {!archives.length && <p className="todo-column-empty">{tr("app.noArchivedAgentsYet")}</p>}
       </div>
     </details>

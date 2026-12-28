@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { AgentArchiveService } from "./agent-archive-service.js";
+import { AgentArchiveService, archiveView } from "./agent-archive-service.js";
 import { SessionsStore } from "./conversation-history.js";
 import { SessionReaper } from "./session-reaper.js";
 import { TmuxController } from "./tmux.js";
@@ -205,4 +205,34 @@ test("a history that cannot be copied closes nothing", async (t) => {
   assert.deepEqual(await instance.tick(), []);
   assert.deepEqual(await archives.list(), []);
   assert.deepEqual(await historyOf(store), HISTORY);
+});
+
+// Archives as they are on a real machine: a pointer to the engine's conversation, no displayed copy.
+test("an archive that points at the engine's conversation is never dropped by itself", async (t) => {
+  const { archives } = await setup(t, { maxEntries: 1 });
+  const add = async (id, entry) => {
+    await new Promise((resolve) => setTimeout(resolve, 3));
+    await archives.archive(id, { name: id, assistant: "codex", profileId: "p", ...entry });
+  };
+  await add("codex", { threadId: "t-1" });
+  await add("claude", { assistant: "claude", agentSessionId: "s-1" });
+  await add("transcript", { transcriptPath: "/nowhere/t.jsonl" });
+  await add("antigravity", { assistant: "antigravity", conversationId: "c-1" });
+  await add("empty", {});
+  await add("last", {});
+  assert.deepEqual((await archives.list()).map((item) => item.id), ["last", "antigravity", "transcript", "claude", "codex"]);
+});
+
+test("500 archives are written and listed at once, telling a screen nothing of where conversations are", async (t) => {
+  const { archives, archiveFile } = await setup(t);
+  const entries = Array.from({ length: 500 }, (_, index) => ({ id: `a${index}`, name: `Agent ${index}`, assistant: "claude", profileId: "p", cwd: "/home/alex/projects/shop", agentSessionId: "0b6f3c1e-7a52-4f5e-9d3c-2f1a8b7c6d5e", transcriptPath: `/home/alex/.claude/projects/shop/${index}.jsonl`, settings: { description: "x".repeat(400), conversationId: "c" }, archivedAt: new Date(index * 1000).toISOString() }));
+  await fs.writeFile(archiveFile, JSON.stringify(entries));
+  const started = performance.now();
+  await archives.archive("one-more", { name: "One more", assistant: "claude", profileId: "p", agentSessionId: "s" });
+  const listed = (await archives.list({ profileId: "p" })).map(archiveView);
+  const took = performance.now() - started;
+  t.diagnostic(`501 archives: ${Math.round(took)} ms, ${Math.round((await fs.stat(archiveFile)).size / 1024)} kB written, ${Math.round(JSON.stringify(listed).length / 1024)} kB sent`);
+  assert.equal(listed.length, 501);
+  assert.ok(listed.every((item) => item.hasConversation && !item.threadId && !item.agentSessionId && !item.transcriptPath && !item.settings));
+  assert.ok(took < 2000);
 });

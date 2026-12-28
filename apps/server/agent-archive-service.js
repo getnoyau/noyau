@@ -9,6 +9,17 @@ const ARCHIVED_SETTINGS = ["description", "model", "engineEffort", "autonomy", "
 // Settings tmux.create does not take: written back on the restored agent.
 const REAPPLIED_SETTINGS = ["engineEffort", "autoClaudeSwitch", "conversationId", "pinnedMessages"];
 
+// Something to lose if the archive goes: a displayed copy of the history, or the way back to the engine's own conversation.
+export function hasConversation(item) {
+  return Boolean(item.hasHistory || item.threadId || item.agentSessionId || item.transcriptPath || item.settings?.conversationId);
+}
+
+// What a screen is told: whether there is a conversation, never where it is.
+export function archiveView(item) {
+  const { threadId, agentSessionId, transcriptPath, settings, hasHistory, ...shown } = item;
+  return { ...shown, hasConversation: hasConversation(item) };
+}
+
 export class AgentArchiveService {
   // histories: the store that holds the displayed conversations (SessionsStore); each archive keeps its copy there.
   constructor({ file = null, maxEntries = 100, histories = null } = {}) {
@@ -52,9 +63,9 @@ export class AgentArchiveService {
     const own = archives.filter((item) => (item.profileId || null) === profileId).sort((a, b) => (b.archivedAt || "").localeCompare(a.archivedAt || ""));
     const excess = own.length - this.maxEntries;
     if (excess <= 0) return archives;
-    // Only the oldest without a saved conversation go by themselves, never the one just archived. An archive that holds
-    // a conversation is deleted by a person, who is asked: the list may then pass the limit.
-    const dropped = new Set(own.slice(1).filter((item) => !item.hasHistory).slice(-excess));
+    // Only the oldest without a conversation go by themselves, never the one just archived. An archive with one is deleted
+    // by a person, who is asked: the list may then pass the limit.
+    const dropped = new Set(own.slice(1).filter((item) => !hasConversation(item)).slice(-excess));
     if (!dropped.size) return archives;
     logEvent("info", "agent_archives_trimmed", { profileId, dropped: dropped.size, kept: this.maxEntries });
     return archives.filter((item) => !dropped.has(item));
