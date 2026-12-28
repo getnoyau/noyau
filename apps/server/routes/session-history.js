@@ -118,7 +118,7 @@ export function sessionHistoryRoutes({ LLM_PROXY_URL, accessToken, activeProfile
 
   router.get("/api/agents/archives", async (request, response, next) => {
     try {
-      response.json({ archives: await archivesOf(request.profile.id) });
+      response.json({ archives: await archivesOf(request.profile.id), limit: agentArchiveService.maxEntries });
     } catch (error) {
       next(error);
     }

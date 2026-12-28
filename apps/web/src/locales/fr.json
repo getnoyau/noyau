@@ -2027,6 +2027,8 @@
   "app.apiProviderQuotaNotTracked": "Fournisseur API : quota non suivi",
   "app.archiveKillAllProcesses": "Archiver et tuer tous ses processus",
   "app.archiveKillProcesses": "Archiver « {0} » et tuer ses {1} processus ({2}) ?",
+  "app.archiveNearLimit": "{0} agents archivés. Au-delà de {1}, les plus anciens sans conversation enregistrée sont supprimés automatiquement. Ceux qui en ont une sont gardés jusqu'à ce que tu les supprimes.",
+  "app.permanentlyForgetArchiveWithConversation": "Oublier définitivement {0} et sa conversation enregistrée ?",
   "app.archivedAgents": "Agents archivés",
   "app.askPersonWhoRunsNoyau": "Demande à la personne qui administre Noyau un lien de réinitialisation. Il sert une seule fois et reste valable 24 heures.",
   "app.at": "{0} à {1}%",

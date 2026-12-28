@@ -45,6 +45,9 @@ test("a sleeping agent with a missing engine stays with its conversation, throug
       await expect(card.getByRole("button", { name: "Continuer avec Claude" })).toBeVisible();
       await expect(page.getByText(ANSWER).filter({ visible: true }).first()).toBeVisible();
       expect(await auditUi(page, { scope: ".agent-launch-error" })).toEqual([]);
+      // The card keeps the usual gap above the message box.
+      const [above, below] = await Promise.all([card.boundingBox(), page.locator(".agent-chat-compose").boundingBox()]);
+      expect(below.y - above.y - above.height).toBeGreaterThanOrEqual(6);
       if (SHOTS) await page.screenshot({ path: `${SHOTS}/engine-missing-${width}.png`, animations: "disabled" });
     }
     expect((await listed(session.id)).agentStatus.launchError).toMatchObject({ code: "engine_not_installed", engine: "codex" });

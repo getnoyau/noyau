@@ -1,0 +1,6 @@
+{
+  "kind": "patch",
+  "en": [
+    "Archived agents that have a saved conversation are no longer deleted automatically when the archive is full, and the list warns you when it gets close to its limit. An agent is also started again once its missing engine has been installed."
+  ]
+}

@@ -135,17 +135,63 @@ test("an archive that cannot be written deletes nothing", async (t) => {
   assert.deepEqual(await historyOf(store), HISTORY);
 });
 
-test("trimming or deleting an archive deletes its history", async (t) => {
-  const { store, archives } = await setup(t, { maxEntries: 1 });
+test("deleting an archive deletes its history", async (t) => {
+  const { store, archives } = await setup(t);
   await archives.archive(ID, store.get(ID));
-  await store.set("noyau-agent-next", { name: "Next", assistant: "codex", profileId: "p", conversationHistory: HISTORY });
-  await new Promise((resolve) => setTimeout(resolve, 5));
-  await archives.archive("noyau-agent-next", store.get("noyau-agent-next"));
+  await archives.remove(ID);
   assert.equal(await missing(store.archivedHistoryFile(ID)), true);
-  assert.equal(await missing(store.archivedHistoryFile("noyau-agent-next")), false);
-  await archives.remove("noyau-agent-next");
-  assert.equal(await missing(store.archivedHistoryFile("noyau-agent-next")), true);
 });
+
+test("past the limit only the oldest archives without a conversation are dropped", async (t) => {
+  const { store, archives } = await setup(t, { maxEntries: 2 });
+  const add = async (id, history) => {
+    await new Promise((resolve) => setTimeout(resolve, 3));
+    await archives.archive(id, { name: id, assistant: "codex", profileId: "p", ...(history ? { conversationHistory: history } : {}) });
+  };
+  const ids = async () => (await archives.list()).map((item) => item.id);
+  await archives.archive(ID, store.get(ID));
+  await add("plain-old");
+  await add("plain-new");
+  assert.deepEqual(await ids(), ["plain-new", ID]);
+  await add("talked", HISTORY);
+  assert.deepEqual(await ids(), ["talked", ID]);
+  // Every older one holds a conversation: the one just archived stays, over the limit.
+  await add("plain-last");
+  assert.deepEqual(await ids(), ["plain-last", "talked", ID]);
+  assert.equal(await missing(store.archivedHistoryFile(ID)), false);
+});
+
+test("an agent that cannot sleep is relaunched once its CLI is installed", async (t) => {
+  let binary = null;
+  const context = await setup(t, { agent: { assistant: "antigravity" }, find: async () => binary });
+  const { store, tmux } = context;
+  tmux.commands.antigravity = "/nowhere/agy";
+  await store.set(ID, { ...store.get(ID), launchError: tmux.missingCliNote("antigravity") });
+  const woken = [];
+  tmux.wake = async (id) => { woken.push(id); await store.set(id, { ...store.get(id), launchError: null }); };
+  assert.equal(await tmux.checkCli(ID), true);
+  assert.deepEqual(woken, []);
+  binary = process.execPath;
+  await Promise.all([tmux.checkCli(ID), tmux.checkCli(ID)]);
+  assert.deepEqual(woken, [ID]);
+  assert.equal(store.get(ID).launchError, null);
+});
+
+for (const [assistant, isAsleep] of [["codex", true], ["antigravity", false]]) {
+  test(`a ${assistant} agent restored at boot without its CLI shows why, launching nothing`, async (t) => {
+    const context = await setup(t, { agent: { assistant, autoRestore: true } });
+    const { store, tmux, calls, live } = context;
+    tmux.commands[assistant] = `/nowhere/${assistant}`;
+    live.delete(ID);
+    assert.equal(await tmux.restoreOne(ID), true);
+    const started = calls.filter(([command]) => command === "new-session");
+    assert.equal(started.length, 1);
+    assert.ok(!started[0].includes(`/nowhere/${assistant}`));
+    assert.equal(store.get(ID).launchError.code, "engine_not_installed");
+    assert.equal(Boolean(store.get(ID).hibernatedAt), isAsleep);
+    assert.deepEqual(await historyOf(store), HISTORY);
+  });
+}
 
 test("a history that cannot be copied closes nothing", async (t) => {
   const context = await setup(t);

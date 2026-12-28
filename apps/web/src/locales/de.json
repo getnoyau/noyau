@@ -2027,6 +2027,8 @@
   "app.apiProviderQuotaNotTracked": "API-Anbieter: Kontingent nicht überwacht",
   "app.archiveKillAllProcesses": "Archivieren und alle Prozesse beenden",
   "app.archiveKillProcesses": "„{0}“ archivieren und seine {1} Prozesse ({2}) beenden?",
+  "app.archiveNearLimit": "{0} archivierte Agenten. Über {1} hinaus werden die ältesten ohne gespeicherte Unterhaltung automatisch gelöscht. Die mit Unterhaltung bleiben, bis du sie löschst.",
+  "app.permanentlyForgetArchiveWithConversation": "{0} und die gespeicherte Unterhaltung endgültig vergessen?",
   "app.archivedAgents": "Archivierte Agenten",
   "app.askPersonWhoRunsNoyau": "Bitte die Person, die Noyau verwaltet, um einen Link zum Zurücksetzen. Er gilt einmal und ist 24 Stunden gültig.",
   "app.at": "{0} bei {1}%",

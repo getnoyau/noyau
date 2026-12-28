@@ -117,10 +117,12 @@ export function AgentArchives({ onOpen, compact = false }) {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
+  const [limit, setLimit] = useState(0);
 
   const load = useCallback(async () => {
     try {
       const result = await api("/api/agents/archives");
+      setLimit(result.limit || 0);
       setArchives(result.archives || []);
       setError("");
     } catch (reason) {
@@ -151,7 +153,7 @@ export function AgentArchives({ onOpen, compact = false }) {
   }
 
   async function forget(archive) {
-    if (!await noyauConfirm(tr("app.permanentlyForgetArchive", archive.name), { tone: "danger", confirmLabel: tr("common.delete") })) return;
+    if (!await noyauConfirm(tr(archive.hasHistory ? "app.permanentlyForgetArchiveWithConversation" : "app.permanentlyForgetArchive", archive.name), { tone: "danger", confirmLabel: tr("common.delete") })) return;
     setBusy(archive.id);
     try {
       const result = await api(`/api/agents/archives/${encodeURIComponent(archive.id)}`, { method: "DELETE" });
@@ -172,6 +174,7 @@ export function AgentArchives({ onOpen, compact = false }) {
         <small>{archives.length ? tr(archives.length > 1 ? "misc.restorablePlural" : "{0} restorable", archives.length) : tr("common.none")}</small>
       </summary>
       {error && <p className="finance-error">{error}</p>}
+      {limit > 0 && archives.length >= limit * 0.9 && <p className="agent-archive-limit" role="status">{tr("app.archiveNearLimit", archives.length, limit)}</p>}
       <div className="agent-archive-list">
         {archives.map((archive) => (
           <article className="agent-archive-row" key={archive.id} title={archive.cwd || ""}>

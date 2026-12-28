@@ -1096,16 +1096,20 @@ export class TmuxController {
   }
 
   // A sleeping agent says that its CLI is missing as soon as it is opened, and stops saying it once the CLI is there.
+  // One that cannot sleep (Antigravity, generic engines) has nothing that wakes it: it is relaunched then.
   async checkCli(id) {
     const entry = this.store.get(id);
-    if (!entry?.hibernatedAt) return false;
+    if (!entry?.hibernatedAt && entry?.launchError?.code !== ENGINE_MISSING) return false;
     const isMissing = await this.isCliMissing(entry.assistant);
     const latest = this.store.get(id);
     if (!latest) return isMissing;
     if (isMissing) {
       const note = this.missingCliNote(latest.assistant, latest);
       if (note !== latest.launchError) await this.store.set(id, { ...latest, launchError: note });
-    } else if (latest.launchError?.code === ENGINE_MISSING) await this.store.set(id, { ...latest, launchError: null });
+    } else if (latest.launchError?.code === ENGINE_MISSING) {
+      if (latest.hibernatedAt) await this.store.set(id, { ...latest, launchError: null });
+      else await this.relaunchOnce(id);
+    }
     return isMissing;
   }
 
@@ -1313,6 +1317,14 @@ export class TmuxController {
     })().finally(() => this.waking.delete(id)));
     await this.waking.get(id);
     return true;
+  }
+
+  // Two screens opening the same agent start it once; a relaunch that fails leaves its note in place.
+  async relaunchOnce(id) {
+    if (!this.wake || await this.refusal?.({ byPerson: true })) return;
+    this.waking ||= new Map();
+    if (!this.waking.has(id)) this.waking.set(id, Promise.resolve(this.wake(id)).finally(() => this.waking.delete(id)));
+    await this.waking.get(id);
   }
 
   // Puts an idle agent to sleep: the CLI is stopped (its RAM freed), the conversation stays on disk.

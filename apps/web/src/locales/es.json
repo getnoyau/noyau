@@ -2027,6 +2027,8 @@
   "app.apiProviderQuotaNotTracked": "Proveedor de API: cuota sin seguimiento",
   "app.archiveKillAllProcesses": "Archivar y terminar todos sus procesos",
   "app.archiveKillProcesses": "¿Archivar «{0}» y terminar sus {1} procesos ({2})?",
+  "app.archiveNearLimit": "{0} agentes archivados. A partir de {1}, los más antiguos sin conversación guardada se eliminan automáticamente. Los que tienen una se conservan hasta que los elimines.",
+  "app.permanentlyForgetArchiveWithConversation": "¿Olvidar definitivamente {0} y su conversación guardada?",
   "app.archivedAgents": "Agentes archivados",
   "app.askPersonWhoRunsNoyau": "Pide a la persona que administra Noyau un enlace de restablecimiento. Sirve una sola vez y es válido durante 24 horas.",
   "app.at": "{0} al {1}%",

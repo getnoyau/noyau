@@ -370,7 +370,8 @@ export function createRealtimeSockets({
     });
 
     // Opening a sleeping agent says at once when its CLI is missing, before anything is typed.
-    if (store.get(request.sessionId)?.hibernatedAt) void tmux.checkCli?.(request.sessionId).catch(swallow("agents.check-cli", { repeatMs: HOURLY }));
+    const opened = store.get(request.sessionId);
+    if (opened?.hibernatedAt || opened?.launchError) void tmux.checkCli?.(request.sessionId).catch(swallow("agents.check-cli", { repeatMs: HOURLY }));
 
     let socketClosed = false;
     if (!terminalClients.has(request.sessionId)) terminalClients.set(request.sessionId, new Set());

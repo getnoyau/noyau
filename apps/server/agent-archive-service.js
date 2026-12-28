@@ -50,7 +50,11 @@ export class AgentArchiveService {
   // Each account keeps its own latest archives: one that closes many agents never pushes out another's.
   trim(archives, profileId) {
     const own = archives.filter((item) => (item.profileId || null) === profileId).sort((a, b) => (b.archivedAt || "").localeCompare(a.archivedAt || ""));
-    const dropped = new Set(own.slice(this.maxEntries));
+    const excess = own.length - this.maxEntries;
+    if (excess <= 0) return archives;
+    // Only the oldest without a saved conversation go by themselves, never the one just archived. An archive that holds
+    // a conversation is deleted by a person, who is asked: the list may then pass the limit.
+    const dropped = new Set(own.slice(1).filter((item) => !item.hasHistory).slice(-excess));
     if (!dropped.size) return archives;
     logEvent("info", "agent_archives_trimmed", { profileId, dropped: dropped.size, kept: this.maxEntries });
     return archives.filter((item) => !dropped.has(item));
