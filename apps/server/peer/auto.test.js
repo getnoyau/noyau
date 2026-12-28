@@ -119,7 +119,7 @@ test("an elected computer does not sign once another leads at its epoch", { time
 test("the active computer of an automatic group starts stopped, and keeps its agents when a majority answers in time", { timeout: 120_000 }, async (t) => {
   const { a, b, c } = await three(t);
   await a.auto.set(true);
-  start(a, b, c);
+  start(a, c);
   await a.restart();
   assert.equal(a.hold.held(), true, "nothing goes out before a majority answers");
   start(a);
@@ -147,8 +147,9 @@ test("restarts caused by a lost majority wait longer each time, and a computer w
   a.hold.start("schedules", () => {});
   const cut = async () => { a.wantsRestart = false; b.cut = c.cut = true; await until("it stops", () => a.auto.frozen()); };
   const back = async () => { b.cut = c.cut = false; await until("it acts again", () => !a.auto.frozen()); };
-  // Only the active's own restarts are watched here: nobody else should stand.
-  b.auto.stop(); start(b);
+  // Only the active's own restarts are watched here: nobody else should stand. The other one still answers and votes,
+  // it only never looks by itself: once back, it would race the active's first heartbeat to a vote.
+  b.auto.stop();
   await cut();
   await until("the first restart is at once", () => a.wantsRestart, 2_000);
   await back();
