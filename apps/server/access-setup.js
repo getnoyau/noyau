@@ -35,7 +35,8 @@ export class AccessSetupService {
     this.store = new SessionStore(file);
     Object.assign(this, { vault, vaultScope, deps, fetchImpl, now, scriptDir });
     this.chains = new Map();
-    // setup id -> fingerprint of the key a new one was asked instead of. In memory only.
+    // setup id -> fingerprint of the key a new one was asked instead of. In memory only: after a restart of Noyau during
+    // that creation it is gone, and the former key would pass.
     this.replaced = new Map();
   }
 
