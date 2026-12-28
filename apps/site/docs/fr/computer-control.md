@@ -34,7 +34,16 @@ Quand une étape demande une personne, une carte montre la fenêtre en direct da
 | Linux, session X11 | Fonctionne |
 | Linux, GNOME sous Wayland | Fonctionne avec l'extension GNOME de Noyau, version 6 ou ultérieure |
 | Linux, autres bureaux Wayland | Non pris en charge : ouvrez une session X11 |
-| macOS, Windows | Bientôt disponible |
+| macOS 14 ou ultérieur | Fonctionne avec l'application Noyau Screen Helper |
+| Windows, installation habituelle (WSL2) | Ne pilote pas encore l'écran de Windows |
+
+### macOS
+
+macOS donne l'accès à l'écran à une application à part, Noyau Screen Helper : ni le serveur ni les terminaux de vos agents ne l'ont. Installez-la dans *Réglages > Agents > Contrôle de l'ordinateur*, qui vous guide pas à pas, ou avec `noyau screen-helper install`. Autorisez-la dans **Accessibilité** et **Enregistrement de l'écran** (Réglages Système) ; **Surveillance de l'entrée** est recommandée. Quand la version ne propose pas d'application signée, elle est compilée sur votre Mac, ce qui demande les outils en ligne de commande de Xcode. Sous macOS, le raccourci qui arrête tout est `Ctrl+Option+Échap`.
+
+### Windows
+
+L'installateur Windows fait tourner Noyau dans WSL2, un environnement Linux qui ne peut pas piloter l'écran de Windows : cette installation ne pilote pas encore l'écran de Windows. Un pilote d'écran pour Windows existe ; il n'a été essayé que seul, sur une machine virtuelle Windows 11.
 
 ### Arrêt, redémarrage et déconnexion sous X11
 

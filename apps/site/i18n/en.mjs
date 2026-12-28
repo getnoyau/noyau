@@ -148,7 +148,7 @@ export default {
           { title: "Supervised or autonomous", text: "Supervised, the agent shows its plan and waits for your approval, then every action shows for three seconds before it happens. Autonomous, it runs the whole plan and only stops for what needs you.", points: ["Turned on per agent or per project, off by default", "Every action listed in the agent's screen history"] },
           { title: "Touch the mouse, the screen is yours", text: "Move the mouse and the agent stops and waits; give the screen back when you are done. Stop, or Ctrl+Alt+Esc on the computer, ends it at once.", points: ["The agent never types into a password field", "Payments, deletions, public posts, sign-ins and sensitive settings wait for your approval"] },
           { title: "Captchas come to you", text: "When a captcha, a code or a sign-in needs a person, a card with the live window appears in Noyau, on your computer or your phone. Solve it right there: your taps and typing go to the real window, and the agent carries on.", img: "captcha", alt: "A captcha card with the live window, solved from Noyau" },
-          { title: "Linux today", text: "Computer control runs on Linux, in an X11 session or in GNOME under Wayland with Noyau's extension. macOS and Windows are coming." },
+          { title: "Linux and macOS", text: "Computer control runs on Linux, in an X11 session or in GNOME under Wayland with Noyau's extension, and on macOS through the Noyau Screen Helper app, once you give it the Accessibility and Screen Recording permissions. On Windows, the standard install, which runs Noyau in WSL2, does not control the Windows screen yet." },
         ],
         docs: ["computer-control"],
       },

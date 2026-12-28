@@ -443,8 +443,8 @@ export default {
             alt: "Karta captchy z oknem na żywo, rozwiązana w Noyau"
           },
           {
-            title: "Dziś Linux",
-            text: "Sterowanie komputerem działa na Linuksie, w sesji X11 lub w GNOME pod Wayland z rozszerzeniem Noyau. macOS i Windows wkrótce."
+            title: "Linux i macOS",
+            text: "Sterowanie komputerem działa na Linuksie, w sesji X11 lub w GNOME pod Wayland z rozszerzeniem Noyau, oraz na macOS przez aplikację Noyau Screen Helper, gdy nadasz jej uprawnienia Dostępność i Nagrywanie ekranu. Na Windows standardowa instalacja, która uruchamia Noyau w WSL2, nie steruje jeszcze ekranem Windows."
           }
         ],
         docs: [

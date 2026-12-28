@@ -11,7 +11,7 @@ export default {
       computer: {
         title: "I tuoi agenti usano il tuo computer, come faresti tu.",
         points: ["Qualsiasi app, qualsiasi impostazione di sistema.", "Supervisionato: approvi un piano. Oppure autonomo.", "Tocca il mouse e lo schermo torna tuo.", "Captcha e accessi arrivano a te, anche sul telefono."],
-        note: "Disattivato di default. Linux oggi; macOS e Windows in arrivo.",
+        note: "Disattivato di default. Linux e macOS; non ancora con l'installazione Windows standard.",
         cta: "Controllo del computer",
       },
       voice: { title: "Parla con Noyau.", text: "Apre pagine, risponde dai tuoi dati e propone un agente per il resto." },

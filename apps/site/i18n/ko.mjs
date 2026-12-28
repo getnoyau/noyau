@@ -443,8 +443,8 @@ export default {
             alt: "실시간 창이 담긴 캡차 카드, Noyau에서 해결"
           },
           {
-            title: "지금은 Linux",
-            text: "컴퓨터 제어는 Linux의 X11 세션이나 Noyau 확장 기능을 설치한 Wayland의 GNOME에서 작동합니다. macOS와 Windows는 곧 지원됩니다."
+            title: "Linux와 macOS",
+            text: "컴퓨터 제어는 Linux의 X11 세션이나 Noyau 확장 기능을 설치한 Wayland의 GNOME에서 작동하며, macOS에서는 Noyau Screen Helper 앱에 손쉬운 사용과 화면 기록 권한을 주면 작동합니다. Windows에서 Noyau를 WSL2로 실행하는 기본 설치는 아직 Windows 화면을 제어하지 못합니다."
           }
         ],
         docs: [

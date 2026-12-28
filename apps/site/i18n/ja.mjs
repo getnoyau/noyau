@@ -443,8 +443,8 @@ export default {
             alt: "ライブウィンドウ付きの captcha カード。Noyau から解けます"
           },
           {
-            title: "今は Linux で",
-            text: "コンピューター操作は Linux で動きます。X11 セッション、または Noyau の拡張機能を入れた Wayland 上の GNOME で使えます。macOS と Windows は近日対応予定です。"
+            title: "Linux と macOS",
+            text: "コンピューター操作は、Linux では X11 セッション、または Noyau の拡張機能を入れた Wayland の GNOME で動作し、macOS では Noyau Screen Helper アプリにアクセシビリティと画面収録の権限を与えると使えます。Windows では、Noyau を WSL2 で実行する標準インストールは、まだ Windows の画面を操作できません。"
           }
         ],
         docs: [

@@ -18,7 +18,7 @@ const en = {
     computer: {
       title: "Your agents use your computer, like you would.",
       points: ["Any app, any system setting.", "Supervised: you approve a plan. Or autonomous.", "Touch the mouse and the screen is yours again.", "Captchas and sign-ins come to you, even on your phone."],
-      note: "Off by default. Linux today; macOS and Windows coming.",
+      note: "Off by default. Linux and macOS; not yet with the standard Windows install.",
       cta: "Computer control",
     },
     voice: { title: "Talk to Noyau.", text: "It opens pages, answers from your data and offers an agent for the rest." },

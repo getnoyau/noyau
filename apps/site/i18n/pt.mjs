@@ -434,8 +434,8 @@ export default {
             alt: "Um cartão de captcha com a janela ao vivo, resolvido pelo Noyau",
           },
           {
-            title: "Linux por enquanto",
-            text: "O controle do computador roda no Linux, em uma sessão X11 ou no GNOME sob Wayland com a extensão do Noyau. macOS e Windows estão a caminho.",
+            title: "Linux e macOS",
+            text: "O controle do computador roda no Linux, em uma sessão X11 ou no GNOME sob Wayland com a extensão do Noyau, e no macOS pelo app Noyau Screen Helper, depois que você concede a ele as permissões de Acessibilidade e Gravação de Tela. No Windows, a instalação padrão, que executa o Noyau no WSL2, ainda não controla a tela do Windows.",
           },
         ],
         docs: ["computer-control"],

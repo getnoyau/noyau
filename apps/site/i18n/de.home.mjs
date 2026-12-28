@@ -11,7 +11,7 @@ export default {
       computer: {
         title: "Deine Agenten nutzen deinen Rechner, wie du es tun würdest.",
         points: ["Jede App, jede Systemeinstellung.", "Beaufsichtigt: Du gibst einen Plan frei. Oder autonom.", "Maus berührt, und der Bildschirm gehört wieder dir.", "Captchas und Anmeldungen kommen zu dir, auch aufs Handy."],
-        note: "Standardmäßig aus. Heute Linux; macOS und Windows folgen.",
+        note: "Standardmäßig aus. Linux und macOS; noch nicht mit der üblichen Windows-Installation.",
         cta: "Computersteuerung",
       },
       voice: { title: "Sprich mit Noyau.", text: "Seiten öffnen, aus deinen Daten antworten und für den Rest einen Agenten anbieten." },

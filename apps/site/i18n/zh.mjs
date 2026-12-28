@@ -443,8 +443,8 @@ export default {
             alt: "带实时窗口的人机验证卡片，在 Noyau 中完成"
           },
           {
-            title: "目前支持 Linux",
-            text: "电脑操控目前在 Linux 的 X11 会话或装有 Noyau 扩展的 Wayland GNOME 中运行，macOS 和 Windows 即将支持。"
+            title: "Linux 与 macOS",
+            text: "电脑操控可在 Linux 的 X11 会话或安装了 Noyau 扩展的 Wayland GNOME 中使用；在 macOS 上通过 Noyau Screen Helper 应用使用，需要先授予它辅助功能和屏幕录制权限。在 Windows 上，标准安装在 WSL2 中运行 Noyau，目前还不能控制 Windows 屏幕。"
           }
         ],
         docs: [

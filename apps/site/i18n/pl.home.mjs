@@ -16,7 +16,7 @@ export default {
           "Ruszasz myszą i ekran znów jest Twój.",
           "Captchy i logowania trafiają do Ciebie, nawet na telefon."
         ],
-        note: "Domyślnie wyłączone. Dziś Linux; macOS i Windows wkrótce.",
+        note: "Domyślnie wyłączone. Linux i macOS; jeszcze nie przy standardowej instalacji na Windows.",
         cta: "Sterowanie komputerem"
       },
       voice: {

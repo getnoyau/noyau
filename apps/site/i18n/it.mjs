@@ -434,8 +434,8 @@ export default {
             alt: "Una scheda captcha con la finestra in diretta, risolta da Noyau",
           },
           {
-            title: "Linux, per ora",
-            text: "Il controllo del computer funziona su Linux, in una sessione X11 o in GNOME su Wayland con l'estensione di Noyau. macOS e Windows arriveranno.",
+            title: "Linux e macOS",
+            text: "Il controllo del computer funziona su Linux, in una sessione X11 o in GNOME su Wayland con l'estensione di Noyau, e su macOS tramite l'app Noyau Screen Helper, dopo che le hai concesso i permessi Accessibilità e Registrazione schermo. Su Windows, l'installazione standard, che esegue Noyau in WSL2, non controlla ancora lo schermo di Windows.",
           },
         ],
         docs: ["computer-control"],

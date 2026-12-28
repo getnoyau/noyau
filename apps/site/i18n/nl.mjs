@@ -443,8 +443,8 @@ export default {
             alt: "Een captchakaart met het live venster, opgelost vanuit Noyau"
           },
           {
-            title: "Vandaag op Linux",
-            text: "Computerbediening draait op Linux, in een X11-sessie of in GNOME onder Wayland met de extensie van Noyau. macOS en Windows volgen."
+            title: "Linux en macOS",
+            text: "Computerbediening draait op Linux, in een X11-sessie of in GNOME onder Wayland met de extensie van Noyau, en op macOS via de app Noyau Screen Helper, zodra je die toestemming geeft voor Toegankelijkheid en Schermopname. Op Windows bedient de gewone installatie, die Noyau in WSL2 draait, het Windows-scherm nog niet."
           }
         ],
         docs: [

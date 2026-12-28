@@ -16,7 +16,7 @@ export default {
           "마우스를 만지면 화면은 다시 내 것.",
           "캡차와 로그인은 휴대폰에서도 나에게 옵니다."
         ],
-        note: "기본값은 꺼짐. 지금은 Linux, macOS와 Windows는 곧 지원.",
+        note: "기본값은 꺼짐. Linux와 macOS 지원, Windows 기본 설치에서는 아직 사용할 수 없음.",
         cta: "컴퓨터 제어"
       },
       voice: {

@@ -16,7 +16,7 @@ export default {
           "一碰鼠标，屏幕又归你。",
           "人机验证和登录会交给你，手机上也行。"
         ],
-        note: "默认关闭。目前支持 Linux，macOS 和 Windows 即将支持。",
+        note: "默认关闭。支持 Linux 和 macOS；Windows 标准安装暂不支持。",
         cta: "电脑操控"
       },
       voice: {

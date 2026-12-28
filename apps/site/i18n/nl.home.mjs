@@ -16,7 +16,7 @@ export default {
           "Raak de muis aan en het scherm is weer van jou.",
           "Captcha's en logins komen naar jou, ook op je telefoon."
         ],
-        note: "Standaard uit. Vandaag Linux; macOS en Windows volgen.",
+        note: "Standaard uit. Linux en macOS; nog niet met de gewone Windows-installatie.",
         cta: "Computerbediening"
       },
       voice: {

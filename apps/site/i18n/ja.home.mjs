@@ -16,7 +16,7 @@ export default {
           "マウスに触れれば、画面はあなたのもの。",
           "captcha やサインインは、スマホでもあなたの手元へ。"
         ],
-        note: "初期設定ではオフ。今は Linux、macOS と Windows は近日対応。",
+        note: "初期設定ではオフ。Linux と macOS に対応。Windows の標準インストールではまだ使えません。",
         cta: "コンピューター操作"
       },
       voice: {
