@@ -16,11 +16,11 @@ const PASSWORD = "correct horse battery";
 const RUN = { kind: "playbook", run: "r1", access: "zernio" };
 const PLUGIN = { kind: "plugin", plugin: "social", connection: "zernio" };
 
-async function setup({ chrome = true, down = false } = {}) {
+async function setup({ chrome = true, computer = false, answers = true, down = false } = {}) {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-access-setup-"));
   const vault = new VaultService({ dataDir: dir, kdf: { N: 2 ** 10, r: 8, p: 1 } });
   await vault.setup(SCOPE, PASSWORD);
-  const env = { dir, vault, chrome, down, started: [], stopped: [], delivered: [], told: [], alive: new Set(), refusal: null };
+  const env = { dir, vault, chrome, computer, answers, down, granted: [], released: [], started: [], stopped: [], delivered: [], told: [], alive: new Set(), refusal: null };
   const fetchImpl = async (url, init) => {
     assert.equal(url, "https://api.zernio.com/v2/profiles?limit=100");
     const isGood = init.headers.authorization === `Bearer ${GOOD}`;
@@ -30,7 +30,10 @@ async function setup({ chrome = true, down = false } = {}) {
   env.service = await new AccessSetupService({
     file: path.join(dir, "access-setups.json"), vault, vaultScope: (id) => `project-${id}`, fetchImpl,
     deps: {
-      project: () => ({ name: "Atlas" }), chromeReady: () => env.chrome, agentAlive: (id) => env.alive.has(id),
+      project: () => ({ name: "Atlas" }), browsers: async () => ({ computer: env.computer, chrome: env.chrome, missing: env.computer ? null : { code: "screenOff", action: "computer", message: "Computer control is turned off: turn it on first." } }),
+      probe: async () => (env.answers ? { ok: true } : { ok: false, message: "no picture" }),
+      grantScreen: async (agent, id) => { env.granted.push([agent, id]); },
+      releaseScreen: async (agent, id) => { env.released.push([agent, id]); }, agentAlive: (id) => env.alive.has(id),
       startAgent: async (_profile, input) => { env.started.push(input); const id = `agent-${env.started.length}`; env.alive.add(id); return { thread: { id } }; },
       stopAgent: async (_profile, id) => { env.stopped.push(id); },
       deliver: async (item, origin, use, result) => { let key = null; if (origin.kind === "plugin") await use((value) => { key = value; }); env.delivered.push({ origin, key, label: result.label }); return env.refusal ? { ok: false, error: env.refusal } : { ok: true }; },
@@ -95,13 +98,66 @@ test("a working key is reused, a refused one is replaced, a silent service chang
 test("nothing starts without the vault or a browser; the isolated one is a choice", async () => {
   const env = await setup({ chrome: false });
   try {
-    await assert.rejects(env.start(), (error) => error.code === "no-chrome");
+    await assert.rejects(env.start(), (error) => error.code === "no-browser" && /turned off/.test(error.message));
     env.vault.lock(SCOPE);
     await assert.rejects(env.start(), (error) => error.statusCode === 423);
     await env.vault.unlock(SCOPE, PASSWORD);
     await env.start({ browser: "chromium" });
     assert.match(env.started[0].prompt, /--isolated/);
   } finally { await env.close(); }
+});
+
+test("this computer comes first: the agent gets the screen for the key only, with the screen rules", async () => {
+  const env = await setup({ computer: true, chrome: true });
+  try {
+    const { id } = await env.start();
+    assert.equal(env.started[0].screenControl, true);
+    assert.match(env.started[0].prompt, /this computer's real screen/);
+    assert.doesNotMatch(env.started[0].prompt, /--chrome|Chrome for agents/);
+    assert.deepEqual(env.granted, [["agent-1", id]]);
+    assert.deepEqual(env.released, []);
+    await save(env, GOOD);
+    await env.service.check("p1", id);
+    assert.deepEqual(env.released, [["agent-1", id]]);
+  } finally { await env.close(); }
+});
+
+test("the screen is taken back when the work fails, waits for the vault, is stopped or loses its agent", async () => {
+  const env = await setup({ computer: true });
+  try {
+    const first = await env.start();
+    await env.service.failed("p1", first.id, "No.");
+    const second = await env.start();
+    env.vault.lock(SCOPE);
+    await save(env, GOOD);
+    await env.service.check("p1", second.id);
+    await env.vault.unlock(SCOPE, PASSWORD);
+    assert.deepEqual(env.released.map(([agent]) => agent), ["agent-1", "agent-2"]);
+  } finally { await env.close(); }
+  const other = await setup({ computer: true });
+  try {
+    const first = await other.start();
+    await other.service.cancel("p1", first.id);
+    await other.start();
+    other.alive.clear();
+    other.service.list("p1");
+    assert.deepEqual(other.released.map(([agent]) => agent), ["agent-1", "agent-2"]);
+  } finally { await other.close(); }
+});
+
+test("a screen that does not answer: the paired Chrome takes over, else the reason is said", async () => {
+  const paired = await setup({ computer: true, answers: false });
+  try {
+    await paired.start();
+    assert.equal(paired.started[0].screenControl, undefined);
+    assert.match(paired.started[0].prompt, /--chrome/);
+    assert.deepEqual(paired.granted, []);
+  } finally { await paired.close(); }
+  const alone = await setup({ computer: true, answers: false, chrome: false });
+  try {
+    await assert.rejects(alone.start(), (error) => error.code === "no-browser" && /no picture/.test(error.message));
+    assert.equal(alone.started.length, 0);
+  } finally { await alone.close(); }
 });
 
 test("a vault locked meanwhile keeps the key sealed until the founder opens it", async () => {
@@ -143,7 +199,7 @@ test("routes: the owner starts it, only its own agent ends it, tokens are refuse
   app.use((request, _response, next) => { request.profile = { id: request.get("x-profile") || "me" }; request.agentSessionId = request.get("x-agent") || undefined; request.apiTokenId = request.get("x-token") || undefined; next(); });
   app.use("/api/agent/access-setups", agentAccessSetupRoutes({ setups: env.service, caller: (request) => ({ projectId: request.get("x-project") || "p1", names: [request.get("x-agent")] }) }));
   app.use("/api", accessSetupRoutes({
-    setups: env.service, canUseVault: (id) => id !== "guest", chromeReady: () => true, originOf: () => RUN,
+    setups: env.service, canUseVault: (id) => id !== "guest", browsers: async () => ({ computer: true, chrome: false, missing: null }), originOf: () => RUN,
     ownerProject: (request) => { if (request.profile.id !== "me") throw Object.assign(new Error("no"), { statusCode: 404 }); return request.params.id; },
   }));
   const server = await new Promise((resolve) => { const item = app.listen(0, "127.0.0.1", () => resolve(item)); });

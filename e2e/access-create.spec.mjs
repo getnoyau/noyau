@@ -16,8 +16,9 @@ const BOOK = validatePlaybook(JSON.parse(fs.readFileSync(new URL("../playbooks/x
 const VIEWS = [{ tag: "desktop", width: 1280, height: 860 }, { tag: "phone", width: 390, height: 844 }];
 const SETUPS = "/api/projects/shop/access-setups";
 
-async function mockServer(page, { chrome = true, unlocked = true } = {}) {
-  const server = { chrome, unlocked, setup: null, present: false, calls: [], refuse: null };
+const OFF = { code: "screenOff", action: "computer", message: "Computer control is turned off: turn it on first." };
+async function mockServer(page, { browsers = { computer: true, chrome: false, missing: null }, unlocked = true } = {}) {
+  const server = { browsers, unlocked, setup: null, present: false, calls: [], refuse: null };
   const setupOf = (status, error = null) => ({ id: "acs-1", service: "zernio", status, error, label: null, agentId: "agent-1", origins: [], updatedAt: 1 });
   server.to = (status, error) => { server.setup = setupOf(status, error); };
   const run = () => ({ id: "run-1", playbookId: BOOK.id, projectId: "shop", status: "active", settings: {}, gates: {}, steps: {}, access: server.present ? { zernio: { present: true, ok: true, label: "Zernio" } } : {}, created: [], agentIds: {}, startedAt: 1, updatedAt: 7, launchedAt: null, quizAt: 3 });
@@ -31,7 +32,7 @@ async function mockServer(page, { chrome = true, unlocked = true } = {}) {
     if (pathname === "/api/projects/shop/playbooks/run-1") return json(runView(BOOK, run()));
     if (pathname === "/api/projects/shop/vault/status") return json({ initialized: true, unlocked: server.unlocked });
     if (pathname === "/api/projects/shop/vault/unlock") { server.unlocked = true; return json({ token: "vault-token" }); }
-    if (pathname === SETUPS && method === "GET") return json({ services: Object.values(ACCESS_SERVICES).map(publicService), setups: server.setup ? [server.setup] : [], chrome: server.chrome });
+    if (pathname === SETUPS && method === "GET") return json({ services: Object.values(ACCESS_SERVICES).map(publicService), setups: server.setup ? [server.setup] : [], browsers: server.browsers });
     if (pathname === SETUPS) {
       if (server.refuse) return json({ error: server.refuse }, 502);
       server.to("working");
@@ -96,11 +97,11 @@ for (const { tag, ...viewport } of VIEWS) for (const theme of ["noyau", "light"]
     expect(errors).toEqual([]);
   });
 
-  test(`plugin window ${tag} ${theme}: vault, Chrome, stop and the locked vault at the end`, async ({ page }) => {
+  test(`plugin window ${tag} ${theme}: vault, computer not ready, stop and the locked vault at the end`, async ({ page }) => {
     const errors = [];
     onPageError(page, (error) => errors.push(error.message));
     await page.addInitScript(() => localStorage.setItem("noyau:lang", "en"));
-    const server = await mockServer(page, { chrome: false, unlocked: false });
+    const server = await mockServer(page, { browsers: { computer: false, chrome: false, missing: OFF }, unlocked: false });
     await page.goto(`/e2e/access-create.html?theme=${theme}`);
     const dialog = page.getByRole("dialog");
     const card = dialog.getByTestId("access-create");
@@ -114,11 +115,14 @@ for (const { tag, ...viewport } of VIEWS) for (const theme of ["noyau", "light"]
     await unlock();
 
     const create = card.getByRole("button", { name: "Create it for me" });
-    await expect(card).toContainText("Your Chrome is not connected");
+    await expect(card).toContainText("This computer is not ready yet");
+    await expect(card).toContainText("Computer control is turned off.");
+    await expect(card).not.toContainText("Your Chrome");
+    await expect(card.getByRole("button", { name: "Set up computer control" })).toBeVisible();
     await expect(create).toBeDisabled();
     const banner = await card.locator(".nykey-browsers").evaluate((row) => ({ row: row.getBoundingClientRect().width, card: row.closest(".nykey").getBoundingClientRect().width }));
     expect(banner.row, "the text and the buttons take the width of the window").toBeGreaterThan(banner.card * 0.7);
-    await look(page, "plugin-chrome", "[role=dialog]");
+    await look(page, "plugin-computer-off", "[role=dialog]");
     await card.getByRole("button", { name: /isolated/i }).click();
     server.refuse = "Zernio does not answer. Try again later.";
     await create.click();
@@ -152,7 +156,7 @@ for (const { tag, ...viewport } of VIEWS) for (const theme of ["noyau", "light"]
     await mockServer(page);
     for (const { id, name, note } of Object.values(ACCESS_SERVICES).filter((service) => service.note)) {
       await page.goto(`/e2e/access-create.html?theme=${theme}&service=${id}&name=${name}`);
-      await expect(page.locator(".nykey-about")).toHaveText(note.en);
+      await expect(page.locator(".nykey-about:not([data-testid])")).toHaveText(note.en);
       await expect(page.getByRole("button", { name: "Create it for me" })).toBeEnabled();
       await look(page, `plugin-note-${id}`, "[role=dialog]");
     }
@@ -169,5 +173,27 @@ for (const { tag, ...viewport } of VIEWS) for (const theme of ["noyau", "light"]
     await page.getByRole("button", { name: "Open the playbook" }).click();
     expect(await page.evaluate(() => window.openedPlaybook)).toBe("linkedin-page");
     await expect(page.getByRole("button", { name: "Try again" })).toBeEnabled();
+  });
+
+  test(`plugin window ${tag} ${theme}: in French, which browser is used is said before the start`, async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem("noyau:lang", "fr"));
+    const server = await mockServer(page);
+    const card = page.getByTestId("access-create");
+    const create = card.getByRole("button", { name: "Créer à ma place" });
+    const states = [
+      ["computer", { computer: true, chrome: true, missing: null }, "L'agent utilise l'écran de cet ordinateur"],
+      ["extension", { computer: false, chrome: true, missing: OFF }, "Le contrôle de l'ordinateur est désactivé."],
+      ["off", { computer: false, chrome: false, missing: OFF }, "Cet ordinateur n'est pas encore prêt"],
+      ["helper", { computer: false, chrome: false, missing: { code: "screenHelper", action: "computer", message: "-" } }, "Il manque l'application Noyau Screen Helper."],
+      ["server", { computer: false, chrome: false, missing: { code: "screenUnavailable", action: null, message: "-" } }, "Il manque à cet ordinateur"],
+    ];
+    for (const [name, browsers, text] of states) {
+      server.browsers = browsers;
+      await page.goto(`/e2e/access-create.html?theme=${theme}`);
+      await expect(card).toContainText(text);
+      await expect(create).toBeEnabled({ enabled: browsers.computer || browsers.chrome });
+      await expect(card.getByRole("button", { name: "Configurer le contrôle de l'ordinateur" })).toHaveCount(!browsers.computer && browsers.missing?.action ? 1 : 0);
+      await look(page, `plugin-fr-${name}`, "[role=dialog]");
+    }
   });
 });

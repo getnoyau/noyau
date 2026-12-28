@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// "Create it for me": an agent creates a service's API key in the founder's Chrome, save-secret puts it in the project vault,
+// "Create it for me": an agent creates a service's API key in the founder's browser (this computer's screen first), save-secret puts it in the project vault,
 // Noyau checks it and hands it to whoever asked (a playbook run, a plugin). The agent only learns whether the key works.
 import crypto from "node:crypto";
 import { accessService } from "../../packages/shared/access-services.js";
 import { SessionStore } from "./session-store.js";
 import { CHROME_RULES } from "./playbooks.js";
+import { browserUse, SCREEN_BROWSER_RULES } from "./playbook-browser.js";
 import { verifyAccess } from "./playbook-verify.js";
 
 const LIVE = ["working", "vault-locked"];
@@ -22,7 +23,7 @@ const clean = (value, max = MAX_ERROR) => String(value ?? "").trim().replace(/\s
 const keyOf = (projectId, serviceId) => `${projectId}:${serviceId}`;
 
 export class AccessSetupService {
-  // deps: project(id), chromeReady(profileId, projectId), startAgent(profileId, { prompt, project, name }), stopAgent(profileId, id), agentAlive(id),
+  // deps: project(id), browsers(profileId, projectId) -> { computer, chrome, missing }, probe(), grantScreen(agentId, setupId), releaseScreen(agentId, setupId), startAgent(profileId, { prompt, project, name }), stopAgent(profileId, id), agentAlive(id),
   // deliver(setup, origin, use) -> { ok, error? } where use(consume) gives the key to consume only, notify(setup).
   constructor({ file, vault, vaultScope, deps, fetchImpl, now = () => Date.now(), scriptDir = "scripts" }) {
     this.store = new SessionStore(file);
@@ -42,7 +43,27 @@ export class AccessSetupService {
   async save(setup, change = {}) {
     Object.assign(setup, change, { updatedAt: this.now() });
     await this.store.set(keyOf(setup.projectId, setup.service), setup);
+    // The screen was given for the making of the key only.
+    if (setup.status !== "working") await this.release(setup);
     return setup;
+  }
+
+  async release(setup) {
+    if (setup.way === "screen" && setup.agentId) await this.deps.releaseScreen(setup.agentId, setup.id);
+  }
+
+  // Which browser the next agent gets: this computer, else a paired Chrome; the isolated one only when picked.
+  async browserFor(profileId, projectId, choice) {
+    if (choice === "chromium") return "isolated";
+    const { computer, chrome, missing } = await this.deps.browsers(profileId, projectId);
+    let way = browserUse({ choice: "auto", screenReady: computer, chromePaired: chrome });
+    let message = missing?.message;
+    if (way === "screen") {
+      const probe = await this.deps.probe();
+      if (!probe.ok) { way = chrome ? "chrome" : null; message = `Computer control did not answer: ${probe.message}`; }
+    }
+    if (!way) throw fail(message || "Set up computer control first, or choose the isolated browser.", 409, "no-browser");
+    return way;
   }
 
   view(setup) {
@@ -56,7 +77,12 @@ export class AccessSetupService {
   isLive(setup) { return Boolean(setup) && LIVE.includes(this.view(setup).status); }
 
   list(projectId) {
-    return Object.values(this.store.all()).filter((setup) => setup.projectId === projectId).map((setup) => this.view(setup));
+    return Object.values(this.store.all()).filter((setup) => setup.projectId === projectId).map((setup) => {
+      const view = this.view(setup);
+      // Its agent is gone without a word: the key failed, so what it was given goes too.
+      if (setup.status === "working" && view.status === "failed") void this.release(setup).catch(() => {});
+      return view;
+    });
   }
 
   find(projectId, id) {
@@ -132,15 +158,17 @@ export class AccessSetupService {
         if (result.ok) return this.view(await this.finish(setup, result));
         if (!result.refused) throw fail(result.error, 502);
       }
-      if (browser !== "chromium" && !this.deps.chromeReady(profileId, projectId)) throw fail("Connect your Chrome first (Settings > Chrome for agents), turn on Computer control, or choose the isolated browser.", 409, "no-chrome");
+      setup.way = await this.browserFor(profileId, projectId, browser);
       // Saved before the agent starts: its first call must find it.
       await this.save(setup);
       const name = clean(`${service.name} key`, 60);
-      const started = await this.deps.startAgent(profileId, { prompt: this.brief(setup, browser), project: projectId, name }).catch((error) => ({ error }));
+      const onScreen = setup.way === "screen";
+      const started = await this.deps.startAgent(profileId, { prompt: this.brief(setup), project: projectId, name, ...(onScreen ? { screenControl: true } : {}) }).catch((error) => ({ error }));
       if (!started?.thread?.id) {
         await this.save(setup, { status: "failed", error: clean(started?.error?.message) || "The agent could not start." });
         throw fail(setup.error, started?.error?.statusCode || 502);
       }
+      if (onScreen) await this.deps.grantScreen(started.thread.id, setup.id);
       return this.view(await this.save(setup, { agentId: started.thread.id }));
     });
   }
@@ -203,7 +231,7 @@ export class AccessSetupService {
 
   tell(setup) { Promise.resolve(this.deps.notify?.(this.view(setup), setup)).catch(() => {}); }
 
-  brief(setup, browser) {
+  brief(setup) {
     const service = accessService(setup.service);
     const script = (name) => `node ${this.scriptDir}/${name}`;
     const project = clean(this.deps.project(setup.projectId)?.name || setup.projectId, 60);
@@ -214,12 +242,12 @@ export class AccessSetupService {
       "Steps:",
       ...service.recipe.map((step, index) => `${index + 1}. ${step.replace("<project>", project)}`),
       "",
-      `Store it: ${script("noyau-browser.mjs")} save-secret --name "${service.entry}" --secret ${service.field}  (it takes the key shown in the text of the page; if the key is in a field, add --selector "<css of the field>").`,
+      `Store it: ${script("noyau-browser.mjs")} save-secret --name "${service.entry}" --secret ${service.field}  (it takes the key shown in the text of the page; if the key is in a field, add --selector "<${setup.way === "screen" ? "the field, as read names it" : "css of the field"}>").`,
       `Then: ${script("noyau-access.mjs")} check ${setup.id}  (Noyau tests the key and connects it). "vault-locked" means the founder has to unlock the vault: they are told, and you are done.`,
       `If you cannot finish: ${script("noyau-access.mjs")} fail ${setup.id} "<reason, in one plain sentence>".`,
       ...(service.needs ? [`If ${service.needs.without}: ${script("noyau-access.mjs")} fail ${setup.id} --missing  (the founder is told and sent to the playbook that creates it).`] : []),
       "",
-      browser === "chromium" ? `Browser: the founder chose the isolated browser for this: ${script("noyau-browser.mjs")} open ${service.url} --isolated. It is your only browser.` : CHROME_RULES,
+      { screen: SCREEN_BROWSER_RULES, chrome: CHROME_RULES, isolated: `Browser: the founder chose the isolated browser for this: ${script("noyau-browser.mjs")} open ${service.url} --isolated. It is your only browser.` }[setup.way],
       TERMS_RULE,
       ...(list(setup.logins).length ? [loginRule(setup.logins, script("noyau-browser.mjs"))] : []),
       "Secrets: read masks keys and pictures of the page are off for you. Never try to see, copy, print, type or inject the key, and never put it in a message, a note or a file. If the key could not be saved, delete that key on the page and create another one.",

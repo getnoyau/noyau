@@ -2705,17 +2705,23 @@ playbookOAuth = new PlaybookOAuth({
   },
 });
 // "Create it for me": an agent creates a service's key in the founder's Chrome, for a playbook run or a plugin.
-// The founder's Chrome is reachable: Noyau for Chrome is paired, or computer control is on for the agents of this project.
-const canDriveChrome = (profileId, projectId) => {
-  if (lentTabs.extensionReachable(profileId)) return true;
-  const { available, masterEnabled } = screenControl.availability();
-  return available && masterEnabled && screenControlEnabled("", { profileId, projectId });
+// This computer first: the owner's click gives the screen to the one agent it starts, so no permission of the project counts
+// here. A paired Chrome else.
+const keyBrowsers = async (profileId) => {
+  await helperPermissions?.refresh();
+  let missing = missingPiece({ availability: screenControl.availability(), isOwner: profileId === primaryProfileId, isAllowed: true, permissions: helperPermissions?.current() });
+  const silence = missing ? null : screenControl.silence();
+  if (silence) missing = { code: "screenSilent", action: "computer", message: silence };
+  return { computer: !missing, chrome: lentTabs.extensionReachable(profileId), missing };
 };
 const accessSetups = await new AccessSetupService({
   file: path.join(dataDir, "access-setups.json"), vault, vaultScope, scriptDir: path.join(root, "scripts"),
   deps: {
     project: (id) => projects.get(id),
-    chromeReady: canDriveChrome,
+    browsers: keyBrowsers,
+    probe: () => screenControl.probe(),
+    grantScreen: async (agentId, setupId) => { for (const id of sessionIdsOfAgent(agentId)) await playbookScreen.mark(id, setupId); },
+    releaseScreen: async (agentId, setupId) => { for (const id of sessionIdsOfAgent(agentId)) await playbookScreen.takeBack(id, setupId); },
     startAgent: (profileId, input) => threadService.start(profileId, { ...input, full: true, callerName: "Noyau" }),
     stopAgent: (profileId, id) => threadService.stop(profileId, id, { full: true }),
     agentAlive: (id) => sessionIdsOfAgent(id).length > 0,
@@ -2753,7 +2759,7 @@ app.use("/api/agent/access-setups", agentAccessSetupRoutes({
 }));
 app.use("/api", accessSetupRoutes({
   setups: accessSetups, ownerProject: (request) => ownerAccess.requireOwner(request), canUseVault: (profileId) => profileService.can(profileId, "vault"),
-  chromeReady: canDriveChrome,
+  browsers: keyBrowsers,
   loginsOf: async (projectId, origin) => (origin.kind === "playbook" ? playbooks.accessLogins(projectId, origin.run, origin.access) : []),
   originOf: (projectId, profileId, { run, access, plugin, connection }, service) => {
     if (run) {

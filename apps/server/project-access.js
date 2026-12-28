@@ -54,6 +54,8 @@ export function createProjectAccess({ projects, sessions, profiles, primaryProfi
     const session = sessions.get(sessionId);
     if (!session || !profileId || !profiles.isActive(profileId)) return false;
     if (session.profileId === profileId) return true;
+    // Noyau gave it this computer's screen for one job (a playbook run, a key): only its owner drives it until it is taken back.
+    if (session.screenControl === true && session.screenControlRun && (session.profileId || primaryProfileId()) !== profileId) return false;
     if (profiles.can && !profiles.can(profileId, "fullAccess")) {
       // Driving an agent with full access = running without validation: you need that right yourself.
       if (session.permissionMode === "full" || session.yolo === true) return false;

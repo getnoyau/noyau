@@ -12,7 +12,7 @@ const handle = (work) => async (request, response, next) => {
 
 // loginsOf(projectId, origin): the vault logins its agent may type, by name.
 // originOf(projectId, profileId, body, serviceId): what asked for the key, checked: a playbook run's access or a plugin's connection.
-export function accessSetupRoutes({ setups, ownerProject, canUseVault, chromeReady, originOf, loginsOf = async () => [] }) {
+export function accessSetupRoutes({ setups, ownerProject, canUseVault, browsers, originOf, loginsOf = async () => [] }) {
   const router = express.Router();
   const P = "/projects/:id/access-setups";
   const owner = (request) => {
@@ -20,9 +20,9 @@ export function accessSetupRoutes({ setups, ownerProject, canUseVault, chromeRea
     if (!canUseVault(request.profile.id)) throw refuse("The vault is for administrators or accounts they allow.");
     return ownerProject(request);
   };
-  router.get(P, handle((request) => {
+  router.get(P, handle(async (request) => {
     const projectId = owner(request);
-    return { services: Object.values(ACCESS_SERVICES).map(publicService), setups: setups.list(projectId), chrome: chromeReady(request.profile.id, projectId) };
+    return { services: Object.values(ACCESS_SERVICES).map(publicService), setups: setups.list(projectId), browsers: await browsers(request.profile.id, projectId) };
   }));
   router.post(P, handle(async (request) => {
     const projectId = owner(request);

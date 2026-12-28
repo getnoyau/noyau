@@ -122,3 +122,18 @@ test("a project agent can be shared directly without sharing the project, and pa
   assert.equal(access.sessionWritable("sam", "paused"), false, "paused share blocks writing");
   assert.equal(access.sessionVisible("alex", "paused"), true, "owner still sees paused agent");
 });
+
+test("an agent Noyau gave the screen to is its owner's alone until it is taken back", () => {
+  const project = { atlas: { profileId: "alex", sharing: { mode: "users", users: [{ id: "sam", access: "write" }] } } };
+  const agent = { profileId: "alex", projectId: "atlas" };
+  const { access } = setup({
+    projects: project, fullAccess: ["alex", "sam"],
+    sessions: { given: { ...agent, screenControl: true, screenControlRun: "acs-1" }, unowned: { projectId: "atlas", screenControl: true, screenControlRun: "r1" }, back: agent, own: { ...agent, screenControl: true } },
+  });
+  assert.equal(access.sessionWritable("sam", "given"), false);
+  assert.equal(access.sessionWritable("sam", "unowned"), false, "an agent with no owner recorded is the computer owner's");
+  assert.equal(access.sessionWritable("alex", "given"), true);
+  assert.equal(access.sessionVisible("sam", "given"), true);
+  assert.equal(access.sessionWritable("sam", "back"), true);
+  assert.equal(access.sessionWritable("sam", "own"), true, "a permission the owner set themself is their own choice");
+});

@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { AppIcon } from "./app-icon.jsx";
-import { CHROME_EXTENSION_GUIDE_URL, openChromeSettings } from "./chrome-agents.jsx";
+import { openChromeSettings } from "./chrome-agents.jsx";
 import { LANGUAGE, tr } from "./i18n.js";
 import { openConversation } from "./playbook-run-agent-live.jsx";
+import { missingText } from "./screen-control/missing-text.js";
+import { openComputerSetup } from "./screen-control/setup-store.js";
 import { openPlaybook } from "./skill-links.js";
 import { Banner } from "./ui/banner.jsx";
 import { Button } from "./ui/button.jsx";
@@ -12,7 +14,7 @@ import { Skeleton } from "./ui/skeleton.jsx";
 import { LockScreen, vaultSessions } from "./vault-view.jsx";
 import "./access-create.css";
 
-// "Create it for me": an agent creates a service's API key in the user's Chrome. Shown in a playbook's access session and, in a
+// "Create it for me": an agent creates a service's API key on this computer, in the user's browser. Shown in a playbook's access session and, in a
 // window, for a plugin that asks for a connection. Keys never come here: only the state of the work does.
 const POLL_MS = 3000;
 const pick = (text) => text?.[LANGUAGE] || text?.en || "";
@@ -108,7 +110,9 @@ export function AccessCreate({ api, project, serviceId, origin, logins = [], unl
     <div className="nykey-actions"><Button variant="secondary" busy={busy === "start"} onClick={start}>{tr("accessCreate.checkAgain")}</Button></div>
   </div>;
 
-  const waitsChrome = !data.chrome && !isolated;
+  const { computer, chrome, missing } = data.browsers;
+  const notReady = !computer && !chrome && !isolated;
+  const setUp = missing?.action === "computer" && <Button size="sm" onClick={openComputerSetup}>{tr("computerSetup.title")}</Button>;
   return <div className="nykey" data-testid="access-create" data-status={setup?.status || "idle"}>
     {setup?.status === "failed" && !error && (setup.isMissing && service.needs
       ? <Banner tone="warning">{pick(service.needs.missing)}<span className="nykey-browsers"><Button size="sm" onClick={() => openPlaybook(service.needs.playbook)}>{tr("accessCreate.openPlaybook")}</Button></span></Banner>
@@ -118,17 +122,22 @@ export function AccessCreate({ api, project, serviceId, origin, logins = [], unl
     {logins.length > 0 && <p className="nykey-about" data-testid="access-create-logins"><AppIcon name="lock" size={14} /><span>{tr("accessCreate.vaultLogins", logins.join(", "))}</span></p>}
     {note}
     {unlock && !vault.unlocked ? lock : <>
-      {waitsChrome && <Banner tone="info" title={tr("accessCreate.chromeMissing")}>
-        {tr("accessCreate.chromeWhy")}
+      {notReady && <Banner tone="info" title={tr("accessCreate.notReady")}>
+        {missingText(missing)}
         <span className="nykey-browsers">
-          <Button size="sm" href={CHROME_EXTENSION_GUIDE_URL} target="_blank" rel="noreferrer">{tr("chromeAgents.install")}</Button>
-          <Button size="sm" onClick={openChromeSettings}>{tr("playbooks.chromeConnect")}</Button>
+          {setUp}
+          <Button size="sm" variant="ghost" onClick={openChromeSettings}>{tr("accessCreate.useExtension")}</Button>
           <Button size="sm" variant="ghost" onClick={() => setIsolated(true)}>{tr("playbooks.useIsolatedBrowser")}</Button>
         </span>
       </Banner>}
+      {computer && !isolated && <p className="nykey-about" data-testid="access-create-screen"><AppIcon name="monitor" size={14} /><span>{tr("accessCreate.usesScreen")}</span></p>}
+      {!computer && chrome && !isolated && <Banner tone="info">
+        {tr("accessCreate.usesExtension", missingText(missing))}
+        {setUp && <span className="nykey-browsers">{setUp}</span>}
+      </Banner>}
       <div className="nykey-actions">
         {isolated && <span className="nykey-note">{tr("playbooks.isolatedChosen")}</span>}
-        <Button variant="primary" busy={busy === "start"} disabled={waitsChrome} onClick={start}>{setup?.status === "failed" ? tr("accessCreate.tryAgain") : tr("accessCreate.create")}</Button>
+        <Button variant="primary" busy={busy === "start"} disabled={notReady} onClick={start}>{setup?.status === "failed" ? tr("accessCreate.tryAgain") : tr("accessCreate.create")}</Button>
       </div>
     </>}
   </div>;
