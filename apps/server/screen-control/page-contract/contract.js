@@ -21,8 +21,9 @@ export function expectedLines(network) {
 }
 
 // places: where the page itself says its buttons are. scale: units of the reader per point of the screen.
-export function checkDocument(network, document, { places = [], scale = 1, slackPx = 4 } = {}) {
-  assert.equal(document.url, POSTS[network], "the whole address of the page, never what a page says of itself");
+// address: the one that was opened, when it is not the site's own name (site.plain).
+export function checkDocument(network, document, { places = [], scale = 1, slackPx = 4, address = POSTS[network] } = {}) {
+  assert.equal(document.url, address, "the whole address of the page, never what a page says of itself");
   assert.deepEqual([document.hasGap, document.isTruncated], [false, false], "a page read to its end says so");
   for (const { kind } of document.lines) assert.ok(KINDS.has(kind), `unknown kind of line: ${kind}`);
   const lines = document.lines.map(({ kind, text }) => [kind, oneSpace(text)]);
@@ -39,7 +40,7 @@ export function checkDocument(network, document, { places = [], scale = 1, slack
   assert.ok(!said.includes("a word the person typed"), "what a field holds is never told, only that it holds something");
   if (network === "youtube") assert.equal(document.fields.find(({ label }) => label === "Search")?.isFilled, true);
   else assert.equal(document.fields.find(({ label }) => label === "Add a comment…")?.isFilled, false);
-  const origin = new URL(POSTS[network]).origin;
+  const origin = new URL(address).origin;
   for (const [index, { author, date }] of COMMENTS.entries()) {
     assert.ok(document.links.some(({ label, href }) => oneSpace(label).endsWith(author) && href.startsWith(`${origin}/`)), `the address of ${author}`);
     assert.ok(document.links.some(({ label, href }) => oneSpace(label) === date && href === `${origin}/watch?v=abc123DEF45&lc=c${index}`), `the whole address of "${date}"`);

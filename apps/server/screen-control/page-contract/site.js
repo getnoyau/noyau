@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Made-up pages of the sites Noyau answers comments on: what each computer's reader has to give of them (contract.js), and the site of the
-// end-to-end test. No real page, no real account. Served over https, for a browser told to look for these names here (chromeFlags).
+// end-to-end test. No real page, no real account. Served over https, for a browser told to look for these names here
+// (chromeFlags), and over http at plain addresses of this computer, for one that cannot be told, as Safari (site.plain).
 import { execFile } from "node:child_process";
 import fs from "node:fs/promises";
+import http from "node:http";
 import https from "node:https";
 import os from "node:os";
 import path from "node:path";
@@ -82,15 +84,14 @@ function profilePage(network, name) {
 
 const bodyOf = async (request) => { let text = ""; for await (const chunk of request) text += chunk; return JSON.parse(text || "{}"); };
 
-// front: the account signed in, which a test can change. answers: what was published, in order.
+// front: the account signed in, which a test can change. answers: what was published, in order. plain: the same posts, { youtube, instagram }.
 export async function startSite({ front = "acme" } = {}) {
   const folder = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-made-up-site-"));
   const [key, cert] = ["key.pem", "cert.pem"].map((name) => path.join(folder, name));
   await exec("openssl", ["req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "2", "-subj", "/CN=made-up", "-keyout", key, "-out", cert]);
   const site = { front, kind: "post", answers: [], places: {}, visits: [] };
-  const server = https.createServer({ key: await fs.readFile(key), cert: await fs.readFile(cert) }, async (request, response) => {
-    const url = new URL(request.url, `https://${request.headers.host}`);
-    const network = url.hostname.includes("instagram") ? "instagram" : "youtube";
+  const serve = async (network, url, request, response) => {
+    const isPost = url.pathname + url.search === new URL(POSTS[network]).pathname + new URL(POSTS[network]).search;
     const json = (value) => { response.setHeader("content-type", "application/json"); response.end(JSON.stringify(value)); };
     const html = (page) => { response.setHeader("content-type", "text/html"); response.end(page); };
     if (url.pathname === "/made-up/answer") { const { of, author, text } = await bodyOf(request); site.answers.push({ network, of, author, text }); return json(site.answers.filter((item) => item.network === network)); }
@@ -98,15 +99,23 @@ export async function startSite({ front = "acme" } = {}) {
     if (url.pathname === "/made-up/places") { site.places[network] = (await bodyOf(request)).places; return json({}); }
     if (url.pathname === "/favicon.ico") { response.statusCode = 404; return response.end(); }
     site.visits.push(url.href);
-    if (url.href === POSTS[network] && site.kind !== "post") return html({ long: longPage, changing: changingPage, draft: () => draftPage(site.front) }[site.kind]());
-    if (url.href === POSTS[network]) return html(postPage(network, site.front));
+    if (isPost && site.kind !== "post") return html({ long: longPage, changing: changingPage, draft: () => draftPage(site.front) }[site.kind]());
+    if (isPost) return html(postPage(network, site.front));
     if (url.pathname === "/profile" && network === "youtube") { response.writeHead(302, { location: `/@${site.front}` }); return response.end(); }
     return html(profilePage(network, network === "youtube" ? (/^\/@([^/]+)/.exec(url.pathname)?.[1] || site.front) : (/^\/([\w.]+)\/$/.exec(url.pathname)?.[1] || site.front)));
-  });
-  await new Promise((resolve) => { server.listen(0, "127.0.0.1", resolve); });
-  const { port } = server.address();
+  };
+  const listen = async (server) => { await new Promise((resolve) => { server.listen(0, "127.0.0.1", resolve); }); return server; };
+  const named = await listen(https.createServer({ key: await fs.readFile(key), cert: await fs.readFile(cert) }, (request, response) => {
+    const url = new URL(request.url, `https://${request.headers.host}`);
+    return serve(url.hostname.includes("instagram") ? "instagram" : "youtube", url, request, response);
+  }));
+  // One port for each site: at a plain address, only the port says which one it is.
+  const byPort = await Promise.all(Object.keys(POSTS).map((network) => listen(http.createServer((request, response) => serve(network, new URL(request.url, `http://${request.headers.host}`), request, response)))));
+  const servers = [named, ...byPort];
+  const { port } = named.address();
+  const plain = Object.fromEntries(Object.entries(POSTS).map(([network, address], index) => { const { pathname, search } = new URL(address); return [network, `http://127.0.0.1:${byPort[index].address().port}${pathname}${search}`]; }));
   return Object.assign(site, {
-    port, flags: chromeFlags(port),
-    stop: async () => { server.closeAllConnections(); await new Promise((resolve) => { server.close(resolve); }); await fs.rm(folder, { recursive: true, force: true }); },
+    port, plain, flags: chromeFlags(port),
+    stop: async () => { await Promise.all(servers.map((server) => { server.closeAllConnections(); return new Promise((resolve) => { server.close(resolve); }); })); await fs.rm(folder, { recursive: true, force: true }); },
   });
 }
