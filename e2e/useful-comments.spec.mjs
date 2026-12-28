@@ -479,11 +479,23 @@ test("the computer first: what it misses leads to its setting, and a network by 
     await networks.scrollIntoViewIfNeeded();
     await networks.screenshot({ path: info.outputPath(`${look.tag}-computer-first.png`) });
 
-    await networks.getByRole("button", { name: "Use my computer instead" }).click();
+    // The account window, also what an older Social opens: it names the piece instead of trying to read Chrome.
     const dialog = page.getByRole("dialog");
+    await networks.getByRole("switch", { name: "TikTok" }).click();
+    await networks.getByRole("button", { name: "Connect TikTok", exact: true }).click();
+    await expect(dialog).toContainText("Noyau cannot use this computer yet.");
+    await expect(dialog).toContainText(missing.message);
+    await expect(dialog.getByRole("button", { name: "Set up computer control" })).toBeInViewport({ ratio: 1 });
+    expect(await auditUi(page, { scope: ".ny-modal" }), `${look.tag} missing`).toEqual([]);
+    await page.screenshot({ path: info.outputPath(`${look.tag}-missing-window.png`), animations: "disabled" });
+    await dialog.getByRole("button", { name: "Close" }).last().click();
+    await networks.getByRole("button", { name: "Cancel" }).first().click();
+
+    await networks.getByRole("button", { name: "Use my computer instead" }).click();
     await expect(dialog).toContainText("Automatic, on your computer");
     expect(await auditUi(page, { scope: ".ny-modal" }), `${look.tag} window`).toEqual([]);
-    await page.screenshot({ path: info.outputPath(`${look.tag}-x-window.png`) });
+    await expect(dialog.getByRole("button", { name: "Allow" })).toBeInViewport({ ratio: 1 });
+    await page.screenshot({ path: info.outputPath(`${look.tag}-x-window.png`), animations: "disabled" });
     await dialog.getByRole("checkbox").first().check();
     await dialog.getByRole("button", { name: "Allow" }).click();
     await expect(dialog).toHaveCount(0);

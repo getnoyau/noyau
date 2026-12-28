@@ -158,7 +158,7 @@ export function NetworksCard({ networks, senders = {}, accountCandidates = {}, s
     const needed = kinds.find((step) => step.state === "todo" && (step.action || step.alsoAction));
     const main = needed && (needed.action || needed.alsoAction);
     const hasOffer = main !== "useComputer" && kinds.some((step) => [step.action, step.alsoAction].includes("useComputer"));
-    return [main && buttonOf(network, main), hasOffer && { ...buttonOf(network, "useComputer"), variant: "ghost" }].filter(Boolean);
+    return [main && buttonOf(network, main), hasOffer && buttonOf(network, "useComputer")].filter(Boolean);
   };
   const youtube = networks.find((network) => network.id === "youtube");
   const showYoutubeSender = Boolean(senders.youtube?.connected || editing === "youtube" || connectOpen === "youtube" || (youtube?.isOn && (youtube.mode === "tap" || youtube.mode === "auto")) || (youtube?.ownAnswersOn && (youtube.ownMode === "tap" || youtube.ownMode === "auto")));
@@ -172,7 +172,7 @@ export function NetworksCard({ networks, senders = {}, accountCandidates = {}, s
       return <React.Fragment key={network.id}>
         <SettingsRow label={network.label} hint={hintOf(network)}>
           {active && network.blocked && <Button size="sm" onClick={() => onAction("POST", `/networks/${network.id}/resume`)}>{tr("common.resume")}</Button>}
-          {steps.map((step) => <Button key={step.label} size="sm" variant={step.variant} onClick={step.run}>{step.label}</Button>)}
+          {steps.map((step) => <Button key={step.label} size="sm" onClick={step.run}>{step.label}</Button>)}
           {active && editing !== network.id && <Button size="sm" variant="ghost" aria-label={tr("comments.editNetwork", network.label)} onClick={() => setEditing(network.id)}>{tr("common.edit")}</Button>}
           <Switch label={network.label} checked={active || editing === network.id} onChange={(isOn) => {
             if (isOn) return setEditing(network.id);
