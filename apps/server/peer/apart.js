@@ -6,6 +6,8 @@ import { execFile } from "node:child_process";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { promisify } from "node:util";
+import { git } from "../backup/capture.js";
+import { SECRET_FILE } from "../backup/catalogue.js";
 import { collect } from "../backup/run.js";
 import { safeEntry } from "../backup/untrusted.js";
 import { LIMITS } from "./limits.js";
@@ -21,6 +23,30 @@ const freeBytesOf = async (folder) => { const { bavail, bsize } = await fs.statf
 export async function refsOf(root) {
   const { stdout } = await run("git", ["-C", root, "for-each-ref", "--format=%(objectname) %(refname)", "refs/heads", "refs/tags"], { maxBuffer: 16 * 1024 * 1024 });
   return Object.fromEntries(stdout.split("\n").filter(Boolean).map((line) => [line.slice(line.indexOf(" ") + 1), line.slice(0, line.indexOf(" "))]));
+}
+
+/**
+ * What is not committed in each working tree of these repositories and was touched since `since`: a commit would be
+ * listed by its branch, an edit left in a tree only by its name. A deletion cannot be dated: it is always listed.
+ */
+async function uncommitted(repositories, since) {
+  const found = [], seen = new Set();
+  for (const { root } of repositories) {
+    const trees = await git(root, ["worktree", "list", "--porcelain"]).then((text) => text.split("\n").filter((line) => line.startsWith("worktree ")).map((line) => line.slice(9)), () => []);
+    for (const tree of trees) {
+      const real = await fs.realpath(tree).catch(() => null);
+      if (!real || seen.has(real)) continue;
+      seen.add(real);
+      const status = await git(real, ["status", "--porcelain=v1", "-z", "--untracked-files=all", "--no-renames"]).catch(() => "");
+      for (const record of status.split("\0").filter(Boolean)) {
+        const p = record.slice(3), abs = path.join(real, p);
+        const stat = await fs.lstat(abs).catch(() => null);
+        if (stat && (!stat.isFile() || stat.mtimeMs < since)) continue;
+        found.push({ repository: real, p, abs, size: stat?.size || 0, added: /^(\?\?|A)/.test(record), deleted: !stat });
+      }
+    }
+  }
+  return found;
 }
 
 /** The projects the server lists, or, before it has loaded them, the ones its data names. */
@@ -72,6 +98,21 @@ export async function keepApart({ dataDir, home, projects, number, now = Date.no
     if (!entry.copied) skipped += 1;
     files.push(entry);
   }
+  const trees = [];
+  for (const edit of await uncommitted(found.repositories, Date.parse(base.at))) {
+    if (!trees.includes(edit.repository)) trees.push(edit.repository);
+    const { repository, p, size, added, deleted, abs } = edit;
+    const entry = { r: "uncommitted", p, repository, size, kind: "code", added, deleted, copied: false };
+    if (!deleted && !SECRET_FILE.test(p) && safeEntry("project", p) && size <= FILE_BYTES && total + size <= room) {
+      const to = path.join(folder, "uncommitted", `${trees.indexOf(repository) + 1}-${path.basename(repository)}`, p);
+      await fs.mkdir(path.dirname(to), { recursive: true, mode: 0o700 });
+      entry.copied = await fs.copyFile(abs, to).then(() => true, () => false);
+      if (entry.copied) total += size;
+    }
+    // A deletion has nothing to copy: not one left out for lack of room.
+    if (!entry.copied && !deleted) skipped += 1;
+    files.push(entry);
+  }
   const repositories = [];
   for (const repo of base.repos) {
     const refs = await refsOf(repo.root).catch(() => null);
@@ -79,7 +120,7 @@ export async function keepApart({ dataDir, home, projects, number, now = Date.no
     const moved = Object.keys(refs).filter((ref) => repo.refs[ref] !== refs[ref] && /^refs\/(heads|tags)\//.test(ref));
     if (moved.length) repositories.push({ root: repo.root, refs: moved });
   }
-  const report = { known: true, since: base.at, files: files.slice(0, LISTED), count: files.length, skipped, repositories, folder: files.length > skipped ? folder : null };
+  const report = { known: true, since: base.at, files: files.slice(0, LISTED), count: files.length, skipped, repositories, folder: files.some((item) => item.copied) ? folder : null };
   if (files.length && room > 0) {
     await fs.mkdir(folder, { recursive: true, mode: 0o700 });
     await writeJsonAtomic(path.join(folder, "differences.json"), { ...report, files }, { mode: 0o600 });

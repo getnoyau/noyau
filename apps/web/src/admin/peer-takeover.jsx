@@ -19,7 +19,7 @@ function Apart({ apart }) {
   return <>
     {apart.count > 0 && <details className="ny-backup-list"><summary>{tr("peer.apart.files", apart.count)}</summary>
       <p className="ny-peer-note">{tr("peer.apart.folder")} <code>{apart.folder}</code></p>
-      <ul>{apart.files.map((item) => <li key={`${item.r}/${item.p}`}><span>{item.p}</span><small>{tr(item.copied ? (item.added ? "peer.apart.added" : "peer.apart.changed") : "peer.apart.listed")}</small></li>)}</ul></details>}
+      <ul>{apart.files.map((item) => <li key={`${item.repository || item.r}/${item.p}`}><span>{item.repository ? `${item.repository}/${item.p}` : item.p}</span><small>{tr(item.deleted ? "peer.apart.deleted" : item.copied ? (item.added ? "peer.apart.added" : "peer.apart.changed") : "peer.apart.listed")}{item.repository ? ` · ${tr("peer.apart.uncommitted")}` : ""}</small></li>)}</ul></details>}
     {apart.repositories.length > 0 && <details className="ny-backup-list"><summary>{tr("peer.apart.commits", apart.repositories.length)}</summary>
       <ul>{apart.repositories.map((item) => <li key={item.root}><span>{item.root}</span><small>{item.refs.map((ref) => ref.replace(/^refs\/(heads|tags)\//, "")).join(", ")}</small></li>)}</ul></details>}
   </>;

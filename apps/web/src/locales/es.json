@@ -9813,6 +9813,8 @@
   "peer.held.workflow": "Flujo de trabajo",
   "peer.standby.title": "En espera: {0} tomó el relevo",
   "peer.standby.body": "Desde {0}. Los agentes y las automatizaciones siguen apagados aquí, nada escribe a un agente y este equipo recibe copias.",
+  "peer.apart.deleted": "Eliminado",
+  "peer.apart.uncommitted": "sin commit",
   "peer.apart.files": "Archivos cambiados aquí y nunca enviados: {0}",
   "peer.apart.folder": "Se guarda una segunda copia en",
   "peer.apart.commits": "Repositorios con commits nunca enviados: {0}",

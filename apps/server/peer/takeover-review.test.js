@@ -213,3 +213,34 @@ test("commits the losing machine made alone are listed", timeout, async (t) => {
   const [loser] = (await Promise.all([desktop, server].map(async (box) => ({ box, standby: await standbyState(box.data) })))).filter((item) => item.standby);
   assert.deepEqual(loser.standby.apart.repositories.map((item) => [path.relative(loser.box.home, item.root), item.refs]), [[path.join("code", "app", "lib"), ["refs/heads/main"]]]);
 });
+
+test("edits never committed on the replaced machine are listed by repository and set aside, worktrees included", timeout, async (t) => {
+  const { laptop, desktop } = await group(t);
+  const repo = path.join(laptop.home, "code", "app", "lib"), tree = path.join(laptop.home, "code", "lib-agent");
+  await fs.mkdir(repo, { recursive: true });
+  await git(repo, "init", "-q", "-b", "main");
+  await put(path.join(repo, "kept.txt"), "one\n");
+  await put(path.join(repo, "gone.txt"), "one\n");
+  await git(repo, "add", "-A");
+  await git(repo, "commit", "-qm", "one");
+  await git(repo, "worktree", "add", "-q", "-b", "agent", tree);
+  // Already uncommitted when the copy is made, and untouched since: the other machine has it.
+  await put(path.join(repo, "draft.txt"), "in the copy\n");
+  await fs.utimes(path.join(repo, "draft.txt"), new Date("2026-01-01"), new Date("2026-01-01"));
+  await laptop.copy();
+  await laptop.kill();
+  await takeOver(desktop);
+  await desktop.copy();
+  await put(path.join(repo, "kept.txt"), "edited alone\n");
+  await put(path.join(repo, "new.txt"), "written alone\n");
+  await put(path.join(tree, "kept.txt"), "an agent's edit\n");
+  await put(path.join(repo, ".env"), "KEY=1\n");
+  await fs.rm(path.join(repo, "gone.txt"));
+  await laptop.restart();
+  const { apart } = await standbyState(laptop.data);
+  const listed = apart.files.filter((item) => item.repository).map((item) => [path.relative(laptop.home, item.repository), item.p, item.copied]).sort();
+  assert.deepEqual(listed, [["code/app/lib", ".env", false], ["code/app/lib", "gone.txt", false], ["code/app/lib", "kept.txt", true], ["code/app/lib", "new.txt", true], ["code/lib-agent", "kept.txt", true]]);
+  const aside = await fs.readdir(path.join(apart.folder, "uncommitted"));
+  const contents = await Promise.all(aside.map((name) => fs.readFile(path.join(apart.folder, "uncommitted", name, "kept.txt"), "utf8")));
+  assert.deepEqual(contents.sort(), ["an agent's edit\n", "edited alone\n"]);
+});

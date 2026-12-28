@@ -9813,6 +9813,8 @@
   "peer.held.workflow": "Workflow",
   "peer.standby.title": "En attente : {0} a pris le relais",
   "peer.standby.body": "Depuis {0}. Les agents et les automatisations restent éteints ici, rien n’écrit à un agent, et cette machine reçoit des copies.",
+  "peer.apart.deleted": "Supprimé",
+  "peer.apart.uncommitted": "non commité",
   "peer.apart.files": "Fichiers modifiés ici et jamais transmis : {0}",
   "peer.apart.folder": "Une seconde copie est gardée dans",
   "peer.apart.commits": "Dépôts avec des commits jamais transmis : {0}",

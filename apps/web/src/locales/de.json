@@ -9813,6 +9813,8 @@
   "peer.held.workflow": "Workflow",
   "peer.standby.title": "In Bereitschaft: {0} hat übernommen",
   "peer.standby.body": "Seit {0}. Agenten und Automatisierungen bleiben hier aus, nichts schreibt an einen Agenten, und dieser Rechner empfängt Kopien.",
+  "peer.apart.deleted": "Gelöscht",
+  "peer.apart.uncommitted": "nicht committet",
   "peer.apart.files": "Hier geänderte, nie gesendete Dateien: {0}",
   "peer.apart.folder": "Eine zweite Kopie liegt in",
   "peer.apart.commits": "Repositorys mit nie gesendeten Commits: {0}",

@@ -9813,6 +9813,8 @@
   "peer.held.workflow": "Workflow",
   "peer.standby.title": "On standby: {0} took over",
   "peer.standby.body": "Since {0}. Agents and automations here stay off, nothing writes to an agent, and this machine receives copies.",
+  "peer.apart.deleted": "Deleted",
+  "peer.apart.uncommitted": "not committed",
   "peer.apart.files": "Files changed here and never sent: {0}",
   "peer.apart.folder": "A second copy is kept in",
   "peer.apart.commits": "Repositories with commits never sent: {0}",
