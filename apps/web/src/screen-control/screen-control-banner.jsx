@@ -9,7 +9,7 @@ import { useScreenEvents } from "./use-screen-events.js";
 import { useWatchedScreen } from "./watched-screen.js";
 import "./screen-control.css";
 import { stopKeyName } from "./stop-keys.js";
-import { NEED_KEYS } from "./setup-steps.js";
+import { errorKey, NEED_KEYS } from "./setup-steps.js";
 import { openComputerSetup, publishComputer } from "./setup-store.js";
 
 const POLL_MS = 3000;
@@ -78,7 +78,7 @@ export function ScreenControlBanner({ api, isEnabled, onOpen }) {
     try {
       await (isAllowed ? api("/api/screen-control/enabled", { method: "PUT", body: JSON.stringify({ enabled: true }) }) : api(`/api/screen-control/requests/${encodeURIComponent(request.sessionId)}/deny`, { method: "POST" }));
     } catch (failure) {
-      setError(failure.message);
+      setError(tr(errorKey(failure)));
     } finally {
       setIsBusy(false);
       load().catch(() => {});
