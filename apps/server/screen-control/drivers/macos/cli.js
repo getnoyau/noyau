@@ -22,7 +22,7 @@ export async function runScreenHelper({ action, env = process.env, log = console
   if (action === "status" || !action) {
     const report = await helper.status({ isTest });
     if (!report.installed) { log("Screen helper: not installed."); return 3; }
-    log(`Screen helper: installed${report.outdated ? ", older than this Noyau (noyau screen-helper install; it will lose its permissions)" : ""}.`);
+    log(`Screen helper: installed${report.outdated ? `, older than this Noyau (noyau screen-helper install; ${report.signed ? "its permissions are kept" : "it will lose its permissions"})` : ""}.`);
     // It serves the Noyau service only, so this command is refused: that is the protection working.
     if (report.problem === "refused") log("Its permissions are shown in Noyau > Settings > Agents.");
     else if (report.permissions) log(`Screen Recording: ${report.permissions.screen ? "yes" : "no"}, Accessibility: ${report.permissions.accessibility ? "yes" : "no"}, Input Monitoring: ${report.permissions.input ? "yes" : "no"}.`);

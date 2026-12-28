@@ -71,7 +71,7 @@ export function ScreenHelper({ api, revision = "", onChange = () => {}, onState 
   return (
     <span className="screen-helper" data-testid="screen-helper">
       {helperState(helper) && <small role="status">{tr(helperState(helper))}</small>}
-      {outdated && <small>{tr("screenControl.helperOutdated")}</small>}
+      {outdated && <small>{tr(helper.signed ? "screenControl.helperOutdatedSigned" : "screenControl.helperOutdated")}</small>}
       {helper.signedOffer && <small>{tr("screenControl.helperSignedOffer")}</small>}
       {permissions && (
         <ul className="screen-helper-grants">

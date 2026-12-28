@@ -8237,6 +8237,7 @@
   "screenControl.helperNoInput": "Bereit. Empfohlen: auch die Eingabeüberwachung erlauben, damit jede Ihrer Tasten den Bildschirm zurückholt.",
   "screenControl.helperReady": "Die Hilfs-App ist installiert und berechtigt.",
   "screenControl.helperOutdated": "Eine neuere Hilfs-App ist verfügbar. Beim Aktualisieren verliert sie ihre Berechtigungen.",
+  "screenControl.helperOutdatedSigned": "Eine neuere Hilfs-App ist verfügbar. Beim Aktualisieren behält sie ihre Berechtigungen.",
   "screenControl.helperSignedOffer": "Eine signierte Version der Hilfs-App ist verfügbar. Sie behält ihre Berechtigungen über Updates hinweg. Beim Wechsel müssen Sie sie noch einmal erteilen, nur dieses eine Mal.",
   "screenControl.helperMoveSigned": "Zur signierten Version wechseln",
   "screenControl.helperInstall": "Hilfs-App installieren",

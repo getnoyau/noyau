@@ -359,9 +359,13 @@ for (const viewport of VIEWPORTS) {
     await expect(card).toContainText("this one time");
     await shoot("signed-offer");
     await card.getByRole("button", { name: "Move to the signed version" }).click();
-    helper = { ...helper, signedOffer: false };
+    await expect(page.getByTestId("computer-setup")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByTestId("computer-setup")).toHaveCount(0);
+    helper = { ...helper, signedOffer: false, signed: true, outdated: true };
     await card.getByRole("button", { name: "Check again" }).click();
     await expect(card.getByRole("button", { name: "Move to the signed version" })).toHaveCount(0);
+    await expect(card).toContainText("It keeps its permissions when updated");
 
     await card.getByRole("button", { name: "Remove the helper" }).click();
     await expect(card).toContainText("needs a small helper application");

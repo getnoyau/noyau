@@ -4938,6 +4938,7 @@
   "screenControl.helperNoInput": "Ready. Recommended: also allow Input Monitoring, so that every key you press takes the screen back.",
   "screenControl.helperReady": "The helper is installed and allowed.",
   "screenControl.helperOutdated": "A newer helper is available. Updating it removes its permissions.",
+  "screenControl.helperOutdatedSigned": "A newer helper is available. It keeps its permissions when updated.",
   "screenControl.helperSignedOffer": "A signed version of the helper is available. It keeps its permissions across updates. Moving to it asks you to allow them again, this one time.",
   "screenControl.helperMoveSigned": "Move to the signed version",
   "screenControl.helperInstall": "Install the helper",

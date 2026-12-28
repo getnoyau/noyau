@@ -100,6 +100,7 @@ test("the same source built here: the signed build is offered, installed only wh
   assert.deepEqual(await install({ home, release, toSigned: true, run: runner({ calls }), build: noBuild }), { isRebuilt: true, isSigned: true });
   assert.deepEqual(resets(calls), ALL);
   assert.equal(await ask(release), undefined, "offered once");
+  assert.equal((await status({ home, release, run: runner(), connect })).signed, true);
   calls.length = 0;
   assert.deepEqual(await install({ home, release, toSigned: true, run: runner({ calls }), build: noBuild }), { isRebuilt: false });
   assert.deepEqual(resets(calls), []);

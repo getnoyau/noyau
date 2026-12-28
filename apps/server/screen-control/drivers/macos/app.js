@@ -202,7 +202,9 @@ export async function status({ home, isTest = false, run = execFileAsync, connec
   const build = installedBuild({ home, isTest });
   const report = { installed: true, outdated: build !== sourceHash(), permissions: null, problem: "", lostAfterUpdate: false };
   // Offered, never done by itself: an app built here, of this very source, that the release can replace by a signed one.
-  if (!isTest && release && !report.outdated && !fsSync.existsSync(signedMarkerOf(paths))) {
+  const isSigned = fsSync.existsSync(signedMarkerOf(paths));
+  if (isSigned) report.signed = true;
+  if (!isTest && release && !report.outdated && !isSigned) {
     const archive = release.cached(paths.directory);
     // Not waited for: the next look has it.
     if (!archive) void release.fetch(paths.directory);
