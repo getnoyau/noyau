@@ -104,3 +104,17 @@ test("off, paused, not started and by hand", () => {
   assert.deepEqual(brief(setup({ isOn: true, handle: "acme", mode: "copy" }, { network: "x" })), ["manual", "byHand", "useComputer"]);
   assert.deepEqual(brief(setup({ ownAnswersOn: true, handle: "acme", ownMode: "copy" }, { network: "x" })), ["manual", "byHand", null], "answers have no such way");
 });
+
+test("Threads answers need the screen: a connected Chrome never hides what the computer misses, and is never offered for them", () => {
+  const settings = { handle: "acme", isOn: true, mode: "browserAuto", ownAnswersOn: true, ownMode: "browserAuto", accountCheck: { at: 1, handle: "acme", outcome: "match" } };
+  const off = { code: "screenOff", action: "computer", alsoAction: "chrome", message: "Computer control is off." };
+  const of = (network, extra) => setupOf({ network, settings, runStatus: "active", now: 2, ...extra }).kinds;
+  const brief = ({ code, action, alsoAction }) => [code, action, alsoAction];
+  const threads = of("threads", { screenMissing: off });
+  assert.deepEqual(brief(threads.own), ["screenOff", "computer", undefined]);
+  assert.equal(threads.others.code, "signedIn", "comments on others' posts still go through Chrome");
+  assert.deepEqual(brief(of("threads", { missing: off }).own), ["screenOff", "computer", undefined], "without a Chrome, the same");
+  assert.deepEqual(brief(of("threads", { screenMissing: { ...off, code: "screenUnavailable", action: null } }).own), ["screenUnavailable", "byHand", undefined]);
+  assert.deepEqual(brief(of("threads", { screenMissing: off, readingNeeds: "helper" }).own), ["answersNeedHelper", "byHand", undefined], "a Mac: turning it on would not be enough");
+  assert.equal(of("youtube", { screenMissing: off, readsComments: true }).own.code, "signedIn", "the others answer through that Chrome");
+});

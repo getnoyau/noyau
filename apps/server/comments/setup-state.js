@@ -49,6 +49,11 @@ function stepOf(mode, input) {
     const { label } = COMMENT_NETWORKS[input.network];
     // Never "install this first" for what would still not work afterwards.
     const { readingNeeds } = input;
+    // Only the screen answers there: with a Chrome connected, what the computer misses still has to be said, and Chrome is no way out.
+    if (!input.readsComments && !readingNeeds && input.screenMissing && OWN_ON_COMMENT_PAGE.has(input.network)) {
+      const { code, action, message } = input.screenMissing;
+      return todo(code, action && action !== "chrome" ? action : "byHand", message);
+    }
     if (!input.readsComments && (readingNeeds || !input.missing)) {
       const byHand = { alsoAction: readingNeeds && !OWN_ON_COMMENT_PAGE.has(input.network) ? "chrome" : undefined };
       if (readingNeeds === "helper") return todo("answersNeedHelper", "byHand", `To answer comments on ${label} by itself, Noyau needs the next version of the helper app on this Mac. Answer by hand for now.`, byHand);
@@ -80,12 +85,13 @@ function kindState({ kind, mode, modes, runStatus, ...input }) {
 }
 
 // missing: what keeps Noyau from using this computer (screen-control/missing-piece.js), null when it can.
+// screenMissing: the same, also when a connected Chrome does the rest.
 // readsComments: this computer reads a page to its end, which an answer needs; readingNeeds: what this kind of computer misses for that, "helper" (the next one of the Mac) or "later".
 // { state: ready|manual|todo|paused|off, code, action, alsoAction, message, kind, kinds }. Comments on others' posts speak for the network;
 // kinds has the state of each kind that is on, so that one with something missing never hides one that works.
-export function setupOf({ network, settings, sender = null, runStatus, missing = null, readsComments = false, readingNeeds = null, now }) {
+export function setupOf({ network, settings, sender = null, runStatus, missing = null, screenMissing = missing, readsComments = false, readingNeeds = null, now }) {
   if (!settings?.isOn && !settings?.ownAnswersOn) return { state: "off", code: settings?.handle ? "off" : "noAccount", action: settings?.handle ? null : "account", message: settings?.handle ? "Comments are off on this network." : "No account is connected for this project yet.", kinds: {} };
-  const input = { network, settings, sender, missing, readsComments, readingNeeds, now, runStatus };
+  const input = { network, settings, sender, missing, screenMissing, readsComments, readingNeeds, now, runStatus };
   const { modes, ownModes } = COMMENT_NETWORKS[network];
   const kinds = {
     ...(settings.isOn ? { others: kindState({ ...input, kind: "others", mode: settings.mode, modes }) } : {}),

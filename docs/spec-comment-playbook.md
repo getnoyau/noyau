@@ -146,7 +146,7 @@ The contract of `readDocument()` is in `screen-control/drivers/README.md`. `scre
 |---|---|
 | Instagram, Facebook, Threads | Meta forbids automated access to its sites without permission [13]. It could restrict or close this account, even though you click Send yourself. |
 | TikTok | TikTok forbids automated tools that get around its systems or extract content [14]. It could restrict or ban this account, even though you click Send yourself. |
-| X | X's rules say: "No scraping, browser automation, or unofficial methods" [10]. Here an agent opens the post and types, so this mode breaks that rule, even though you click Send yourself. X could suspend this account. |
+| X | X's rules say: "No scraping, browser automation, or unofficial methods" [10]. Here an agent opens the post and types, so this mode breaks that rule, even though you click Send yourself. X announces PERMANENT suspension for browser automation, and computer control does not change that: you could lose this account for good. |
 | YouTube | YouTube's official route exists: the official API does the same thing without this risk. |
 
 Hacker News, GitHub and Discord are excluded in every mode: Hacker News refuses generated or AI-edited text [15], GitHub refuses advertising in other people's spaces [16], and Discord refuses automated user accounts and bulk messages [17].

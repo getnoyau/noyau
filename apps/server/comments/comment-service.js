@@ -1557,6 +1557,7 @@ export class CommentService {
     const runStatus = this.runStatus(projectId);
     const chromeWay = this.deps.chromeWay?.(projectId) || null;
     const computerMissing = chromeWay ? null : this.missingFor(projectId);
+    const screenMissing = computerMissing || (chromeWay === "extension" ? this.deps.computerMissing?.(projectId) || null : null);
     const networks = Object.entries(COMMENT_NETWORKS).map(([id, offered]) => {
       const settings = state.networks[id] || { isOn: false, handle: "", mode: "copy", dailyMax: defaultDailyMax(id), browserAutoConfirmedAt: null, browserConfirmedAt: null, autoConsentAt: null, ownAnswersOn: false, ownMode: "copy", ownDailyMax: OWN_ANSWER_DEFAULT, ownConsentAt: null };
       const blocked = (settings.isOn || settings.ownAnswersOn) && runStatus === "active" ? (settings.isOn ? networkBlock({ settings, runStatus, now }) : ownAnswerBlock({ settings, runStatus, now })) : null;
@@ -1585,7 +1586,7 @@ export class CommentService {
         ownConsentLimit: finite(ownConsentLimitOf(settings)),
         sentTodayOwn,
         blocked: blocked ? { code: blocked.code, until: blocked.until || null } : null,
-        setup: setupOf({ network: id, settings, sender: this.senders[id]?.status(projectId) || null, runStatus, missing: computerMissing, readsComments: this.readsAnswers(projectId, id), readingNeeds: this.deps.readingNeeds?.() || null, now }),
+        setup: setupOf({ network: id, settings, sender: this.senders[id]?.status(projectId) || null, runStatus, missing: computerMissing, screenMissing, readsComments: this.readsAnswers(projectId, id), readingNeeds: this.deps.readingNeeds?.() || null, now }),
       };
     });
     const senderStatus = (id) => this.senders[id]?.status(projectId) || { connected: false, channelId: "", accountId: "", handle: "", title: "", updatedAt: null, notTriedOnRealService: ["facebook", "threads", "tiktok"].includes(id) };
