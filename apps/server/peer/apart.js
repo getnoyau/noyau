@@ -18,7 +18,7 @@ const TOTAL_BYTES = 2 * 1024 * 1024 * 1024;
 const LISTED = 1000;
 const freeBytesOf = async (folder) => { const { bavail, bsize } = await fs.statfs(folder); return bavail * bsize; };
 
-async function refsOf(root) {
+export async function refsOf(root) {
   const { stdout } = await run("git", ["-C", root, "for-each-ref", "--format=%(objectname) %(refname)", "refs/heads", "refs/tags"], { maxBuffer: 16 * 1024 * 1024 });
   return Object.fromEntries(stdout.split("\n").filter(Boolean).map((line) => [line.slice(line.indexOf(" ") + 1), line.slice(0, line.indexOf(" "))]));
 }

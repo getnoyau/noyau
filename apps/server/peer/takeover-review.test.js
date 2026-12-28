@@ -3,16 +3,20 @@ import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import https from "node:https";
 import path from "node:path";
+import { execFile } from "node:child_process";
 import test from "node:test";
+import { promisify } from "node:util";
 import { machines, put } from "../test-support/peer-machines.js";
 import { keepApart } from "./apart.js";
 import { pickCopies } from "./copies.js";
-import { memberOf } from "./group.js";
+import { groupStore, memberOf, signList } from "./group.js";
+import { loadIdentity } from "./identity.js";
 import { standbyRefusal, standbyState } from "./member.js";
 import { bodyHash, proofHeaders } from "./signed.js";
 import { syncGroup } from "./source-group.js";
 
 const timeout = { timeout: 240_000 };
+const git = (root, ...args) => promisify(execFile)("git", ["-C", root, "-c", "user.name=t", "-c", "user.email=t@example.test", "-c", "core.hooksPath=/dev/null", ...args]);
 
 async function group(t, { server = false } = {}) {
   const world = await machines(t);
@@ -165,4 +169,47 @@ test("on standby nothing writes to an agent until the owner says so, and then on
   await put(path.join(base, "peers", "standby.json"), JSON.stringify({ groupId: "g", by: "desktop", open: true }));
   assert.equal(await standbyRefusal(base, { byPerson: true }), null);
   assert.equal((await standbyRefusal(base, { byPerson: false })).code, "standby");
+});
+
+test("after a settled double takeover the group can be taken over again", async (t) => {
+  const base = await fs.mkdtemp(path.join((await import("node:os")).tmpdir(), "noyau-chain-"));
+  t.after(() => fs.rm(base, { recursive: true, force: true }));
+  const ids = {};
+  for (const name of "ABCD") ids[name] = await loadIdentity(path.join(base, name));
+  const members = Object.entries(ids).map(([name, item]) => ({ id: item.id, name, signKey: item.signKey, boxKey: item.boxKey, pin: "p", addresses: [], role: "takeover", repository: null, keys: {} }));
+  const list = (name, epoch, version, number) => signList({ groupId: "group-1", epoch, version, activeId: ids[name].id, from: { memberId: ids.A.id, epoch: epoch - 1, number }, members }, ids[name]);
+  const first = list("A", 1, 1, 0), lost = list("B", 2, 2, 5), kept = list("C", 2, 2, 9), next = list("D", 3, 3, 12);
+  const sender = groupStore(path.join(base, "sender")), other = groupStore(path.join(base, "other"));
+  await sender.set(first);
+  await sender.accept("group-1", [first, lost]);
+  await sender.accept("group-1", [first, kept]);
+  await sender.set(next);
+  await other.set(first);
+  await other.accept("group-1", [first, kept]);
+  assert.equal((await other.accept("group-1", await sender.history("group-1"))).epoch, 3);
+  // An older step is skipped, never a list that cannot be trusted at the end.
+  await assert.rejects(other.accept("group-1", [lost]), { code: "superseded" });
+  await assert.rejects(other.accept("group-1", [{ ...list("D", 4, 4, 13), sig: next.sig }]), { code: "not-a-member" });
+});
+
+test("commits the losing machine made alone are listed", timeout, async (t) => {
+  const { laptop, desktop, server } = await group(t, { server: true });
+  const repo = path.join(laptop.home, "code", "app", "lib");
+  await fs.mkdir(repo, { recursive: true });
+  await git(repo, "init", "-q", "-b", "main");
+  await put(path.join(repo, "a.txt"), "one\n");
+  await git(repo, "add", "-A");
+  await git(repo, "commit", "-qm", "one");
+  await laptop.copy();
+  await laptop.kill();
+  server.cut = true;
+  await takeOver(desktop);
+  desktop.cut = true;
+  server.cut = false;
+  await takeOver(server);
+  for (const box of [desktop, server]) await git(path.join(box.home, "code", "app", "lib"), "commit", "-q", "--allow-empty", "-m", `alone on ${box.name}`);
+  desktop.cut = false;
+  for (let round = 0; round < 2; round += 1) for (const box of [desktop, server]) { await box.member.check(); if (!await standbyState(box.data)) await syncGroup(box.source); }
+  const [loser] = (await Promise.all([desktop, server].map(async (box) => ({ box, standby: await standbyState(box.data) })))).filter((item) => item.standby);
+  assert.deepEqual(loser.standby.apart.repositories.map((item) => [path.relative(loser.box.home, item.root), item.refs]), [[path.join("code", "app", "lib"), ["refs/heads/main"]]]);
 });

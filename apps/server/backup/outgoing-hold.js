@@ -29,7 +29,9 @@ export function createOutgoingHold(dataDir, { log = () => {} } = {}) {
     start(label, run) { if (hold) waiting.push({ label, run }); else run(); },
     /** Stops outward actions from now on: another machine took over. */
     async engage() {
-      hold ||= { since: new Date().toISOString() };
+      // Already held: the file stays as written, with the copy a restore named in it.
+      if (hold) return;
+      hold = { since: new Date().toISOString() };
       await fs.writeFile(file, `${JSON.stringify(hold)}\n`, { mode: 0o600 });
     },
     assertAllowed() { if (hold) throw backupError("outgoing-paused", "Outgoing actions are paused since a restore. Turn them on in Administration > Storage and backups.", 409); },

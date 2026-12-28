@@ -12,6 +12,7 @@ import { backupError, newRecoveryKey, parseRecoveryKey } from "./format.js";
 import { Repository, repositoryPath } from "./repository.js";
 import { collect, prune, RETENTION, runBackup } from "./run.js";
 import { standbyState } from "../peer/member.js";
+import { takeoverUnfinished } from "../peer/takeover.js";
 import { cancelRestore, describeSnapshot, pendingRestore, preview, stage } from "./restore.js";
 
 const HOUR = 3_600_000;
@@ -256,6 +257,8 @@ export class BackupService {
   async resumeOutgoing() {
     // Another machine leads this one's group: resuming here would do everything twice.
     if (await standbyState(this.#options.dataDir)) throw backupError("standby", "Another machine took over. Take over here before resuming outgoing actions.", 409);
+    // The hold is also what says the restored data is in place: it stays until the takeover is concluded.
+    if (await takeoverUnfinished(this.#options.dataDir)) throw backupError("unfinished", "A takeover is not finished. Restart Noyau first.", 409);
     await this.#options.outgoing?.release();
     return this.status();
   }

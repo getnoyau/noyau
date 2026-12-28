@@ -160,6 +160,28 @@ test("a real server is stopped and another takes over, then the first comes back
   await eventually(async () => (await after("GET", "")).destinations.some((item) => item.last?.status), 150_000);
 });
 
+test("a takeover that cannot be concluded does not stop Noyau: it starts held and says why", { skip: !hasTmux, timeout: 300_000 }, async (t) => {
+  const server = await startServer(t);
+  await server.stop();
+  // Data put in place by a takeover (the hold names its copy) that then fails: its group is not to be found.
+  const at = new Date(Date.now() - 1000).toISOString();
+  await fs.mkdir(path.join(server.data, "peers"), { recursive: true });
+  await fs.writeFile(path.join(server.data, "peers", "takeover.json"), JSON.stringify({ groupId: "group-nowhere", epoch: 1, snapshot: "the-copy", at, from: { memberId: "x", epoch: 1, number: 1 } }));
+  await fs.writeFile(path.join(server.data, "outgoing-hold.json"), JSON.stringify({ since: new Date().toISOString(), snapshot: "the-copy" }));
+  await server.start();
+  const owner = await signedIn(server);
+  const status = await owner("GET", "");
+  assert.equal(status.takeover.status, "failed", JSON.stringify([status.takeover, await fs.readFile(path.join(server.data, "outgoing-hold.json"), "utf8").catch((e) => e.code)]));
+  assert.ok(status.takeover.reason);
+  const session = (await request(server.port, null, "POST", "/api/auth", { json: { profileId: "alex", password: "motdepasse-test-1" } })).data.token;
+  assert.equal((await request(server.port, session, "POST", "/api/backups/resume-outgoing", { json: {} })).status, 409, "held until the takeover is concluded");
+  assert.equal((await owner("POST", "/takeover-retry", {})).restarting, false);
+  // Tried again at the next start, and still there to be said.
+  await server.stop();
+  await server.start();
+  assert.equal((await (await signedIn(server))("GET", "")).takeover.status, "failed");
+});
+
 async function eventually(check, ms = 90_000) {
   for (const deadline = Date.now() + ms; Date.now() < deadline; await new Promise((done) => setTimeout(done, 500))) {
     const value = await check();

@@ -23,6 +23,7 @@ const states = {
   standby: { ...base, offers: [{ ...offer, active: "Desktop", standby: true }], standby },
   taken: { ...base, takeover: taken },
   opened: { ...base, standby: { ...standby, open: true } },
+  failed: { ...base, offers: [offer], takeover: { status: "failed", at, reason: "ENOSPC: no space left on device, write", held: [], failed: [] } },
   allow: { ...base, destinations: [paired, { ...paired, id: "d2", name: "Old server", groupNeeds: "update" }] },
 };
 

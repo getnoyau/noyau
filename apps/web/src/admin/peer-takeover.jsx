@@ -66,6 +66,7 @@ export function Takeover({ status, act, busy }) {
   return <Card className="ny-backup-card" title={tr("peer.take.title")} description={tr("peer.take.description")}>
     <div className="ny-backup-body">
       {restart && <Banner tone="info" title={tr("peer.take.restart")}>{tr("peer.take.restart.body")}</Banner>}
+      {takeover?.status === "failed" && <Banner tone="error" title={tr("peer.take.failed")} action={<Button size="sm" busy={busy === "retry"} onClick={() => void act("retry", "/takeover-retry", { body: {} }).then((value) => value && setRestart(true))}>{tr("peer.take.retry")}</Button>}>{tr("peer.take.failed.body", takeover.reason)}</Banner>}
       {takeover?.status === "unchanged" && <Banner tone="error" title={tr("peer.take.unchanged")} action={<Button size="sm" onClick={() => void act("dismiss", "/takeover-result", { method: "DELETE" })}>{tr("peer.take.dismiss")}</Button>}>{takeover.reason || tr("peer.take.unchanged.body")}</Banner>}
       {takeover?.status === "taken" && <>
         <Banner tone="success" title={tr("peer.take.done")} action={<Button size="sm" onClick={() => void act("dismiss", "/takeover-result", { method: "DELETE" })}>{tr("peer.take.dismiss")}</Button>}>{tr("peer.take.done.body", when(takeover.copyAt))}</Banner>
@@ -81,7 +82,7 @@ export function Takeover({ status, act, busy }) {
       </>}
       {ungrouped && <Banner tone="info" title={tr("peer.group.offer")} action={<Button size="sm" variant="primary" busy={busy === "group"} onClick={() => void act("group", "/group", { body: {} })}>{tr("peer.group.allow")}</Button>}>{tr("peer.group.offer.body")}</Banner>}
       {survey ? <Confirm survey={survey} busy={busy} act={act} onClose={(value) => { setSurvey(null); if (value && value.restarting !== undefined) setRestart(true); }} />
-        : offers.map((offer) => <SettingsRow className="ny-backup-row" key={offer.groupId} label={tr("peer.take.from", offer.active)} hint={offer.copy ? tr("peer.take.copyFrom", when(offer.copy.at)) : tr("peer.take.noCopy")}>
+        : takeover?.status !== "failed" && offers.map((offer) => <SettingsRow className="ny-backup-row" key={offer.groupId} label={tr("peer.take.from", offer.active)} hint={offer.copy ? tr("peer.take.copyFrom", when(offer.copy.at)) : tr("peer.take.noCopy")}>
           <Button size="sm" busy={busy === `survey${offer.groupId}`} disabled={!offer.copy && !offer.standby} onClick={() => open(offer.groupId)}>{tr("peer.take.action")}</Button>
         </SettingsRow>)}
     </div>

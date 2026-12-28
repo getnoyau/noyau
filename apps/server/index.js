@@ -2285,7 +2285,8 @@ tmux.restoreAsleep = (id, entry) => outgoing.held() || !neverHibernate(entry) &&
   && !(entry.autonomy?.enabled && missionActive(entry.autonomy) && !entry.autonomy.paused);
 const restoreResult = await tmux.restorePersisted();
 // Agents that kept running in tmux while this machine was replaced stop here.
-if (await standbyState(dataDir)) await stopAgents();
+// The same after a takeover that did not finish: its data may be in place.
+if (await standbyState(dataDir) || taken?.status === "failed") await stopAgents();
 // Sessions that outlived the server (tmux kept them) still carry the token issued by the previous run.
 void tmux.refreshSessionEnvs().then(({ refreshed, failed }) => { if (refreshed || failed) logEvent("info", "agent_environment_refreshed", { refreshed, failed }); });
 if (restorePlan.migrated || restoreResult.restored.length || restoreResult.failed.length) {
@@ -2497,7 +2498,7 @@ const peers = createPeers({
   projects: () => Object.entries(projects.all()).map(([id, project]) => ({ id, name: project.name, root: project.rootPath })),
   uploadNames: () => uploadNames.all(), flush: () => flushAllStores(3000), notify: (entry) => reminders.notify(primaryProfileId, entry),
   audit: (action, details) => { void adminAudit.record({ actorId: null, action, targetId: null, details }); }, log: (message) => console.log(`[peer] ${message}`),
-  hold: () => outgoing.engage(), onStandby: () => standDown(), stopAgents,
+  hold: () => outgoing.engage(), onStandby: () => standDown(), stopAgents, unfinished: taken?.status === "failed" ? taken : null,
   signedIn: (engine) => engineSignedIn(engine, { providers: engineProviders, claudeAccounts }),
 });
 app.use(peerKeeperRoutes({ keeper: peers.keeper, member: peers.member, address: requestAddress, available: () => Boolean(secureServer) && !serverConfig.behindProxy, allowLoopback: process.env.NOYAU_TEST_PAIRING_LOOPBACK === "1" }));

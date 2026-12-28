@@ -43,6 +43,8 @@ export function peerRoutes({ source, keeper, discover, isOwner, adminAudit, stat
       return status();
     }, "peer.takeover-resume");
     route("post", "/standby/open", async () => { await group.member.openStandby(); return status(); }, "peer.standby-open");
+    // A takeover that did not finish is tried again at a start.
+    route("post", "/takeover-retry", async () => ({ restarting: await restart() }), "peer.takeover-retry");
     route("delete", "/takeover-result", async () => { await takeover.dismiss(); return status(); });
     // Where the group's machines are, for the owner's phone.
     route("get", "/members", async () => group.member.addresses());

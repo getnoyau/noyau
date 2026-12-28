@@ -107,9 +107,14 @@ export function groupStore(dataDir) {
       let held = chain.at(-1);
       const last = Array.isArray(lists) ? lists.at(-1) : null;
       if (!last) throw new PeerError(400, "bad-request", "Invalid membership list.");
+      // Only the last list decides. An older step this member does not need, such as the losing side of two takeovers
+      // at once, is skipped; every list applied is checked the same way.
       for (const next of lists) {
-        if (next !== last && (next.epoch < held.epoch || (next.epoch === held.epoch && next.activeId === held.activeId && next.version <= held.version))) continue;
-        if (follow(held, next) === "newer") { held = next; chain.push(next); }
+        try {
+          if (follow(held, next) === "newer") { held = next; chain.push(next); }
+        } catch (error) {
+          if (next === last) throw error;
+        }
       }
       groups[groupId] = chain.slice(-HISTORY);
       return held;

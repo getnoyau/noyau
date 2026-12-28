@@ -29,7 +29,15 @@ export async function bootPeers({ dataDir, workspaceRoot, instanceId, spki, hold
   const source = new PeerSource({ dataDir, home, instanceId, name, log, self: async () => ({ pin: await spki() || "", addresses: [] }) });
   const projects = () => [];
   const member = new PeerMember({ dataDir, home, keeper, source, projects: () => projects(), hold, log });
-  const taken = await new Takeover({ dataDir, home, workspaceRoot, member }).finish();
+  let taken;
+  try {
+    taken = await new Takeover({ dataDir, home, workspaceRoot, member }).finish();
+  } catch (error) {
+    // Noyau starts all the same, with nothing going out, and says why.
+    log(`takeover not finished: ${error.message}`);
+    await hold();
+    return { taken: { status: "failed", reason: String(error.message).slice(0, 300), at: new Date().toISOString(), held: [], failed: [] } };
+  }
   if (taken) return { taken };
   const saved = Object.entries(await readJsonFile(path.join(dataDir, "projects.json"), {})).map(([id, project]) => ({ id, name: project.name, root: project.rootPath }));
   member.options.projects = () => saved;
@@ -41,9 +49,9 @@ export async function bootPeers({ dataDir, workspaceRoot, instanceId, spki, hold
  * @param {{ dataDir: string, workspaceRoot: string, instanceId: string, spki: () => Promise<string | null>, addresses: () => { host: string, port: number }[],
  *   projects: () => { id: string, name?: string, root: string }[], uploadNames: () => Record<string, string>, backup: import("../backup/service.js").BackupService,
  *   flush: () => Promise<any>, notify: (entry: any) => any, audit: (action: string, details: object) => void, log: (message: string) => void,
- *   hold: () => Promise<any>, onStandby: () => any, stopAgents?: () => Promise<any>, signedIn?: (engine: string) => Promise<boolean> }} options
+ *   hold: () => Promise<any>, onStandby: () => any, stopAgents?: () => Promise<any>, signedIn?: (engine: string) => Promise<boolean>, unfinished?: object | null }} options
  */
-export function createPeers({ dataDir, workspaceRoot, instanceId, spki, addresses, projects, uploadNames, backup, flush, notify, audit, log, hold, onStandby, stopAgents, signedIn }) {
+export function createPeers({ dataDir, workspaceRoot, instanceId, spki, addresses, projects, uploadNames, backup, flush, notify, audit, log, hold, onStandby, stopAgents, signedIn, unfinished = null }) {
   const name = machineName();
   const home = os.homedir();
   const keeper = new PeerKeeper({ dataDir, instanceId, name, spki, addresses, audit });
@@ -62,7 +70,8 @@ export function createPeers({ dataDir, workspaceRoot, instanceId, spki, addresse
   let watching = null;
   const keepGroup = () => {
     watching ||= (async () => {
-      if (await member.check()) return;
+      // A takeover not finished leaves the group as it is until a start concludes it.
+      if (unfinished || await member.check()) return;
       const before = (await source.saved()).destinations.length;
       await syncGroup(source);
       // A member just given a copy does not wait for the next pass; copies still paused stay so.
@@ -72,6 +81,6 @@ export function createPeers({ dataDir, workspaceRoot, instanceId, spki, addresse
   };
   const watch = () => { setInterval(() => { void keepGroup(); }, WATCH_MS).unref(); void keepGroup(); };
   /** What the screen shows of the group, on top of the pairings. */
-  const state = async () => ({ offers: await takeover.offers(), standby: await standbyState(dataDir), takeover: await takeoverResult(dataDir) });
+  const state = async () => ({ offers: await takeover.offers(), standby: await standbyState(dataDir), takeover: unfinished || await takeoverResult(dataDir) });
   return { keeper, source, schedule, member, takeover, discover: search, watch, state };
 }
