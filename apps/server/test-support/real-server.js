@@ -92,7 +92,17 @@ export async function startServer(t, { prepare, env: extraEnv = {} } = {}) {
     tokens[id] = auth.data.token;
   }
   const as = (who) => (method, url, options) => request(port, tokens[who], method, url, options);
-  return { port, pid: child.pid, dir, data, env: serverEnv, master, alex: as("alex"), sam: as("sam"), kim: as("kim"), anyone: (token) => (method, url, options) => request(port, token, method, url, options) };
+  let running = server;
+  const stop = async () => { if (running.exitCode !== null || running.signalCode) return; const exited = new Promise((resolve) => running.once("exit", resolve)); running.kill(); await exited; };
+  /** The same data and ports, as after a restart of the service. The master key is the one the data holds by then. */
+  const start = async () => {
+    let log = "";
+    running = spawn(process.execPath, ["apps/server/index.js"], { cwd: root, env: serverEnv, stdio: ["ignore", "ignore", "pipe"] });
+    running.stderr.on("data", (chunk) => { log += chunk; });
+    if (!(await ready(running, port, data, () => log))) throw new Error(`server exited: ${log.slice(-800)}`);
+  };
+  t.after(stop);
+  return { stop, start, port, pid: child.pid, dir, data, env: serverEnv, master, alex: as("alex"), sam: as("sam"), kim: as("kim"), anyone: (token) => (method, url, options) => request(port, token, method, url, options) };
 }
 
 // Ready means this very server accepts its own master token: an answer on the port alone could come from another test's server.

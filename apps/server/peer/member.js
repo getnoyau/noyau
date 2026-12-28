@@ -26,6 +26,8 @@ export class PeerMember {
     this.options = { dataDir, home, keeper, source, projects, hold, onStandby, audit, now, log, allowed };
     this.groups = groupStore(dataDir);
     this.stepping = Promise.resolve();
+    /** The copy of each group last read, while nothing new arrived. @type {Map<string, { stamp: string, copy: any }>} */
+    this.copies = new Map();
   }
 
   identity() { return loadIdentity(this.options.dataDir); }
@@ -52,12 +54,18 @@ export class PeerMember {
     const sealed = memberOf(list, identity.id)?.keys?.[identity.id];
     const pairing = (await this.options.keeper.pairings()).find((item) => item.groupId === groupId && item.tokenHash);
     if (!sealed || !pairing) return null;
+    // The screen asks every few seconds: the copy is opened again only when something was written to it.
+    const stamp = `${pairing.id} ${pairing.lastWriteAt}`;
+    const known = this.copies.get(groupId);
+    if (known?.stamp === stamp) return known.copy;
     try {
       const repository = await Repository.open(pairing.root, { key: identity.unseal(sealed) });
       const latest = (await repository.readAll({ first: true })).snapshots[0];
       if (!latest) return null;
       const { manifest } = latest;
-      return { pairingId: pairing.id, name: latest.name, epoch: manifest.machine?.epoch || 1, number: manifest.machine?.number || 0, memberId: manifest.machine?.memberId || "", at: manifest.createdAt, status: manifest.status, failed: manifest.failed?.length || 0 };
+      const copy = { pairingId: pairing.id, name: latest.name, epoch: manifest.machine?.epoch || 1, number: manifest.machine?.number || 0, memberId: manifest.machine?.memberId || "", at: manifest.createdAt, status: manifest.status, failed: manifest.failed?.length || 0 };
+      this.copies.set(groupId, { stamp, copy });
+      return copy;
     } catch (error) {
       this.options.log(`group: the copy cannot be read: ${error.message}`);
       return null;

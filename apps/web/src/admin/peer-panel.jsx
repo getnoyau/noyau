@@ -11,6 +11,7 @@ import { Field, TextInput } from "../ui/field.jsx";
 import { Segmented } from "../ui/segmented.jsx";
 import { SettingsRow } from "../ui/settings-row.jsx";
 import { Switch } from "../ui/switch.jsx";
+import { Takeover } from "./peer-takeover.jsx";
 import "./backup-panel.css";
 import "./peer-panel.css";
 
@@ -162,6 +163,7 @@ function Destination({ item, status, compact, act, busy }) {
       : item.last.status === "complete" ? [tr("backup.state.complete"), "ok"] : [tr("backup.state.incomplete"), "danger"];
   const path = `/destinations/${item.id}`;
   return <Machine name={item.name} badge={label} level={level} summary={date(item.lastGoodAt)} compact={compact}>
+    {item.groupNeeds === "update" && <p className="ny-peer-note">{tr("peer.group.update")}</p>}
     {item.stopped ? <Banner tone="error" title={tr("peer.state.stopped")}>{tr(STOPPED[item.stopped])}</Banner>
       : item.lastError && <Banner tone="error" title={tr("backup.failed.title")}>{item.lastError.code === "certificate-changed" ? tr("peer.error.otherMachine") : item.lastError.message}</Banner>}
     {item.stale && (!item.lastError && item.last?.status === "incomplete"
@@ -239,7 +241,7 @@ export default function PeerPanel({ api }) {
   const pending = status?.destinations.some((item) => !item.last && !item.lastError && !item.paused && !item.stopped);
   const live = Boolean(status?.destinations.some((item) => item.progress || item.queued)) || Boolean(flow) || Boolean(pending);
   // Later copies happen in the background.
-  const watched = Boolean(status?.destinations.length || status?.received.length);
+  const watched = Boolean(status?.destinations.length || status?.received.length || status?.standby);
   useEffect(() => { void load(); }, [load]);
   useEffect(() => {
     if (!live && !watched) return undefined;
@@ -250,6 +252,7 @@ export default function PeerPanel({ api }) {
   if (!status) return null;
   const close = () => { setFlow(""); setError(""); void load(); };
   return <>
+    {!flow && <Takeover status={status} act={act} busy={busy} />}
     {flow === "send" ? <Send status={status} act={act} busy={busy} onClose={close} />
       : flow === "receive" ? <Receive status={status} act={act} busy={busy} onClose={close} />
         : <Card className="ny-backup-card" title={tr("peer.title")} description={tr("peer.description")}>

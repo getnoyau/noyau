@@ -37,6 +37,9 @@ export class Takeover {
     this.options = { dataDir, home, workspaceRoot, member, signedIn, now };
   }
 
+  /** The owner read what the last takeover left. */
+  async dismiss() { await fs.rm(resultFile(this.options.dataDir), { force: true }); }
+
   /** The list and the copy of a group this machine can take over. */
   async candidate(groupId) {
     const { member } = this.options;

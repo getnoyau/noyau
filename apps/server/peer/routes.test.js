@@ -102,6 +102,61 @@ test("two real servers: pair, copy, change, copy again, restore elsewhere and co
   }
 });
 
+test("a real server is stopped and another takes over, then the first comes back on standby", { skip: !hasTmux, timeout: 300_000 }, async (t) => {
+  const env = { NOYAU_TEST_PAIRING_LOOPBACK: "1" };
+  const [active, other] = [await startServer(t, { env }), await startServer(t, { env })];
+  const [first, second] = [await signedIn(active), await signedIn(other)];
+  await fs.mkdir(path.join(active.data, "uploads"), { recursive: true });
+  await fs.writeFile(path.join(active.data, "uploads", "a-1-abc.png"), crypto.randomBytes(512 * 1024));
+  await fs.writeFile(path.join(active.data, "projects.json"), JSON.stringify({ "project-kept-cccccc": { name: "Kept", profileId: "alex", sharing: { mode: "private", users: [] } } }));
+
+  await second("POST", "/window", {});
+  const started = await first("POST", "/pair/start", { address: `127.0.0.1:${other.port}`, role: "takeover", consent: true });
+  const asked = (await second("GET", "")).window.request;
+  await second("POST", "/window/confirm", { pairingId: asked.id, digits: started.pairing.code });
+  const { pairing } = await first("POST", "/pair/confirm", { digits: asked.code });
+  await first("POST", "/pair/activate", { confirmation: pairing.recoveryKey.split("-")[pairing.askGroup - 1] });
+  const offered = await eventually(async () => (await second("GET", "")).offers[0]?.copy && (await second("GET", "")).offers[0]);
+  await active.stop();
+
+  const survey = await second("GET", `/takeover/${offered.groupId}`);
+  assert.equal(survey.active.answers, false);
+  const unconfirmed = await other.anyone((await request(other.port, null, "POST", "/api/auth", { json: { profileId: "alex", password: "motdepasse-test-1" } })).data.token)("POST", `/api/peers/takeover/${offered.groupId}`, { json: {} });
+  assert.equal(unconfirmed.status, 400, "never without the owner saying so");
+  assert.equal((await request(other.port, other.master, "POST", `/api/peers/takeover/${offered.groupId}`, { json: { confirm: true } })).status, 403, "not the machine key");
+  const staged = await second("POST", `/takeover/${offered.groupId}`, { confirm: true });
+  assert.equal(staged.restarting, false, "a test server never restarts itself");
+  await other.stop();
+  await other.start();
+
+  const after = await signedIn(other);
+  const status = await after("GET", "");
+  assert.equal(status.takeover.status, "taken");
+  assert.equal(status.group.active, true);
+  assert.equal(status.group.epoch, 2);
+  assert.deepEqual(await fs.readFile(path.join(other.data, "uploads", "a-1-abc.png")), await fs.readFile(path.join(active.data, "uploads", "a-1-abc.png")));
+  assert.ok(JSON.parse(await fs.readFile(path.join(other.data, "projects.json"), "utf8"))["project-kept-cccccc"]);
+
+  await active.start();
+  const back = await signedIn(active);
+  const standby = await back("GET", "");
+  assert.equal(standby.standby.by.length > 0, true);
+  assert.deepEqual(standby.destinations, []);
+  const session = await request(active.port, null, "POST", "/api/auth", { json: { profileId: "alex", password: "motdepasse-test-1" } });
+  const resumed = await request(active.port, session.data.token, "POST", "/api/backups/resume-outgoing", { json: {} });
+  assert.equal(resumed.status, 409, "outgoing actions stay stopped on a replaced machine");
+  // The new active machine gives it a copy, without a code to type.
+  await eventually(async () => (await after("GET", "")).destinations.some((item) => item.last?.status), 150_000);
+});
+
+async function eventually(check, ms = 90_000) {
+  for (const deadline = Date.now() + ms; Date.now() < deadline; await new Promise((done) => setTimeout(done, 500))) {
+    const value = await check();
+    if (value) return value;
+  }
+  throw new Error("not in time");
+}
+
 test("one real server copied to three others at once, and each copy restores", { skip: !hasTmux, timeout: 300_000 }, async (t) => {
   const env = { NOYAU_TEST_PAIRING_LOOPBACK: "1" };
   const servers = [];

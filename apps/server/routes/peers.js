@@ -42,6 +42,7 @@ export function peerRoutes({ source, keeper, discover, isOwner, adminAudit, stat
       scheduleNow();
       return status();
     }, "peer.takeover-resume");
+    route("delete", "/takeover-result", async () => { await takeover.dismiss(); return status(); });
     // Where the group's machines are, for the owner's phone.
     route("get", "/members", async () => group.member.addresses());
   }

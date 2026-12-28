@@ -61,7 +61,13 @@ export function createPeers({ dataDir, workspaceRoot, instanceId, spki, addresse
   // Apart from the copies: these go on while outgoing actions are paused, so that the group learns who leads it.
   let watching = null;
   const keepGroup = () => {
-    watching ||= (async () => { if (!(await member.check())) await syncGroup(source); })().catch((error) => log(`group: ${error.message}`)).finally(() => { watching = null; });
+    watching ||= (async () => {
+      if (await member.check()) return;
+      const before = (await source.saved()).destinations.length;
+      await syncGroup(source);
+      // A member just given a copy does not wait for the next pass; copies still paused stay so.
+      if (schedule.timer && (await source.saved()).destinations.length > before) await schedule.tick();
+    })().catch((error) => log(`group: ${error.message}`)).finally(() => { watching = null; });
     return watching;
   };
   const watch = () => { setInterval(() => { void keepGroup(); }, WATCH_MS).unref(); void keepGroup(); };
