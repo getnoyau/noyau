@@ -623,6 +623,204 @@ func valueAt(x: Double, y: Double) -> String {
     return ""
 }
 
+// ---------- the whole document ----------
+// A web page from its first line to its last, also what is scrolled out of view, in the order of the page and with what comes
+// twice: the reply of the Linux reader (page-reader.py), line by line. Each line says what it is, so that words a person wrote
+// are never taken for a button of the site. What a field holds is never told. When in doubt, hasGap.
+struct PageNode { var role = "", subrole = "", name = "", value: String? = nil, href = "", frame: CGRect? = nil, isHidden = false }
+struct OutOfRoom: Error {}
+let maxDocumentCharacters = 200000, maxDocumentNodes = 60000, maxDocumentDepth = 100
+let controlKinds: [String: String] = ["AXButton": "button", "AXMenuButton": "button", "AXDisclosureTriangle": "button", "AXCheckBox": "input", "AXRadioButton": "input",
+                                      "AXSwitch": "input", "AXSlider": "input", "AXIncrementor": "input", "AXPopUpButton": "select", "AXMenuItem": "menuitem"]
+let fieldRoles: Set<String> = ["AXTextField", "AXTextArea", "AXSecureTextField", "AXComboBox"]
+func hasLetter(_ value: String) -> Bool { value.unicodeScalars.contains { $0.properties.isAlphabetic } }
+
+struct DocumentWalk<Node> {
+    // nil: the element did not answer.
+    let read: (Node) -> PageNode?
+    // isWhole is false when some child may be missing.
+    let children: (Node) -> (nodes: [Node], isWhole: Bool)
+    // A frame in screen points -> the box of the reply.
+    let box: (CGRect) -> [String: Any]
+    let viewport: CGRect
+    let deadline: Date
+    var lines: [[String: Any]] = [], links: [[String: Any]] = [], fields: [[String: Any]] = []
+    var parts = "", seen = 0, size = 0
+    var isTruncated = false, hasGap = false
+
+    mutating func endLine(_ kind: String = "text", _ place: [String: Any]? = nil) {
+        let line = parts.split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
+        if !line.isEmpty {
+            var entry: [String: Any] = ["text": line, "kind": kind]
+            if let place { entry["box"] = place }
+            lines.append(entry)
+            size += line.count
+        }
+        parts = ""
+    }
+    mutating func add(_ text: String) {
+        for (index, part) in text.split(separator: "\n", omittingEmptySubsequences: false).enumerated() {
+            if index > 0 { endLine() }
+            parts += part
+            // One huge text must not pass the limit.
+            if parts.count > maxDocumentCharacters { parts = String(parts.prefix(maxDocumentCharacters)); isTruncated = true }
+        }
+    }
+    mutating func alone(_ text: String, _ kind: String, _ place: [String: Any]? = nil) {
+        endLine()
+        parts = text
+        endLine(kind, place)
+    }
+    mutating func count() throws {
+        seen += 1
+        if seen > maxDocumentNodes || size > maxDocumentCharacters || Date() > deadline { throw OutOfRoom() }
+    }
+    mutating func kids(_ node: Node) -> [(Node, PageNode)] {
+        let (nodes, isWhole) = children(node)
+        if !isWhole { hasGap = true }
+        return nodes.compactMap { child in
+            guard let info = read(child) else { hasGap = true; return nil }
+            return (child, info)
+        }
+    }
+    // The words an element shows, for a link or a button that has no name of its own.
+    mutating func words(_ node: Node, _ depth: Int = 0) throws -> String {
+        if depth > 8 { return "" }
+        var found = ""
+        for (child, info) in kids(node) where !info.isHidden {
+            try count()
+            if info.role == "AXStaticText" { found += info.value ?? info.name }
+            else if fieldRoles.contains(info.role) { continue }
+            else {
+                let inner = try words(child, depth + 1)
+                found += inner.isEmpty ? info.name : inner
+            }
+        }
+        return found
+    }
+    mutating func walk(_ node: Node, _ info: PageNode, _ depth: Int = 0, inSentence: Bool = false) throws {
+        try count()
+        if depth > maxDocumentDepth { hasGap = true; return }
+        if info.isHidden { return }
+        if fieldRoles.contains(info.role) {
+            let isSecret = info.role == "AXSecureTextField" || info.subrole == "AXSecureTextField"
+            let filled: Any = isSecret ? NSNull() : info.value.map { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty } ?? NSNull()
+            fields.append(["label": String(info.name.prefix(120)), "isFilled": filled])
+            alone(info.name, "field")
+            return
+        }
+        if info.role == "AXLink" {
+            let text = try (info.name.isEmpty ? words(node) : info.name).trimmingCharacters(in: .whitespacesAndNewlines)
+            links.append(["label": String(text.prefix(120)), "href": info.href])
+            if inSentence { add(text) } else { alone(text, "link") }
+            return
+        }
+        if var kind = controlKinds[info.role] {
+            if info.subrole == "AXTabButton" { kind = "tab" }
+            var place: [String: Any]? = nil
+            if kind == "button", let frame = info.frame, frame.width > 0, frame.height > 0, viewport.insetBy(dx: -1, dy: -1).contains(frame) { place = box(frame) }
+            alone(try info.name.isEmpty ? words(node) : info.name, kind, place)
+            return
+        }
+        if info.role == "AXStaticText" { add(info.value ?? info.name); return }
+        let found = kids(node)
+        if found.isEmpty { add(info.name); return }
+        // Emphasis, code and the like are groups of their own and stay in their sentence.
+        let isBlock = !info.subrole.hasSuffix("StyleGroup")
+        var sentence = inSentence
+        if isBlock {
+            endLine()
+            // A link among words belongs to their line; beside a date or other links it stands alone.
+            sentence = found.contains { $0.1.role == "AXStaticText" && hasLetter($0.1.value ?? $0.1.name) }
+        }
+        for (child, childInfo) in found { try walk(child, childInfo, depth + 1, inSentence: sentence) }
+        if isBlock { endLine() }
+    }
+    mutating func page(_ root: Node) {
+        do {
+            let found = kids(root)
+            for (child, info) in found { try walk(child, info) }
+        } catch { isTruncated = true }
+        endLine()
+        // A page that shows nothing was not read: the browser may still be building its tree.
+        if lines.isEmpty { hasGap = true }
+    }
+}
+// ---------- end of the whole document ----------
+// The same walk over the accessibility tree of the front window.
+let documentSeconds: TimeInterval = 12
+func readDocument() -> [String: Any] {
+    func noPage(_ note: String) -> [String: Any] { ["note": note, "hasGap": true] }
+    guard accessibilityTrusted() else { return noPage("Allow Accessibility for Noyau Screen Helper to read pages: use screenshots.") }
+    guard let app = keyboardApplication(), let window = frontWindowElement(of: app), let shown = frame(window) else { return noPage("No window in front: use screenshots.") }
+    let deadline = Date().addingTimeInterval(documentSeconds)
+    // The web page that shows, and the tabs of the window itself: nothing inside a page is looked at here.
+    var queue: [(AXUIElement, CGRect)] = [(window, shown)], cursor = 0, tabs = 0
+    var page: (element: AXUIElement, visible: CGRect, url: String)? = nil
+    func address(_ element: AXUIElement) -> String {
+        guard let value = attribute(element, kAXURLAttribute) else { return "" }
+        return (value as? URL)?.absoluteString ?? (value as? String) ?? ""
+    }
+    var isSearched = true
+    while cursor < queue.count {
+        if cursor >= 4000 || Date() >= deadline { isSearched = false; break }
+        let (node, around) = queue[cursor]; cursor += 1
+        if text(node, kAXRoleAttribute) == "AXWebArea" {
+            let visible = (frame(node) ?? .zero).intersection(around).intersection(shown)
+            if !visible.isEmpty && visible.width * visible.height > (page.map { $0.visible.width * $0.visible.height } ?? 0) { page = (node, visible, address(node)) }
+            continue
+        }
+        if text(node, kAXSubroleAttribute) == "AXTabButton" { tabs += 1 }
+        let box = frame(node).flatMap { $0.isEmpty ? nil : $0 } ?? around
+        queue.append(contentsOf: elements(node, kAXChildrenAttribute).map { ($0, box) })
+    }
+    guard let page, !page.url.isEmpty else { return noPage("The window in front shows no web page that can be read.") }
+    var walk = DocumentWalk<AXUIElement>(read: pageNode, children: pageChildren, box: pixelRect, viewport: page.visible, deadline: deadline)
+    walk.page(page.element)
+    // A page that went elsewhere meanwhile was read in two halves.
+    let hasGap = walk.hasGap || address(page.element) != page.url
+    return ["title": text(window, kAXTitleAttribute) ?? "", "url": page.url, "lines": walk.lines, "links": walk.links, "fields": walk.fields,
+            // Unknown with no tab seen: some browsers hide the bar of a single tab.
+            "tabs": isSearched && tabs > 0 ? tabs as Any : NSNull(), "isTruncated": walk.isTruncated, "hasGap": hasGap]
+}
+func pageNode(_ element: AXUIElement) -> PageNode? {
+    var value: CFTypeRef?
+    let status = AXUIElementCopyAttributeValue(element, kAXRoleAttribute as CFString, &value)
+    guard status == .success, let role = value as? String else { return nil }
+    var node = PageNode(role: role, subrole: text(element, kAXSubroleAttribute) ?? "")
+    node.isHidden = (attribute(element, "AXHidden") as? Bool) == true
+    let isSecret = role == "AXSecureTextField" || node.subrole == "AXSecureTextField"
+    // A password is not even asked for.
+    if !isSecret, role == "AXStaticText" || fieldRoles.contains(role) { node.value = text(element, kAXValueAttribute) }
+    if role != "AXStaticText" {
+        node.name = [kAXTitleAttribute, kAXDescriptionAttribute, kAXPlaceholderValueAttribute].lazy.compactMap { text(element, $0) }.first { !$0.isEmpty } ?? ""
+    }
+    if role == "AXLink", let url = attribute(element, kAXURLAttribute) as? URL, webAddress(url.absoluteString) != nil { node.href = url.absoluteString }
+    if controlKinds[role] == "button" { node.frame = frame(element) }
+    return node
+}
+func pageChildren(_ element: AXUIElement) -> (nodes: [AXUIElement], isWhole: Bool) {
+    var value: CFTypeRef?
+    let status = AXUIElementCopyAttributeValue(element, kAXChildrenAttribute as CFString, &value)
+    if status == .noValue || status == .attributeUnsupported { return ([], true) }
+    guard status == .success, let list = value as? [AXUIElement] else { return ([], false) }
+    return (list, true)
+}
+
+// Only for a window that Noyau opened itself (the server knows which). false: it is gone.
+func closeWindow(id: Int) throws -> Bool {
+    guard let owner = windowOwner(id) else { return false }
+    // Exactly this place and size, and one window alone there: never another window in its stead.
+    let same = elements(AXUIElementCreateApplication(owner.pid), kAXWindowsAttribute).filter { candidate in
+        guard let box = frame(candidate) else { return false }
+        return abs(box.minX - owner.bounds.minX) < 3 && abs(box.minY - owner.bounds.minY) < 3 && abs(box.width - owner.bounds.width) < 3 && abs(box.height - owner.bounds.height) < 3
+    }
+    guard same.count == 1, let button = attribute(same[0], kAXCloseButtonAttribute), AXUIElementPerformAction(button as! AXUIElement, kAXPressAction as CFString) == .success else {
+        throw Failure(message: "The window could not be told apart or closed: nothing was done.", code: "unreadable")
+    }
+    return true
+}
+
 // ---------- windows ----------
 // The system's own bars and agents: never a window the agent could be working in.
 let systemAgents: Set<String> = ["com.apple.dock", "com.apple.controlcenter", "com.apple.notificationcenterui", "com.apple.systemuiserver", "com.apple.WindowManager", "com.apple.loginwindow"]
@@ -1176,6 +1374,8 @@ func handle(_ request: [String: Any]) async throws -> (Any, Data?) {
     case "passwordFocused": return (try isPasswordFocused(), nil)
     case "locked": return (try isLocked(), nil)
     case "readPage": return (readPage(), nil)
+    case "document": return (readDocument(), nil)
+    case "closeWindow": try requireInput(); return (try closeWindow(id: Int(number(request, "window"))), nil)
     case "browserWindows": return (browserWindows(), nil)
     case "readPageOf": return (readPageOf(title: request["title"] as? String ?? ""), nil)
     case "valueAt": return (valueAt(x: number(request, "x"), y: number(request, "y")), nil)

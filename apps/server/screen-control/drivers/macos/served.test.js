@@ -69,3 +69,51 @@ test("a notification opens a web address and nothing else", { skip: !hasSwift &&
 test("no field of a request is called id: that is the request's own number", () => {
   assert.doesNotMatch(source, /request\["id"\]/);
 });
+
+test("the whole page: in order, a button only where the site has one, nothing a field holds, and a gap when in doubt", { skip: !hasSwift && "needs a Mac with swiftc", timeout: 120_000 }, (t) => {
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), "noyau-helper-page-"));
+  t.after(() => fs.rmSync(folder, { recursive: true, force: true }));
+  const walk = source.slice(source.indexOf("// ---------- the whole document ----------"), source.indexOf("// ---------- end of the whole document ----------"));
+  fs.writeFileSync(path.join(folder, "main.swift"), `import CoreGraphics
+import Foundation
+${walk}
+final class Tree: Decodable { var role = ""; var subrole: String?; var name: String?; var value: String?; var href: String?; var y: Double?; var hidden: Bool?; var lost: Bool?; var mute: Bool?; var kids: [Tree]? }
+let root = try JSONDecoder().decode(Tree.self, from: FileHandle.standardInput.readDataToEndOfFile())
+var walker = DocumentWalk<Tree>(read: { n in n.mute == true ? nil : PageNode(role: n.role, subrole: n.subrole ?? "", name: n.name ?? "", value: n.value, href: n.href ?? "", frame: n.y.map { CGRect(x: 10, y: $0, width: 40, height: 20) }, isHidden: n.hidden == true) },
+  children: { n in (n.kids ?? [], n.lost != true) }, box: { r in ["x": Int(r.minX), "y": Int(r.minY)] }, viewport: CGRect(x: 0, y: 0, width: 800, height: 600), deadline: Date().addingTimeInterval(5))
+walker.page(root)
+let reply: [String: Any] = ["lines": walker.lines, "links": walker.links, "fields": walker.fields, "isTruncated": walker.isTruncated, "hasGap": walker.hasGap]
+print(String(decoding: try JSONSerialization.data(withJSONObject: reply), as: UTF8.self))
+`);
+  const built = spawnSync("swiftc", ["-swift-version", "5", "-o", path.join(folder, "walk"), path.join(folder, "main.swift")], { encoding: "utf8" });
+  assert.equal(built.status, 0, built.stderr);
+  const read = (...kids) => JSON.parse(spawnSync(path.join(folder, "walk"), { input: JSON.stringify({ role: "AXWebArea", kids }), encoding: "utf8" }).stdout);
+  const words = (value) => ({ role: "AXStaticText", value });
+  const group = (...kids) => ({ role: "AXGroup", kids });
+  const link = (name, href) => ({ role: "AXLink", name, href, kids: [words(name)] });
+  const reply = read(
+    group(link("carl", "https://x.test/carl"), words(" "), link("1 hour ago", "")),
+    group(words("Reply")),
+    group(words("see "), link("the docs", "https://x.test/d"), words(" now,\nplease "), { role: "AXGroup", subrole: "AXStrongStyleGroup", kids: [words("today")] }),
+    group({ role: "AXButton", name: "Like", y: 10 }, words("3"), { role: "AXButton", y: 2000, kids: [words("Reply")] }),
+    { role: "AXTextField", name: "Search", value: "a word the person typed", kids: [words("a word the person typed")] },
+    { role: "AXTextArea", name: "Add a comment", value: "\n" },
+    { role: "AXTextField", subrole: "AXSecureTextField", name: "Password", value: "hunter2" },
+    { role: "AXGroup", hidden: true, kids: [words("Nobody sees this line")] },
+    group(words("Same words")), group(words("Same words")),
+  );
+  assert.deepEqual(reply.lines.map(({ kind, text }) => `${kind}:${text}`), ["link:carl", "link:1 hour ago", "text:Reply", "text:see the docs now,", "text:please today", "button:Like", "text:3", "button:Reply", "field:Search", "field:Add a comment", "field:Password", "text:Same words", "text:Same words"]);
+  assert.deepEqual(reply.links.map(({ label, href }) => [label, href]), [["carl", "https://x.test/carl"], ["1 hour ago", ""], ["the docs", "https://x.test/d"]]);
+  assert.deepEqual(reply.fields.map(({ isFilled }) => isFilled), [true, false, null]);
+  assert.deepEqual(reply.lines.filter(({ kind }) => kind === "button").map(({ box }) => box ?? null), [{ x: 10, y: 10 }, null]);
+  assert.doesNotMatch(JSON.stringify(reply), /typed|hunter2|Nobody sees/);
+  assert.deepEqual([reply.hasGap, reply.isTruncated], [false, false]);
+  assert.equal(read(group(words("a")), { role: "AXGroup", mute: true }).hasGap, true, "an element that does not answer");
+  assert.equal(read({ role: "AXGroup", lost: true, kids: [words("a")] }).hasGap, true, "children that could not all be read");
+  assert.equal(read().hasGap, true, "a page with nothing in it was not read");
+  let deep = words("bottom");
+  for (let level = 0; level < 120; level += 1) deep = group(deep);
+  assert.equal(read(group(words("top")), deep).hasGap, true, "too deep");
+  const long = read(...Array.from({ length: 30 }, () => group(words("x".repeat(10_000)))));
+  assert.equal(long.isTruncated, true);
+});

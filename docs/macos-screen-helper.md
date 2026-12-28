@@ -64,6 +64,10 @@ The helper can tell the person that something waits for them, with no screen per
 `permissions` also answers `notifications`: `authorized`, `denied`, `notDetermined` or `failed`. A helper built before these
 answers `bad-request`.
 
+`document` answers the reply of `readDocument()` of the Linux reader for the web page of the front window (`url`, `lines`,
+`links`, `fields`, `tabs`, `isTruncated`, `hasGap`); `closeWindow {window}` closes a window Noyau opened and no other. Neither
+has been tried in Safari, Firefox or Chrome yet.
+
 ## Updates and permissions
 
 An app built on the Mac is signed ad hoc, so macOS ties its permissions to that exact build. A Noyau update never rebuilds it by itself:

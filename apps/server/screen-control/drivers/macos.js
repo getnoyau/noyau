@@ -191,6 +191,10 @@ export function macosDriver({ env = process.env, command = null, args = [] } = {
     async paste(text) { needKeyboardOwner(); await result("paste", { text: String(text) }); },
     async fieldValue() { return result("fieldValue"); },
     readPage: () => result("readPage"),
+    // The whole web page in front, line by line. A helper that cannot say it leaves a gap: the person is asked.
+    readDocument: () => result("document").catch(() => ({ note: "The screen helper could not read this page: use screenshots.", hasGap: true })),
+    // Only for a window that Noyau opened itself.
+    closeWindow: (id) => result("closeWindow", { window: id }),
     chromeWindows: () => result("browserWindows"),
     readPageOf: (title) => result("readPageOf", { title: String(title) }),
     async readValueAt({ x, y }) { return String(await result("valueAt", { x, y }) || ""); },
