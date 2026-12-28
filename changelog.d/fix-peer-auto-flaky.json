@@ -1,0 +1,6 @@
+{
+  "kind": "patch",
+  "en": [
+    "With automatic takeover on, the active computer works again when the one chosen to replace it could not finish taking over, instead of staying stopped."
+  ]
+}
