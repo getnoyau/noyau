@@ -54,8 +54,8 @@ const communityName = (value) => {
 };
 const accountRefusal = ({ network, account }, { outcome, seen }) => {
   const { label } = COMMENT_NETWORKS[network];
-  if (outcome === "signedOut") return `Chrome is signed out of ${label}: sign in to ${account} in Chrome. The comment stays in the list.`;
-  if (outcome === "otherAccount") return `Chrome is signed in to ${label} as ${seen}: sign in to ${account} in Chrome. The comment stays in the list.`;
+  if (outcome === "signedOut") return `Your browser is signed out of ${label}: sign in to ${account} there. The comment stays in the list.`;
+  if (outcome === "otherAccount") return `Your browser is signed in to ${label} as ${seen}: sign in to ${account} there. The comment stays in the list.`;
   return `${label} did not show which account is signed in: nothing is sent. The comment stays in the list.`;
 };
 const oneLine = (value, max) => clean(value, max).replace(/\s+/g, " ");
@@ -375,7 +375,7 @@ export class CommentService {
   async checkBrowser(projectId, network, key, signal) {
     const missing = this.missingFor(projectId);
     if (missing) throw fail(missing.message, 409, missing.code);
-    if (this.leases?.active(this.profileOf(projectId), network)) throw fail("A comment is being sent on this site in the same Chrome: check again in a few minutes.", 409, "accountBusy");
+    if (this.leases?.active(this.profileOf(projectId), network)) throw fail("A comment is being sent on this site in the same browser: check again in a few minutes.", 409, "accountBusy");
     const wanted = this.state(projectId).networks[network]?.handle || "";
     const { outcome, seen, inSwitcher } = await this.deps.checkAccount({ projectId, network, wanted, signal });
     const check = { outcome, seen: oneLine(seen, LIMITS.handle), inSwitcher: Boolean(inSwitcher) };
@@ -1038,7 +1038,7 @@ export class CommentService {
     if (own.state === "unreadable") throw fail("The page does not show which account is signed in: nothing may be typed or sent. Read the page and try again, or give up with result notSent.", 409, "accountUnreadable");
     const isSame = own.state === "signedIn" && isSameName(lease.network, own.handle, lease.account);
     if (!isSame) await this.noteAccount(lease, { outcome: own.state === "signedIn" ? "otherAccount" : "signedOut", seen: own.handle || "" });
-    if (!isSame) return stop(own.state === "signedIn" ? `Chrome is now signed in as ${own.handle}, not ${lease.account}.` : `Chrome is signed out of ${lease.network}.`, "accountStopped");
+    if (!isSame) return stop(own.state === "signedIn" ? `Your browser is now signed in as ${own.handle}, not ${lease.account}.` : `Your browser is signed out of ${lease.network}.`, "accountStopped");
     if (!await this.leases.update(lease, { checkedAt: this.now(), touchedAt: this.now() })) throw fail("This comment is no longer claimed: nothing is sent.", 409, "claimOver");
     return { cardId, account: lease.account, isRight: true };
   }
@@ -1161,7 +1161,7 @@ export class CommentService {
       if (freeAt > now) throw fail("The limit of this network is reached: this comment has to wait.", 409, "wait");
       const preparedText = sanitizePreparedText(card.text);
       const profileId = this.profileOf(projectId, by);
-      if (this.leases?.active(profileId, card.network)) throw fail("Another comment is using this site in the same Chrome: this one waits, and stays in the list.", 409, "accountBusy");
+      if (this.leases?.active(profileId, card.network)) throw fail("Another comment is using this site in the same browser: this one waits, and stays in the list.", 409, "accountBusy");
       // Re-check inside serial lock in case another request locked the card or session concurrently.
       const currentCardGuard = this.sendGuard?.forCard(cardId) || null;
       if (currentCardGuard && (currentCardGuard.state === "locked" || currentCardGuard.settledUnclosed)) {

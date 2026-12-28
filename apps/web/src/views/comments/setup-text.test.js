@@ -34,7 +34,7 @@ test("every reason a network can be 'to do' is said in the four languages, never
     assert.equal(new Set(said[id]).size, REASONS.length, `${id}: each reason has its own sentence`);
   }
   for (const id of ["fr", "es", "de"]) said[id].forEach((text, index) => assert.notEqual(text, said.en[index], `${id} ${REASONS[index][1].code}`));
-  assert.match(said.fr.join("\n"), /Sur YouTube, Chrome est connecté en tant que @other\.brand : bascule sur @acme/);
+  assert.match(said.fr.join("\n"), /Sur YouTube, ton navigateur est connecté en tant que @other\.brand : bascule sur @acme/);
 });
 
 test("an unknown code keeps the server's sentence", () => {

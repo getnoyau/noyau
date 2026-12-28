@@ -105,7 +105,7 @@ test("an account that is not signed in is never chosen: the comment stays in the
   const { comments, leases, world, card, statusOf } = await start(t);
   const acme = await card("p1", "acme", ONE, 1);
   world.signedIn = ["personal", "acme_official"];
-  await assert.rejects(comments.claimCard("p1", acme.id, ONE), (error) => refusedWith("accountMissing")(error) && /sign in to acme in Chrome/.test(error.message));
+  await assert.rejects(comments.claimCard("p1", acme.id, ONE), (error) => refusedWith("accountMissing")(error) && /sign in to acme there/.test(error.message));
   assert.deepEqual([world.front, statusOf(comments, "p1", acme.id), leases.active("me", "x")], ["personal", "ready", null]);
   assert.equal(comments.view("p1").networks.find(({ id }) => id === "x").setup.code, "otherAccount");
   world.front = "";

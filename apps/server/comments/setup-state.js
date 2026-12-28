@@ -15,15 +15,15 @@ function browserStep({ network, settings, missing, now, mode }) {
   const { label } = COMMENT_NETWORKS[network];
   const check = settings.accountCheck;
   if (missing) return todo(missing.code, missing.action, missing.message, { alsoAction: missing.alsoAction });
-  if (!check || !isSameName(network, check.handle, settings.handle)) return todo("neverChecked", "check", `Nobody has checked yet that Chrome is signed in to ${label} as ${at(settings.handle)}.`);
+  if (!check || !isSameName(network, check.handle, settings.handle)) return todo("neverChecked", "check", `Nobody has checked yet that your browser is signed in to ${label} as ${at(settings.handle)}.`);
   if (now - check.at >= CHECK_LIFE_MS) return todo("checkOld", "check", `The last check of ${at(settings.handle)} is too old: check it again.`, { checkedAt: check.at });
-  if (check.outcome === "signedOut") return todo("signedOut", "signIn", `Chrome is signed out of ${label}: sign in as ${at(settings.handle)}, then check again.`, { checkedAt: check.at });
+  if (check.outcome === "signedOut") return todo("signedOut", "signIn", `Your browser is signed out of ${label}: sign in as ${at(settings.handle)}, then check again.`, { checkedAt: check.at });
   if (check.outcome === "unreadable") return todo("unreadable", "check", `The last check could not read which ${label} account is signed in: check it again.`, { checkedAt: check.at });
   // Only for a comment it sends alone, once the person has allowed it, and proved again each time. Elsewhere the person switches.
-  if (check.outcome === "otherAccount" && check.inSwitcher && mode === "browserAuto" && settings.switchConsentAt && AUTO_SWITCHERS.has(network)) return { state: "ready", code: "switches", action: null, message: `Chrome is signed in as ${at(check.seen)}. ${at(settings.handle)} is signed in there too: Noyau switches to it for each comment, then back.`, checkedAt: check.at, seen: check.seen };
-  if (check.outcome === "otherAccount") return todo("otherAccount", "signIn", `Chrome is signed in as ${at(check.seen)}: ${check.inSwitcher ? `switch to ${at(settings.handle)}, already there in the site's account menu` : `switch to ${at(settings.handle)} in Chrome, or add it there`}, then check again.`, { checkedAt: check.at, seen: check.seen });
-  if (check.outcome !== "match") return todo("neverChecked", "check", `Check that Chrome is signed in to ${label} as ${at(settings.handle)}.`);
-  return { state: "ready", code: "signedIn", action: null, message: `Chrome is signed in as ${at(settings.handle)}.`, checkedAt: check.at };
+  if (check.outcome === "otherAccount" && check.inSwitcher && mode === "browserAuto" && settings.switchConsentAt && AUTO_SWITCHERS.has(network)) return { state: "ready", code: "switches", action: null, message: `Your browser is signed in as ${at(check.seen)}. ${at(settings.handle)} is signed in there too: Noyau switches to it for each comment, then back.`, checkedAt: check.at, seen: check.seen };
+  if (check.outcome === "otherAccount") return todo("otherAccount", "signIn", `Your browser is signed in as ${at(check.seen)}: ${check.inSwitcher ? `switch to ${at(settings.handle)}, already there in the site's account menu` : `switch to ${at(settings.handle)} in your browser, or add it there`}, then check again.`, { checkedAt: check.at, seen: check.seen });
+  if (check.outcome !== "match") return todo("neverChecked", "check", `Check that your browser is signed in to ${label} as ${at(settings.handle)}.`);
+  return { state: "ready", code: "signedIn", action: null, message: `Your browser is signed in as ${at(settings.handle)}.`, checkedAt: check.at };
 }
 
 function apiStep({ network, settings, sender, now, modes, kind }) {

@@ -65,7 +65,7 @@ export class AccountLeases {
 
   assertFree(profileId, network, cardId = null) {
     const lease = this.active(profileId, network);
-    if ((lease && lease.cardId !== cardId) || this.isPrepared({ profileId, network })) throw fail("Another comment is using this site in the same Chrome: this one waits, and stays in the list.", 409, "accountBusy");
+    if ((lease && lease.cardId !== cardId) || this.isPrepared({ profileId, network })) throw fail("Another comment is using this site in the same browser: this one waits, and stays in the list.", 409, "accountBusy");
   }
 
   // Checked and taken in one step, before anything is awaited: two claims at the same moment never both get it.
@@ -113,15 +113,15 @@ export class AccountLeases {
   assertPlace({ sessionId, profileId, url, isApart = false }) {
     if (!this.needsAddress({ sessionId, profileId })) return;
     // isApart: Noyau's own browser, which does not share the sessions of the person's Chrome.
-    if (!url && !isApart) throw fail("A comment is being sent in this Chrome and the address of your page could not be read: wait until it is over.", 409, "accountBusy");
+    if (!url && !isApart) throw fail("A comment is being sent in this browser and the address of your page could not be read: wait until it is over.", 409, "accountBusy");
     const lease = this.onHost(url, profileId);
-    if (lease && lease.sessionId !== sessionId) throw fail(`${lease.network} is in use by another comment in this Chrome: wait until it is over.`, 409, "accountBusy");
+    if (lease && lease.sessionId !== sessionId) throw fail(`${lease.network} is in use by another comment in this browser: wait until it is over.`, 409, "accountBusy");
   }
 
   assertOpen({ sessionId, profileId, url }) {
     const own = this.forSession(sessionId);
     const lease = this.onHost(url, profileId);
-    if (lease && lease !== own) throw fail(`${lease.network} is in use by another comment in this Chrome: wait until it is over.`, 409, "accountBusy");
+    if (lease && lease !== own) throw fail(`${lease.network} is in use by another comment in this browser: wait until it is over.`, 409, "accountBusy");
     // hasTyped stays: the site can keep the text as a draft, and show it again on the next page.
     if (own) this.touch(own, { checkedAt: null });
   }
@@ -157,9 +157,9 @@ export class AccountLeases {
   // One click or one key reaches any of them, not only the one in front.
   assertScreen({ sessionId, profileId, windows, action = {} }) {
     if (this.forSession(sessionId)) throw fail("While a comment is claimed, use noyau-browser: the screen is not driven directly.", 403, "leaseScreen");
-    if (this.onHost(action.url, profileId)) throw fail("This site is in use by a comment in this Chrome: wait until it is over.", 409, "accountBusy");
+    if (this.onHost(action.url, profileId)) throw fail("This site is in use by a comment in this browser: wait until it is over.", 409, "accountBusy");
     if (windows === undefined || !this.needsAddress({ sessionId, profileId })) return;
-    if (!windows) throw fail("A comment is being sent in Chrome and the windows of this screen could not be read: wait until it is over.", 409, "accountBusy");
+    if (!windows) throw fail("A comment is being sent in your browser and the windows of this screen could not be read: wait until it is over.", 409, "accountBusy");
     for (const { url } of windows) this.assertPlace({ sessionId, profileId, url });
   }
 }

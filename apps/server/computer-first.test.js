@@ -17,10 +17,8 @@ const CHROME_ONLY_KEYS = new Set([
   "missionBrowser.lentTab", "missionBrowser.continueInChrome", "missionBrowser.openingInChrome", "missionBrowser.handedBackHint",
   "missionBrowser.chromeEndedTitle", "missionBrowser.lentConnecting", "missionBrowser.lentSilent", "missionBrowser.showInChrome", "missionBrowser.lentUnavailable",
   "playbooks.siteNeedsOk", "playbooks.chromeReady", "playbooks.chromeSilent", "playbooks.chromeNeverSeen", "playbooks.chromeMissing", "playbooks.useMyChrome", "playbooks.seeInChrome",
-  // The small second way next to "Set up computer control", and what says it will be used.
+  // The small second way next to "Set up computer control" (in comments too), and what says it will be used.
   "accessCreate.useExtension", "accessCreate.usesExtension", "comments.actionChrome",
-  // Comments on the computer drive the person's own Chrome, where the account is signed in: these say where the page opens.
-  "comments.wayPreparedHelp", "comments.checkReading", "comments.checkStaysOpen", "comments.checkSignedOutHelp", "comments.checkUnreadableHelp",
 ]);
 const isComputerFirst = (text) => { const chrome = text.search(CHROME); const computer = text.search(COMPUTER); return chrome < 0 || (computer >= 0 && computer < chrome); };
 
