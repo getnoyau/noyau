@@ -1,6 +1,0 @@
-{
-  "kind": "patch",
-  "en": [
-    "Account playbooks are easier to finish. A run asks for the project's folder before it starts, works with an account that already exists without making a password, has the agent check which Google account is in front before publishing, and keeps the line breaks it types on a Mac."
-  ]
-}

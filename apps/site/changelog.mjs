@@ -5,7 +5,7 @@
 // package.json's version (test/changelog.test.js). A release translates it, then takes its notes from it (scripts/release-notes.mjs).
 export const CHANGELOG = [
   {
-    from: "0.367.0", to: "0.380.0", start: "2026-12-26", end: "2026-12-28",
+    from: "0.367.0", to: "0.381.0", start: "2026-12-26", end: "2026-12-28",
     en: { title: "Latest improvements", items: [
       "Comments: each network now says whether it is ready to send, and gives the one thing left to do. Noyau reads which account is signed in to your Chrome, without typing anything, and asks before it keeps it for the project. “Automatic” now means your own computer, the official APIs are an advanced choice, and you can start a round at any time.",
       "Comments: several projects can now comment from one Chrome, each with its own account. Noyau reads the signed-in account again before typing and before sending. If two projects need the same site, the second one waits its turn, and no other agent can act on that site meanwhile. If another account is in front, nothing is sent and the page says which one to choose.",
@@ -50,6 +50,11 @@ export const CHANGELOG = [
       "Useful comments: when a network cannot use your computer yet, Noyau says exactly what computer control is missing and opens the right setting, instead of asking you to connect Chrome.",
       "Useful comments: every network you handle by hand or through its official API, X included, now offers to use your computer instead. You still read and accept the risk of each network first.",
       "Computer control on a Mac now guides you through its set-up: one step at a time, a red marker while something is missing, and an alert when an agent is waiting. Older Mac services are updated so the screen helper accepts them, installing shows its progress, permissions left by an earlier version are cleared, and the helper has the Noyau icon.",
+      "Computer control now comes first everywhere: playbooks offer the guided set-up before Noyau for Chrome, a shared project says why it is not covered, and agent instructions no longer put Chrome first.",
+      "Create it for me now drives this computer in your default browser, even in a shared project, and says what is really missing when it cannot. Members of a shared project can no longer write to an agent while Noyau has given it the computer's screen.",
+      "When an agent waits for you while it controls the computer, that computer now shows a notification and, if nothing is answered, brings Noyau in front of you. Answering gives the screen back to the agent.",
+      "Account playbooks are easier to finish. A run asks for the project's folder before it starts, works with an account that already exists without making a password, has the agent check which Google account is in front before publishing, and keeps the line breaks it types on a Mac.",
+      "While an agent controls the computer's screen, the banner is now a small pill with Stop. You can put it away, and it only opens in full when the agent needs you.",
     ] },
   },
   {

@@ -1,6 +1,0 @@
-{
-  "kind": "minor",
-  "en": [
-    "When an agent waits for you while it controls the computer, that computer now shows a notification and, if nothing is answered, brings Noyau in front of you. Answering gives the screen back to the agent."
-  ]
-}
