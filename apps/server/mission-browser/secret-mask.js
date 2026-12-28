@@ -36,10 +36,21 @@ export function rememberSecret(session, value) {
 const NOT_A_KEY = "What was read there is not a key (a key has no space, accent or special sign): nothing was saved. Name the field that holds the key, as read shows it.";
 const WRONG_KEY = "What was read there does not look like a key of this service: nothing was saved. Name the field that holds the key, as read shows it.";
 
+// An app password as Google shows it: four groups or more of four small letters or digits, one space apart, often a
+// non-breaking one. No title, label or sentence is written that way.
+const GROUPED = /^[a-z0-9]{4}(?:[ \u00a0\u202f][a-z0-9]{4}){3,}$/;
+
 // A value save-secret took from a page, before it goes to the vault: a window title or a label must never be kept as a key.
 // shape: the service's own format, when it has one. isFromField: false when nothing says the value came from a field.
+// -> the value to save: a password shown in groups goes without its spaces.
 export function checkedKey(session, value, { shape = null, isFromField = true } = {}) {
   const refuse = (message) => Object.assign(new Error(message), { statusCode: 409 });
+  if (!shape && GROUPED.test(value)) {
+    const joined = value.replace(/\s/g, "");
+    // Both spellings stay masked: the page still shows the one with spaces.
+    for (const spelling of [value, joined]) rememberSecret(session, spelling);
+    return joined;
+  }
   if (!/^[\x21-\x7e]+$/.test(value)) throw refuse(NOT_A_KEY);
   rememberSecret(session, value);
   if (shape && !shape.test(value)) throw refuse(WRONG_KEY);

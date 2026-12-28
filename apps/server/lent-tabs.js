@@ -458,8 +458,7 @@ export class LentTab {
       ? String((await this.dispatch({ type: "capture", selector: text(selector, MAX_SELECTOR_CHARS) }))?.value ?? "").trim()
       : onlySecret(cleanRead(await this.dispatch({ type: "read" })), shape);
     if (!value) throw fail("That element shows no value.", 404);
-    checkedKey(this, value, { shape });
-    const saved = await store(value);
+    const saved = await store(checkedKey(this, value, { shape }));
     this.logStep(actor, "save-secret", { name: saved.service, secrets: [secret], ...(selector ? { selector: text(selector, MAX_SELECTOR_CHARS) } : {}) });
     this.changed();
     return { name: saved.service, secret, saved: true, pending: Boolean(saved.pending) };

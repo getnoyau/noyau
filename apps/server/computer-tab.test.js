@@ -170,6 +170,10 @@ test("save-secret on the screen keeps only what the named field holds: never the
   await assert.rejects(capture("@900,700", null), /not a key/);
   await assert.rejects(capture("No such thing"), /No field named "No such thing"/);
   assert.deepEqual(saved, []);
+  // A mailbox app password, shown as text in a window of the page: taken from the place the agent named.
+  driver.readValueAt = async () => "abcd\u00a0efgh\u00a0ijkl\u00a0mnop";
+  await capture("@900,700", null);
+  assert.deepEqual(saved, ["abcdefghijklmnop"]);
 });
 
 test("--isolated, an option that is off and a headless computer keep today's path", async (t) => {

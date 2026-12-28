@@ -434,8 +434,7 @@ export class MissionBrowserSession {
       ? String(await this.page.locator(String(selector)).first().evaluate((node) => (node.matches("input,textarea") ? node.value : node.textContent || ""), null, { timeout: 5000 }).catch(() => "")).trim()
       : onlySecret(await this.readUnmasked(), shape);
     if (!value) throw httpError("That element shows no value.", 404);
-    checkedKey(this, value, { shape });
-    const saved = await store(value.slice(0, 20_000));
+    const saved = await store(checkedKey(this, value, { shape }).slice(0, 20_000));
     this.logStep(actor, "save-secret", { name: saved.service, secrets: [secret], ...(selector ? { selector: String(selector) } : {}) });
     return { name: saved.service, secret, saved: true, pending: Boolean(saved.pending) };
   }

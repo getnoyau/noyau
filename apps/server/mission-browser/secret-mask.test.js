@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import assert from "node:assert/strict";
 import test from "node:test";
-import { MASK, maskPage, maskText, onlySecret, maskError, maskForAgent, noteShown, plainAddress, rememberSecret, setCreatesKey, shownSecrets } from "./secret-mask.js";
+import { MASK, maskPage, maskText, onlySecret, maskError, maskForAgent, noteShown, plainAddress, rememberSecret, setCreatesKey, shownSecrets, checkedKey } from "./secret-mask.js";
 
 const KEY = `sk_${"0123456789abcdef".repeat(4)}`;
 const control = (label, selector = "#a") => ({ tag: "input", type: "text", label, href: "", selector, center: { x: 1, y: 2 } });
@@ -68,4 +68,17 @@ test("for an agent that creates a key, every long random value is masked whateve
   assert.equal(maskForAgent("creator", { href: `/k?v=${consumerKey}` }).href, `/k?v=${MASK}`);
   setCreatesKey("creator", false);
   assert.equal(noteShown({ sessionId: "creator" }, { text: "plain" }).text, "plain");
+});
+
+test("an app password shown in groups is saved without its spaces; a title, a label or a sentence never passes for one", () => {
+  for (const space of [" ", "\u00a0", "\u202f"]) {
+    const shown = ["abcd", "efgh", "ijkl", "mnop"].join(space);
+    for (const isFromField of [true, false]) assert.equal(checkedKey("s-app", shown, { isFromField }), "abcdefghijklmnop");
+    const seen = JSON.stringify(maskForAgent("s-app", { text: `Your password: ${shown} or abcdefghijklmnop` }));
+    assert.ok(!seen.includes(shown) && !seen.includes("abcdefghijklmnop"), "both spellings stay masked");
+  }
+  for (const words of ["Clé API créée – API et services - Google Chrome", "Copy your mail code", "Your App Password Here", "abcd efgh ijkl", "abc def ghi jkl", "API and services page", "abcd  efgh ijkl mnop"]) {
+    assert.throws(() => checkedKey("s-words", words), /not a key/, words);
+  }
+  assert.throws(() => checkedKey("s-shape", "abcd efgh ijkl mnop", { shape: /^abcd/ }), /not a key/, "a service's own key is never grouped");
 });
