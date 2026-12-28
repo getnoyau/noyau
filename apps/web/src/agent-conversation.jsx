@@ -1289,7 +1289,7 @@ export function AgentConversation({ session, connected, api, dictating = false, 
         {held > 0 && <div className="agent-chat-held-notice"><AppIcon name="chat" size={14} /> {held} {tr(held > 1 ? "messages" : "message")}{" "}{tr("agent.pendingInterAgent")}</div>}
         {(session.canEdit !== false || session.canDrive) && <UnstickBar sessionId={session.id} pending={feed.pendingMessages} queued={queued} working={session.agentStatus?.state === "working"} onUnstick={(text) => onForceSubmit?.(text)} onAutoUnstick={onAutoUnstick} />}
         {queued > 0 && <div className="agent-chat-held-notice"><AppIcon name="refresh" size={14} /> {queued} {tr(queued > 1 ? "messages" : "message")}{" "}{tr("agent.waitingSent")}</div>}
-        {session.agentStatus?.launchError && <LaunchErrorCard session={session} api={api} />}
+        {session.agentStatus?.launchError && <LaunchErrorCard session={session} api={api} engines={engineCards} onEngineSwitch={onQuotaMigrate} />}
         {leftRunning > 0 && <div className="agent-chat-held-notice agent-chat-unstick" role="status"><AppIcon name="terminal" size={14}/><span>{tr(leftRunning > 1 ? "conversation.commandsLeftRunning" : "conversation.commandLeftRunning", leftRunning)}</span><button type="button" className="agent-chat-unstick-btn" onClick={stopLeftRunning}><span>{tr("conversation.stopCommands")}</span></button></div>}
         {(submitError || feed.error) && <p className="agent-chat-error" role="status">{submitError || feed.error}</p>}
         {draftChipList.length > 0 && (

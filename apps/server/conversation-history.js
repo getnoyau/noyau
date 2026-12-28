@@ -54,6 +54,31 @@ export class SessionsStore extends SessionStore {
     return super.setMany(detached);
   }
 
+  // An archived agent keeps its own copy of the history, in the same folder so that backups and moves carry it.
+  archivedHistoryFile(id) { return path.join(this.historyDir, `archived-${fileName(id)}.json`); }
+
+  // Copied as it is on disk, before the archive is written: a failure leaves the agent and its history in place.
+  async archiveHistory(id, metadata) {
+    const inline = metadata?.[FIELD];
+    const ref = metadata?.[REF];
+    return this.serial(async () => {
+      const target = this.archivedHistoryFile(id);
+      if (Array.isArray(inline) && inline.length) await writeJsonAtomic(target, inline, { space: 0, dirMode: 0o700 });
+      else if (ref) {
+        try { await writeFileAtomic(target, await fs.readFile(this.historyFile(ref)), { dirMode: 0o700 }); }
+        catch (error) { if (error.code !== "ENOENT") throw error; return false; }
+      } else return false;
+      return true;
+    });
+  }
+
+  async archivedHistory(id) {
+    const history = await readJsonFile(this.archivedHistoryFile(id), [], { log: this.log });
+    return Array.isArray(history) ? history : [];
+  }
+
+  dropArchivedHistory(id) { return this.serial(() => fs.rm(this.archivedHistoryFile(id), { force: true })); }
+
   async remove(id) {
     await super.remove(id);
     this.cache.delete(id);

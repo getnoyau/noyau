@@ -57,7 +57,8 @@ export function sessionMigrateRoutes({ engineCatalog = null, assertSessionWritab
       await store.set(session.id, { ...store.get(session.id), contextTransition: { kind: "switch", from: session.assistant, to: target, startedAt: new Date().toISOString() } });
       const pending = migrations.get(session.id);
       // By default (auto / transcript) switch straight from the local transcript, without spending tokens on a recap.
-      if (mode !== "agent" || pending) {
+      // A source agent that cannot start has no recap to write.
+      if (mode !== "agent" || pending || metadata.launchError) {
         if (pending) {
           clearTimeout(pending.timer);
           migrations.delete(session.id);

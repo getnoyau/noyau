@@ -7,7 +7,7 @@ import { probeSocket } from "../exposure-routes.js";
 import { refuseUpgrade } from "../host-guard.js";
 import { draftAfterInput } from "../input-gate.js";
 import { NATIVE_ORIGINS } from "../native-websocket.js";
-import { logEvent, logSwallowed } from "../observability.js";
+import { HOURLY, logEvent, logSwallowed, swallow } from "../observability.js";
 import { parsePanePrompt } from "../pane-prompt.js";
 import { SessionChangeHub } from "../session-change-hub.js";
 import { sameWebSocketOrigin } from "../security.js";
@@ -368,6 +368,9 @@ export function createRealtimeSockets({
         env: { ...tmux.clientEnv(), TERM: "xterm-256color", COLORTERM: "truecolor" },
       })),
     });
+
+    // Opening a sleeping agent says at once when its CLI is missing, before anything is typed.
+    if (store.get(request.sessionId)?.hibernatedAt) void tmux.checkCli?.(request.sessionId).catch(swallow("agents.check-cli", { repeatMs: HOURLY }));
 
     let socketClosed = false;
     if (!terminalClients.has(request.sessionId)) terminalClients.set(request.sessionId, new Set());

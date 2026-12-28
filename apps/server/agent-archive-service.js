@@ -10,7 +10,9 @@ const ARCHIVED_SETTINGS = ["description", "model", "engineEffort", "autonomy", "
 const REAPPLIED_SETTINGS = ["engineEffort", "autoClaudeSwitch", "conversationId", "pinnedMessages"];
 
 export class AgentArchiveService {
-  constructor({ file = null, maxEntries = 100 } = {}) {
+  // histories: the store that holds the displayed conversations (SessionsStore); each archive keeps its copy there.
+  constructor({ file = null, maxEntries = 100, histories = null } = {}) {
+    this.histories = histories;
     this.file = file ? path.resolve(file) : null;
     this.maxEntries = maxEntries;
     this.queue = Promise.resolve();
@@ -36,9 +38,13 @@ export class AgentArchiveService {
   }
 
   // A failed write reaches the caller: an agent is only closed once its archive is on disk.
+  // The history of an archive that leaves the list is deleted only once the list without it is written.
   async write(archives) {
+    const kept = new Set(archives.map((item) => item.id));
+    const gone = (this.cache || []).filter((item) => item.hasHistory && !kept.has(item.id));
     if (this.file) await writeJsonAtomic(this.file, archives, { newline: false, mode: 0o644 });
     this.cache = archives;
+    for (const item of gone) await this.histories?.dropArchivedHistory(item.id).catch(swallow("archives.history"));
   }
 
   // Each account keeps its own latest archives: one that closes many agents never pushes out another's.
@@ -92,6 +98,8 @@ export class AgentArchiveService {
         // Settings restored as is: without them the agent comes back with no account, model or autonomy.
         settings: Object.fromEntries(ARCHIVED_SETTINGS.filter((key) => entry[key] !== undefined && entry[key] !== null).map((key) => [key, entry[key]])),
         createdAt: entry.createdAt || null,
+        // An archive redone after a failed close keeps what the first one saved.
+        hasHistory: Boolean(await this.histories?.archiveHistory(id, entry)) || Boolean(archives.find((item) => item.id === id)?.hasHistory),
         archivedAt: new Date().toISOString(),
         reason,
       };
@@ -125,6 +133,8 @@ export class AgentArchiveService {
         throw new Error("Unauthorized access to this archived agent.");
       }
       authorize?.(archived);
+      // Read first: a history that cannot be read stops the restore, the archive untouched.
+      const history = archived.hasHistory && this.histories ? await this.histories.archivedHistory(id) : [];
 
       // Compressed transcripts are restored first: the engine resumes from the plain file.
       await this.beforeRestore?.(archived);
@@ -132,6 +142,7 @@ export class AgentArchiveService {
       // An autonomous loop resumes paused: the founder chooses when it restarts.
       const autonomy = settings.autonomy?.enabled ? { ...settings.autonomy, paused: true, pausedAt: new Date().toISOString() } : settings.autonomy;
       const session = await tmux.create({
+        keepIfCliMissing: true,
         description: settings.description ?? null,
         model: settings.model ?? null,
         autonomy: autonomy || null,
@@ -165,6 +176,7 @@ export class AgentArchiveService {
       // A restored core agent takes its place back at the top, unless another one replaced it meanwhile.
       const replaced = Object.values(tmux.store?.all?.() || {}).some((other) => other.core && Boolean(other.corePersonal) === Boolean(settings.corePersonal) && (!settings.corePersonal || other.profileId === archived.profileId));
       if (settings.core && !replaced) Object.assign(extra, { core: true, corePersonal: Boolean(settings.corePersonal) || undefined, autoRestore: true });
+      if (history.length) extra.conversationHistory = history;
       if (Object.keys(extra).length && tmux.store?.get(session.id)) await tmux.store.set(session.id, { ...tmux.store.get(session.id), ...extra });
       // The agent is back: an archive left behind by a failed write must not be reported as a failed restore.
       await this.write(archives.filter((item) => item.id !== id)).catch(swallow("archives.restored"));

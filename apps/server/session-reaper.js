@@ -84,6 +84,14 @@ export class SessionReaper {
         await Promise.resolve(this.onCoreLost(id, entry)).catch(() => {});
         continue;
       }
+      // No CLI was running (asleep, or it never started): only its screen is gone. It is put back, never archived.
+      const isIdle = Boolean(entry.hibernatedAt || entry.launchError);
+      if (!entry.stopRequestedAt && (isIdle || this.tmux.failedToStart?.(id, since))) {
+        this.forget(id);
+        await Promise.resolve(isIdle ? this.tmux.putBackScreen?.(id) : this.tmux.keepFailedLaunch?.(id, entry.assistant, `${entry.assistant} exited right after it started`))
+          .catch(swallow("reaper.keep", { repeatMs: HOURLY }));
+        continue;
+      }
       if (this.archiveService) {
         const isArchived = await this.archiveService.archive(id, entry, { reason: "reaped" }).then(() => true, (error) => {
           swallow("reaper.archive", { repeatMs: HOURLY })(error);

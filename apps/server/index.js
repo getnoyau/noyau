@@ -16,7 +16,7 @@ import { followMove } from "./data-move.js";
 import { geminiPrivacySettings } from "./engine-privacy.js";
 import crypto from "node:crypto";
 import fs from "node:fs/promises";
-import { existsSync, mkdirSync, realpathSync } from "node:fs";
+import { constants as fsConstants, existsSync, mkdirSync, realpathSync } from "node:fs";
 import http from "node:http";
 import https from "node:https";
 import net from "node:net";
@@ -129,6 +129,7 @@ import { ModuleService } from "./module-service.js";
 import { KnowledgeService } from "./knowledge-service.js";
 import { agentStatus, paneAgentState } from "./agent-status.js";
 import { newestBinary } from "./command-path.js";
+import { ENGINE_MISSING } from "./engine-presence.js";
 import { TodoService } from "./todo-service.js";
 import { TextCorrector } from "./text-corrector.js";
 import { ProfileService } from "./profile-service.js";
@@ -827,7 +828,7 @@ const todoService = new TodoService({
   file: process.env.NOYAU_TODO_FILE || path.join(dataDir, "TO DO.md"),
   mountUri: process.env.NOYAU_TODO_MOUNT_URI || null,
 });
-const agentArchiveService = new AgentArchiveService({ file: path.join(dataDir, "agent-archives.json") });
+const agentArchiveService = new AgentArchiveService({ file: path.join(dataDir, "agent-archives.json"), histories: store });
 const boardService = new BoardService({ file: path.join(dataDir, "todo-boards.json") });
 const trackingService = new TrackingService({ dir: path.join(dataDir, "tracking") });
 const todoSeenService = new TodoSeenService({ file: path.join(dataDir, "todo-seen.json") });
@@ -1515,6 +1516,16 @@ const engineProviders = new EngineProviders({ manualPlan: (id) => manualPlanBadg
 await engineProviders.detectInstalled();
 for (const id of GENERIC_ENGINES) Object.defineProperty(installedAssistants, id, { enumerable: true, get: () => engineProviders.installed(id) });
 tmux.engineBinary = (id) => engineProviders.binary(id);
+// Asked before each launch when the path found at boot is gone: a CLI installed or moved since is used at once.
+tmux.findCli = async (assistant) => {
+  const name = assistant === "claude-design" ? "claude" : assistant;
+  const forced = process.env[`${name.toUpperCase()}_BIN`];
+  const found = forced ? (path.isAbsolute(forced) ? await fs.access(forced, fsConstants.X_OK).then(() => forced, () => null) : await newestBinary(forced))
+    : name === "antigravity" ? await firstCommandPath(["antigravity", "agy"]) : await newestBinary(name);
+  if (!found || !path.isAbsolute(found)) return null;
+  installedAssistants[assistant] = true;
+  return found;
+};
 // With no administrator setting, enable engines that are detected or configured.
 const ollama = await new OllamaService({ file: path.join(dataDir, "ollama.json") }).load();
 let ollamaDetected = false;
@@ -3061,6 +3072,8 @@ registerEngineInstallRoutes(app, { isAdmin: isAdminRequest, onInstalled: async (
   const ids = id === "claude" ? ["claude", "claude-design"] : [id];
   for (const key of ids) { installedAssistants[key] = true; tmux.commands[key] = binary; }
   if (id === "claude") claudeAccounts.binary = binary;
+  // The sleeping agents that said this engine was missing stop saying it.
+  for (const [agent, entry] of Object.entries(store.all())) if (entry.launchError?.code === ENGINE_MISSING && ids.includes(entry.assistant)) await tmux.checkCli(agent);
 } });
 // Setup assistant: each engine's accounts and a guided sign-in in a hidden tmux terminal (apps/server/setup-login.js).
 const setupTmux = await findBinary("tmux");

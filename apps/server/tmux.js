@@ -15,6 +15,7 @@ import { execFile } from "node:child_process";
 import { resolveTrustPrompt } from "./trust-prompt.js";
 import { paneAgentState } from "./agent-status.js";
 import { ERROR_LINE, firstErrorLine } from "./engine-health.js";
+import { ENGINE_MISSING, EngineMissingError, isEngineMissing } from "./engine-presence.js";
 import { agentIdentity } from "./agent-identity.js";
 import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
@@ -72,6 +73,9 @@ const HIBERNATE_SCREEN = "printf '\\n  Noyau put this agent to sleep to free up 
 // $1: headline, $2: the CLI's first error line (arguments, never spliced into the script).
 const LAUNCH_FAILED_SCREEN = "printf '\\n  %s\\n  %s\\n\\n  Switch its engine or restart it once the CLI is fixed.\\n' \"$1\" \"$2\"; exec sleep 2147483647";
 const LAUNCH_WINDOW_MS = 15_000;
+// A CLI that was never seen ready and is gone this soon after its launch failed to start: it did not run.
+const YOUNG_LAUNCH_MS = 60_000;
+const ERROR_TAIL_LINES = 8;
 
 const SUSPENDED_SCREEN = "printf '\\n  An administrator removed agents from this account: this agent is stopped.\\n  Its conversation is preserved; it will resume when access is restored.\\n'; exec sleep 2147483647";
 
@@ -198,6 +202,8 @@ export class TmuxController {
     /** @type {((engine: "codex", entry: any) => { root: string } | null) | undefined} */ this.memberRoot;
     /** @type {((accountId: string) => any) | undefined} */ this.prepareClaudeAccount;
     /** @type {(() => number | null) | undefined} */ this.autoCompactTokens;
+    /** @type {((assistant: string) => Promise<string | null>) | undefined} */ this.findCli;
+    /** @type {Map<string, number> | undefined} */ this.unready;
     /** @type {((accountId: string) => string) | undefined} */ this.codexHomeForAccount;
     /** @type {((accountId: string) => any) | undefined} */ this.prepareCodexAccount;
     /** @type {((accountId: string, assistant: string) => Promise<Record<string, string>>) | undefined} */ this.engineAccountEnvironment;
@@ -810,6 +816,13 @@ export class TmuxController {
         await this.run(["new-session", "-d", "-s", id, "-c", cwd, ...this.sessionEnv(id), "sh", "-c", HIBERNATE_SCREEN]);
         return true;
       }
+      if (await this.isCliMissing(entry.assistant)) {
+        const error = new EngineMissingError(entry.assistant);
+        await this.run(["new-session", "-d", "-s", id, "-c", cwd, ...this.sessionEnv(id), ...this.failedScreen(entry.assistant, error.message)]);
+        const latest = this.store.get?.(id) || entry;
+        await this.store.set(id, { ...latest, ...(["claude", "codex"].includes(entry.assistant) ? { hibernatedAt: new Date().toISOString() } : {}), launchError: this.missingCliNote(entry.assistant, latest), restoreError: null });
+        return true;
+      }
       const level = launchPlan({ assistant: entry.assistant, model: entry.model, autonomy: entry.autonomy, restrictions: entry.restrictions, effort: entry.engineEffort });
       const memory = await this.memoryLaunch(id, { ...entry, cwd });
       const model = level.model;
@@ -851,7 +864,8 @@ export class TmuxController {
       this.deliverWhenReady(id, generic?.typed);
       if (entry.assistant !== "shell") void this.acceptTrustPrompt(id).catch(() => {});
       const latest = this.store.get?.(id) || entry;
-      await this.store.set(id, { ...latest, ...(latest.autonomy ? { autonomy: { ...latest.autonomy, appliedLevel: entry.autonomy ? recordedLevel(entry.autonomy) : latest.autonomy.appliedLevel } } : {}), runningYolo: Boolean(entry.yolo), agentState: "available", agentStateUpdatedAt: latest.agentState === "available" && latest.agentStateUpdatedAt ? latest.agentStateUpdatedAt : new Date().toISOString(), restoredAt: new Date().toISOString(), modelSince: new Date().toISOString(), restoreError: null });
+      await this.store.set(id, { ...latest, launchError: null, ...(latest.autonomy ? { autonomy: { ...latest.autonomy, appliedLevel: entry.autonomy ? recordedLevel(entry.autonomy) : latest.autonomy.appliedLevel } } : {}), runningYolo: Boolean(entry.yolo), agentState: "available", agentStateUpdatedAt: latest.agentState === "available" && latest.agentStateUpdatedAt ? latest.agentStateUpdatedAt : new Date().toISOString(), restoredAt: new Date().toISOString(), modelSince: new Date().toISOString(), restoreError: null });
+      if (entry.assistant !== "shell") this.watchLaunch(id, entry.assistant, { blameEngine: false });
       return true;
     } catch (error) {
       if (entry) await this.store.set(id, { ...(this.store.get?.(id) || entry), restoreError: error.message, restoreFailedAt: new Date().toISOString() });
@@ -859,7 +873,7 @@ export class TmuxController {
     }
   }
 
-  async create({ customCommand = null, name, description = null, assistant, model = null, engineEffort = undefined, cwd, prompt, migratedFrom, yolo = false, permissionMode = null, codexAccountId = undefined, projectLogo = null, projectId = null, profileId = null, shared = false, favorite = false, threadId = null, agentSessionId = null, transcriptPath = null, replaceId = null, agentId = null, agentAliases = [], autonomy = null, restrictions = undefined, missionParent = null, claudeAccountId = undefined, engineAccountId = undefined, newClaudeSessionId = null, preSpawn = null, forkFrom = null, isolationRequired = undefined, permissionPreset = undefined, screenControl = undefined, outsideInput = undefined }) {
+  async create({ customCommand = null, name, description = null, assistant, model = null, engineEffort = undefined, cwd, prompt, migratedFrom, yolo = false, permissionMode = null, codexAccountId = undefined, projectLogo = null, projectId = null, profileId = null, shared = false, favorite = false, threadId = null, agentSessionId = null, transcriptPath = null, replaceId = null, agentId = null, agentAliases = [], autonomy = null, restrictions = undefined, missionParent = null, claudeAccountId = undefined, engineAccountId = undefined, newClaudeSessionId = null, preSpawn = null, forkFrom = null, isolationRequired = undefined, permissionPreset = undefined, screenControl = undefined, outsideInput = undefined, keepIfCliMissing = false }) {
     if (forkFrom && (!["claude", "codex"].includes(assistant) || !/^[0-9a-f-]{8,64}$/i.test(String(forkFrom)) || threadId || agentSessionId)) throw new Error("Cannot fork: only Claude and Codex threads can be forked.");
     if (!launchableAssistant(assistant)) throw new Error("Invalid assistant.");
     this.assertAgentsAllowed(profileId ?? (replaceId ? this.store.get(replaceId)?.profileId : null), assistant);
@@ -877,6 +891,9 @@ export class TmuxController {
 
     if (replaceId && (!validSessionId(replaceId) || !replaceId.startsWith("noyau-") || !this.store.get(replaceId))) throw new Error("Session to replace not found.");
     if (replaceId) this.assertLaunchAllowed(profileId ?? this.store.get(replaceId)?.profileId, { cwd: resolvedCwd, projectId: projectId ?? this.store.get(replaceId)?.projectId ?? null });
+    // A restored agent comes back even without its CLI: it keeps its conversation and can move to another engine.
+    const isCliMissing = await this.isCliMissing(assistant);
+    if (isCliMissing && !keepIfCliMissing) throw new EngineMissingError(assistant);
     const id = replaceId || createSessionId();
     const previous = replaceId ? this.store.get(replaceId) : null;
     const accountId = assistant === "claude" ? (claudeAccountId === undefined ? previous?.claudeAccountId || null : claudeAccountId) || (await this.bindClaudeAccount(null, { assistant, cwd, profileId: profileId ?? previous?.profileId ?? null })).claudeAccountId || null : null;
@@ -901,7 +918,9 @@ export class TmuxController {
     const codexAccount = assistant === "codex" ? (codexAccountId === undefined ? previous?.codexAccountId || null : codexAccountId) || null : null;
     const engineAccount = ["claude", "claude-design", "codex", "shell"].includes(assistant) ? null : (engineAccountId === undefined ? (previous?.assistant === assistant ? previous?.engineAccountId : null) || null : engineAccountId) || null;
     args.push(...await this.launchEnvironment(assistant, accountId, codexAccount, engineAccount));
-    if (isGenericEngine(assistant)) {
+    if (isCliMissing) {
+      args.push(...this.failedScreen(assistant, new EngineMissingError(assistant).message));
+    } else if (isGenericEngine(assistant)) {
       const initialPrompt = launchPrompt(memory.initial, prompt || "");
       generic = this.genericCommand(assistant, { customCommand: custom }, { id, model: launchModel, yolo: unrestricted, prompt: initialPrompt, resume: Boolean(agentSessionId), sessionId: agentSessionId });
       args.push(...generic.command);
@@ -951,7 +970,7 @@ export class TmuxController {
     this.deliverWhenReady(id, generic?.typed);
     if (replaceId) await this.clearHistory(id);
     await this.applyScrollDefaults();
-    if (assistant !== "shell") void this.acceptTrustPrompt(id).catch(() => {});
+    if (assistant !== "shell" && !isCliMissing) void this.acceptTrustPrompt(id).catch(() => {});
 
     const entry = {
       ...previous,
@@ -983,7 +1002,9 @@ export class TmuxController {
       shared: Boolean(shared),
       favorite: Boolean(favorite),
       autoRestore: true,
-      launchError: null,
+      launchError: isCliMissing ? this.missingCliNote(assistant) : null,
+      // The replaced agent may have been asleep: the new one is not, unless it cannot start.
+      hibernatedAt: isCliMissing && ["claude", "codex"].includes(assistant) ? new Date().toISOString() : null,
       ...(isolation.isolated || previous?.isolated ? isolation : {}),
       ...(required ? { isolationRequired: true } : {}),
       ...(autonomyState ? { autonomy: { ...autonomyState, appliedLevel: recordedLevel(autonomyState) } } : {}),
@@ -999,29 +1020,37 @@ export class TmuxController {
       ...(transcriptPath ? { transcriptPath: String(transcriptPath) } : {}),
     };
     await this.store.set(id, entry);
-    if (assistant !== "shell") this.watchLaunch(id, assistant);
+    if (assistant !== "shell" && !isCliMissing) this.watchLaunch(id, assistant);
     return { id, ...entry, managed: true };
   }
 
   // A CLI that dies right after launch takes its tmux session with it: watch the first seconds and keep
   // the agent on a screen saying why, rather than letting it vanish. Ready early once its interface shows.
-  watchLaunch(id, assistant, { windowMs = this.launchWindowMs ?? LAUNCH_WINDOW_MS, intervalMs = this.launchPollMs ?? 1000 } = {}) {
+  watchLaunch(id, assistant, { windowMs = this.launchWindowMs ?? LAUNCH_WINDOW_MS, intervalMs = this.launchPollMs ?? 1000, blameEngine = true } = {}) {
     this.launches ??= new Map();
+    this.unready ??= new Map();
     const started = Date.now();
+    this.unready.set(id, started);
     const outcome = (async () => {
       let screen = "";
       while (Date.now() - started < windowMs) {
         await wait(intervalMs);
         if (!await this.exists(id)) {
+          // The whole tmux server went away: every agent is restored, none of them failed.
+          if (await this.isServerGone?.().catch(() => false)) return { running: true };
           const shown = ERROR_LINE.test(screen) ? firstErrorLine(screen) : "";
           const checked = shown ? null : await this.engineHealth?.check(assistant, { fresh: true }).catch(() => null);
           const error = shown || (checked && !checked.ok ? checked.error : "") || `${assistant} exited right after it started`;
-          this.engineHealth?.markFailed(assistant, error);
-          await this.keepFailedLaunch(id, assistant, error).catch((failure) => console.warn(`[tmux] ${id}: failed launch not kept: ${failure.message}`));
+          // A relaunch can fail for reasons of its own (a thread gone): the engine is blamed only when its check fails too.
+          if (blameEngine || (checked && !checked.ok)) this.engineHealth?.markFailed(assistant, error);
+          await this.keepFailedLaunch(id, assistant, error, screen).catch((failure) => console.warn(`[tmux] ${id}: failed launch not kept: ${failure.message}`));
           return { failed: true, error };
         }
         screen = (await this.capture(id, 60)) || screen;
-        if (paneAgentState(screen)) return { running: true };
+        if (paneAgentState(screen)) {
+          this.unready.delete(id);
+          return { running: true };
+        }
       }
       return { running: true };
     })();
@@ -1032,11 +1061,52 @@ export class TmuxController {
 
   launchOutcome(id) { return this.launches?.get(id) || Promise.resolve(null); }
 
-  async keepFailedLaunch(id, assistant, error) {
+  // Whether an agent gone at `at` had ever run: one that had not is kept with its error, never archived.
+  failedToStart(id, at = Date.now()) {
+    const launchedAt = this.unready?.get(id);
+    return launchedAt !== undefined && at - launchedAt < YOUNG_LAUNCH_MS;
+  }
+
+  failedScreen(assistant, error) { return ["sh", "-c", LAUNCH_FAILED_SCREEN, "noyau", `${assistant} failed to start:`, error]; }
+
+  async keepFailedLaunch(id, assistant, error, screen = "") {
     const entry = this.store.get(id);
     if (!entry || entry.stopRequestedAt) return;
-    await this.run(["new-session", "-d", "-s", id, "-c", entry.cwd || this.workspaceRoot, ...this.sessionEnv(id), "sh", "-c", LAUNCH_FAILED_SCREEN, "noyau", `${assistant} failed to start:`, error]);
-    await this.store.set(id, { ...this.store.get(id), launchError: { engine: assistant, message: error, at: new Date().toISOString() }, agentState: "available" });
+    const lines = String(screen).split("\n").map((line) => line.trimEnd()).filter(Boolean).slice(-ERROR_TAIL_LINES);
+    await this.run(["new-session", "-d", "-s", id, "-c", entry.cwd || this.workspaceRoot, ...this.sessionEnv(id), ...this.failedScreen(assistant, error)]);
+    this.unready?.delete(id);
+    await this.store.set(id, { ...this.store.get(id), launchError: { engine: assistant, message: error, at: new Date().toISOString(), ...(lines.length ? { lines } : {}) }, agentState: "available" });
+  }
+
+  // The screen of an agent with no CLI running is gone (killed from outside): put back, its note unchanged.
+  async putBackScreen(id) {
+    const entry = this.store.get(id);
+    if (!entry) return;
+    if (!entry.launchError) return void await this.restoreOne(id, entry);
+    await this.run(["new-session", "-d", "-s", id, "-c", entry.cwd || this.workspaceRoot, ...this.sessionEnv(id), ...this.failedScreen(entry.launchError.engine, entry.launchError.message)]);
+  }
+
+  isCliMissing(assistant) { return isEngineMissing(assistant, { commands: this.commands, find: this.findCli, engineBinary: this.engineBinary }); }
+
+  // The same note is kept while nothing changes: its date is what tells the screen to look again.
+  missingCliNote(assistant, entry = null) {
+    const known = entry?.launchError;
+    if (known?.code === ENGINE_MISSING && known.engine === assistant) return known;
+    return { engine: assistant, code: ENGINE_MISSING, message: new EngineMissingError(assistant).message, at: new Date().toISOString() };
+  }
+
+  // A sleeping agent says that its CLI is missing as soon as it is opened, and stops saying it once the CLI is there.
+  async checkCli(id) {
+    const entry = this.store.get(id);
+    if (!entry?.hibernatedAt) return false;
+    const isMissing = await this.isCliMissing(entry.assistant);
+    const latest = this.store.get(id);
+    if (!latest) return isMissing;
+    if (isMissing) {
+      const note = this.missingCliNote(latest.assistant, latest);
+      if (note !== latest.launchError) await this.store.set(id, { ...latest, launchError: note });
+    } else if (latest.launchError?.code === ENGINE_MISSING) await this.store.set(id, { ...latest, launchError: null });
+    return isMissing;
   }
 
   async capture(id, lines = 120) {
@@ -1234,7 +1304,13 @@ export class TmuxController {
     const refused = await this.refusal?.({ byPerson: true });
     if (refused) throw refused;
     this.waking ||= new Map();
-    if (!this.waking.has(id)) this.waking.set(id, (async () => { await this.wake(id); await this.waitReady(id); })().finally(() => this.waking.delete(id)));
+    if (!this.waking.has(id)) this.waking.set(id, (async () => {
+      await this.wake(id);
+      await this.waitReady(id);
+      // Nothing is typed into the screen that says why the CLI did not start.
+      const failed = this.store.get(id)?.launchError;
+      if (failed) throw new Error(failed.message);
+    })().finally(() => this.waking.delete(id)));
     await this.waking.get(id);
     return true;
   }
@@ -1255,6 +1331,7 @@ export class TmuxController {
     const started = Date.now();
     await wait(2500);
     while (Date.now() - started < timeoutMs) {
+      if (this.store?.get(id)?.launchError) return false;
       const screen = await this.captureVisible(id).catch(() => "");
       if (/^\s*[❯›>]\s/m.test(screen) && !/esc to interrupt|Resuming|Loading/i.test(screen)) return true;
       await wait(800);
@@ -1271,10 +1348,10 @@ export class TmuxController {
     const { id, assistant } = options;
     const hadFailed = Boolean(this.store.get?.(id)?.launchError);
     await this.respawnAgent(options);
-    if (!hadFailed) return;
+    if (assistant === "shell") return;
     // Started again after a failed launch: the old error is gone, and a new one must show just the same.
-    await this.store.set(id, { ...this.store.get(id), launchError: null });
-    if (assistant !== "shell") this.watchLaunch(id, assistant);
+    if (hadFailed) await this.store.set(id, { ...this.store.get(id), launchError: null });
+    this.watchLaunch(id, assistant, { blameEngine: hadFailed });
   }
 
   async respawnAgent({ id, assistant, model = undefined, cwd, threadId, yolo = false, resume = true }) {
@@ -1285,6 +1362,12 @@ export class TmuxController {
     const workingDirectory = path.resolve(cwd || this.workspaceRoot);
     // A terminal has no conversation to resume: the shell is simply relaunched.
     if (assistant === "shell") { await this.spawn(["respawn-pane", "-k", "-t", `=${id}:0.0`, "-c", workingDirectory, ...this.sessionEnv(id)]); await this.clearHistory(id); return undefined; }
+    // Checked before anything changes: an agent that cannot start stays asleep, its conversation untouched.
+    if (await this.isCliMissing(assistant)) {
+      const entry = this.store.get?.(id);
+      if (entry?.hibernatedAt) await this.store.set(id, { ...entry, launchError: this.missingCliNote(assistant, entry) });
+      throw new EngineMissingError(assistant);
+    }
     const before = { ...this.store.get?.(id), assistant, cwd: workingDirectory };
     if (model === undefined) model = before.model ?? null;
     if (before.hibernatedAt) await this.store.set(id, { ...this.store.get(id), hibernatedAt: null });
