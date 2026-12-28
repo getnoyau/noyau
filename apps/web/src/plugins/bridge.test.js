@@ -116,6 +116,11 @@ test("a plugin learns whether the project's vault has the key of its own connect
   assert.deepEqual(await ask("youtube"), { available: true, setup: null, stored: true, locked: true });
   reply = { services: [{ id: "youtube" }], setups: [], vaultLocked: true };
   assert.deepEqual(await ask("youtube"), { available: true, setup: null, stored: false });
+  // What the window changed is said when it closes, not what was read before it opened.
+  let calls = 0;
+  const changing = async (url) => (url === "/api/projects" ? [{ id: "shop" }] : { services: [{ id: "youtube", isStored: (calls += 1) > 1 }], setups: [], vaultLocked: calls === 1 });
+  const done = await connectBridge(plugin, { op: "start", service: "youtube", project: "shop" }, changing, async () => ({ status: "connected", origins: [{ plugin: "social" }] }));
+  assert.deepEqual(done, { available: true, setup: { status: "connected", error: null }, stored: true });
   const refused = await connectBridge(plugin, { op: "status", service: "youtube", project: "shop" }, async () => { throw Object.assign(new Error("no"), { status: 403 }); }, () => {});
   assert.deepEqual(refused, { available: false, setup: null });
 });

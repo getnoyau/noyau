@@ -20,10 +20,13 @@ export async function connectBridge(plugin, data, api, open, tr = plain) {
   const target = connectTarget(plugin, data, tr);
   if (!target) return { available: false, setup: null };
   // Another project of the account or one this account does not own answers like a service that cannot be created.
-  const reply = await api(`/api/projects/${encodeURIComponent(target.project)}/access-setups`).catch((error) => { if ([403, 404].includes(error.status)) return null; throw error; });
-  const service = reply?.services.find((item) => item.id === target.service);
-  if (!service) return { available: false, setup: null };
-  const shown = (setup) => ({ available: true, setup: setup ? { status: setup.status, error: setup.error || null } : null, stored: Boolean(service.isStored), ...(service.isStored && reply.vaultLocked ? { locked: true } : {}) });
+  const read = () => api(`/api/projects/${encodeURIComponent(target.project)}/access-setups`);
+  const reply = await read().catch((error) => { if ([403, 404].includes(error.status)) return null; throw error; });
+  if (!reply?.services.some((item) => item.id === target.service)) return { available: false, setup: null };
+  const shown = (setup, state = reply) => {
+    const isStored = Boolean(state.services.find((item) => item.id === target.service)?.isStored);
+    return { available: true, setup: setup ? { status: setup.status, error: setup.error || null } : null, stored: isStored, ...(isStored && state.vaultLocked ? { locked: true } : {}) };
+  };
   // A plugin that got the key earlier stays connected, whatever happens to a later hand-over to another one.
   const mine = (setup) => {
     const origin = setup?.origins.find((item) => item.plugin === plugin.id);
@@ -34,7 +37,9 @@ export async function connectBridge(plugin, data, api, open, tr = plain) {
   const listed = await api("/api/projects");
   const project = (Array.isArray(listed) ? listed : listed?.projects || []).find((item) => item.id === target.project);
   if (!project) return { available: false, setup: null };
-  return shown(mine(await open({ ...target, project })));
+  const setup = mine(await open({ ...target, project }));
+  // Read again: the window may have saved the key, or opened the vault.
+  return shown(setup, await read().catch(() => reply));
 }
 
 const COMMENT_CHANGES = { isOn: "boolean", ownAnswersOn: "boolean", mode: "string", ownMode: "string", dailyMax: "number", ownDailyMax: "number", account: "string" };
