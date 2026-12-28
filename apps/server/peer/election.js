@@ -16,7 +16,9 @@
 //
 // A winner that cannot take over, its restore failed, gives its epoch back to the active: it wrote that it leads no
 // longer before saying so, nobody else was elected at that epoch, and those that voted would otherwise leave the active
-// stopped. An active whose list is older than the winner's does not take it: it was replaced meanwhile.
+// stopped. It goes to one machine only, the active of the list it was won under, written down with the win: offered to
+// whoever is active later, one epoch could get two leaders. An active with an older list does not take it: it was
+// replaced meanwhile.
 //
 // Three clocks, since none is enough alone: `mono` stops while a machine sleeps, and `wall` can be set back by as much as
 // it slept. `up` (os.uptime) counts the sleep and ignores the clock's settings, to the second only on some systems.
@@ -28,8 +30,9 @@ export const TIMES = Object.freeze({ heartbeat: 5_000, lease: 30_000, quiet: 45_
  * @typedef {{ mono: number, wall: number, up: number }} Instant
  * @typedef {{ epoch: number, number: number }} Copy
  * @typedef {{ epoch: number, version: number, activeId: string, voters: string[], takers: string[] }} Group
- * @typedef {{ votedEpoch: number, votedFor: string | null, won: boolean, keeps?: number, gave?: boolean }} Kept `keeps`: the
- *   epoch a leader goes on leading under while it asks to be renewed above it. `gave`: won, and given back
+ * @typedef {{ votedEpoch: number, votedFor: string | null, won: boolean, keeps?: number, from?: string, gave?: string, given?: boolean }} Kept
+ *   `keeps`: the epoch a leader goes on leading under while it asks to be renewed above it. `from`: the active when this
+ *   epoch was won. `gave`: won, not taken, and given back to that one. `given`: received back
  */
 
 /**
@@ -77,7 +80,9 @@ export function createElection({ id, group, copy = () => null, load, save, send,
   const epochNow = (list, mine) => Math.max(list.epoch, mine.votedEpoch);
   /** Active by the list, just elected and not yet signing it, or renewing its lead. */
   const leads = (list, mine) => (list.activeId === id && list.epoch >= mine.votedEpoch) || (mine.won && mine.votedFor === id && mine.votedEpoch > list.epoch)
-    || Boolean(mine.keeps && mine.votedFor === id && mine.keeps >= list.epoch);
+    || Boolean(mine.keeps && mine.votedFor === id && mine.keeps >= list.epoch)
+    // Received back: only while the list still names this machine.
+    || Boolean(mine.given && mine.votedFor === id && list.activeId === id);
   const leadEpoch = (list, mine) => (mine.keeps && !mine.won ? mine.keeps : epochNow(list, mine));
   const majority = (voters, count) => voters.length >= 3 && count > voters.length / 2;
   const newer = (a, b) => Boolean(a) && (!b || a.epoch > b.epoch || (a.epoch === b.epoch && a.number > b.number));
@@ -92,7 +97,7 @@ export function createElection({ id, group, copy = () => null, load, save, send,
     if (message.type === "handback") {
       if (list.activeId !== id || message.epoch <= list.epoch || message.version > list.version) return { ok: false, epoch: current };
       if (message.epoch < mine.votedEpoch || (message.epoch === mine.votedEpoch && mine.votedFor !== from)) return { ok: false, epoch: current };
-      await store({ votedEpoch: message.epoch, votedFor: id, won: true });
+      await store({ votedEpoch: message.epoch, votedFor: id, won: false, given: true });
       followed = id;
       sent = null;
       return { ok: true, epoch: message.epoch };
@@ -188,7 +193,7 @@ export function createElection({ id, group, copy = () => null, load, save, send,
     const mineNow = await serial(async () => {
       const latest = await state();
       if (latest.votedEpoch >= epoch || (renew ? followed !== id || !leads(list, latest) : shortest(heard) < holdFor)) return false;
-      await store({ votedEpoch: epoch, votedFor: id, won: false, ...(renew ? { keeps } : {}) });
+      await store({ votedEpoch: epoch, votedFor: id, won: false, ...(renew ? { keeps, from: latest.from } : {}) });
       followed = id;
       return true;
     });
@@ -198,7 +203,7 @@ export function createElection({ id, group, copy = () => null, load, save, send,
     const won = await serial(async () => {
       const latest = await state();
       if (latest.votedEpoch !== epoch || latest.votedFor !== id || longest(at) >= times.lease) return false;
-      await store({ votedEpoch: epoch, votedFor: id, won: true });
+      await store({ votedEpoch: epoch, votedFor: id, won: true, from: renew ? latest.from : list.activeId });
       taken = false;
       leaseFrom = at;
       sent = null;
@@ -228,9 +233,9 @@ export function createElection({ id, group, copy = () => null, load, save, send,
       leaseFrom = null;
       above = 0;
       // Offered until the active takes it; after a restart, offered again, which changes nothing by then.
-      if (mine.gave && mine.votedFor === id && mine.votedEpoch > list.epoch && !taken && (!offered || shortest(offered) >= times.heartbeat)) {
+      if (mine.gave && mine.gave !== id && mine.votedFor === id && mine.votedEpoch > list.epoch && !taken && (!offered || shortest(offered) >= times.heartbeat)) {
         offered = now();
-        void Promise.resolve(send(list.activeId, { type: "handback", epoch: mine.votedEpoch, version: list.version })).then((reply) => { taken ||= Boolean(reply?.ok); }, () => {});
+        void Promise.resolve(send(mine.gave, { type: "handback", epoch: mine.votedEpoch, version: list.version })).then((reply) => { taken ||= Boolean(reply?.ok); }, () => {});
       }
       if (campaigning || !list.takers.includes(id) || shortest(tried || heard) < wait || shortest(heard) < holdFor) return;
       campaigning = true;
@@ -250,7 +255,7 @@ export function createElection({ id, group, copy = () => null, load, save, send,
     busy(ms) { busyFor = ms; sent = null; },
     /** Gives up a lead won but not taken, such as after a restore that failed. */
     async resign() {
-      await serial(async () => { const mine = await state(); if (mine.won) await store({ votedEpoch: mine.votedEpoch, votedFor: mine.votedFor, won: false, gave: true }); leaseFrom = null; });
+      await serial(async () => { const mine = await state(); if (mine.won) await store({ votedEpoch: mine.votedEpoch, votedFor: mine.votedFor, won: false, gave: mine.from }); leaseFrom = null; });
     },
     kept: state,
   };

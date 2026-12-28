@@ -55,8 +55,8 @@ test("a wall clock set back by as long as the machine slept does not revive its 
 });
 
 test("a machine left above the others by a vote it lost neither breaks the active's lease nor stays outside", { timeout: 600_000 }, async () => {
-  for (const [seed, size, minutes, calmFor] of [[700009, 5, 52, 40], [700147, 5, 52, 40], [2243, 3, 20, 8]]) {
-    const report = await simulate({ seed, size, minutes, calmFor });
+  for (const [seed, size, minutes, calmFor, failing] of [[700009, 5, 52, 40], [700147, 5, 52, 40], [2243, 3, 20, 8], [5790, 5, 20, 8, true]]) {
+    const report = await simulate({ seed, size, minutes, calmFor, failing });
     assert.deepEqual([report.violations, report.gaps], [[], 0], `seed ${seed}`);
   }
 });
