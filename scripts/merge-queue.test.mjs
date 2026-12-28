@@ -13,6 +13,9 @@ import { cleanMessage, commitVersion, git, mergeKnown, openClone, replayBranch, 
 // --- Batches: a fake gate that is red as long as the tree holds a faulty branch.
 
 // flakyGates: gate runs that fail once whatever the tree holds. movesAt: the merge attempt that finds main moved.
+// The replay tests set their own git identities: one inherited from the shell (the integrator's gate settings) would win over them.
+for (const key of Object.keys(process.env)) if (/^GIT_(CONFIG|AUTHOR|COMMITTER)_/.test(key)) delete process.env[key];
+
 function fakeQueue({ faulty = [], isMainBroken = false, conflicts = {}, movesAt = 0, flakyGates = 0 } = {}) {
   const state = { main: [], gates: [], ejected: [], merges: 0, flaky: flakyGates };
   const isRed = (kept) => state.flaky-- > 0 || isMainBroken || kept.some((entry) => faulty.includes(entry));
