@@ -2,6 +2,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { tr } from "../i18n.js";
 import { AppIcon } from "../app-icon.jsx";
+import { usePhone } from "../use-phone.js";
 import { requestPinJump } from "./pin-jump-request.js";
 
 const INLINE_PINS = 3;
@@ -28,7 +29,10 @@ export function PinnedStrip({ session, onReveal }) {
   const [pins, setPins] = useState(() => (Array.isArray(session.pinnedMessages) ? session.pinnedMessages : []));
   const [open, setOpen] = useState(false);
   const wrap = useRef(null);
-  const inline = useInlineCount(wrap);
+  const isPhone = usePhone();
+  const roomFor = useInlineCount(wrap);
+  // On a phone the row belongs to the agents: the pins stay behind their button until it is tapped.
+  const inline = isPhone ? 0 : roomFor;
   useEffect(() => {
     setPins(Array.isArray(session.pinnedMessages) ? session.pinnedMessages : []);
     setOpen(false);

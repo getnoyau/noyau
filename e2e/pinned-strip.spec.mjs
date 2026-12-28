@@ -6,7 +6,7 @@ test.use({ locale: "en-US" });
 test.beforeEach(async ({ page }) => { await seedStorage(page, { lang: "en" }); });
 
 // Pins show in the switcher bar as soon as the conversation publishes them, without overflowing it.
-for (const theme of ["noyau", "light"]) for (const [width, chips] of [[1280, 3], [760, 2], [390, 0]]) {
+for (const theme of ["noyau", "light"]) for (const [width, chips] of [[1280, 3], [760, 2], [430, 0], [402, 0], [390, 0]]) {
   test(`pinned bar (${theme}, ${width}px)`, async ({ page }, info) => {
     await page.setViewportSize({ width, height: 600 });
     await page.goto(`/e2e/pinned-strip.html?theme=${theme}`);
