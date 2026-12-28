@@ -25,8 +25,8 @@ const USAGE = `Usage: node scripts/noyau-screen.mjs <command>
   windows                  the open windows, front one first: id, title, app and place
   focus <id>               bring a window to the front and give it the keyboard
   open <url> [--browser <name>]
-                           open a page: Linux and Windows, in the user's Chrome, in the profile signed in to their accounts;
-                           macOS, in their default browser or the one named
+                           open a page in the person's default browser, already signed in to their accounts
+                           (macOS: or in the one named)
   open-app <name>          macOS: open or bring up an application by its name or bundle id (off-limits ones are refused)
   ask "<what to do>" [--timeout <minutes>]   (one short sentence: the user reads it on a phone)
                            look at the result of your last action first, and say exactly what to do
