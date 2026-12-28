@@ -155,6 +155,7 @@ for (const viewport of VIEWPORTS) {
     const active = { sessionId: "atlas-agent", name: "Atlas checkout", controller: "agent", ask: null, confirm: null, mode: "supervised", planApproved: true, pendingStop: { label: "click Save", untilMs: Date.now() + 3000 } };
     const server = await mockServer(page, { active });
     await page.goto("/e2e/computer-control.html");
+    await page.getByTestId("screen-control-pill-open").click();
     await expect(page.getByTestId("screen-control-next")).toContainText("Next: click Save");
     await expect(page.getByTestId("screen-control-mode")).toHaveValue("supervised");
     expect(await auditUi(page, { scope: ".nyds-banner" })).toEqual([]);
@@ -234,6 +235,42 @@ for (const viewport of VIEWPORTS) {
       await shoot("pay");
     });
   }
+}
+
+for (const viewport of VIEWPORTS) {
+  test(`computer control ${viewport.name}: while nothing waits the banner is a pill that opens, folds and can be put away`, async ({ page }) => {
+    await page.setViewportSize({ width: viewport.width, height: viewport.height });
+    const active = { sessionId: "atlas-agent", since: 1, name: "Atlas, in charge of creating every YouTube brand account", controller: "agent", ask: null, confirm: null, mode: "autonomous", planApproved: true, pendingStop: null };
+    const server = await mockServer(page, { active });
+    await page.goto("/e2e/computer-control.html");
+    const pill = page.getByTestId("screen-control-pill");
+    await expect(pill).toBeVisible();
+    await expect(page.getByTestId("screen-control-banner")).toHaveCount(0);
+    expect((await pill.boundingBox()).height).toBeLessThan(48);
+    await expect(pill.getByTestId("screen-control-banner-stop")).toBeVisible();
+    expect(await auditUi(page, { scope: ".nyds-pill" })).toEqual([]);
+    await page.screenshot({ path: shotPath(`screen-pill-${viewport.name}.png`) });
+
+    await page.getByTestId("screen-control-pill-open").click();
+    await expect(page.getByTestId("screen-control-mode")).toBeVisible();
+    expect(await auditUi(page, { scope: ".nyds-banner" })).toEqual([]);
+    await page.getByTestId("screen-control-banner-fold").click();
+    await page.getByTestId("screen-control-pill-hide").click();
+    await expect(pill).toHaveCount(0);
+    await page.reload();
+    await page.waitForResponse("**/api/screen-control");
+    await expect(pill).toHaveCount(0);
+
+    // Needed: in full, though it was put away; folded again, and still away, once answered.
+    server.active = { ...active, controller: "user", ask: { id: "ask-1", reason: "Solve the captcha of the sign-up page" } };
+    await expect(page.getByTestId("screen-control-banner")).toContainText("Solve the captcha", { timeout: 10_000 });
+    server.active = active;
+    await expect(page.getByTestId("screen-control-banner")).toHaveCount(0, { timeout: 10_000 });
+    await expect(pill).toHaveCount(0);
+    // The next turn on the screen starts with its pill.
+    server.active = { ...active, since: 2 };
+    await expect(pill).toBeVisible({ timeout: 10_000 });
+  });
 }
 
 // macOS: the card of the helper application, from "not installed" to allowed and removed.

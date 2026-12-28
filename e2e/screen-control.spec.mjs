@@ -166,6 +166,7 @@ for (const viewport of VIEWPORTS) {
       const server = await mockServer(page, context, { enabled: true, open: true });
       await page.goto(`/e2e/screen-control.html?theme=${theme}&pane=0`);
       const banner = page.getByTestId("screen-control-banner");
+      await page.getByTestId("screen-control-pill-open").click();
       await expect(banner).toContainText("Atlas checkout is controlling this computer's screen");
       expect(await auditUi(page, { scope: ".nyds-banner" })).toEqual([]);
       await page.screenshot({ path: shotPath(`screen-banner-${viewport.name}-${theme}.png`) });

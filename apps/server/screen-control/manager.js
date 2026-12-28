@@ -178,7 +178,7 @@ export class ScreenControl {
     const open = [...this.sessions.values()].sort((a, b) => Number(b.controller === "agent") - Number(a.controller === "agent") || b.lastActiveAtMs - a.lastActiveAtMs);
     const session = open[0];
     if (!session) return null;
-    return { sessionId: session.sessionId, controller: session.controller, takenBy: session.takenBy, ask: session.askView(), confirm: session.confirmations.view(), mode: session.mode, planApproved: session.planApproved, pendingStop: session.pendingStop && { label: session.pendingStop.label, untilMs: session.pendingStop.untilMs }, step: session.steps.at(-1) || null };
+    return { sessionId: session.sessionId, since: session.openedAtMs, controller: session.controller, takenBy: session.takenBy, ask: session.askView(), confirm: session.confirmations.view(), mode: session.mode, planApproved: session.planApproved, pendingStop: session.pendingStop && { label: session.pendingStop.label, untilMs: session.pendingStop.untilMs }, step: session.steps.at(-1) || null };
   }
 
   logOf(sessionId) {

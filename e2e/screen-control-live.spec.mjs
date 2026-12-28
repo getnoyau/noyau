@@ -116,7 +116,7 @@ test("an allowed agent opens a page, answers the native file picker, and Stop en
     await agent.use("wait", { seconds: 1 });
     await shoot("4-chosen");
 
-    const banner = page.getByTestId("screen-control-banner");
+    const banner = page.getByTestId("screen-control-pill");
     await expect(banner).toBeVisible({ timeout: 10_000 });
     await page.screenshot({ path: shotPath("screen-live-5-banner.png") });
     const waiting = agent.use("wait", { seconds: 10 }).then(() => "finished", (error) => error.message);

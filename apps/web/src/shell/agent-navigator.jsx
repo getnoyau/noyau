@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { setScreenSignHidden, useScreenHolder } from "../screen-control/screen-holder.js";
 import { AppIcon } from "../app-icon.jsx";
 import { Mark } from "../noyau-mark.jsx";
 import { EngineLogo, hasEngineLogo } from "../engine-logo.jsx";
@@ -76,6 +77,7 @@ const ThreadRow = React.memo(function ThreadRow({ session, lane, active, now, at
   const done = isJustDone(session, now);
   const label = done ? tr("shell.justFinished") : tr(session.agentStatus?.label || "Available");
   const engine = agentLabel(session);
+  const hasScreen = useScreenHolder().sessionId === session.id;
   const showProj = showProject && rowPrefs.showProject;
   const project = showProj ? projectOf(session) : null;
   const foreign = session.canEdit === false;
@@ -85,7 +87,7 @@ const ThreadRow = React.memo(function ThreadRow({ session, lane, active, now, at
     <div className={`ny-thread-row lane-${lane}${session.core ? " is-core" : ""}`} data-thread-id={session.id} onContextMenu={(event) => openThreadMenu(session, event)}>
       <button type="button" className={`ny-thread ny-nav-row ${state}${active ? " active" : ""}${unread ? " unread" : ""}`} aria-current={active ? "page" : undefined}
         draggable={!foreign} onDragStart={(event) => live.current.onDragStart(event, session)} onDragEnd={live.current.onDragEnd}
-        onClick={() => live.current.onOpen(session.id)} title={[session.name, label, engine, project?.name, missionLabel(session.mission)].filter(Boolean).join(" · ")}>
+        onClick={() => { if (hasScreen) setScreenSignHidden(false); live.current.onOpen(session.id); }} title={[hasScreen && tr("screenControl.onScreen"), session.name, label, engine, project?.name, missionLabel(session.mission)].filter(Boolean).join(" · ")}>
         <i className={`ny-state-dot ${done ? "done" : state}`} role="img" aria-label={label} />
         {session.core && <Mark />}
         {showProj && <span className="ny-row-project" aria-hidden="true">{project ? renderProjectIcon(project) : <AppIcon name="folder" size={12}/>}</span>}
@@ -95,6 +97,7 @@ const ThreadRow = React.memo(function ThreadRow({ session, lane, active, now, at
           <MissionBar mission={session.mission} />
         </span>
         {session.autonomous?.isManager && <span className="ny-row-manager" role="img" aria-label={tr("manager.role")} title={tr("manager.role")}><AppIcon name="manager" size={13}/></span>}
+        {hasScreen && <span className="ny-row-screen" role="img" aria-label={tr("screenControl.onScreen")} data-testid="screen-control-row-sign"><AppIcon name="eye" size={13} /></span>}
         {unread && <i className="ny-unread-dot" role="img" aria-label={tr("shell.newActivity")} />}
         {rowPrefs.showEngine && hasEngineLogo(session.assistant) && (
           <span className={`ny-thread-engine${rowPrefs.showPrevEngine && session.switchedFrom && session.switchedFrom !== session.assistant && hasEngineLogo(session.switchedFrom) ? " has-stack" : ""}`} aria-hidden="true">

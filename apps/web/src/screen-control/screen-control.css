@@ -26,6 +26,24 @@
 .nyds-banner-text small { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; color: var(--ny-text-muted); font-size: var(--ny-text-xs); }
 .nyds-banner-text small.is-error { color: var(--ny-state-error); }
 .nyds-banner .ny-btn { flex: none; }
+/* Folded: who, Stop and "put away", over the page header so no content is covered. */
+.nyds-pill {
+  position: fixed; z-index: 95; top: calc(var(--ny-safe-top, 0px) + var(--ny-space-2)); left: 50%; transform: translateX(-50%); touch-action: pan-y;
+  display: flex; align-items: center; gap: var(--ny-space-1); box-sizing: border-box; max-width: calc(100vw - 120px); padding: .125rem;
+  border: 1px solid var(--ny-border); border-radius: 3rem; background: var(--ny-surface-raised); color: var(--ny-text); box-shadow: var(--ny-shadow-pop); font: var(--ny-text-xs)/1.4 var(--ny-font-sans);
+}
+.nyds-pill.is-agent { border-color: var(--ny-accent); }
+.nyds-pill.is-agent .nyds-banner-dot { background: var(--ny-accent); animation: nyds-pulse 1.4s ease-in-out infinite; }
+.nyds-pill-open { display: flex; align-items: center; gap: var(--ny-space-2); min-width: 0; height: 2rem; min-height: 2rem; padding: 0 var(--ny-space-2); border: 0; background: transparent; color: inherit; font: inherit; }
+.nyds-pill-name { overflow: hidden; max-width: 14ch; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--ny-weight-strong); }
+.nyds-pill .ny-btn { flex: none; height: 2rem; min-height: 2rem; border-radius: 3rem; padding-inline: var(--ny-space-3); }
+.nyds-pill .nyds-pill-icon { width: 2rem; padding: 0; justify-content: center; }
+.nyds-pill .nyds-pill-hide { border: 0; background: transparent; }
+@media (max-width: 1023px) { .nyds-pill .ny-btn, .nyds-pill-open { height: 2.25rem; min-height: 2.25rem; } .nyds-pill .nyds-pill-icon { width: 2.25rem; } }
+/* On a phone, between the menu button and the header's controls on the right. */
+@media (max-width: 640px) { .nyds-pill { left: calc(var(--ny-safe-left, 0px) + 68px); transform: none; max-width: 176px; } .nyds-pill-name { max-width: 6ch; } .nyds-pill .nyds-pill-hide { width: 1.75rem; } }
+.nyds-pill:has([data-testid="screen-control-stop-action"]) { max-width: calc(100vw - 24px); }
+.ny-row-screen { display: inline-flex; flex: none; color: var(--ny-accent); }
 .nyds-request { z-index: 96; }
 /* Under the conversation's tab strip, so the header and the tabs stay visible. */
 @media (min-width: 641px) { .nyds-request { top: calc(var(--ny-safe-top, 0px) + 124px); } }

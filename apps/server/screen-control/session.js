@@ -106,6 +106,7 @@ const unreadable = (error) => { throw httpError(error?.isForAgent ? error.messag
 export class ScreenSession {
   constructor({ sessionId, driver, now = () => Date.now(), onStep = () => {}, onStop = () => {}, openPage = null, mode = "supervised", onMode = () => {} }) {
     Object.assign(this, { sessionId, driver, now, onStep, onStop, openPage, onMode });
+    this.openedAtMs = now();
     this.mode = MODES.includes(mode) ? mode : "supervised";
     this.planApproved = false;
     this.pendingStop = null;
