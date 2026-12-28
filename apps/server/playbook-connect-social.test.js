@@ -144,7 +144,7 @@ test("an agent that creates a key types only its own logins, each on its own sit
   try {
     const started = [];
     const service = await new AccessSetupService({ file: path.join(dir, "s.json"), vaultScope: (id) => id, vault: { names: async () => ({ initialized: true, unlocked: true, entries: [] }) },
-      deps: { project: () => ({ name: "Atlas" }), chromeReady: () => true, agentAlive: () => true, startAgent: async (_profile, input) => { started.push(input.prompt); return { thread: { id: `agent-${started.length}` } }; }, stopAgent: async () => {} } }).load();
+      deps: { project: () => ({ name: "Atlas" }), browsers: async () => ({ computer: false, chrome: true, missing: null }), agentAlive: () => true, startAgent: async (_profile, input) => { started.push(input.prompt); return { thread: { id: `agent-${started.length}` } }; }, stopAgent: async () => {} } }).load();
     const origin = { kind: "playbook", run: "r", access: "instagram" };
     const { id } = await service.start("me", "p1", "instagram", { origin, logins: [{ network: "instagram", entry: "INSTAGRAM_ATLAS", hosts: ["instagram.com"] }] });
     assert.match(started[0], /on instagram\.com, node \S*noyau-browser\.mjs fill-secret --name "INSTAGRAM_ATLAS"/);

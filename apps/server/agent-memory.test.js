@@ -55,7 +55,7 @@ test("a Claude agent is told one way to the web: Claude in Chrome, or noyau-brow
   const replaced = await told({ screenControl: () => true, replacesChrome: () => true });
   assert.doesNotMatch(replaced, /Claude in Chrome|chrome --wait/);
   assert.match(replaced, /noyau-browser\.mjs.*it is your only browser/);
-  assert.match(replaced, /Screen control: .*It is the first choice for the founder's Chrome and apps/);
+  assert.match(replaced, /Screen control: .*It is the first choice for the founder's browser and apps/);
   assert.match(await told({ screenControl: () => true }), /It is the fallback, not the first choice/);
 });
 
