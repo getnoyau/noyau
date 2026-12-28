@@ -11,6 +11,8 @@ const LINUX_REFUSAL_WAIT_MS = 1500;
 const MAC_SCRIPT = ["on run argv", "display notification (item 1 of argv) with title (item 2 of argv) sound name \"Glass\"", "end run"];
 const WINDOWS_APP_ID = "{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\\WindowsPowerShell\\v1.0\\powershell.exe";
 const WINDOWS_TOAST = `$ErrorActionPreference = 'Stop'
+# Without it, a failure read on stderr starts with PowerShell's progress records and hides the reason.
+$ProgressPreference = 'SilentlyContinue'
 [void][Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime]
 [void][Windows.Data.Xml.Dom.XmlDocument, Windows.Data.Xml.Dom.XmlDocument, ContentType = WindowsRuntime]
 $e = { param($v) [Security.SecurityElement]::Escape([string]$v) }
