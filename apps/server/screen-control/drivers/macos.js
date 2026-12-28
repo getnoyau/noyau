@@ -12,6 +12,9 @@ import { HelperClient } from "./macos/helper-client.js";
 import { serviceState } from "../../platform/service-upgrade.js";
 
 const READY_TIMEOUT_MS = 10_000;
+// The helper's whole-page reader has not been tried in Safari, Firefox or Chrome: until it has, every page it gives has a gap,
+// so that nothing is sent on its word.
+const IS_DOCUMENT_READER_PROVEN = false;
 const PANE = "System Settings > Privacy & Security";
 const KEYS = "This computer is a Mac: use Meta (Command) where you would use Control (Meta+a, Meta+c, Meta+v, Meta+l, Meta+t, Meta+w, Meta+r). Back is Meta+ArrowLeft, except in Safari, where it is Meta+[ (forward Meta+]). open-app <name> opens an application; a minimized or hidden window is listed, and focus brings it back. In a file dialog, Meta+Shift+g then type the path.";
 
@@ -40,7 +43,7 @@ const REFUSALS = {
   "node-old": "The screen helper needs a newer Node.js than the one running this Noyau server.",
 };
 
-export function macosDriver({ env = process.env, command = null, args = [] } = {}) {
+export function macosDriver({ env = process.env, command = null, args = [], isDocumentReaderProven = IS_DOCUMENT_READER_PROVEN } = {}) {
   let helper = null;
   let starting = null;
   let onPhysicalInput = null;
@@ -192,7 +195,9 @@ export function macosDriver({ env = process.env, command = null, args = [] } = {
     async fieldValue() { return result("fieldValue"); },
     readPage: () => result("readPage"),
     // The whole web page in front, line by line. A helper that cannot say it leaves a gap: the person is asked.
-    readDocument: () => result("document").catch(() => ({ note: "The screen helper could not read this page: use screenshots.", hasGap: true })),
+    readDocument: () => result("document")
+      .then((page) => (isDocumentReaderProven ? page : { ...page, hasGap: true }))
+      .catch(() => ({ note: "The screen helper could not read this page: use screenshots.", hasGap: true })),
     // Only for a window that Noyau opened itself.
     closeWindow: (id) => result("closeWindow", { window: id }),
     chromeWindows: () => result("browserWindows"),

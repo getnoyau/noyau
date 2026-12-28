@@ -235,3 +235,13 @@ test("the banner never throws, before the screen is opened, while it is and afte
   driver.close();
   assert.doesNotThrow(() => driver.banner(null));
 });
+
+test("until the reader has been tried in real browsers, every page it gives has a gap", async () => {
+  for (const [isDocumentReaderProven, hasGap] of [[undefined, true], [true, false]]) {
+    const driver = macosDriver({ env: process.env, command: process.execPath, args: [FAKE], isDocumentReaderProven });
+    try {
+      const page = await driver.readDocument();
+      assert.deepEqual([page.hasGap, page.lines.length], [hasGap, 1]);
+    } finally { driver.close(); }
+  }
+});

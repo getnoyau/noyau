@@ -74,12 +74,13 @@ test("the whole page: in order, a button only where the site has one, nothing a 
   const folder = fs.mkdtempSync(path.join(os.tmpdir(), "noyau-helper-page-"));
   t.after(() => fs.rmSync(folder, { recursive: true, force: true }));
   const walk = source.slice(source.indexOf("// ---------- the whole document ----------"), source.indexOf("// ---------- end of the whole document ----------"));
-  fs.writeFileSync(path.join(folder, "main.swift"), `import CoreGraphics
+  fs.writeFileSync(path.join(folder, "main.swift"), `import ApplicationServices
+import CoreGraphics
 import Foundation
 ${walk}
-final class Tree: Decodable { var role = ""; var subrole: String?; var name: String?; var value: String?; var href: String?; var y: Double?; var hidden: Bool?; var lost: Bool?; var mute: Bool?; var kids: [Tree]? }
+final class Tree: Decodable { var role = ""; var subrole: String?; var name: String?; var value: String?; var href: String?; var y: Double?; var hidden: Bool?; var lost: Bool?; var mute: Bool?; var root: Bool?; var inside: Bool?; var kids: [Tree]? }
 let root = try JSONDecoder().decode(Tree.self, from: FileHandle.standardInput.readDataToEndOfFile())
-var walker = DocumentWalk<Tree>(read: { n in n.mute == true ? nil : PageNode(role: n.role, subrole: n.subrole ?? "", name: n.name ?? "", value: n.value, href: n.href ?? "", frame: n.y.map { CGRect(x: 10, y: $0, width: 40, height: 20) }, isHidden: n.hidden == true) },
+var walker = DocumentWalk<Tree>(read: { n in n.mute == true ? nil : PageNode(role: n.role, subrole: n.subrole ?? "", name: n.name ?? "", value: n.value, href: n.href ?? "", frame: n.y.map { CGRect(x: 10, y: $0, width: 40, height: 20) }, isHidden: n.hidden == true, isEditableRoot: n.root == true, isInEditable: n.inside == true) },
   children: { n in (n.kids ?? [], n.lost != true) }, box: { r in ["x": Int(r.minX), "y": Int(r.minY)] }, viewport: CGRect(x: 0, y: 0, width: 800, height: 600), deadline: Date().addingTimeInterval(5))
 walker.page(root)
 let reply: [String: Any] = ["lines": walker.lines, "links": walker.links, "fields": walker.fields, "isTruncated": walker.isTruncated, "hasGap": walker.hasGap]
@@ -108,6 +109,11 @@ print(String(decoding: try JSONSerialization.data(withJSONObject: reply), as: UT
   assert.deepEqual(reply.lines.filter(({ kind }) => kind === "button").map(({ box }) => box ?? null), [{ x: 10, y: 10 }, null]);
   assert.doesNotMatch(JSON.stringify(reply), /typed|hunter2|Nobody sees/);
   assert.deepEqual([reply.hasGap, reply.isTruncated], [false, false]);
+  const box = read(group(words("shown")), { role: "AXGroup", root: true, name: "Add a reply...", kids: [group(words("a word the person typed"))] }, { role: "AXGroup", root: true, name: "Empty" });
+  assert.deepEqual(box.lines.map(({ kind, text }) => `${kind}:${text}`), ["text:shown", "field:Add a reply...", "field:Empty"], "a box without a text role is a field");
+  assert.deepEqual([box.fields.map(({ isFilled }) => isFilled), box.hasGap], [[true, false], false]);
+  const inner = read(group(words("shown")), group({ ...words("typed and not sent"), inside: true }));
+  assert.deepEqual([inner.lines.map(({ text }) => text), inner.hasGap], [["shown"], true], "inside a box whose edge was not seen");
   assert.equal(read(group(words("a")), { role: "AXGroup", mute: true }).hasGap, true, "an element that does not answer");
   assert.equal(read({ role: "AXGroup", lost: true, kids: [words("a")] }).hasGap, true, "children that could not all be read");
   assert.equal(read().hasGap, true, "a page with nothing in it was not read");
@@ -116,4 +122,58 @@ print(String(decoding: try JSONSerialization.data(withJSONObject: reply), as: UT
   assert.equal(read(group(words("top")), deep).hasGap, true, "too deep");
   const long = read(...Array.from({ length: 30 }, () => group(words("x".repeat(10_000)))));
   assert.equal(long.isTruncated, true);
+});
+
+test("only the connection that pressed keys or showed the banner takes them with it when it leaves", { skip: !hasSwift && "needs a Mac with swiftc", timeout: 120_000 }, (t) => {
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), "noyau-helper-clients-"));
+  t.after(() => fs.rmSync(folder, { recursive: true, force: true }));
+  const block = (from, to) => source.slice(source.indexOf(from), source.indexOf(to));
+  fs.writeFileSync(path.join(folder, "main.swift"), `import Foundation
+${block("final class Client {", "// ---------- screen geometry")}
+var tapCreated = false, released = 0, hidden = 0
+let buildId = ""
+func accessibilityTrusted() -> Bool { false }
+func screenAllowed() -> Bool { false }
+func scaleFactor() -> Double { 1 }
+func releaseAll() { released += 1 }
+@MainActor func hideBanner() { hidden += 1 }
+func handle(_ request: [String: Any]) async throws -> (Any, Data?) { (true, nil) }
+struct Failure: Error { let message: String; let code: String }
+${block("// The banner belongs to whoever", "signal(SIGPIPE, SIG_IGN)")}
+func settle() { RunLoop.main.run(until: Date().addingTimeInterval(0.3)) }
+func open(_ commands: [String]) -> Int32 {
+    var ends: [Int32] = [0, 0]
+    _ = socketpair(AF_UNIX, SOCK_STREAM, 0, &ends)
+    serve(Client(input: ends[0], output: ends[0])) {}
+    for command in commands {
+        let line = "{\\"id\\":1,\\"cmd\\":\\"\\(command)\\",\\"name\\":\\"Atlas\\"}\\n"
+        _ = line.withCString { write(ends[1], $0, strlen($0)) }
+    }
+    settle()
+    return ends[1]
+}
+func shut(_ fd: Int32) -> String { close(fd); settle(); return "\\(released)/\\(hidden)" }
+let driver = open(["banner", "button"]), idle = open(["idle"]), other = open(["notify", "dismiss"])
+print(shut(idle))
+print(shut(driver))
+print(shut(other))
+`);
+  const built = spawnSync("swiftc", ["-swift-version", "5", "-o", path.join(folder, "clients"), path.join(folder, "main.swift")], { encoding: "utf8" });
+  assert.equal(built.status, 0, built.stderr);
+  const ran = spawnSync(path.join(folder, "clients"), { encoding: "utf8", timeout: 20_000 });
+  assert.deepEqual(ran.stdout.trim().split("\n"), ["0/0", "1/1", "1/1"], ran.stderr);
+});
+
+test("a call that failed is not an empty answer", { skip: !hasSwift && "needs a Mac with swiftc", timeout: 120_000 }, (t) => {
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), "noyau-helper-answers-"));
+  t.after(() => fs.rmSync(folder, { recursive: true, force: true }));
+  const block = source.slice(source.indexOf("func isLostAnswer("), source.indexOf("struct OutOfRoom"));
+  fs.writeFileSync(path.join(folder, "main.swift"), `import ApplicationServices
+${block}
+print([AXError.success, .noValue, .attributeUnsupported, .cannotComplete, .invalidUIElement, .failure].map(isLostAnswer))
+print(pickName([(nil, false), ("Reply", false)]) ?? "lost", pickName([(nil, true), ("Reply", false)]) ?? "lost", pickName([(nil, true), (nil, false)]) ?? "lost", pickName([("", false), (nil, false)]) == "")
+`);
+  const built = spawnSync("swiftc", ["-o", path.join(folder, "answers"), path.join(folder, "main.swift")], { encoding: "utf8" });
+  assert.equal(built.status, 0, built.stderr);
+  assert.equal(spawnSync(path.join(folder, "answers"), { encoding: "utf8" }).stdout, "[false, false, false, true, true, true]\nReply Reply lost true\n");
 });

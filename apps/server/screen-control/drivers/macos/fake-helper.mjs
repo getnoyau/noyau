@@ -19,6 +19,7 @@ readline.createInterface({ input: process.stdin }).on("line", (line) => {
     case "passwordAsked": return reply(process.env.FAKE_PASSWORD_ASKED === "1");
     case "size": if (process.env.FAKE_WATCHLOST) out({ event: "watchLost" }); return reply({ widthPx: 2880, heightPx: 1800, scale: 2 });
     case "banner": return reply(true);
+    case "document": return reply({ url: "http://shop.test/", lines: [{ text: "Shop", kind: "text" }], hasGap: false });
     case "capture": {
       const { width = 2880, height = 1800 } = request.region || {};
       return reply({ widthPx: width, heightPx: height }, Buffer.alloc(width * height * 4, 7));

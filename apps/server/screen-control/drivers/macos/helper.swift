@@ -27,6 +27,8 @@ struct Failure: Error { let message: String; let code: String }
 // One connection: its own write order, so that a picture is never cut by an event.
 final class Client {
     let input: Int32, output: Int32
+    // What this connection left on the screen, let go of when it leaves: keys or a button it pressed, the banner it showed.
+    var pressedInput = false, showsBanner = false
     private let writing = DispatchQueue(label: "noyau.write")
     init(input: Int32, output: Int32) { self.input = input; self.output = output }
     private func writeAll(_ data: Data) {
@@ -50,6 +52,7 @@ final class Client {
         }
     }
 }
+let inputCommands: Set<String> = ["move", "button", "wheel", "press", "type", "paste"]
 let clientsLock = NSLock()
 var clients: [ObjectIdentifier: Client] = [:]
 var lastClientLeft = Date()
@@ -627,7 +630,15 @@ func valueAt(x: Double, y: Double) -> String {
 // A web page from its first line to its last, also what is scrolled out of view, in the order of the page and with what comes
 // twice: the reply of the Linux reader (page-reader.py), line by line. Each line says what it is, so that words a person wrote
 // are never taken for a button of the site. What a field holds is never told. When in doubt, hasGap.
-struct PageNode { var role = "", subrole = "", name = "", value: String? = nil, href = "", frame: CGRect? = nil, isHidden = false }
+// isEditableRoot: a box the person types in, whatever its role. isInEditable: something inside one.
+struct PageNode { var role = "", subrole = "", name = "", value: String? = nil, href = "", frame: CGRect? = nil, isHidden = false, isEditableRoot = false, isInEditable = false }
+// A call that failed is not an empty answer: what it would have said is lost.
+func isLostAnswer(_ status: AXError) -> Bool { status != .success && status != .noValue && status != .attributeUnsupported }
+// The first attribute that names an element. nil: none did and one of them failed, so the name is lost.
+func pickName(_ answers: [(value: String?, isLost: Bool)]) -> String? {
+    if let found = answers.compactMap({ $0.value }).first(where: { !$0.isEmpty }) { return found }
+    return answers.contains { $0.isLost } ? nil : ""
+}
 struct OutOfRoom: Error {}
 let maxDocumentCharacters = 200000, maxDocumentNodes = 60000, maxDocumentDepth = 100
 let controlKinds: [String: String] = ["AXButton": "button", "AXMenuButton": "button", "AXDisclosureTriangle": "button", "AXCheckBox": "input", "AXRadioButton": "input",
@@ -702,13 +713,21 @@ struct DocumentWalk<Node> {
         try count()
         if depth > maxDocumentDepth { hasGap = true; return }
         if info.isHidden { return }
-        if fieldRoles.contains(info.role) {
+        if fieldRoles.contains(info.role) || info.isEditableRoot {
             let isSecret = info.role == "AXSecureTextField" || info.subrole == "AXSecureTextField"
-            let filled: Any = isSecret ? NSNull() : info.value.map { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty } ?? NSNull()
+            var filled: Any = NSNull()
+            if !isSecret {
+                // A box without a text role may hold its words as children: they are looked at, never told.
+                var held = info.value
+                if info.isEditableRoot && (held ?? "").isEmpty { held = try words(node) }
+                if let held { filled = !held.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+            }
             fields.append(["label": String(info.name.prefix(120)), "isFilled": filled])
             alone(info.name, "field")
             return
         }
+        // Inside a box whose edge was not seen: it may be what the person has typed.
+        if info.isInEditable { hasGap = true; return }
         if info.role == "AXLink" {
             let text = try (info.name.isEmpty ? words(node) : info.name).trimmingCharacters(in: .whitespacesAndNewlines)
             links.append(["label": String(text.prefix(120)), "href": info.href])
@@ -783,19 +802,51 @@ func readDocument() -> [String: Any] {
             // Unknown with no tab seen: some browsers hide the bar of a single tab.
             "tabs": isSearched && tabs > 0 ? tabs as Any : NSNull(), "isTruncated": walk.isTruncated, "hasGap": hasGap]
 }
+func stringAnswer(_ element: AXUIElement, _ name: String) -> (value: String?, isLost: Bool) {
+    var value: CFTypeRef?
+    let status = AXUIElementCopyAttributeValue(element, name as CFString, &value)
+    return (value as? String, isLostAnswer(status))
+}
+// nil: something this element says could not be read, so the page has a gap.
 func pageNode(_ element: AXUIElement) -> PageNode? {
     var value: CFTypeRef?
     let status = AXUIElementCopyAttributeValue(element, kAXRoleAttribute as CFString, &value)
     guard status == .success, let role = value as? String else { return nil }
-    var node = PageNode(role: role, subrole: text(element, kAXSubroleAttribute) ?? "")
+    let subrole = stringAnswer(element, kAXSubroleAttribute)
+    // Unknown subrole: it may be a password field.
+    if subrole.isLost { return nil }
+    var node = PageNode(role: role, subrole: subrole.value ?? "")
+    // Browsers name the outermost editable element of a box, on itself and on all it holds.
+    for name in ["AXHighestEditableAncestor", "AXEditableAncestor"] {
+        var found: CFTypeRef?
+        let status = AXUIElementCopyAttributeValue(element, name as CFString, &found)
+        if isLostAnswer(status) { return nil }
+        guard status == .success, let ancestor = found, CFGetTypeID(ancestor) == AXUIElementGetTypeID() else { continue }
+        if CFEqual(ancestor, element) { node.isEditableRoot = true } else { node.isInEditable = true }
+        break
+    }
+    // For a browser that names no ancestor: a group whose value can be written is a box too.
+    var settable: DarwinBoolean = false
+    if role == "AXGroup", AXUIElementIsAttributeSettable(element, kAXValueAttribute as CFString, &settable) == .success, settable.boolValue { node.isEditableRoot = true }
     node.isHidden = (attribute(element, "AXHidden") as? Bool) == true
     let isSecret = role == "AXSecureTextField" || node.subrole == "AXSecureTextField"
     // A password is not even asked for.
-    if !isSecret, role == "AXStaticText" || fieldRoles.contains(role) { node.value = text(element, kAXValueAttribute) }
-    if role != "AXStaticText" {
-        node.name = [kAXTitleAttribute, kAXDescriptionAttribute, kAXPlaceholderValueAttribute].lazy.compactMap { text(element, $0) }.first { !$0.isEmpty } ?? ""
+    if !isSecret, role == "AXStaticText" || fieldRoles.contains(role) || node.isEditableRoot {
+        let held = stringAnswer(element, kAXValueAttribute)
+        if role == "AXStaticText" && held.isLost { return nil }
+        node.value = held.value
     }
-    if role == "AXLink", let url = attribute(element, kAXURLAttribute) as? URL, webAddress(url.absoluteString) != nil { node.href = url.absoluteString }
+    if role != "AXStaticText" || node.value == nil {
+        let named = pickName([kAXTitleAttribute, kAXDescriptionAttribute, kAXPlaceholderValueAttribute].map { stringAnswer(element, $0) })
+        // A lost author or "Reply" moves the end of a comment.
+        if named == nil && (role == "AXLink" || controlKinds[role] != nil) { return nil }
+        node.name = named ?? ""
+    }
+    if role == "AXLink" {
+        var address: CFTypeRef?
+        if isLostAnswer(AXUIElementCopyAttributeValue(element, kAXURLAttribute as CFString, &address)) { return nil }
+        if let url = address as? URL, webAddress(url.absoluteString) != nil { node.href = url.absoluteString }
+    }
     if controlKinds[role] == "button" { node.frame = frame(element) }
     return node
 }
@@ -1390,7 +1441,19 @@ func onMain<T>(_ work: @escaping () throws -> T) async throws -> T {
     }
 }
 
-// Reads one client's requests until it goes away, then lets go of anything it left pressed.
+// The banner belongs to whoever showed it last; a request without a name takes it down.
+func notePresence(of client: Client, _ request: [String: Any]) {
+    let cmd = request["cmd"] as? String ?? ""
+    clientsLock.lock(); defer { clientsLock.unlock() }
+    if inputCommands.contains(cmd) { client.pressedInput = true }
+    if cmd == "banner" {
+        for other in clients.values { other.showsBanner = false }
+        client.showsBanner = request["name"] is String
+    }
+}
+
+// Reads one client's requests until it goes away, then lets go of what it left on the screen. Short connections come and go
+// beside the driver's (alerts, Settings): their leaving takes nothing from it.
 func serve(_ client: Client, then finished: @escaping () -> Void) {
     clientsLock.lock(); clients[ObjectIdentifier(client)] = client; clientsLock.unlock()
     client.send(["event": "ready", "accessibility": accessibilityTrusted(), "screen": screenAllowed(), "watching": tapCreated, "scale": Double(scaleFactor()), "build": buildId])
@@ -1407,6 +1470,7 @@ func serve(_ client: Client, then finished: @escaping () -> Void) {
                 let line = Data(buffer[buffer.startIndex..<newline])
                 buffer = Data(buffer[buffer.index(after: newline)...])
                 guard let object = try? JSONSerialization.jsonObject(with: line) as? [String: Any], let id = object["id"] else { continue }
+                notePresence(of: client, object)
                 Task {
                     do {
                         let (result, bytes) = try await handle(object)
@@ -1419,8 +1483,14 @@ func serve(_ client: Client, then finished: @escaping () -> Void) {
                 }
             }
         }
-        clientsLock.lock(); clients[ObjectIdentifier(client)] = nil; lastClientLeft = Date(); clientsLock.unlock()
-        DispatchQueue.main.async { releaseAll(); MainActor.assumeIsolated { hideBanner() }; finished() }
+        clientsLock.lock(); clients[ObjectIdentifier(client)] = nil; lastClientLeft = Date()
+        let pressed = client.pressedInput, showed = client.showsBanner
+        clientsLock.unlock()
+        DispatchQueue.main.async {
+            if pressed { releaseAll() }
+            if showed { MainActor.assumeIsolated { hideBanner() } }
+            finished()
+        }
     }
 }
 

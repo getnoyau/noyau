@@ -66,7 +66,8 @@ answers `bad-request`.
 
 `document` answers the reply of `readDocument()` of the Linux reader for the web page of the front window (`url`, `lines`,
 `links`, `fields`, `tabs`, `isTruncated`, `hasGap`); `closeWindow {window}` closes a window Noyau opened and no other. Neither
-has been tried in Safari, Firefox or Chrome yet.
+has been tried in Safari, Firefox or Chrome yet. Until then `drivers/macos.js` marks every page it gives with `hasGap`
+(`IS_DOCUMENT_READER_PROVEN`), so nothing is sent on its word.
 
 ## Updates and permissions
 
