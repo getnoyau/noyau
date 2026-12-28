@@ -5,7 +5,7 @@
 // package.json's version (test/changelog.test.js). A release translates it, then takes its notes from it (scripts/release-notes.mjs).
 export const CHANGELOG = [
   {
-    from: "0.367.0", to: "0.382.1", start: "2026-12-26", end: "2026-12-28",
+    from: "0.367.0", to: "0.383.0", start: "2026-12-26", end: "2026-12-28",
     en: { title: "Latest improvements", items: [
       "Comments: each network now says whether it is ready to send, and gives the one thing left to do. Noyau reads which account is signed in to your Chrome, without typing anything, and asks before it keeps it for the project. “Automatic” now means your own computer, the official APIs are an advanced choice, and you can start a round at any time.",
       "Comments: several projects can now comment from one Chrome, each with its own account. Noyau reads the signed-in account again before typing and before sending. If two projects need the same site, the second one waits its turn, and no other agent can act on that site meanwhile. If another account is in front, nothing is sent and the page says which one to choose.",
@@ -64,6 +64,11 @@ export const CHANGELOG = [
       "Archived agents that have a conversation are no longer deleted automatically when the archive is full, and long lists of archived agents open faster. An agent is also started again once its missing engine has been installed.",
       "Asking to remove an attachment from your backups now also removes it from older versions when the latest one no longer contains it.",
       "The merge queue refuses an extra branch name instead of silently ignoring it.",
+      "Comments: on Linux, Noyau can now answer the comments under your own YouTube videos and Instagram posts from your computer, without an API. You allow it for each network. It proves that the post is yours, checks the account and the comment again before it types and before it publishes, gives you 3 seconds to stop it, and marks an answer as sent only when the site shows it.",
+      "Complaints, refunds, comments that already have answers and anything Noyau cannot prove wait for you. On a Mac this needs the next version of the helper app: until then you answer by hand, or through Noyau for Chrome when it is connected.",
+      "When the project vault already holds the key a plugin or playbook needs, \"Create it for me\" says so and connects it in one tap, without a browser or an agent, and a key connected by a playbook can be given to your plugins too.",
+      "Finding a project's social accounts no longer offers sample profiles written in tests, nor those of Noyau's own program when an agent of the project works there.",
+      "Two backups made within the same second are now always kept in the right order.",
     ] },
   },
   {
