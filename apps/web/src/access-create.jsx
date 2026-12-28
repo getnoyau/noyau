@@ -30,7 +30,7 @@ function Parts({ service }) {
 }
 
 // A key just connected for a playbook: the installed plugins that take the same one, one tap each, never alone.
-function AlsoUse({ api, serviceId, used, busy, onUse }) {
+function AlsoUse({ api, serviceId, used, busy, variant = "primary", onUse }) {
   const [plugins, setPlugins] = useState([]);
   useEffect(() => {
     let isShown = true;
@@ -38,7 +38,7 @@ function AlsoUse({ api, serviceId, used, busy, onUse }) {
     return () => { isShown = false; };
   }, [api]);
   return plugins.flatMap((plugin) => (used.includes(plugin.id) ? [] : (plugin.connections || []).filter((item) => item.create === serviceId).slice(0, 1).map((item) => (
-    <Button key={plugin.id} variant="primary" busy={busy === `share:${plugin.id}`} onClick={() => onUse(plugin.id, item.id)}>{tr("accessCreate.alsoUse", plugin.name)}</Button>
+    <Button key={plugin.id} variant={variant} busy={busy === `share:${plugin.id}`} onClick={() => onUse(plugin.id, item.id)}>{tr("accessCreate.alsoUse", plugin.name)}</Button>
   ))));
 }
 
@@ -64,7 +64,7 @@ export function KeyAlsoUse({ api, project, serviceId, given = [] }) {
   const used = [...given, ...(setup?.status === "failed" ? setup.origins.filter((item) => item.served) : setup?.origins || []).map((item) => item.plugin).filter(Boolean)];
   return <div className="nykey-share" data-testid="access-also-use">
     {error && <Banner tone="error">{error}</Banner>}
-    <div className="nykey-actions"><AlsoUse api={api} serviceId={serviceId} used={used} busy={busy} onUse={share} /></div>
+    <div className="nykey-actions"><AlsoUse api={api} serviceId={serviceId} used={used} busy={busy} variant="secondary" onUse={share} /></div>
   </div>;
 }
 

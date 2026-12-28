@@ -19,4 +19,7 @@
 .nykey-lock .vault-lock { margin-top: 0; }
 @keyframes nykey-turn { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .nykey-now svg { animation: none; } }
-@media (max-width: 600px) { .nykey-parts { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 600px) {
+  .nykey-parts { grid-template-columns: minmax(0, 1fr); }
+  .nykey-share .nykey-actions > * { flex: 1; }
+}
