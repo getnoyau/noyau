@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { setTimeout as pause } from "node:timers/promises";
 import { test } from "node:test";
 import { alertText, ALERT_LANGUAGES } from "./person-alert-texts.js";
-import { createPersonAlert } from "./person-alert.js";
+import { createPersonAlert, isNoyauWindow } from "./person-alert.js";
 import { systemNotifier } from "./system-notify.js";
 
 const FAST = { raiseDelayMs: 5, retryMs: 5, watchMs: 5 };
@@ -135,4 +135,18 @@ test("only a web address is opened; the idle time reads each system's answer", a
   assert.equal(await commands("linux", () => { throw new Error("no such service"); }).notifier.idleMs(), null);
   const missing = commands("linux", () => { throw Object.assign(new Error("spawn notify-send ENOENT"), { code: "ENOENT" }); });
   assert.deepEqual(await missing.notifier.notify({ title: "t", body: "b" }), { ok: false, reason: "missing" });
+});
+
+test("Noyau's window is found under the titles each browser gives it, and nothing else passes for it", () => {
+  const yes = [
+    { title: "Noyau", app: "Firefox", appId: "org.mozilla.firefox" }, { title: "● Noyau", app: "Safari", appId: "com.apple.Safari" },
+    { title: "Personnel — Noyau", app: "Safari", appId: "com.apple.Safari" }, { title: "Noyau - Google Chrome - Alex", app: "Google Chrome", appId: "com.google.Chrome" },
+    { title: "● Noyau — Mozilla Firefox", app: "firefox" }, { title: "Noyau - Profile 1 - Microsoft​ Edge", app: "msedge" }, { title: "Noyau", app: "Noyau", appId: "com.getnoyau.app" },
+  ];
+  const no = [
+    { title: "Firefox", app: "Firefox", appId: "org.mozilla.firefox" }, { title: "Noyau", app: "Finder", appId: "com.apple.finder" },
+    { title: "noyau — zsh", app: "Terminal", appId: "com.apple.Terminal" }, { title: "YouTube — Noyau", app: "Firefox", appId: "org.mozilla.firefox" }, { title: "Noyau releases - GitHub", app: "firefox" },
+  ];
+  for (const window of yes) assert.equal(isNoyauWindow(window), true, JSON.stringify(window));
+  for (const window of no) assert.equal(isNoyauWindow(window), false, JSON.stringify(window));
 });

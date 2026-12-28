@@ -32,9 +32,10 @@ export function createWaitingAlerts({ screenControl, notifier, inboxNotify, name
   const isAskingEnable = (sessionId) => () => screenControl.pendingRequests().some((item) => item.sessionId === sessionId);
 
   return {
-    // The last visible Noyau page of the owner: where to send them, and in which language.
-    notePage({ origin, language }) {
-      if (/^https?:\/\/[^\s/]+$/.test(origin || "")) page = { ...page, origin };
+    // The owner's last visible Noyau page. Its address counts only from a browser of this computer: a phone's would send the
+    // computer to an address where its browser may not be signed in. The language counts from any page.
+    notePage({ origin, language, isThisComputer = false }) {
+      if (isThisComputer && /^https?:\/\/[^\s/]+$/.test(origin || "")) page = { ...page, origin };
       if (ALERT_LANGUAGES.includes(language)) page = { ...page, language };
     },
     confirm: (sessionId, confirmation) => send(sessionId, {

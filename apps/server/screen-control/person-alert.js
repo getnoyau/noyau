@@ -8,8 +8,15 @@ const TYPING_MS = 5000;
 const WATCH_MS = 1000;
 const GIVE_UP_MS = 30 * 60_000;
 const MAX_REMEMBERED = 500;
-// A tab or window of Noyau, as a browser titles it: never a terminal or a folder that merely has the word.
-const NOYAU_WINDOW = /^(?:● )?Noyau(?:$| [—–-] )/;
+const BROWSERS = /firefox|safari|chrom|brave|edge|vivaldi|opera|librewolf|epiphany|\barc\b|\bzen\b|^noyau\b/i;
+
+// A window of a browser, or of Noyau's own app, showing Noyau: "Noyau", "Noyau — Mozilla Firefox", "Noyau - Google Chrome - Alex",
+// and Safari's "Profile — Noyau". Never a terminal or a folder that merely has the word; a window with no page title is not told apart.
+export function isNoyauWindow({ title = "", app = "", appId = "" }) {
+  if ((app || appId) && !BROWSERS.test(app) && !/firefox|safari|chrom|brave|edge|vivaldi|opera|noyau/i.test(appId)) return false;
+  const parts = String(title).replace(/^● /, "").split(/ [—–-] /).map((part) => part.replace(/^● /, ""));
+  return parts[0] === "Noyau" || (/safari/i.test(`${app} ${appId}`) && parts.at(-1) === "Noyau");
+}
 
 export function createPersonAlert({ notifier, text, raiseDelayMs = RAISE_DELAY_MS, retryMs = RETRY_MS, watchMs = WATCH_MS, now = () => Date.now(), isEnabled = () => true }) {
   const seen = new Set();
@@ -32,7 +39,7 @@ export function createPersonAlert({ notifier, text, raiseDelayMs = RAISE_DELAY_M
   async function bringForward(url, driver) {
     const windows = driver?.windows ? await driver.windows().catch(() => []) : [];
     const front = windows.find((item) => item.isActive);
-    const noyau = windows.find((item) => NOYAU_WINDOW.test(String(item.title || "")));
+    const noyau = windows.find(isNoyauWindow);
     if (!(noyau && await driver.focusWindow?.(noyau.id).catch(() => false))) await notifier.open(url);
     return async () => { if (front && front.id !== noyau?.id) await driver.focusWindow?.(front.id); };
   }
