@@ -148,14 +148,41 @@ public static class N
     static HookProc keyProc, mouseProc;
     static long lastMotion;
 
+    [DllImport("user32.dll")] static extern bool RegisterHotKey(IntPtr h, int id, uint modifiers, uint vk);
+    [DllImport("user32.dll", SetLastError = true)] static extern bool PostMessageW(IntPtr h, uint message, IntPtr wParam, IntPtr lParam);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern uint RegisterWindowMessageW(string name);
+    // A message no program listens to (not WM_NULL, which Windows lets through to an administrator's window).
+    static readonly uint PROBE = RegisterWindowMessageW("NoyauReachable");
+    static int ownEscapeAt = unchecked(Environment.TickCount - 60000);
+
+    // Refused here from now on, even when the server is too stuck to hear it. A new host starts a new turn.
+    static void Stop()
+    {
+        if (isStopped) return;
+        isStopped = true;
+        ThreadPool.QueueUserWorkItem(delegate { ReleaseAll(); });
+        Event("stop");
+    }
+
+    // Windows drops what a program sends to a window of an administrator without saying so.
+    static void AssertReachable(IntPtr window)
+    {
+        if (window != IntPtr.Zero && !PostMessageW(window, PROBE, IntPtr.Zero, IntPtr.Zero) && Marshal.GetLastWin32Error() == 5)
+            throw new Exception("A window of an administrator is in front or under the pointer: Noyau cannot act on it. Ask the person to do this step.");
+    }
+
     static void HookLoop()
     {
         keyProc = KeyHook; mouseProc = MouseHook;
         IntPtr module = GetModuleHandleW(null);
         SetWindowsHookExW(13, keyProc, module, 0);
         SetWindowsHookExW(14, mouseProc, module, 0);
+        // The hooks see nothing while a window of an administrator has the focus: the stop shortcut is also asked of Windows
+        // itself (Ctrl+Alt+Escape, no repeat).
+        RegisterHotKey(IntPtr.Zero, 1, 0x4003, 0x1B);
         MSG msg;
-        while (GetMessageW(out msg, IntPtr.Zero, 0, 0) > 0) { }
+        // An Escape Noyau has just sent itself is not the person's.
+        while (GetMessageW(out msg, IntPtr.Zero, 0, 0) > 0) if (msg.message == 0x312 && unchecked(Environment.TickCount - ownEscapeAt) > 500) Stop();
     }
 
     static volatile bool isStopped;
@@ -173,6 +200,7 @@ public static class N
             int flags = Marshal.ReadInt32(lParam, 8);
             long extra = Marshal.ReadIntPtr(lParam, 16).ToInt64();
             bool own = (flags & 0x10) != 0 && extra == OWN.ToInt64();
+            if (own && Marshal.ReadInt32(lParam, 0) == 0x1B) ownEscapeAt = Environment.TickCount;
             if (!own)
             {
                 int message = wParam.ToInt32();
@@ -180,10 +208,7 @@ public static class N
                 bool isDown = message == 0x100 || message == 0x104;
                 if (isDown && vk == 0x1B && (GetAsyncKeyState(0x11) & 0x8000) != 0 && (GetAsyncKeyState(0x12) & 0x8000) != 0)
                 {
-                    // Refused here from now on, even when the server is too stuck to hear it. A new host starts a new turn.
-                    isStopped = true;
-                    ThreadPool.QueueUserWorkItem(delegate { ReleaseAll(); });
-                    Event("stop");
+                    Stop();
                     return (IntPtr)1;
                 }
                 Event("key");
@@ -275,6 +300,7 @@ public static class N
         uint flag = name == "right" ? (isDown ? MOUSE_RIGHTDOWN : MOUSE_RIGHTUP) : name == "middle" ? (isDown ? MOUSE_MIDDLEDOWN : MOUSE_MIDDLEUP) : (isDown ? MOUSE_LEFTDOWN : MOUSE_LEFTUP);
         List<INPUT> l = new List<INPUT>(); l.Add(Mouse(flag, 0, 0, 0));
         POINT at; bool isOnShell = !GetCursorPos(out at) || IsShellWindow(GetAncestor(WindowFromPoint(at), 2));
+        if (isDown) AssertReachable(GetAncestor(WindowFromPoint(at), 2));
         NoteOpening(isOnShell ? 1000 : 0, !isDown);
         Send(l);
         if (isDown) heldButtons.Add(name); else heldButtons.Remove(name);
@@ -298,6 +324,7 @@ public static class N
     static void AssertKeyboard()
     {
         if (Front() == IntPtr.Zero || isKeyboardUnnamed) throw new Exception("No window has the keyboard: list the windows and focus one first.");
+        AssertReachable(Front());
     }
 
     // events: pairs (vk, isDown) of one chord, sent in one call so nothing interleaves with it.
@@ -380,9 +407,23 @@ public static class N
         return "{\"x\":" + (p.x - originX) + ",\"y\":" + (p.y - originY) + ",\"mask\":" + mask + "}";
     }
 
-    // The lock screen and the UAC prompt run on a desktop this process cannot open.
+    [DllImport("wtsapi32.dll")] static extern bool WTSQuerySessionInformationW(IntPtr server, int session, int infoClass, out IntPtr buffer, out int bytes);
+    [DllImport("wtsapi32.dll")] static extern void WTSFreeMemory(IntPtr buffer);
+
+    // WTSSessionInfoEx: the session's lock flag sits at byte 16, 0 when locked (Windows 8 and later).
+    static bool IsSessionLocked()
+    {
+        IntPtr info; int bytes;
+        if (!WTSQuerySessionInformationW(IntPtr.Zero, -1, 25, out info, out bytes)) return false;
+        try { return bytes >= 20 && Marshal.ReadInt32(info, 16) == 0; }
+        finally { WTSFreeMemory(info); }
+    }
+
+    // The UAC prompt and the password screen run on a desktop this process cannot open. The first lock screen of
+    // Windows 11 stays on the ordinary desktop: only the session says it is locked.
     public static string IsLocked()
     {
+        if (IsSessionLocked()) return "true";
         IntPtr desktop = OpenInputDesktop(0, false, 0x1);
         if (desktop == IntPtr.Zero) return "true";
         try { return Bool(!DesktopName(desktop).Equals("Default", StringComparison.OrdinalIgnoreCase)); }
