@@ -1085,6 +1085,8 @@
 .agent-chat-replying button { flex: none; width: 24px; height: 24px; border: 0; background: none; color: inherit; font-size: 17px; cursor: pointer; }
 .agent-chat-incident.mission { border-color: var(--line); border-left-color: var(--ny-state-working); background: transparent; }
 .agent-chat-incident.mission strong, .agent-chat-incident.mission header { color: var(--text); }
+.agent-chat-incident.notice { border-color: color-mix(in srgb, var(--violet) 27%, transparent); border-left-color: var(--violet); background: color-mix(in srgb, var(--violet) 8%, transparent); }
+.agent-chat-incident.notice header { color: var(--violet); }
 
 .autonomy-banner.mbar { padding: 0; gap: 0; }
 .mbar-head { display: flex; align-items: center; gap: 12px; min-height: 54px; padding: 6px max(14px, calc((100% - 1100px) / 2)); }

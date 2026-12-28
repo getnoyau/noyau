@@ -33,7 +33,7 @@ export function reviewTranscript(messages = []) {
   return { answer: answer?.text || null, exchange: firstNote < 0 ? [] : since.slice(firstNote).filter((message) => message !== answer) };
 }
 
-const speakerOf = (message) => (message.direction === "out" ? "You" : message.kind === "agent" ? message.from || "Agent" : "Founder");
+const speakerOf = (message) => (message.direction === "out" ? "You" : message.kind === "agent" ? message.from || "Agent" : message.kind === "notice" ? "Noyau" : "Founder");
 
 // Posted in the agent's usual conversation, which knows nothing of the review that ran beside it.
 export function handoffMessage({ projectName, n, findings, exchange, journalPath }) {

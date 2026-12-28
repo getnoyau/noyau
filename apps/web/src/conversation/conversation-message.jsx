@@ -291,6 +291,30 @@ export const ConversationFeedItem = React.memo(function ConversationFeedItem({
     );
   }
 
+  if (message.kind === "notice") {
+    // First sentence, then what the agent is told to do.
+    const [, summary = message.text, rest = ""] = /^([\s\S]+?[.?!])\s+([\s\S]+)$/.exec(message.text) || [];
+    return (
+      <>
+        <article className="agent-chat-incident notice" data-chat-id={message.stableId}>
+          <header>
+            <AppIcon name="refresh" size={14} />
+            <strong>Noyau</strong>
+            {isCurrentExecutingPrompt && <i className="agent-chat-exchange-working" title={tr("conversation.beingProcessed")} />}
+            {message.at ? <time>{messageTime(message.at, LOCALE)}</time> : null}
+          </header>
+          {!rest ? <p>{summary}</p> : (
+            <details className="agent-chat-mission">
+              <summary>{summary}</summary>
+              <p>{rest}</p>
+            </details>
+          )}
+        </article>
+        {skillCards}
+      </>
+    );
+  }
+
   const isUser = message.direction === "in";
   // Another agent wrote this: no account photo exists under its name.
   const fromAgent = isUser && message.kind === "agent" && Boolean(message.from);

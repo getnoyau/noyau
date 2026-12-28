@@ -6,6 +6,8 @@ import { OTHER_PROJECT_NOTICE } from "../../packages/shared/inter-agent-thread.j
 const withoutNotice = (text) => (text.startsWith(OTHER_PROJECT_NOTICE) ? text.slice(OTHER_PROJECT_NOTICE.length).trim() : text);
 const INTER_AGENT = /^\[Message inter-agent de « ([^»]+?) »\]:?\s*/;
 const INCIDENT = /^\[(?:Incident|Check|Contrôle)\]\s*/;
+// Noyau speaking for itself: a mission to continue, an answer given on a board, the screen handed back.
+const NOTICE = /^\[Noyau\]\s*/;
 const MISSION_CYCLE = /^\[Mission\]\s*/;
 // Codex also injects its environment context and AGENTS.md instructions as "user" messages.
 const SKIPPED_USER = /^(<(command-|local-command|task-notification|bash-|user-prompt-submit-hook|environment_context>|user_instructions>|turn_aborted>)|# AGENTS\.md instructions for |\[Request interrupted|Caveat: |This session is being continued)/;
@@ -49,6 +51,7 @@ export function classifyUserText(raw, creator = null) {
   // Sent by Noyau's monitoring, never by the founder.
   if (INCIDENT.test(text)) return { from: "Noyau", kind: "incident", text: text.replace(INCIDENT, "").trim() || text };
   if (MISSION_CYCLE.test(text)) return { from: "Mission", kind: "incident", text: text.replace(MISSION_CYCLE, "").trim() || text };
+  if (NOTICE.test(text)) return { from: "Noyau", kind: "notice", text: text.replace(NOTICE, "").trim() || text };
   const delegate = parseDelegate(text);
   if (delegate.delegated) return { from: null, kind: "founder", delegated: true, text: delegate.text };
   if (SKIPPED_USER.test(text)) return null;

@@ -28,7 +28,7 @@ export const packetId = () => crypto.randomBytes(3).toString("hex");
 
 const isRequest = (message) => message.direction === "in" && message.kind !== "incident" && !message.pending;
 const isReply = (message) => message.direction === "out" && message.final !== false;
-const speaker = (message, source) => (message.direction === "out" ? source : message.kind === "agent" ? `agent ${message.from || "unknown"}` : message.kind === "incident" ? "Noyau" : "founder");
+const speaker = (message, source) => (message.direction === "out" ? source : message.kind === "agent" ? `agent ${message.from || "unknown"}` : ["incident", "notice"].includes(message.kind) ? "Noyau" : "founder");
 
 const dateOf = (at) => {
   const time = typeof at === "number" ? at : Date.parse(at || "");

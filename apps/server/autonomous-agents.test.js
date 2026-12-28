@@ -300,6 +300,19 @@ test("dueIncidents and wakeBlocker respect the bounds", () => {
   assert.equal(wakeBlocker({ autonomy: { wakesThisHour: 9, wakeHourAt: new Date(START - 2 * 3_600_000).toISOString() }, now: START }), null, "heure écoulée: compteur remis à zéro");
 });
 
+test("what Noyau writes itself is not shown as the founder's message", () => {
+  const text = 'Mission "Launch": continue with "Build" (#a1b2c3).';
+  assert.deepEqual(classifyUserText(`[Noyau] ${text}`), { from: "Noyau", kind: "notice", text });
+  assert.equal(classifyUserText("What does [Noyau] mean?").kind, "founder");
+  const { main, founderMessages } = splitInterAgent([
+    { direction: "in", kind: "agent", from: "Atlas", stableId: "1", text: "Go" },
+    { direction: "in", kind: "notice", from: "Noyau", text },
+    { direction: "out", text: "Done, the build is green." },
+  ]);
+  assert.deepEqual(main.map((message) => message.kind || message.text), ["agent", "notice", "Done, the build is green."]);
+  assert.deepEqual(founderMessages.map((message) => message.text), ["Done, the build is green."]);
+});
+
 test("incidents do not pass as founder messages", () => {
   const classified = classifyUserText("[Incident] Problème détecté par la surveillance de Noyau :\n- Module « Bot » en échec");
   assert.equal(classified.kind, "incident");

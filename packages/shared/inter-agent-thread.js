@@ -24,7 +24,7 @@ export function splitInterAgent(messages) {
       current = { id: message.stableId, message, replies: [] };
       exchanges.push(current);
       main.push({ ...message, exchange: current });
-    } else if (message.direction === "in" && message.kind === "incident") {
+    } else if (message.direction === "in" && ["incident", "notice"].includes(message.kind)) {
       current = null;
       main.push(message);
     } else if (message.direction === "in") {
@@ -39,7 +39,7 @@ export function splitInterAgent(messages) {
       main.push(message);
     }
   }
-  return { main, exchanges, founderMessages: main.filter((message) => !message.exchange && message.kind !== "incident") };
+  return { main, exchanges, founderMessages: main.filter((message) => !message.exchange && !["incident", "notice"].includes(message.kind)) };
 }
 
 export function oneLine(text, max = 110) {

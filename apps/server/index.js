@@ -2123,7 +2123,7 @@ const autonomousAgents = new AutonomousAgents({
     if (await sendPending(id)) return "busy";
     const { messages = [] } = await readAgentConversation(metadata, { handover, agentMap, working: false });
     const last = messages.filter((message) => !(message.direction === "in" && message.kind === "incident")).at(-1);
-    return last?.direction === "in" && last.kind === "founder" ? "founder" : null;
+    return last?.direction === "in" && ["founder", "notice"].includes(last.kind) ? "founder" : null;
   },
   freshStart: freshStartSession,
   // Key the journal by agent identity so it survives engine switches and disabling.

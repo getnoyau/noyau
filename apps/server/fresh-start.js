@@ -20,7 +20,7 @@ export function freshStartPrompt({ messages = [], name = "this agent", maxReques
   lines.push(inProgress
     ? "Work was in progress when your context was cleared. Check the repository, tasks and files first. Do not repeat completed work. Resume immediately and finish without waiting for more instructions."
     : "No work appeared to be in progress. Check the current state and finish any outstanding requests below. Otherwise, summarize your status in one sentence and wait.");
-  if (unanswered.length) lines.push("", "First priority — unanswered requests:", ...unanswered.map((message) => `- ${message.kind === "incident" ? "Incident reported by Noyau: " : message.kind === "agent" ? `${message.from || "Agent"}: ` : ""}${clip(message.text, 2000)}`));
+  if (unanswered.length) lines.push("", "First priority — unanswered requests:", ...unanswered.map((message) => `- ${message.kind === "incident" ? "Incident reported by Noyau: " : message.kind === "agent" || message.kind === "notice" ? `${message.from || "Agent"}: ` : ""}${clip(message.text, 2000)}`));
   // Background subagents live inside the replaced process: they die with it and nothing else remembers their brief.
   if (interrupted.length) lines.push("", "The restart stopped these subagents before they finished. Check their work, then restart them or finish it yourself:", ...interrupted.map((item) => [
     `- ${item.description || item.id}${item.worktreePath ? ` (worktree: ${item.worktreePath})` : ""}`,

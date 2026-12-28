@@ -571,7 +571,7 @@ export class AgentMapService {
           continue;
         }
         node.activity += 1;
-        if (event.kind === "incident") continue;
+        if (event.kind === "incident" || event.kind === "notice") continue;
         const source = event.kind === "founder" ? "founder" : resolveAgent(event.from);
         graph.addLink(source, nodeId, event.kind === "founder" ? "founder" : "message", { at: event.at });
         if (graph.nodes.has(source)) graph.nodes.get(source).activity += 1;

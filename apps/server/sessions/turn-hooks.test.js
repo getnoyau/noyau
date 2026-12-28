@@ -156,6 +156,11 @@ for (const assistant of ["claude", "codex"]) {
     await stop();
     await settle();
     assert.equal(feed.length, 2);
+    // The founder answered on a board: they wait for what follows.
+    await append("[Noyau] The founder answered 'Yes' to: Go?");
+    await stop();
+    await settle();
+    assert.equal(feed.length, 3);
     await append("[Mission] Next cycle: check the board.");
     assert.equal((await stop()).body.reason, "inter-agent");
   });

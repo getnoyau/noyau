@@ -209,6 +209,28 @@ for (const [width, theme] of [[1280, 'noyau'], [1280, 'light'], [390, 'noyau'], 
  for (const scope of ['.agent-chat-exchange-marker','.agent-chat-message.assistant']) expect(await auditUi(page,{scope})).toEqual([]);
  await page.screenshot({ path: shotPath(`agent-logos-${width}-${theme}.png`) });
 });
+for (const width of [1280, 390]) for (const theme of ['dark', 'light']) test(`what Noyau writes itself never looks like the founder's message at ${width} ${theme}`, async ({ page }) => {
+  await page.addInitScript(() => { window.fixtureMessages = [
+    { direction: 'in', kind: 'founder', text: 'Prepare the launch', at: 1 },
+    { direction: 'out', kind: 'reply', text: 'The site is ready.', at: 2, final: true },
+    { direction: 'in', kind: 'notice', from: 'Noyau', text: 'Mission "Launch": continue with "Publish the post" (#a1b2c3). If you need the founder, mark it blocked with the exact question. Otherwise do the work and record its proof.', at: 3 },
+    { direction: 'out', kind: 'reply', text: 'The post is written.', at: 4, final: true },
+    { direction: 'in', kind: 'notice', from: 'Noyau', text: 'The founder answered Yes to: Publish it?', at: 5 },
+    { direction: 'out', kind: 'reply', text: 'It is published.', at: 6, final: true },
+  ]; });
+  await page.setViewportSize({ width, height: 844 });
+  await page.goto(`/e2e/agent-conversation-themed.html?theme=${theme}`);
+  const notices = page.locator('.agent-chat-incident.notice');
+  await expect(notices).toHaveCount(2);
+  await expect(notices.first().locator('header')).toContainText('Noyau');
+  await expect(page.locator('.agent-chat-message.user')).toHaveCount(1);
+  await expect(page.locator('.agent-chat-feed')).toContainText('It is published.');
+  await expect(notices.first().locator('summary')).toHaveText('Mission "Launch": continue with "Publish the post" (#a1b2c3).');
+  await notices.first().locator('summary').click();
+  await expect(notices.first().locator('p')).toHaveText(/^If you need the founder.*record its proof\.$/);
+  expect(await auditUi(page, { scope: '.agent-chat-incident.notice' })).toEqual([]);
+  await page.screenshot({ path: shotPath(`noyau-notice-${width}-${theme}.png`) });
+});
 test('inter-agent exchanges stay marked, their final reply shows to the founder and stays in the thread',async({page})=>{
  await page.addInitScript(()=>{window.fixtureMessages=[{direction:'in',kind:'founder',text:'Ma demande',at:1},{direction:'out',kind:'reply',text:'Réponse au fondateur',at:2,final:true},{direction:'in',kind:'agent',from:'Media Studio',text:'Baisse le prix à 5 euros',at:3},{direction:'out',kind:'reply',text:'Prix baissé',at:4,final:true}];});
  await page.goto('/e2e/agent-conversation.html');
