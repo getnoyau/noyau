@@ -10,6 +10,7 @@ import { AccountLeases } from "./account-leases.js";
 import { readAccountOnPost } from "./account-readers.js";
 import { ClaimPress } from "./claim-press.js";
 import { CommentService } from "./comment-service.js";
+import { CommentSendGuard } from "./send-guard.js";
 import { SendNotices } from "./send-notices.js";
 
 const BY = { agentId: "a1", name: "Agent", profileId: "me" };
@@ -333,4 +334,26 @@ test("without a claim the agent of the comments only reads where our answers go,
   const asked = [];
   await it.press.act("another-agent", { type: "press", key: "Enter" }, async (action) => { asked.push(action.type); });
   assert.deepEqual(asked, ["press"]);
+});
+
+test("the real screen: refused as such while the answer is claimed, and only for looking once a Stop left the text in the box", async (t) => {
+  for (const network of ["youtube", "instagram"]) {
+    const it = await start(t, network, "screen");
+    const guard = new CommentSendGuard({ leases: it.leases, readsOnly: (sessionId) => (sessionId === "a1" ? it.press.readsOnly(sessionId) : []) });
+    const screen = (action, sessionId = "a1", windows = [{ url: it.site.url }]) => guard.assertScreenAction({ sessionId, profileId: "me", actor: "agent", action, windows });
+    const PRESSES = [{ type: "click", x: 1, y: 2 }, { type: "click", label: it.publishLabel }, { type: "type", text: "more" }, { type: "press", key: "Enter" }];
+    for (const action of PRESSES) assert.throws(() => screen(action), code("notClaimed"));
+    await it.claim();
+    await it.act({ type: "click", selector: "Reply" });
+    await it.act({ type: "type", selector: it.fieldNow(), text: ANSWER });
+    for (const action of PRESSES) assert.throws(() => screen(action), code("leaseScreen"));
+    it.stop("a1");
+    await it.stopping;
+    assert.ok(it.site.box.value.includes(ANSWER));
+    for (const action of PRESSES) assert.throws(() => screen(action), code("notClaimed"));
+    screen({ type: "scroll", deltaY: 100 });
+    screen(PRESSES[0], "a1", [{ url: "https://mail.example.com/" }]);
+    screen(PRESSES[0], "a2");
+    assert.equal(it.site.answers.length, 0);
+  }
 });

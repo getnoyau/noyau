@@ -577,7 +577,7 @@ test("while another comment holds this Chrome, the server reads the address of t
   const refusal = (place) => { asked.push(place); throw Object.assign(new Error("in use"), { statusCode: 409, code: "accountBusy" }); };
   let isHeld = false;
   h.sendGuard.leases = {
-    needsAddress: () => isHeld, assertOpen: () => {},
+    needsAddress: () => isHeld, forSession: () => null, assertOpen: () => {},
     assertAction: ({ pageUrl, isApart }) => { if (isHeld) refusal([pageUrl, isApart]); },
     assertScreen: ({ windows }) => { if (isHeld && windows !== undefined) refusal(windows); },
   };
@@ -598,7 +598,57 @@ test("while another comment holds this Chrome, the server reads the address of t
   isHeld = false;
   await h.call("agent-a2", "POST", "/api/sessions/agent-a2/screen/action", { type: "click", x: 1, y: 2 });
   isHeld = true;
-  h.screenSessions.get("agent-a2").browserWindows = async () => [{ url: "https://www.instagram.com/", active: false }];
+  h.screenSessions.get("agent-a2").shownBrowsers = async () => [{ url: "https://www.instagram.com/", active: false }];
   assert.equal((await h.call("agent-a2", "POST", "/api/sessions/agent-a2/screen/action", { type: "click", x: 1, y: 2 })).json.code, "accountBusy");
   assert.deepEqual(asked.at(-1), [{ url: "https://www.instagram.com/", active: false }]);
+});
+
+test("an agent that answers under our own posts only looks at their pages on the real screen too: no click, no typing, no key before a claim", async (t) => {
+  const h = await startHarness(t);
+  const WATCH = "https://www.youtube.com/watch?v=abc123";
+  const [mail, video, unknown] = [{ title: "Mail", url: "https://mail.example.com/" }, { title: "Version 2", url: WATCH }, { title: "Loading", url: "" }];
+  const projectOf = { "agent-a1": "proj-a", "agent-a2": "proj-a", "agent-b1": "proj-b" };
+  h.sendGuard.readsOnly = (sessionId) => h.comments.readsOnly({ projectId: projectOf[sessionId], sessionId });
+  await h.comments.setNetwork("proj-a", "youtube", { ownAnswersOn: true, handle: "acme", ownMode: "browserAuto", confirmOwnConsent: true });
+  const act = (agent, action, as = agent) => h.call(as, "POST", `/api/sessions/${agent}/screen/action`, action);
+  const PRESSES = [{ type: "click", x: 1, y: 2 }, { type: "click", label: "Reply" }, { type: "type", text: "Hello" }, { type: "press", key: "Enter" }, { type: "drag", from: { x: 1, y: 1 }, to: { x: 2, y: 2 } }, { type: "open-app", name: "Notes" }, { type: "Click", x: 1, y: 2 }];
+  const LOOKS = [{ type: "read" }, { type: "windows" }, { type: "scroll", deltaY: 300 }, { type: "open", url: WATCH }, { type: "focus", id: 1 }, { type: "wait", ms: 1 }];
+  const reached = [];
+  let shown = [mail, video];
+  let reads = 0;
+  for (const agent of ["agent-a1", "agent-a2"]) {
+    await act(agent, { type: "read" });
+    const screen = h.screenSessions.get(agent);
+    screen.shownBrowsers = async () => { reads += 1; return shown; };
+    screen.act = async (_actor, action, options) => { await options?.recheck?.(); reached.push(action.type); return { ok: true }; };
+    screen.clickNamed = async (_label, { recheck }) => { await recheck?.(); reached.push("click"); return { ok: true }; };
+  }
+  // This agent does not run this project's comments.
+  assert.equal((await act("agent-a1", PRESSES[0])).status, 200);
+  assert.equal(reads, 0, "nothing is read for the others");
+  await h.comments.startRound("proj-a", { agentId: "agent-a1", name: "Agent A1", profileId: PRIMARY_PROFILE });
+
+  reached.length = 0;
+  for (const [name, windows] of Object.entries({ "our video, even behind another window": [mail, video], "an address that could not be read": [mail, unknown], "windows that could not be read": null })) {
+    shown = windows;
+    for (const action of PRESSES) {
+      const refused = await act("agent-a1", action);
+      assert.deepEqual([refused.status, refused.json.code], [403, "notClaimed"], `${name}: ${action.type}`);
+      assert.match(refused.json.error, /^Claim the answer first: before that, this page is only for reading/);
+    }
+    for (const action of LOOKS) assert.equal((await act("agent-a1", action)).status, 200, `${name}: ${action.type}`);
+    assert.equal((await act("agent-a2", PRESSES[0])).status, 200, "another agent");
+    assert.equal((await act("agent-a1", PRESSES[0], "owner-a")).status, 200, "the person");
+  }
+  assert.equal(reached.length, 3 * (LOOKS.length + 2), "no refused action reached the screen");
+
+  for (const windows of [[mail], []]) {
+    shown = windows;
+    for (const action of PRESSES.slice(0, 4)) assert.equal((await act("agent-a1", action)).status, 200, `another site: ${action.type}`);
+  }
+  // The page can load between the first check and the click.
+  const screen = h.screenSessions.get("agent-a1");
+  screen.act = async (_actor, _action, { recheck }) => { shown = [video]; await recheck(); throw new Error("clicked"); };
+  shown = [mail];
+  assert.equal((await act("agent-a1", { ...PRESSES[0], recheck: null })).json.code, "notClaimed");
 });

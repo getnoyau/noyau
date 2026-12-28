@@ -4,7 +4,7 @@
 // Then the server looks for the answer on the page: nothing else says that it was sent. Comments on others' posts keep their own rules.
 import { isOnNetwork } from "./account-readers.js";
 import { WITH_REPLY_BUTTON, buttonAt, isReplyLabel, mentionOf, readIncoming, showsAnswer } from "./own-posts.js";
-import { sanitizePreparedText } from "./send-guard.js";
+import { notClaimed, sanitizePreparedText } from "./send-guard.js";
 import { isActing, isPublish, showsMore } from "./site-labels.js";
 
 const TYPES = new Set(["type", "fill"]);
@@ -85,7 +85,7 @@ export class ClaimPress {
       const control = this.controlOf(page, asked);
       if ((control.href || showsMore(control.label)) && !isActing(control.label)) return perform(clickAt(tab, control.center));
     }
-    throw fail("Claim the answer first: before that, this page is only for reading (open, read, scroll, show more).", 403, "notClaimed");
+    throw notClaimed();
   }
 
   async onClaim(lease, asked, perform) {

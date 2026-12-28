@@ -134,3 +134,38 @@ test("a protected window is neither read nor clicked", async (t) => {
   await assert.rejects(session.clickNamed("Copy"), { statusCode: 403 });
   assert.deepEqual(driver.clicks, []);
 });
+
+test("the caller's refusal is asked again after the 3 seconds, for a click by place or by text, and after each Enter of a text", async (t) => {
+  let isRefused = false;
+  const recheck = async () => { if (isRefused) throw new Error("only for reading"); };
+  const typed = [];
+  const { driver, session } = await open(t, [control("Reply", 100, 100)], { mode: "supervised", type: async (part) => { typed.push(part); if (part === "\n") isRefused = true; } });
+  session.planApproved = true;
+  session.stopWindow.run = async () => { isRefused = true; return false; };
+  await assert.rejects(session.clickNamed("Reply", { recheck }), /only for reading/);
+  isRefused = false;
+  await assert.rejects(session.act("agent", { type: "click", x: 100, y: 100 }, { recheck }), /only for reading/);
+  assert.deepEqual(driver.clicks, []);
+  isRefused = false;
+  session.stopWindow.run = async () => false;
+  await assert.rejects(session.act("agent", { type: "type", text: "address\nmore" }, { recheck }), /only for reading/);
+  assert.deepEqual(typed, ["address", "\n"]);
+});
+
+test("the browser windows shown: one that the accessibility service misses counts, without an address", async (t) => {
+  const window = (title, over = {}) => ({ id: title, title, app: "Google-chrome", x: 0, y: 0, width: 1280, height: 800, isActive: false, ...over });
+  const [mail, video] = [{ title: "Mail", url: "https://mail.example.com/" }, { title: "Video", url: "https://www.youtube.com/watch?v=1" }];
+  const urls = async (listed, windows) => {
+    const { session } = await open(t, [], { chromeWindows: async () => listed, windows: async () => windows });
+    return (await session.shownBrowsers())?.map(({ url }) => url) ?? null;
+  };
+  assert.deepEqual(await urls([mail, video], [window("Mail"), window("Video"), window("Notes", { app: "gedit" })]), [mail.url, video.url]);
+  assert.deepEqual(await urls([mail], [window("Mail"), window("Video", { app: "firefox" })]), [mail.url, ""], "missed");
+  assert.deepEqual(await urls([mail], [window("Mail"), window("Video", { isMinimized: true })]), [mail.url], "a minimised one is out of reach");
+  assert.deepEqual(await urls([mail], [window("Mail", { isMinimized: true }), window("Video")]), [mail.url, ""], "the one listed is the minimised one");
+  assert.deepEqual(await urls([], [window("Notes", { app: "gedit" })]), []);
+  assert.deepEqual(await urls([], [window("Video")]), [""]);
+  const { session } = await open(t, [], { chromeWindows: async () => [mail], windows: async () => { throw new Error("silent"); } });
+  assert.equal(await session.shownBrowsers(), null);
+  assert.equal(await (await open(t, [])).session.shownBrowsers(), null, "no accessibility service");
+});

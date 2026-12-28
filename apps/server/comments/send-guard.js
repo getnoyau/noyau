@@ -5,6 +5,7 @@
 // - Once typing starts: the tab is locked synchronously (and persisted on disk) against all further agent actions; the person's clicks still work.
 // - Scope is limited to the same person's profile: other users' browsers and screens are never affected, and unknown screen windows are not blocked.
 // - Confirmation reads only non-editable page text from the server (never agent-supplied text) and keeps nothing else of the page.
+import { isOnNetwork } from "./account-readers.js";
 import { holdsKeys, onOneLine } from "./typed-text.js";
 
 const NETWORK_HOSTS = {
@@ -28,6 +29,10 @@ const NETWORK_TITLE_HINTS = {
 const ALLOWED_WHILE_PREPARING = new Set(["scroll", "click", "type", "fill", "wait-text", "read"]);
 const fail = (message, statusCode = 403, code) => Object.assign(new Error(message), { statusCode, ...(code ? { code } : {}) });
 const hostMatches = (hostname, allowed) => hostname === allowed || hostname.endsWith(`.${allowed}`);
+// On the real screen these change nothing in a page. Everything else can press a button or write in a box.
+const SCREEN_LOOKS = new Set(["read", "windows", "scroll", "move", "open", "focus", "wait", "release"]);
+// Without a claim, the pages our answers go to are only read: a stopped or finished answer may still be in the box.
+export const notClaimed = () => fail("Claim the answer first: before that, this page is only for reading (open, read, scroll, show more).", 403, "notClaimed");
 const normalizeSpace = (text) => String(text ?? "").replace(/\s+/g, " ").trim();
 
 // Line breaks are removed before typing because Enter sends on Instagram, Facebook, TikTok, Threads, X and YouTube.
@@ -38,8 +43,10 @@ function hostOf(value) {
 }
 
 export class CommentSendGuard {
-  constructor({ now = () => Date.now(), onLock = null, onRelease = null, leases = null } = {}) {
+  constructor({ now = () => Date.now(), onLock = null, onRelease = null, leases = null, readsOnly = () => [] } = {}) {
     this.now = now;
+    // readsOnly(sessionId): the networks whose pages this agent only reads without a claim (comment-service.js).
+    this.readsOnly = readsOnly;
     // A claimed comment holds its site in this Chrome: asked at the same places as the locks below.
     this.leases = leases;
     this.onLock = onLock;
@@ -205,6 +212,15 @@ export class CommentSendGuard {
     return actor !== "user" && Boolean(this.leases?.needsAddress({ sessionId, profileId }));
   }
 
+  // The same question for the real screen, where an agent that answers under our own posts is held to its pages too.
+  needsWindows({ sessionId, profileId = "", actor, action = {} }) {
+    return this.needsAddress({ sessionId, profileId, actor }) || (actor !== "user" && this.isHeldToReading(sessionId, action));
+  }
+
+  isHeldToReading(sessionId, action) {
+    return !SCREEN_LOOKS.has(String(action?.type || "")) && this.readsOnly(sessionId).length > 0;
+  }
+
   // Called before executing any action in a browser session (click, type, press, navigate, script, upload, fill-secret, etc.).
   // For type/fill: verifies exact match with the card text and locks synchronously BEFORE typing starts, recording browserKind.
   // pageUrl: the address the server has just read in this agent's page, asked when needsAddress says so.
@@ -276,6 +292,11 @@ export class CommentSendGuard {
   assertScreenAction({ sessionId, profileId = "", actor, frontWindow = null, windows, action = {} }) {
     if (actor === "user") return;
     this.leases?.assertScreen({ sessionId, profileId, windows, action });
+    // One click or one key reaches any window shown, and one whose address is unknown may be such a page.
+    if (windows !== undefined && this.isHeldToReading(sessionId, action)) {
+      const networks = this.readsOnly(sessionId);
+      if (!windows || windows.some(({ url }) => !url || networks.some((network) => isOnNetwork(network, url)))) throw notClaimed();
+    }
     if (!this.byCard.size) return;
     const own = this.forSession(sessionId);
     if (own) {

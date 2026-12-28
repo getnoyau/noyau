@@ -260,12 +260,16 @@ export function screenControlRoutes({ isCreatingKey = () => false, sendGuard = n
 
   router.post("/api/sessions/:id/screen/action", handle(null, async ({ request, actor, sessionId }) => {
     const profileId = store.get(sessionId)?.profileId || primaryProfileId;
-    if (actor === "agent") sendGuard?.assertScreenAction({ sessionId, profileId, actor, frontWindow: screenControl.get(sessionId)?.state()?.frontWindow || null, action: request.body || {} });
+    const asked = { sessionId, profileId, actor, action: request.body || {} };
+    if (actor === "agent") sendGuard?.assertScreenAction({ ...asked, frontWindow: screenControl.get(sessionId)?.state()?.frontWindow || null });
     const session = actor === "agent" ? await screenControl.acquire(sessionId) : openSession(sessionId);
-    const windows = actor === "agent" && sendGuard?.needsAddress?.({ sessionId, profileId, actor }) ? await session.browserWindows() : undefined;
-    if (actor === "agent") sendGuard?.assertScreenAction({ sessionId, profileId, actor, frontWindow: session.state()?.frontWindow || null, windows, action: request.body || {} });
+    const recheck = actor === "agent" && sendGuard ? async () => {
+      const windows = sendGuard.needsWindows(asked) ? await session.shownBrowsers() : undefined;
+      sendGuard.assertScreenAction({ ...asked, frontWindow: session.state()?.frontWindow || null, windows });
+    } : null;
+    await recheck?.();
     const { type, label, ...options } = request.body || {};
-    const step = actor === "agent" && type === "click" && label !== undefined ? await session.clickNamed(label, options) : await session.act(actor, actor === "agent" ? { ...(request.body || {}), fromShot: true } : request.body || {});
+    const step = actor === "agent" && type === "click" && label !== undefined ? await session.clickNamed(label, { ...options, recheck }) : await session.act(actor, actor === "agent" ? { ...(request.body || {}), fromShot: true } : request.body || {}, { recheck });
     return { step, state: session.state() };
   }));
 

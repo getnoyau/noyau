@@ -489,7 +489,8 @@ export class ScreenSession {
   }
 
   // One action at a time, in order; "turn" makes a running one stop as soon as the screen changes hands.
-  act(actor, action) {
+  // recheck: the caller's own refusal, asked again once the 3 s of the announcement are over and after each Enter of a text.
+  act(actor, action, { recheck = null } = {}) {
     const running = { turn: null, isStarted: false };
     const run = this.queue.then(async () => {
       this.assertCanAct(actor);
@@ -510,6 +511,7 @@ export class ScreenSession {
         // Before the checks, which hold for the moment of the click.
         if (type === "click") await pause(Math.max(0, this.lastPressAtMs + CLICK_GAP_MS - performance.now()));
         await this.superviseThenGuard(`${type}${action?.text ? ` "${String(action.text).slice(0, 30)}"` : ""}${action?.key ? ` ${action.key}` : ""}${type === "open-app" ? ` "${String(action.name || "").slice(0, 30)}"` : ""}`, UNGUARDED.has(type) ? null : async (options) => {
+          if (!options?.isRehearsal) await recheck?.();
           // Before the last check, so that nothing comes between it and the key.
           if (type === "press" && !options?.isRehearsal) await this.rememberScreen(actor, action);
           verdict = await this.assertNotDenied(action, null, options);
@@ -521,7 +523,7 @@ export class ScreenSession {
         check();
         if (actor === "agent" && MUTATING.has(action?.type)) this.isUnseen = true;
         running.isStarted = true;
-        const detail = await this.perform(actor, action || {}, check, verdict);
+        const detail = await this.perform(actor, action || {}, check, { ...verdict, recheck });
         const effect = actor === "agent" && NO_EFFECT[action?.type] && !action.skipsEffect ? await this.effectOf(action.type, check) : null;
         check();
         if (detail.silent) return { done: true };
@@ -548,7 +550,7 @@ export class ScreenSession {
   }
 
   // Clicks the control of the window in front that shows this text, in any application the accessibility tree covers.
-  clickNamed(name, { intent, button, count } = {}) {
+  clickNamed(name, { intent, button, count, recheck } = {}) {
     const label = String(name || "").trim();
     if (!label) throw httpError("Say which text the control shows.");
     return this.batch(`click "${label}"`, async () => {
@@ -566,7 +568,7 @@ export class ScreenSession {
         if (found.length && !page.isPartial && isBehindList(page, found[0])) {
           if (hasClosedList) throw httpError(behindListRefusal(label), 409);
           hasClosedList = true;
-          await this.act("agent", { type: "press", key: "Escape", skipsEffect: true });
+          await this.act("agent", { type: "press", key: "Escape", skipsEffect: true }, { recheck });
           await pause(NAMED_RETRY_MS);
           found = [];
           attempt -= 1;
@@ -580,7 +582,7 @@ export class ScreenSession {
       if (same.some((control) => control.inMenu)) same = same.filter((control) => control.inMenu);
       const [target] = same;
       if (same.length > 1) throw httpError(`${same.length} controls match "${label}": ${same.slice(0, 5).map((control) => `[${control.tag}] ${control.label} at ${centerOf(control).x} ${centerOf(control).y}`).join(" ; ")}. Click the right one by its place.`, 409);
-      const step = await this.act("agent", { type: "click", ...centerOf(target), button, count, ...(intent || isSignIn(target, page.controls) ? { intent: intent || "sign-in" } : {}) });
+      const step = await this.act("agent", { type: "click", ...centerOf(target), button, count, ...(intent || isSignIn(target, page.controls) ? { intent: intent || "sign-in" } : {}) }, { recheck });
       return { ...step, control: { tag: target.tag, label: target.label } };
     });
   }
@@ -608,7 +610,7 @@ export class ScreenSession {
     }
   }
 
-  async perform(actor, action, check, { isForEnter = false } = {}) {
+  async perform(actor, action, check, { isForEnter = false, recheck = null } = {}) {
     const view = actor === "agent" ? scaledSize(this.screen) : { ...this.screen, scale: 1 };
     const at = (point) => toScreenPoint(point, this.screen, view);
     const rounded = (point) => ({ x: Math.round(Number(point.x)), y: Math.round(Number(point.y)) });
@@ -664,7 +666,7 @@ export class ScreenSession {
       const text = String(action.text ?? "").slice(0, MAX_TYPED_CHARS);
       if (!text) throw httpError("Nothing to type.");
       const before = actor === "agent" ? await this.driver.fieldValue?.() ?? null : null;
-      await this.typeParts(actor, text, check, { isSystemApproved: action.intent === "system", isForEnter });
+      await this.typeParts(actor, text, check, { isSystemApproved: action.intent === "system", isForEnter, recheck });
       // What the user types themselves (a code, a password) is never kept.
       const result = actor === "agent" ? { typed: await this.verifyTyped(text, before, check) } : undefined;
       return { action: "type", fields: actor === "agent" ? { text: text.slice(0, MAX_LOGGED_CHARS), ...(result.typed.check === "retyped" ? { retyped: true } : {}) } : {}, ...(result ? { result } : {}) };
@@ -740,14 +742,18 @@ export class ScreenSession {
   // "name<Tab>secret" reaches the next field on the way: each part is checked where it lands. Long or non-ASCII text goes through
   // the clipboard (typed key by key it loses or doubles characters); the keys are for short text and for Tab and Enter.
   // An approval declared with the text is for its first Enter.
-  async typeParts(actor, text, check, { isSystemApproved = false, isForEnter = false } = {}) {
+  async typeParts(actor, text, check, { isSystemApproved = false, isForEnter = false, recheck = null } = {}) {
     let enterAtMs = 0;
     let typed = "";
     for (const part of text.match(/\t+|\n|[^\t\n]+/g)) {
       const isSeparator = /[\t\n]/.test(part);
       if (actor === "agent" && !isSeparator) await this.assertNoPassword(check);
       if (actor === "agent" && (enterAtMs || part === "\n")) {
-        if (enterAtMs) await pause(Math.max(0, enterAtMs + ENTER_SETTLE_MS - Date.now()));
+        if (enterAtMs) {
+          await pause(Math.max(0, enterAtMs + ENTER_SETTLE_MS - Date.now()));
+          // That Enter can have opened another page.
+          await recheck?.();
+        }
         await this.assertNoPowerOffered(check, { typed, rest: text.slice(typed.length), isApprovedEnter: isSystemApproved && !enterAtMs, isForEnter });
       }
       // A clipboard that does not answer is no reason to fail: the keys type the same text.
@@ -818,6 +824,18 @@ export class ScreenSession {
     if (!windows) return null;
     const open = windows.filter((window) => BROWSERS.test(`${window.app} ${window.appId || ""}`));
     return open.length <= 1 && listed?.length ? listed : open.map((window) => ({ title: window.title, url: "", active: window.isActive }));
+  }
+
+  // Every browser window a click or a key can reach. One that the window system shows and the accessibility service does not list counts
+  // too, without an address. null: this computer cannot tell.
+  async shownBrowsers() {
+    const listed = await this.browserWindows();
+    const windows = listed && await this.driver.windows().catch(() => null);
+    if (!windows) return null;
+    const browsers = windows.filter((window) => BROWSERS.test(`${window.app} ${window.appId || ""}`));
+    const minimized = new Set(browsers.filter((window) => window.isMinimized).map((window) => window.title));
+    const known = listed.filter(({ title }) => !minimized.has(title)).length;
+    return [...listed, ...browsers.filter((window) => !window.isMinimized).slice(known).map(({ title }) => ({ title, url: "", active: false }))];
   }
 
   async focusTitled(title) {

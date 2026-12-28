@@ -1827,7 +1827,7 @@ const accountLeases = new AccountLeases({
   file: path.join(dataDir, "comment-account-leases.json"), isAgentAlive: (id) => sessionIdsOfAgent(id).length > 0, isPrepared: (where) => commentSendGuard.holds(where),
 });
 await accountLeases.load();
-const commentSendGuard = new CommentSendGuard({ leases: accountLeases });
+const commentSendGuard = new CommentSendGuard({ leases: accountLeases, readsOnly: (sessionId) => claimPress.readsOnly(sessionId) });
 async function readProjectDocsSnippet(projectId) {
   const rootPath = projects.get(projectId)?.rootPath;
   if (!rootPath) return "";

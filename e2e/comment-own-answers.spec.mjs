@@ -87,7 +87,7 @@ for (const network of ["youtube", "instagram"]) test(`own answers on the screen,
     const cli = (script) => (...args) => exec(process.execPath, [path.resolve(`scripts/${script}`), ...args], {
       cwd: noyau.directory, env: { ...process.env, NOYAU_DATA_DIR: noyau.directory, NOYAU_API_URL: noyau.url, NOYAU_SESSION_ID: agentId, NOYAU_AGENT_TOKEN: agentToken(signingKey, agentId), NODE_TLS_REJECT_UNAUTHORIZED: "0" },
     }).then(({ stdout }) => stdout, (error) => `REFUSED ${error.stderr || error.stdout || error.message}`);
-    const [comments, onComputer] = [cli("noyau-comments.mjs"), cli("noyau-browser.mjs")];
+    const [comments, onComputer, onScreen] = [cli("noyau-comments.mjs"), cli("noyau-browser.mjs"), cli("noyau-screen.mjs")];
     const isDone = async (step) => { const said = await step; expect(said).not.toContain("REFUSED"); return said; };
     const cardOf = async (id) => { const view = await noyau.api(context, "GET", `${base}/comments`); return view.queue.find((item) => item.id === id) || (await noyau.api(context, "GET", `${base}/comments/log`)).items.find((item) => item.id === id); };
 
@@ -130,6 +130,11 @@ for (const network of ["youtube", "instagram"]) test(`own answers on the screen,
       expect(line, `${network}: ${label} in\n${said}`).toBeTruthy();
       return /@\d+,\d+/.exec(line)[0];
     };
+    // The mouse and the keyboard of the real screen go around the page tools: refused on these pages, where only looking stays.
+    const isScreenRefused = async (when) => {
+      for (const step of [["click", "600", "400"], ["click", "Reply"], ["type", "Hello"], ["press", "Enter"]]) expect(await onScreen(...step), `${when}: ${step.join(" ")}`).toContain("Claim the answer first");
+      await isDone(onScreen("scroll", "100"));
+    };
     const publish = { youtube: "Reply", instagram: "Post" };
     const box = { youtube: "Add a reply...", instagram: "Add a comment…" };
     const claimAndType = async (network, author, incoming, text) => {
@@ -145,6 +150,7 @@ for (const network of ["youtube", "instagram"]) test(`own answers on the screen,
 
     {
       await isDone(onComputer("open", POSTS[network]));
+      await isScreenRefused("before a claim");
       expect(await answer(network, "fan_one", "Something nobody wrote", ANSWER)).toContain("parentUnreadable");
       expect(await answer(network, "carl", "Same words", ANSWER)).toContain("severalAlike");
       const before = model.checked.length;
@@ -179,6 +185,7 @@ for (const network of ["youtube", "instagram"]) test(`own answers on the screen,
     expect(await pressing).toContain("REFUSED");
     expect(await onComputer("click", publish[network])).toContain("REFUSED");
     expect(await onComputer("press", "Enter")).toContain("REFUSED");
+    await isScreenRefused("after a Stop, the text still in the box");
     expect(await cardOf(stopped)).toMatchObject({ status: "ready", fallbackCode: "stoppedByPerson" });
     expect(site.answers).toHaveLength(1);
 
