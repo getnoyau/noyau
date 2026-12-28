@@ -23,7 +23,7 @@ import { EmptyState } from "./ui/empty-state.jsx";
 import { SearchField } from "./ui/search-field.jsx";
 import { Segmented } from "./ui/segmented.jsx";
 import { indexPlaybooks, searchPlaybooks } from "./playbook-search.js";
-import { AccessCreate } from "./access-create.jsx";
+import { AccessCreate, KeyAlsoUse } from "./access-create.jsx";
 import { CHROME_EXTENSION_GUIDE_URL, openChromeSettings } from "./chrome-agents.jsx";
 import { openComputerSetup } from "./screen-control/setup-store.js";
 import "./vault.css";
@@ -495,6 +495,7 @@ function AccessSession({ api, project, view, focus, onRun }) {
           <button type="submit" className="primary" disabled={busy}>{busy ? tr("common.verifying") : item.present ? tr("common.check") : tr("playbooks.saveVerify")}</button>
         </div>
       </form></>}
+      {way === "self" && state === "ok" && item.create && <KeyAlsoUse key={item.id} api={api} project={project} serviceId={item.create.id} given={item.linked && view.playbook.connects ? [view.playbook.connects.plugin] : []} />}
       {view.playbook.connects && item.present && item.ok && item.create && (item.linked || item.linkError) && <p className={`pb-result ${item.linked ? "ok" : "failed"}`} data-testid="playbook-access-linked">{item.linked ? tr("playbooks.keyGivenTo", view.playbook.connects.name) : tr("playbooks.keyNotTaken", view.playbook.connects.name, item.linkError)}</p>}
       {result && <p className={`pb-result ${result.ok ? "ok" : "failed"}`} role="status">{result.ok ? tr("playbooks.accessChecked", result.label ? ` : ${result.label}` : "") : result.error || tr("playbooks.checkFailed")}</p>}
     </div>

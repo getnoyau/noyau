@@ -42,6 +42,32 @@ function AlsoUse({ api, serviceId, used, busy, onUse }) {
   ))));
 }
 
+// The same offer where the creation window is not shown: a key already checked, on a later visit of the playbook.
+export function KeyAlsoUse({ api, project, serviceId, given = [] }) {
+  const [data, setData] = useState(null);
+  const [busy, setBusy] = useState("");
+  const [error, setError] = useState("");
+  const path = setupsPath(project.id);
+  const load = useCallback(() => api(path).then(setData), [api, path]);
+  useEffect(() => { load().catch(() => {}); }, [load]);
+  if (!data?.services.some((item) => item.id === serviceId && item.isStored)) return null;
+  const setup = data.setups.find((item) => item.service === serviceId);
+  const share = async (plugin, connection) => {
+    setBusy(`share:${plugin}`); setError("");
+    try {
+      const reply = await api(path, { method: "POST", body: JSON.stringify({ service: serviceId, plugin, connection, use: "vault", founderLanguage: LANGUAGE }) });
+      if (reply.setup.status === "failed") setError(reply.setup.error);
+      await load();
+    } catch (failure) { setError(failure.message); }
+    finally { setBusy(""); }
+  };
+  const used = [...given, ...(setup?.status === "failed" ? setup.origins.filter((item) => item.served) : setup?.origins || []).map((item) => item.plugin).filter(Boolean)];
+  return <div className="nykey-share" data-testid="access-also-use">
+    {error && <Banner tone="error">{error}</Banner>}
+    <div className="nykey-actions"><AlsoUse api={api} serviceId={serviceId} used={used} busy={busy} onUse={share} /></div>
+  </div>;
+}
+
 // origin: { run, access } for a playbook, { plugin, connection } for a plugin. onChange(setup) after each new state.
 // logins: names of the vault logins the agent may type here, once the person agreed.
 // unlock: shows the vault's lock here (a playbook already did it above).

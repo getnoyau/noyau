@@ -247,9 +247,13 @@ for (const { tag, ...viewport } of VIEWS) for (const theme of ["noyau", "light"]
     await page.locator(".pb-tabs").getByRole("tab", { name: /^Access/ }).click();
     await page.locator(".vault-lock input[type=password]").first().fill("correct horse battery");
     await page.locator(".vault-lock button[type=submit]").click();
-    const card = page.getByTestId("access-create");
-    const share = card.getByRole("button", { name: "Also use it in Social" });
+    // A verified key opens on "I have a key": the offer is there as well as in the creation window.
+    const access = page.locator(".pb-access");
+    const share = access.getByRole("button", { name: "Also use it in Social" });
     await expect(share).toBeVisible();
+    await look(page, "playbook-also-use-verified", ".pb-access");
+    await page.getByRole("radiogroup", { name: "How to get the key" }).getByText("Create it for me").click();
+    await expect(page.getByTestId("access-create")).toHaveAttribute("data-status", "connected");
     expect(server.calls.filter((call) => call.pathname === SETUPS)).toEqual([]);
     await look(page, "playbook-also-use", ".pb-access");
     await share.click();
