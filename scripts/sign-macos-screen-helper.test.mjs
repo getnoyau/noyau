@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import test from "node:test";
 import assert from "node:assert/strict";
-import { checkKept, redact, sign, xcodeTeam } from "./sign-macos-screen-helper.mjs";
+import fs from "node:fs/promises";
+import path from "node:path";
+import { infoPlist, sourceHash } from "../apps/server/screen-control/drivers/macos/app.js";
+import { check, checkKept, redact, sign, xcodeTeam } from "./sign-macos-screen-helper.mjs";
 
 const team = (teamID, isFree = 0) => `{\n isFreeProvisioningTeam = ${isFree};\n teamID = ${teamID};\n teamName = "Someone";\n }`;
 const xcode = (...teams) => async () => ({ stdout: `{ "someone@example.com" = (\n ${teams.join(",\n ")}\n ); }` });
@@ -36,4 +39,18 @@ test("a dry run builds and reads the team, and sends nothing to Apple", async ()
   await sign({ team: "ABCDE12345", isDryRun: true, run, build: async () => "app", log: (line) => lines.push(line) });
   assert.deepEqual(calls, ["defaults", "codesign"]);
   assert.match(lines[0], /Nothing was signed with Apple or sent/);
+});
+
+test("checking a zip for a release refuses another helper's build and one without the icon", async () => {
+  const zip = (hash, hasIcon) => async (command, args) => {
+    if (command !== "/usr/bin/ditto") return { stdout: "" };
+    const contents = path.join(args.at(-1), "Noyau Screen Helper.app/Contents");
+    await fs.mkdir(path.join(contents, "Resources"), { recursive: true });
+    await fs.writeFile(path.join(contents, "Info.plist"), infoPlist("app.noyau.screen-helper", hash));
+    if (hasIcon) await fs.writeFile(path.join(contents, "Resources/Noyau.icns"), "icon");
+    return { stdout: "" };
+  };
+  await check({ zip: "a.zip", run: zip(sourceHash(), true), log: () => {} });
+  await assert.rejects(check({ zip: "a.zip", run: zip("older", true), log: () => {} }), /another version of the helper/);
+  await assert.rejects(check({ zip: "a.zip", run: zip(sourceHash(), false), log: () => {} }), /no Noyau icon/);
 });

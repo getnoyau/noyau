@@ -3,6 +3,8 @@
 // Developer ID certificate Apple manages for the team and has the app notarized. No certificate, key or password is read,
 // the account is never printed, nothing is installed and nothing is uploaded: the zip it writes is attached to the release by hand.
 //   node scripts/sign-macos-screen-helper.mjs [--team <id>] [--out <folder>] [--dry-run]
+//   node scripts/sign-macos-screen-helper.mjs --check <zip>
+// --check: would an install of this checkout take this zip? Reads it only.
 // --dry-run: builds and reads the team; signs nothing with Apple and sends nothing.
 import fs from "node:fs/promises";
 import os from "node:os";
@@ -86,6 +88,19 @@ export async function buildUniversal(folder, run) {
   return app;
 }
 
+// What an install checks, on a zip already made: signed before, or downloaded from the release.
+export async function check({ zip, run = execFileAsync, log = console.log }) {
+  const folder = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-check-helper-"));
+  try {
+    await unpackSigned({ archive: zip, teamId: SIGNER_TEAM, into: folder, appName: APP, sourceHash: sourceHash(), run });
+    // An install does not mind, the release does: the icon is not part of the source hash.
+    await fs.access(path.join(folder, APP, "Contents/Resources/Noyau.icns")).catch(() => { throw new Error("This zip holds no Noyau icon: sign again."); });
+    log(`An install of this checkout takes ${zip} (source ${sourceHash()}).`);
+  } finally {
+    await fs.rm(folder, { recursive: true, force: true });
+  }
+}
+
 export async function sign({ team = "", out, isDryRun = false, run = execFileAsync, build = buildUniversal, log = console.log, wait = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); }) }) {
   // Only Noyau's team: an install refuses any other.
   const teamId = await xcodeTeam(run, team || SIGNER_TEAM);
@@ -136,5 +151,6 @@ if (isMainScript(import.meta.url)) {
   const option = (name) => { const at = args.indexOf(name); return at < 0 ? "" : args.splice(at, 2)[1] || ""; };
   const out = path.resolve(option("--out") || "dist-screen-helper");
   const team = option("--team");
-  await sign({ team, out, isDryRun: args.includes("--dry-run") }).catch((error) => { console.error(redact(error.message)); process.exitCode = 1; });
+  const zip = option("--check");
+  await (zip ? check({ zip: path.resolve(zip) }) : sign({ team, out, isDryRun: args.includes("--dry-run") })).catch((error) => { console.error(redact(error.message)); process.exitCode = 1; });
 }
