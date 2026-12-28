@@ -100,6 +100,15 @@ languages as the panel names in `settings-panels.js`); a new language goes in bo
 only a net: a title in another language, or one that does not name the page, is not caught, so the agent must still declare
 `--intent`.
 
+## The screen banner: where it was tried
+
+The banner that says which agent is controlling the computer has been tried in these places only:
+
+- Linux: Wayland, on a headless GNOME Shell 50.1. Not tried: other GNOME versions, a physical display, two monitors, X11.
+- macOS: one Mac with one screen. Not tried: a second screen, the banner in another language than English.
+- Windows: it does not work with the standard WSL2 install: Noyau has to be installed on Windows itself. Tried on one
+  Windows 11 virtual machine.
+
 ## Shutting down, restarting, signing out on Windows
 
 Checked on Windows 11 build 26200 in English only; other languages and builds are not tested. Windows gives these menu entries
