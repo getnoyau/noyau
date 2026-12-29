@@ -376,10 +376,10 @@
       },
       "scopes": [
         {
-          "en": "In your own Meta app, in development mode",
-          "fr": "Dans ta propre application Meta, en mode développement",
-          "es": "En tu propia aplicación de Meta, en modo desarrollo",
-          "de": "In deiner eigenen Meta-App, im Entwicklungsmodus"
+          "en": "In a Meta app of yours that already has API setup with Instagram login: Meta does not give it to apps created today",
+          "fr": "Dans une application Meta à toi qui a déjà API setup with Instagram login : Meta ne le donne pas aux applications créées aujourd'hui",
+          "es": "En una aplicación de Meta tuya que ya tenga API setup with Instagram login: Meta no lo da a las aplicaciones creadas hoy",
+          "de": "In einer eigenen Meta-App, die API setup with Instagram login bereits hat: Meta gibt das heute erstellten Apps nicht"
         },
         {
           "en": "API setup with Instagram login: permissions instagram_business_basic and instagram_business_manage_insights, then Generate token",

@@ -162,3 +162,13 @@ test("an agent that creates a key types only its own logins, each on its own sit
     assert.doesNotMatch(started[1], /Sign-in from the vault/);
   } finally { await fs.rm(dir, { recursive: true, force: true }); }
 });
+
+test("the Instagram key never sends anyone into a new Meta app: it cannot have that setup", async () => {
+  const { ACCESS_SERVICES } = await import("../../packages/shared/access-services.js");
+  const steps = ACCESS_SERVICES.instagram.recipe.join("\n");
+  assert.match(steps, /never create one for this/);
+  assert.match(steps, /Unified login: end with fail/);
+  assert.doesNotMatch(steps, /otherwise create it/);
+  for (const language of ["en", "fr", "es", "de"]) assert.match(ACCESS_SERVICES.instagram.note[language], /API setup with Instagram login/);
+  assert.match(ACCESS_SERVICES.facebook.recipe.join("\n"), /otherwise create it/, "Facebook is not concerned");
+});
