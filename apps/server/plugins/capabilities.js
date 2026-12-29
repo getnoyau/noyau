@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Outbound capabilities exposed to isolated plugins: filtered HTTPS relay, web reader, media helpers, AI and ctx.noyau.
 import { AI_ENGINES } from "./ai-engines.js";
+import crypto from "node:crypto";
 import net from "node:net";
+import { Readable } from "node:stream";
 import sharp from "sharp";
 import { NETWORK_PREFIX } from "../../../packages/shared/plugin-manifest.js";
 import { PROJECT_PATTERN } from "../projects/project-id.js";
@@ -306,8 +308,40 @@ export async function relayedResponse({ granted, lookup, pinnedFetch }, { url, m
   }
 }
 
-// file: a device file (files.js), sent as a stream. bodyBase64: bytes made by the plugin itself.
-export async function relayFetch(deps, { bodyBase64, ...request }) {
+const FORM_NAME = /^[A-Za-z0-9_.\[\]-]{1,64}$/;
+const FORM_MAX_FIELDS = 20;
+const FORM_MAX_CHARS = 100_000;
+const FORM_EXTENSIONS = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/gif": "gif", "video/mp4": "mp4", "video/quicktime": "mov", "video/webm": "webm" };
+
+// The device file as one part of multipart/form-data, after the plugin's text fields. Core writes every part header: a
+// plugin only gives checked names, and values that stay inside their part (the boundary is random).
+export function formFile(file, form) {
+  const { name = "source", fields = {} } = form && typeof form === "object" ? form : {};
+  const entries = Object.entries(fields && typeof fields === "object" ? fields : {});
+  const isText = (value) => ["string", "number", "boolean"].includes(typeof value);
+  if (![name, ...entries.map(([key]) => key)].every((key) => typeof key === "string" && FORM_NAME.test(key))) throw fail("A form name may hold letters, digits and _ . - [ ] only (64 at most).");
+  if (entries.length > FORM_MAX_FIELDS || !entries.every(([, value]) => isText(value)) || entries.reduce((sum, [, value]) => sum + String(value).length, 0) > FORM_MAX_CHARS) throw fail(`A form takes ${FORM_MAX_FIELDS} text fields and ${FORM_MAX_CHARS} characters at most.`);
+  const boundary = `noyau-${crypto.randomBytes(18).toString("hex")}`;
+  const part = (header) => `--${boundary}\r\nContent-Disposition: form-data; ${header}`;
+  const head = Buffer.from([
+    ...entries.map(([key, value]) => `${part(`name="${key}"`)}\r\n\r\n${value}\r\n`),
+    `${part(`name="${name}"; filename="file.${FORM_EXTENSIONS[file.type] || "bin"}"`)}\r\nContent-Type: ${file.type}\r\n\r\n`,
+  ].join(""));
+  const tail = Buffer.from(`\r\n--${boundary}--\r\n`);
+  return {
+    type: `multipart/form-data; boundary=${boundary}`,
+    size: head.length + file.size + tail.length,
+    open: () => Readable.from((async function* () { yield head; yield* file.open(); yield tail; })()),
+  };
+}
+
+// file: a device file (files.js), sent as a stream, raw or with form as multipart. bodyBase64: bytes made by the plugin itself.
+export async function relayFetch(deps, { bodyBase64, form, ...request }) {
+  if (form !== undefined) {
+    if (!request.file) throw fail("form goes with a device file: ctx.fetch(url, { file, form }).");
+    request.file = formFile(request.file, form);
+    request.headers = Object.fromEntries(Object.entries(request.headers || {}).filter(([name]) => name.toLowerCase() !== "content-type"));
+  }
   if (bodyBase64 !== undefined) request.body = Buffer.from(String(bodyBase64), "base64");
   if (request.body?.length > FETCH_MAX_BYTES) throw fail("Request too large (at most 5 MB). Send a device file with its id instead.", 413);
   const { buffer, ...reply } = await relayedResponse(deps, request, FETCH_MAX_BYTES, "Response too large (at most 5 MB).");

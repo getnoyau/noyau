@@ -1,0 +1,6 @@
+{
+  "kind": "minor",
+  "en": [
+    "Plugins can send a photo or video picked on your device as a form upload, which some services such as Facebook require."
+  ]
+}

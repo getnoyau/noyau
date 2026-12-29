@@ -96,10 +96,10 @@ function context(call, input) {
     // Return from a third-party site (permission returns): a one-time state for this account, checked by Noyau on return.
     returns: { state: () => host("returns.state") },
     async fetch(url, init = {}) {
-      const reply = await host("fetch", { url: String(url), method: init.method || (init.file ? "PUT" : "GET"), headers: init.headers || {}, ...(init.file ? { file: String(init.file) } : await encodeBody(init.body)) });
+      const reply = await host("fetch", { url: String(url), method: init.method || (init.form ? "POST" : init.file ? "PUT" : "GET"), headers: init.headers || {}, ...(init.file ? { file: String(init.file) } : await encodeBody(init.body)), ...(init.form ? { form: init.form } : {}) });
       return new Response(reply.body ?? null, { status: reply.status, headers: reply.headers });
     },
-    // Photos and videos picked in a page (noyau:upload, permission files:device): { id, name, type, size }, sent with ctx.fetch(url, { file: id }).
+    // Photos and videos picked in a page (noyau:upload, permission files:device): { id, name, type, size }, sent with ctx.fetch(url, { file: id }), or as one part of a form with { file: id, form: { name, fields } }.
     files: {
       get: (id) => host("files.get", { id }),
       delete: (id) => host("files.delete", { id }),

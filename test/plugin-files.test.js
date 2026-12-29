@@ -104,6 +104,10 @@ const PLUGIN = `export default { routes: {
     const reply = await ctx.fetch("https://cdn.example/raw", { method: "POST", body: body.blob ? new Blob([bytes]) : bytes.subarray(1) });
     return { status: reply.status };
   },
+  "POST /form": async ({ body }, ctx) => {
+    const reply = await ctx.fetch(body.url, { file: body.file, form: body.form, headers: { "content-type": "text/plain", authorization: "Bearer t" } });
+    return { status: reply.status };
+  },
   "POST /delete": async ({ body }, ctx) => ({ deleted: await ctx.files.delete(body.file), after: await ctx.files.get(body.file) }),
 } };`;
 
@@ -162,6 +166,28 @@ test("device files: a picked file reaches a permitted host byte for byte, and on
   assert.equal(sent.length, 3);
   assert.deepEqual((await call("/delete", { file: file.id })).body, { deleted: true, after: null });
   assert.match((await call("/send", { url: "https://cdn.example/put", file: file.id })).body.error, /no longer available/);
+});
+
+test("ctx.fetch with a form: the file goes as one part, after the fields, under a name chosen by Noyau", async (t) => {
+  const { upload, call, sent } = await installed(t);
+  const { file } = await (await upload(PNG)).json();
+  const form = { name: "source", fields: { published: false, caption: "Two\r\nlines, \"quoted\"" } };
+  assert.equal((await call("/form", { url: "https://cdn.example/moved", file: file.id, form })).body.status, 200);
+  assert.equal(sent.length, 2, "a redirect sends the whole form again");
+  const [{ method, headers, body }] = sent;
+  assert.deepEqual([method, headers.authorization, headers["content-length"]], ["POST", "Bearer t", String(body.length)]);
+  assert.match(headers["content-type"], /^multipart\/form-data; boundary=noyau-[0-9a-f]{36}$/);
+  const read = await new Response(body, { headers: { "content-type": headers["content-type"] } }).formData();
+  assert.deepEqual([read.get("published"), read.get("caption")], ["false", form.fields.caption]);
+  const part = read.get("source");
+  assert.deepEqual([part.name, part.type], ["file.png", "image/png"]);
+  assert.ok(Buffer.from(await part.arrayBuffer()).equals(PNG));
+
+  for (const wrong of [{ name: 'a"; filename="x' }, { fields: { "a\r\nX-Evil": "1" } }, { fields: { a: { deep: 1 } } }, { fields: { a: "x".repeat(100_001) } }, { fields: Object.fromEntries(Array.from({ length: 21 }, (_, index) => [`f${index}`, "1"])) }]) {
+    assert.match((await call("/form", { url: "https://cdn.example/put", file: file.id, form: wrong })).body.error, /A form/);
+  }
+  assert.match((await call("/form", { url: "https://cdn.example/put", form })).body.error, /goes with a device file/);
+  assert.equal(sent.length, 2);
 });
 
 test("ctx.fetch: bytes made by the plugin keep every value, 5 MB at most", async (t) => {
