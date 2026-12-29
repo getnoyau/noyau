@@ -42,11 +42,12 @@ async function start(t, { dataDir = null, entry = { name: "Own", screenControl: 
   if (!dataDir) await store.set(AGENT, entry);
   const master = { on: true };
   const resumed = [];
+  const drivers = [];
   const manager = new ScreenControl({
     dataDir: dir, presenceCheckMs: 0, getMode: () => "autonomous", isMasterOn: () => master.on, pauses: storePauses(store),
     canRequest: (id) => store.get(id)?.screenControl !== false,
     isEnabled: (id) => Boolean(screenPermission(store.get(id), null, "owner")),
-    pick: () => ({ driver: fakeDriver(), reason: null }),
+    pick: () => ({ driver: drivers[drivers.push(fakeDriver()) - 1], reason: null }),
   });
   const app = express();
   app.use(express.json());
@@ -74,7 +75,7 @@ async function start(t, { dataDir = null, entry = { name: "Own", screenControl: 
   };
   const agent = (method, suffix, body) => call(method, screenOf(suffix), { agent: true, body });
   const act = () => agent("POST", "/action", PRESS);
-  return { dir, store, manager, master, resumed, call, agent, act, stop: () => call("POST", screenOf("/stop")) };
+  return { dir, store, manager, master, resumed, drivers, call, agent, act, stop: () => call("POST", screenOf("/stop")) };
 }
 
 test("Stop pauses the agent and leaves its setting; every screen way is refused and no card is offered", async (t) => {
@@ -184,4 +185,18 @@ test("an agent an older Stop turned off stays off and gets the same card; one sw
   await call("POST", screenOf("/resume"));
   assert.equal(store.get(AGENT).screenControl, true);
   assert.equal((await act()).status, 200);
+});
+
+// A host that latches the stop (Windows) stays stopped as long as it runs: the screen given back is a new driver.
+test("after the stop chord and Let it continue, the screen is reached through a new driver, the stopped one closed", async (t) => {
+  const { act, call, drivers, manager } = await start(t);
+  await act();
+  drivers[0].touch("stop");
+  for (let turn = 0; turn < 50 && manager.get(AGENT); turn += 1) await new Promise((resolve) => { setTimeout(resolve, 10); });
+  assert.equal(manager.isPaused(AGENT), true);
+  assert.ok(drivers[0].calls.some(([name]) => name === "close"));
+  await call("POST", screenOf("/resume"));
+  assert.equal((await act()).status, 200);
+  assert.equal(drivers.length, 2);
+  assert.ok(drivers[1].calls.some(([name]) => name === "press"));
 });

@@ -5111,6 +5111,8 @@
   "screenControl.stop": "Stop",
   "screenControl.stopHint": "Stop it now. This agent is paused until you press “Let it continue” in its conversation or its Computer tab. On this computer: Ctrl+{0}+Esc.",
   "screenControl.pausedTitle": "You stopped {0}",
+  "screenControl.pausedByTitle": "{0} is paused with the agent that created it",
+  "screenControl.pauseNotSaved": "The Stop could not be saved to disk. It holds now, but a server restart would lift it.",
   "screenControl.pausedBody": "It stays off the screen until you let it continue. Computer control stays on.",
   "screenControl.resume": "Let it continue",
   "screenControl.requestPausedTitle": "An agent asks to continue",

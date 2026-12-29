@@ -166,6 +166,9 @@ export class SessionHandover {
       await this.journal.committed(undo);
       void this.journal.watch(undo, switchedAt);
     }
+    // A Stop pressed on the old agent while the new one was starting counts for the new one.
+    const paused = replace ? null : this.store.get(sessionId)?.screenPaused;
+    if (paused) await this.store.setHeld?.(created.id, "screenPaused", paused);
     if (!replace) await this.store.set(sessionId, { ...this.store.get(sessionId), migrationState: "complete", migrationTarget: target, migratedTo: created.id });
     return { ...this.store.get(created.id), id: created.id, managed: true };
   }

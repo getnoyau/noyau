@@ -51,7 +51,6 @@ export function screenControlRoutes({ isCreatingKey = () => false, sendGuard = n
     }
   };
 
-  // For the agent: a paused one is told so before anything says the screen is closed.
   function openSession(sessionId) {
     const session = screenControl.get(sessionId);
     if (!session) throw httpError("The screen is not open: this agent is not controlling it.", 404);
@@ -82,7 +81,7 @@ export function screenControlRoutes({ isCreatingKey = () => false, sendGuard = n
     const active = isOwner(request) ? screenControl.active() : null;
     const requests = isOwner(request) ? screenControl.pendingRequests().map(({ id, sessionId, need, paused }) => ({ id, sessionId, name: store.get(sessionId)?.name || "", ...(need ? { need } : {}), ...(paused ? { paused } : {}) })) : [];
     const { available, reason, message, masterEnabled } = screenControl.availability();
-    response.set("Cache-Control", "no-store").json({ active: active && { ...active, name: store.get(active.sessionId)?.name || "" }, ...(isOwner(request) ? { computer: { available, reason, message, enabled: masterEnabled, allAgents: isAllAgents(), defaultMode: getDefaultMode(), requests, off: screenOffAgents(store.all?.() || {}, primaryProfileId), ...missingSetup({ available, reason, masterEnabled, hasRequest: requests.length > 0 }), ...(helperApp ? { hasHelperApp: true } : {}), ...(alerts?.failure() ? { alertsBroken: true } : {}) } } : {}) });
+    response.set("Cache-Control", "no-store").json({ active: active && { ...active, name: store.get(active.sessionId)?.name || "" }, ...(isOwner(request) ? { computer: { available, reason, message, enabled: masterEnabled, allAgents: isAllAgents(), defaultMode: getDefaultMode(), requests, off: screenOffAgents(store.all?.() || {}, primaryProfileId).map((agent) => (screenControl.unsaved.has(agent.sessionId) ? { ...agent, unsaved: true } : agent)), ...missingSetup({ available, reason, masterEnabled, hasRequest: requests.length > 0 }), ...(helperApp ? { hasHelperApp: true } : {}), ...(alerts?.failure() ? { alertsBroken: true } : {}) } } : {}) });
   });
 
   // The owner tries this computer's notification, from Settings.
@@ -234,7 +233,7 @@ export function screenControlRoutes({ isCreatingKey = () => false, sendGuard = n
     // The person's own switch: on lifts a pause, off wins over it (no card for it any more).
     if (isEnabled) await screenControl.resume(sessionId);
     else {
-      await screenControl.pauses.set(sessionId, null);
+      await screenControl.pause(sessionId, null);
       screenControl.settleRequest(sessionId, "denied");
       await screenControl.close(sessionId);
     }

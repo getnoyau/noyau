@@ -497,6 +497,8 @@ export class AgentCommunicationService {
       ...(caller?.isolated ? { isolationRequired: true } : {}),
       ...Object.fromEntries(Object.entries({ claudeAccountId: parent?.claudeAccountId || claudeAccountId, codexAccountId, engineAccountId }).filter(([, value]) => value)),
       ...(inherited ? { restrictions: inherited } : {}),
+      // Who made it: a Stop of that agent pauses this one too.
+      ...(callerSessionId ? { creatorId: callerSessionId } : {}),
       // Given by the person's own launch (a playbook on full control), never over HTTP.
       ...(screenControl === true ? { screenControl: true } : {}),
       // What the child is told or resumes can carry what outside people wrote to its creator.
@@ -519,10 +521,6 @@ export class AgentCommunicationService {
       outcome = this.tmux.launchOutcome ? await this.tmux.launchOutcome(session.id) : null;
     }
     const launchError = outcome?.failed ? { engine: session.assistant, message: outcome.error } : null;
-    // A stopped agent does not get the screen back through one it creates.
-    const paused = callerSessionId ? this.store?.get(callerSessionId)?.screenPaused : null;
-    const child = paused ? this.store.get(session.id) : null;
-    if (child) await this.store.set(session.id, { ...child, screenPaused: { atMs: paused.atMs, card: null } });
     if (isolated && this.projectSetup) {
       this.projectSetup.adopt(isolated.scope, session.id);
       // Kept for end of turn (runOnSettle) and folder removal.

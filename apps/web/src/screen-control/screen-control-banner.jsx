@@ -125,7 +125,15 @@ export function ScreenControlBanner({ api, isEnabled, onOpen }) {
       <button type="button" className="ny-btn ny-btn--primary" onClick={() => { setPutAside(need); openComputerSetup(); }} data-testid="computer-setup-finish">{tr("computerSetup.finish")}</button>
     </aside>
   );
-  const card = setupPopup || (request && !need && (
+  // A Stop that will not survive a restart is said wherever the person is: the chord has no other way to tell them.
+  const unsaved = computer?.off?.find((agent) => agent.unsaved);
+  const unsavedCard = unsaved && putAside !== `unsaved-${unsaved.sessionId}` && (
+    <aside className="nyds-banner nyds-request" role="alert" data-testid="screen-control-unsaved">
+      <span className="nyds-banner-text"><strong>{unsaved.name || tr("common.agent")}</strong><small className="is-error">{tr("screenControl.pauseNotSaved")}</small></span>
+      <button type="button" className="ny-btn" onClick={() => setPutAside(`unsaved-${unsaved.sessionId}`)}>{tr("common.close")}</button>
+    </aside>
+  );
+  const card = unsavedCard || setupPopup || (request && !need && (
     <aside className="nyds-banner nyds-request" role="alertdialog" aria-label={tr(request.paused ? "screenControl.requestPausedTitle" : "screenControl.requestTitle")} data-testid="computer-control-request">
       <span className="nyds-banner-text">
         <strong>{tr(request.paused ? "screenControl.requestPausedTitle" : "screenControl.requestTitle")}</strong>

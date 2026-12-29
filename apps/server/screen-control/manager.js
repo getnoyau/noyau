@@ -33,6 +33,8 @@ export class ScreenControl {
   constructor({ dataDir, isEnabled, isMasterOn = () => true, canRequest = () => true, pauses = memoryPauses(), onStopped = () => {}, chromeHolder = () => null, openPage = null, pick = pickDriver, nameOf = () => "", getMode = null, saveMode = () => {}, getDefaultMode = () => null, setupNeed = null, onKept = null, onActionStopped = () => {}, now = () => Date.now(), presenceCheckMs = PRESENCE_CHECK_MS, probeTimeoutMs = PROBE_TIMEOUT_MS }) {
     Object.assign(this, { root: path.join(dataDir, "screen-control"), isEnabled, isMasterOn, canRequest, pauses, onStopped, chromeHolder, openPage, pick, nameOf, saveMode, getDefaultMode, setupNeed, now, presenceCheckMs, probeTimeoutMs, onKept, onActionStopped });
     this.alerted = new Set();
+    // Pauses the disk refused: they hold in memory, and the person is told until they are saved.
+    this.unsaved = new Set();
     this.silent = null;
     this.probing = null;
     this.modes = new Map();
@@ -132,7 +134,7 @@ export class ScreenControl {
     if (existing?.status === "pending") return existing;
     if (paused) {
       if (paused.card !== "ready") throw httpError(pausedMessage(sessionId), 403);
-      this.keepPause(sessionId, { ...paused, card: "asked" });
+      void this.pause(sessionId, { ...paused, card: "asked" });
     }
     const request = { id: `enable-${this.now().toString(36)}-${Math.random().toString(16).slice(2, 8)}`, sessionId, status: "pending", atMs: this.now(), ...(paused ? { paused: true } : {}) };
     this.requests.set(sessionId, request);
@@ -173,7 +175,7 @@ export class ScreenControl {
   settleRequest(sessionId, status) {
     const request = this.requests.get(sessionId);
     const paused = status === "denied" && request?.status === "pending" && this.pauses.get(sessionId);
-    if (paused) this.keepPause(sessionId, { ...paused, card: "refused" });
+    if (paused) void this.pause(sessionId, { ...paused, card: "refused" });
     if (request?.status === "pending") request.status = status;
     return request || null;
   }
@@ -224,21 +226,37 @@ export class ScreenControl {
     return httpError(paused.card === "ready" || isAsking ? NEEDS_ENABLE : pausedMessage(sessionId), 403);
   }
 
-  keepPause(sessionId, pause) {
-    Promise.resolve(this.pauses.set(sessionId, pause)).catch((error) => console.warn(`[screen-control] pause of ${sessionId} not saved: ${error.message}`));
+  // Never rejects: a pause the disk refused still holds, and is tried again.
+  pause(sessionId, record) {
+    return Promise.resolve(this.pauses.set(sessionId, record)).then(
+      () => { this.unsaved.delete(sessionId); },
+      (error) => {
+        this.unsaved.add(sessionId);
+        console.warn(`[screen-control] pause of ${sessionId} not saved: ${error.message}`);
+      },
+    );
   }
 
   // The person wrote to a paused agent: if its task needs the screen, it may ask once.
   personWrote(sessionId) {
     const paused = this.pauses.get(sessionId);
     if (!paused || (paused.card !== null && paused.card !== "asked") || this.requests.get(sessionId)?.status === "pending") return;
-    this.keepPause(sessionId, { ...paused, card: "ready" });
+    void this.pause(sessionId, { ...paused, card: "ready" });
   }
 
-  // The person lets it go on. A card it was waiting on is answered, unless this computer still misses something.
+  // The person lets it go on, and the agents its Stop had paused with it.
   async resume(sessionId) {
     if (!this.isPaused(sessionId)) return { resumed: false, wasAsking: false };
+    const children = (this.pauses.childrenOf?.(sessionId) || []).filter((child) => this.pauses.get(child)?.by === sessionId);
+    const lifted = await this.lift(sessionId);
+    for (const child of children) await this.lift(child);
+    return lifted;
+  }
+
+  // A card it was waiting on is answered, unless this computer still misses something.
+  async lift(sessionId) {
     await this.pauses.set(sessionId, null);
+    this.unsaved.delete(sessionId);
     const request = this.requests.get(sessionId);
     if (request?.status !== "pending") return { resumed: true, wasAsking: false };
     const need = await this.need();
@@ -313,18 +331,23 @@ export class ScreenControl {
     return true;
   }
 
-  // The user's Stop: the running action ends, the screen closes and this agent is paused. Its setting is not touched.
+  // The user's Stop: the running action ends, the screen closes and this agent is paused, with those it created. No setting
+  // is touched.
   async stop(sessionId) {
-    const isKept = this.pauses.set(sessionId, { atMs: this.now(), card: null });
-    this.settleRequest(sessionId, "denied");
-    // That was not an answer to a card: the person's next message may still bring one.
-    const paused = this.pauses.get(sessionId);
-    if (paused?.card) this.keepPause(sessionId, { ...paused, card: null });
-    this.onStopped(sessionId);
-    const session = this.sessions.get(sessionId);
-    if (session && !session.isClosed) session.logStep("user", "stop");
-    await this.close(sessionId);
-    await isKept;
+    const others = (this.pauses.childrenOf?.(sessionId) || []).filter((child) => !this.isPaused(child));
+    const atMs = this.now();
+    const saved = [sessionId, ...others].map((id) => {
+      const kept = this.pause(id, { atMs, card: null, ...(id === sessionId ? {} : { by: sessionId }) });
+      // A card it was waiting on goes: that is no refusal, the person's next message may still bring one.
+      const request = this.requests.get(id);
+      if (request?.status === "pending") request.status = "denied";
+      this.onStopped(id);
+      const session = this.sessions.get(id);
+      if (session && !session.isClosed) session.logStep("user", "stop");
+      return kept;
+    });
+    await Promise.all([sessionId, ...others].map((id) => this.close(id)));
+    await Promise.all(saved);
   }
 
   // After a setting changed: nobody keeps a screen they are no longer allowed to use.
@@ -347,6 +370,7 @@ export class ScreenControl {
   }
 
   sweep() {
+    for (const id of this.unsaved) void this.pause(id, this.pauses.get(id));
     for (const session of [...this.sessions.values()]) {
       if (session.controller !== "agent") continue;
       session.confirmations.expireAbandoned();

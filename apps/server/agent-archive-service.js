@@ -5,7 +5,7 @@ import { readJsonFile, writeJsonAtomic } from "./json-file.js";
 import { logEvent, swallow } from "./observability.js";
 
 const ARCHIVED_SETTINGS = ["description", "model", "engineEffort", "autonomy", "restrictions", "claudeAccountId", "autoClaudeSwitch", "missionParent", "core", "corePersonal",
-  "customCommand", "codexAccountId", "engineAccountId", "conversationId", "isolationRequired", "permissionPreset", "pinnedMessages"];
+  "customCommand", "codexAccountId", "engineAccountId", "conversationId", "isolationRequired", "permissionPreset", "pinnedMessages", "screenControl", "screenPaused", "creatorId"];
 // Settings tmux.create does not take: written back on the restored agent.
 const REAPPLIED_SETTINGS = ["engineEffort", "autoClaudeSwitch", "conversationId", "pinnedMessages"];
 
@@ -24,6 +24,7 @@ export class AgentArchiveService {
   // histories: the store that holds the displayed conversations (SessionsStore); each archive keeps its copy there.
   constructor({ file = null, maxEntries = 100, histories = null } = {}) {
     this.histories = histories;
+    histories?.followRemovals?.((id, entry) => { this.notePause(id, entry.screenPaused || null).catch(swallow("archives.pause")); });
     this.file = file ? path.resolve(file) : null;
     this.maxEntries = maxEntries;
     this.queue = Promise.resolve();
@@ -124,6 +125,18 @@ export class AgentArchiveService {
     });
   }
 
+  // The record is going: the pause it had at that very moment is the one the archive keeps.
+  async notePause(id, paused) {
+    return this.enqueue(async () => {
+      const archives = await this.read();
+      const item = archives.find((entry) => entry.id === id);
+      if (!item || JSON.stringify(item.settings?.screenPaused || null) === JSON.stringify(paused)) return;
+      const { screenPaused: _previous, ...settings } = item.settings || {};
+      item.settings = paused ? { ...settings, screenPaused: paused } : settings;
+      await this.write(archives);
+    });
+  }
+
   async remove(id) {
     return this.enqueue(async () => {
       const archives = await this.read();
@@ -168,6 +181,10 @@ export class AgentArchiveService {
         customCommand: settings.customCommand ?? null,
         isolationRequired: settings.isolationRequired,
         permissionPreset: settings.permissionPreset,
+        // Turned off or paused by the person: still so once restored. A permission given is not restored from here.
+        screenControl: settings.screenControl === false ? false : undefined,
+        screenPaused: settings.screenPaused || null,
+        creatorId: settings.creatorId || null,
         missionParent: settings.missionParent ?? null,
         agentId: archived.agentId,
         agentAliases: [...(archived.agentAliases || []), archived.id],

@@ -34,6 +34,36 @@ export class SessionStore {
     this.queue = Promise.resolve();
     /** @type {((id: string, value: any) => void) | null} Set by the owner to follow writes. */
     this.onChange = null;
+    /** Fields an ordinary write cannot change, see hold(). @type {Set<string>} */
+    this.held = new Set();
+    /** @type {((id: string, value: any) => void)[]} */
+    this.removalListeners = [];
+  }
+
+  // A field that only setHeld() changes on an existing record. Many writers put back a copy taken before an await: what
+  // was decided meanwhile must not be lost under it.
+  hold(field) { this.held.add(field); }
+
+  async setHeld(id, field, value) {
+    const entry = this.get(id);
+    if (!entry) return;
+    const { [field]: _previous, ...rest } = entry;
+    this.data[id] = value === null || value === undefined ? rest : { ...rest, [field]: value };
+    this.onChange?.(id, this.data[id]);
+    await this.persist();
+  }
+
+  followRemovals(listener) { this.removalListeners.push(listener); }
+
+  keepingHeld(id, value) {
+    const current = this.data[id];
+    if (!current || !value || !this.held.size) return value;
+    const next = { ...value };
+    for (const field of this.held) {
+      if (current[field] === undefined) delete next[field];
+      else next[field] = current[field];
+    }
+    return next;
   }
 
   // A file left unreadable (power cut, full disk) falls back to the last good copy instead of stopping the server at boot.
@@ -61,18 +91,22 @@ export class SessionStore {
   }
 
   async set(id, value) {
-    this.data[id] = value;
-    this.onChange?.(id, value);
+    const next = this.keepingHeld(id, value);
+    this.data[id] = next;
+    this.onChange?.(id, next);
     await this.persist();
   }
 
   async remove(id) {
+    const removed = this.get(id);
+    if (removed) for (const listener of this.removalListeners) listener(id, removed);
     delete this.data[id];
     await this.persist();
   }
 
   async setMany(entries) {
-    for (const [id, value] of entries) {
+    for (const [id, entry] of entries) {
+      const value = this.keepingHeld(id, entry);
       this.data[id] = value;
       this.onChange?.(id, value);
     }

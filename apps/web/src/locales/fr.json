@@ -8410,6 +8410,8 @@
   "screenControl.stop": "Arrêter",
   "screenControl.stopHint": "L’arrêter maintenant. Cet agent est en pause jusqu’à ce que tu appuies sur « Laisser continuer » dans sa conversation ou son onglet Ordinateur. Sur cet ordinateur : Ctrl+{0}+Esc.",
   "screenControl.pausedTitle": "Tu as arrêté {0}",
+  "screenControl.pausedByTitle": "{0} est en pause avec l’agent qui l’a créé",
+  "screenControl.pauseNotSaved": "L’arrêt n’a pas pu être enregistré sur le disque. Il tient pour l’instant, mais un redémarrage du serveur le lèverait.",
   "screenControl.pausedBody": "Il ne touche plus à l’écran tant que tu ne le laisses pas continuer. Le pilotage de l’ordinateur reste activé.",
   "screenControl.resume": "Laisser continuer",
   "screenControl.requestPausedTitle": "Un agent demande à continuer",
