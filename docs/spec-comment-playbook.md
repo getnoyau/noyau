@@ -305,6 +305,7 @@ The Instagram account must be professional and have at least one post. Facebook,
 9. Decided on 25 December 2026, replaces the ceilings of 1, 7 and 8: no imposed daily ceiling. The person's number is the only one, with advice above the usual number. Spacing, one comment per author and per subreddit a week, the separate check, consent and the pause after refusals stay.
 10. Decided on 25 December 2026: the account is chosen in a list, and modes are set from the Comments tab of the Social plugin, without opening the playbook.
 11. Decided on 28 December 2026: answers under our own posts leave from the person's computer without an API, YouTube, Instagram, TikTok and Threads. X stays by hand: its Developer Guidelines, read on 28 December 2026 and without a date of their own, list "Browser scripting, scraping, any automation outside official API" among prohibited activities, and say "Non-API automation (scraping, browser automation) results in permanent suspension" and "There are no exceptions" [10]. The real screen is the main way; Noyau for Chrome is the second. The Mac waits for the reader of the signed helper.
+12. Decided on 29 December 2026: an answer through an official API leaves only when the @handle or the ID of the connected account is the one chosen for the project. A display name never counts: two Facebook Pages can have the same one. A Page without a username is known by its ID. A project whose account was chosen by its display name shows "To do" with the account to choose, and nothing leaves until then.
 
 ## Not verified
 

@@ -35,6 +35,8 @@ function apiStep({ network, settings, sender, now, modes, kind }) {
   if (sender.canWrite === false) return todo("writeMissing", "connect", `The ${label} connection can read but not write: connect it again and allow comments.`);
   if (sender.isRefused || settings.autoStoppedCode === "authExpired") return todo("apiExpired", "connect", `The permission to write on ${label} has expired: connect it again.`);
   const names = [sender.handle, sender.accountId, sender.channelId].filter(Boolean);
+  // Chosen by its display name, which another account can have too: Noyau does not send on that.
+  if (!names.some((name) => isSameName(network, name, settings.handle)) && sender.title && isSameName(network, sender.title, settings.handle)) return todo("apiNameOnly", "connect", `"${settings.handle}" is only the display name of the connected ${label} account, and another account can have the same one: ${sender.handle ? `choose ${at(sender.handle)} as the account of this project, or connect ${label} again` : `connect ${label} again`}.`, { seen: sender.handle });
   if (settings.autoStoppedCode === "handleMismatch" || !names.some((name) => isSameName(network, name, settings.handle))) return todo("apiOtherAccount", "connect", `The ${label} connection belongs to ${at(sender.handle)}, not ${at(settings.handle)}: connect the right account.`, { seen: sender.handle });
   const checkedAt = sender.updatedAt || null;
   // null: this connection says nothing yet of its right to write.

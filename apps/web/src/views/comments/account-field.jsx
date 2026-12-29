@@ -27,11 +27,11 @@ export const shownHandle = (networkId, value) => {
 
 function knownAccounts(network, sender, candidates) {
   const known = [];
-  const add = (value, source) => {
+  const add = (value, source, name = "") => {
     const handle = cleanHandle(network.id, value);
-    if (handle && !known.some((item) => sameHandle(network.id, item.handle, handle))) known.push({ handle, source });
+    if (handle && !known.some((item) => sameHandle(network.id, item.handle, handle))) known.push({ handle, source, name });
   };
-  if (sender?.connected) add(sender.handle, "api");
+  if (sender?.connected) add(sender.handle, "api", sender.handle === sender.accountId ? sender.title : "");
   for (const item of candidates) add(item.handle, item.source);
   // A saved account that is no longer found anywhere stays shown and selected.
   if (network.handle && !known.some((item) => sameHandle(network.id, item.handle, network.handle))) known.unshift({ handle: cleanHandle(network.id, network.handle), source: "saved" });
@@ -81,7 +81,7 @@ export function AccountField({ network, account, error = "", onConnect = null, s
   if (!known.length) return <Field label={label} hint={tr("comments.accountHint")} error={error}>{input}</Field>;
   const options = [
     ...(choice === "" ? [{ value: "", label: tr("comments.chooseAccount") }] : []),
-    ...known.map(({ handle, source }) => ({ value: handle, label: `${shownHandle(network.id, handle)} · ${SOURCE_LABEL[source] || source}` })),
+    ...known.map(({ handle, source, name }) => ({ value: handle, label: `${shownHandle(network.id, handle)}${name ? ` (${name})` : ""} · ${SOURCE_LABEL[source] || source}` })),
     { value: OTHER_ACCOUNT, label: tr("comments.otherAccount") },
   ];
   const isUnverified = known.find((item) => item.handle === choice)?.source === "folder";

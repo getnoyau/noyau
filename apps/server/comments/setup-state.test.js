@@ -57,6 +57,10 @@ test("API: no permission, read only, expired, another account, never or long ago
   assert.deepEqual(brief(setup(api(), { sender: sender({ isRefused: true }) })), ["todo", "apiExpired", "connect"]);
   assert.deepEqual(brief(setup(api({ autoStoppedCode: "authExpired" }), { sender: sender() })), ["todo", "apiExpired", "connect"]);
   assert.deepEqual(brief(setup(api(), { sender: sender({ handle: "other" }) })), ["todo", "apiOtherAccount", "connect"]);
+  const named = setup(api({ handle: "Acme Page" }), { network: "facebook", sender: sender({ handle: "1001", accountId: "1001", title: "Acme Page" }) });
+  assert.deepEqual([named.state, named.code, named.action, named.seen], ["todo", "apiNameOnly", "connect", "1001"]);
+  assert.match(named.message, /only the display name.*choose @1001.*or connect Facebook again/);
+  for (const handle of ["1001", "@acme"]) assert.equal(setup(api({ handle }), { network: "facebook", sender: sender({ accountId: "1001", title: "Acme Page" }) }).code, "apiConnected", handle);
   assert.deepEqual(brief(setup(api(), { sender: sender({ updatedAt: null }) })), ["todo", "neverChecked", "check"]);
   assert.deepEqual(brief(setup(api(), { sender: sender({ updatedAt: NOW - CHECK_LIFE_MS }) })), ["todo", "checkOld", "check"]);
   assert.deepEqual(brief(setup(api(), { sender: sender() })), ["ready", "apiConnected", "useComputer"]);

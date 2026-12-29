@@ -427,7 +427,7 @@ export class CommentService {
         const usesApi = (settings.isOn && API_MODES.has(settings.mode)) || (settings.ownAnswersOn && API_MODES.has(settings.ownMode));
         const status = usesApi && sender?.verify ? sender.status(projectId) : null;
         const key = `${projectId}:${network}`;
-        const last = Math.max(status?.canWrite === null ? 0 : status?.updatedAt || 0, this.verifiedAt.get(key) || 0);
+        const last = Math.max(status?.canWrite === null || status?.needsCheck ? 0 : status?.updatedAt || 0, this.verifiedAt.get(key) || 0);
         if (!status?.connected || this.now() - last < DAY_MS) continue;
         this.verifiedAt.set(key, this.now());
         await sender.verify(projectId).catch(() => {});

@@ -2782,6 +2782,7 @@
   "comments.apiCannotWrite": "The {0} connection can read but not write: connect it again and allow comments.",
   "comments.apiPermissionExpired": "The permission to write on {0} has expired: connect it again.",
   "comments.apiOfAnother": "The {0} connection belongs to {2}, not {1}: connect the right account.",
+  "comments.apiNameOnly": "{1} is only the display name of the connected {0} account, and another account can have the same one: choose {2} as the account with Edit, or connect again.",
   "comments.needsStart": "Comments are not started in this project yet.",
   "comments.accountInUse": "A comment is being sent on this site in the same browser: check again in a few minutes.",
   "comments.alreadyChecking": "This account is already being checked.",

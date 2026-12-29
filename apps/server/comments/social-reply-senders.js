@@ -6,6 +6,7 @@
 import crypto from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
+import { COMMENT_NETWORKS } from "../../../packages/shared/comment-networks.js";
 import { SecretBox, writePrivate } from "../secret-box.js";
 import { normalName } from "./comment-rules.js";
 import { redactSecrets } from "./youtube-sender.js";
@@ -23,11 +24,24 @@ const UNTESTED_BY_DEFAULT = new Set(["facebook", "threads", "tiktok"]);
 const fail = (message, statusCode = 400, code) => Object.assign(new Error(message), { statusCode, ...(code ? { code } : {}) });
 const clean = (value) => String(value ?? "").trim();
 
-function handleMatches(record, expectedHandle) {
+// Never the display name: two accounts can have the same one, and the answer would leave from the wrong one.
+function handleMatches(account, expectedHandle) {
   const expected = normalName(expectedHandle);
   if (!expected) return false;
-  return [record.handle, record.accountId, record.title].map(normalName).filter(Boolean).includes(expected);
+  return [account.handle, account.accountId].map(normalName).filter(Boolean).includes(expected);
 }
+
+function mismatchDetail(network, account, expectedHandle) {
+  const { label } = COMMENT_NETWORKS[network];
+  const expected = clean(expectedHandle);
+  if (!expected) return `No ${label} account is chosen for this project: choose ${account.handle} or connect the right account.`;
+  if (normalName(account.title) !== normalName(expected)) return `The connected ${label} account (${account.handle}) is not the one chosen for this project (${expected}): choose it or connect the right account.`;
+  return `"${expected}" is only the display name of the connected ${label} account, and another account can have the same one: choose ${account.handle} as the account of this project, or connect ${label} again.`;
+}
+
+// Until 0.384.3 a Facebook Page without a username, and a TikTok account without one at Zernio, were kept with their display name as handle.
+const KEPT_NAMES = new Set(["facebook", "tiktok"]);
+const isNameKept = (network, item) => !item.isHandleExact && KEPT_NAMES.has(network) && !clean(item.title).startsWith("@") && normalName(item.handle) === normalName(item.title);
 
 function classifyHttpFailure(status, body, secrets) {
   const raw = body?.error?.message || body?.message || (typeof body?.error === "string" ? body.error : "") || `Service answered ${status}`;
@@ -81,7 +95,8 @@ export class SocialReplySender {
     const item = this.records[projectId];
     const notTried = UNTESTED_BY_DEFAULT.has(this.network) && !item?.triedOnRealService;
     if (!item?.sealed) return { connected: false, accountId: "", handle: "", title: "", updatedAt: null, notTriedOnRealService: UNTESTED_BY_DEFAULT.has(this.network) };
-    return { connected: true, accountId: item.accountId || "", handle: item.handle || "", title: item.title || "", updatedAt: item.updatedAt || null, notTriedOnRealService: notTried, isRefused: Boolean(item.refusedAt) };
+    const needsCheck = isNameKept(this.network, item);
+    return { connected: true, accountId: item.accountId || "", handle: (needsCheck ? item.accountId : item.handle) || "", ...(needsCheck ? { needsCheck } : {}), title: item.title || "", updatedAt: item.updatedAt || null, notTriedOnRealService: notTried, isRefused: Boolean(item.refusedAt) };
   }
 
   readCredentials(projectId) {
@@ -122,7 +137,7 @@ export class SocialReplySender {
     if (this.network === "facebook") {
       const res = await this.fetchJson(`${this.apiOrigin}/${META_VERSION}/me?fields=id,name,username`, { headers: auth }, secrets);
       if (res.networkError || !res.ok || !res.body?.id) return notVerified(res);
-      const handle = clean(res.body.username || res.body.name || res.body.id).replace(/^@/, "");
+      const handle = clean(res.body.username || res.body.id).replace(/^@/, "");
       return { ok: true, account: { accountId: clean(res.body.id), handle, title: clean(res.body.name || handle) } };
     }
     if (this.network === "threads") {
@@ -136,16 +151,17 @@ export class SocialReplySender {
     if (res.networkError || !res.ok) return notVerified(res);
     const profiles = [res.body?.data, res.body?.profiles, res.body?.accounts].flat().filter(Boolean);
     const wantedHandle = normalName(creds.handle || "");
-    const tiktok = profiles.find((p) => {
-      const plat = String(p.platform || p.network || "").toLowerCase();
-      if (plat && plat !== "tiktok") return false;
-      if (creds.accountId && String(p.id || p._id) === creds.accountId) return true;
-      if (wantedHandle && normalName(p.username || p.handle || p.name) === wantedHandle) return true;
-      return !creds.accountId && !wantedHandle;
-    });
-    if (!tiktok) return { ok: false, status: 400, detail: "No matching TikTok account found in this Zernio connection." };
-    const handle = clean(tiktok.username || tiktok.handle || tiktok.name).replace(/^@/, "");
-    return { ok: true, account: { accountId: clean(tiktok.id || tiktok._id), handle, title: clean(tiktok.name || `@${handle}`) } };
+    const accounts = profiles.filter((p) => ["", "tiktok"].includes(String(p.platform || p.network || "").toLowerCase()));
+    // The id decides when it is known, then the @username. With neither, only a single account is no guess.
+    const isWanted = creds.accountId ? (p) => clean(p.id || p._id) === creds.accountId : wantedHandle ? (p) => normalName(p.username || p.handle) === wantedHandle : () => true;
+    const found = accounts.filter(isWanted);
+    if (!found.length) return { ok: false, status: 400, detail: "No matching TikTok account found in this Zernio connection: enter its @username or its account ID, a display name is not enough." };
+    if (found.length > 1) return { ok: false, status: 400, detail: "Several TikTok accounts match in this Zernio connection: enter the account ID of the right one." };
+    const [tiktok] = found;
+    const accountId = clean(tiktok.id || tiktok._id);
+    const handle = clean(tiktok.username || tiktok.handle || accountId).replace(/^@/, "");
+    if (!handle) return { ok: false, status: 400, detail: "Zernio gives neither the @username nor the ID of this TikTok account: connect it again in Zernio." };
+    return { ok: true, account: { accountId, handle, title: clean(tiktok.name || `@${handle}`) } };
   }
 
   async connect(projectId, input = {}, { expectedVersion = null } = {}) {
@@ -161,6 +177,7 @@ export class SocialReplySender {
       accountId: verified.account.accountId,
       handle: verified.account.handle,
       title: verified.account.title,
+      isHandleExact: true,
       triedOnRealService: Boolean(existing?.triedOnRealService),
       updatedAt: this.now(),
       sealed: this.box.seal(JSON.stringify({ ...creds, accountId: verified.account.accountId })),
@@ -204,7 +221,7 @@ export class SocialReplySender {
     if (!isStillCurrent()) return { ok: false, unreadable: true, code: "senderMissing", detail: `${this.network} API was disconnected.` };
     if (!verified.ok) return { ok: false, unreadable: true, code: "parentUnreadable", detail: verified.detail };
     if (!handleMatches(verified.account, expectedHandle)) {
-      return { ok: false, unreadable: true, code: "handleMismatch", detail: `Connected ${this.network} account (${verified.account.handle}) does not match the ticked account (${clean(expectedHandle)}).` };
+      return { ok: false, unreadable: true, code: "handleMismatch", detail: mismatchDetail(this.network, verified.account, expectedHandle) };
     }
 
     const auth = { authorization: `Bearer ${creds.token}`, accept: "application/json" };
@@ -331,7 +348,7 @@ export class SocialReplySender {
     const secrets = [creds.token];
     const verified = await this.verifyAccount(creds);
     if (!verified.ok) return { ok: false, code: "channelCheckFailed", detail: verified.detail };
-    if (!handleMatches(verified.account, expectedHandle)) return { ok: false, code: "handleMismatch", detail: "Account handle mismatch." };
+    if (!handleMatches(verified.account, expectedHandle)) return { ok: false, code: "handleMismatch", detail: mismatchDetail(this.network, verified.account, expectedHandle) };
     const auth = { authorization: `Bearer ${creds.token}`, accept: "application/json" };
     const ownId = verified.account.accountId;
     const max = Math.min(50, Math.max(1, Number(limit) || 20));
@@ -410,7 +427,7 @@ export class SocialReplySender {
     if (!isStillCurrent()) return { status: "failed", code: "senderMissing", detail: `${this.network} API was disconnected before replying.` };
     if (!verified.ok) return { status: "failed", code: verified.status === 401 ? "authExpired" : "channelCheckFailed", detail: verified.detail };
     if (!handleMatches(verified.account, expectedHandle)) {
-      return { status: "failed", code: "handleMismatch", detail: `Connected ${this.network} account (${verified.account.handle}) does not match the ticked account (${clean(expectedHandle)}).` };
+      return { status: "failed", code: "handleMismatch", detail: mismatchDetail(this.network, verified.account, expectedHandle) };
     }
 
     const headers = { authorization: `Bearer ${creds.token}`, "content-type": "application/json", accept: "application/json" };

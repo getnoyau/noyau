@@ -2781,6 +2781,7 @@
   "comments.apiCannotWrite": "La connexion {0} peut lire mais pas écrire : reconnecte-la et autorise les commentaires.",
   "comments.apiPermissionExpired": "L'autorisation d'écrire sur {0} a expiré : reconnecte-la.",
   "comments.apiOfAnother": "La connexion {0} appartient à {2}, pas à {1} : connecte le bon compte.",
+  "comments.apiNameOnly": "{1} n'est que le nom affiché du compte {0} connecté, et un autre compte peut avoir le même : choisis {2} comme compte avec Modifier, ou reconnecte-toi.",
   "comments.needsStart": "Les commentaires ne sont pas encore lancés dans ce projet.",
   "comments.accountInUse": "Un commentaire est en cours d’envoi sur ce site dans le même navigateur : vérifie à nouveau dans quelques minutes.",
   "comments.alreadyChecking": "Ce compte est déjà en cours de vérification.",

@@ -2781,6 +2781,7 @@
   "comments.apiCannotWrite": "Die {0}-Verbindung kann lesen, aber nicht schreiben: Verbinde sie neu und erlaube Kommentare.",
   "comments.apiPermissionExpired": "Die Schreibberechtigung für {0} ist abgelaufen: Verbinde es neu.",
   "comments.apiOfAnother": "Die {0}-Verbindung gehört zu {2}, nicht zu {1}: Verbinde das richtige Konto.",
+  "comments.apiNameOnly": "{1} ist nur der Anzeigename des verbundenen {0}-Kontos, und ein anderes Konto kann denselben haben: Wähle {2} mit Bearbeiten als Konto oder verbinde erneut.",
   "comments.needsStart": "Kommentare sind in diesem Projekt noch nicht gestartet.",
   "comments.accountInUse": "Auf dieser Seite wird gerade im selben Browser ein Kommentar gesendet: Prüfe in ein paar Minuten erneut.",
   "comments.alreadyChecking": "Dieses Konto wird bereits geprüft.",
