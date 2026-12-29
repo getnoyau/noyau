@@ -45,7 +45,8 @@ test("a majority replaces an active computer that left, which stops first and co
   await until("the old active stops", () => a.auto.frozen());
   assert.throws(() => a.hold.assertAllowed(), /majority/);
   assert.equal(a.stops, 1, "its agents stop");
-  assert.equal(a.wantsRestart, true, "what it had started stops with a restart");
+  // Asked once the agents are stopped and the restart noted on disk: after the freeze itself.
+  await until("what it had started stops with a restart", () => a.wantsRestart);
   assert.equal(b.wantsRestart, false, "nobody is elected before the lease is over");
 
   await until("another one is elected", () => b.wantsRestart);
