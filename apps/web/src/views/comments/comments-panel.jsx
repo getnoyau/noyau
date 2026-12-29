@@ -2,7 +2,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { AppIcon } from "../../app-icon.jsx";
 import { tr, trCount } from "../../i18n.js";
-import { RefusedSaves, useRefusedSaves } from "../../ui/refused-saves.jsx";
+import { RefusedSaves, useRefusedSaves, withoutSecrets } from "../../ui/refused-saves.jsx";
 import { Banner } from "../../ui/banner.jsx";
 import { Button } from "../../ui/button.jsx";
 import { EmptyState } from "../../ui/empty-state.jsx";
@@ -46,8 +46,9 @@ export default function CommentsPanel({ api, projectId, projectName = "", runSta
   const refused = useRefusedSaves();
   const { add: addRefused, settle: settleRefused } = refused;
   // name: what the form saves. Its refusal is kept apart, so that saving another form does not wipe it.
+  // showError: puts the reason in the form itself, and answers whether that form is still open.
   // keepalive: on a phone, opening the post can put this page away before the request leaves.
-  const onAction = useCallback(async (method, path, body = {}, { name = "", secrets = [] } = {}) => {
+  const onAction = useCallback(async (method, path, body = {}, { name = "", secrets = [], showError = null } = {}) => {
     setError("");
     try {
       accept(await api(`${base}${path}`, { method, body: JSON.stringify(body), keepalive: true }));
@@ -56,7 +57,8 @@ export default function CommentsPanel({ api, projectId, projectName = "", runSta
       return true;
     } catch (failure) {
       await read();
-      if (name) addRefused({ id: path, name, reason: failure.message, secrets }); else setError(failure.message);
+      if (showError?.(withoutSecrets(failure.message, secrets))) settleRefused(path);
+      else if (name) addRefused({ id: path, name, reason: failure.message, secrets }); else setError(failure.message);
       return false;
     }
   }, [api, base, accept, read, readAccounts, addRefused, settleRefused]);

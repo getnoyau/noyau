@@ -30,6 +30,7 @@ const chooseMode = async (page, networks, current, next) => {
 const FIRST = "Running each agent in its own worktree stopped the merge conflicts for us, even with five of them at once.";
 const SECOND = "Try a lock file around the test suite: two parallel runs were fighting for the same port on our side.";
 const YT_AUTO_TEXT = "Pinning a dedicated port range per worker completely solved our intermittent CI test port collisions.";
+const PAGE = { id: "615500000000001234567", name: "Atelier des Trois Rivières et de la Vallée, Boulangerie et Pâtisserie" };
 let noyau;
 let fakeApi;
 let ytPosted = [];
@@ -51,6 +52,12 @@ test.beforeAll(async () => {
       ytPosted.push(parsed);
       return response.end(JSON.stringify({ id: `yt_c_${ytPosted.length}` }));
     }
+    // A Facebook Page without a username: Meta gives its display name and its ID only.
+    if (request.url?.startsWith("/v22.0/me")) {
+      if (request.headers.authorization === "Bearer page-token-ok") return response.end(JSON.stringify(PAGE));
+      response.statusCode = 401;
+      return response.end(JSON.stringify({ error: { message: "Error validating access token.", code: 190 } }));
+    }
     if (request.url?.startsWith("/v1/chat/completions")) {
       return response.end(JSON.stringify({
         choices: [{ message: { content: JSON.stringify({ onTopic: "yes", trueToDocs: "yes", useful: "yes", honest: "yes", safeSubject: "yes", reason: "Helpful and safe." }) } }],
@@ -63,7 +70,7 @@ test.beforeAll(async () => {
   const fakeOrigin = `http://127.0.0.1:${fakeApi.address().port}`;
   noyau = await startIsolatedNoyau({
     claudeScript: AGENT,
-    env: { NOYAU_YOUTUBE_API_ORIGIN: fakeOrigin, NOYAU_GOOGLE_TOKEN_URL: `${fakeOrigin}/token`, NOYAU_LLM_PROXY_URL: `${fakeOrigin}/v1/chat/completions` },
+    env: { NOYAU_YOUTUBE_API_ORIGIN: fakeOrigin, NOYAU_FACEBOOK_API_ORIGIN: fakeOrigin, NOYAU_GOOGLE_TOKEN_URL: `${fakeOrigin}/token`, NOYAU_LLM_PROXY_URL: `${fakeOrigin}/v1/chat/completions` },
   });
 });
 test.afterAll(async () => {
@@ -441,6 +448,95 @@ test("comment account picker: none, one, several, Another account, saved handle,
   } finally {
     await fs.rm(projectDir, { recursive: true, force: true });
   }
+});
+
+test("a Facebook Page chosen by its display name: what to do, connecting again, and its ID in the account list, at 1280 and 390 dark and light", async ({ browser }, info) => {
+  test.setTimeout(180_000);
+  const admin = await browser.newContext({ ignoreHTTPSErrors: true, serviceWorkers: "block" });
+  await noyau.login(admin);
+  const { project } = await noyau.api(admin, "POST", "/api/projects", { name: "Facebook Page", rootPath: noyau.directory });
+  const base = `/api/projects/${project.id}/playbooks`;
+  const { run } = await noyau.api(admin, "POST", base, { playbookId: "useful-comments" });
+  await noyau.api(admin, "POST", `${base}/${run.id}/launch`, { founderLanguage: "en" });
+  const comments = `/api/projects/${project.id}/comments`;
+  await noyau.api(admin, "PUT", `${comments}/senders/facebook`, { accessToken: "page-token-ok" });
+  await noyau.api(admin, "PUT", `${comments}/networks/facebook`, { isOn: false, ownAnswersOn: true, handle: PAGE.name, ownMode: "tap", confirmOwnConsent: true });
+  const connection = async () => (await noyau.api(admin, "GET", comments)).senders.facebook;
+
+  for (const look of [
+    { name: "desktop-dark", width: 1280, height: 900, theme: "noyau" }, { name: "desktop-light", width: 1280, height: 900, theme: "light" },
+    { name: "phone-dark", width: 390, height: 844, isPhone: true, theme: "noyau" }, { name: "phone-light", width: 390, height: 844, isPhone: true, theme: "light" },
+  ]) {
+    const context = await browser.newContext({ ignoreHTTPSErrors: true, serviceWorkers: "block", viewport: { width: look.width, height: look.height }, isMobile: Boolean(look.isPhone), hasTouch: Boolean(look.isPhone) });
+    await noyau.login(context);
+    await context.addInitScript((theme) => { localStorage.setItem("noyau:lang", "en"); localStorage.setItem("noyau:theme", theme); }, look.theme);
+    const { activeProfileId } = await noyau.api(context, "GET", "/api/profiles");
+    await noyau.api(context, "PATCH", `/api/profiles/${activeProfileId}`, { theme: look.theme });
+    const page = await context.newPage();
+    const errors = [];
+    onPageError(page, (error) => errors.push(error.message));
+    const shoot = async (name) => {
+      expect(await auditUi(page, { scope: ".pb-run" }), `${name} ${look.name}`).toEqual([]);
+      await page.screenshot({ path: info.outputPath(`facebook-${name}-${look.name}.png`) });
+    };
+    await page.goto(`${noyau.url}/?view=playbooks&project=${project.id}&run=${run.id}`);
+    const networks = page.getByTestId("comment-networks");
+    const row = networks.locator(".nyp-row").filter({ has: page.getByRole("switch", { name: "Facebook" }) });
+    const section = networks.getByTestId("facebook-sender");
+
+    // 1. The name alone is refused, and the sentence gives the ID to choose.
+    await expect(row).toContainText(`${PAGE.name} is only the display name of the connected Facebook account, and another account can have the same one: choose @${PAGE.id} as the account with Edit, or connect again.`);
+    await row.scrollIntoViewIfNeeded();
+    await shoot("name-only");
+
+    // 2. Connecting again while connected: a refusal keeps the form and the old connection, a success closes the form.
+    const before = await connection();
+    expect(before).toMatchObject({ connected: true, handle: PAGE.id });
+    await row.getByRole("button", { name: "Connect Facebook API" }).click();
+    const save = section.getByRole("button", { name: "Save connection" });
+    await expect(section).toContainText(PAGE.id);
+    await section.getByLabel("Access token").fill("page-token-refused");
+    await save.click();
+    // Beside what was typed: at the top of the page it would be out of sight.
+    const refusal = section.getByRole("alert");
+    await expect(refusal).toContainText("Error validating access token.");
+    await expect(refusal).not.toContainText("page-token-refused");
+    await expect(save).toBeVisible();
+    await expect(section.getByLabel("Access token")).toHaveValue("page-token-refused");
+    await expect(section.getByRole("button", { name: "Disconnect" })).toBeVisible();
+    expect(await connection()).toEqual(before);
+    await save.scrollIntoViewIfNeeded();
+    await expect(refusal).toBeInViewport();
+    await shoot("refused");
+    await section.getByLabel("Access token").fill("page-token-ok");
+    await save.click();
+    await expect(save).toBeHidden();
+    await expect(refusal).toBeHidden();
+    const after = await connection();
+    expect(after).toMatchObject({ connected: true, handle: PAGE.id });
+    expect(after.updatedAt).toBeGreaterThan(before.updatedAt);
+
+    // 3. The list shows the ID first, then the name of the Page.
+    await networks.getByRole("button", { name: "Edit Facebook" }).click();
+    const account = networks.getByRole("button", { name: /Your Facebook account/ });
+    await account.click();
+    const option = page.getByRole("option", { name: `@${PAGE.id} (${PAGE.name}) · Connected API` });
+    await expect(option).toBeVisible();
+    const menu = page.locator(".ny-menu-select-list");
+    await menu.evaluate((list) => Promise.all(list.getAnimations().map((animation) => animation.finished)));
+    const box = await menu.boundingBox();
+    expect(box.x, look.name).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width, look.name).toBeLessThanOrEqual(look.width);
+    expect(box.y + box.height, look.name).toBeLessThanOrEqual(look.height);
+    expect(await menu.evaluate((list) => list.scrollWidth - list.clientWidth), `${look.name}: no name is cut`).toBeLessThanOrEqual(0);
+    await page.screenshot({ path: info.outputPath(`facebook-list-${look.name}.png`) });
+    await option.click();
+    await expect(account).toContainText(PAGE.id);
+    await shoot("chosen");
+    expect(errors, look.name).toEqual([]);
+    await context.close();
+  }
+  await admin.close();
 });
 
 test("the computer first: what it misses leads to its setting, and a network by hand offers it", async ({ browser }, info) => {

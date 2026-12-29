@@ -87,7 +87,7 @@ export function AccountField({ network, account, error = "", onConnect = null, s
   const isUnverified = known.find((item) => item.handle === choice)?.source === "folder";
   return <>
     <Field label={label} hint={tr(isUnverified ? "comments.accountFoundUnverifiedHint" : "comments.accountHint")} error={isOther ? "" : error}>
-      <MenuSelect className="cmt-account-select" label={label} value={choice} options={options} onChange={pick} />
+      <MenuSelect className="cmt-account-select" listClassName="cmt-account-list" label={label} value={choice} options={options} onChange={pick} />
     </Field>
     {isOther && <Field label={tr("comments.otherAccount")} hint={tr("comments.accountHint")} error={error}>{input}</Field>}
   </>;

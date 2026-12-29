@@ -121,7 +121,7 @@ function SenderSection({ networkId, label, sender, open, onToggle, onAction }) {
         ? <Button size="sm" variant="ghost" onClick={() => onAction("DELETE", `/senders/${networkId}`)}>{tr("common.disconnect")}</Button>
         : <Button size="sm" onClick={() => onToggle(!open)}>{open ? tr("common.cancel") : tr("comments.connectSocial", label)}</Button>}
     </SettingsRow>
-    {open && <SenderForm networkId={networkId} label={label} onSave={(body) => onAction("PUT", `/senders/${networkId}`, body, { name: label, secrets: Object.values(body) })} onClose={() => onToggle(false)} />}
+    {open && <SenderForm networkId={networkId} label={label} onSave={(body, showError) => onAction("PUT", `/senders/${networkId}`, body, { name: label, secrets: Object.values(body), showError })} onClose={() => onToggle(false)} />}
   </div>;
 }
 
