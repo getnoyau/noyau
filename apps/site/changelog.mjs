@@ -5,7 +5,7 @@
 // package.json's version (test/changelog.test.js). A release translates it, then takes its notes from it (scripts/release-notes.mjs).
 export const CHANGELOG = [
   {
-    from: "0.384.3", to: "0.386.1", start: "2026-12-29", end: "2026-12-29",
+    from: "0.384.3", to: "0.386.2", start: "2026-12-29", end: "2026-12-29",
     en: { title: "Latest improvements", items: [
       "The website's plugin list shows Social 0.9.0.",
       "On a phone, pinned messages stay behind their pin button, whatever the screen size: tap it to see them.",
@@ -41,6 +41,7 @@ export const CHANGELOG = [
       "Plugins that list agent hooks still load, now with a warning: Noyau never ran those hooks, so the option is gone from the SDK and the guide.",
       "A worktrees.layout.remove script in a project is now ignored: it never ran, is no longer documented and no longer asks for approval.",
       "A test of automatic takeover between computers no longer fails at random on a slow machine.",
+      "The card saying you stopped an agent no longer stays in its conversation: it goes once you write to the agent or close it. The agent stays paused until you tap Let it continue, in its Screen tab or its settings.",
     ] },
   },
   {
