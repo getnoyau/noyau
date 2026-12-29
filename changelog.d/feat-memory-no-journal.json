@@ -1,0 +1,8 @@
+{
+  "kind": "minor",
+  "en": [
+    "Agent memory stays short by itself: progress notes move to the archive after a day or once a newer one covers the same work. Rules, decisions and anything you wrote or pinned stay, and the search still finds archived notes.",
+    "Agent memory: Tidy up lists the progress notes it would archive before doing it, and can undo it. You can also pin a note.",
+    "Agents no longer receive an old conversation excerpt as the end of the previous conversation."
+  ]
+}

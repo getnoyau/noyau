@@ -34,6 +34,18 @@ What an agent reads is built from whole blocks within a token budget (`apps/serv
 
 Budgets are in tokens, counted as four characters each. A damaged memory file is copied aside, its notes come back from the latest version in history, and the agent is told to check them.
 
+## Notes that archive themselves
+
+A note is for what will still be true in a month; progress goes in the work card, which replaces itself. Agents still write logs, so `apps/server/memory/progress-notes.js` recognises them by rules, without a model: a line that starts with a date, or one that names a commit or a branch along with a state (pushed, sent, waiting…). `note` then answers that `work` is the place for it.
+
+A progress line goes to the archive when a newer one covers the same branch or task, after a day, or beyond the 8 newest. The latest one stays until the work card is newer. This happens when a note is added, and every 30 minutes for all agents.
+
+These never move by themselves: a note a person wrote, edited, pinned or brought back, a note without a known author, and a line that states a rule, a decision or a pitfall. A full memory and a compaction leave a person's notes alone too. Archiving never deletes: `search` and `recall` still read these notes, and the archive has no size limit.
+
+**Tidy up**, in the agent's memory window, lists every progress line whatever its age, archives that list once the person agrees, and can undo it.
+
+The handover saved when an engine stops is part of the excerpt only while it is the end of the previous conversation: until the next saved reply, or for a day with an engine that does not report its replies. After that, `recall handover` reads it.
+
 ## Project facts
 
 A fact is one sentence about one subject, shared by every agent of the project (`.data/project-memory`). Writing the same subject again replaces the fact and archives the old one.
@@ -76,7 +88,7 @@ The switch is written to `.data/engine-switches` before the old engine stops. If
 
 ```sh
 node scripts/noyau-agent.mjs memory <stable-id|old-id|self> read
-node scripts/noyau-agent.mjs memory <stable-id|old-id|self> note "Decision or recovery point"
+node scripts/noyau-agent.mjs memory <stable-id|old-id|self> note "What will still be true in a month"
 node scripts/noyau-agent.mjs memory <stable-id|old-id|self> set "Replacement durable notes"
 node scripts/noyau-agent.mjs memory self work --doing "…" --next "…"
 node scripts/noyau-agent.mjs memory self search "words"

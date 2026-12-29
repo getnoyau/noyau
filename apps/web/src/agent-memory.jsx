@@ -3,6 +3,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import { tr, LOCALE } from "./i18n.js";
 import { AppIcon } from "./app-icon.jsx";
 import { NoyauLoading } from "./noyau-loader.jsx";
+import { Button } from "./ui/button.jsx";
 import { Modal } from "./ui/modal.jsx";
 import { AgentContextPreview } from "./conversation/agent-context-preview.jsx";
 import "./agent-memory.css";
@@ -51,6 +52,9 @@ export default function AgentMemory({ session, api, onClose }) {
   const [tab, setTab] = useState("notes");
   const [noteFilter, setNoteFilter] = useState("active");
   const [search, setSearch] = useState("");
+  // The notes "Tidy up" would archive, shown first; then those it archived, until the window closes.
+  const [tidyList, setTidyList] = useState(null);
+  const [tidied, setTidied] = useState([]);
   const endpoint = `/api/agent-tools/agents/${encodeURIComponent(session.agentId || session.id)}/memory`;
   const canEdit = session.canEdit !== false;
 
@@ -94,6 +98,32 @@ export default function AgentMemory({ session, api, onClose }) {
       await refreshMeta();
     } catch (err) { setError(err.message); }
     finally { setBusy(false); }
+  }
+
+  async function previewTidy() {
+    setBusy(true); setError(""); setSaved(false); setCompactInfo("");
+    try {
+      const { revision, notes: found } = await api(`${endpoint}/tidy`);
+      if (revision !== state.revision) {
+        const next = await api(endpoint);
+        setState(next); setNotes(next.notes);
+        await refreshMeta();
+      }
+      if (found.length) setTidyList({ revision, notes: found });
+      else setCompactInfo(tr("agent.tidyNothing"));
+    } catch (err) { setError(err.message); }
+    finally { setBusy(false); }
+  }
+
+  async function applyTidy({ ids, revision, isUndo = false }) {
+    setBusy(true); setError(""); setSaved(false); setCompactInfo("");
+    try {
+      const next = await api(`${endpoint}/tidy`, { method: "POST", body: JSON.stringify({ ids, revision, isUndo }) });
+      setState(next); setNotes(next.notes); setTidied(isUndo ? [] : ids);
+      if (isUndo) setCompactInfo(tr("agent.tidyUndone"));
+      await refreshMeta();
+    } catch (err) { setError(err.message); }
+    finally { setTidyList(null); setBusy(false); }
   }
 
   async function compact() {
@@ -183,7 +213,21 @@ export default function AgentMemory({ session, api, onClose }) {
       <div className="ny-modal-body ny-mem-body">
         {!state && !error && <NoyauLoading size={36} label={tr("common.loading")} />}
 
-        {state && tab === "notes" && <>
+        {state && tab === "notes" && tidyList && <section className="ny-mem-tidy" aria-label={tr("agent.tidyUp")}>
+          <p className="ny-mem-tidy-intro">{tr("agent.tidyIntro", tidyList.notes.length)}</p>
+          <div className="ny-mem-scroll">
+            {tidyList.notes.map((item) => <article className="ny-mem-note" key={item.id}>
+              <span className="ny-mem-note-meta">{item.createdAt ? new Date(item.createdAt).toLocaleString(LOCALE) : tr("agent.unknownDate")}</span>
+              <pre>{item.text}</pre>
+            </article>)}
+          </div>
+          <div className="ny-mem-footer-actions">
+            <Button variant="ghost" disabled={busy} onClick={() => setTidyList(null)}>{tr("common.cancel")}</Button>
+            <Button variant="primary" disabled={busy} onClick={() => applyTidy({ ids: tidyList.notes.map((item) => item.id), revision: tidyList.revision })}>{tr("agent.tidyArchive", tidyList.notes.length)}</Button>
+          </div>
+        </section>}
+
+        {state && tab === "notes" && !tidyList && <>
           <div className="ny-mem-toolbar">
             <div className="ny-mem-search">
               <AppIcon name="search" size={14} />
@@ -193,21 +237,27 @@ export default function AgentMemory({ session, api, onClose }) {
               <button type="button" className={noteFilter === "active" ? "active" : ""} onClick={() => setNoteFilter("active")}>{tr("agent.activeFemininePlural")} ({activeNotes.length})</button>
               <button type="button" className={noteFilter === "archived" ? "active" : ""} onClick={() => setNoteFilter("archived")}>{tr("agent.archivedFemininePlural")} ({archivedNotes.length})</button>
             </div>
+            {canEdit && activeNotes.length > 0 && <Button className="ny-mem-tidy-open" disabled={busy || dirty} onClick={previewTidy}>{tr("agent.tidyUp")}</Button>}
           </div>
           {dirty && <p role="status" className="memory-capacity-notice">{tr("agent.saveDiscardChangesFullText")}</p>}
+          {tidied.length > 0 && <div className="ny-mem-tidied" role="status">
+            <span>{tr("agent.tidyDone", tidied.length)}</span>
+            <Button variant="ghost" disabled={busy || dirty} onClick={() => applyTidy({ ids: tidied, revision: state.revision, isUndo: true })}>{tr("agent.tidyUndo")}</Button>
+          </div>}
           <div className="ny-mem-scroll">
             {visibleNotes.length === 0 && <div className="ny-mem-empty">{search.trim() ? tr("agent.noNoteMatchesSearch") : noteFilter === "archived" ? tr("agent.noArchivedNotes") : tr("agent.noNotesSavedAgent")}</div>}
             {visibleNotes.map((item) => {
               const timestamp = noteFilter === "archived" ? item.archivedAt : item.createdAt;
               return <article className="ny-mem-note" key={item.id}>
                 <div className="ny-mem-note-head">
-                  <span className="ny-mem-note-meta">{timestamp ? new Date(timestamp).toLocaleString(LOCALE) : tr("agent.unknownDate")} · {item.text.length.toLocaleString(LOCALE)} {tr("agent.characters")}</span>
+                  <span className="ny-mem-note-meta">{timestamp ? new Date(timestamp).toLocaleString(LOCALE) : tr("agent.unknownDate")} · {item.text.length.toLocaleString(LOCALE)} {tr("agent.characters")}{item.isKept && noteFilter === "active" ? ` · ${tr("agent.notePinned")}` : ""}</span>
                   {canEdit && <div className="ny-mem-note-actions">
                     {editingNote === item.id ? <>
                       <button type="button" className="ny-btn ny-btn--primary" disabled={busy || !editText.trim()} onClick={() => changeNote(item, "edit")}>{tr("common.save")}</button>
                       <button type="button" className="ny-btn ny-btn--ghost" disabled={busy} onClick={() => setEditingNote(null)}>{tr("common.cancel")}</button>
                     </> : noteFilter === "active" ? <>
                       <button type="button" className="ny-btn ny-btn--ghost" disabled={busy || dirty} onClick={() => { setEditingNote(item.id); setEditText(item.text); }}>{tr("common.edit")}</button>
+                      <button type="button" className="ny-btn ny-btn--ghost" title={tr("agent.pinNoteHelp")} disabled={busy || dirty} onClick={() => changeNote(item, item.isKept ? "unpin" : "pin")}>{item.isKept ? tr("common.unpin") : tr("common.pin")}</button>
                       <button type="button" className="ny-btn ny-btn--ghost" disabled={busy || dirty} onClick={() => changeNote(item, "archive")}>{tr("common.archive")}</button>
                       <button type="button" className="ny-btn ny-btn--ghost" disabled={busy || dirty} onClick={() => changeNote(item, "delete")}>{tr("common.delete")}</button>
                     </> : <button type="button" className="ny-btn ny-btn--ghost" disabled={busy || dirty} onClick={() => changeNote(item, "unarchive")}>{tr("agent.reactivate")}</button>}

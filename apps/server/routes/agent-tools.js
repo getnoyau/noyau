@@ -5,6 +5,8 @@ import { permissionModeOf } from "../../../packages/shared/permission-modes.js";
 import { assertDesignAllowed } from "../agent-restrictions.js";
 import { CHROME_UNSUPPORTED, SCREEN_FIRST } from "../chrome-advice.js";
 import { bridgeSockets } from "../chrome-profiles.js";
+import { isSignedInPerson } from "../http/signed-in-person.js";
+import { publicError } from "../http-error.js";
 import { logEvent } from "../observability.js";
 import platform from "../platform/index.js";
 import { realInside } from "../real-path.js";
@@ -283,8 +285,22 @@ export function agentToolRoutes({ agentCommunication, chromeLock, chromeProfiles
   });
 
   router.post("/api/agent-tools/agents/:target/memory/notes/:note", async (request, response, next) => {
-    try { response.json(await agentCommunication.mutateMemoryNote(request.params.target, request.params.note, { ...(request.body || {}), author: memoryDeclaredAuthor(request) }, { profileId: request.profile.id })); }
+    try { response.json(await agentCommunication.mutateMemoryNote(request.params.target, request.params.note, { ...(request.body || {}), author: memoryDeclaredAuthor(request), isPerson: isSignedInPerson(request) }, { profileId: request.profile.id })); }
     catch (error) { next(error); }
+  });
+
+  // "Tidy up" in the memory window: what it would archive, then the same list back to archive it or undo it.
+  router.get("/api/agent-tools/agents/:target/memory/tidy", async (request, response, next) => {
+    try { response.set("Cache-Control", "no-store").json(await agentCommunication.tidyMemory(request.params.target, null, { profileId: request.profile.id })); }
+    catch (error) { next(error); }
+  });
+
+  router.post("/api/agent-tools/agents/:target/memory/tidy", async (request, response, next) => {
+    try {
+      if (!isSignedInPerson(request)) throw publicError("person-only", "Only a person signed in to Noyau can do this.", 403);
+      const { ids, revision, isUndo } = request.body || {};
+      response.json(await agentCommunication.tidyMemory(request.params.target, { ids, revision, isUndo: isUndo === true }, { profileId: request.profile.id }));
+    } catch (error) { next(error); }
   });
 
   router.get("/api/agent-tools/agents/:target/memory/history", async (request, response, next) => {
@@ -303,7 +319,7 @@ export function agentToolRoutes({ agentCommunication, chromeLock, chromeProfiles
   });
 
   router.post("/api/agent-tools/agents/:target/memory/history/:version/restore", async (request, response, next) => {
-    try { response.json(await agentCommunication.restoreMemory(request.params.target, request.params.version, { profileId: request.profile.id, revision: request.body?.revision })); }
+    try { response.json(await agentCommunication.restoreMemory(request.params.target, request.params.version, { profileId: request.profile.id, revision: request.body?.revision, isPerson: isSignedInPerson(request) })); }
     catch (error) { next(error); }
   });
 
@@ -326,7 +342,7 @@ export function agentToolRoutes({ agentCommunication, chromeLock, chromeProfiles
 
   router.put("/api/agent-tools/agents/:target/memory", async (request, response, next) => {
     try {
-      response.json(await agentCommunication.writeMemory(request.params.target, { ...(request.body || {}), author: memoryDeclaredAuthor(request) }, { profileId: request.profile.id }));
+      response.json(await agentCommunication.writeMemory(request.params.target, { ...(request.body || {}), author: memoryDeclaredAuthor(request), isPerson: isSignedInPerson(request) }, { profileId: request.profile.id }));
     } catch (error) { next(error); }
   });
 

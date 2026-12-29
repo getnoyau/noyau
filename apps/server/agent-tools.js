@@ -5,6 +5,7 @@ import { PLAN_INSTRUCTION } from "../../packages/shared/plan-mode.js";
 import { resolveAgentTarget } from "../../packages/shared/agent-target.js";
 import { OTHER_PROJECT_NOTICE } from "../../packages/shared/inter-agent-thread.js";
 import { NOTES_LIMIT } from "./agent-memory.js";
+import { isProgressText } from "./memory/progress-notes.js";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { projectExecFile } from "./project-exec.js";
@@ -49,6 +50,8 @@ const headerText = (value) => String(value).replace(/[«»\r\n]+/g, " ").trim();
 
 // resolve() already hid agents the caller cannot see: one it sees but does not own answers 403.
 const notOwner = () => Object.assign(new Error("Only the agent owner can modify it."), { statusCode: 403 });
+
+const PROGRESS_HINT = "Saved, but this reads like progress: it will archive itself soon. Next time use your work card, which replaces itself: memory self work --doing \"…\" --next \"…\". Keep notes for what will still be true in a month.";
 
 export class AgentCommunicationService {
   // access: server sharing rules (read, write, ownership, folders). The server always provides it.
@@ -686,13 +689,21 @@ export class AgentCommunicationService {
     return this.memory.deleteVersion(agent.sessionId, versionId, metadata);
   }
 
-  async restoreMemory(query, versionId, { profileId = null, revision } = {}) {
+  async tidyMemory(query, options = null, { profileId = null } = {}) {
+    const agent = await this.resolve(query, { profileId });
+    if (profileId && this.store.get(agent.sessionId)?.profileId !== profileId) throw notOwner();
+    if (!options) return this.memory.tidyPreview(agent.sessionId);
+    const state = await this.memory.tidy(agent.sessionId, options);
+    return { ...state, text: this.memory.render(state) };
+  }
+
+  async restoreMemory(query, versionId, { profileId = null, revision, isPerson = false } = {}) {
     if (!Number.isSafeInteger(revision) || revision < 0) throw publicError("memory-revision-required", "A memory revision is required to restore notes.");
     const agent = await this.resolve(query, { profileId });
     const metadata = this.store.get(agent.sessionId);
     if (profileId && metadata?.profileId !== profileId) throw notOwner();
     const version = await this.memory.readVersion(agent.sessionId, versionId, metadata);
-    const state = await this.memory.writeNotes(agent.sessionId, { text: version.notes, revision, restore: true, restoreRecords: version.noteRecords, restoreArchive: version.archivedNotes });
+    const state = await this.memory.writeNotes(agent.sessionId, { text: version.notes, revision, restore: true, restoreRecords: version.noteRecords, restoreArchive: version.archivedNotes, isPerson });
     return { ...state, text: this.memory.render(state) };
   }
 
@@ -705,7 +716,7 @@ export class AgentCommunicationService {
     const state = await this.memory.read(agent.sessionId, metadata);
     if (view === "brief" && !this.memory.isLegacy()) return { agentId: state.agentId, revision: state.revision, text: await this.memory.brief(agent.sessionId, metadata, { moment: "refresh", state, reader: profileId || metadata?.profileId || null }) };
     const progress = await this.memory.progress?.(agent.sessionId, metadata).catch(() => "") || "";
-    return { ...state, text: `${this.memory.render(state)}${progress ? `\n${progress}` : ""}` };
+    return { ...state, text: `${this.memory.render(state, { metadata })}${progress ? `\n${progress}` : ""}` };
   }
 
   async writeMemory(query, options, { profileId = null } = {}) {
@@ -722,7 +733,8 @@ export class AgentCommunicationService {
       state = await this.memory.writeNotes(agent.sessionId, { ...options, revision: undefined, archiveOverflow: true });
     }
     if (options?.append && this.memory.compactor && state.notes.length >= NOTES_LIMIT * 0.85) void this.memory.compactNotes(agent.sessionId).catch(() => {});
-    return { ...state, text: this.memory.render(state) };
+    const isProgress = options?.append && !options.isPerson && isProgressText(options.text);
+    return { ...state, text: this.memory.render(state), ...(isProgress ? { hint: PROGRESS_HINT } : {}) };
   }
 
   async compactMemory(query, { profileId = null } = {}) {

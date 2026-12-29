@@ -83,7 +83,13 @@
 
 .ny-mem-empty { padding: 28px 16px; text-align: center; color: var(--ny-text-muted, var(--c-9ca59f)); font-size: 13px; border: 1px dashed var(--ny-border-subtle, var(--c-282f2a)); border-radius: 10px; }
 
+.ny-mem-tidy { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: var(--ny-space-3); }
+.ny-mem-tidy-intro { flex: none; margin: 0; color: var(--ny-text-muted); font-size: var(--ny-text-sm); line-height: 1.5; }
+.ny-mem-tidy .ny-mem-footer-actions { flex: none; }
+.ny-mem-tidied { flex: none; display: flex; align-items: center; justify-content: space-between; gap: var(--ny-space-2); padding: var(--ny-space-1) var(--ny-space-2) var(--ny-space-1) var(--ny-space-3); border: 1px solid var(--ny-border-subtle); border-radius: var(--ny-radius-md); font-size: var(--ny-text-sm); }
+
 @media (max-width: 759px) {
+  .ny-mem-tidy-open { flex: 1 1 100%; }
   .ny-mem-meter-pill { display: none; }
   .ny-mem-tab { height: 40px; min-height: 40px; }
   .ny-mem-modal .ny-mem-body { padding: 12px var(--ny-modal-pad); }

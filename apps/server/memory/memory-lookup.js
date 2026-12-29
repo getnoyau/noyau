@@ -4,6 +4,7 @@ import { publicError } from "../http-error.js";
 import { activeNotes } from "../memory-notes.js";
 import { charsOf, fitText } from "./context-blocks.js";
 import { searchByWords } from "./fact-search.js";
+import { HANDOVER_ID } from "./handover-current.js";
 import { listHandovers, readHandover } from "./handover-store.js";
 
 const RESULTS = 12;
@@ -20,11 +21,12 @@ export async function searchMemory(memory, sessionId, query, metadata, { reader 
   const facts = memory.facts && projectId ? (await memory.facts.search(projectId, query, reader)).map(({ item, score }) => ({ score: score * FACT_WEIGHT, id: item.id, source: `fact ${item.key}`, status: item.status, at: item.verifiedAt, text: item.text })) : [];
   const note = (record, status) => ({ id: record.id, source: "note", status, at: record.createdAt, text: record.text });
   const notes = [...activeNotes(state).map((record) => note(record, "active")), ...(state.archivedNotes || []).map((record) => note(record, "archived"))];
+  const handover = state.snapshot ? [{ id: HANDOVER_ID, source: "handover", status: "conversation", at: state.snapshotAt, text: state.snapshot }] : [];
   const messages = (await listHandovers(memory.location(sessionId, metadata).directory))
     .flatMap((packet) => packet.messages.map((message) => ({ id: `${packet.id}.${message.n}`, source: message.direction === "in" ? "request" : "reply", status: "conversation", at: message.at, text: message.text })));
   const team = (await memory.team.entries(state.scope)).filter((entry) => entry.agentId !== state.agentId)
     .flatMap((entry) => entry.records.map((record) => ({ id: `${entry.agentId}~${record.id}`, source: `note of ${entry.agentId}`, status: "not verified", at: record.createdAt || new Date(entry.at).toISOString(), text: record.text })));
-  const found = searchByWords(query, [...notes, ...messages, ...team]).map(({ item, score }) => ({ ...item, score }));
+  const found = searchByWords(query, [...notes, ...handover, ...messages, ...team]).map(({ item, score }) => ({ ...item, score }));
   return [...facts, ...found].sort((a, b) => b.score - a.score).slice(0, RESULTS)
     .map(({ score: _score, text, ...item }) => ({ ...item, text: fitText(text, SNIPPET_CHARS, { note: (omitted) => `[… ${omitted} more: recall ${item.id}]` }) }));
 }
@@ -37,6 +39,7 @@ function factText(fact) {
 
 async function itemText(memory, sessionId, id, metadata, reader) {
   const state = await memory.read(sessionId, metadata);
+  if (id === HANDOVER_ID) return state.snapshot || null;
   if (id.startsWith("f_")) {
     const fact = memory.facts && state.scope.projectId ? await memory.facts.get(state.scope.projectId, id, reader) : null;
     return fact ? factText(fact) : null;

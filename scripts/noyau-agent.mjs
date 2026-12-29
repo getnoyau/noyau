@@ -333,7 +333,7 @@ try {
       if (!text && action === "note") throw new Error("Empty memory note.");
       const state = await api(pathname, { method: "PUT", headers: process.env.NOYAU_SESSION_ID && process.env.NOYAU_SESSION_ID === callerSessionId ? { "x-noyau-caller": callerSessionId } : {},
         body: JSON.stringify({ text, append: action === "note" }) });
-      print({ success: true, id: state.agentId, revision: state.revision });
+      print({ success: true, id: state.agentId, revision: state.revision, ...(state.hint ? { hint: state.hint } : {}) });
     }
   } else if (command === "vault" || command === "coffre") {
     // No subcommand prints a value: inject writes it server-side into the .env of the agent's project.
@@ -517,7 +517,7 @@ try {
 - alias <agent> <formerId>   : Attach a verified former ID (owner only; duplicates are rejected).
 - memory <agent|self> read  : Read what matters now in the agent's shared memory, whatever its engine; --full prints everything.
 ${MEMORY_HELP}
-- memory <agent|self> note "Text" : Add a lasting decision or handoff note. Do not include secrets.
+- memory <agent|self> note "Text" : Add what will still be true in a month; progress goes in work and archives itself here. Do not include secrets.
 - memory <agent|self> set "Notes"  : Replace durable notes without removing the handoff or automatic notes.
 - memory <agent|self> list : List IDs, dates, and sizes for active and archived notes.
 - memory <agent|self> edit <id> "Text" : Edit a specific note.

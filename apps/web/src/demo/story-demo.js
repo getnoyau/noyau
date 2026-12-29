@@ -49,9 +49,10 @@ export function createStoryMemory({ now }) {
     const match = new URL(url, "http://demo.local").pathname.match(/^\/api\/agent-tools\/agents\/([^/]+)\/memory(?:\/(.+))?$/);
     if (!match) return undefined;
     const rest = match[2] || "";
-    if (decodeURIComponent(match[1]) !== STORY_SESSION) return rest === "usage" ? { used: 0, limit: 32000 } : rest === "notes" ? { active: [], archived: [] } : rest === "history" ? { versions: [] } : { notes: "", text: "", revision: 1 };
+    if (decodeURIComponent(match[1]) !== STORY_SESSION) return rest === "usage" ? { used: 0, limit: 32000 } : rest === "notes" ? { active: [], archived: [] } : rest === "history" ? { versions: [] } : rest === "tidy" ? { revision: 1, notes: [] } : { notes: "", text: "", revision: 1 };
     if (rest === "usage") return { used: memory.notes.length, limit: 32000 };
     if (rest === "notes") return list;
+    if (rest === "tidy") return { revision: memory.revision, notes: [] };
     if (rest === "history") return { versions: versions.map(({ notes: _notes, ...version }) => version) };
     const version = rest.match(/^history\/([^/]+)$/);
     if (version) return versions.find((item) => item.id === version[1]) || {};

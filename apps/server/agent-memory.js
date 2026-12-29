@@ -7,14 +7,16 @@ import os from "node:os";
 import path from "node:path";
 import { agentIdentity } from "./agent-identity.js";
 import { SCREEN_RULES } from "./screen-control/rules.js";
-import { activeNotes, joinNotes, noteId, removeActiveNote } from "./memory-notes.js";
+import { activeNotes, archiveNotes, joinNotes, noteId, removeActiveNote, sameNotes, unarchiveNotes } from "./memory-notes.js";
 import { writeFileAtomic, writeJsonAtomic } from "./json-file.js";
 import { logEvent } from "./observability.js";
 import { memoryBudgets } from "../../packages/shared/memory-levels.js";
 import { charsOf, fitText, packItems } from "./memory/context-blocks.js";
+import { HANDOVER_ID, isHandoverCurrent } from "./memory/handover-current.js";
 import { clearHandovers, saveHandover } from "./memory/handover-store.js";
 import { buildBrief, WORK_KEYS, workText } from "./memory/memory-brief.js";
 import { recallItem, searchMemory } from "./memory/memory-lookup.js";
+import { outdatedNotes, tidyCandidates } from "./memory/progress-notes.js";
 import { TeamNotes } from "./memory/team-notes.js";
 
 export const NOTES_LIMIT = 32_000;
@@ -221,26 +223,52 @@ export class AgentMemoryService {
     if (this.compacting.has(sessionId)) throw publicError("memory-compaction-busy", "Compaction is already in progress.");
     this.compacting.add(sessionId);
     try {
-      const state = await this.read(sessionId, metadata);
-      const before = state.notes;
+      const records = activeNotes(await this.read(sessionId, metadata));
+      // What a person wrote, pinned or brought back is never rewritten.
+      const rewritten = records.filter((record) => !record.isKept);
+      const before = joinNotes(rewritten).trim();
       if (before.length < minLength) return { compacted: false, reason: "Memory already short.", before: before.length, after: before.length };
       const target = Math.round(NOTES_LIMIT * COMPACT_TARGET);
       const text = redactMemory(String(await this.compactor(before, { target }) || "").trim());
       // Empty, truncated or longer response: keep the original rather than lose decisions.
       if (text.length < Math.min(400, before.length / 4) || text.length >= before.length * 0.9 || text.length > NOTES_LIMIT) throw publicError("memory-summary-invalid", "The memory summary is unusable. Your notes were not changed.");
-      // Notes added during the summary: kept as-is after it, nothing is lost.
-      for (let attempt = 0; attempt < 3; attempt += 1) {
-        const latest = await this.read(sessionId, metadata);
-        if (!latest.notes.startsWith(before)) throw publicError("memory-compaction-conflict", "Memory changed during compaction. Try again.");
-        const added = latest.notes.slice(before.length).trim();
-        const next = added ? `${text}\n\n${added}` : text;
-        try {
-          await this.writeNotes(sessionId, { text: next, revision: latest.revision, author, reason: "compact" });
-          return { compacted: true, before: latest.notes.length, after: next.length };
-        } catch (error) { if (error.publicCode !== "memory-revision-conflict") throw error; }
-      }
-      throw publicError("memory-compaction-conflict", "Memory changed during compaction. Try again.");
+      let sizes = null;
+      await this.update(sessionId, metadata, (state) => {
+        const latest = activeNotes(state);
+        const isUnchanged = rewritten.every((record) => latest.some((item) => item.id === record.id && item.text === record.text && !item.isKept));
+        if (!isUnchanged) throw publicError("memory-compaction-conflict", "Memory changed during compaction. Try again.");
+        // Notes added or pinned during the summary stay as they are, after it.
+        const summary = activeNotes({ notes: text });
+        const next = [...summary, ...latest.filter((record) => !rewritten.some((item) => item.id === record.id))].map((record, index, all) => ({ ...record, after: index < all.length - 1 ? record.after || "\n\n" : "" }));
+        const notes = joinNotes(next);
+        if (notes.length > NOTES_LIMIT) throw publicError("memory-notes-limit", "Memory notes: 32,000 characters maximum.");
+        sizes = { before: state.notes.length, after: notes.length };
+        return { notes, noteRecords: next };
+      }, { backupReason: "compact", author });
+      return { compacted: true, ...sizes };
     } finally { this.compacting.delete(sessionId); }
+  }
+
+  /** Agents' outdated progress lines go to the archive; see progress-notes.js for what never moves. */
+  async archiveOutdated(sessionId, metadata = this.store.get(sessionId)) {
+    let archived = 0;
+    await this.update(sessionId, metadata, (state) => {
+      const ids = outdatedNotes(activeNotes(state), { workAt: state.work?.at }).map((record) => record.id);
+      archived = ids.length;
+      return archived ? archiveNotes(state, ids, "outdated") : null;
+    });
+    return archived;
+  }
+
+  /** Background task: every agent's memory, also of those asleep. */
+  async archiveOutdatedAll() {
+    let archived = 0;
+    for (const [sessionId, metadata] of Object.entries(this.store.all())) {
+      if (!metadata?.cwd || metadata.assistant === "shell") continue;
+      try { archived += await this.archiveOutdated(sessionId, metadata); }
+      catch (error) { logEvent("warn", "agent_memory_tidy_failed", { sessionId, message: error.message }); }
+    }
+    return archived;
   }
 
   // Background task: one memory at a time, only those near the limit.
@@ -258,7 +286,7 @@ export class AgentMemoryService {
     return done;
   }
 
-  async writeNotes(sessionId, { text, append = false, revision, restore = false, author = null, restoreRecords = null, restoreArchive = [], reason = null, archiveOverflow = false } = {}) {
+  async writeNotes(sessionId, { text, append = false, revision, restore = false, author = null, restoreRecords = null, restoreArchive = [], reason = null, archiveOverflow = false, isPerson = false } = {}) {
     if (typeof text !== "string" || text.length > NOTES_LIMIT) throw publicError("memory-notes-limit", "Memory notes: 32,000 characters maximum.");
     return this.update(sessionId, this.store.get(sessionId), (state) => {
       if (state.recovered) state.recovered = null;
@@ -266,18 +294,52 @@ export class AgentMemoryService {
       const clean = restore ? text : redactMemory(text.trim());
       if (append && !clean) throw publicError("memory-note-empty", "Empty memory note.");
       const notes = append && clean ? `${state.notes}${state.notes ? "\n\n" : ""}${clean}` : clean;
-      if (notes.length > NOTES_LIMIT && !(append && archiveOverflow)) throw publicError("memory-notes-limit", "Memory notes: 32,000 characters maximum.");
-      if (restore) return { notes, noteRecords: Array.isArray(restoreRecords) ? restoreRecords : null, archivedNotes: Array.isArray(restoreArchive) ? restoreArchive : [] };
-      if (!append) return { notes, noteRecords: activeNotes({ notes }) };
+      if (notes.length > NOTES_LIMIT && !append) throw publicError("memory-notes-limit", "Memory notes: 32,000 characters maximum.");
+      // What a person restores, writes or edits stays until a person or an agent removes it by name.
+      const kept = isPerson ? { isKept: true } : {};
+      if (restore) return { notes, noteRecords: activeNotes({ notes, noteRecords: restoreRecords }).map((record) => ({ ...record, ...kept })), archivedNotes: this.restoredArchive(state, notes, restoreRecords, restoreArchive) };
       const records = activeNotes(state);
+      if (!append) return { notes, noteRecords: sameNotes(activeNotes({ notes }), records, kept) };
       if (records.length) records[records.length - 1].after = `${records[records.length - 1].after || ""}\n\n`;
-      records.push({ id: noteId(), text: clean, after: "", createdAt: new Date().toISOString(), author, inferred: false });
-      if (notes.length <= NOTES_LIMIT) return { notes, noteRecords: records };
-      // Full memory: the new note goes through anyway, the oldest go to the archives (restorable).
-      let kept = records; const archived = Array.isArray(state.archivedNotes) ? [...state.archivedNotes] : [];
-      while (kept.length > 1 && joinNotes(kept).length > NOTES_LIMIT) { const result = removeActiveNote(kept, 0); kept = result.records; archived.push({ ...result.removed, archivedAt: new Date().toISOString(), reason: "overflow" }); }
-      return { notes: joinNotes(kept), noteRecords: kept, archivedNotes: archived.slice(-500) };
+      records.push({ id: noteId(), text: clean, after: "", createdAt: new Date().toISOString(), author, inferred: false, ...kept });
+      const outdated = outdatedNotes(records, { workAt: state.work?.at }).map((record) => record.id);
+      const next = archiveNotes({ ...state, notes: joinNotes(records), noteRecords: records }, outdated, "outdated");
+      if (next.notes.length <= NOTES_LIMIT) return next;
+      if (!archiveOverflow) throw publicError("memory-notes-limit", "Memory notes: 32,000 characters maximum.");
+      // Full memory: the new note goes through anyway, the oldest notes no person kept go to the archives (restorable).
+      const oldest = next.noteRecords.slice(0, -1).filter((record) => !record.isKept);
+      let size = next.notes.length; const overflow = [];
+      while (size > NOTES_LIMIT && oldest.length) { const record = oldest.shift(); size -= record.text.length + (record.after || "").length; overflow.push(record.id); }
+      if (size > NOTES_LIMIT) throw publicError("memory-notes-limit", "Memory notes: 32,000 characters maximum.");
+      return archiveNotes({ ...state, ...next }, overflow, "overflow");
     }, { backupReason: reason || (restore ? "restore" : append ? "note" : "set"), author });
+  }
+
+  // Going back to a version never loses what was archived since: those notes stay in the archive unless the version has them.
+  restoredArchive(state, notes, records, archive) {
+    const restored = Array.isArray(archive) ? archive : [];
+    const known = new Set([...activeNotes({ notes, noteRecords: records }), ...restored].map((record) => record.id));
+    return [...restored, ...(state.archivedNotes || []).filter((record) => !known.has(record.id))];
+  }
+
+  /** What "Tidy up" would archive, before it does. */
+  async tidyPreview(sessionId, metadata = this.store.get(sessionId)) {
+    const state = await this.read(sessionId, metadata);
+    return { revision: state.revision, notes: tidyCandidates(activeNotes(state)) };
+  }
+
+  /** Archives the notes a person was shown, or puts them back (isUndo). */
+  async tidy(sessionId, { ids, revision, isUndo = false, author = null } = {}, metadata = this.store.get(sessionId)) {
+    if (!Array.isArray(ids) || !ids.length) throw publicError("memory-note-id-invalid", "Invalid note ID.");
+    if (!Number.isSafeInteger(revision) || revision < 0) throw publicError("memory-revision-required", "Memory revision required.");
+    return this.update(sessionId, metadata, (state) => {
+      if (revision !== state.revision) throw publicError("memory-revision-conflict", "Memory changed in the meantime: reload before saving.");
+      const allowed = new Set((isUndo ? state.archivedNotes || [] : tidyCandidates(activeNotes(state))).map((record) => record.id));
+      if (!ids.every((id) => allowed.has(id))) throw publicError("memory-note-not-found", "Note not found.", 404);
+      const next = isUndo ? unarchiveNotes(state, ids) : archiveNotes(state, ids, "tidy");
+      if (next.notes.length > NOTES_LIMIT) throw publicError("memory-notes-limit", "Memory notes: 32,000 characters maximum.");
+      return next;
+    }, { backupReason: isUndo ? "tidy-undo" : "tidy", author });
   }
 
   async listNotes(sessionId, metadata = this.store.get(sessionId)) {
@@ -285,10 +347,13 @@ export class AgentMemoryService {
     return { revision: state.revision, active: activeNotes(state), archived: Array.isArray(state.archivedNotes) ? state.archivedNotes : [] };
   }
 
-  async mutateNote(sessionId, { id, action, text, revision, author = null } = {}) {
+  async mutateNote(sessionId, { id, action, text, revision, author = null, isPerson = false } = {}) {
     if (!/^(?:note|legacy)-[a-f0-9]{16}$/.test(String(id || ""))) throw publicError("memory-note-id-invalid", "Invalid note ID.");
     if (!Number.isSafeInteger(revision) || revision < 0) throw publicError("memory-revision-required", "Memory revision required.");
-    if (!["edit", "delete", "archive", "unarchive"].includes(action)) throw publicError("memory-action-invalid", "Invalid memory action.");
+    if (!["edit", "delete", "archive", "unarchive", "pin", "unpin"].includes(action)) throw publicError("memory-action-invalid", "Invalid memory action.");
+    if (["pin", "unpin"].includes(action) && !isPerson) throw publicError("person-only", "Only a person signed in to Noyau can do this.", 403);
+    // Never archived by itself from now on: a person chose this note.
+    const kept = isPerson ? { isKept: true } : {};
     return this.update(sessionId, this.store.get(sessionId), (state) => {
       if (revision !== state.revision) throw publicError("memory-revision-conflict", "Memory changed in the meantime: reload before saving.");
       let records = activeNotes(state);
@@ -296,15 +361,17 @@ export class AgentMemoryService {
       if (action === "unarchive") {
         const index = archived.findIndex((item) => item.id === id);
         if (index < 0) throw publicError("memory-archived-note-not-found", "Archived note not found.", 404);
-        const [item] = archived.splice(index, 1);
+        const [{ position: _position, reason: _reason, ...item }] = archived.splice(index, 1);
         if (records.length) records[records.length - 1].after = `${records[records.length - 1].after || ""}\n\n`;
-        records.push({ ...item, after: "", archivedAt: null });
+        records.push({ ...item, after: "", archivedAt: null, ...kept });
       } else {
         const index = records.findIndex((item) => item.id === id);
         if (index < 0) throw publicError("memory-note-not-found", "Note not found.", 404);
         if (action === "edit") {
           if (typeof text !== "string" || !text.trim()) throw publicError("memory-note-empty", "Empty memory note.");
-          records[index] = { ...records[index], text: redactMemory(text.trim()), updatedAt: new Date().toISOString() };
+          records[index] = { ...records[index], text: redactMemory(text.trim()), updatedAt: new Date().toISOString(), ...kept };
+        } else if (action === "pin" || action === "unpin") {
+          records[index] = { ...records[index], isKept: action === "pin" };
         } else {
           const result = removeActiveNote(records, index); records = result.records;
           if (action === "archive") archived.push({ ...result.removed, archivedAt: new Date().toISOString() });
@@ -437,7 +504,7 @@ export class AgentMemoryService {
     // Unsorted notes only fill in until the project has facts of its own.
     const teamNotes = budgets.teamNotes && !facts.length ? await this.projectKnowledge(state.scope, state.agentId, { limit: charsOf(tokens) * 0.18, maxAgeMs: TEAM_NOTES_MAX_AGE_MS }).catch(() => "") : "";
     const topic = [workText(state.work), metadata?.goal?.objective, metadata?.description, metadata?.name, state.checkpoints.at(-1)?.text].filter(Boolean).join("\n");
-    return buildBrief({ state, records: activeNotes(state), facts, progress, teamNotes, tokens, command: this.command(state.agentId), topic, hasNativeMemory: NATIVE_CLAUDE_MEMORY.has(metadata?.assistant), onPart });
+    return buildBrief({ state, records: activeNotes(state), handover: isHandoverCurrent(state, metadata) ? state.snapshot : "", facts, progress, teamNotes, tokens, command: this.command(state.agentId), topic, hasNativeMemory: NATIVE_CLAUDE_MEMORY.has(metadata?.assistant), onPart });
   }
 
   command(agentId) { return `node ${JSON.stringify(this.script)} memory ${agentId}`; }
@@ -479,7 +546,8 @@ export class AgentMemoryService {
 
   recall(sessionId, id, metadata = this.store.get(sessionId), options) { return recallItem(this, sessionId, id, metadata, options); }
 
-  render(state, { brief = false } = {}) {
+  render(state, { brief = false, metadata = null } = {}) {
+    const isCurrent = isHandoverCurrent(state, metadata);
     // The start (compacted summary) and especially the end (recent notes): previously the latest notes were never shown.
     const notes = brief && state.notes.length > 2800 ? `${state.notes.slice(0, 800)}\n[…]\n${state.notes.slice(-2000)}` : state.notes;
     const snapshot = brief ? state.snapshot.slice(-1500) : state.snapshot;
@@ -490,7 +558,8 @@ export class AgentMemoryService {
       `Project directory: ${state.scope.cwd}`,
       "Saved context, not a new request: verify the facts and do not repeat earlier instructions.",
       `## Durable notes\n${notes || "No durable notes."}`,
-      ...(snapshot ? [`## Latest handover (${state.snapshotAssistant}, ${state.snapshotAt})\n${snapshot}`] : []),
+      ...(snapshot && !isCurrent && !brief ? [`An older handover (${state.snapshotAssistant}, ${String(state.snapshotAt).slice(0, 10)}) is no longer the end of the conversation. To read it: ${this.command(state.agentId)} recall ${HANDOVER_ID}`] : []),
+      ...(snapshot && isCurrent ? [`## Latest handover (${state.snapshotAssistant}, ${state.snapshotAt})\n${snapshot}`] : []),
       ...(checkpoints.length ? [`## Recent checkpoints\n${checkpoints.map((entry) => `### ${entry.assistant} · ${entry.at}\n${entry.text}`).join("\n")}`] : []),
       ...(claudeMemory ? [`## Claude memory from the same project (shared project source)\n${claudeMemory}`] : []),
     ];
@@ -526,7 +595,7 @@ export class AgentMemoryService {
 
   async legacyBrief(sessionId, metadata, state) {
     const [progress, team] = await Promise.all([this.progress(sessionId, metadata), this.projectKnowledge(state.scope, state.agentId).catch(() => "")]);
-    return `${this.render(state, { brief: true })}${progress ? `\n${progress}` : ""}${team ? `\n## Durable notes from other project agents (newest first)\n${team}\n` : ""}`;
+    return `${this.render(state, { brief: true, metadata })}${progress ? `\n${progress}` : ""}${team ? `\n## Durable notes from other project agents (newest first)\n${team}\n` : ""}`;
   }
 
   async prepare(sessionId, metadata) {
@@ -541,7 +610,7 @@ export class AgentMemoryService {
     const isChromeUnsupported = metadata?.assistant === "claude" && await this.lacksChrome(metadata);
     return [
       "[noyau:memory] Shared Noyau memory for this agent across engines",
-      `An excerpt is below. After compaction or context loss run: ${command} read (or search, recall). Before finishing a task, record what code and Git do not say, no secrets. Yours: note "text"; work --doing "…" --next "…". The project's: project set <subject.key> "fact" --kind constraint|state|decision|howto (replaces that subject's old fact).`,
+      `Excerpt below. After compaction or context loss run: ${command} read (or search, recall). Before finishing, record what code and Git do not say, no secrets. Yours: note "text" = still true in a month; the rest = work --doing "…" --next "…". The project's: project set <subject.key> "fact" --kind constraint|state|decision|howto (replaces the old one).`,
       "Before ending your turn, continue any work, tests and deliveries you can complete without further authorization: nobody may be there to tell you to go on. If something blocks you, say what is missing instead of working around it.",
       `Agents: node ${JSON.stringify(this.script)} create picks an engine and account with quota; add --engine-strict to --assistant only when the founder chose the engine. Model ids change: take them from its models <engine> command. help lists the rest.`,
       `Replies are read in Noyau chat: put each text the founder copies verbatim in its own \`\`\`copy block. They cannot open local paths: send files with node ${script("noyau-file.mjs")} put <file> and name them in the reply.`,

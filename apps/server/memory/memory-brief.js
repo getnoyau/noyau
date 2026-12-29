@@ -54,9 +54,9 @@ function notesText(records, limit, command) {
 
 /**
  * @param {object} input tokens: whole budget, header included. command: `node … memory <agent>`. hasNativeMemory: the engine
- * already loads the project's Claude memory by itself.
+ * already loads the project's Claude memory by itself. handover: the end of the previous conversation, only while it still is.
  */
-export function buildBrief({ state, records, facts = [], progress = "", teamNotes = "", tokens, command, topic = "", hasNativeMemory = false, onPart }) {
+export function buildBrief({ state, records, handover = "", facts = [], progress = "", teamNotes = "", tokens, command, topic = "", hasNativeMemory = false, onPart }) {
   const recovered = state.recovered ? `WARNING: this memory file was damaged on ${String(state.recovered.at).slice(0, 10)}. ${state.recovered.from ? `Notes come from the backup of ${String(state.recovered.from).slice(0, 10)}` : "No backup was found, the notes are lost"}: check them.` : "";
   const header = [
     `# Shared memory for ${state.agentId}`,
@@ -66,8 +66,10 @@ export function buildBrief({ state, records, facts = [], progress = "", teamNote
   ].filter(Boolean).join("\n");
   const budget = charsOf(tokens) - header.length - 4;
   const max = (share) => Math.floor(budget * share);
-  const lastReply = state.checkpoints.at(-1);
-  const reply = lastReply?.text || state.snapshot || "";
+  const checkpoint = state.checkpoints.at(-1);
+  // A handover of another engine than the last saved reply came after it.
+  const lastReply = handover && checkpoint?.assistant !== state.snapshotAssistant ? null : checkpoint;
+  const reply = lastReply?.text || handover;
   const body = packSections([
     { title: "Work in progress", max: max(SHARE.work), build: (limit) => fitText(workText(state.work), limit) },
     { title: "Project facts", max: max(SHARE.facts), build: (limit) => (facts.length ? factsText(facts, topic, limit, command) : "") },
