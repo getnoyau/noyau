@@ -97,9 +97,14 @@ export class SessionStore {
     await this.persist();
   }
 
-  async remove(id) {
+  // Told while the record is still there: what it holds (a pause) is taken over before it goes.
+  announceRemoval(id) {
     const removed = this.get(id);
     if (removed) for (const listener of this.removalListeners) listener(id, removed);
+  }
+
+  async remove(id) {
+    this.announceRemoval(id);
     delete this.data[id];
     await this.persist();
   }

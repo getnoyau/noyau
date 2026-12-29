@@ -57,7 +57,7 @@ export class SessionsStore extends SessionStore {
   async setMany(entries) {
     const files = [];
     for (const [id, value] of entries) {
-      const { stored, written } = this.detach(id, value);
+      const { stored, written } = this.detach(id, this.keepingHeld(id, value));
       this.data[id] = stored;
       this.onChange?.(id, stored);
       files.push(written);
@@ -93,6 +93,7 @@ export class SessionsStore extends SessionStore {
   dropArchivedHistory(id) { return this.serial(() => fs.rm(this.archivedHistoryFile(id), { force: true })); }
 
   async remove(id) {
+    this.announceRemoval(id);
     delete this.data[id];
     this.cache.delete(id);
     // Queued now, so an agent created again under this id writes its own history after this removal.
