@@ -15,9 +15,13 @@ test("create a scoped token, copy it once, then revoke after confirmation", asyn
   await page.getByRole("textbox", { name: "Client" }).fill("Claude Code du portable");
   await page.getByRole("radio", { name: /Lecture/ }).check();
   await page.getByRole("combobox", { name: "Validité" }).selectOption("30");
-  await page.getByRole("button", { name: "Créer le jeton" }).click();
+  // The token outlives the session: creating it asks who you are again.
+  const create = page.getByRole("button", { name: "Créer le jeton" });
+  await expect(create).toBeDisabled();
+  await page.getByLabel("Confirme ton mot de passe").fill("secret-9");
+  await create.click();
 
-  expect((await page.evaluate(() => window.apiCalls)).at(-2).body).toEqual({ name: "Claude Code du portable", scope: "read", days: 30 });
+  expect((await page.evaluate(() => window.apiCalls)).at(-2).body).toEqual({ name: "Claude Code du portable", scope: "read", days: 30, password: "secret-9" });
   await expect(page.getByRole("status")).toContainText("ne pourra plus l'afficher");
   await page.getByRole("button", { name: "Copier le jeton" }).click();
   expect(await page.evaluate(() => navigator.clipboard.readText())).toMatch(/^nyk_abcd1234abcd1234_x{43}$/);
