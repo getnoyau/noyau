@@ -108,6 +108,34 @@ test("a sandboxed member's thread follows an account switch into its private cop
   }
 });
 
+test("an agent moved to another Claude account restarts on its conversation", async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-moved-thread-"));
+  try {
+    const root = (account) => path.join(dir, "accounts", account);
+    const relative = path.join("projects", "-work", "t1.jsonl");
+    const written = path.join(root("old"), relative);
+    await fs.mkdir(path.dirname(written), { recursive: true });
+    await fs.writeFile(written, "{}\n");
+    const id = "noyau-agent-m";
+    const sessions = { [id]: { profileId: "alex", assistant: "claude", cwd: dir, claudeAccountId: "new", agentSessionId: "t1", transcriptPath: written } };
+    const store = { get: (key) => sessions[key], set: async (key, value) => { sessions[key] = value; } };
+    const tmux = new TmuxController({ store, workspaceRoot: dir, claudeConfigForAccount: root });
+    const launched = [], checked = [];
+    const resumable = tmux.claudeThreadResumable.bind(tmux);
+    Object.assign(tmux, {
+      run: async () => "", spawn: async (args) => { launched.push(args); }, clearHistory: async () => {}, acceptTrustPrompt: async () => {},
+      memoryLaunch: async () => ({ args: [] }), agentSettingsArgs: async () => [], launchEnvironment: async () => [], postLaunch: async () => {},
+      claudeThreadResumable: async (key, thread, entry) => { checked.push(entry.transcriptPath); return resumable(key, thread, entry); },
+    });
+    await tmux.restartAgent({ id, assistant: "claude", cwd: dir, threadId: "t1" });
+    assert.deepEqual(checked, [path.join(root("new"), relative)], "the copy in the new account is the one looked for");
+    assert.equal(launched[0][launched[0].indexOf("--resume") + 1], "t1");
+    assert.equal(sessions[id].transcriptPath, path.join(root("new"), relative));
+  } finally {
+    await fs.rm(dir, { recursive: true, force: true });
+  }
+});
+
 test("a restart keeps the agent's chosen model unless another one is asked for", async () => {
   const id = "noyau-claude-1", entry = { profileId: "alex", assistant: "claude", cwd: "/tmp", model: "opus" };
   const tmux = new TmuxController({ store: { get: () => entry, set: async () => {} }, workspaceRoot: "/tmp" });
