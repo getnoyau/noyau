@@ -19,7 +19,8 @@ $e = { param($v) [Security.SecurityElement]::Escape([string]$v) }
 $xml = New-Object Windows.Data.Xml.Dom.XmlDocument
 $xml.LoadXml("<toast activationType='protocol' launch='$(& $e $env:NOYAU_ALERT_URL)' scenario='reminder'><visual><binding template='ToastGeneric'><text>$(& $e $env:NOYAU_ALERT_TITLE)</text><text>$(& $e $env:NOYAU_ALERT_BODY)</text></binding></visual><actions><action content='Noyau' activationType='protocol' arguments='$(& $e $env:NOYAU_ALERT_URL)'/></actions><audio src='ms-winsoundevent:Notification.Reminder'/></toast>")
 $n = [Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier('${WINDOWS_APP_ID}')
-if ($n.Setting -ne 'Enabled') { throw "notifications are turned off: $($n.Setting)" }
+# No setting at all for an app that has not shown a toast yet: that is not "turned off".
+if ($null -ne $n.Setting -and $n.Setting -ne 'Enabled') { throw "notifications are turned off: $($n.Setting)" }
 $n.Show((New-Object Windows.UI.Notifications.ToastNotification $xml))`;
 const WINDOWS_IDLE = `Add-Type 'using System; using System.Runtime.InteropServices; public struct L { public uint s; public uint t; } public class I { [DllImport("user32.dll")] public static extern bool GetLastInputInfo(ref L l); }'
 $l = New-Object L; $l.s = 8; if (-not [I]::GetLastInputInfo([ref]$l)) { exit 1 }; [uint32]([Environment]::TickCount - $l.t)`;
