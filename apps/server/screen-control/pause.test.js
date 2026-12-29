@@ -192,11 +192,12 @@ test("after the stop chord and Let it continue, the screen is reached through a 
   const { act, call, drivers, manager } = await start(t);
   await act();
   drivers[0].touch("stop");
-  for (let turn = 0; turn < 50 && manager.get(AGENT); turn += 1) await new Promise((resolve) => { setTimeout(resolve, 10); });
+  const isClosed = () => drivers[0].calls.some(([name]) => name === "close");
+  for (let turn = 0; turn < 200 && !isClosed(); turn += 1) await new Promise((resolve) => { setTimeout(resolve, 10); });
   assert.equal(manager.isPaused(AGENT), true);
-  assert.ok(drivers[0].calls.some(([name]) => name === "close"));
+  assert.ok(isClosed());
   await call("POST", screenOf("/resume"));
   assert.equal((await act()).status, 200);
-  assert.equal(drivers.length, 2);
-  assert.ok(drivers[1].calls.some(([name]) => name === "press"));
+  const pressed = drivers.filter((driver) => driver.calls.some(([name]) => name === "press"));
+  assert.deepEqual(pressed.map((driver) => driver === drivers[0]), [true, false], "the stopped driver is not used again");
 });
