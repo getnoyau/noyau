@@ -410,6 +410,15 @@ public static class N
     [DllImport("wtsapi32.dll")] static extern bool WTSQuerySessionInformationW(IntPtr server, int session, int infoClass, out IntPtr buffer, out int bytes);
     [DllImport("wtsapi32.dll")] static extern void WTSFreeMemory(IntPtr buffer);
 
+    [DllImport("advapi32.dll")] static extern bool GetTokenInformation(IntPtr token, int infoClass, out int value, int length, out int needed);
+
+    // Raised through UAC (TokenElevationType "full"). With UAC off Windows has no such step, and this stays false.
+    public static bool IsElevatedByUac()
+    {
+        int type, needed;
+        return GetTokenInformation(System.Security.Principal.WindowsIdentity.GetCurrent().Token, 18, out type, 4, out needed) && type == 2;
+    }
+
     // WTSSessionInfoEx: the session's lock flag sits at byte 16, 0 when locked (Windows 8 and later).
     static bool IsSessionLocked()
     {
@@ -1315,7 +1324,11 @@ while ($true) {
   $q = $line | ConvertFrom-Json
   try {
     $result = switch ($q.cmd) {
-      'init' { [N]::Init() }
+      'init' {
+        # From WSL the program inherits the rights of whatever first opened WSL.
+        if ($q.refuseElevated -and [N]::IsElevatedByUac()) { throw 'Noyau does not act on Windows as administrator, and WSL was opened from an administrator window. Restart Windows, sign in, and let Noyau start WSL.' }
+        [N]::Init()
+      }
       'size' { [N]::Size() }
       'locked' { [N]::IsLocked() }
       'capture' { [N]::Capture([int]$q.x, [int]$q.y, [int]$q.width, [int]$q.height) }

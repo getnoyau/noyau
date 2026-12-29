@@ -273,3 +273,16 @@ test("a WSL host that fails for another reason keeps its own error", async () =>
   await assert.rejects(driver.open(() => {}), /services session/);
   driver.close();
 });
+
+test("only a WSL install asks the host to refuse a program raised to administrator", async () => {
+  const echo = `require("node:readline").createInterface({ input: process.stdin }).on("line", (line) => {
+    const q = JSON.parse(line);
+    process.stdout.write(JSON.stringify(q.cmd === "init" && q.refuseElevated ? { id: q.id, error: "asked to refuse" } : { id: q.id, ok: true, result: { widthPx: 4, heightPx: 2 } }) + "\\n");
+  });`;
+  const native = windowsDriver({ command: process.execPath, args: ["-e", echo], wsl: null });
+  await native.open(() => {});
+  native.close();
+  const inWsl = windowsDriver({ command: process.execPath, args: ["-e", echo], wsl: { system32: os.tmpdir(), windowsPath: () => "x" }, probeSession: async () => 1 });
+  await assert.rejects(inWsl.open(() => {}), /asked to refuse/);
+  inWsl.close();
+});

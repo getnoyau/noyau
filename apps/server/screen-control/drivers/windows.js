@@ -120,7 +120,7 @@ export function windowsDriver({ command = "powershell.exe", args = ["-NoProfile"
 
   async function startHost() {
     host = launch();
-    try { await send("init", {}, START_TIMEOUT_MS); } catch (error) { host?.kill(); host = null; throw error; }
+    try { await send("init", wsl ? { refuseElevated: true } : {}, START_TIMEOUT_MS); } catch (error) { host?.kill(); host = null; throw error; }
   }
 
   // Under WSL, what Windows programs see is decided by what started WSL. Started without a desktop, the interop socket of a
