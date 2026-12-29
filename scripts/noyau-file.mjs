@@ -167,7 +167,7 @@ async function runRemote(command, { projects, sessions, cwd }) {
     }
     form.append("file", new Blob([await fs.readFile(resolvedSource)]), sanitizeFilename(destName || path.basename(resolvedSource)));
     const { file } = await api(filesPath(project), { method: "POST", body: form });
-    return print({ success: true, action: "put", project: project.name, projectId: project.id, filename: file.name, ...(folderOption ? { folder: folderOption } : {}), size: stat.size, sizeFormatted: formatBytes(stat.size), url: filesPath(project, file.name), previewHint: `The file appears as an attachment to your reply. Mention '${file.name}' without directing the user to the Files section.` });
+    return print({ success: true, action: "put", project: project.name, projectId: project.id, filename: file.name, ...(folderOption ? { folder: folderOption } : {}), size: stat.size, sizeFormatted: formatBytes(stat.size), url: filesPath(project, file.name), ...(process.argv.includes("--replace") ? { note: "--replace does not apply through the server API: put added a file and replaced none." } : {}), previewHint: `The file appears as an attachment to your reply. Mention '${file.name}' without directing the user to the Files section.` });
   }
   if (["get", "pull", "download", "recuperer"].includes(command)) {
     const filename = args[1];
@@ -200,6 +200,21 @@ async function runRemote(command, { projects, sessions, cwd }) {
 const args = process.argv.slice(2).filter((arg) => !arg.startsWith("--"));
 const folderOption = process.argv.map((arg) => /^--(?:folder|dossier)=(.+)$/.exec(arg)?.[1]).find(Boolean) || null;
 const command = (args[0] || "list").toLowerCase();
+
+const HELP = `Shared Files of a project.
+  node scripts/noyau-file.mjs list [project]
+  node scripts/noyau-file.mjs put <source-path> [destination-name] [project] [--folder=<name>] [--replace]
+  node scripts/noyau-file.mjs get <filename> [destination-path] [project]
+  node scripts/noyau-file.mjs delete <filename> [project]
+  node scripts/noyau-file.mjs projects
+Putting a file again updates it; a file another agent delivered is kept and yours gets another name.
+--replace updates that file instead. It does not apply to an agent that goes through the server API
+(sandboxed member or remote runner): there, put always adds a file.`;
+
+if (command === "help" || process.argv.includes("--help")) {
+  print(HELP);
+  process.exit(0);
+}
 
 try {
   const cwd = path.resolve(process.cwd());
