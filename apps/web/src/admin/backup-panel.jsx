@@ -24,7 +24,7 @@ const NOT_COVERED = {
   submodules: trKey("backup.notCovered.submodules"), ignoredFiles: trKey("backup.notCovered.ignoredFiles"), caches: trKey("backup.notCovered.caches"),
 };
 const REASONS = {
-  secretName: trKey("backup.reason.secretName"), needsEncryption: trKey("backup.reason.needsEncryption"), tooLarge: trKey("backup.reason.tooLarge"),
+  secretName: trKey("backup.reason.secretName"), needsEncryption: trKey("backup.reason.needsEncryption"), envLink: trKey("backup.reason.envLink"), tooLarge: trKey("backup.reason.tooLarge"),
   EACCES: trKey("backup.reason.unreadable"), EPERM: trKey("backup.reason.unreadable"), changing: trKey("backup.reason.changing"), projectFolderTooWide: trKey("backup.reason.tooWide"),
 };
 const INTERVALS = [[1, trKey("backup.every.hour")], [6, trKey("backup.every.sixHours")], [12, trKey("backup.every.twelveHours")], [24, trKey("backup.every.day")], [168, trKey("backup.every.week")]];

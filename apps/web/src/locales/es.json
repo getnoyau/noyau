@@ -9784,6 +9784,7 @@
   "backup.notCovered.caches": "Cachés, voz y modelos locales, compilaciones: Noyau los vuelve a crear",
   "backup.reason.secretName": "con nombre de secreto",
   "backup.reason.needsEncryption": "solo con copia cifrada",
+  "backup.reason.envLink": "un enlace: no se sigue ni se copia",
   "backup.reason.tooLarge": "demasiado grande",
   "backup.reason.unreadable": "no se puede leer",
   "backup.reason.changing": "cambia sin parar",

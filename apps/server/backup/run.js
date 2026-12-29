@@ -167,9 +167,11 @@ export async function runBackup(repository, { dataDir, home = os.homedir(), work
         }
         // Ignored .env files: not code, and only an encrypted backup may hold them.
         for (const name of envFiles) {
-          if (!chosen.has("secrets")) { excluded.push({ r: repo.key, p: path.join(repo.root, name), k: "secrets", size: 0, reason: "needsEncryption", env: true }); continue; }
           const abs = path.join(repo.root, name);
           const stat = await fs.lstat(abs).catch(() => null);
+          // Never followed: it may lead anywhere. Said, so that nobody counts on its copy.
+          const reason = stat?.isSymbolicLink() ? "envLink" : chosen.has("secrets") ? "" : "needsEncryption";
+          if (reason) { excluded.push({ r: repo.key, p: abs, k: "secrets", size: 0, reason, env: true }); continue; }
           if (stat?.isFile()) await addFile({ r: `repo:${repo.key.slice(4)}`, p: name, abs, size: stat.size, mtimeMs: stat.mtimeMs, mode: stat.mode & 0o777, k: "secrets" });
         }
       } catch (error) {

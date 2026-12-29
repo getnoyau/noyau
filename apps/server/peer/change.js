@@ -8,6 +8,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
+import { ENV_PATHS } from "../backup/capture.js";
 import { classifyDataEntry, ENGINE_SOURCES, walk } from "../backup/catalogue.js";
 import { findRepositories } from "../backup/run.js";
 
@@ -35,12 +36,20 @@ async function folderMark(folder, prune) {
 }
 
 async function repositoryMark(root) {
-  const [refs, status] = await Promise.all([git(root, ["for-each-ref", "--format=%(refname) %(objectname)"]), git(root, ["status", "--porcelain=v1", "-z", "--branch", "--untracked-files=all"])]);
+  // The .env files: the copy takes the ignored ones, which status never shows. Asking for every untracked one, ignored or
+  // not, spares Git a walk of node_modules (four times the cost of status on a project that has one).
+  const [refs, status, env] = await Promise.all([git(root, ["for-each-ref", "--format=%(refname) %(objectname)"]), git(root, ["status", "--porcelain=v1", "-z", "--branch", "--untracked-files=all"]),
+    git(root, ["ls-files", "--others", "-z", "--", ...ENV_PATHS])]);
   const hash = crypto.createHash("sha1").update(String(refs)).update(String(status));
   // A file already listed as modified changes again without the status moving: its date tells.
   for (const line of String(status).split("\0").slice(1, 2001)) {
     const stat = line.length > 3 ? await fs.lstat(path.join(root, line.slice(3))).catch(() => null) : null;
     if (stat) hash.update(`${stat.size}\0${stat.mtimeMs}\n`);
+  }
+  // Names, sizes and dates only, of the link itself for a link.
+  for (const name of String(env).split("\0").filter(Boolean).slice(0, 2000)) {
+    const stat = await fs.lstat(path.join(root, name)).catch(() => null);
+    hash.update(`\0${name}\0${stat?.size}\0${stat?.mtimeMs}`);
   }
   return hash.digest("hex");
 }

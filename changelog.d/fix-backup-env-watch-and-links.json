@@ -1,0 +1,6 @@
+{
+  "kind": "patch",
+  "en": [
+    "Editing only a .env file now starts the copy to a paired computer, and a .env file that is a link is listed as left out instead of being skipped silently."
+  ]
+}

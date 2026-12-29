@@ -133,9 +133,12 @@ export const withoutUserInfo = (url) => String(url)
 
 export const isRepository = async (root) => Boolean(await fs.lstat(path.join(root, ".git")).catch(() => null));
 
+/** Git pathspec of the .env files of a repository, dependencies left out. */
+export const ENV_PATHS = [":(glob)**/.env*", ":(exclude,glob)**/node_modules/**"];
+
 /** The .env files Git ignores, relative to the repository. It never notices them changing. */
 export async function ignoredEnvFiles(root) {
-  return (await git(root, ["ls-files", "--others", "--ignored", "--exclude-standard", "-z", "--", ":(glob)**/.env*", ":(exclude,glob)**/node_modules/**"])).split("\0").filter(Boolean);
+  return (await git(root, ["ls-files", "--others", "--ignored", "--exclude-standard", "-z", "--", ...ENV_PATHS])).split("\0").filter(Boolean);
 }
 
 async function bundleTo(cwd, args, target) {

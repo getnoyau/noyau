@@ -9784,6 +9784,7 @@
   "backup.notCovered.caches": "Caches, Stimme und lokale Modelle, Builds: Noyau erstellt sie neu",
   "backup.reason.secretName": "nach einem Geheimnis benannt",
   "backup.reason.needsEncryption": "nur bei verschlüsselter Sicherung",
+  "backup.reason.envLink": "ein Link: wird weder verfolgt noch kopiert",
   "backup.reason.tooLarge": "zu groß",
   "backup.reason.unreadable": "nicht lesbar",
   "backup.reason.changing": "ändert sich ständig",

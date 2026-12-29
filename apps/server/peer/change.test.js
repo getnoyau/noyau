@@ -53,6 +53,24 @@ test("a repository moves when a file already modified changes again", async (t) 
   assert.deepEqual([...watch.unchangedSince(since)], []);
 });
 
+test("an ignored .env file edited, added or removed is noticed, although Git sees nothing", async (t) => {
+  const f = await folders(t);
+  await write(path.join(f.app, ".git", "info", "exclude"), ".env*\nnode_modules/\n");
+  await write(path.join(f.app, ".env"), "A=1\n");
+  const watch = new ChangeWatch({ list: f.list });
+  await watch.pass();
+  const noticed = async () => { const since = watch.seq; return [(await watch.pass()).changed, watch.unchangedSince(since).size]; };
+  assert.deepEqual(await noticed(), [false, 1]);
+  await write(path.join(f.app, ".env"), "A=2, edited\n");
+  assert.deepEqual(await noticed(), [true, 0]);
+  await write(path.join(f.app, "api", ".env.local"), "B=1\n");
+  assert.deepEqual(await noticed(), [true, 0]);
+  await fs.rm(path.join(f.app, "api", ".env.local"));
+  assert.deepEqual(await noticed(), [true, 0]);
+  await write(path.join(f.app, "node_modules", "lib", ".env"), "C=1\n");
+  assert.deepEqual(await noticed(), [false, 1], "dependencies are not copied, so not watched");
+});
+
 test("a pass stops at its budget and the next one goes on", async (t) => {
   const f = await folders(t);
   let time = 0;

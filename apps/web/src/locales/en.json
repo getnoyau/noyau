@@ -9813,6 +9813,7 @@
   "backup.notCovered.caches": "Caches, voice and local models, builds: Noyau makes them again",
   "backup.reason.secretName": "named like a secret",
   "backup.reason.needsEncryption": "encrypted backup only",
+  "backup.reason.envLink": "a link: not followed, not copied",
   "backup.reason.tooLarge": "too large",
   "backup.reason.unreadable": "cannot be read",
   "backup.reason.changing": "kept changing",

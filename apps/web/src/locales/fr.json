@@ -9784,6 +9784,7 @@
   "backup.notCovered.caches": "Caches, voix et modèles locaux, builds : Noyau les refait",
   "backup.reason.secretName": "nommé comme un secret",
   "backup.reason.needsEncryption": "sauvegarde chiffrée uniquement",
+  "backup.reason.envLink": "un lien : ni suivi ni copié",
   "backup.reason.tooLarge": "trop volumineux",
   "backup.reason.unreadable": "illisible",
   "backup.reason.changing": "ne cesse de changer",

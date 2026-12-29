@@ -239,6 +239,25 @@ test("a carried repository lists its .env files as needing encryption when secre
   assert.equal(third.manifest.files.some((entry) => entry.r.startsWith("repo:")), false);
 });
 
+test("a .env that is a link is never followed, and is listed instead of dropped", async (t) => {
+  if (process.platform === "win32") return t.skip("links need a privilege there");
+  const f = await fixture(t);
+  const { repository } = await encryptedRepository(f.repo);
+  await write(f.base, "elsewhere/shared.env", "LINKED=never-copied-through-a-link\n");
+  await fs.rm(path.join(f.app, ".env"));
+  await fs.symlink(path.join(f.base, "elsewhere", "shared.env"), path.join(f.app, ".env"));
+  const listed = (run) => run.manifest.excluded.filter((item) => item.p === path.join(f.app, ".env")).map((item) => item.reason);
+  const first = await backUp(f, repository);
+  const carried = await backUp(f, repository, { previous: first.manifest, unchanged: new Set([f.app]) });
+  const clear = await backUp(f, repository, { choice: { option: "custom", custom: { secrets: false } } });
+  for (const run of [first, carried, clear]) {
+    assert.deepEqual(listed(run), ["envLink"]);
+    assert.equal(run.manifest.status, "complete");
+    assert.equal(run.manifest.files.some((entry) => entry.r.startsWith("repo:")), false);
+    for (const entry of run.manifest.files) for (const id of entry.c) assert.equal((await repository.read(id, Boolean(entry.b))).includes("never-copied-through-a-link"), false);
+  }
+});
+
 test("an unencrypted backup holds none of Noyau's secrets", async (t) => {
   const f = await fixture(t);
   const repository = await Repository.create(f.repo);
