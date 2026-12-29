@@ -61,6 +61,14 @@ test("a page opens in the browser named, and only in a browser", async () => {
   await session.close();
 });
 
+test("on a Windows screen an opened page is to be checked, since Windows answers done either way", async () => {
+  const { session, driver } = await setup();
+  assert.equal((await session.act("agent", { type: "open", url: "https://example.com/" })).hint, undefined);
+  driver.id = "windows";
+  assert.match((await session.act("agent", { type: "open", url: "https://example.com/" })).hint, /take a screenshot/);
+  await session.close();
+});
+
 test("a system without it says so", async () => {
   const { session, driver } = await setup();
   delete driver.findApps;

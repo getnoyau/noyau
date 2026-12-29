@@ -46,6 +46,7 @@ macOS gives screen access to a separate application, Noyau Screen Helper, so tha
 The Windows installer runs Noyau inside WSL2. Noyau controls the Windows screen by starting a PowerShell program on the Windows side (WSL interop). It opens no network port and refuses to work as administrator (which happens if WSL was first opened from an administrator window). It leaves the lock screen, administrator prompts (UAC), windows run as administrator and passwords to you. It has been tried on a Windows 11 virtual machine, not yet on a physical PC.
 
 - **Sign in to Windows and let Noyau start WSL.** Its scheduled task does so at sign-in. If something without a desktop started WSL first (SSH, a service, a task that runs signed out), Noyau may not see the screen: restart Windows and sign in.
+- **Opening a web page is not proven yet.** Noyau asks Windows to open it in your default browser, and Windows does not say whether it did: the agent is told to check with a screenshot.
 - **Interop must stay on** (`[interop] enabled=true` in `/etc/wsl.conf`, the default).
 - **What the approval cards do not cover.** While interop is on, any agent inside WSL can already start Windows programs by itself, with or without computer control. The cards guide agents that follow the rules; they do not contain a hostile one.
 - The shortcut that stops everything is `Ctrl+Alt+Esc`. After it, the Windows program refuses input by itself, even if Noyau is stuck.

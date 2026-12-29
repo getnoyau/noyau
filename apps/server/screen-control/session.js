@@ -62,6 +62,8 @@ const MIN_ASK_WORDS = 3;
 const MIN_ASK_UNSPACED_CHARS = 6;
 const UNSPACED = /[\p{scx=Han}\p{scx=Hiragana}\p{scx=Katakana}\p{scx=Thai}\p{scx=Lao}\p{scx=Khmer}\p{scx=Myanmar}]/gu;
 // Never repeated for the agent: a second click could pay or post twice.
+// Windows answers "done" to a request to open a page even when nothing opened.
+const OPEN_UNCHECKED = "Windows does not say whether the page opened: take a screenshot and check before going on.";
 const NO_EFFECT = {
   click: "Nothing visible changed. Do not click again at once: it may have worked without showing it. Look at the screen, then try another way (the exact control, the keyboard, bringing its window to the front).",
   press: "Nothing visible changed. The key may have gone to another window, or have nothing to do here. Look at the screen before pressing it again.",
@@ -727,7 +729,8 @@ export class ScreenSession {
       // A browser the person names, else the one this computer uses.
       const browser = action.browser ? await this.allowedApp(action.browser) : null;
       if (browser && !BROWSERS.test(`${browser.name} ${browser.bundleId}`)) throw httpError(`${browser.name} is not a web browser.`, 400);
-      return { action: "open", fields: { site: await this.openPage(String(action.url || ""), browser, { isNewWindow: action.isNewWindow === true }) } };
+      const site = await this.openPage(String(action.url || ""), browser, { isNewWindow: action.isNewWindow === true });
+      return { action: "open", fields: { site }, ...(this.driver.id === "windows" ? { result: { hint: OPEN_UNCHECKED } } : {}) };
     }
     if (actor === "agent" && type === "open-app") {
       const app = await this.allowedApp(action.name);
