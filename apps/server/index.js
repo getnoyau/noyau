@@ -179,6 +179,7 @@ import { AccountLeases } from "./comments/account-leases.js";
 import { ClaimPress } from "./comments/claim-press.js";
 import { SendNotices } from "./comments/send-notices.js";
 import { isOnNetwork, readAccountOnPost, showsAccountOnPost } from "./comments/account-readers.js";
+import { createCheckModel } from "./comments/check-model.js";
 import { createProxyChecker } from "./comments/comment-check.js";
 import { createOwnAnswerProxyChecker } from "./comments/own-answer-check.js";
 import { CommentSendGuard } from "./comments/send-guard.js";
@@ -1898,18 +1899,25 @@ const commentRoundTask = (projectId) => {
   const made = run?.created.filter((item) => item.kind === "automation" && item.key === "round" && item.live !== false).at(-1);
   return made ? automations.list(run.profileId).find((task) => task.id === made.id) || null : null;
 };
+// A check is one short answer: an account that takes longer is given up on.
+const commentCheckRunner = new TaskReviewerRunner({ claudeConfigFor: (id) => claudeAccounts.configFor(id), timeoutMs: 90_000 });
+const commentCheckModel = createCheckModel({
+  engines: (profileId) => quotaSwitchService.reviewerEngines({ assistant: null, profileId }),
+  run: (request) => commentCheckRunner.run(request),
+});
 const comments = new CommentService({
   file: path.join(dataDir, "comments.json"),
   outgoingHeld: () => outgoing.held(),
   senders: { youtube: youtubeCommentSender, instagram: instagramReplySender, facebook: facebookReplySender, threads: threadsReplySender, tiktok: tiktokReplySender },
-  checker: createProxyChecker(),
-  ownAnswerChecker: createOwnAnswerProxyChecker(),
+  checker: createProxyChecker({ model: commentCheckModel }),
+  ownAnswerChecker: createOwnAnswerProxyChecker({ model: commentCheckModel }),
   sendGuard: commentSendGuard,
   leases: accountLeases,
   deps: {
     productName: (projectId) => projects.get(projectId)?.name || "",
     projectProfileId: (projectId) => projects.get(projectId)?.profileId || primaryProfileId,
     projectDocs: (projectId) => readProjectDocsSnippet(projectId),
+    checkModelDown: (projectId) => commentCheckModel.isDown(ownerOfProject(projectId)),
     roundTask: (projectId) => commentRoundTask(projectId),
     runRound: async (projectId) => {
       const task = commentRoundTask(projectId);

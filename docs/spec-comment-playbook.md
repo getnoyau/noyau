@@ -183,7 +183,7 @@ Decided by the founder: automatic from the start wherever an official route allo
 
 2. **Score** from 0 to 100: subject (40), a real question or problem we can help with (30), freshness (15), an active discussion that is not saturated (15). Under 70, the post is dropped. The card and the log keep the score and one sentence: why this post.
 3. **Write** one comment that answers something said in the post and helps a reader who never visits us. No link, no call to follow, no invented experience.
-4. **Check.** A separate AI call without tools answers yes, no or unsure: on topic, true according to the project's documents, useful, honest about who writes, safe subject. Tragedy, health, politics, minors and personal disputes are refused. Only "yes" everywhere passes. Then the server checks caps, spacing, repeated text, author and post.
+4. **Check.** A separate AI call without tools (the model proxy, otherwise one of the owner's Claude accounts started with no tool; never an engine that can run commands) answers yes, no or unsure: on topic, true according to the project's documents, useful, honest about who writes, safe subject. Tragedy, health, politics, minors and personal disputes are refused. Only "yes" everywhere passes. Then the server checks caps, spacing, repeated text, author and post.
 5. **Send or queue**, by the network's mode.
 6. **Log and report.** Each run ends with one line: found, dropped, sent, waiting. No notification for an empty run.
 

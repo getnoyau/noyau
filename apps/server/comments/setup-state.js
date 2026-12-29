@@ -82,7 +82,10 @@ function kindState({ kind, mode, modes, runStatus, ...input }) {
     const block = (kind === "own" ? ownAnswerBlock : networkBlock)({ settings: input.settings, runStatus, now: input.now });
     if (block) return pausedBy(block);
   }
-  const step = withComputer(stepOf(mode, { ...input, modes, kind }), { mode, modes });
+  let step = withComputer(stepOf(mode, { ...input, modes, kind }), { mode, modes });
+  // What leaves on its own is checked by a model first: with none to ask, it cannot leave.
+  const isChecked = kind === "own" ? mode === "auto" || mode === "browserAuto" : mode === "auto";
+  if (input.noCheckModel && isChecked && step.state === "ready") step = todo("noCheckModel", null, "No AI account can check comments at the moment, so none leaves on its own. Connect a Claude account.");
   return runStatus === "none" && step.state !== "todo" ? todo("notStarted", "start", "Comments are not started in this project yet.") : step;
 }
 
@@ -91,9 +94,9 @@ function kindState({ kind, mode, modes, runStatus, ...input }) {
 // readsComments: this computer reads a page to its end, which an answer needs; readingNeeds: what this kind of computer misses for that, "helper" (the next one of the Mac) or "later".
 // { state: ready|manual|todo|paused|off, code, action, alsoAction, message, kind, kinds }. Comments on others' posts speak for the network;
 // kinds has the state of each kind that is on, so that one with something missing never hides one that works.
-export function setupOf({ network, settings, sender = null, runStatus, missing = null, screenMissing = missing, readsComments = false, readingNeeds = null, now }) {
+export function setupOf({ network, settings, sender = null, runStatus, missing = null, screenMissing = missing, readsComments = false, readingNeeds = null, noCheckModel = false, now }) {
   if (!settings?.isOn && !settings?.ownAnswersOn) return { state: "off", code: settings?.handle ? "off" : "noAccount", action: settings?.handle ? null : "account", message: settings?.handle ? "Comments are off on this network." : "No account is connected for this project yet.", kinds: {} };
-  const input = { network, settings, sender, missing, screenMissing, readsComments, readingNeeds, now, runStatus };
+  const input = { network, settings, sender, missing, screenMissing, readsComments, readingNeeds, noCheckModel, now, runStatus };
   const { modes, ownModes } = COMMENT_NETWORKS[network];
   const kinds = {
     ...(settings.isOn ? { others: kindState({ ...input, kind: "others", mode: settings.mode, modes }) } : {}),

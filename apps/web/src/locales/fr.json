@@ -2783,6 +2783,7 @@
   "comments.apiOfAnother": "La connexion {0} appartient à {2}, pas à {1} : connecte le bon compte.",
   "comments.apiNameOnly": "{1} n'est que le nom affiché du compte {0} connecté, et un autre compte peut avoir le même : choisis {2} comme compte avec Modifier, ou reconnecte-toi.",
   "comments.needsStart": "Les commentaires ne sont pas encore lancés dans ce projet.",
+  "comments.noCheckModel": "Aucun compte IA ne peut vérifier les commentaires pour le moment : aucun ne part tout seul. Connecte un compte Claude.",
   "comments.accountInUse": "Un commentaire est en cours d’envoi sur ce site dans le même navigateur : vérifie à nouveau dans quelques minutes.",
   "comments.alreadyChecking": "Ce compte est déjà en cours de vérification.",
   "comments.chromeSilent": "Ton navigateur n’a pas répondu à temps : l’ordinateur est-il réveillé et le navigateur ouvert ?",

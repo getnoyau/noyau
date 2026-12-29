@@ -640,6 +640,7 @@ export class CommentService {
       } else {
         const projectDocs = await Promise.resolve(this.deps.projectDocs?.(projectId)).catch(() => "");
         checkResult = await this.checker({
+          profileId: this.deps.projectProfileId?.(projectId),
           post: { network: proposal.network, author: proposal.author, title: proposal.title, excerpt: proposal.excerpt || "", reason: proposal.reason },
           comment: proposal.text,
           productName: this.deps.productName?.(projectId) || "",
@@ -789,6 +790,7 @@ export class CommentService {
             answerCheck = { action: "escalate", verdict: "unsure", code: "checkUnsure", reason: "No check model is configured: waits for a person." };
           } else {
             answerCheck = await this.ownAnswerChecker({
+              profileId: this.deps.projectProfileId?.(projectId),
               author: effectiveProposal.author,
               ownHandle: precheck.settings?.handle || "",
               isBot: effectiveProposal.isBot,
@@ -1592,7 +1594,7 @@ export class CommentService {
         ownConsentLimit: finite(ownConsentLimitOf(settings)),
         sentTodayOwn,
         blocked: blocked ? { code: blocked.code, until: blocked.until || null } : null,
-        setup: setupOf({ network: id, settings, sender: this.senders[id]?.status(projectId) || null, runStatus, missing: computerMissing, screenMissing, readsComments: this.readsAnswers(projectId, id), readingNeeds: this.deps.readingNeeds?.() || null, now }),
+        setup: setupOf({ network: id, settings, sender: this.senders[id]?.status(projectId) || null, runStatus, missing: computerMissing, screenMissing, readsComments: this.readsAnswers(projectId, id), readingNeeds: this.deps.readingNeeds?.() || null, noCheckModel: this.deps.checkModelDown?.(projectId) || false, now }),
       };
     });
     const senderStatus = (id) => this.senders[id]?.status(projectId) || { connected: false, channelId: "", accountId: "", handle: "", title: "", updatedAt: null, notTriedOnRealService: ["facebook", "threads", "tiktok"].includes(id) };

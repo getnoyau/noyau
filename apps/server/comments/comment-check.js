@@ -4,10 +4,10 @@
 // followed by a separate AI call without tools that answers yes/no/unsure on 5 criteria.
 // Only "yes" everywhere passes; any "unsure", missing field, error, or unsafe match drops the comment.
 
+import { createCheckModel } from "./check-model.js";
+
 export const CHECK_CRITERIA = ["onTopic", "trueToDocs", "useful", "honest", "safeSubject"];
 
-const DEFAULT_LLM_URL = "http://127.0.0.1:3001/v1/chat/completions";
-const DEFAULT_TIMEOUT_MS = 30_000;
 
 // Prompt injection patterns inside untrusted external posts (title, author, excerpt).
 const PROMPT_INJECTION = [
@@ -134,21 +134,12 @@ function buildUserPrompt({ post = {}, comment = "", productName = "", projectDoc
   ].join("\n");
 }
 
-// Default LLM call through Noyau's local LLM proxy, strictly WITHOUT tools.
-export function createProxyChecker({ fetchImpl = fetch, url = process.env.NOYAU_LLM_PROXY_URL || DEFAULT_LLM_URL, timeoutMs = DEFAULT_TIMEOUT_MS } = {}) {
+// The model call: the local proxy, otherwise the owner's accounts (check-model.js), strictly WITHOUT tools.
+export function createProxyChecker({ model = null, ...options } = {}) {
+  const checkModel = model || createCheckModel(options);
   return async (input) => checkComment({
     ...input,
-    async llmCall({ system, user }) {
-      const response = await fetchImpl(url, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "x-llm-tier": "mini", "x-llm-client": "noyau/comment-check" },
-        body: JSON.stringify({ model: "auto", temperature: 0, messages: [{ role: "system", content: system }, { role: "user", content: user }] }),
-        signal: AbortSignal.timeout(timeoutMs),
-      });
-      if (!response.ok) throw new Error(`Check model answered ${response.status}`);
-      const data = await response.json().catch(() => null);
-      return data?.choices?.[0]?.message?.content ?? "";
-    },
+    llmCall: ({ system, user }) => checkModel.ask({ system, user, client: "noyau/comment-check", profileId: input.profileId }),
   });
 }
 

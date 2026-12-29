@@ -3,10 +3,9 @@
 // Unlike comments on others' posts (which are dropped on uncertainty), sensitive or undocumented comments
 // under our own posts WAIT IN THE QUEUE for a person (complaint, refund, legal, health/safety, distress,
 // minors, asking for a human, or anything the project's documents do not cover).
+import { createCheckModel } from "./check-model.js";
 import { normalName } from "./comment-rules.js";
 
-const DEFAULT_LLM_URL = "http://127.0.0.1:3001/v1/chat/completions";
-const DEFAULT_TIMEOUT_MS = 30_000;
 const CRITERIA = ["coveredByDocs", "accurate", "helpful", "honestBrandVoice", "safeToAutoAnswer"];
 
 const BOT_AUTHOR = /(?:^|[_.\-])(?:bot|autobot|autoreply|automoderator|spammer)\b|\bbot$/i;
@@ -93,20 +92,11 @@ export function parseOwnAnswerVerdict(raw) {
   return { action: "auto", verdict: "yes", code: null, checks, reason: reason || "Grounded in documents and safe to answer automatically." };
 }
 
-export function createOwnAnswerProxyChecker({ fetchImpl = fetch, url = process.env.NOYAU_LLM_PROXY_URL || DEFAULT_LLM_URL, timeoutMs = DEFAULT_TIMEOUT_MS } = {}) {
+export function createOwnAnswerProxyChecker({ model = null, ...options } = {}) {
+  const checkModel = model || createCheckModel(options);
   return async (input) => checkOwnAnswer({
     ...input,
-    async llmCall({ system, user }) {
-      const response = await fetchImpl(url, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "x-llm-tier": "mini", "x-llm-client": "noyau/own-answer-check" },
-        body: JSON.stringify({ model: "auto", temperature: 0, messages: [{ role: "system", content: system }, { role: "user", content: user }] }),
-        signal: AbortSignal.timeout(timeoutMs),
-      });
-      if (!response.ok) throw new Error(`Check model answered ${response.status}`);
-      const data = await response.json().catch(() => null);
-      return data?.choices?.[0]?.message?.content ?? "";
-    },
+    llmCall: ({ system, user }) => checkModel.ask({ system, user, client: "noyau/own-answer-check", profileId: input.profileId }),
   });
 }
 

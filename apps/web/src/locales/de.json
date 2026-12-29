@@ -2783,6 +2783,7 @@
   "comments.apiOfAnother": "Die {0}-Verbindung gehört zu {2}, nicht zu {1}: Verbinde das richtige Konto.",
   "comments.apiNameOnly": "{1} ist nur der Anzeigename des verbundenen {0}-Kontos, und ein anderes Konto kann denselben haben: Wähle {2} mit Bearbeiten als Konto oder verbinde erneut.",
   "comments.needsStart": "Kommentare sind in diesem Projekt noch nicht gestartet.",
+  "comments.noCheckModel": "Gerade kann kein KI-Konto die Kommentare prüfen, deshalb wird keiner von selbst gesendet. Verbinde ein Claude-Konto.",
   "comments.accountInUse": "Auf dieser Seite wird gerade im selben Browser ein Kommentar gesendet: Prüfe in ein paar Minuten erneut.",
   "comments.alreadyChecking": "Dieses Konto wird bereits geprüft.",
   "comments.chromeSilent": "Dein Browser hat nicht rechtzeitig geantwortet: Ist der Computer wach und der Browser geöffnet?",
