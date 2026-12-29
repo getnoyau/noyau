@@ -39,11 +39,12 @@ test("a how-to and a labelled subject stay, though they name a commit or a branc
   for (const text of [
     "LIVE INSTALL: screen free (noyau-screen status) and tree clean; fetch missing blobs; copy the signed zip to 'screen-helper/signed-<version>.zip' (600) until the founder has updated the helper; live-install.sh <full sha> <version> (session scratchpad 3f8c407c); then 3 addresses 200, certificate, sessions, archives. A restart loses pending approval cards.",
     "MAC HELPER: signed version final = source 118b38c3fce2; the founder still has to press 'Update the app' and allow 2 permissions. helper.swift changes on main only together with a newly signed helper. Reader trial ready: feat/mac-reader-trial e3bc4bbd + helper-next ff0b6840, starts when the founder is at the Mac; then one signature.",
-    // The same without their label, and "only" on a dated line.
+    // The same without their label.
     "Signed version final = source 118b38c3fce2, live. Reader trial ready on feat/mac-reader-trial, next: one signature.",
-    "2026-12-28: helper.swift changes only together with a newly signed helper.",
+    "helper.swift changes only together with a newly signed helper: 118b38c3fce2 was reviewed and merged.",
     "To install, copy the signed zip and wait until it is approved, then run live-install.sh 3f8c407c.",
   ]) assert.equal(isProgressText(text), false, text.slice(0, 80));
+  assert.equal(isProgressText("2026-12-28: batch 2 reviewed, only the founder's go is missing."), true, "on a dated line, only is nearly always status");
   assert.equal(isProgressText("feat/tidy is read-only for now: pushed at 0a1b2c3d, reported."), true, "read-only is not a rule");
 });
 

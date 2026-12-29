@@ -22,13 +22,13 @@ const MIN_EVENTS = 2;
 const LABEL = /^\W*\p{Lu}[\p{Lu}\d '’&/()-]{2,40}:/u;
 // A lasting rule, a refusal or a choice: such a line stays, even when it also gives a date or a commit.
 const RULE = new RegExp(String.raw`(?<![\p{L}])(?:${[
-  "never|always|must(?:n't| not)?|forbidden|rule|constraints?|decision|decided|pitfall|gotcha|(?<!-)only",
+  "never|always|must(?:n't| not)?|forbidden|rule|constraints?|decision|decided|pitfall|gotcha",
   "founder(?:'s)? (?:wants|said|says|refuse[sd]?|prefers|chose|choice|decided|decisions?)|founder\\s*[:=)]|founder-approved|by the founder",
   "jamais|toujours|interdit(?:e|s|es)?|r[èe]gle|contraintes?|d[ée]cision|d[ée]cid[ée]e?s?|obligatoires?|abandonn[ée]e?s?|pi[èe]ges?|uniquement",
   "fondat(?:eur|rice) (?:veut|dit|refuse|pr[ée]f[èe]re|d[ée]cide|a (?:dit|refus[ée]|choisi|d[ée]cid[ée]))|fondat(?:eur|rice)\\s*[:=)]|(?:par|d[ée]cisions?|stop) (?:le |la )?fondat(?:eur|rice)",
 ].join("|")})(?![\p{L}])`, "iu");
 // Often a passing instruction ("do not wake them before the fix"): it protects a line only when that line is not dated.
-const CAUTION = /(?<![\p{L}])(?:do not|don't|not allowed|rules|decisions|chosen|ne (?:pas|plus)|r[èe]gles|consignes?|d[ée]cisions|choisie?s?)(?![\p{L}])/iu;
+const CAUTION = /(?<![\p{L}])(?:do not|don't|(?<!-)only|not allowed|rules|decisions|chosen|ne (?:pas|plus)|r[èe]gles|consignes?|d[ée]cisions|choisie?s?)(?![\p{L}])/iu;
 
 /** A line about where the work stood on a day, never a rule or a decision. */
 export function isProgressText(text) {
