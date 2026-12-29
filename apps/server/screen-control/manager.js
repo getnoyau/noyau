@@ -287,10 +287,11 @@ export class ScreenControl {
     const { driver, reason } = this.pick();
     if (!driver) throw httpError(UNAVAILABLE[reason], 503);
     let isStarted = false;
+    let isStopHeard = false;
     const session = new ScreenSession({
       sessionId, driver, now: this.now, mode: this.modeOf(sessionId),
       onMode: (mode) => { this.modes.set(sessionId, mode); this.saveMode(sessionId, mode); },
-      onStop: () => { void this.stop(sessionId); },
+      onStop: () => { isStopHeard = true; void this.stop(sessionId); },
       onKept: () => this.onKept?.(sessionId),
       onActionStopped: () => this.onActionStopped(sessionId),
       openPage: this.openPage && ((url, browser, options) => this.openPage(sessionId, url, browser, options)),
@@ -313,6 +314,13 @@ export class ScreenControl {
     if (!this.isEnabled(sessionId) || this.isPaused(sessionId)) {
       await session.close();
       this.assertEnabled(sessionId);
+    }
+    // Heard the stop shortcut while opening: a host that did refuses input from then on, so this session is never kept,
+    // even if the person has already let the agent go on.
+    if (isStopHeard) {
+      await session.close();
+      this.assertEnabled(sessionId);
+      throw httpError("The person pressed the stop shortcut while the screen was opening: nothing was done. Go on only if they tell you to.", 409);
     }
     isStarted = true;
     const left = this.unread.get(sessionId);
