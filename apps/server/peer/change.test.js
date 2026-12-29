@@ -195,3 +195,19 @@ test("short memory is told to the screen, and no longer once it ends", async () 
   await schedule.tick();
   assert.equal(source.waiting, "");
 });
+
+test("a copy asked for while the last one is being written down still runs", async () => {
+  let runs = 0, written;
+  const writing = new Promise((done) => { written = done; });
+  const source = { busy: () => false, run: async () => { runs += 1; return true; }, update: () => writing };
+  const schedule = new PeerSchedule({ source, watch: { seq: 1, unchangedSince: () => new Set() } });
+  schedule.queue = [{ id: "a", whole: true, suspect: false }];
+  schedule.pump();
+  // The copy is over, as the screen says, and its date of last full pass is still on its way to the disk.
+  await new Promise((done) => setImmediate(done));
+  schedule.request("a");
+  assert.equal(runs, 1, "not two at once");
+  written();
+  await schedule.idle();
+  assert.equal(runs, 2);
+});
