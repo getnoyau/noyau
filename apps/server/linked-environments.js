@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Linked Noyau environments (multi-machine): pin/rename favorite machines, health check, and thread handoff.
 import crypto from "node:crypto";
+import dns from "node:dns/promises";
 import fs from "node:fs/promises";
 import net from "node:net";
 import path from "node:path";
@@ -11,12 +12,19 @@ import { isPrivateAddress } from "./git-url-guard.js";
 
 const LOCAL_NAME = /^[^.]+$|\.(?:local|localhost|lan|internal|home\.arpa)$/i;
 
-/** The token and the conversation travel to this address: in clear, only to this machine or the local network. */
-export function assertPrivateLink(raw) {
+/**
+ * The token and the conversation travel to this address: in clear, only to this machine, the local network or a VPN.
+ * A name with dots (a VPN name, an own domain) is accepted when every address it resolves to is private.
+ */
+export async function assertPrivateLink(raw, { lookup = dns.lookup } = {}) {
   let url;
   try { url = new URL(String(raw || "").trim()); } catch { throw Object.assign(new Error("Invalid environment URL."), { statusCode: 400 }); }
   const host = url.hostname.replace(/^\[|\]$/g, "");
-  const isLocal = net.isIP(host) ? isPrivateAddress(host) : LOCAL_NAME.test(host);
+  let isLocal = net.isIP(host) ? isPrivateAddress(host) : LOCAL_NAME.test(host);
+  if (!isLocal && url.protocol === "http:" && !net.isIP(host)) {
+    const addresses = await lookup(host, { all: true }).catch(() => []);
+    isLocal = addresses.length > 0 && addresses.every((entry) => isPrivateAddress(entry.address));
+  }
   if (url.protocol !== "https:" && !(url.protocol === "http:" && isLocal)) throw Object.assign(new Error("Use an https:// address: http is accepted only on the local network."), { statusCode: 400 });
   return url.origin;
 }
@@ -24,7 +32,9 @@ export function assertPrivateLink(raw) {
 export const linkedEnvironmentsSecretKey = (signingSecret) => cipherKey("linked-environments", signingSecret);
 
 export class LinkedEnvironmentsStore {
-  constructor(file, secretKey) {
+  /** network: { lookup } injected by the tests. */
+  constructor(file, secretKey, { network = {} } = {}) {
+    this.network = network;
     this.file = file;
     this.key = linkedEnvironmentsSecretKey(secretKey);
     this.items = [];
@@ -81,7 +91,7 @@ export class LinkedEnvironmentsStore {
   async add({ name, url, token = "", pinned = false } = {}) {
     const cleanName = String(name || "").trim().slice(0, 64);
     if (!cleanName) throw Object.assign(new Error("Environment name is required."), { statusCode: 400 });
-    const origin = assertPrivateLink(url);
+    const origin = await assertPrivateLink(url, this.network);
     const entry = {
       id: `env-${crypto.randomBytes(6).toString("hex")}`,
       name: cleanName,
@@ -106,7 +116,7 @@ export class LinkedEnvironmentsStore {
       entry.name = cleanName;
     }
     if (patch.url !== undefined) {
-      const url = assertPrivateLink(patch.url);
+      const url = await assertPrivateLink(patch.url, this.network);
       if (!keepsStoredKey(entry.url, url)) entry.sealedToken = null;
       entry.url = url;
     }

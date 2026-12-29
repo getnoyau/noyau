@@ -33,7 +33,7 @@ export function linkedEnvironmentsRoutes({ store, isPrimary, sessionHandover, se
     try {
       const env = store.getRaw(request.params.id);
       // Addresses saved before https was required are refused here too.
-      assertPrivateLink(env.url);
+      await assertPrivateLink(env.url, store.network);
       const token = store.tokenFor(env);
       const sessionId = String(request.body?.sessionId || "").trim();
       const session = (await tmux.list()).find((item) => item.id === sessionId);

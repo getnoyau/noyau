@@ -71,3 +71,13 @@ test("an address saved in clear by an earlier version receives neither the token
   assert.equal(answer.status, 400);
   assert.deepEqual(sent, []);
 });
+
+test("a name that resolves to private addresses (VPN, own domain) still works in clear", async (t) => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-env-"));
+  t.after(() => fs.rm(dir, { recursive: true, force: true }));
+  const names = { "studio.tail1234.ts.net": ["100.101.102.103", "fd7a:115c:a1e0::1"], "noyau.example.org": ["10.8.0.2"], "mixed.example.org": ["10.8.0.2", "8.8.8.8"] };
+  const lookup = async (host) => (names[host] || []).map((address) => ({ address }));
+  const store = new LinkedEnvironmentsStore(path.join(dir, "environments.json"), crypto.randomBytes(32).toString("base64url"), { network: { lookup } });
+  for (const url of ["http://studio.tail1234.ts.net:4242", "http://noyau.example.org:4242"]) assert.equal((await store.add({ name: "Lab", url })).url, url);
+  for (const url of ["http://mixed.example.org:4242", "http://unknown.example.org:4242"]) await assert.rejects(store.add({ name: "Lab", url }), { statusCode: 400 }, url);
+});
