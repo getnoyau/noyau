@@ -29,7 +29,8 @@ async function open(page, section) {
 
 for (const theme of ["noyau", "light"]) for (const width of [1280, 820, 390]) {
   test(`settings cards stay clean (${theme}, ${width}px)`, async ({ page }, info) => {
-    await page.setViewportSize({ width, height: 900 });
+    // Taller than every captured element: a taller capture resizes the window for a moment, which remounts the settings.
+    await page.setViewportSize({ width, height: 1400 });
     await boot(page, theme);
 
     await open(page, "api");
