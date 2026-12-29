@@ -75,6 +75,10 @@ export function agentAccessSetupRoutes({ setups, caller }) {
     const { account, found, founderChose } = request.body || {};
     return forAgent(who === "former" ? setups.view(setup) : await setups.report(projectId, id, { account, found, isChosen: founderChose === true }));
   }));
+  router.post("/:setup/app", handle(async (request) => {
+    const { projectId, id, who, setup } = await own(request);
+    return forAgent(who === "former" ? setups.view(setup) : await setups.reportApp(projectId, id, { isLive: request.body?.live === true }));
+  }));
   // The agent of a replaced setup cannot end the work of the one that took over.
   router.post("/:setup/fail", handle(async (request) => {
     const { projectId, id, who, setup } = await own(request);

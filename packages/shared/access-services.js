@@ -91,19 +91,34 @@ export const ACCESS_SERVICES = {
       META_ALLOW,
     ],
     accounts: [account("facebook", "Facebook"), account("instagram", "Instagram")],
+    // What the key may do, asked with the prerequisites and never preselected.
+    choice: {
+      ask: t("What may this key do?", "Que peut faire cette clé ?", "¿Qué puede hacer esta clave?", "Was darf dieser Schlüssel?"),
+      options: [
+        { id: "figures", label: t("Figures only", "Les chiffres seulement", "Solo las cifras", "Nur die Zahlen"),
+          how: t("It reads your figures and cannot publish. To publish anyway, use Buffer (free plan) or Zernio.", "Elle lit tes chiffres et ne peut pas publier. Pour publier quand même, passe par Buffer (offre gratuite) ou Zernio.", "Lee tus cifras y no puede publicar. Para publicar igualmente, usa Buffer (plan gratuito) o Zernio.", "Er liest deine Zahlen und kann nicht veröffentlichen. Zum Veröffentlichen nutze Buffer (kostenloser Plan) oder Zernio."),
+          words: { "instagram-rights": "instagram_business_basic and instagram_business_manage_insights", "facebook-rights": "instagram_basic and instagram_manage_insights", "unwanted": "comments, publishing, ads, messages", "app-rule": "keep a new one in development mode: never publish it" }, steps: [] },
+        { id: "posts", label: t("Figures and automatic posts", "Les chiffres et les publications automatiques", "Las cifras y las publicaciones automáticas", "Zahlen und automatische Beiträge"),
+          how: t("It also lets Social publish the posts you schedule on this account.", "Elle permet aussi à Social de publier sur ce compte les posts que tu programmes.", "También permite que Social publique en esta cuenta las entradas que programes.", "Damit kann Social auch die von dir geplanten Beiträge auf diesem Konto veröffentlichen."),
+          words: { "instagram-rights": "instagram_business_basic, instagram_business_manage_insights and instagram_business_content_publish", "facebook-rights": "instagram_basic, instagram_manage_insights and instagram_content_publish", "unwanted": "comments, ads, messages", "app-rule": "keep a new one in development mode until the last step, never before" }, steps: [
+          "Last step, once the key is saved and BEFORE check: an app in development mode shows its posts only to people with a role on it. Look first: if the dashboard has no Publish page and no App Mode switch, this app has no modes, so change nothing and report live below. Otherwise read what its Publish (or App Mode) page asks for: privacy policy address, terms of service address, icon, category, data deletion instructions. Use only real pages and files of this project; ask the founder with ask for what is missing, and never write or invent a policy or a statement in their name. Then ask with ask: \"Switch this Meta app to Live, without app review? Posts made while it was in development mode become visible to everyone.\" Switch only after a yes. If Meta asks for an app review or a business verification first, do not start it and leave the app as it is.",
+          "Then report what the dashboard shows: <report-app> live, or <report-app> development. If it is not Live, say in your last line what is missing.",
+        ] },
+      ],
+    },
     founder: [
       t("Sign in to Facebook, then to the Instagram account, with their codes", "Te connecter à Facebook, puis au compte Instagram, avec leurs codes", "Iniciar sesión en Facebook y luego en la cuenta de Instagram, con sus códigos", "Bei Facebook und dann beim Instagram-Konto anmelden, mit den Codes"),
       t("Click Allow for this Instagram account", "Cliquer sur Autoriser pour ce compte Instagram", "Hacer clic en Permitir para esta cuenta de Instagram", "Für dieses Instagram-Konto auf Zulassen klicken"),
     ],
     agent: [
-      t("Creates a private Meta app, or uses yours, and a token for this account's figures", "Crée une application Meta privée, ou utilise la tienne, et un jeton pour les chiffres de ce compte", "Crea una aplicación privada de Meta, o usa la tuya, y un token para las cifras de esta cuenta", "Erstellt eine private Meta-App oder nutzt deine, und ein Token für die Zahlen dieses Kontos"),
+      t("Creates a private Meta app, or uses yours, and a token with the rights you choose for this account", "Crée une application Meta privée, ou utilise la tienne, et un jeton avec les droits que tu choisis pour ce compte", "Crea una aplicación privada de Meta, o usa la tuya, y un token con los permisos que elijas para esta cuenta", "Erstellt eine private Meta-App oder nutzt deine, und ein Token mit den Rechten, die du für dieses Konto wählst"),
       STORES,
     ],
     recipe: [
       "Open the page. If Facebook shows a sign-in page, or asks to register as a developer with a phone or e-mail code, hand over with ask.",
-      "App: use the one named \"Noyau - <project>\" if there is one, or ask the founder with ask which existing app of theirs to use; otherwise create it: use case \"Manage messaging & content on Instagram\", in the founder's business portfolio (they accept its terms). Open no other app, and keep a new one in development mode: never publish it, never start an app review or a business verification. If Meta demands one, stop with fail.",
-      "If the app already shows \"API setup with Instagram login\" (an older app): open it, keep only instagram_business_basic and instagram_business_manage_insights when the page lets you choose, add the account under Generate access tokens (the founder signs in and allows: hand over with ask), press \"Generate token\", save it at once, and go to the check. Skip the steps below.",
-      "Otherwise open \"API setup with Unified login\", then Create new configuration, and Edit permissions: instagram_basic and instagram_manage_insights. Remove every other permission the page lets you remove (comments, publishing, ads, messages). If instagram_manage_messages cannot be removed, ask the founder with ask before going on: \"Meta requires the right to manage your messages for this key. Noyau never uses it. Go on?\"; without a yes, end with fail.",
+      "App: use the one named \"Noyau - <project>\" if there is one, or ask the founder with ask which existing app of theirs to use; otherwise create it: use case \"Manage messaging & content on Instagram\", in the founder's business portfolio (they accept its terms). Open no other app, and <app-rule>, never start an app review or a business verification. If Meta demands one, stop with fail.",
+      "If the app already shows \"API setup with Instagram login\" (an older app): open it, keep only <instagram-rights> when the page lets you choose, add the account under Generate access tokens (the founder signs in and allows: hand over with ask), press \"Generate token\", save it at once, and go to the check. Skip the steps below.",
+      "Otherwise open \"API setup with Unified login\", then Create new configuration, and Edit permissions: <facebook-rights>. Remove every other permission the page lets you remove (<unwanted>). If instagram_manage_messages cannot be removed, ask the founder with ask before going on: \"Meta requires the right to manage your messages for this key. Noyau never uses it. Go on?\"; without a yes, end with fail.",
       "If the page asks for a redirect URL, ask the founder for an https address of theirs. Set up no webhook and no login button.",
       "Under Generate access tokens, Add account: the Instagram account, professional and public. The founder accepts the tester invitation in Instagram on the web (Settings > Website permissions > Apps and websites > Tester Invites): hand over with ask.",
       "Press \"Generate token\". The founder signs in and allows the access: hand over with ask. The token shows a single time: save it before any other action.",
@@ -217,7 +232,7 @@ export const ACCESS_SERVICES = {
 export const accessService = (id) => (typeof id === "string" && Object.hasOwn(ACCESS_SERVICES, id) ? ACCESS_SERVICES[id] : null);
 
 // What a page may show before the founder agrees: no recipe.
-export const publicService = ({ id, name, url, revokeUrl, note = null, needs = null, founder, agent, before, accounts }) => ({ id, name, url, revokeUrl, note, needs: needs && { playbook: needs.playbook, missing: needs.missing }, founder, agent, before, accounts });
+export const publicService = ({ id, name, url, revokeUrl, note = null, needs = null, founder, agent, before, accounts, choice }) => ({ id, name, url, revokeUrl, note, needs: needs && { playbook: needs.playbook, missing: needs.missing }, founder, agent, before, accounts, ...(choice ? { choice: { ask: choice.ask, options: choice.options.map(({ words, steps, ...option }) => option) } } : {}) });
 
 /** What the key of this vault field looks like, when a page can show other keys next to it. @param {string} field */
 export const secretShape = (field) => Object.values(ACCESS_SERVICES).find((service) => service.field === field)?.shape || null;

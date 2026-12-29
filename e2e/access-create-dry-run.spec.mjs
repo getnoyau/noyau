@@ -215,6 +215,7 @@ for (const [service, fake] of Object.entries(SERVICES)) test(`dry run: the agent
     expect(await auditUi(page, { scope: "[role=dialog]" })).toEqual([]);
     const card = dialog.getByTestId("access-create");
     await card.getByRole("button", { name: "Create it for me" }).click();
+    if (ACCESS_SERVICES[service].choice) await card.getByTestId("access-choice").getByRole("radio", { name: /^Figures only/ }).check();
     await card.getByRole("button", { name: "I have all this, start" }).click();
     await expect(card).toHaveAttribute("data-status", "working", { timeout: 30_000 });
 

@@ -16,9 +16,11 @@ export function AccessBefore({ service, known = {}, given, busy, onBack, onConfi
     const name = given ? given[id] : known[id] || "";
     return [id, { isNamed: Boolean(name), name: name || "" }];
   })));
+  // Nothing preselected on a first try: a right is never taken silently.
+  const [use, setUse] = useState(given?.use || "");
   const change = (id, next) => setAccounts((current) => ({ ...current, [id]: { ...current[id], ...next } }));
-  const isComplete = Object.values(accounts).every(({ isNamed, name }) => !isNamed || name.trim());
-  const confirm = () => onConfirm({ items: service.before.map((item) => item.id), accounts: Object.fromEntries(Object.entries(accounts).map(([id, { isNamed, name }]) => [id, isNamed ? name.trim() : ""])) });
+  const isComplete = (!service.choice || use) && Object.values(accounts).every(({ isNamed, name }) => !isNamed || name.trim());
+  const confirm = () => onConfirm({ items: service.before.map((item) => item.id), accounts: Object.fromEntries(Object.entries(accounts).map(([id, { isNamed, name }]) => [id, isNamed ? name.trim() : ""])), ...(service.choice ? { use } : {}) });
 
   if (isMissing) return <div className="nykey-before" data-testid="access-before-missing">
     <strong>{tr("accessCreate.howTitle")}</strong>
@@ -39,6 +41,13 @@ export function AccessBefore({ service, known = {}, given, busy, onBack, onConfi
         options={[{ value: "signed", label: tr("accessCreate.accountSigned") }, { value: "named", label: tr("accessCreate.accountNamed") }]} />
       {accounts[id].isNamed && <Field label={tr("accessCreate.accountName", name)}><TextInput value={accounts[id].name} maxLength={80} autoComplete="off" spellCheck={false} onChange={(event) => change(id, { name: event.target.value })} /></Field>}
     </div>)}
+    {service.choice && <fieldset className="nykey-choice" data-testid="access-choice">
+      <legend>{pick(service.choice.ask)}</legend>
+      {service.choice.options.map((option) => <label key={option.id}>
+        <input type="radio" name={`access-use-${service.id}`} checked={use === option.id} onChange={() => setUse(option.id)} />
+        <span><strong>{pick(option.label)}</strong><small>{pick(option.how)}</small></span>
+      </label>)}
+    </fieldset>}
     <div className="nykey-actions">
       <Button variant="ghost" onClick={onBack}>{tr("common.back")}</Button>
       <Button variant="secondary" onClick={() => setMissing(true)}>{tr("accessCreate.missOne")}</Button>

@@ -151,8 +151,8 @@ test("instagram-token and facebook-token: a wrong, short-lived, incomplete or Pa
     return { status, ok: status === 200, json: async () => body };
   } });
   const no = (code) => [400, { error: { code, message: `bad ${token}` } }];
-  assert.deepEqual(await check("instagram-token", { me: [200, { data: [{ user_id: "1", username: "atlas" }] }] }), { ok: true, label: "Instagram · @atlas" });
-  assert.equal((await check("instagram-token", { me: [200, { user_id: "1", username: "atlas" }] })).ok, true);
+  assert.deepEqual(await check("instagram-token", { me: [200, { data: [{ user_id: "1", username: "atlas" }] }], content_publishing_limit: [200, { data: [] }] }), { ok: true, label: "Instagram · @atlas · figures and posts", publishes: true });
+  assert.equal((await check("instagram-token", { me: [200, { user_id: "1", username: "atlas" }], content_publishing_limit: [503, {}] })).ok, true);
   for (const [code, refused] of [[190, true], [10, true], [4, false], [2, false]]) {
     for (const [verify, answers] of [["instagram-token", { me: no(code) }], ["facebook-token", { debug_token: no(code) }]]) {
       const result = await check(verify, answers);
@@ -209,22 +209,22 @@ test("instagram-token: a key of Unified login is read on graph.facebook.com, for
   const listed = [200, { data: [{ id: "178400001", username: "atlas.app" }, { id: "178400002", username: "atlas.shop" }], paging: {} }];
   const figures = [200, { data: [{ name: "reach", period: "day", total_value: { value: 800 } }] }];
   const no = (code, status = 400) => [status, { error: { code, message: `bad ${token}` } }];
-  const check = async (accounts, insights = figures, key = token, account = "") => {
+  const check = async (accounts, insights = figures, key = token, account = "", { publish = false, limit = [400, { error: { code: 10 } }] } = {}) => {
     const asked = [];
-    const result = await verifyAccess({ verify: "instagram-token", fields: [{ name: "T" }] }, { T: key }, { account, fetchImpl: async (url) => {
+    const result = await verifyAccess({ verify: "instagram-token", fields: [{ name: "T" }] }, { T: key }, { account, publish, fetchImpl: async (url) => {
       const { host, pathname } = new URL(url);
       asked.push(`${host}${pathname}`);
-      const [status, body] = pathname.endsWith("/insights") ? insights : accounts;
+      const [status, body] = pathname.endsWith("/insights") ? insights : pathname.endsWith("/content_publishing_limit") ? limit : accounts;
       return { status, ok: status === 200, json: async () => body };
     } });
     assert.ok(!String(result.error).includes(token));
     return { ...result, asked };
   };
   const good = await check(listed);
-  assert.deepEqual([good.ok, good.label], [true, "Instagram · @atlas.app, @atlas.shop"]);
-  assert.deepEqual(good.asked, ["graph.facebook.com/v27.0/me/assigned_instagram_accounts", "graph.facebook.com/v27.0/178400001/insights"]);
+  assert.deepEqual([good.ok, good.label], [true, "Instagram · @atlas.app, @atlas.shop · figures only"]);
+  assert.deepEqual(good.asked, ["graph.facebook.com/v27.0/me/assigned_instagram_accounts", "graph.facebook.com/v27.0/178400001/insights", "graph.facebook.com/v27.0/178400001/content_publishing_limit"]);
   const second = await check(listed, figures, token, "@Atlas.Shop");
-  assert.deepEqual([second.label, second.asked[1]], ["Instagram · @atlas.shop, @atlas.app", "graph.facebook.com/v27.0/178400002/insights"], "the confirmed account is the one read");
+  assert.deepEqual([second.label, second.asked[1]], ["Instagram · @atlas.shop, @atlas.app · figures only", "graph.facebook.com/v27.0/178400002/insights"], "the confirmed account is the one read");
   const absent = await check(listed, figures, token, "perso");
   assert.deepEqual([absent.ok, absent.refused, absent.asked.length], [false, true, 1]);
   assert.match(absent.error, /does not give @perso: it gives @atlas\.app, @atlas\.shop/);
@@ -238,6 +238,28 @@ test("instagram-token: a key of Unified login is read on graph.facebook.com, for
   for (const answer of [no(100), [200, { data: [] }]]) assert.deepEqual([(await check(answer)).refused, /gives no Instagram account/.test((await check(answer)).error)], [true, true]);
   assert.equal((await check(no(190, 401))).refused, true);
   assert.equal((await check(no(4))).refused, false);
+  const posts = async (limit) => check(listed, figures, token, "", { publish: true, limit });
+  assert.deepEqual([(await posts([200, { data: [{ quota_usage: 0 }] }])).publishes, (await posts([200, { data: [] }])).label.endsWith("figures and posts")], [true, true]);
+  for (const answer of [no(10, 403), no(200, 403)]) {
+    const result = await posts(answer);
+    assert.deepEqual([result.ok, result.refused], [false, true]);
+    assert.match(result.error, /cannot publish: add instagram_content_publish/);
+  }
+  for (const answer of [no(4), [503, {}]]) {
+    const result = await posts(answer);
+    assert.deepEqual([result.ok, result.refused], [false, false], "an unread right is never taken as missing");
+    assert.match(result.error, /Could not confirm/);
+  }
+  assert.equal((await check(listed, figures, token, "", { limit: [503, {}] })).publishes, undefined);
+  const own = [];
+  const missing = await verifyAccess({ verify: "instagram-token", fields: [{ name: "T" }] }, { T: `IGAA${"a1B2c3D4e5".repeat(8)}` }, { publish: true, fetchImpl: async (url) => {
+    const { host, pathname } = new URL(url);
+    own.push(`${host}${pathname}`);
+    const isMe = pathname.endsWith("/me");
+    return { status: isMe ? 200 : 403, ok: isMe, json: async () => (isMe ? { user_id: "7", username: "atlas" } : { error: { code: 10 } }) };
+  } });
+  assert.deepEqual(own, ["graph.instagram.com/v27.0/me", "graph.instagram.com/v27.0/7/content_publishing_limit"]);
+  assert.match(missing.error, /instagram_business_content_publish/);
   const old = await check(no(190, 401), figures, `IGAA${"a1B2c3D4e5".repeat(8)}`);
   assert.deepEqual(old.asked, ["graph.instagram.com/v27.0/me"], "an Instagram Login key never goes to the other host");
 });

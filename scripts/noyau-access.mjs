@@ -10,6 +10,7 @@ const USAGE = `Usage:
   node scripts/noyau-access.mjs resume <id>         Take the work up again after waiting for the founder
   node scripts/noyau-access.mjs account <id> <which> "<account shown>"  Compare it with the one the founder named
   node scripts/noyau-access.mjs account <id> <which> "<account shown>" --founder-chose  The founder told you to use this one
+  node scripts/noyau-access.mjs app <id> live|development  What the app's dashboard shows (only if your brief says so)
   node scripts/noyau-access.mjs fail <id> <reason>  You cannot finish: one plain sentence for the founder
   node scripts/noyau-access.mjs fail <id> --missing  What the service needs first does not exist (only if your brief says so)`;
 const NEXT = { connected: "The key works and is connected. You are done.", "vault-locked": "The key is saved. The founder must unlock the vault to finish: they have been told. You are done." };
@@ -31,12 +32,13 @@ async function main([command = "status", id, ...words]) {
     const { setups } = await api("/api/agent/access-setups");
     return console.log(setups.map(line).join("\n") || "No key to create.");
   }
-  const needsWords = command === "fail" || command === "account";
-  if (!id || !["check", "resume", "fail", "account"].includes(command) || (needsWords && !words.length)) throw new Error(USAGE);
+  const needsWords = ["fail", "account", "app"].includes(command);
+  if (!id || !["check", "resume", "fail", "account", "app"].includes(command) || (needsWords && !words.length) || (command === "app" && !["live", "development"].includes(words[0]))) throw new Error(USAGE);
   const [which, ...shown] = words.filter((word) => word !== "--founder-chose");
-  const asked = { fail: () => (words[0] === "--missing" ? { missing: true } : { reason: words.join(" ") }), account: () => ({ account: which, found: shown.join(" "), founderChose: words.includes("--founder-chose") }) };
+  const asked = { app: () => ({ live: words[0] === "live" }), fail: () => (words[0] === "--missing" ? { missing: true } : { reason: words.join(" ") }), account: () => ({ account: which, found: shown.join(" "), founderChose: words.includes("--founder-chose") }) };
   const setup = await api(`/api/agent/access-setups/${encodeURIComponent(id)}/${command}`, { method: "POST", body: JSON.stringify(asked[command]?.() || {}) });
   if (command === "account" && setup.account) return console.log(compared(setup));
+  if (command === "app") return console.log(`Noted: the app is ${words[0] === "live" ? "Live" : "in development mode"}. Now run check.`);
   const next = command === "resume" && setup.status === "working" ? (setup.hasScreen === false ? (setup.screen === "paused" ? PAUSED : SCREEN_OFF[setup.screenOff] || SCREEN_OFF.agent) : "You are back on it: look at the page as it is now and go on.") : NEXT[setup.status];
   console.log([line(setup), next].filter(Boolean).join("\n"));
 }

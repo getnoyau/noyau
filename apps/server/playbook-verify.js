@@ -51,7 +51,7 @@ const metaRefused = ({ status, body }) => { const code = body?.error?.code; retu
 // Unified login (apps created today): a token of the founder's business portfolio, on graph.facebook.com. Its /me is a system user, not
 // an Instagram account: the accounts are the ones shared with it, and one figure read on the first proves the right to read them.
 // account: the one the person confirmed, when there is one: it must be among those shared, and it is the one read.
-async function instagramUnified(token, fetchImpl, account) {
+async function instagramUnified(token, fetchImpl, account, publish) {
   const read = (route) => call(fetchImpl, `https://graph.facebook.com/${META_VERSION}/${route}`, { headers: { authorization: `Bearer ${token}` } });
   const refuse = (error) => ({ ok: false, refused: true, error });
   const failed = (result, right) => (result.body?.error?.code === 10 ? refuse(`This token lacks ${right}: add it to the configuration of your app, then make a new token.`)
@@ -69,7 +69,19 @@ async function instagramUnified(token, fetchImpl, account) {
   if (!named) return refuse(`This token does not give @${handle(account)}: it gives ${names(accounts)}. Share that account when Meta asks, then make a new token.`);
   const figures = await read(`${encodeURIComponent(named.id)}/insights?metric=reach&period=day&metric_type=total_value`);
   if (!figures.ok) return failed(figures, "instagram_manage_insights");
-  return { ok: true, label: `Instagram · ${names([named, ...accounts.filter((item) => item !== named)])}` };
+  return instagramReady(`Instagram · ${names([named, ...accounts.filter((item) => item !== named)])}`, await read(`${encodeURIComponent(named.id)}/${PUBLISHING}`), token, publish, "instagram_content_publish");
+}
+
+// Meta answers its publishing limit only to a key that may publish: the right is known without posting anything.
+const PUBLISHING = "content_publishing_limit?fields=config,quota_usage";
+function instagramReady(label, limit, token, publish, right) {
+  const code = Number(limit.body?.error?.code) || 0;
+  // 10 and 200-299 are Meta's "no permission". Anything else says nothing about the key.
+  const publishes = limit.ok ? true : code === 10 || (code >= 200 && code < 300) ? false : null;
+  if (publish && publishes === false) return { ok: false, refused: true, error: `This token cannot publish: add ${right} to the rights of your app, then make a new token.` };
+  if (publish && publishes === null) return { ok: false, refused: false, error: maskText(`Could not confirm that this token can publish. ${httpError("Instagram", limit)}`, [token]) };
+  const kind = publishes === null ? "" : publishes ? " · figures and posts" : " · figures only";
+  return { ok: true, label: `${label}${kind}`, ...(publishes === null ? {} : { publishes }) };
 }
 
 const text = (value) => (Buffer.isBuffer(value) ? value.toString("utf8") : String(value ?? "")).trim();
@@ -103,14 +115,16 @@ const VERIFIERS = {
     const isBusy = [errors, details].flat().some((entry) => /quota|rateLimit/i.test(entry?.reason || ""));
     return { ok: false, refused: !isBusy && [400, 401, 403].includes(result.status), error: maskText(httpError("YouTube", result), [token]) };
   },
-  async "instagram-token"(values, item, { fetchImpl, account }) {
+  async "instagram-token"(values, item, { fetchImpl, account, publish }) {
     const token = first(values, roleNames(item, "token"));
     // The kind of key says the host: no second one is tried after a refusal.
-    if (token.startsWith("EAA")) return instagramUnified(token, fetchImpl, account);
-    const result = await call(fetchImpl, `https://graph.instagram.com/${META_VERSION}/me?fields=user_id,username`, { headers: { authorization: `Bearer ${token}` } });
+    if (token.startsWith("EAA")) return instagramUnified(token, fetchImpl, account, publish);
+    const read = (route) => call(fetchImpl, `https://graph.instagram.com/${META_VERSION}/${route}`, { headers: { authorization: `Bearer ${token}` } });
+    const result = await read("me?fields=user_id,username");
     // Instagram answers with the account itself or with a list of one.
     const own = [result.body?.data].flat()[0] || result.body;
-    return result.ok && own?.username ? { ok: true, label: `Instagram · @${own.username}` } : { ok: false, refused: metaRefused(result), error: maskText(httpError("Instagram", result), [token]) };
+    if (!result.ok || !own?.username) return { ok: false, refused: metaRefused(result), error: maskText(httpError("Instagram", result), [token]) };
+    return instagramReady(`Instagram · @${own.username}`, await read(`${encodeURIComponent(own.user_id || "me")}/${PUBLISHING}`), token, publish, "instagram_business_content_publish");
   },
   // Three things a token can lack: a life longer than an hour, a permission, a Page.
   async "facebook-token"(values, item, { fetchImpl }) {
@@ -221,11 +235,11 @@ function roleNames(item, role) {
   return fields.map((field) => field.name);
 }
 
-export async function verifyAccess(item, values, { fetchImpl = fetch, now = Date.now, account = "" } = {}) {
+export async function verifyAccess(item, values, { fetchImpl = fetch, now = Date.now, account = "", publish = false } = {}) {
   const verifier = VERIFIERS[item.verify] || VERIFIERS.present;
   const presence = await VERIFIERS.present(values, item);
   if (!presence.ok) return presence;
-  try { return await verifier(values, item, { fetchImpl, now, account }); } catch (error) {
+  try { return await verifier(values, item, { fetchImpl, now, account, publish }); } catch (error) {
     // The fetch error of a value that cannot travel in a header is technical, and may quote the value.
     if (/ByteString|header value/i.test(error.message)) return { ok: false, refused: true, error: "The saved value is not a key: it holds characters no key has. Save the key again." };
     return { ok: false, error: error.name === "AbortError" ? "The service did not respond in time." : `Verification failed: ${error.message}` };

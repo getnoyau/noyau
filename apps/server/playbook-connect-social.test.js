@@ -139,7 +139,7 @@ test("the vault login is offered by name, and never guessed between two", async 
   } finally { await env.close(); }
 });
 
-const confirmAll = (service, accounts = {}) => ({ items: ACCESS_SERVICES[service].before.map((item) => item.id), accounts: Object.fromEntries(ACCESS_SERVICES[service].accounts.map((item) => [item.id, accounts[item.id] || ""])) });
+const confirmAll = (service, accounts = {}) => ({ items: ACCESS_SERVICES[service].before.map((item) => item.id), accounts: Object.fromEntries(ACCESS_SERVICES[service].accounts.map((item) => [item.id, accounts[item.id] || ""])), ...(ACCESS_SERVICES[service].choice ? { use: "figures" } : {}) });
 
 test("an agent that creates a key types only its own logins, each on its own site", async () => {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-key-login-"));
@@ -169,12 +169,18 @@ test("the Instagram key is made both ways, with the least rights, and messages a
   const { ACCESS_SERVICES, secretShape } = await import("../../packages/shared/access-services.js");
   const { recipe, note, before } = ACCESS_SERVICES.instagram;
   const steps = recipe.join("\n");
-  for (const expected of [/API setup with Unified login/, /instagram_basic and instagram_manage_insights/, /API setup with Instagram login/, /cannot be removed, ask the founder/, /Tester Invites/, /development mode: never publish it/]) assert.match(steps, expected);
+  for (const expected of [/API setup with Unified login/, /<facebook-rights>/, /API setup with Instagram login/, /cannot be removed, ask the founder/, /Tester Invites/, /<app-rule>, never start an app review or a business verification/]) assert.match(steps, expected);
   for (const key of ["IGAAxxxx", "EAAxxxx"]) assert.ok(secretShape("INSTAGRAM_INSIGHTS_TOKEN").test(key), key);
   assert.deepEqual(before.map((item) => item.id), ["facebook", "instagram", "portfolio", "allow"]);
   assert.match(note.en, /right to manage messages/);
   assert.match(before[2].need.en, /or an older app of yours that already has/);
   assert.doesNotMatch(note.en, /60 days/);
+  const [figures, posts] = ACCESS_SERVICES.instagram.choice.options;
+  assert.match(figures.words.unwanted, /publishing/);
+  assert.doesNotMatch(figures.words["facebook-rights"] + figures.words["instagram-rights"], /publish/);
+  assert.match(posts.words["facebook-rights"], /instagram_content_publish/);
+  assert.match(posts.words["instagram-rights"], /instagram_business_content_publish/);
+  assert.match(posts.steps.join("\n"), /Switch this Meta app to Live[^?]*\?/);
 });
 
 test("the Instagram account the founder confirmed, or then kept, is the one the key is checked for", async () => {
@@ -185,7 +191,7 @@ test("the Instagram account the founder confirmed, or then kept, is the one the 
     const fetchImpl = async (url) => {
       const { pathname } = new URL(url);
       read.push(pathname);
-      return { status: 200, ok: true, json: async () => (pathname.endsWith("/insights") ? { data: [] } : { data: [{ id: "1", username: "atlas" }, { id: "2", username: "shop" }] }) };
+      return { status: 200, ok: true, json: async () => (/\/(insights|content_publishing_limit)$/.test(pathname) ? { data: [] } : { data: [{ id: "1", username: "atlas" }, { id: "2", username: "shop" }] }) };
     };
     const service = new AccessSetupService({ file: path.join(dir, "s.json"), vault, vaultScope: (id) => id, fetchImpl, deps: {} });
     const check = async (setup) => { read.length = 0; const result = await service.verify({ service: "instagram", projectId: "p1", ...setup }); return [result.ok, read[1]]; };

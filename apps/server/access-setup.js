@@ -28,13 +28,14 @@ const keyOf = (projectId, serviceId) => `${projectId}:${serviceId}`;
 const MAX_ACCOUNT = 80;
 const NO_CONFIRMATION = "Confirm what is needed first: no agent starts before.";
 // What the person confirmed, checked against what this service asks: every prerequisite, and for each account a name or
-// "" for the one signed in. null when something is left out.
+// "" for the one signed in, and what the key may do where the service asks. null when something is left out.
 export function confirmationOf(serviceId, confirmed) {
-  const { before, accounts } = accessService(serviceId);
+  const { before, accounts, choice } = accessService(serviceId);
+  if (choice && !choice.options.some((item) => item.id === confirmed?.use)) return null;
   const items = new Set(list(confirmed?.items));
   if (!before.every((item) => items.has(item.id))) return null;
   if (!accounts.every((item) => typeof confirmed.accounts?.[item.id] === "string")) return null;
-  return Object.fromEntries(accounts.map((item) => [item.id, clean(confirmed.accounts[item.id], MAX_ACCOUNT)]));
+  return { ...Object.fromEntries(accounts.map((item) => [item.id, clean(confirmed.accounts[item.id], MAX_ACCOUNT)])), ...(choice ? { use: confirmed.use } : {}) };
 }
 const sameAccount = (a, b) => a.replace(/^@/, "").toLowerCase() === b.replace(/^@/, "").toLowerCase();
 const fingerprint = (value) => crypto.createHash("sha256").update(value).digest("hex");
@@ -90,7 +91,7 @@ export class AccessSetupService {
   view(setup) {
     const isGone = setup.status === "working" && Boolean(setup.agentId) && !this.deps.agentAlive(setup.agentId);
     return {
-      id: setup.id, service: setup.service, status: isGone ? "failed" : setup.status, ...(setup.confirmed ? { confirmed: setup.confirmed } : {}), ...this.screenOffOf(setup), error: isGone ? AGENT_GONE : setup.error, isMissing: Boolean(setup.isMissing), label: setup.label,
+      id: setup.id, service: setup.service, status: isGone ? "failed" : setup.status, ...(setup.confirmed ? { confirmed: setup.confirmed } : {}), ...this.screenOffOf(setup), error: isGone ? AGENT_GONE : setup.error, isMissing: Boolean(setup.isMissing), label: setup.label, ...(typeof setup.publishes === "boolean" ? { publishes: setup.publishes } : {}), ...(setup.isAppLive ? { isAppLive: true } : {}),
       agentId: setup.agentId, updatedAt: setup.updatedAt,
       // served: they got this key before; nothing is delivered to them again.
       origins: [...setup.origins, ...list(setup.served).map((origin) => ({ ...origin, served: true }))].map(({ kind, run, plugin, served }) => ({ kind, ...(run ? { run } : {}), ...(plugin ? { plugin } : {}), ...(served ? { served } : {}) })),
@@ -189,7 +190,7 @@ export class AccessSetupService {
     // The account the key has to give: the one the founder kept instead of the named one, else the named one.
     const kept = setup.found?.instagram;
     const account = (kept?.matches ? kept.name : setup.confirmed?.instagram) || "";
-    await this.use(setup, async (value) => { result = await verifyAccess({ verify, fields: [{ name: field }] }, { [field]: value }, { fetchImpl: this.fetchImpl, account }); }, "access-check");
+    await this.use(setup, async (value) => { result = await verifyAccess({ verify, fields: [{ name: field }] }, { [field]: value }, { fetchImpl: this.fetchImpl, account, publish: setup.confirmed?.use === "posts" }); }, "access-check");
     return result;
   }
 
@@ -249,6 +250,8 @@ export class AccessSetupService {
       // What the founder cancelled never comes back, and nothing that led to it.
       const former = !current || current.status === "cancelled" ? [] : [...list(current.former), { id: current.id, agentId: current.agentId }].slice(-MAX_FORMER_AGENTS);
       const setup = {
+        ...(accounts?.use ? { confirmed: accounts } : {}),
+        ...(current?.status === "connected" && current.isAppLive ? { isAppLive: true } : {}),
         id: `acs-${crypto.randomBytes(6).toString("hex")}`, profileId, projectId, service: serviceId, origins: [origin], logins, agentId: null, status: "working", error: null, label: null,
         founderLanguage: language, createdAt: at, updatedAt: at, former,
         formerAgents: [...list(current?.formerAgents), current?.agentId].filter(Boolean).slice(-MAX_FORMER_AGENTS),
@@ -313,6 +316,16 @@ export class AccessSetupService {
     });
   }
 
+  // Meta's app mode cannot be read with the key: the agent says what the dashboard shows.
+  reportApp(projectId, id, { isLive }) {
+    const { service } = this.find(projectId, id);
+    return this.serial(keyOf(projectId, service), async () => {
+      const setup = this.find(projectId, id);
+      if (setup.status === "cancelled") throw fail(CANCELLED, 409);
+      return this.view(await this.save(setup, { isAppLive: isLive }));
+    });
+  }
+
   // A named account the agent has not found, or found different: its key is not connected.
   assertAccounts(setup) {
     for (const { id, name } of accessService(setup.service).accounts) {
@@ -351,13 +364,15 @@ export class AccessSetupService {
     });
   }
 
-  async finish(setup, { label }) {
+  async finish(setup, { label: found, publishes }) {
     const errors = [];
+    // A key that may post is not "ready" while its app was never seen Live.
+    const label = publishes && !setup.isAppLive ? `${found} · app not seen Live` : found;
     for (const origin of setup.origins) {
       const outcome = await this.deps.deliver(setup, origin, (consume) => this.use(setup, consume, "access-connect"), { ok: true, label }).catch((error) => ({ ok: false, error: error.message }));
       if (!outcome.ok) errors.push(clean(outcome.error) || "The key works, but it could not be connected.");
     }
-    return this.save(setup, errors.length ? { status: "failed", error: errors.join(" ") } : { status: "connected", error: null, label: clean(label, 120) });
+    return this.save(setup, errors.length ? { status: "failed", error: errors.join(" ") } : { status: "connected", error: null, label: clean(label, 120), publishes });
   }
 
   stopWith(projectId, id, status, { reason, isMissing = false } = {}) {
@@ -389,7 +404,9 @@ export class AccessSetupService {
   // What the person confirmed, so that the agent does not ask again, and the accounts it has to look for.
   confirmedLines(setup, script) {
     const service = accessService(setup.service);
+    const chosen = service.choice?.options.find((item) => item.id === setup.confirmed?.use);
     return [
+      ...(chosen ? [`The founder chose what this key may do: ${chosen.label.en}. Give it no other right, and never publish anything, not even as a test.`] : []),
       `The founder confirmed before you started, do not ask again: ${service.before.map((item) => item.need.en).join("; ")}.`,
       ...service.accounts.map(({ id, name }) => {
         const named = setup.confirmed?.[id];
@@ -404,6 +421,9 @@ export class AccessSetupService {
     const service = accessService(setup.service);
     const script = (name) => `node ${this.scriptDir}/${name}`;
     const project = clean(this.deps.project(setup.projectId)?.name || setup.projectId, 60);
+    // What differs with the choice; the first option is the one with the fewest rights.
+    const chosen = service.choice && (service.choice.options.find((item) => item.id === setup.confirmed?.use) || service.choice.options[0]);
+    const words = { ...chosen?.words, "report-app": `${script("noyau-access.mjs")} app ${setup.id}` };
     return [
       `# Create the ${service.name} API key of the project "${project}"`,
       `The founder clicked "Create it for me": create one API key on ${service.url} and store it in this project's vault. Do nothing else on that account.`,
@@ -411,7 +431,7 @@ export class AccessSetupService {
       ...this.confirmedLines(setup, script),
       "",
       "Steps:",
-      ...service.recipe.map((step, index) => `${index + 1}. ${step.replace("<project>", project)}`),
+      ...[...service.recipe, ...list(chosen?.steps)].map((step, index) => `${index + 1}. ${Object.entries(words).reduce((text, [key, value]) => text.replaceAll(`<${key}>`, value), step).replace("<project>", project)}`),
       "",
       `Store it: ${script("noyau-browser.mjs")} save-secret --name "${service.entry}" --secret ${service.field}  (it takes the key shown in the text of the page; if the key is in a field, add --selector "<${setup.way === "screen" ? "the @x,y or the name of that field, as read shows it" : "css of the field"}>"). If it says nothing was saved, read the page again and name the field that holds the key.`,
       "Once save-secret answers saved, close the window or dialog that shows the key, if there is one, BEFORE check: check ends your work on the page.",

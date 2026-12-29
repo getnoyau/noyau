@@ -5,10 +5,10 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import express from "express";
-import { AccessSetupService } from "./access-setup.js";
+import { AccessSetupService, confirmationOf } from "./access-setup.js";
 import { accessSetupRoutes, agentAccessSetupRoutes } from "./access-setup-routes.js";
 import { VaultService } from "./vault.js";
-import { ACCESS_SERVICES } from "../../packages/shared/access-services.js";
+import { ACCESS_SERVICES, publicService } from "../../packages/shared/access-services.js";
 
 const GOOD = `sk_${"0123456789abcdef".repeat(4)}`;
 const OLD = `sk_${"fedcba9876543210".repeat(4)}`;
@@ -16,7 +16,7 @@ const SCOPE = "project-p1";
 const PASSWORD = "correct horse battery";
 const RUN = { kind: "playbook", run: "r1", access: "zernio" };
 const PLUGIN = { kind: "plugin", plugin: "social", connection: "zernio" };
-const confirmAll = (service, accounts = {}) => ({ items: ACCESS_SERVICES[service].before.map((item) => item.id), accounts: Object.fromEntries(ACCESS_SERVICES[service].accounts.map((item) => [item.id, accounts[item.id] || ""])) });
+const confirmAll = (service, accounts = {}) => ({ items: ACCESS_SERVICES[service].before.map((item) => item.id), accounts: Object.fromEntries(ACCESS_SERVICES[service].accounts.map((item) => [item.id, accounts[item.id] || ""])), ...(ACCESS_SERVICES[service].choice ? { use: "figures" } : {}) });
 const CONFIRMED = confirmAll("zernio");
 
 async function setup({ chrome = true, computer = false, answers = true, down = false } = {}) {
@@ -560,5 +560,24 @@ test("an agent the founder stopped is told it is paused on resume, not that its 
     env.isPaused = true;
     const resumed = await env.service.resume("p1", id);
     assert.deepEqual([resumed.hasScreen, resumed.screen, resumed.screenOff], [false, "paused", undefined]);
+  } finally { await env.close(); }
+});
+
+test("the Instagram key takes no right that was not chosen, and posting stays not ready until the app is Live", async () => {
+  const figures = confirmAll("instagram");
+  const posts = { ...figures, use: "posts" };
+  assert.equal(confirmationOf("instagram", { ...figures, use: undefined }), null, "nothing is preselected");
+  assert.equal(confirmationOf("instagram", { ...figures, use: "everything" }), null);
+  assert.equal(confirmationOf("instagram", posts).use, "posts");
+  assert.equal(publicService(ACCESS_SERVICES.instagram).choice.options.some((option) => option.words || option.steps), false);
+  const env = await setup();
+  try {
+    const brief = (use) => env.service.brief({ id: "acs-1", service: "instagram", projectId: "p1", way: "chrome", confirmed: { use } });
+    assert.match(brief("figures"), /Edit permissions: instagram_basic and instagram_manage_insights\. Remove[^\n]*publishing/);
+    assert.doesNotMatch(brief("figures"), /content_publish|to Live|<[a-z-]+-(?:rights|rule|app)>/);
+    assert.match(brief("posts"), /instagram_content_publish/);
+    assert.match(brief("posts"), /Switch only after a yes/);
+    assert.match(brief("posts"), /noyau-access\.mjs app acs-1 live/);
+    assert.doesNotMatch(brief("posts"), /<report-app>|<app-rule>|<facebook-rights>/);
   } finally { await env.close(); }
 });

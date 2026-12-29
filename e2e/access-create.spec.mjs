@@ -198,9 +198,15 @@ for (const { tag, ...viewport } of VIEWS) for (const theme of ["noyau", "light"]
     const start = step.getByRole("button", { name: "I have all this, start" });
     await expect(start).toBeDisabled();
     await facebook.locator("input").fill("Alex Martin");
+    // No right is preselected: nothing starts before one is picked.
+    const choice = card.getByTestId("access-choice");
+    await expect(choice.getByRole("radio", { checked: true })).toHaveCount(0);
+    await expect(start).toBeDisabled();
+    await choice.getByRole("radio", { name: /Figures and automatic posts/ }).check();
+    await look(page, "plugin-before-choice", "[role=dialog]");
     await start.click();
     await expect(card).toHaveAttribute("data-status", "working");
-    expect(server.calls.at(-1).body.confirmed).toEqual({ items: ["facebook", "instagram", "portfolio", "allow"], accounts: { facebook: "Alex Martin", instagram: "@atlas" } });
+    expect(server.calls.at(-1).body.confirmed).toEqual({ items: ["facebook", "instagram", "portfolio", "allow"], accounts: { facebook: "Alex Martin", instagram: "@atlas" }, use: "posts" });
 
     server.setup = { ...server.setup, service: "instagram", screenOff: "agent" };
     await page.evaluate(() => window.addEventListener("noyau:edit-agent", (event) => { window.editedAgent = event.detail.sessionId; }));
@@ -208,6 +214,10 @@ for (const { tag, ...viewport } of VIEWS) for (const theme of ["noyau", "light"]
     await look(page, "plugin-screen-off", "[role=dialog]");
     await card.getByRole("button", { name: "Open the agent's settings" }).click();
     expect(await page.evaluate(() => window.editedAgent)).toBe("agent-1");
+
+    server.setup = { ...server.setup, status: "connected", screenOff: undefined, publishes: true };
+    await expect(card).toContainText("its Meta app was not seen Live");
+    await look(page, "plugin-publishes-not-live", "[role=dialog]");
     expect(errors).toEqual([]);
   });
 
