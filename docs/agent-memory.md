@@ -36,7 +36,7 @@ Budgets are in tokens, counted as four characters each. A damaged memory file is
 
 ## Notes that archive themselves
 
-A note is for what will still be true in a month; progress goes in the work card, which replaces itself. Agents still write logs, so `apps/server/memory/progress-notes.js` recognises them by rules, without a model: a line that starts with a date, or one that names a commit or a branch along with a state (pushed, sent, waiting…). `note` then answers that `work` is the place for it.
+A note is for what will still be true in a month; progress goes in the work card, which replaces itself. Agents still write logs, so `apps/server/memory/progress-notes.js` recognises them by rules, without a model: a line that starts with a date, or one that names a commit or a branch along with two events (pushed, reported, waiting…). A line under a label in capitals (`MAC HELPER: …`) stays when it has no date. `note` then answers that `work` is the place for it.
 
 A progress line goes to the archive when a newer one covers the same branch or task, after a day, or beyond the 8 newest. The latest one stays until the work card is newer. This happens when a note is added, and every 30 minutes for all agents.
 
