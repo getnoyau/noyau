@@ -323,7 +323,8 @@ export class AccessSetupService {
     return this.serial(keyOf(projectId, service), async () => {
       const setup = this.find(projectId, id);
       if (setup.status === "cancelled") throw fail(CANCELLED, 409);
-      return this.view(await this.save(setup, { isAppLive: isLive }));
+      // "development" also forgets the key it was once seen Live with.
+      return this.view(await this.save(setup, { isAppLive: isLive, ...(isLive ? {} : { liveKey: null }) }));
     });
   }
 
