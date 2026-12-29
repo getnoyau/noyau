@@ -23,7 +23,7 @@ async function setup({ chrome = true, computer = false, answers = true, down = f
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-access-setup-"));
   const vault = new VaultService({ dataDir: dir, kdf: { N: 2 ** 10, r: 8, p: 1 } });
   await vault.setup(SCOPE, PASSWORD);
-  const env = { dir, vault, chrome, computer, answers, down, sent: [], regranted: [], isStopped: false, granted: [], released: [], started: [], stopped: [], delivered: [], told: [], alive: new Set(), refusal: null };
+  const env = { dir, vault, chrome, computer, answers, down, sent: [], regranted: [], isStopped: false, isPaused: false, granted: [], released: [], started: [], stopped: [], delivered: [], told: [], alive: new Set(), refusal: null };
   const fetchImpl = async (url, init) => {
     assert.equal(url, "https://api.zernio.com/v2/profiles?limit=100");
     const isGood = init.headers.authorization === `Bearer ${GOOD}`;
@@ -36,7 +36,7 @@ async function setup({ chrome = true, computer = false, answers = true, down = f
       project: () => ({ name: "Atlas" }), browsers: async () => ({ computer: env.computer, chrome: env.chrome, missing: env.computer ? null : { code: "screenOff", action: "computer", message: "Computer control is turned off: turn it on first." } }),
       probe: async () => (env.answers ? { ok: true } : { ok: false, message: "no picture" }),
       grantScreen: async (agent, id) => { env.granted.push([agent, id]); },
-      regrantScreen: async (agent, id) => { env.regranted.push([agent, id]); return env.isStopped ? "off" : true; }, screenOff: () => (env.isStopped ? "agent" : null),
+      regrantScreen: async (agent, id) => { env.regranted.push([agent, id]); return env.isPaused ? "paused" : env.isStopped ? "off" : true; }, screenOff: () => (env.isStopped ? "agent" : null),
       sendAgent: async (_profile, agent, message) => { if (env.isUnreachable) throw new Error("gone"); env.sent.push([agent, message]); },
       releaseScreen: async (agent, id) => { env.released.push([agent, id]); }, agentAlive: (id) => env.alive.has(id),
       startAgent: async (_profile, input) => { env.started.push(input); const id = `agent-${env.started.length}`; env.alive.add(id); return { thread: { id } }; },
@@ -550,5 +550,15 @@ test("computer control turned off stays off on resume, and the reply says where 
     env.isStopped = false;
     assert.equal((await env.service.resume("p1", id)).hasScreen, true);
     assert.equal(env.service.list("p1")[0].screenOff, undefined);
+  } finally { await env.close(); }
+});
+
+test("an agent the founder stopped is told it is paused on resume, not that its setting is off", async () => {
+  const env = await setup({ computer: true });
+  try {
+    const { id } = await env.start();
+    env.isPaused = true;
+    const resumed = await env.service.resume("p1", id);
+    assert.deepEqual([resumed.hasScreen, resumed.screen, resumed.screenOff], [false, "paused", undefined]);
   } finally { await env.close(); }
 });

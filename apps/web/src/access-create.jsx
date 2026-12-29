@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { AccessBefore } from "./access-before.jsx";
+import { PausedCard } from "./screen-control/paused-card.jsx";
 import { AppIcon } from "./app-icon.jsx";
 import { openChromeSettings } from "./chrome-agents.jsx";
 import { LANGUAGE, tr } from "./i18n.js";
@@ -148,6 +149,7 @@ export function AccessCreate({ api, project, serviceId, origin, logins = [], unl
   if (setup?.status === "working") return <div className="nykey" data-testid="access-create" data-status="working">
     <p className="nykey-now" role="status"><AppIcon name="spinner" size={16} /><span><strong>{tr("accessCreate.working", service.name)}</strong><small>{tr("accessCreate.workingHint")}</small></span></p>
     {screenOff}
+    {setup.agentId && <PausedCard api={api} sessionId={setup.agentId} />}
     {failure}
     <div className="nykey-actions">
       <Button variant="ghost" busy={busy === "cancel"} onClick={cancel}>{tr("accessCreate.stop")}</Button>

@@ -289,7 +289,7 @@ export class AccessSetupService {
       if (setup.status === "cancelled") throw fail(CANCELLED, 409);
       if (caller !== "own" || !["working", "failed"].includes(setup.status)) return this.view(setup);
       const screen = await this.revive(setup);
-      return { ...this.view(setup), hasScreen: screen === true, ...(screen === true ? {} : { screen, screenOff: this.deps.screenOff?.(setup.agentId) || "agent" }) };
+      return { ...this.view(setup), hasScreen: screen === true, ...(screen === true ? {} : { screen, ...(screen === "off" ? { screenOff: this.deps.screenOff?.(setup.agentId) || "agent" } : {}) }) };
     });
   }
 

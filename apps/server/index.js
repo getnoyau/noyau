@@ -2795,10 +2795,14 @@ const accessSetups = await new AccessSetupService({
     probe: () => screenControl.probe(),
     grantScreen: async (agentId, setupId) => { for (const id of sessionIdsOfAgent(agentId)) await playbookScreen.mark(id, setupId); },
     // allow, not mark: the right was taken back, and one the founder turned off stays off.
-    regrantScreen: async (agentId, setupId) => (await Promise.all(sessionIdsOfAgent(agentId).map((id) => playbookScreen.allow(id, setupId)))).some(Boolean) && screenControl.isMasterOn() ? true : "off",
+    regrantScreen: async (agentId, setupId) => {
+      const ids = sessionIdsOfAgent(agentId);
+      if (ids.some((id) => screenControl.isPaused(id))) return "paused";
+      return (await Promise.all(ids.map((id) => playbookScreen.allow(id, setupId)))).some(Boolean) && screenControl.isMasterOn() ? true : "off";
+    },
     releaseScreen: async (agentId, setupId) => { for (const id of sessionIdsOfAgent(agentId)) await playbookScreen.takeBack(id, setupId); },
     // Who turned it off: the master switch of this computer, or this agent's own.
-    screenOff: (agentId) => (!screenControl.isMasterOn() ? "computer" : sessionIdsOfAgent(agentId).some((id) => store.get(id)?.screenControl === false) ? "agent" : null),
+    screenOff: (agentId) => (!screenControl.isMasterOn() ? "computer" : sessionIdsOfAgent(agentId).some((id) => store.get(id)?.screenControl === false && !screenControl.isPaused(id)) ? "agent" : null),
     startAgent: (profileId, input) => threadService.start(profileId, { ...input, full: true, callerName: "Noyau" }),
     sendAgent: (profileId, id, message) => threadService.send(profileId, id, { message, full: true, callerName: "Noyau" }),
     stopAgent: (profileId, id) => threadService.stop(profileId, id, { full: true }),
