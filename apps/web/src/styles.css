@@ -1768,7 +1768,8 @@ a.ghost { display: inline-flex; align-items: center; justify-content: center; te
 .touch-shell { background: radial-gradient(circle at 75% 8%,var(--c-17231a) 0,transparent 29%),var(--bg); }
 .touch-shell .sidebar { top: 48px; width: 238px; padding-top: 19px; }
 .touch-shell .content { width: calc(100% - 238px); margin-left: 238px; padding-top: 48px; }
-.touch-shell .topbar { top: 48px; }
+.touch-shell { --ny-touch-bar-height: 48px; }
+.touch-shell .topbar { top: var(--ny-touch-bar-height); }
 .touch-shell .main-nav button { min-height: 52px; font-size: 14px; }
 .touch-shell .sidebar-title button, .touch-shell .session-list > button, .touch-shell .profile { min-height: 48px; }
 .touch-shell .primary, .touch-shell .ghost, .touch-shell input, .touch-shell select, .touch-shell textarea { min-height: 44px; }

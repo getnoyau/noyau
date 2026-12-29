@@ -1,5 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
-/* Stays in sight while its page scrolls; opaque, as the banner's own surface lets the text below show through. */
-.ny-refused-saves { position: sticky; top: 0; z-index: 5; display: grid; border-radius: var(--ny-radius-lg); background: var(--ny-surface); }
+/* Stays in sight under the top bar while its page scrolls; opaque, as the banner's own surface lets the text below show through. */
+.ny-refused-saves { position: sticky; top: var(--ny-page-top, 0px); z-index: 5; display: grid; border-radius: var(--ny-radius-lg); background: var(--ny-surface); }
+/* overflow: hidden on a card would make it the scroll area, where nothing scrolls: the message would leave with the page. */
+.settings-page .panel:has(.ny-refused-saves) { overflow: clip; }
 .ny-refused-saves .nyp-banner + .nyp-banner { margin-top: var(--ny-space-2); }
 .ny-refused-saves .nyp-banner-body { overflow-wrap: anywhere; }

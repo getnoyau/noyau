@@ -255,15 +255,17 @@
 @media (max-width: 759px) {
   body:has(.ny-pill-bar) .ny-m-viewbar {
     position: sticky; top: 0; z-index: 20; display: flex; align-items: center; gap: var(--ny-space-3);
-    box-sizing: border-box; min-height: calc(64px + var(--ny-safe-top, env(safe-area-inset-top)));
+    box-sizing: border-box; min-height: calc(var(--ny-viewbar-height) + var(--ny-safe-top, env(safe-area-inset-top)));
     padding: var(--ny-safe-top, env(safe-area-inset-top)) max(var(--ny-space-4), var(--ny-safe-right, 0px)) 0 max(var(--ny-space-4), var(--ny-safe-left, 0px));
     background: var(--ny-canvas);
   }
+  body:has(.ny-pill-bar) main.content:has(> .ny-m-viewbar) { --ny-page-top: calc(var(--ny-viewbar-height) + var(--ny-safe-top)); }
   .ny-m-viewbar h1 { flex: 1; min-width: 0; margin: 0; overflow: hidden; color: var(--ny-text); font: 600 22px/1.2 var(--ny-font-sans); letter-spacing: -.02em; text-overflow: ellipsis; white-space: nowrap; }
   .ny-m-viewbar .ny-m-viewbar-back { width: 44px; height: 44px; min-height: 44px; }
   /* A settings sub-page (Administration › Noyau Connect…) brings its own back header: the bar keeps only the safe area. */
   body:has(.ny-pill-bar) main.content:has(.ny-m-settings-page) > .ny-m-viewbar { min-height: var(--ny-safe-top, env(safe-area-inset-top)); }
   body:has(.ny-pill-bar) main.content:has(.ny-m-settings-page) > .ny-m-viewbar > * { display: none; }
+  body:has(.ny-pill-bar) main.content.content:has(.ny-m-settings-page) { --ny-page-top: var(--ny-safe-top); }
   /* The bar already clears the status bar: the view and its skeleton start right under it. */
   body:has(.ny-pill-bar) .ny-m-viewbar ~ .page, body:has(.ny-pill-bar) .ny-m-viewbar ~ * > .page:first-child, body:has(.ny-pill-bar) .ny-m-viewbar ~ .view-skeleton { padding-top: var(--ny-space-2) !important; }
   /* One bottom margin for every view: bar height plus the safe area, held by main instead of each page. */

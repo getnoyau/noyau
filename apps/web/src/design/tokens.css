@@ -68,6 +68,8 @@
   /* Shell geometry */
   --ny-sidebar-width: 272px;
   --ny-topbar-height: 52px;
+  /* The phone header of the views (.ny-m-viewbar), without the safe area */
+  --ny-viewbar-height: 64px;
   --ny-row-height: 32px;
   --ny-touch-target: 44px;
 

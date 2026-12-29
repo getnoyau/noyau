@@ -189,6 +189,9 @@
 .touch-shell .sidebar.ny-sidebar { width: 238px; }
 
 /* ---------- Page header ---------- */
+/* Height the top bar covers over a scrolled page: what sticks under it starts there. Outside the page (a window), nothing covers. */
+.content { --ny-page-top: calc(var(--ny-topbar-height) + var(--ny-safe-top)); }
+.touch-shell .content { --ny-page-top: calc(var(--ny-touch-bar-height) + var(--ny-topbar-height) + var(--ny-safe-top)); }
 .topbar.ny-topbar {
   min-height: calc(var(--ny-topbar-height) + var(--ny-safe-top)); padding: var(--ny-safe-top) var(--ny-space-6) 0; gap: var(--ny-space-3);
   background: color-mix(in srgb, var(--ny-canvas) 82%, transparent); border-bottom: 1px solid var(--ny-border-subtle);
