@@ -133,6 +133,11 @@ export const withoutUserInfo = (url) => String(url)
 
 export const isRepository = async (root) => Boolean(await fs.lstat(path.join(root, ".git")).catch(() => null));
 
+/** The .env files Git ignores, relative to the repository. It never notices them changing. */
+export async function ignoredEnvFiles(root) {
+  return (await git(root, ["ls-files", "--others", "--ignored", "--exclude-standard", "-z", "--", ":(glob)**/.env*", ":(exclude,glob)**/node_modules/**"])).split("\0").filter(Boolean);
+}
+
 async function bundleTo(cwd, args, target) {
   const child = projectSpawn("git", [...SAFE_GIT, "bundle", "create", "-", ...args], { cwd, env: { ...process.env, GIT_TERMINAL_PROMPT: "0" }, stdio: ["ignore", "pipe", "pipe"] });
   let errors = "";
@@ -216,7 +221,7 @@ async function capture(root, bundleFile, { limit = Infinity, secret } = {}) {
     const wanted = ["--branches", "--tags", "--glob=refs/noyau/backup/*"];
     const local = (Object.keys(refs).length || temporaryRefs.length) ? Number(await quiet(git(root, ["rev-list", "--count", ...wanted, "--not", "--remotes"]))) : 0;
     if (local > 0) await bundleTo(root, [...wanted, "--not", "--remotes"], bundleFile);
-    const env = (await quiet(git(root, ["ls-files", "--others", "--ignored", "--exclude-standard", "-z", "--", ":(glob)**/.env*", ":(exclude,glob)**/node_modules/**"]))).split("\0").filter(Boolean);
+    const env = await ignoredEnvFiles(root);
     return {
       meta: { root, head: worktrees[0]?.branch || null, refs, remotes, worktrees, stashes },
       bundle: local > 0 ? bundleFile : null,

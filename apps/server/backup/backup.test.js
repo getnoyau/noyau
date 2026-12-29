@@ -205,6 +205,40 @@ test("an interrupted run leaves the previous backup usable", async (t) => {
   assert.deepEqual(await after.check({ all: true }), []);
 });
 
+test("a repository carried over without bundling still has its ignored .env files read again", async (t) => {
+  const f = await fixture(t);
+  const { repository, key } = await encryptedRepository(f.repo);
+  const first = await backUp(f, repository);
+  // Ignored by Git: nothing it can see has moved.
+  await write(f.app, ".env", "API=changed-since-the-first-copy\n");
+  const second = await backUp(f, repository, { previous: first.manifest, unchanged: new Set([f.app]) });
+  assert.equal(second.manifest.status, "complete");
+  const third = await backUp(f, repository, { previous: second.manifest, unchanged: new Set([f.app]) });
+
+  const opened = await Repository.open(f.repo, { key });
+  const target = otherMachine(f);
+  await fs.mkdir(target.dataDir, { recursive: true });
+  await stage(opened, await describeSnapshot(opened, third.name), { type: "all" }, target);
+  assert.deepEqual((await applyRestore(target.dataDir, { home: target.home })).failed, []);
+  assert.equal(await read(path.join(target.workspaceRoot, "app"), ".env"), "API=changed-since-the-first-copy\n");
+});
+
+test("a carried repository lists its .env files as needing encryption when secrets are left out, once each", async (t) => {
+  const f = await fixture(t);
+  const { repository } = await encryptedRepository(f.repo);
+  const choice = { option: "custom", custom: { secrets: false } };
+  const envs = (run) => run.manifest.excluded.filter((item) => item.p.startsWith(f.app) && item.reason === "needsEncryption").map((item) => path.relative(f.app, item.p)).sort();
+  const first = await backUp(f, repository, { choice });
+  assert.deepEqual(envs(first), [".env"]);
+  await write(f.app, "sub/.env", "B=1\n");
+  const second = await backUp(f, repository, { choice, previous: first.manifest, unchanged: new Set([f.app]) });
+  assert.deepEqual(envs(second), [".env", "sub/.env"]);
+  await fs.rm(path.join(f.app, "sub/.env"));
+  const third = await backUp(f, repository, { choice, previous: second.manifest, unchanged: new Set([f.app]) });
+  assert.deepEqual(envs(third), [".env"], "a file that is gone is not listed for ever");
+  assert.equal(third.manifest.files.some((entry) => entry.r.startsWith("repo:")), false);
+});
+
 test("an unencrypted backup holds none of Noyau's secrets", async (t) => {
   const f = await fixture(t);
   const repository = await Repository.create(f.repo);

@@ -5,7 +5,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { applySelection, dataItems, DEFAULT_LIMIT_BYTES, engineItems, folderItems, NOT_COVERED, SECRET_FILE, selection } from "./catalogue.js";
-import { captureRepository, copySqlite, isRepository, isSqlite, readStable, scrubText } from "./capture.js";
+import { captureRepository, copySqlite, ignoredEnvFiles, isRepository, isSqlite, readStable, scrubText } from "./capture.js";
 import { CHUNK_BYTES, FORMAT } from "./format.js";
 
 export const DELETED_ATTACHMENT_DAYS = 30;
@@ -86,7 +86,7 @@ export async function runBackup(repository, { dataDir, home = os.homedir(), work
   const { included } = selected;
   /** @type {{ r?: string, p?: string, path?: string, reason: string }[]} */
   const failed = found.errors.map((error) => ({ ...error }));
-  /** @type {{ r: string, p: string, name?: string, size: number, k: string, reason: string }[]} */
+  /** @type {{ r: string, p: string, name?: string, size: number, k: string, reason: string, env?: boolean }[]} */
   const excluded = [...selected.excluded, ...stays.map(({ item, reason }) => ({ r: item.r, p: item.p, name: item.name, size: item.size, k: item.k, reason }))];
   const before = new Map((previous?.files || []).map((entry) => [keyOf(entry), entry]));
   const files = [];
@@ -145,26 +145,29 @@ export async function runBackup(repository, { dataDir, home = os.homedir(), work
         await pace?.();
         // Nothing moved since the last run: its bundle is still the right one.
         const carried = unchanged.has(repo.root) && previous?.repos?.find((item) => item.root === repo.root);
-        if (carried) {
-          const kept = previous.files.filter((entry) => entry.r === carried.key);
-          if (kept.every((entry) => entry.c.every((id) => repository.has(id)))) {
-            files.push(...kept.map((entry) => ({ ...entry, r: repo.key })));
-            repos.push({ ...carried, projectId: repo.projectId, key: repo.key });
-            excluded.push(...previous.excluded.filter((item) => item.r === carried.key).map((item) => ({ ...item, r: repo.key })));
-            continue;
+        const kept = carried ? previous.files.filter((entry) => entry.r === carried.key) : [];
+        let envFiles;
+        if (carried && kept.every((entry) => entry.c.every((id) => repository.has(id)))) {
+          // Ignored files move without Git noticing: listed and read again, never carried over.
+          envFiles = await ignoredEnvFiles(repo.root);
+          const relisted = new Set(envFiles.map((name) => path.join(repo.root, name)));
+          files.push(...kept.map((entry) => ({ ...entry, r: repo.key })));
+          repos.push({ ...carried, projectId: repo.projectId, key: repo.key });
+          excluded.push(...previous.excluded.filter((item) => item.r === carried.key && !item.env && !relisted.has(item.p)).map((item) => ({ ...item, r: repo.key })));
+        } else {
+          const captured = await captureRepository(repo.root, path.join(workDir, `repo-${index}.bundle`), { limit: chosen.limit, secret: chosen.has("secrets") ? undefined : (file) => SECRET_FILE.test(file) });
+          if (captured.bundle) {
+            const read = await readStable(captured.bundle, (chunk) => repository.add(chunk));
+            files.push({ r: repo.key, p: "bundle", s: read.size, m: 0, o: 0o600, k: "code", c: read.chunks });
+            await fs.rm(captured.bundle, { force: true });
           }
+          repos.push({ projectId: repo.projectId, key: repo.key, bundle: Boolean(captured.bundle), ...captured.meta });
+          excluded.push(...captured.excluded.map((item) => ({ r: repo.key, p: item.p, size: item.size, k: item.reason === "needsEncryption" ? "secrets" : "code", reason: item.reason })));
+          envFiles = captured.envFiles;
         }
-        const captured = await captureRepository(repo.root, path.join(workDir, `repo-${index}.bundle`), { limit: chosen.limit, secret: chosen.has("secrets") ? undefined : (file) => SECRET_FILE.test(file) });
-        if (captured.bundle) {
-          const read = await readStable(captured.bundle, (chunk) => repository.add(chunk));
-          files.push({ r: repo.key, p: "bundle", s: read.size, m: 0, o: 0o600, k: "code", c: read.chunks });
-          await fs.rm(captured.bundle, { force: true });
-        }
-        repos.push({ projectId: repo.projectId, key: repo.key, bundle: Boolean(captured.bundle), ...captured.meta });
-        excluded.push(...captured.excluded.map((item) => ({ r: repo.key, p: item.p, size: item.size, k: item.reason === "needsEncryption" ? "secrets" : "code", reason: item.reason })));
         // Ignored .env files: not code, and only an encrypted backup may hold them.
-        for (const name of captured.envFiles) {
-          if (!chosen.has("secrets")) { excluded.push({ r: repo.key, p: path.join(repo.root, name), k: "secrets", size: 0, reason: "needsEncryption" }); continue; }
+        for (const name of envFiles) {
+          if (!chosen.has("secrets")) { excluded.push({ r: repo.key, p: path.join(repo.root, name), k: "secrets", size: 0, reason: "needsEncryption", env: true }); continue; }
           const abs = path.join(repo.root, name);
           const stat = await fs.lstat(abs).catch(() => null);
           if (stat?.isFile()) await addFile({ r: `repo:${repo.key.slice(4)}`, p: name, abs, size: stat.size, mtimeMs: stat.mtimeMs, mode: stat.mode & 0o777, k: "secrets" });
