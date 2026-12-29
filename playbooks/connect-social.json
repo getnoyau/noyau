@@ -376,23 +376,23 @@
       },
       "scopes": [
         {
-          "en": "In a Meta app of yours that already has API setup with Instagram login: Meta does not give it to apps created today",
-          "fr": "Dans une application Meta à toi qui a déjà API setup with Instagram login : Meta ne le donne pas aux applications créées aujourd'hui",
-          "es": "En una aplicación de Meta tuya que ya tenga API setup with Instagram login: Meta no lo da a las aplicaciones creadas hoy",
-          "de": "In einer eigenen Meta-App, die API setup with Instagram login bereits hat: Meta gibt das heute erstellten Apps nicht"
+          "en": "In your own Meta app; a new one belongs to your business portfolio",
+          "fr": "Dans ta propre application Meta ; une neuve appartient à ton portefeuille business",
+          "es": "En tu propia aplicación de Meta; una nueva pertenece a tu portafolio empresarial",
+          "de": "In deiner eigenen Meta-App; eine neue gehört zu deinem Business-Portfolio"
         },
         {
-          "en": "API setup with Instagram login: permissions instagram_business_basic and instagram_business_manage_insights, then Generate token",
-          "fr": "API setup with Instagram login : autorisations instagram_business_basic et instagram_business_manage_insights, puis Generate token",
-          "es": "API setup with Instagram login: permisos instagram_business_basic e instagram_business_manage_insights, y luego Generate token",
-          "de": "API setup with Instagram login: Berechtigungen instagram_business_basic und instagram_business_manage_insights, dann Generate token"
+          "en": "API setup with Unified login: permissions instagram_basic and instagram_manage_insights, then Generate token. An older app with API setup with Instagram login: instagram_business_basic and instagram_business_manage_insights",
+          "fr": "API setup with Unified login : autorisations instagram_basic et instagram_manage_insights, puis Generate token. Une ancienne application avec API setup with Instagram login : instagram_business_basic et instagram_business_manage_insights",
+          "es": "API setup with Unified login: permisos instagram_basic e instagram_manage_insights, y luego Generate token. Una aplicación antigua con API setup with Instagram login: instagram_business_basic e instagram_business_manage_insights",
+          "de": "API setup with Unified login: Berechtigungen instagram_basic und instagram_manage_insights, dann Generate token. Eine ältere App mit API setup with Instagram login: instagram_business_basic und instagram_business_manage_insights"
         }
       ],
       "tips": {
-        "en": "The Instagram account must be professional. The token lasts 60 days and Social renews it.",
-        "fr": "Le compte Instagram doit être professionnel. Le jeton dure 60 jours et Social le renouvelle.",
-        "es": "La cuenta de Instagram debe ser profesional. El token dura 60 días y Social lo renueva.",
-        "de": "Das Instagram-Konto muss ein professionelles Konto sein. Das Token gilt 60 Tage und Social erneuert es."
+        "en": "The Instagram account must be professional. Meta may require the right to manage messages: Noyau never uses it.",
+        "fr": "Le compte Instagram doit être professionnel. Meta peut exiger le droit de gérer les messages : Noyau ne s'en sert jamais.",
+        "es": "La cuenta de Instagram debe ser profesional. Meta puede exigir el permiso de gestionar mensajes: Noyau nunca lo usa.",
+        "de": "Das Instagram-Konto muss ein professionelles Konto sein. Meta kann das Recht zur Nachrichtenverwaltung verlangen: Noyau nutzt es nie."
       },
       "fields": [
         {

@@ -165,12 +165,13 @@ test("an agent that creates a key types only its own logins, each on its own sit
   } finally { await fs.rm(dir, { recursive: true, force: true }); }
 });
 
-test("the Instagram key never sends anyone into a new Meta app: it cannot have that setup", async () => {
-  const { ACCESS_SERVICES } = await import("../../packages/shared/access-services.js");
-  const steps = ACCESS_SERVICES.instagram.recipe.join("\n");
-  assert.match(steps, /never create one for this/);
-  assert.match(steps, /Unified login: end with fail/);
-  assert.doesNotMatch(steps, /otherwise create it/);
-  for (const language of ["en", "fr", "es", "de"]) assert.match(ACCESS_SERVICES.instagram.note[language], /API setup with Instagram login/);
-  assert.match(ACCESS_SERVICES.facebook.recipe.join("\n"), /otherwise create it/, "Facebook is not concerned");
+test("the Instagram key is made both ways, with the least rights, and messages are never taken silently", async () => {
+  const { ACCESS_SERVICES, secretShape } = await import("../../packages/shared/access-services.js");
+  const { recipe, note, before } = ACCESS_SERVICES.instagram;
+  const steps = recipe.join("\n");
+  for (const expected of [/API setup with Unified login/, /instagram_basic and instagram_manage_insights/, /API setup with Instagram login/, /cannot be removed, ask the founder/, /Tester Invites/, /development mode: never publish it/]) assert.match(steps, expected);
+  for (const key of ["IGAAxxxx", "EAAxxxx"]) assert.ok(secretShape("INSTAGRAM_INSIGHTS_TOKEN").test(key), key);
+  assert.deepEqual(before.map((item) => item.id), ["facebook", "instagram", "portfolio", "redirect", "allow"]);
+  assert.match(note.en, /right to manage messages/);
+  assert.doesNotMatch(note.en, /60 days/);
 });

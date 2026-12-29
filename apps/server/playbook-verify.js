@@ -48,6 +48,23 @@ const FACEBOOK_SCOPES = ["pages_show_list", "pages_read_engagement", "read_insig
 // Codes of Meta's Graph API for a token that is wrong, over or without the right. A limit or a failure of theirs is not a refusal.
 const metaRefused = ({ status, body }) => { const code = body?.error?.code; return [3, 10, 102, 190].includes(code) || (code >= 200 && code < 300) || status === 401; };
 
+// Unified login (apps created today): a token of the founder's business portfolio, on graph.facebook.com. Its /me is a system user, not
+// an Instagram account: the accounts are the ones shared with it, and one figure read on the first proves the right to read them.
+async function instagramUnified(token, fetchImpl) {
+  const read = (route) => call(fetchImpl, `https://graph.facebook.com/${META_VERSION}/${route}`, { headers: { authorization: `Bearer ${token}` } });
+  const refuse = (error) => ({ ok: false, refused: true, error });
+  const failed = (result, right) => (result.body?.error?.code === 10 ? refuse(`This token lacks ${right}: add it to the configuration of your app, then make a new token.`)
+    : { ok: false, refused: metaRefused(result), error: maskText(httpError("Instagram", result), [token]) });
+  const listed = await read("me/assigned_instagram_accounts?fields=id,username");
+  const isFacebookToken = listed.body?.error?.code === 100;
+  if (!listed.ok && !isFacebookToken) return failed(listed, "instagram_basic");
+  const accounts = listed.ok ? listed.body?.data || [] : [];
+  if (!accounts.length) return refuse("This token gives no Instagram account: make it from the app's Instagram setup and share the account when Meta asks.");
+  const figures = await read(`${encodeURIComponent(accounts[0].id)}/insights?metric=reach&period=day&metric_type=total_value`);
+  if (!figures.ok) return failed(figures, "instagram_manage_insights");
+  return { ok: true, label: `Instagram · ${accounts.slice(0, 3).map((account) => `@${account.username || account.id}`).join(", ")}` };
+}
+
 const text = (value) => (Buffer.isBuffer(value) ? value.toString("utf8") : String(value ?? "")).trim();
 const first = (values, names) => { for (const name of names) if (values[name]) return text(values[name]); return ""; };
 
@@ -81,6 +98,8 @@ const VERIFIERS = {
   },
   async "instagram-token"(values, item, { fetchImpl }) {
     const token = first(values, roleNames(item, "token"));
+    // The kind of key says the host: no second one is tried after a refusal.
+    if (token.startsWith("EAA")) return instagramUnified(token, fetchImpl);
     const result = await call(fetchImpl, `https://graph.instagram.com/${META_VERSION}/me?fields=user_id,username`, { headers: { authorization: `Bearer ${token}` } });
     // Instagram answers with the account itself or with a list of one.
     const account = [result.body?.data].flat()[0] || result.body;

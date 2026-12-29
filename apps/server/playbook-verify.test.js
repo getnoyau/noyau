@@ -144,8 +144,9 @@ test("youtube-key: only a key Google refuses is refused, not a used-up quota or 
 
 test("instagram-token and facebook-token: a wrong, short-lived, incomplete or Page-less token is refused with its reason, a limit is not", async () => {
   const token = `EAA${"a1B2c3D4e5".repeat(8)}`;
-  const check = (verify, answers) => verifyAccess({ verify, fields: [{ name: "T" }] }, { T: token }, { fetchImpl: async (url, init) => {
-    assert.equal(init.headers.authorization, `Bearer ${token}`);
+  const instagram = `IGAA${"a1B2c3D4e5".repeat(8)}`;
+  const check = (verify, answers, key = verify === "instagram-token" ? instagram : token) => verifyAccess({ verify, fields: [{ name: "T" }] }, { T: key }, { fetchImpl: async (url, init) => {
+    assert.equal(init.headers.authorization, `Bearer ${key}`);
     const [status, body] = answers[new URL(url).pathname.split("/").pop()];
     return { status, ok: status === 200, json: async () => body };
   } });
@@ -200,4 +201,33 @@ test("a saved value that cannot be sent gives a plain sentence, never the techni
     assert.match(result.error, /not a key/);
     assert.doesNotMatch(result.error, /ByteString|abc|Clé/);
   }
+});
+
+// Meta's answers for Unified login, as documented: a list of the shared accounts, then insights of one of them.
+test("instagram-token: a key of Unified login is read on graph.facebook.com, for its accounts and the right to their figures", async () => {
+  const token = `EAA${"a1B2c3D4e5".repeat(8)}`;
+  const listed = [200, { data: [{ id: "178400001", username: "atlas.app" }, { id: "178400002", username: "atlas.shop" }], paging: {} }];
+  const figures = [200, { data: [{ name: "reach", period: "day", total_value: { value: 800 } }] }];
+  const no = (code, status = 400) => [status, { error: { code, message: `bad ${token}` } }];
+  const check = async (accounts, insights = figures, key = token) => {
+    const asked = [];
+    const result = await verifyAccess({ verify: "instagram-token", fields: [{ name: "T" }] }, { T: key }, { fetchImpl: async (url) => {
+      const { host, pathname } = new URL(url);
+      asked.push(`${host}${pathname}`);
+      const [status, body] = pathname.endsWith("/insights") ? insights : accounts;
+      return { status, ok: status === 200, json: async () => body };
+    } });
+    assert.ok(!String(result.error).includes(token));
+    return { ...result, asked };
+  };
+  const good = await check(listed);
+  assert.deepEqual([good.ok, good.label], [true, "Instagram · @atlas.app, @atlas.shop"]);
+  assert.deepEqual(good.asked, ["graph.facebook.com/v27.0/me/assigned_instagram_accounts", "graph.facebook.com/v27.0/178400001/insights"]);
+  assert.match((await check(no(10, 403))).error, /lacks instagram_basic/);
+  assert.match((await check(listed, no(10, 403))).error, /lacks instagram_manage_insights/);
+  for (const answer of [no(100), [200, { data: [] }]]) assert.deepEqual([(await check(answer)).refused, /gives no Instagram account/.test((await check(answer)).error)], [true, true]);
+  assert.equal((await check(no(190, 401))).refused, true);
+  assert.equal((await check(no(4))).refused, false);
+  const old = await check(no(190, 401), figures, `IGAA${"a1B2c3D4e5".repeat(8)}`);
+  assert.deepEqual(old.asked, ["graph.instagram.com/v27.0/me"], "an Instagram Login key never goes to the other host");
 });

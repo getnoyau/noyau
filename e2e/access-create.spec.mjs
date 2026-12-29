@@ -200,7 +200,7 @@ for (const { tag, ...viewport } of VIEWS) for (const theme of ["noyau", "light"]
     await facebook.locator("input").fill("Alex Martin");
     await start.click();
     await expect(card).toHaveAttribute("data-status", "working");
-    expect(server.calls.at(-1).body.confirmed).toEqual({ items: ["facebook", "instagram", "app", "allow"], accounts: { facebook: "Alex Martin", instagram: "@atlas" } });
+    expect(server.calls.at(-1).body.confirmed).toEqual({ items: ["facebook", "instagram", "portfolio", "redirect", "allow"], accounts: { facebook: "Alex Martin", instagram: "@atlas" } });
 
     server.setup = { ...server.setup, service: "instagram", screenOff: "agent" };
     await page.evaluate(() => window.addEventListener("noyau:edit-agent", (event) => { window.editedAgent = event.detail.sessionId; }));
