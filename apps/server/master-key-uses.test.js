@@ -49,11 +49,13 @@ const CARRIED = [
   "accessToken: oneNoteSecretKey < OneNoteSync", // onenote-sync.json, named inside the class
   "signingSecret: LinearAccountStore (linear-accounts.json)",
   "signingSecret: LinkedEnvironmentsStore (linked-environments.json)",
+  "signingSecret: McpOAuthManager (mcp-oauth-tokens.json)",
 ];
 // Nothing sealed on disk: tokens and cookies held by browsers and agents (one new sign-in, agents relaunched),
 // password checks in memory, masking of error messages.
 const NOTHING_STORED = [
   "accessToken: createHttpAuthService",
+  "accessToken: createIdentityCheck < authDeviceRoutes", // checks a password or a passkey, writes nothing
   "accessToken: if",
   "accessToken: loadSigningSecret",
   "accessToken: passkeyManageRoutes",
@@ -103,7 +105,7 @@ test("a new store, a second file or a renamed key is noticed", () => {
 // Every server file that seals, signs or derives a key, and which key it uses.
 const CRYPTO = /createCipheriv|createHmac|hkdf|createSign\b|subtle\.(encrypt|sign|importKey)|new SecretBox\b|SealedAccountStore\b|\bcipherKey\(|\bseal\(|\b(read|load)SigningSecret\(/;
 const FILES = {
-  "access key or signing key, carried over": ["automations.js", "biometric-auth.js", "linear-client.js", "linked-environments.js", "master-key-rotation.js", "onenote.js", "passkey-auth.js"],
+  "access key or signing key, carried over": ["automations.js", "biometric-auth.js", "linear-client.js", "linked-environments.js", "master-key-rotation.js", "mcp-oauth-gateway.js", "onenote.js", "passkey-auth.js"],
   "access key or signing key, nothing stored": ["agent-tokens.js", "index.js", "known-device.js", "security.js"],
 };
 const OWN_KEY = {

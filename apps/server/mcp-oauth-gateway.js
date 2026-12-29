@@ -5,6 +5,8 @@ import { assertPublicHost, guardedFetch } from "./git-url-guard.js";
 import { readJsonFile, writeJsonAtomic } from "./json-file.js";
 import { open, seal } from "./vault.js";
 
+// Derived from the signing key: master-key-rotation.js carries the tokens over when it changes.
+export const mcpOAuthSecretKey = (secret) => crypto.createHash("sha256").update(`mcp-oauth:${secret}`).digest();
 export const MCP_OAUTH_CALLBACK_PATH = "/api/mcp-servers/oauth/callback";
 const STATE_TTL_MS = 10 * 60_000;
 const FETCH_TIMEOUT_MS = 12_000;
@@ -106,7 +108,7 @@ export class McpOAuthManager {
   /** network: { lookup, fetchFn } injected by the tests. */
   constructor(tokensFile, secret, { network = {} } = {}) {
     this.tokensFile = tokensFile;
-    this.key = crypto.createHash("sha256").update(`mcp-oauth:${secret}`).digest();
+    this.key = mcpOAuthSecretKey(secret);
     this.network = network;
     this.tokens = new Map();
     this.pending = new Map();

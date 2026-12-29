@@ -8,6 +8,7 @@ import { automationSecretKey } from "./automations.js";
 import { BiometricAuthService } from "./biometric-auth.js";
 import { linearSecretKey } from "./linear-client.js";
 import { linkedEnvironmentsSecretKey } from "./linked-environments.js";
+import { mcpOAuthSecretKey } from "./mcp-oauth-gateway.js";
 import { oneNoteSecretKey } from "./onenote.js";
 import { PasskeyService } from "./passkey-auth.js";
 import { readSigningSecret, STRONG_ACCESS_TOKEN_LENGTH } from "./security.js";
@@ -27,6 +28,7 @@ export const SEALED_STORES = [
   { file: "onenote-sync.json", report: "onenote", label: "OneNote tokens", repair: "connect OneNote again", fields: ["token", "secret"], key: ({ access }) => oneNoteSecretKey(access) },
   { file: "linear-accounts.json", report: "linear", label: "Linear keys", repair: "connect Linear again", fields: ["sealedKey"], key: ({ signing }) => linearSecretKey(signing) },
   { file: "linked-environments.json", report: "linkedEnvironments", label: "linked machine tokens", repair: "enter the token of the linked machine again", fields: ["sealedToken"], key: ({ signing }) => linkedEnvironmentsSecretKey(signing) },
+  { file: "mcp-oauth-tokens.json", report: "mcpOauth", label: "remote MCP sign-ins", repair: "sign in to the MCP server again", fields: ["sealed"], key: ({ signing }) => mcpOAuthSecretKey(signing) },
 ];
 
 const isBox = (value) => value && typeof value === "object" && !Array.isArray(value) && ["iv", "tag", "ct"].every((key) => typeof value[key] === "string") && Object.keys(value).length === 3;

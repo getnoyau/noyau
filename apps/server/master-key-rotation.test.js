@@ -8,6 +8,7 @@ import { AutomationService, automationSecretKey } from "./automations.js";
 import { BiometricAuthService } from "./biometric-auth.js";
 import { LinearAccountStore } from "./linear-client.js";
 import { LinkedEnvironmentsStore } from "./linked-environments.js";
+import { McpOAuthManager } from "./mcp-oauth-gateway.js";
 import { generateMasterKey, rotateMasterKey, rotationSummary, SEALED_STORES } from "./master-key-rotation.js";
 import { oneNoteSecretKey } from "./onenote.js";
 import { PasskeyService } from "./passkey-auth.js";
@@ -167,6 +168,31 @@ for (const length of [11, 31, 32, 43, 64]) {
 
     assert.deepEqual((await fs.readdir(report.backup)).sort(), ["access-token", "linear-accounts.json", "linked-environments.json", ...(length < 32 ? ["signing-key"] : [])]);
     assert.match(rotationSummary(report, { backupName: "backup-folder" }).join("\n"), /backup-folder \(delete once Noyau is verified\)/);
+  });
+}
+
+for (const length of [11, 43]) {
+  test(`remote MCP sign-ins survive replacing a key of ${length} characters, one still written in clear included`, async (t) => {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-rotate-"));
+    t.after(() => fs.rm(dir, { recursive: true, force: true }));
+    const accessKey = "k".repeat(length);
+    await fs.writeFile(path.join(dir, "access-token"), `${accessKey}\n`);
+    const signing = await loadSigningSecret(path.join(dir, "signing-key"), accessKey);
+    const file = path.join(dir, "mcp-oauth-tokens.json");
+    const writer = new McpOAuthManager(file, signing);
+    writer.tokens.set("sealed-server", { accessToken: "made-up-sealed" });
+    await writer.save();
+    // As an earlier version wrote it, next to the sealed one.
+    await fs.writeFile(file, JSON.stringify({ ...await read(dir, "mcp-oauth-tokens.json"), "clear-server": { accessToken: "made-up-clear" } }));
+
+    const report = await rotateMasterKey({ dataDir: dir });
+    assert.deepEqual(report.mcpOauth, { resealed: 1, unreadable: 0 });
+
+    const key = (await fs.readFile(path.join(dir, "access-token"), "utf8")).trim();
+    const after = new McpOAuthManager(file, await loadSigningSecret(path.join(dir, "signing-key"), key));
+    await after.load();
+    assert.deepEqual([after.tokens.get("sealed-server"), after.tokens.get("clear-server")], [{ accessToken: "made-up-sealed" }, { accessToken: "made-up-clear" }]);
+    assert.doesNotMatch(await fs.readFile(file, "utf8"), /made-up/);
   });
 }
 
