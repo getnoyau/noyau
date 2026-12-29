@@ -1,6 +1,0 @@
-{
-  "kind": "patch",
-  "en": [
-    "Windows between 641 and 759 pixels keep the back button, copy buttons say when the copy failed, a cancelled sign-in stays cancelled, and the comment log and the other machines card no longer fail silently."
-  ]
-}

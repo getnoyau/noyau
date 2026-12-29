@@ -1,6 +1,0 @@
-{
-  "kind": "patch",
-  "en": [
-    "The copy on a paired computer now keeps the .env files of a project whose code has not changed, with their latest content."
-  ]
-}

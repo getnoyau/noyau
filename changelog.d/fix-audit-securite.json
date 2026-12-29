@@ -1,9 +1,0 @@
-{
-  "kind": "minor",
-  "en": [
-    "Security update. Creating an API token now asks for your password or a passkey: an account that has neither can no longer create one.",
-    "Changing or resetting your password, or signing out everywhere, now also revokes your API tokens and paired browser extensions. Updating revokes nothing.",
-    "Signing a device out closes its open terminals and live views at once and takes it to the sign-in screen.",
-    "Linked environments need an https address outside your local network or VPN, and a new installation keeps listening on this machine only after a restart."
-  ]
-}

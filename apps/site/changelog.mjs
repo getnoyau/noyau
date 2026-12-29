@@ -5,10 +5,29 @@
 // package.json's version (test/changelog.test.js). A release translates it, then takes its notes from it (scripts/release-notes.mjs).
 export const CHANGELOG = [
   {
-    from: "0.384.3", to: "0.384.3", start: "2026-12-29", end: "2026-12-29",
+    from: "0.384.3", to: "0.385.0", start: "2026-12-29", end: "2026-12-29",
     en: { title: "Latest improvements", items: [
       "The website's plugin list shows Social 0.9.0.",
       "On a phone, pinned messages stay behind their pin button, whatever the screen size: tap it to see them.",
+      "\"Create it for me\" first shows what you need and which account to use, and starts no agent until you confirm.",
+      "Instagram keys now say before you start that they need an existing Meta app with Instagram login: with an app created today, Noyau cannot make the key yet.",
+      "Agent memory stays short by itself: progress notes move to the archive after a day or once a newer one covers the same work. Rules, decisions and anything you wrote or pinned stay, and the search still finds archived notes.",
+      "Agent memory: Tidy up lists the progress notes it would archive before doing it, and can undo it. You can also pin a note.",
+      "Agents no longer receive an old conversation excerpt as the end of the previous conversation.",
+      "Stop now pauses the agent instead of turning computer control off for it: one tap on \"Let it continue\", in its conversation or its Computer tab, gives it the screen back. Settings lists the agents that are turned off or paused.",
+      "Agents: recovery after a crash retries the agents that failed to come back, keeps closed agents closed, and restarts a Claude agent whose conversation file is missing.",
+      "Agents: a failed engine switch no longer affects the next one, saving a long history no longer undoes a newer state, a refused rewind keeps your pins, and clearing a conversation tells you if the agent could not restart.",
+      "Settings: a damaged file no longer loses your MCP servers and sign-ins, linked environments, Linear accounts or team budgets: Noyau starts without it, keeps a copy and tells the administrators where it is. A damaged update status no longer blocks the update page, and plugin secrets stay readable after a read error.",
+      "Files: an agent that delivers a file under a name another agent already used no longer replaces that file, and several agents can file at the same time.",
+      "Phone pairing over Wi-Fi: if the approval is lost on the network, the phone can ask for it again.",
+      "Security update. Creating an API token now asks for your password or a passkey: an account that has neither can no longer create one.",
+      "Changing or resetting your password, or signing out everywhere, now also revokes your API tokens and paired browser extensions. Updating revokes nothing.",
+      "Signing a device out closes its open terminals and live views at once and takes it to the sign-in screen.",
+      "Linked environments need an https address outside your local network or VPN, and a new installation keeps listening on this machine only after a restart.",
+      "Windows between 641 and 759 pixels keep the back button, copy buttons say when the copy failed, a cancelled sign-in stays cancelled, and the comment log and the other machines card no longer fail silently.",
+      "The copy on a paired computer now keeps the .env files of a project whose code has not changed, with their latest content.",
+      "Editing only a .env file now starts the copy to a paired computer, and a .env file that is a link is listed as left out instead of being skipped silently.",
+      "Comments: an answer on Facebook, Threads or TikTok leaves only when the connected account has the chosen handle or ID. A display name is no longer enough, because two accounts can have the same one. If your account was chosen by its name, the Comments page asks you to choose it again.",
     ] },
   },
   {

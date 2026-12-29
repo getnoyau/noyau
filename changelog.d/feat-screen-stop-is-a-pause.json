@@ -1,6 +1,0 @@
-{
-  "kind": "minor",
-  "en": [
-    "Stop now pauses the agent instead of turning computer control off for it: one tap on \"Let it continue\", in its conversation or its Computer tab, gives it the screen back. Settings lists the agents that are turned off or paused."
-  ]
-}
