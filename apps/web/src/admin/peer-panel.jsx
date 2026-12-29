@@ -249,7 +249,13 @@ export default function PeerPanel({ api }) {
     return () => clearInterval(timer);
   }, [live, watched, load]);
 
-  if (!status) return null;
+  // A failed first load still shows the card: a missing card says nothing.
+  if (!status) return !error ? null : <Card className="ny-backup-card" title={tr("peer.title")} description={tr("peer.description")}>
+    <div className="ny-backup-body">
+      <Problem text={error} />
+      <div className="ny-backup-actions"><Button onClick={() => { setError(""); void load(); }}>{tr("common.retry")}</Button></div>
+    </div>
+  </Card>;
   const close = () => { setFlow(""); setError(""); void load(); };
   return <>
     {!flow && <Takeover status={status} act={act} busy={busy} />}
