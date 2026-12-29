@@ -5,6 +5,7 @@ import https from "node:https";
 import path from "node:path";
 import test from "node:test";
 import { machines, put } from "../test-support/peer-machines.js";
+import { migrateListenHost, readServerConfig, resolveServerConfig } from "../server-config.js";
 import { syncGroup } from "./source-group.js";
 import { standbyState } from "./member.js";
 
@@ -192,4 +193,29 @@ test("pairings made before there were groups join one on the owner's word", time
   assert.equal(status.destinations[0].grouped, true);
   await laptop.copy();
   assert.equal((await nas.group()).members.length, 2);
+});
+
+test("a takeover leaves each machine its own listen address: it neither opens to the network nor loses its owner's", timeout, async (t) => {
+  for (const [name, mine, theirs, host] of [
+    ["a new install keeps to itself", { "listen-host-fresh-install.json": { host: "127.0.0.1" } }, { "server.json": { host: "0.0.0.0" }, "listen-host-migration.json": { host: "0.0.0.0" } }, "127.0.0.1"],
+    ["an address chosen here stays", { "server.json": { host: "0.0.0.0" }, "listen-host-migration.json": { host: "0.0.0.0" } }, { "listen-host-fresh-install.json": { host: "127.0.0.1" } }, "0.0.0.0"],
+  ]) {
+    await t.test(name, async (t) => {
+      const { laptop, desktop } = await group(t);
+      for (const [box, files] of [[laptop, theirs], [desktop, mine]]) for (const [file, value] of Object.entries(files)) await put(path.join(box.home, "data", file), JSON.stringify(value));
+      await put(path.join(desktop.home, "data", "instance-id"), "desktop");
+      await laptop.copy();
+      await laptop.kill();
+      const [offer] = await desktop.takeover.offers();
+      await desktop.takeover.start(offer.groupId);
+      assert.equal((await desktop.restart()).report.status, "restored");
+      const data = path.join(desktop.home, "data");
+      assert.equal(await migrateListenHost(data, { env: {} }), false);
+      assert.equal(resolveServerConfig({ file: await readServerConfig(data), env: {} }).host, host);
+      for (const file of ["server.json", "listen-host-fresh-install.json", "listen-host-migration.json"]) {
+        const kept = await fs.readFile(path.join(data, file), "utf8").then(JSON.parse, () => undefined);
+        assert.deepEqual(kept, mine[file], file);
+      }
+    });
+  }
 });
