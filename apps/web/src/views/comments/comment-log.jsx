@@ -7,6 +7,8 @@ import { Chip } from "../../ui/chip.jsx";
 import { REFUSAL_LABEL, STATUS_LABEL, STATUS_TONE, shortDate } from "./comment-texts.js";
 
 const PAGE = 10;
+// The most the server sends at once: the CSV export has the rest.
+const MOST = 100;
 
 // Everything already decided, kept 12 months. version: changes when a card is settled, so the list is read again.
 export function CommentLog({ api, base, labels, version }) {
@@ -24,6 +26,6 @@ export function CommentLog({ api, base, labels, version }) {
       <p className="cmt-log-text">{card.text}</p>
       {card.status === "refused" && <p className="cmt-why">{REFUSAL_LABEL[card.code] || card.detail}</p>}
     </li>)}</ul>
-    {log?.total > shown && <div className="cmt-section"><Button block variant="ghost" onClick={() => setShown(Math.min(100, shown + 20))}>{tr("missionBrowser.showMore")}</Button></div>}
+    {log?.total > shown && shown < MOST && <div className="cmt-section"><Button block variant="ghost" onClick={() => setShown(Math.min(MOST, shown + 20))}>{tr("missionBrowser.showMore")}</Button></div>}
   </Card>;
 }
