@@ -37,8 +37,8 @@ async function setup(t, chords) {
     },
   });
   t.after(async () => { await screenControl.closeAll(); await fs.rm(dataDir, { recursive: true, force: true }); });
-  // Lets the agent go on, whether Stop turns the screen off (turned on again above) or pauses the agent.
-  const resume = () => screenControl.resume?.(AGENT);
+  // Lets the agent go on after a Stop.
+  const resume = () => screenControl.resume(AGENT);
   return { screenControl, drivers, resume, whileOpening: (run) => { onOpening = run; } };
 }
 
