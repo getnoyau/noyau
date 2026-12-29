@@ -91,7 +91,7 @@ export class AccessSetupService {
   view(setup) {
     const isGone = setup.status === "working" && Boolean(setup.agentId) && !this.deps.agentAlive(setup.agentId);
     return {
-      id: setup.id, service: setup.service, status: isGone ? "failed" : setup.status, ...(setup.confirmed ? { confirmed: setup.confirmed } : {}), ...this.screenOffOf(setup), error: isGone ? AGENT_GONE : setup.error, isMissing: Boolean(setup.isMissing), label: setup.label, ...(typeof setup.publishes === "boolean" ? { publishes: setup.publishes } : {}), ...(setup.isAppLive ? { isAppLive: true } : {}), ...(setup.endsAt ? { endsAt: setup.endsAt } : {}),
+      id: setup.id, service: setup.service, status: isGone ? "failed" : setup.status, ...(setup.confirmed ? { confirmed: setup.confirmed } : {}), ...this.screenOffOf(setup), error: isGone ? AGENT_GONE : setup.error, isMissing: Boolean(setup.isMissing), label: setup.label, ...(typeof setup.publishes === "boolean" ? { publishes: setup.publishes } : {}), ...(setup.isAppLive ? { isAppLive: true } : {}), ...(setup.endsAt ? { endsAt: setup.endsAt } : {}), ...(setup.notPostable ? { notPostable: setup.notPostable } : {}),
       agentId: setup.agentId, updatedAt: setup.updatedAt,
       // served: they got this key before; nothing is delivered to them again.
       origins: [...setup.origins, ...list(setup.served).map((origin) => ({ ...origin, served: true }))].map(({ kind, run, plugin, served }) => ({ kind, ...(run ? { run } : {}), ...(plugin ? { plugin } : {}), ...(served ? { served } : {}) })),
@@ -218,7 +218,7 @@ export class AccessSetupService {
     if (!confirmed) throw fail(NO_CONFIRMATION, 409, "confirm-first");
     const way = await this.browserFor(setup.profileId, setup.projectId, browser);
     // Another account may have been named: what the agent reported before no longer counts.
-    Object.assign(setup, { confirmed, found: {} });
+    Object.assign(setup, { confirmed, found: {}, isAppLive: false });
     if (isFresh && !this.replaced.has(setup.id)) await this.noteReplaced(setup);
     const screen = await this.revive(setup, { way, logins, isFresh, served: [], ...(founderLanguage ? { founderLanguage } : {}) });
     const isTold = screen === true && await Promise.resolve(this.deps.sendAgent(setup.profileId, setup.agentId, goOn(this.brief(setup)))).then(() => true, () => false);
@@ -251,7 +251,8 @@ export class AccessSetupService {
       const former = !current || current.status === "cancelled" ? [] : [...list(current.former), { id: current.id, agentId: current.agentId }].slice(-MAX_FORMER_AGENTS);
       const setup = {
         ...(accounts?.use ? { confirmed: accounts } : {}),
-        ...(current?.status === "connected" && current.isAppLive ? { isAppLive: true } : {}),
+        // The app was seen Live for one key: it counts again for that key only.
+        ...(current?.status === "connected" && current.liveKey ? { liveKey: current.liveKey } : {}),
         id: `acs-${crypto.randomBytes(6).toString("hex")}`, profileId, projectId, service: serviceId, origins: [origin], logins, agentId: null, status: "working", error: null, label: null,
         founderLanguage: language, createdAt: at, updatedAt: at, former,
         formerAgents: [...list(current?.formerAgents), current?.agentId].filter(Boolean).slice(-MAX_FORMER_AGENTS),
@@ -364,15 +365,21 @@ export class AccessSetupService {
     });
   }
 
-  async finish(setup, { label: found, publishes, endsAt }) {
+  async finish(setup, { label: found, publishes, endsAt, notPostable }) {
     const errors = [];
+    if (setup.isAppLive || setup.liveKey) {
+      let print = "";
+      await this.use(setup, (value) => { print = fingerprint(value); }, "access-check");
+      if (setup.isAppLive) setup.liveKey = print;
+      else setup.isAppLive = print === setup.liveKey;
+    }
     // A key that may post is not "ready" while its app was never seen Live.
     const label = publishes && !setup.isAppLive ? `${found} · app not seen Live` : found;
     for (const origin of setup.origins) {
       const outcome = await this.deps.deliver(setup, origin, (consume) => this.use(setup, consume, "access-connect"), { ok: true, label }).catch((error) => ({ ok: false, error: error.message }));
       if (!outcome.ok) errors.push(clean(outcome.error) || "The key works, but it could not be connected.");
     }
-    return this.save(setup, errors.length ? { status: "failed", error: errors.join(" ") } : { status: "connected", error: null, label: clean(label, 120), publishes, endsAt });
+    return this.save(setup, errors.length ? { status: "failed", error: errors.join(" ") } : { status: "connected", error: null, label: clean(label, 120), publishes, endsAt, notPostable });
   }
 
   stopWith(projectId, id, status, { reason, isMissing = false } = {}) {

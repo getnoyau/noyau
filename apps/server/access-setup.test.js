@@ -576,8 +576,33 @@ test("the Instagram key takes no right that was not chosen, and posting stays no
     assert.match(brief("figures"), /Edit permissions: instagram_basic and instagram_manage_insights\. Remove[^\n]*publishing/);
     assert.doesNotMatch(brief("figures"), /content_publish|to Live|<[a-z-]+-(?:rights|rule|app)>/);
     assert.match(brief("posts"), /instagram_content_publish/);
+    // An older app keeps the Live step when posts are chosen.
+    assert.match(brief("figures"), /save it at once, and go to the check\. Skip the steps below\./);
+    assert.match(brief("posts"), /save it at once, then skip the other steps below, but not the one that starts with "Last step"/);
+    assert.doesNotMatch(brief("posts"), /go to the check\. Skip/);
+    assert.match(brief("posts"), /\d+\. Last step, once the key is saved/);
     assert.match(brief("posts"), /Switch only after a yes/);
     assert.match(brief("posts"), /noyau-access\.mjs app acs-1 live/);
     assert.doesNotMatch(brief("posts"), /<report-app>|<app-rule>|<facebook-rights>/);
   } finally { await env.close(); }
+});
+
+test("an app seen Live counts again for the same key only", async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-key-live-"));
+  try {
+    let token = "EAAfirst";
+    const vault = { names: async () => ({ initialized: true, unlocked: true, entries: [{ service: "Instagram access token", secrets: ["INSTAGRAM_INSIGHTS_TOKEN"] }] }), useValue: async (_scope, _wanted, consume) => consume(token) };
+    const fetchImpl = async (url) => ({ status: 200, ok: true, json: async () => (/\/(insights|content_publishing_limit)$/.test(new URL(url).pathname) ? { data: [] } : { data: [{ id: "1", username: "atlas" }] }) });
+    const service = await new AccessSetupService({ file: path.join(dir, "s.json"), vault, vaultScope: (id) => id, fetchImpl, deps: { deliver: async () => ({ ok: true }) } }).load();
+    const origin = { kind: "playbook", run: "r", access: "instagram" };
+    const again = () => service.start("me", "p1", "instagram", { origin });
+    await again();
+    const seen = service.store.get("p1:instagram");
+    await service.finish(Object.assign(seen, { isAppLive: true }), { label: "Instagram · @atlas", publishes: true });
+    assert.equal((await again()).isAppLive, true, "the same key");
+    token = "EAAanother";
+    const other = await again();
+    assert.equal(other.isAppLive, undefined, "a key that may come from another app");
+    assert.match(other.label, /app not seen Live/);
+  } finally { await fs.rm(dir, { recursive: true, force: true }); }
 });

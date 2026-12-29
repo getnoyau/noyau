@@ -142,11 +142,18 @@ const VERIFIERS = {
     if (!pages.ok) return { ok: false, refused: metaRefused(pages), error: maskText(httpError("Facebook", pages), [token]) };
     const names = (pages.body?.data || []).map((page) => page.name);
     if (!names.length) return refuse("This token gives no Facebook Page: choose the Pages when Facebook asks which ones to allow.");
-    // Posting takes the right and, on the Page, the task to create content. Both are read, nothing is posted.
-    const publishes = scopes.includes("pages_manage_posts") && (pages.body.data).some((page) => !page.tasks || page.tasks.includes("CREATE_CONTENT"));
-    if (publish && !publishes) return refuse(scopes.includes("pages_manage_posts") ? "This account may not create content on any of these Pages: ask a Page admin for that access." : "This token cannot publish: tick pages_manage_posts, then make a new token.");
+    // Posting takes the right and, on each Page, the task to create content. Both are read, nothing is posted. A Page whose
+    // tasks are not given is "not known".
+    const canPost = scopes.includes("pages_manage_posts") ? pages.body.data.filter((page) => page.tasks?.includes("CREATE_CONTENT")).map((page) => page.name) : [];
+    const isUnknown = scopes.includes("pages_manage_posts") && !canPost.length && pages.body.data.some((page) => !page.tasks);
+    const publishes = canPost.length ? true : isUnknown ? null : false;
+    if (publish && !scopes.includes("pages_manage_posts")) return refuse("This token cannot publish: tick pages_manage_posts, then make a new token.");
+    if (publish && publishes === false) return refuse("This account may not create content on any of these Pages: ask a Page admin for that access.");
+    if (publish && publishes === null) return { ok: false, refused: false, error: "Could not confirm that this account may create content on these Pages: Facebook did not say." };
+    const notPostable = publishes ? names.filter((name) => !canPost.includes(name)) : [];
+    const kind = publishes === null ? "" : !publishes ? " · figures only" : notPostable.length ? ` · figures, posts on ${canPost.slice(0, 3).join(", ")} only` : " · figures and posts";
     const ends = endsAt ? `until ${new Date(endsAt * 1000).toISOString().slice(0, 10)}` : "no end date";
-    return { ok: true, label: `Facebook · ${names.slice(0, 3).join(", ")} · ${publishes ? "figures and posts" : "figures only"} · ${ends}`, publishes, ...(endsAt ? { endsAt: endsAt * 1000 } : {}) };
+    return { ok: true, label: `Facebook · ${names.slice(0, 3).join(", ")}${kind} · ${ends}`, ...(publishes === null ? {} : { publishes }), ...(notPostable.length ? { notPostable } : {}), ...(endsAt ? { endsAt: endsAt * 1000 } : {}) };
   },
   // The profile only: LinkedIn has no way to ask a token for its rights without the app's secret.
   async "linkedin-token"(values, item, { fetchImpl }) {

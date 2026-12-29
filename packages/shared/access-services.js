@@ -33,8 +33,8 @@ const KEY_USES = [
 const keyChoice = (figures, posts) => ({
   ask: t("What may this key do?", "Que peut faire cette clé ?", "¿Qué puede hacer esta clave?", "Was darf dieser Schlüssel?"),
   options: [
-    { ...KEY_USES[0], words: { ...figures, "app-rule": "keep a new one in development mode: never publish it" }, steps: [] },
-    { ...KEY_USES[1], words: { ...posts, "app-rule": "keep a new one in development mode until the last step, never before" }, steps: META_LIVE },
+    { ...KEY_USES[0], words: { ...figures, "after-old-app": "and go to the check. Skip the steps below.", "app-rule": "keep a new one in development mode: never publish it" }, steps: [] },
+    { ...KEY_USES[1], words: { ...posts, "after-old-app": "then skip the other steps below, but not the one that starts with \"Last step\": do it, and report the app, before the check.", "app-rule": "keep a new one in development mode until the last step, never before" }, steps: META_LIVE },
   ],
 });
 const account = (id, name) => ({ id, name });
@@ -124,7 +124,7 @@ export const ACCESS_SERVICES = {
     recipe: [
       "Open the page. If Facebook shows a sign-in page, or asks to register as a developer with a phone or e-mail code, hand over with ask.",
       "App: use the one named \"Noyau - <project>\" if there is one, or ask the founder with ask which existing app of theirs to use; otherwise create it: use case \"Manage messaging & content on Instagram\", in the founder's business portfolio (they accept its terms). If that app lacks the Instagram setup, add the use case \"Manage messaging & content on Instagram\" and connect it to the founder's business portfolio. Open no other app, and <app-rule>, never start an app review or a business verification. If Meta demands one, stop with fail.",
-      "If the app already shows \"API setup with Instagram login\" (an older app): open it, keep only <instagram-rights> when the page lets you choose, add the account under Generate access tokens (the founder signs in and allows: hand over with ask), press \"Generate token\", save it at once, and go to the check. Skip the steps below.",
+      "If the app already shows \"API setup with Instagram login\" (an older app): open it, keep only <instagram-rights> when the page lets you choose, add the account under Generate access tokens (the founder signs in and allows: hand over with ask), press \"Generate token\", save it at once, <after-old-app>",
       "Otherwise open \"API setup with Unified login\", then Create new configuration, and Edit permissions: <facebook-rights>. Remove every other permission the page lets you remove (<unwanted>). If instagram_manage_messages cannot be removed, ask the founder with ask before going on: \"Meta requires the right to manage your messages for this key. Noyau never uses it. Go on?\"; without a yes, end with fail.",
       "If the page asks for a redirect URL, ask the founder for an https address of theirs. Set up no webhook and no login button.",
       "Under Generate access tokens, Add account: the Instagram account, professional and public. The founder accepts the tester invitation in Instagram on the web (Settings > Website permissions > Apps and websites > Tester Invites): hand over with ask.",

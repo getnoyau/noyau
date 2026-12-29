@@ -9483,6 +9483,7 @@
   "accessCreate.keyPublishesNotLive": "This key can publish, but its Meta app was not seen Live: until it is, others may not see your posts. Set it to Live in Meta's app dashboard.",
   "accessCreate.keyReads": "This key reads figures only: it cannot publish.",
   "accessCreate.keyEnds": "This key ends on {0}: make a new one before then.",
+  "accessCreate.keyNotOn": "Posting is not allowed or not known on: {0}.",
   "accessCreate.dialogTitle": "Connect {0}",
   "accessCreate.dialogFor": "For {0}, project {1}",
   "accessCreate.usesExtension": "The agent will use Noyau for Chrome. {0}",

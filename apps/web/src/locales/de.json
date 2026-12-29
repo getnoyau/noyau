@@ -9436,6 +9436,7 @@
   "accessCreate.keyPublishesNotLive": "Dieser Schlüssel kann veröffentlichen, aber seine Meta-App wurde nicht im Live-Modus gesehen: Bis dahin sehen andere deine Beiträge vielleicht nicht. Stelle sie im Meta-Dashboard auf Live.",
   "accessCreate.keyReads": "Dieser Schlüssel liest nur die Zahlen und kann nicht veröffentlichen.",
   "accessCreate.keyEnds": "Dieser Schlüssel läuft am {0} ab: Erstelle vorher einen neuen.",
+  "accessCreate.keyNotOn": "Veröffentlichen nicht erlaubt oder unbekannt auf: {0}.",
   "accessCreate.dialogTitle": "{0} verbinden",
   "accessCreate.dialogFor": "Für {0}, Projekt {1}",
   "accessCreate.usesExtension": "Der Agent wird Noyau für Chrome verwenden. {0}",

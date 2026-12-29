@@ -177,6 +177,11 @@ test("instagram-token and facebook-token: a wrong, short-lived, incomplete or Pa
   assert.equal((await posting(all, [{ id: "1", name: "Atlas", tasks: ["CREATE_CONTENT"] }])).publishes, true);
   assert.match((await posting(scopes, [{ id: "1", name: "Atlas" }])).error, /cannot publish: tick pages_manage_posts/);
   assert.match((await posting(all, [{ id: "1", name: "Atlas", tasks: ["ANALYZE"] }])).error, /may not create content/);
+  const some = await posting(all, [{ id: "1", name: "Atlas", tasks: ["CREATE_CONTENT"] }, { id: "2", name: "Shop", tasks: ["ANALYZE"] }, { id: "3", name: "Blog" }]);
+  assert.deepEqual([some.publishes, some.notPostable], [true, ["Shop", "Blog"]]);
+  assert.match(some.label, /figures, posts on Atlas only/);
+  const unsaid = await posting(all, [{ id: "1", name: "Atlas" }]);
+  assert.deepEqual([unsaid.ok, unsaid.refused], [false, false], "a Page without tasks is not known");
 });
 
 test("linkedin-token: a token LinkedIn refuses or without the profile right is refused, a limit is not", async () => {

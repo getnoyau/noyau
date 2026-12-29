@@ -9436,6 +9436,7 @@
   "accessCreate.keyPublishesNotLive": "Cette clé peut publier, mais son application Meta n'a pas été vue en mode Live : d'ici là, les autres peuvent ne pas voir tes posts. Passe-la en Live dans le tableau de bord de Meta.",
   "accessCreate.keyReads": "Cette clé lit seulement les chiffres : elle ne peut pas publier.",
   "accessCreate.keyEnds": "Cette clé prend fin le {0} : crées-en une nouvelle avant.",
+  "accessCreate.keyNotOn": "Publication non autorisée ou inconnue sur : {0}.",
   "accessCreate.dialogTitle": "Connecter {0}",
   "accessCreate.dialogFor": "Pour {0}, projet {1}",
   "accessCreate.usesExtension": "L'agent utilisera Noyau pour Chrome. {0}",

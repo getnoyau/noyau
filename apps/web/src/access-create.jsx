@@ -165,6 +165,7 @@ export function AccessCreate({ api, project, serviceId, origin, logins = [], unl
   if (setup?.status === "connected" && (!busy || busy.startsWith("share:"))) return <div className="nykey" data-testid="access-create" data-status="connected">
     <Banner tone="success" title={tr("accessCreate.connected", service.name)}>{tr("accessCreate.connectedHint")}</Banner>
     {typeof setup.publishes === "boolean" && <p className="nykey-about" data-testid="access-create-publishes"><AppIcon name="info" size={14} /><span>{tr(!setup.publishes ? "accessCreate.keyReads" : setup.isAppLive ? "accessCreate.keyPublishes" : "accessCreate.keyPublishesNotLive")}</span></p>}
+    {setup.notPostable && <p className="nykey-about" data-testid="access-create-not-postable"><AppIcon name="info" size={14} /><span>{tr("accessCreate.keyNotOn", setup.notPostable.join(", "))}</span></p>}
     {setup.endsAt && <p className="nykey-about" data-testid="access-create-ends"><AppIcon name="clock" size={14} /><span>{tr("accessCreate.keyEnds", new Date(setup.endsAt).toLocaleDateString(LANGUAGE, { dateStyle: "long" }))}</span></p>}
     {note}
     {failure}
