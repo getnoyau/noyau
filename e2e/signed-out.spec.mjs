@@ -50,3 +50,27 @@ for (const [name, code] of [["the socket closes with 4401", 4401], ["the socket 
     });
   }
 }
+
+// The other way round: a Git account or a token refused by another service also answers 401.
+test("a 401 from another service, with the session still good, leaves the person where they are", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 844 });
+  const refused = [];
+  let sessionReads = 0;
+  page.on("request", (request) => { if (new URL(request.url()).pathname === "/api/auth/session") sessionReads += 1; });
+  const state = await open(page);
+  const before = sessionReads;
+  // Every call but the ones that hold the page together is refused from now on; the next one asked is enough.
+  await page.route("**/api/**", async (route) => {
+    const path = new URL(route.request().url()).pathname;
+    if (/^\/api\/(auth|profiles|sessions|projects)(\/|$)/.test(path)) return route.fallback();
+    refused.push(path);
+    await route.fulfill({ status: 401, contentType: "application/json", body: JSON.stringify({ error: "The Git account refused its token." }) });
+  });
+  await page.reload();
+  await expect.poll(() => refused.length).toBeGreaterThan(0);
+  await expect.poll(() => sessionReads).toBeGreaterThan(before + 1);
+  await page.waitForTimeout(3000);
+  await expect(page.locator(".terminal-page")).toBeVisible();
+  await expect(page.locator('input[type="password"]')).toHaveCount(0);
+  expect(state.signedIn).toBe(true);
+});
