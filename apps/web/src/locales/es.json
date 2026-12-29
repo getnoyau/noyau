@@ -9435,6 +9435,7 @@
   "accessCreate.keyPublishes": "Esta clave lee las cifras y puede publicar tus entradas programadas.",
   "accessCreate.keyPublishesNotLive": "Esta clave puede publicar, pero su aplicación de Meta no se ha visto en modo Live: hasta entonces, otros pueden no ver tus entradas. Ponla en Live en el panel de Meta.",
   "accessCreate.keyReads": "Esta clave solo lee las cifras: no puede publicar.",
+  "accessCreate.keyEnds": "Esta clave caduca el {0}: crea una nueva antes.",
   "accessCreate.dialogTitle": "Conectar {0}",
   "accessCreate.dialogFor": "Para {0}, proyecto {1}",
   "accessCreate.usesExtension": "El agente usará Noyau para Chrome. {0}",

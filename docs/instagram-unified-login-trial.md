@@ -15,3 +15,12 @@ Run "Create it for me" for Instagram with a Meta app created today, and note for
 9. **The account kept.** What is saved as the Instagram account, confirmed or kept, must be the username and not the display name: the check compares it with `username`.
 
 If Noyau's check refuses a good token, the server log has `[access] Instagram account list refused: … code …`: code 100 can be a wrong field or version on our side, not a wrong token.
+
+## Facebook Pages (same day)
+
+The Facebook recipe has no recorded trial on a real account.
+
+1. **One app.** Do the use cases "Manage everything on your Page" and "Manage messaging & content on Instagram" go on one app, and does Graph API Explorer then offer every right of both?
+2. **The token.** Do the three figure rights pass the check, and `pages_manage_posts` when posts are chosen? Does "Extend Access Token" give about 60 days, and is the date shown right?
+3. **Rights for posting.** Is a text post, a photo and a reel accepted with `pages_manage_posts`, or are `publish_video`, `pages_manage_engagement` or `pages_read_user_engagement` needed?
+4. **Live.** Does the app have a Live switch at all? After it, is a post seen from a signed-out browser, and does the key still publish without App Review?

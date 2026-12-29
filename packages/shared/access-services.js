@@ -7,7 +7,7 @@ const t = (en, fr, es, de) => ({ en, fr, es, de });
 const STORES = t("Stores it in the project's vault without seeing it, then checks it", "Le range dans le coffre-fort du projet sans le voir, puis le vérifie", "Lo guarda en la bóveda del proyecto sin verlo y luego lo comprueba", "Legt es ungesehen im Tresor des Projekts ab und prüft es dann");
 const META_APP = [
   "Open the page. If Facebook shows a sign-in page, or asks to register as a developer with a phone or e-mail code, hand over with ask.",
-  "App: use the one named \"Noyau - <project>\" if there is one, otherwise create it: use case \"Other\", type Business, no business portfolio. Never open or change another app. Leave it in development mode: never publish it, never start an app review or a business verification. If Meta demands one, stop with fail.",
+  "App: one app serves both Facebook and Instagram. Use the one named \"Noyau - <project>\" if there is one; if it lacks the Page permissions, add the use case \"Manage everything on your Page\" to it, and if Meta does not allow that, ask the founder before creating a second app. Otherwise create it with that use case, without a business portfolio unless Meta asks for one. Never open or change another app, and <app-rule>, never start an app review or a business verification. If Meta demands one, stop with fail.",
 ];
 
 // before: what has to be true before an agent starts, each with how to get it and the official page it comes from. The person
@@ -18,6 +18,25 @@ const META_DEVELOPER = { id: "facebook", url: "https://developers.facebook.com/d
 const META_ALLOW = { id: "allow", url: "https://developers.facebook.com/docs/development/register",
   need: t("You are available to accept Meta's terms and to allow the access", "Tu es disponible pour accepter les conditions de Meta et autoriser l'accès", "Estás disponible para aceptar las condiciones de Meta y autorizar el acceso", "Du bist da, um die Bedingungen von Meta anzunehmen und den Zugriff zu erlauben"),
   how: t("Start when you can stay at the screen for a few minutes: only you can accept the terms and click Allow.", "Lance quand tu peux rester devant l'écran quelques minutes : toi seul peux accepter les conditions et cliquer sur Autoriser.", "Empieza cuando puedas quedarte unos minutos ante la pantalla: solo tú puedes aceptar las condiciones y hacer clic en Permitir.", "Starte, wenn du ein paar Minuten am Bildschirm bleiben kannst: Nur du kannst die Bedingungen annehmen und auf Zulassen klicken.") };
+// Last, for a key that may post: a Meta app in development mode shows its posts to its own people only.
+const META_LIVE = [
+  "Last step, once the key is saved and BEFORE check: an app in development mode shows its posts only to people with a role on it. Look first: if it is already Live, or if the dashboard has no Publish page and no App Mode switch, this app has no modes, so change nothing and report live below. Otherwise read what its Publish (or App Mode) page asks for: privacy policy address, terms of service address, icon, category, data deletion instructions. Use only real pages and files of this project; ask the founder with ask for what is missing, and never write or invent a policy or a statement in their name. Then ask with ask: \"Switch this Meta app to Live, without app review? Posts made while it was in development mode become visible to everyone.\" Switch only after a yes. If Meta asks for an app review or a business verification first, do not start it and leave the app as it is.",
+  "Then report what the dashboard shows: <report-app> live, or <report-app> development. If it is not Live, say in your last line what is missing.",
+];
+const KEY_USES = [
+  { id: "figures", label: t("Figures only", "Les chiffres seulement", "Solo las cifras", "Nur die Zahlen"),
+    how: t("It reads your figures and cannot publish. To publish anyway, use Buffer (free plan) or Zernio.", "Elle lit tes chiffres et ne peut pas publier. Pour publier quand même, passe par Buffer (offre gratuite) ou Zernio.", "Lee tus cifras y no puede publicar. Para publicar igualmente, usa Buffer (plan gratuito) o Zernio.", "Er liest deine Zahlen und kann nicht veröffentlichen. Zum Veröffentlichen nutze Buffer (kostenloser Plan) oder Zernio.") },
+  { id: "posts", label: t("Figures and automatic posts", "Les chiffres et les publications automatiques", "Las cifras y las publicaciones automáticas", "Zahlen und automatische Beiträge"),
+    how: t("It also lets Social publish the posts you schedule.", "Elle permet aussi à Social de publier les posts que tu programmes.", "También permite que Social publique las entradas que programes.", "Damit kann Social auch die von dir geplanten Beiträge veröffentlichen.") },
+];
+// words: what differs in the recipe, for the figures and then for the posts.
+const keyChoice = (figures, posts) => ({
+  ask: t("What may this key do?", "Que peut faire cette clé ?", "¿Qué puede hacer esta clave?", "Was darf dieser Schlüssel?"),
+  options: [
+    { ...KEY_USES[0], words: { ...figures, "app-rule": "keep a new one in development mode: never publish it" }, steps: [] },
+    { ...KEY_USES[1], words: { ...posts, "app-rule": "keep a new one in development mode until the last step, never before" }, steps: META_LIVE },
+  ],
+});
 const account = (id, name) => ({ id, name });
 
 export const ACCESS_SERVICES = {
@@ -92,20 +111,8 @@ export const ACCESS_SERVICES = {
     ],
     accounts: [account("facebook", "Facebook"), account("instagram", "Instagram")],
     // What the key may do, asked with the prerequisites and never preselected.
-    choice: {
-      ask: t("What may this key do?", "Que peut faire cette clé ?", "¿Qué puede hacer esta clave?", "Was darf dieser Schlüssel?"),
-      options: [
-        { id: "figures", label: t("Figures only", "Les chiffres seulement", "Solo las cifras", "Nur die Zahlen"),
-          how: t("It reads your figures and cannot publish. To publish anyway, use Buffer (free plan) or Zernio.", "Elle lit tes chiffres et ne peut pas publier. Pour publier quand même, passe par Buffer (offre gratuite) ou Zernio.", "Lee tus cifras y no puede publicar. Para publicar igualmente, usa Buffer (plan gratuito) o Zernio.", "Er liest deine Zahlen und kann nicht veröffentlichen. Zum Veröffentlichen nutze Buffer (kostenloser Plan) oder Zernio."),
-          words: { "instagram-rights": "instagram_business_basic and instagram_business_manage_insights", "facebook-rights": "instagram_basic and instagram_manage_insights", "unwanted": "comments, publishing, ads, messages", "app-rule": "keep a new one in development mode: never publish it" }, steps: [] },
-        { id: "posts", label: t("Figures and automatic posts", "Les chiffres et les publications automatiques", "Las cifras y las publicaciones automáticas", "Zahlen und automatische Beiträge"),
-          how: t("It also lets Social publish the posts you schedule on this account.", "Elle permet aussi à Social de publier sur ce compte les posts que tu programmes.", "También permite que Social publique en esta cuenta las entradas que programes.", "Damit kann Social auch die von dir geplanten Beiträge auf diesem Konto veröffentlichen."),
-          words: { "instagram-rights": "instagram_business_basic, instagram_business_manage_insights and instagram_business_content_publish", "facebook-rights": "instagram_basic, instagram_manage_insights and instagram_content_publish", "unwanted": "comments, ads, messages", "app-rule": "keep a new one in development mode until the last step, never before" }, steps: [
-          "Last step, once the key is saved and BEFORE check: an app in development mode shows its posts only to people with a role on it. Look first: if the dashboard has no Publish page and no App Mode switch, this app has no modes, so change nothing and report live below. Otherwise read what its Publish (or App Mode) page asks for: privacy policy address, terms of service address, icon, category, data deletion instructions. Use only real pages and files of this project; ask the founder with ask for what is missing, and never write or invent a policy or a statement in their name. Then ask with ask: \"Switch this Meta app to Live, without app review? Posts made while it was in development mode become visible to everyone.\" Switch only after a yes. If Meta asks for an app review or a business verification first, do not start it and leave the app as it is.",
-          "Then report what the dashboard shows: <report-app> live, or <report-app> development. If it is not Live, say in your last line what is missing.",
-        ] },
-      ],
-    },
+    choice: keyChoice({ "instagram-rights": "instagram_business_basic and instagram_business_manage_insights", "facebook-rights": "instagram_basic and instagram_manage_insights", "unwanted": "comments, publishing, ads, messages" },
+      { "instagram-rights": "instagram_business_basic, instagram_business_manage_insights and instagram_business_content_publish", "facebook-rights": "instagram_basic, instagram_manage_insights and instagram_content_publish", "unwanted": "comments, ads, messages" }),
     founder: [
       t("Sign in to Facebook, then to the Instagram account, with their codes", "Te connecter à Facebook, puis au compte Instagram, avec leurs codes", "Iniciar sesión en Facebook y luego en la cuenta de Instagram, con sus códigos", "Bei Facebook und dann beim Instagram-Konto anmelden, mit den Codes"),
       t("Click Allow for this Instagram account", "Cliquer sur Autoriser pour ce compte Instagram", "Hacer clic en Permitir para esta cuenta de Instagram", "Für dieses Instagram-Konto auf Zulassen klicken"),
@@ -116,7 +123,7 @@ export const ACCESS_SERVICES = {
     ],
     recipe: [
       "Open the page. If Facebook shows a sign-in page, or asks to register as a developer with a phone or e-mail code, hand over with ask.",
-      "App: use the one named \"Noyau - <project>\" if there is one, or ask the founder with ask which existing app of theirs to use; otherwise create it: use case \"Manage messaging & content on Instagram\", in the founder's business portfolio (they accept its terms). Open no other app, and <app-rule>, never start an app review or a business verification. If Meta demands one, stop with fail.",
+      "App: use the one named \"Noyau - <project>\" if there is one, or ask the founder with ask which existing app of theirs to use; otherwise create it: use case \"Manage messaging & content on Instagram\", in the founder's business portfolio (they accept its terms). If that app lacks the Instagram setup, add the use case \"Manage messaging & content on Instagram\" and connect it to the founder's business portfolio. Open no other app, and <app-rule>, never start an app review or a business verification. If Meta demands one, stop with fail.",
       "If the app already shows \"API setup with Instagram login\" (an older app): open it, keep only <instagram-rights> when the page lets you choose, add the account under Generate access tokens (the founder signs in and allows: hand over with ask), press \"Generate token\", save it at once, and go to the check. Skip the steps below.",
       "Otherwise open \"API setup with Unified login\", then Create new configuration, and Edit permissions: <facebook-rights>. Remove every other permission the page lets you remove (<unwanted>). If instagram_manage_messages cannot be removed, ask the founder with ask before going on: \"Meta requires the right to manage your messages for this key. Noyau never uses it. Go on?\"; without a yes, end with fail.",
       "If the page asks for a redirect URL, ask the founder for an https address of theirs. Set up no webhook and no login button.",
@@ -137,17 +144,18 @@ export const ACCESS_SERVICES = {
       META_ALLOW,
     ],
     accounts: [account("facebook", "Facebook")],
+    choice: keyChoice({ "page-rights": "pages_show_list, pages_read_engagement and read_insights" }, { "page-rights": "pages_show_list, pages_read_engagement, read_insights and pages_manage_posts" }),
     founder: [
       t("Sign in to Facebook, with its code", "Te connecter à Facebook, avec son code", "Iniciar sesión en Facebook, con su código", "Bei Facebook anmelden, mit dem Code"),
       t("Choose your Pages and click Allow", "Choisir tes Pages et cliquer sur Autoriser", "Elegir tus páginas y hacer clic en Permitir", "Deine Seiten auswählen und auf Zulassen klicken"),
     ],
     agent: [
-      t("Creates a private Meta app and a token that only reads your Pages' figures", "Crée une application Meta privée et un jeton qui lit seulement les chiffres de tes Pages", "Crea una aplicación privada de Meta y un token que solo lee las cifras de tus páginas", "Erstellt eine private Meta-App und ein Token, das nur die Zahlen deiner Seiten liest"),
+      t("Creates a private Meta app, or uses yours, and a token with the rights you choose for your Pages", "Crée une application Meta privée, ou utilise la tienne, et un jeton avec les droits que tu choisis pour tes Pages", "Crea una aplicación privada de Meta, o usa la tuya, y un token con los permisos que elijas para tus páginas", "Erstellt eine private Meta-App oder nutzt deine, und ein Token mit den Rechten, die du für deine Seiten wählst"),
       STORES,
     ],
     recipe: [
       ...META_APP,
-      "Open https://developers.facebook.com/tools/explorer, choose that app and User token, and tick exactly pages_show_list, pages_read_engagement and read_insights.",
+      "Open https://developers.facebook.com/tools/explorer, choose that app and User token, and tick exactly <page-rights>.",
       "Click \"Generate Access Token\". The founder chooses the Pages and clicks Allow: hand over with ask.",
       "This first token lasts an hour at most. Open the information icon next to it, then \"Open in Access Token Tool\", and click \"Extend Access Token\" at the bottom of that page. Never copy a token yourself.",
       "The page now shows a new token that lasts about 60 days: save that one, with --selector if the page also shows the first one. The check refuses a token that ends within two days or lacks a permission.",

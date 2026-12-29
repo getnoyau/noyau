@@ -91,7 +91,7 @@ export class AccessSetupService {
   view(setup) {
     const isGone = setup.status === "working" && Boolean(setup.agentId) && !this.deps.agentAlive(setup.agentId);
     return {
-      id: setup.id, service: setup.service, status: isGone ? "failed" : setup.status, ...(setup.confirmed ? { confirmed: setup.confirmed } : {}), ...this.screenOffOf(setup), error: isGone ? AGENT_GONE : setup.error, isMissing: Boolean(setup.isMissing), label: setup.label, ...(typeof setup.publishes === "boolean" ? { publishes: setup.publishes } : {}), ...(setup.isAppLive ? { isAppLive: true } : {}),
+      id: setup.id, service: setup.service, status: isGone ? "failed" : setup.status, ...(setup.confirmed ? { confirmed: setup.confirmed } : {}), ...this.screenOffOf(setup), error: isGone ? AGENT_GONE : setup.error, isMissing: Boolean(setup.isMissing), label: setup.label, ...(typeof setup.publishes === "boolean" ? { publishes: setup.publishes } : {}), ...(setup.isAppLive ? { isAppLive: true } : {}), ...(setup.endsAt ? { endsAt: setup.endsAt } : {}),
       agentId: setup.agentId, updatedAt: setup.updatedAt,
       // served: they got this key before; nothing is delivered to them again.
       origins: [...setup.origins, ...list(setup.served).map((origin) => ({ ...origin, served: true }))].map(({ kind, run, plugin, served }) => ({ kind, ...(run ? { run } : {}), ...(plugin ? { plugin } : {}), ...(served ? { served } : {}) })),
@@ -364,7 +364,7 @@ export class AccessSetupService {
     });
   }
 
-  async finish(setup, { label: found, publishes }) {
+  async finish(setup, { label: found, publishes, endsAt }) {
     const errors = [];
     // A key that may post is not "ready" while its app was never seen Live.
     const label = publishes && !setup.isAppLive ? `${found} · app not seen Live` : found;
@@ -372,7 +372,7 @@ export class AccessSetupService {
       const outcome = await this.deps.deliver(setup, origin, (consume) => this.use(setup, consume, "access-connect"), { ok: true, label }).catch((error) => ({ ok: false, error: error.message }));
       if (!outcome.ok) errors.push(clean(outcome.error) || "The key works, but it could not be connected.");
     }
-    return this.save(setup, errors.length ? { status: "failed", error: errors.join(" ") } : { status: "connected", error: null, label: clean(label, 120), publishes });
+    return this.save(setup, errors.length ? { status: "failed", error: errors.join(" ") } : { status: "connected", error: null, label: clean(label, 120), publishes, endsAt });
   }
 
   stopWith(projectId, id, status, { reason, isMissing = false } = {}) {

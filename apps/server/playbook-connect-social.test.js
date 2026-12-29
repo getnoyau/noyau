@@ -181,6 +181,10 @@ test("the Instagram key is made both ways, with the least rights, and messages a
   assert.match(posts.words["facebook-rights"], /instagram_content_publish/);
   assert.match(posts.words["instagram-rights"], /instagram_business_content_publish/);
   assert.match(posts.steps.join("\n"), /Switch this Meta app to Live[^?]*\?/);
+  const facebook = ACCESS_SERVICES.facebook.choice.options;
+  assert.doesNotMatch(facebook[0].words["page-rights"], /manage_posts/);
+  assert.match(facebook[1].words["page-rights"], /pages_manage_posts/);
+  assert.equal(facebook[1].steps, posts.steps, "one Live step for both networks");
 });
 
 test("the Instagram account the founder confirmed, or then kept, is the one the key is checked for", async () => {

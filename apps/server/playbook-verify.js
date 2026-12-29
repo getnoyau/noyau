@@ -127,7 +127,7 @@ const VERIFIERS = {
     return instagramReady(`Instagram · @${own.username}`, await read(`${encodeURIComponent(own.user_id || "me")}/${PUBLISHING}`), token, publish, "instagram_business_content_publish");
   },
   // Three things a token can lack: a life longer than an hour, a permission, a Page.
-  async "facebook-token"(values, item, { fetchImpl }) {
+  async "facebook-token"(values, item, { fetchImpl, publish }) {
     const token = first(values, roleNames(item, "token"));
     const read = (route) => call(fetchImpl, `https://graph.facebook.com/${META_VERSION}/${route}`, { headers: { authorization: `Bearer ${token}` } });
     const refuse = (error) => ({ ok: false, refused: true, error });
@@ -138,10 +138,15 @@ const VERIFIERS = {
     if (endsAt && endsAt * 1000 < Date.now() + 2 * DAY_MS) return refuse("This token ends within two days: extend it in the Access Token Tool, then save the new one.");
     const missing = FACEBOOK_SCOPES.filter((scope) => !scopes.includes(scope));
     if (missing.length) return refuse(`This token lacks ${missing.join(", ")}.`);
-    const pages = await read("me/accounts?fields=id,name&limit=100");
+    const pages = await read("me/accounts?fields=id,name,tasks&limit=100");
     if (!pages.ok) return { ok: false, refused: metaRefused(pages), error: maskText(httpError("Facebook", pages), [token]) };
     const names = (pages.body?.data || []).map((page) => page.name);
-    return names.length ? { ok: true, label: `Facebook · ${names.slice(0, 3).join(", ")}` } : refuse("This token gives no Facebook Page: choose the Pages when Facebook asks which ones to allow.");
+    if (!names.length) return refuse("This token gives no Facebook Page: choose the Pages when Facebook asks which ones to allow.");
+    // Posting takes the right and, on the Page, the task to create content. Both are read, nothing is posted.
+    const publishes = scopes.includes("pages_manage_posts") && (pages.body.data).some((page) => !page.tasks || page.tasks.includes("CREATE_CONTENT"));
+    if (publish && !publishes) return refuse(scopes.includes("pages_manage_posts") ? "This account may not create content on any of these Pages: ask a Page admin for that access." : "This token cannot publish: tick pages_manage_posts, then make a new token.");
+    const ends = endsAt ? `until ${new Date(endsAt * 1000).toISOString().slice(0, 10)}` : "no end date";
+    return { ok: true, label: `Facebook · ${names.slice(0, 3).join(", ")} · ${publishes ? "figures and posts" : "figures only"} · ${ends}`, publishes, ...(endsAt ? { endsAt: endsAt * 1000 } : {}) };
   },
   // The profile only: LinkedIn has no way to ask a token for its rights without the app's secret.
   async "linkedin-token"(values, item, { fetchImpl }) {

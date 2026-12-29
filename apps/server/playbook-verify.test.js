@@ -163,12 +163,20 @@ test("instagram-token and facebook-token: a wrong, short-lived, incomplete or Pa
   const scopes = ["pages_show_list", "pages_read_engagement", "read_insights"];
   const soon = Math.floor(Date.now() / 1000) + 3600;
   const facebook = (data, pages = [{ id: "1", name: "Atlas" }]) => check("facebook-token", { debug_token: [200, { data: { is_valid: true, expires_at: soon + 60 * 86_400, scopes, ...data } }], accounts: [200, { data: pages }] });
-  assert.deepEqual(await facebook({}), { ok: true, label: "Facebook · Atlas" });
+  const read = await facebook({});
+  assert.deepEqual([read.ok, read.publishes, read.endsAt], [true, false, (soon + 60 * 86_400) * 1000]);
+  assert.match(read.label, /^Facebook · Atlas · figures only · until \d{4}-\d{2}-\d{2}$/);
+  assert.equal((await facebook({ expires_at: 0 })).label, "Facebook · Atlas · figures only · no end date");
   assert.equal((await facebook({ expires_at: 0 })).ok, true, "a token that never ends");
   assert.match((await facebook({ expires_at: soon })).error, /ends within two days/);
   assert.match((await facebook({ scopes: scopes.slice(0, 2) })).error, /lacks read_insights/);
   assert.match((await facebook({ is_valid: false })).error, /no longer valid/);
   assert.match((await facebook({}, [])).error, /no Facebook Page/);
+  const posting = (granted, pages) => verifyAccess({ verify: "facebook-token", fields: [{ name: "T" }] }, { T: token }, { publish: true, fetchImpl: async (url) => ({ status: 200, ok: true, json: async () => (new URL(url).pathname.endsWith("/debug_token") ? { data: { is_valid: true, expires_at: 0, scopes: granted } } : { data: pages }) }) });
+  const all = [...scopes, "pages_manage_posts"];
+  assert.equal((await posting(all, [{ id: "1", name: "Atlas", tasks: ["CREATE_CONTENT"] }])).publishes, true);
+  assert.match((await posting(scopes, [{ id: "1", name: "Atlas" }])).error, /cannot publish: tick pages_manage_posts/);
+  assert.match((await posting(all, [{ id: "1", name: "Atlas", tasks: ["ANALYZE"] }])).error, /may not create content/);
 });
 
 test("linkedin-token: a token LinkedIn refuses or without the profile right is refused, a limit is not", async () => {
