@@ -6,6 +6,7 @@ import { tr } from "../../i18n.js";
 import { nativeSocketUrl, openTerminalSocket } from "../../native-mobile.js";
 import { reconnectDelay } from "../../reconnect-backoff.js";
 import { RECONNECT_NOW_EVENT } from "../../server-link.js";
+import { closedBySignOut } from "../../signed-out.js";
 import { startSocketHeartbeat } from "../../socket-heartbeat.js";
 import { stripTerminalReplies } from "../../terminal-replies.js";
 import { shouldCopyTerminal } from "../../terminal-shortcuts.js";
@@ -380,12 +381,13 @@ export function useTerminalSocket({
         if (!captureMode && !coarsePointer && document.activeElement !== keyboardRef.current) terminal.focus();
       });
       ws.addEventListener("message", (event) => { if (socketRef.current === ws) handleMessage(event); });
-      ws.addEventListener("close", () => {
+      ws.addEventListener("close", (event) => {
         clearTimeout(connectTimer);
         if (socketRef.current !== ws) return;
         heartbeat?.stop();
         setConnected(false);
         setQueued(outbox.items.length);
+        if (closedBySignOut(event)) return;
         scheduleReconnect(outbox.items.length ? 300 : 1000);
       });
       ws.addEventListener("error", () => ws.close());

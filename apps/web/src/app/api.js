@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import { announceSignedOut } from "../signed-out.js";
 import { friendlyNetworkError, isNetworkFailure, wait } from "../network-error.js";
 import { configureClientErrors } from "../client-errors.js";
 import { SETTINGS_SAVED_EVENT } from "../shell/settings-sections.jsx";
@@ -144,7 +145,11 @@ async function requestJson(path, options) {
       return cutOrEmpty(options.signal)(error);
     });
     if (!response.ok) {
-      if (isNative && response.status === 401 && !path.startsWith("/api/auth") && path !== "/api/logout") window.dispatchEvent(new Event("noyau:biometric-reauth"));
+      // A refused password confirmation is a 401 too, and the session is fine.
+      if (response.status === 401 && !path.startsWith("/api/auth") && path !== "/api/logout" && !body.confirmRequired) {
+        announceSignedOut("request");
+        if (isNative) window.dispatchEvent(new Event("noyau:biometric-reauth"));
+      }
       // Server messages are not among the texts of the first bundle.
       if (body.error) await allTexts().catch(() => {});
       // 404 without a message: the server does not know this route (client newer than it).

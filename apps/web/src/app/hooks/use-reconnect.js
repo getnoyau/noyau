@@ -3,10 +3,14 @@ import { useCallback, useEffect, useState } from "react";
 import { rememberSessionToken } from "../../session-token.js";
 import { isNative } from "../../native-mobile.js";
 import { tr } from "../../i18n.js";
-import { PROBE_TIMEOUT_MS } from "../../server-link.js";
+import { PROBE_TIMEOUT_MS, reconnectNow } from "../../server-link.js";
+import { SIGNED_IN_KEY } from "../profile.js";
+import { SIGNED_OUT_EVENT } from "../../signed-out.js";
 import { offline, api } from "../api.js";
 
 const AUTO_RECONNECT_MS = 8_000;
+// Still signed in although a socket said otherwise: it tries again, without hammering.
+const SOCKET_RETRY_MS = 5_000;
 // Without a limit, one request lost on a dead connection would hold back every later attempt.
 const readSession = () => api("/api/auth/session", { timeoutMs: PROBE_TIMEOUT_MS });
 
@@ -67,6 +71,31 @@ export function useReconnect({ offlineMode, setOfflineMode, setAuth, refresh, na
       clearInterval(interval);
     };
   }, [offlineMode, resumeOnline, sessionExpired]);
+
+  // Signed out from another device or by a password change: ask the server once, then show the sign-in screen.
+  useEffect(() => {
+    let isPending = false;
+    let retry = null;
+    const signedOut = () => {
+      try { localStorage.removeItem(SIGNED_IN_KEY); } catch { /* optional storage */ }
+      setAuth(false);
+    };
+    const check = async ({ detail }) => {
+      if (isPending || nativeOfflineExplicitRef.current) return;
+      isPending = true;
+      try {
+        const session = await readSession();
+        if (session?.authenticated === false) signedOut();
+        else if (detail === "socket") retry = setTimeout(reconnectNow, SOCKET_RETRY_MS);
+      } catch (error) {
+        if (error.status === 401) signedOut();
+      } finally {
+        isPending = false;
+      }
+    };
+    window.addEventListener(SIGNED_OUT_EVENT, check);
+    return () => { clearTimeout(retry); window.removeEventListener(SIGNED_OUT_EVENT, check); };
+  }, []);
 
   return { reconnect, tryReconnect };
 }

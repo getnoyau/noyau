@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import { closedBySignOut } from "../signed-out.js";
 import { isNative, nativeSocketUrl, openAppSocket } from "../native-mobile.js";
 import { COMMAND_LANGUAGE, dictationLanguages } from "../dictation-language.js";
 import { tr } from "../i18n.js";
@@ -74,6 +75,7 @@ export const voiceCapture = (() => {
     next.addEventListener("close", (event) => {
       if (socket !== next || !wanted) return;
       if (event.code === VOICE_MOVED_CLOSE_CODE) { dictation = null; release(); emitStatus("moved"); }
+      else if (closedBySignOut(event)) { dictation = null; release(); emitStatus("lost"); }
       else reconnect(0);
     });
     socket = next;

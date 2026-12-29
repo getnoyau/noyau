@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { reconnectDelay } from "./reconnect-backoff.js";
+import { closedBySignOut } from "./signed-out.js";
 import { startSocketHeartbeat } from "./socket-heartbeat.js";
 
 // A burst of "changed" events (an agent writing, several agents at once) becomes one refresh per window.
@@ -66,7 +67,11 @@ export function startSessionUpdates({ refresh: load, open, onBack = () => {}, he
         }
         else if (message.type === "changed" && ready) changed();
       });
-      next.addEventListener("close", () => { if (socket === next) disconnected(); });
+      next.addEventListener("close", (event) => {
+        if (socket !== next) return;
+        if (closedBySignOut(event)) { socket = null; heartbeat?.stop(); cancelTimeout(connectTimer); return; }
+        disconnected();
+      });
       next.addEventListener("error", () => drop(next));
     } catch { if (connecting === attempt) reconnect(); }
   };
