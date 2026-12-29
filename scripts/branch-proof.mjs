@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Proof that the specs a batch of branches can affect passed on the exact tree it lands as (docs/merge-queue.md).
 // merge-gate.mjs writes it on the CI machine at the end of `merge-queue.mjs prove <branch>...`; `add` reads it by branch,
-// and the gate reads it by tree to skip an e2e pass it would only repeat. The checksum catches damage and mistakes, not cheating.
+// and the gate reads it by tree to skip an e2e or site pass it would only repeat. The checksum catches damage and mistakes, not cheating.
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { shortSha } from "./suites-queue.mjs";
 
 export const PROOFS_FOLDER = "proofs";
+// The published releases, read by the queue and sent beside the gate's scripts: the CI machine has no GitHub account, and its anonymous quota is often used up.
+export const RELEASES_FILE = "releases.json";
 // What runs on the CI machine, copied from the caller's checkout: the tested tree does not cover them, so the proof names them.
 export const GATE_SCRIPTS = ["merge-gate.mjs", "branch-proof.mjs", "suites-queue.mjs", "suites-tmp.mjs", "main-script.mjs"];
 // What a proof run repeats from the gate: the specs only. Install, build and browsers always run.
@@ -32,11 +34,12 @@ function checksumOf(proof) {
 
 /**
  * branches: [{ branch, sha }] as their authors pushed them. tree, environment and specs: what the run itself read.
+ * releases: hash of the release list the site was built with, null when the build had to look it up alone or did not run.
  * Tests that only passed when run again stay named, under flaky.
  */
-export function buildProof({ branches, main, tree, environment, specs, verdict, at = new Date().toISOString() }) {
+export function buildProof({ branches, main, tree, environment, specs, releases = null, verdict, at = new Date().toISOString() }) {
   const steps = verdict.steps.map(({ name, ok, counts, failures, flaky, durationMs }) => ({ name, ok, counts, failures, flaky: flaky || [], durationMs }));
-  const proof = { branches, sha: verdict.sha, main, tree, environment, specs, status: verdict.status, steps, logDir: verdict.logDir, at };
+  const proof = { branches, sha: verdict.sha, main, tree, environment, specs, releases, status: verdict.status, steps, logDir: verdict.logDir, at };
   return { ...proof, checksum: checksumOf(proof) };
 }
 
@@ -70,8 +73,8 @@ export function proofProblem(proof, { branch, sha }) {
   return null;
 }
 
-/** Why the gate must run its e2e pass, or null when this proof is the same pass. Any doubt is a reason. */
-export function reuseProblem(proof, { tree, main, environment, specs, now = Date.now() }) {
+/** Why the gate must run its e2e pass (or the `spec` step named), or null when this proof is the same pass. Any doubt is a reason. */
+export function reuseProblem(proof, { tree, main, environment, specs, now = Date.now() }, spec = "e2e") {
   if (!proof) return "no proof of this tree";
   if (!isIntact(proof)) return "the proof is damaged or was edited";
   if (!tree || proof.tree !== tree) return "the proof is for another tree";
@@ -81,9 +84,25 @@ export function reuseProblem(proof, { tree, main, environment, specs, now = Date
   if (!specs || JSON.stringify(proof.specs) !== JSON.stringify(specs)) return "the proof ran another selection of specs";
   const age = now - Date.parse(proof.at);
   if (!(age >= 0 && age < PROOF_MAX_AGE_MS)) return "the proof is over 24 h old";
-  const e2e = proof.steps.find((step) => step.name === "e2e");
-  if (proof.status !== "pass" || proof.steps.some((step) => !step.ok) || !e2e?.counts?.passed) return "the proof is not green";
+  const proven = proof.steps.find((step) => step.name === spec);
+  if (proof.status !== "pass" || proof.steps.some((step) => !step.ok) || !proven?.counts?.passed) return "the proof is not green";
   return null;
+}
+
+/** Why the gate must build and test the site, or null. Besides the tree, the site shows the published releases: the list must be the same. */
+export function siteReuseProblem(proof, tested) {
+  const problem = reuseProblem(proof, tested, "site");
+  if (problem) return problem;
+  if (!proof.steps.some((step) => step.name === "site-build")) return "the proof did not build the site";
+  if (!proof.releases) return "the proof's release list was not pinned";
+  if (!tested.releases) return "the release list cannot be read";
+  return proof.releases === tested.releases ? null : "the published releases changed since the proof";
+}
+
+/** What the site reads of GitHub's release list (applyDesktopReleases), as text to pin and hash: the rest holds download counts, which always change. */
+export function pinReleases(releases) {
+  if (!Array.isArray(releases) || !releases.length) throw new Error("GitHub gave no release list");
+  return JSON.stringify(releases.map(({ tag_name, draft, prerelease, assets }) => ({ tag_name, draft, prerelease, assets: (assets || []).map(({ name }) => ({ name })) })));
 }
 
 /** What the e2e pass depends on besides the tree, the running gate scripts included. Throws when a part cannot be read. */

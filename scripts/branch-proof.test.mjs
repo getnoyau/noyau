@@ -7,7 +7,7 @@ import { once } from "node:events";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { admitBranch, branchProofFile, buildProof, describeSuspects, GATE_SCRIPTS, PROOF_MAX_AGE_MS, proofProblem, reuseProblem, treeProofFile, writeProof } from "./branch-proof.mjs";
+import { admitBranch, branchProofFile, buildProof, describeSuspects, GATE_SCRIPTS, pinReleases, PROOF_MAX_AGE_MS, PROOF_STEPS, proofProblem, RELEASES_FILE, reuseProblem, siteReuseProblem, treeProofFile, writeProof } from "./branch-proof.mjs";
 import { VERDICT_PREFIX } from "./merge-gate.mjs";
 import { describeSteps } from "./merge-queue-batch.mjs";
 import { git } from "./merge-queue-git.mjs";
@@ -60,6 +60,34 @@ test("reuse: only the same tree, main, environment and selection, green and unde
   assert.match(problem({}, { ...proofOf({ at }), at: new Date(now).toISOString() }), /edited/);
   assert.match(problem({}, proofOf({ at, status: "fail", steps: [step("e2e", { ok: false, failures: [failure] })] })), /not green/);
   assert.match(problem({}, proofOf({ at, steps: [step("site")] })), /not green/);
+});
+
+test("site reuse: only with a green site in the proof and the same pinned release list, on top of the e2e conditions", () => {
+  const at = new Date(Date.now() - 60_000).toISOString();
+  const site = [step("e2e"), step("site-build", { counts: undefined }), step("site")];
+  const proofWith = ({ releases = "r1", steps = site, status = "pass" } = {}) => buildProof({ branches: [{ branch, sha: SHA }], ...tested, releases, at, verdict: { sha: SHA, status, steps, logDir: "/runs/1" } });
+  const problem = (over = {}, proof = proofWith()) => siteReuseProblem(proof, { ...tested, releases: "r1", ...over });
+  assert.equal(problem(), null);
+  assert.match(problem({}, null), /no proof/);
+  assert.match(problem({ tree: OTHER_SHA }), /another tree/);
+  assert.match(problem({ main: SHA }), /main moved/);
+  assert.match(problem({ specs: "all" }), /another selection/);
+  assert.match(problem({ releases: "r2" }), /published releases changed/);
+  assert.match(problem({ releases: null }), /cannot be read/);
+  assert.match(problem({}, proofWith({ releases: null })), /not pinned/);
+  assert.match(problem({ releases: null }, proofWith({ releases: null })), /not pinned/);
+  assert.match(problem({}, proofWith({ steps: [step("e2e")] })), /not green/);
+  assert.match(problem({}, proofWith({ steps: [step("e2e"), step("site")] })), /did not build the site/);
+  assert.match(problem({}, proofWith({ steps: [...site.slice(0, 2), step("site", { counts: { passed: 0 } })] })), /not green/);
+  assert.match(problem({}, proofWith({ status: "fail", steps: [...site.slice(0, 2), step("site", { ok: false, failures: [failure] })] })), /not green/);
+  assert.match(problem({}, { ...proofWith(), releases: "r2" }), /edited/);
+});
+
+test("site reuse: the pinned list ignores download counts, not a new release or a new file", () => {
+  const release = (over = {}, file = {}) => [{ tag_name: "v1.0.0", draft: false, prerelease: false, body: "notes", assets: [{ name: "a.exe", download_count: 1, ...file }], ...over }];
+  assert.equal(pinReleases(release()), pinReleases(release({ body: "edited" }, { download_count: 2 })));
+  for (const other of [release({ tag_name: "v1.0.1" }), release({ draft: true }), release({ prerelease: true }), release({}, { name: "b.exe" })]) assert.notEqual(pinReleases(other), pinReleases(release()));
+  for (const bad of [null, [], { message: "rate limit" }]) assert.throws(() => pinReleases(bad), /no release list/);
 });
 
 test("proofs: tests that passed only when run again stay in the proof and in the message", () => {
@@ -120,7 +148,7 @@ function gateRoot(t) {
   send(batch);
   git(path.join(root, "repo.git"), ["worktree", "add", "-q", "--detach", work, batch]);
   const report = { suites: [{ specs: [{ file: "a.spec.mjs", line: 1, title: "a", tests: [{ status: "expected" }] }] }], stats: { expected: 1 } };
-  write(work, "node_modules/.bin/playwright", `#!/usr/bin/env node\nconst fs = require("node:fs");\nif (process.argv[2] === "test") { fs.appendFileSync(${JSON.stringify(counter)}, "run\\n"); const isRed = fs.existsSync(${JSON.stringify(red)}); fs.rmSync(".data/e2e-results", { recursive: true, force: true }); if (isRed) { fs.mkdirSync(".data/e2e-results/a-main", { recursive: true }); fs.writeFileSync(".data/e2e-results/a-main/error-context.md", "page state"); } fs.writeFileSync(process.env.PLAYWRIGHT_JSON_OUTPUT_NAME, isRed ? ${JSON.stringify(JSON.stringify(report).replace('"expected"}', `"unexpected","results":[{"attachments":[{"path":${JSON.stringify(path.join(work, ".data/e2e-results/a-main/error-context.md"))}}]}]}`).replace('{"expected":1}', '{"unexpected":1}'))} : ${JSON.stringify(JSON.stringify(report))}); process.exit(isRed ? 1 : 0); }\n`, 0o755);
+  write(work, "node_modules/.bin/playwright", `#!/usr/bin/env node\nconst fs = require("node:fs");\nif (process.argv[2] === "test") { fs.appendFileSync(${JSON.stringify(counter)}, "run\\n"); const isRed = fs.existsSync(${JSON.stringify(red)}) && (fs.readFileSync(${JSON.stringify(red)}, "utf8") !== "site" || Boolean(process.env.SITE_URL)); fs.rmSync(".data/e2e-results", { recursive: true, force: true }); if (isRed) { fs.mkdirSync(".data/e2e-results/a-main", { recursive: true }); fs.writeFileSync(".data/e2e-results/a-main/error-context.md", "page state"); } fs.writeFileSync(process.env.PLAYWRIGHT_JSON_OUTPUT_NAME, isRed ? ${JSON.stringify(JSON.stringify(report).replace('"expected"}', `"unexpected","results":[{"attachments":[{"path":${JSON.stringify(path.join(work, ".data/e2e-results/a-main/error-context.md"))}}]}]}`).replace('{"expected":1}', '{"unexpected":1}'))} : ${JSON.stringify(JSON.stringify(report))}); process.exit(isRed ? 1 : 0); }\n`, 0o755);
   write(work, "node_modules/playwright-core/browsers.json", JSON.stringify({ browsers: [{ name: "chromium", revision: "1" }] }));
   write(work, "node_modules/@playwright/test/package.json", JSON.stringify({ version: "1.0.0" }));
   const browsers = path.join(root, "browsers");
@@ -219,6 +247,75 @@ test("gate: a proven tree is not tested twice, any difference runs the e2e again
   }
   fs.rmSync(file); fs.mkdirSync(file);
   assert.match((await land(batch)).verdict.notReused, /cannot be read/);
+});
+
+test("gate: a proven site is not built and tested twice, a new release or any doubt does it again", { skip: process.platform !== "linux" && "the gate reads /proc, like the CI machine it runs on" }, async (t) => {
+  const { root, batch, run, write, commit, send, gate, e2eRuns, work, bin, red } = gateRoot(t);
+  let answer = [{ tag_name: "v1.0.0", assets: [{ name: "a.exe", download_count: 1 }] }];
+
+  const builds = path.join(root, "site-builds.txt");
+  const serve = (portArgument) => `require("node:http").createServer((_request, response) => response.end("ok")).listen(Number(process.argv[${portArgument}]), "127.0.0.1");\n`;
+  run("checkout", "-q", "--detach", batch);
+  write("package.json", JSON.stringify({ name: "x", version: "1.0.0", scripts: { build: "true", "build:site": `node -e 'fs.appendFileSync(${JSON.stringify(builds)}, (process.env.NOYAU_RELEASES_FILE ? fs.readFileSync(process.env.NOYAU_RELEASES_FILE, "utf8") : "unpinned") + "\\n")'` } }));
+  write("scripts/affected-specs.mjs", 'console.log("e2e/a.spec.mjs\\ne2e/site.spec.mjs");\n');
+  write("scripts/suites-runner.mjs", `import { createRequire } from "node:module";\nconst require = createRequire(import.meta.url);\n${serve(4)}`);
+  write("e2e/site.spec.mjs", "// site\n");
+  const sha = commit("chore: version");
+  send(sha);
+  fs.mkdirSync(path.join(work, "node_modules/vite/bin"), { recursive: true });
+  fs.writeFileSync(path.join(work, "node_modules/vite/bin/vite.js"), serve(5));
+
+  const siteBuilds = () => (fs.existsSync(builds) ? fs.readFileSync(builds, "utf8").trim().split("\n") : []);
+  const pass = async (over) => {
+    const [specsBefore, buildsBefore] = [e2eRuns(), siteBuilds().length];
+    // The list the queue sends beside the scripts, or none.
+    fs.rmSync(path.join(bin, RELEASES_FILE), { force: true });
+    if (answer) fs.writeFileSync(path.join(bin, RELEASES_FILE), JSON.stringify(answer));
+    const verdict = await gate({ sha, only: PROOF_STEPS, ...over });
+    return { verdict, passes: e2eRuns() - specsBefore, built: siteBuilds().length - buildsBefore };
+  };
+  const prove = () => pass({ proofBranches: [{ branch: "one", sha: SHA }] });
+  const land = (over = {}) => pass({ canReuse: true, ...over });
+  const stepOf = (verdict, name) => verdict.steps.find((done) => done.name === name);
+
+  const proven = await prove();
+  assert.deepEqual([proven.verdict.status, proven.passes, proven.built], ["pass", 2, 1]);
+  assert.equal(siteBuilds()[0], pinReleases(answer), "the site is built with the pinned list");
+
+  answer[0].assets[0].download_count = 2;
+  const same = await land();
+  assert.deepEqual([same.verdict.status, same.passes, same.built, same.verdict.siteNotReused], ["pass", 0, 0, undefined]);
+  for (const name of ["site-build", "site"]) assert.ok(stepOf(same.verdict, name).provenAt, name);
+
+  const published = answer;
+  answer = [{ tag_name: "v1.0.1", assets: [{ name: "b.exe" }] }, ...published];
+  const newer = await land();
+  assert.deepEqual([newer.passes, newer.built], [1, 1], "the site only: the e2e does not read the releases");
+  assert.match(newer.verdict.siteNotReused, /published releases changed/);
+
+  answer = null;
+  const unread = await land();
+  assert.deepEqual([unread.passes, unread.built, siteBuilds().at(-1)], [1, 1, "unpinned"]);
+  assert.match(unread.verdict.siteNotReused, /cannot be read/);
+  await prove();
+  answer = published;
+  assert.match((await land()).verdict.siteNotReused, /not pinned/);
+
+  await prove();
+  const full = await land({ fullReason: "asked by the integrator" });
+  assert.deepEqual([full.passes, full.built, full.verdict.siteNotReused], [2, 1, "asked by the integrator"]);
+
+  // A site pass that fails on a proven tree cancels its proof.
+  fs.writeFileSync(red, "site");
+  const failed = await land({ fullReason: "asked by the integrator" });
+  assert.deepEqual([failed.verdict.status, stepOf(failed.verdict, "e2e").ok, stepOf(failed.verdict, "site").ok], ["fail", true, false]);
+  assert.equal(fs.existsSync(path.join(root, "proofs", treeProofFile(run("rev-parse", `${sha}^{tree}`)))), false);
+  // A red proof is never reused.
+  await prove();
+  fs.rmSync(red);
+  const after = await land();
+  assert.deepEqual([after.verdict.status, after.passes, after.built], ["pass", 2, 1]);
+  assert.match(after.verdict.siteNotReused, /not green/);
 });
 
 test("gate: started through a linked folder, it runs, or says why it does not", (t) => {

@@ -9,7 +9,7 @@ import os from "node:os";
 import path from "node:path";
 import { parseArgs } from "node:util";
 import { tryLock } from "../apps/server/check-lock.js";
-import { admitBranch, branchProofFile, describeSuspects, GATE_SCRIPTS, PROOF_STEPS, proofProblem, PROOFS_FOLDER } from "./branch-proof.mjs";
+import { admitBranch, branchProofFile, describeSuspects, GATE_SCRIPTS, pinReleases, PROOF_STEPS, proofProblem, PROOFS_FOLDER, RELEASES_FILE } from "./branch-proof.mjs";
 import { parseAffected, VERDICT_PREFIX } from "./merge-gate.mjs";
 import { describeSteps, failureReason, isConfirmedFailure, isSameFailure, landBatch, QueueStop } from "./merge-queue-batch.mjs";
 import { BranchError, commitVersion, git, openClone, replayBranch, resetToMain } from "./merge-queue-git.mjs";
@@ -44,7 +44,7 @@ const USAGE = `Usage: node scripts/merge-queue.mjs <command>
   preview <branch>                           Replay it locally: version, changelog entry, public export check. No push, no gate.
   run [--dry-run] [--full-e2e]
                                              All the planned work is finished: land every waiting branch in one gate run, then exit.
-                                             --dry-run: gate the batch, push nothing. --full-e2e: run the e2e even when a proof covers them.`;
+                                             --dry-run: gate the batch, push nothing. --full-e2e: run the e2e and the site even when a proof covers them.`;
 
 const commands = { prove, add, remove, status, preview, run };
 // Branches each command reads; prove alone takes a whole batch.
@@ -274,8 +274,21 @@ async function gateOn(sha, request, { withExport = true, onSent = () => {} } = {
   } catch (error) {
     throw new QueueStop(`the gate did not run on ${name}: ${String(error.stderr || error.message).trim().split("\n").slice(-3).join(" ")}`);
   }
-  log(`gate ${shortSha(sha)}: ${verdict.status}, ${describeSteps(verdict.steps)}${verdict.notReused ? ` · e2e not reused: ${verdict.notReused}` : ""}`);
+  log(`gate ${shortSha(sha)}: ${verdict.status}, ${describeSteps(verdict.steps)}${verdict.notReused ? ` · e2e not reused: ${verdict.notReused}` : ""}${verdict.siteNotReused ? ` · site not reused: ${verdict.siteNotReused}` : ""}`);
   return { ...verdict, ok: verdict.status === "pass", reason: failureReason(verdict) };
+}
+
+// Without the list the gate still runs, and builds and tests the site itself.
+function sendReleases(target, rsyncSsh) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "noyau-gate-releases-"));
+  try {
+    const answer = execFileSync("gh", ["api", "repos/getnoyau/noyau/releases?per_page=30"], { encoding: "utf8", maxBuffer: 1 << 26, timeout: 30_000, stdio: ["ignore", "pipe", "pipe"] });
+    const file = path.join(dir, RELEASES_FILE);
+    fs.writeFileSync(file, pinReleases(JSON.parse(answer)));
+    execFileSync("rsync", ["-a", "-e", rsyncSsh, file, target], { stdio: ["ignore", "ignore", "pipe"] });
+  } catch (error) {
+    log(`release list not sent, the site will be built and tested again: ${String(error.stderr || error.message).trim().split("\n")[0]}`);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 }
 
 // The export and the scripts are copied aside, then swapped in under the lock: another gate may still use the previous ones.
@@ -283,6 +296,7 @@ function remoteGate(sha, request, incoming, withExport) {
   const rsyncSsh = ["ssh", ...SSH_OPTIONS].join(" ");
   if (withExport) execFileSync("rsync", ["-a", "--delete", "-e", rsyncSsh, `${EXPORT_DIR}/`, `${CONFIG.host}:${REMOTE_ROOT}/${incoming}/export/`], { stdio: ["ignore", "ignore", "pipe"] });
   execFileSync("rsync", ["-a", "-e", rsyncSsh, ...GATE_SCRIPTS.map((file) => path.join(import.meta.dirname, file)), `${CONFIG.host}:${REMOTE_ROOT}/${incoming}/bin/`], { stdio: ["ignore", "ignore", "pipe"] });
+  sendReleases(`${CONFIG.host}:${REMOTE_ROOT}/${incoming}/bin/${RELEASES_FILE}`, rsyncSsh);
   const script = `cd ~/${REMOTE_ROOT} && rm -rf export bin && mv ${incoming}/export ${incoming}/bin . && rmdir ${incoming} && PATH="${REMOTE_PATH}" exec node bin/merge-gate.mjs "$1"`;
   return new Promise((resolve, reject) => {
     // stdin stays open while the gate runs: the remote side stops when it closes.

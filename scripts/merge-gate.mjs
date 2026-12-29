@@ -9,7 +9,7 @@ import fs from "node:fs";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
-import { buildProof, PROOFS_FOLDER, readEnvironment, reuseProblem, treeProofFile, writeProof } from "./branch-proof.mjs";
+import { buildProof, pinReleases, PROOF_STEPS, PROOFS_FOLDER, readEnvironment, RELEASES_FILE, reuseProblem, siteReuseProblem, treeProofFile, writeProof } from "./branch-proof.mjs";
 import { loadQuarantine, parsePlaywrightReport, parseTap, splitQuarantined } from "./suites-queue.mjs";
 import { checkTmpSpace, createRunTmpDir, GATE_TMP_PREFIX, removeDeadRunTmpDirs, removeRunTmpDir } from "./suites-tmp.mjs";
 import { isMainScript } from "./main-script.mjs";
@@ -237,8 +237,21 @@ function readTested(sha, base, specs) {
   }
 }
 
-// The e2e step of a proof of the same tree, or why the pass has to run.
-function findProvenE2e(tested) {
+// The release list the queue sent with the scripts, copied to the run's folder. Null without one: the build then looks it up itself, and nothing is reused.
+function readReleaseList(runDir) {
+  try {
+    const text = pinReleases(JSON.parse(fs.readFileSync(path.join(import.meta.dirname, RELEASES_FILE), "utf8")));
+    const file = path.join(runDir, RELEASES_FILE);
+    fs.writeFileSync(file, text);
+    return { file, digest: crypto.createHash("sha256").update(text).digest("hex") };
+  } catch (error) {
+    console.error(`release list not pinned: ${error.message}`);
+    return null;
+  }
+}
+
+// The steps `names` of a proof of the same tree, or why they have to run.
+function findProven(tested, names, problemOf) {
   if (!tested) return { problem: "what this run tests cannot be read" };
   let proof = null;
   try {
@@ -246,15 +259,14 @@ function findProvenE2e(tested) {
   } catch (error) {
     if (error.code !== "ENOENT") return { problem: `the proof cannot be read: ${error.message}` };
   }
-  const problem = reuseProblem(proof, tested);
+  const problem = problemOf(proof, tested);
   if (problem) return { problem };
-  const { counts, flaky } = proof.steps.find((step) => step.name === "e2e");
-  return { step: { ok: true, failures: [], counts, flaky, provenAt: proof.at, provenLogs: proof.logDir } };
+  return { steps: Object.fromEntries(proof.steps.filter(({ name }) => names.includes(name)).map(({ name, counts, flaky }) => [name, { ok: true, failures: [], counts, flaky, provenAt: proof.at, provenLogs: proof.logDir }])) };
 }
 
 // only and onlySpecs: the steps and spec files to repeat on main, to tell a broken main from a broken branch.
-// proofBranches: this run makes a proof for them. canReuse: a proof of the same tree may stand for the e2e pass.
-// fullReason: why the caller wants the e2e pass in any case, for the verdict.
+// proofBranches: this run makes a proof for them. canReuse: a proof of the same tree may stand for the e2e and site passes.
+// fullReason: why the caller wants both passes in any case, for the verdict.
 async function gate({ sha, base, isFailFast = false, only = null, onlySpecs = null, proofBranches = null, canReuse = false, fullReason = null }, runDir) {
   const steps = [];
   const step = async (name, action, { isFatal = false } = {}) => {
@@ -289,16 +301,23 @@ async function gate({ sha, base, isFailFast = false, only = null, onlySpecs = nu
   const appSpecs = specs === "all" ? [] : specs.filter((file) => !SITE_SPECS.includes(file));
   await step("browsers", command(["npx", "playwright", "install", "chromium"]), { isFatal: true });
   const tested = readTested(sha, base, specs);
-  const proven = canReuse && !fullReason ? findProvenE2e(tested) : { problem: fullReason };
+  const isReuseAllowed = canReuse && !fullReason;
+  const proven = isReuseAllowed ? findProven(tested, ["e2e"], reuseProblem) : { problem: fullReason };
   if (proven.problem) console.error(`e2e runs in full: ${proven.problem}`);
-  if (specs === "all" || appSpecs.length) await step("e2e", () => proven.step ?? runSpecs({ name: "e2e", specs: appSpecs, runDir, quarantine }));
+  if (specs === "all" || appSpecs.length) await step("e2e", () => proven.steps?.e2e ?? runSpecs({ name: "e2e", specs: appSpecs, runDir, quarantine }));
+  let releases = null;
+  let provenSite = {};
   if (siteSpecs.length) {
-    await step("site-build", command(["npm", "run", "build:site"]));
-    if (steps.at(-1)?.name === "site-build" && steps.at(-1).ok) await step("site", () => runSiteSpecs({ specs: siteSpecs, runDir, quarantine }));
+    releases = readReleaseList(runDir);
+    if (tested) tested.releases = releases?.digest ?? null;
+    provenSite = isReuseAllowed ? findProven(tested, ["site-build", "site"], siteReuseProblem) : { problem: fullReason };
+    if (provenSite.problem) console.error(`the site is built and tested: ${provenSite.problem}`);
+    await step("site-build", (log) => provenSite.steps?.["site-build"] ?? run(["npm", "run", "build:site"], { cwd: WORK, log, env: releases ? { NOYAU_RELEASES_FILE: releases.file } : {} }));
+    if (steps.at(-1)?.name === "site-build" && steps.at(-1).ok) await step("site", () => provenSite.steps?.site ?? runSiteSpecs({ specs: siteSpecs, runDir, quarantine }));
   }
-  const verdict = { sha, status: steps.every((done) => done.ok) ? "pass" : "fail", specs: specs === "all" ? "all" : specs.length, steps, logDir: runDir, ...(proven.problem ? { notReused: proven.problem } : {}) };
+  const verdict = { sha, status: steps.every((done) => done.ok) ? "pass" : "fail", specs: specs === "all" ? "all" : specs.length, steps, logDir: runDir, ...(proven.problem ? { notReused: proven.problem } : {}), ...(provenSite.problem ? { siteNotReused: provenSite.problem } : {}) };
   // A pass that fails here contradicts any proof of this tree: the next run must not reuse it.
-  if (tested && steps.some((done) => done.name === "e2e" && !done.ok)) fs.rmSync(path.join(ROOT, PROOFS_FOLDER, treeProofFile(tested.tree)), { recursive: true, force: true });
+  if (tested && steps.some((done) => PROOF_STEPS.includes(done.name) && !done.ok)) fs.rmSync(path.join(ROOT, PROOFS_FOLDER, treeProofFile(tested.tree)), { recursive: true, force: true });
   if (proofBranches && tested) writeProof(path.join(ROOT, PROOFS_FOLDER), buildProof({ branches: proofBranches, ...tested, verdict }));
   return verdict;
 }
