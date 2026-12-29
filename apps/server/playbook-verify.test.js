@@ -209,9 +209,9 @@ test("instagram-token: a key of Unified login is read on graph.facebook.com, for
   const listed = [200, { data: [{ id: "178400001", username: "atlas.app" }, { id: "178400002", username: "atlas.shop" }], paging: {} }];
   const figures = [200, { data: [{ name: "reach", period: "day", total_value: { value: 800 } }] }];
   const no = (code, status = 400) => [status, { error: { code, message: `bad ${token}` } }];
-  const check = async (accounts, insights = figures, key = token) => {
+  const check = async (accounts, insights = figures, key = token, account = "") => {
     const asked = [];
-    const result = await verifyAccess({ verify: "instagram-token", fields: [{ name: "T" }] }, { T: key }, { fetchImpl: async (url) => {
+    const result = await verifyAccess({ verify: "instagram-token", fields: [{ name: "T" }] }, { T: key }, { account, fetchImpl: async (url) => {
       const { host, pathname } = new URL(url);
       asked.push(`${host}${pathname}`);
       const [status, body] = pathname.endsWith("/insights") ? insights : accounts;
@@ -223,6 +223,16 @@ test("instagram-token: a key of Unified login is read on graph.facebook.com, for
   const good = await check(listed);
   assert.deepEqual([good.ok, good.label], [true, "Instagram · @atlas.app, @atlas.shop"]);
   assert.deepEqual(good.asked, ["graph.facebook.com/v27.0/me/assigned_instagram_accounts", "graph.facebook.com/v27.0/178400001/insights"]);
+  const second = await check(listed, figures, token, "@Atlas.Shop");
+  assert.deepEqual([second.label, second.asked[1]], ["Instagram · @atlas.shop, @atlas.app", "graph.facebook.com/v27.0/178400002/insights"], "the confirmed account is the one read");
+  const absent = await check(listed, figures, token, "perso");
+  assert.deepEqual([absent.ok, absent.refused, absent.asked.length], [false, true, 1]);
+  assert.match(absent.error, /does not give @perso: it gives @atlas\.app, @atlas\.shop/);
+  const warned = [];
+  const { warn } = console;
+  console.warn = (line) => warned.push(line);
+  try { await check(no(100)); } finally { console.warn = warn; }
+  assert.deepEqual(warned, ["[access] Instagram account list refused: HTTP 400, code 100, subcode 0"]);
   assert.match((await check(no(10, 403))).error, /lacks instagram_basic/);
   assert.match((await check(listed, no(10, 403))).error, /lacks instagram_manage_insights/);
   for (const answer of [no(100), [200, { data: [] }]]) assert.deepEqual([(await check(answer)).refused, /gives no Instagram account/.test((await check(answer)).error)], [true, true]);

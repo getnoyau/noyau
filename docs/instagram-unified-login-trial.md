@@ -1,0 +1,12 @@
+# Instagram keys with Unified login: what the real trial must settle
+
+Nothing here has been tried on Meta's dashboard or with a real key. Do not merge the recipe before the Social version that reads `EAA` keys is published, and this trial.
+
+Run "Create it for me" for Instagram with a Meta app created today, and note for each point what Meta showed.
+
+1. **Messages.** In the new configuration, can `instagram_manage_messages` be removed? If not, did the agent ask before going on? If it can, the sentence about messages in the service's note, prerequisites of the playbook and Social's form can go.
+2. **Redirect address.** Does the dashboard ask for an https redirect URL before it gives a test token? If it does, is any page of the person's accepted? If it never does, remove that step from the recipe.
+3. **Tester invitation.** Where does the app made for Unified login offer "Add account", and is the invitation found in Instagram on the web under Settings > Website permissions > Apps and websites > Tester Invites?
+4. **The token itself.** Does it start with `EAA`, does the check pass (the account is listed, its `reach` is read), and what expiry does Meta show?
+
+If Noyau's check refuses a good token, the server log has `[access] Instagram account list refused: … code …`: code 100 can be a wrong field or version on our side, not a wrong token.

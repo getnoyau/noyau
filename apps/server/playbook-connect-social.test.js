@@ -171,7 +171,27 @@ test("the Instagram key is made both ways, with the least rights, and messages a
   const steps = recipe.join("\n");
   for (const expected of [/API setup with Unified login/, /instagram_basic and instagram_manage_insights/, /API setup with Instagram login/, /cannot be removed, ask the founder/, /Tester Invites/, /development mode: never publish it/]) assert.match(steps, expected);
   for (const key of ["IGAAxxxx", "EAAxxxx"]) assert.ok(secretShape("INSTAGRAM_INSIGHTS_TOKEN").test(key), key);
-  assert.deepEqual(before.map((item) => item.id), ["facebook", "instagram", "portfolio", "redirect", "allow"]);
+  assert.deepEqual(before.map((item) => item.id), ["facebook", "instagram", "portfolio", "allow"]);
   assert.match(note.en, /right to manage messages/);
+  assert.match(before[2].need.en, /or an older app of yours that already has/);
   assert.doesNotMatch(note.en, /60 days/);
+});
+
+test("the Instagram account the founder confirmed, or then kept, is the one the key is checked for", async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-key-account-"));
+  try {
+    const read = [];
+    const vault = { names: async () => ({ entries: [{ service: "Instagram access token", secrets: ["INSTAGRAM_INSIGHTS_TOKEN"] }] }), useValue: async (_scope, _wanted, consume) => consume("EAAfaketoken") };
+    const fetchImpl = async (url) => {
+      const { pathname } = new URL(url);
+      read.push(pathname);
+      return { status: 200, ok: true, json: async () => (pathname.endsWith("/insights") ? { data: [] } : { data: [{ id: "1", username: "atlas" }, { id: "2", username: "shop" }] }) };
+    };
+    const service = new AccessSetupService({ file: path.join(dir, "s.json"), vault, vaultScope: (id) => id, fetchImpl, deps: {} });
+    const check = async (setup) => { read.length = 0; const result = await service.verify({ service: "instagram", projectId: "p1", ...setup }); return [result.ok, read[1]]; };
+    assert.deepEqual(await check({ confirmed: { instagram: "@shop" } }), [true, "/v27.0/2/insights"]);
+    assert.deepEqual(await check({ confirmed: { instagram: "" } }), [true, "/v27.0/1/insights"]);
+    assert.deepEqual(await check({ confirmed: { instagram: "perso" } }), [false, undefined]);
+    assert.deepEqual(await check({ confirmed: { instagram: "perso" }, found: { instagram: { name: "shop", matches: true } } }), [true, "/v27.0/2/insights"]);
+  } finally { await fs.rm(dir, { recursive: true, force: true }); }
 });

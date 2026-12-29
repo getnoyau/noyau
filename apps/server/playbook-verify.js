@@ -50,19 +50,26 @@ const metaRefused = ({ status, body }) => { const code = body?.error?.code; retu
 
 // Unified login (apps created today): a token of the founder's business portfolio, on graph.facebook.com. Its /me is a system user, not
 // an Instagram account: the accounts are the ones shared with it, and one figure read on the first proves the right to read them.
-async function instagramUnified(token, fetchImpl) {
+// account: the one the person confirmed, when there is one: it must be among those shared, and it is the one read.
+async function instagramUnified(token, fetchImpl, account) {
   const read = (route) => call(fetchImpl, `https://graph.facebook.com/${META_VERSION}/${route}`, { headers: { authorization: `Bearer ${token}` } });
   const refuse = (error) => ({ ok: false, refused: true, error });
   const failed = (result, right) => (result.body?.error?.code === 10 ? refuse(`This token lacks ${right}: add it to the configuration of your app, then make a new token.`)
     : { ok: false, refused: metaRefused(result), error: maskText(httpError("Instagram", result), [token]) });
-  const listed = await read("me/assigned_instagram_accounts?fields=id,username");
+  const listed = await read("me/assigned_instagram_accounts?fields=id,username&limit=100");
+  // 100 is also Meta's answer to a wrong field or version: the code is kept, so that ours is not taken for the person's.
+  if (!listed.ok) console.warn(`[access] Instagram account list refused: HTTP ${listed.status}, code ${Number(listed.body?.error?.code) || 0}, subcode ${Number(listed.body?.error?.error_subcode) || 0}`);
   const isFacebookToken = listed.body?.error?.code === 100;
   if (!listed.ok && !isFacebookToken) return failed(listed, "instagram_basic");
   const accounts = listed.ok ? listed.body?.data || [] : [];
   if (!accounts.length) return refuse("This token gives no Instagram account: make it from the app's Instagram setup and share the account when Meta asks.");
-  const figures = await read(`${encodeURIComponent(accounts[0].id)}/insights?metric=reach&period=day&metric_type=total_value`);
+  const handle = (value) => String(value || "").trim().replace(/^@/, "").toLowerCase();
+  const named = handle(account) ? accounts.find((item) => handle(item.username) === handle(account)) : accounts[0];
+  const names = (items) => items.slice(0, 3).map((item) => `@${item.username || item.id}`).join(", ");
+  if (!named) return refuse(`This token does not give @${handle(account)}: it gives ${names(accounts)}. Share that account when Meta asks, then make a new token.`);
+  const figures = await read(`${encodeURIComponent(named.id)}/insights?metric=reach&period=day&metric_type=total_value`);
   if (!figures.ok) return failed(figures, "instagram_manage_insights");
-  return { ok: true, label: `Instagram · ${accounts.slice(0, 3).map((account) => `@${account.username || account.id}`).join(", ")}` };
+  return { ok: true, label: `Instagram · ${names([named, ...accounts.filter((item) => item !== named)])}` };
 }
 
 const text = (value) => (Buffer.isBuffer(value) ? value.toString("utf8") : String(value ?? "")).trim();
@@ -96,14 +103,14 @@ const VERIFIERS = {
     const isBusy = [errors, details].flat().some((entry) => /quota|rateLimit/i.test(entry?.reason || ""));
     return { ok: false, refused: !isBusy && [400, 401, 403].includes(result.status), error: maskText(httpError("YouTube", result), [token]) };
   },
-  async "instagram-token"(values, item, { fetchImpl }) {
+  async "instagram-token"(values, item, { fetchImpl, account }) {
     const token = first(values, roleNames(item, "token"));
     // The kind of key says the host: no second one is tried after a refusal.
-    if (token.startsWith("EAA")) return instagramUnified(token, fetchImpl);
+    if (token.startsWith("EAA")) return instagramUnified(token, fetchImpl, account);
     const result = await call(fetchImpl, `https://graph.instagram.com/${META_VERSION}/me?fields=user_id,username`, { headers: { authorization: `Bearer ${token}` } });
     // Instagram answers with the account itself or with a list of one.
-    const account = [result.body?.data].flat()[0] || result.body;
-    return result.ok && account?.username ? { ok: true, label: `Instagram · @${account.username}` } : { ok: false, refused: metaRefused(result), error: maskText(httpError("Instagram", result), [token]) };
+    const own = [result.body?.data].flat()[0] || result.body;
+    return result.ok && own?.username ? { ok: true, label: `Instagram · @${own.username}` } : { ok: false, refused: metaRefused(result), error: maskText(httpError("Instagram", result), [token]) };
   },
   // Three things a token can lack: a life longer than an hour, a permission, a Page.
   async "facebook-token"(values, item, { fetchImpl }) {
@@ -214,11 +221,11 @@ function roleNames(item, role) {
   return fields.map((field) => field.name);
 }
 
-export async function verifyAccess(item, values, { fetchImpl = fetch, now = Date.now } = {}) {
+export async function verifyAccess(item, values, { fetchImpl = fetch, now = Date.now, account = "" } = {}) {
   const verifier = VERIFIERS[item.verify] || VERIFIERS.present;
   const presence = await VERIFIERS.present(values, item);
   if (!presence.ok) return presence;
-  try { return await verifier(values, item, { fetchImpl, now }); } catch (error) {
+  try { return await verifier(values, item, { fetchImpl, now, account }); } catch (error) {
     // The fetch error of a value that cannot travel in a header is technical, and may quote the value.
     if (/ByteString|header value/i.test(error.message)) return { ok: false, refused: true, error: "The saved value is not a key: it holds characters no key has. Save the key again." };
     return { ok: false, error: error.name === "AbortError" ? "The service did not respond in time." : `Verification failed: ${error.message}` };
