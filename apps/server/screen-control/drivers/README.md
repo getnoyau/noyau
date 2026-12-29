@@ -109,25 +109,8 @@ The banner that says which agent is controlling the computer has been tried in t
 
 - Linux: Wayland, on a headless GNOME Shell 50.1. Not tried: other GNOME versions, a physical display, two monitors, X11.
 - macOS: one Mac with one screen. Not tried: a second screen, the banner in another language than English.
-- Windows: it does not work with the standard WSL2 install: Noyau has to be installed on Windows itself. Tried on one
-  Windows 11 virtual machine.
-
-## Windows from a WSL install: what only a real PC can prove
-
-Tried on one Windows 11 virtual machine (UAC on, one screen, English). To check with someone who has a PC, in this order:
-
-1. Restart, sign in, open nothing: computer control sees the screen.
-2. The banner naming the agent shows while it acts, and goes on Stop. Never seen on screen from a WSL install.
-3. An agent opens a web page: the default browser shows it. In the virtual machine no default browser was set and no page
-   opened; Windows answers "done" either way.
-4. `Ctrl+Alt+Esc` stops while a normal window, then a window run as administrator, is in front.
-5. A UAC prompt appears: the agent is refused and waits.
-6. Lock (`Win+L`), then unlock.
-7. A notification shows and its button opens Noyau.
-8. Two monitors, then a display scale of 150 %: clicks land where the screenshot says.
-9. Remote Desktop, and switching to another Windows user.
-10. Windows in another language than English.
-11. Sleep and resume.
+- Windows: tried on one Windows 11 virtual machine, with Noyau installed on Windows itself. With the standard WSL2 install it
+  has not been seen on screen yet (see "Windows from a WSL install" below).
 
 ## Shutting down, restarting, signing out on Windows
 
@@ -165,6 +148,23 @@ no id, so the window that shows them, its program and what it contains decide, n
 - Without Input Monitoring the person is seen by polling: a key or click in the 150 ms around one of the agent's is missed.
 - System consent dialogs are never typed or clicked into (`consentPrograms` in `macos/helper.swift`). macOS shows one for
   screen recording again from time to time, over the person's work.
+
+## Windows from a WSL install: what only a real PC can prove
+
+Tried on one Windows 11 virtual machine (UAC on, one screen, English). To check with someone who has a PC, in this order:
+
+1. Restart, sign in, open nothing: computer control sees the screen.
+2. The banner naming the agent shows while it acts, and goes on Stop. Never seen on screen from a WSL install.
+3. An agent opens a web page: the default browser shows it. In the virtual machine no default browser was set and no page
+   opened; Windows answers "done" either way.
+4. `Ctrl+Alt+Esc` stops while a normal window, then a window run as administrator, is in front.
+5. A UAC prompt appears: the agent is refused and waits.
+6. Lock (`Win+L`), then unlock.
+7. A notification shows and its button opens Noyau.
+8. Two monitors, then a display scale of 150 %: clicks land where the screenshot says.
+9. Remote Desktop, and switching to another Windows user.
+10. Windows in another language than English.
+11. Sleep and resume.
 
 ## Errors
 
