@@ -7,7 +7,7 @@ for (const width of [1280, 700, 390]) {
     await page.setViewportSize({ width, height: 900 });
     await page.goto("/e2e/comment-log.html");
     const log = page.getByTestId("comment-log");
-    const more = log.getByRole("button", { name: "Voir plus" });
+    const more = log.getByRole("button", { name: "Afficher plus" });
     await expect(log.getByRole("listitem")).toHaveCount(10);
     expect(await auditUi(page, { scope: '[data-testid="comment-log"]' })).toEqual([]);
     for (let shown = 30; shown <= 90; shown += 20) {
