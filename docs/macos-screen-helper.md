@@ -139,7 +139,7 @@ Seen on macOS 26.1 on 2026-12-27 through the separate helper, with real permissi
 clicks by place and by label, double and right click, drag, scroll, typing with accents on a French keyboard, a long paste
 with the clipboard given back, reading windows, the default browser opened and a private window driven (Firefox), refusals
 of Noyau's window and of the Dock. Earlier that day: the program holding the keyboard is named, real input takes the screen
-back, Control+Option+Escape turns the agent off, revoking Accessibility stops it, removal leaves nothing. No permission
+back, Control+Option+Escape pauses the agent (its setting stays; “Let it continue” lifts it), revoking Accessibility stops it, removal leaves nothing. No permission
 dialog was seen for Accessibility, and the app had to be dragged into the Screen Recording list: hence the card's buttons.
 
 Seen later the same day: opening an application (also by its translated name), Terminal refused, minimized and hidden

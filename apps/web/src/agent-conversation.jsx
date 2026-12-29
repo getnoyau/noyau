@@ -77,6 +77,7 @@ import { ActivityPane, ConversationWorkbench, DiffPane, PendingPane, PlanPane, P
 import { usePersona } from "./use-persona.js";
 import { BrowserAskCard } from "./conversation/browser-ask-card.jsx";
 import { ComputerSetupCard, waitingRequest } from "./screen-control/setup-card.jsx";
+import { PausedCard, useIsPaused } from "./screen-control/paused-card.jsx";
 import { useComputer } from "./screen-control/setup-store.js";
 import { MemoryRequestCard, useMemoryRequests } from "./conversation/memory-request-card.jsx";
 import { PluginConnectCard, usePluginConnections } from "./conversation/plugin-connect-card.jsx";
@@ -1082,6 +1083,7 @@ export function AgentConversation({ session, connected, api, dictating = false, 
   const { pending: connectPending, failed: connectFailed, deciding: connectDeciding, errors: connectErrors } = pluginConnections;
   const { pending: memoryPending, deciding: memoryDeciding, errors: memoryErrors, decide: decideMemory } = memoryRequests;
   const isWaitingForScreen = Boolean(waitingRequest(useComputer(), session.id));
+  const isScreenPaused = useIsPaused(session.id);
   const feedWithAsk = useMemo(() => {
     if (session.canEdit === false) return renderedFeedItems;
     const ask = feed.browserAsk;
@@ -1089,6 +1091,7 @@ export function AgentConversation({ session, connected, api, dictating = false, 
       ...(ask ? [{ atMs: ask.atMs, card: <BrowserAskCard key="browser-ask" ask={ask} api={api} sessionId={session.id} /> }] : []),
       ...[...connectPending, ...connectFailed].map((request) => ({ atMs: request.createdAt, card: <PluginConnectCard key={request.id} request={request} isBusy={connectDeciding === request.id} error={connectErrors[request.id]} onDecide={pluginConnections.decide} onClose={pluginConnections.close} /> })),
       ...(isWaitingForScreen ? [{ atMs: 0, card: <ComputerSetupCard key="computer-setup" name={session.name} /> }] : []),
+      ...(isScreenPaused ? [{ atMs: 0, card: <PausedCard key="screen-paused" api={api} sessionId={session.id} name={session.name} /> }] : []),
       ...memoryPending.map((item) => ({ atMs: Date.parse(item.request.at), card: <MemoryRequestCard key={item.id} item={item} isBusy={memoryDeciding === item.id} error={memoryErrors[item.id]} onDecide={decideMemory} /> })),
     ].sort((a, b) => (b.atMs || Infinity) - (a.atMs || Infinity));
     const items = [...renderedFeedItems];
@@ -1098,7 +1101,7 @@ export function AgentConversation({ session, connected, api, dictating = false, 
       items.splice(next < 0 ? renderedFeedItems.length : next, 0, card);
     }
     return items;
-  }, [renderedFeedItems, feedMessages, feed.browserAsk, connectPending, connectFailed, connectDeciding, connectErrors, memoryPending, memoryDeciding, memoryErrors, decideMemory, session.canEdit, session.id, session.name, isWaitingForScreen, api]);
+  }, [renderedFeedItems, feedMessages, feed.browserAsk, connectPending, connectFailed, connectDeciding, connectErrors, memoryPending, memoryDeciding, memoryErrors, decideMemory, session.canEdit, session.id, session.name, isWaitingForScreen, isScreenPaused, api]);
 
   const pendingQuestions = useMemo(() => [...side.questionsByMessage.values()].flat().filter((item) => !item.answered), [side.questionsByMessage]);
   const pendingCount = (feed.panePrompt ? 1 : 0) + (activeSecretRequest ? 1 : 0) + googleApprovals.pending.length + connectPending.length + memoryPending.length + pendingQuestions.length;

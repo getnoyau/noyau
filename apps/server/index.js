@@ -275,6 +275,7 @@ import { screenControlRoutes } from "./routes/screen-control.js";
 import { screenHelperApp } from "./screen-control/drivers/macos/app.js";
 import { upgradeOwnService } from "./platform/service-upgrade.js";
 import { ScreenControl } from "./screen-control/manager.js";
+import { pauseStoppedBefore, storePauses } from "./screen-control/pause.js";
 import { createHelperPermissions, missingPiece } from "./screen-control/missing-piece.js";
 import { ComputerBrowser } from "./computer-tab.js";
 import { ComputerTasks } from "./computer-tasks.js";
@@ -1104,7 +1105,9 @@ const screenControl = new ScreenControl({
   dataDir, isEnabled: screenControlEnabled, isMasterOn: () => featureStore.get("computerControl")?.enabled === true,
   canRequest: (sessionId) => store.get(sessionId)?.screenControl !== false && store.get(sessionId)?.assistant !== "shell",
   onActionStopped: (sessionId) => stopAnswer(sessionId),
-  turnOff: async (sessionId) => { stopAnswer(sessionId); if (!noyauBrowserSessions.delete(sessionId)) await setScreenControl(sessionId, false); },
+  pauses: storePauses(store),
+  // A session Noyau opened for a few seconds has no record to pause: its permission goes with it.
+  onStopped: (sessionId) => { stopAnswer(sessionId); noyauBrowserSessions.delete(sessionId); },
   // Nothing to supervise: fixed steps the person just asked for, that type nothing.
   getMode: (sessionId) => (noyauBrowserSessions.has(sessionId) ? "autonomous" : featureStore.get("computerControlModes")?.[sessionId]),
   getDefaultMode: () => featureStore.get("computerControl")?.defaultMode,
@@ -1746,6 +1749,8 @@ const playbookScreen = {
   probe: () => screenControl.probe(),
   holder: () => { const active = screenControl.active(); return active?.controller === "agent" ? { sessionId: active.sessionId, name: store.get(active.sessionId)?.name || "" } : null; },
   ...playbookGrants,
+  // A playbook never gives back what the person stopped.
+  allow: async (sessionId, runId) => (screenControl.isPaused(sessionId) ? null : playbookGrants.allow(sessionId, runId)),
   takeBack: async (sessionId, runId) => {
     if (await playbookGrants.takeBack(sessionId, runId) && !screenControlEnabled(sessionId)) await screenControl.close(sessionId);
   },
@@ -2066,6 +2071,7 @@ const agentStop = new AgentStop({ store, tmux, subagentReader, setAgentState, se
 tmux.isHeld = (id) => agentStop.isHeld(id);
 tmux.stoppedSince = (id, startedAt) => agentStop.stoppedSince(id, startedAt);
 tmux.releaseHold = (id) => agentStop.release(id);
+agentStop.onPersonWrote = (id) => screenControl.personWrote(id);
 const aiJobs = new AiJobs();
 const CONTEXT_TRANSITION_MAX_MS = 3 * 60_000;
 const agentMap = new AgentMapService({
@@ -4095,6 +4101,14 @@ const waitingAlerts = createWaitingAlerts({
   localOrigin: () => `${secureServer ? "https" : "http"}://localhost:${frontDoor.address()?.port ?? port}`,
   reviewStatus: (item) => reviews.list(item.projectId, {}).find((entry) => entry.id === item.id)?.status || null,
 });
+// Agents an earlier Stop turned off get the one-tap card of a paused one; their setting stays off until the person taps.
+if (!featureStore.get("screenStopPauses")) {
+  await pauseStoppedBefore({
+    entries: store.all(), pauses: screenControl.pauses, history: (sessionId) => screenControl.history(sessionId),
+    settingChanges: async () => (await adminAudit.list({ limit: 10_000 })).filter((entry) => /^screen-control\.(stop|enable|disable)$/.test(entry.action)).map((entry) => ({ sessionId: entry.targetId, action: entry.action, atMs: Date.parse(entry.at) })),
+  });
+  await featureStore.set("screenStopPauses", { atMs: Date.now() });
+}
 screenControl.onKept = (sessionId) => { void waitingAlerts.kept(sessionId)?.catch(swallow("screen-control.kept-alert")); };
 const computerTasks = new ComputerTasks({
   screenControl,
@@ -4126,6 +4140,7 @@ app.use(screenControlRoutes({
   notifyConfirm: notifyScreenConfirm,
   notifyEnable: notifyEnableCard,
   audit: (action, details) => { void adminAudit.record({ actorId: details.profileId, action, targetId: details.sessionId || details.projectId, details }); },
+  tellResumed: (sessionId) => threadService.send(primaryProfileId, sessionId, { message: "[Noyau] The person lets you use the screen again. Take a new screenshot (noyau-screen screenshot) before acting and go on from what it shows.", full: true, callerName: "Noyau" }).catch(swallow("screen-control.resume")),
   tellAgent: (sessionId) => threadService.send(primaryProfileId, sessionId, { message: "[Noyau] The founder gave the screen back to you. Take a new screenshot (noyau-screen screenshot) before acting: it says what they left and which of your actions was cut. Go on from that state: do not start over or redo what they did.", full: true, callerName: "Noyau" }).catch(swallow("screen-control.giveBack")),
   notifyAsk: notifyScreenAsk,
   onResult: (sessionId, summary, options) => computerTasks.setResult(sessionId, summary, options),

@@ -662,7 +662,7 @@ export class ComputerBrowser {
 
   usable(sessionId) {
     const { available, masterEnabled } = this.screenControl.availability();
-    return available && masterEnabled && this.screenControl.isEnabled(sessionId);
+    return available && masterEnabled && this.screenControl.isEnabled(sessionId) && !this.screenControl.isPaused?.(sessionId);
   }
 
   // A tab whose screen was switched off, stopped or closed no longer answers for the agent.
@@ -692,6 +692,11 @@ export class ComputerBrowser {
   async route({ sessionId, profileId, body }) {
     const requested = body?.browser;
     if (requested === "isolated") return null;
+    // Stopped by the person: no other way to their browser either.
+    if (this.screenControl.isPaused?.(sessionId)) {
+      this.offerEnable(sessionId);
+      throw this.screenControl.pauseRefusal(sessionId);
+    }
     // The person picked their connected Chrome for this playbook run, although full control could do it.
     if (requested === "chrome" && this.prefersChrome(sessionId)) return null;
     if (this.usable(sessionId)) {
@@ -707,7 +712,7 @@ export class ComputerBrowser {
 
   offerEnable(sessionId) {
     const { available } = this.screenControl.availability();
-    if (!available || !this.screenControl.canRequest(sessionId)) return;
+    if (!available || (!this.screenControl.canRequest(sessionId) && !this.screenControl.isPaused?.(sessionId))) return;
     if (this.now() - (this.declined.get(sessionId) || 0) < DECLINED_REOFFER_MS) return;
     if (this.screenControl.pendingRequests().some((request) => request.sessionId === sessionId)) return;
     try {

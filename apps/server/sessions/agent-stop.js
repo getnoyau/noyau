@@ -61,6 +61,7 @@ export class AgentStop {
     this.now = now;
     this.wait = wait;
     /** @type {Map<string, number>} */ this.stops = new Map();
+    /** Set by the server: the person wrote to this agent. @type {((id: string) => void) | undefined} */ this.onPersonWrote;
     /** @type {Map<string, Promise<{ stopped: boolean, restored?: string[], background?: number }>>} */ this.running = new Map();
   }
 
@@ -79,7 +80,10 @@ export class AgentStop {
   hold(id) { this.stops.set(id, this.now()); }
 
   /** The person writes to the agent again. */
-  release(id) { this.stops.delete(id); }
+  release(id) {
+    this.stops.delete(id);
+    this.onPersonWrote?.(id);
+  }
 
   /**
    * byPerson: also keeps automatic messages away afterwards. pending: messages the client has not seen arrive yet;

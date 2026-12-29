@@ -178,7 +178,7 @@ async function serve(t) {
   const master = { on: true };
   const manager = new ScreenControl({
     dataDir, presenceCheckMs: 0, getMode: () => "autonomous", isMasterOn: () => master.on, canRequest: (id) => entries[id]?.screenControl !== false, isEnabled: (id) => Boolean(screenPermission(entries[id], projects[entries[id]?.projectId], "owner")),
-    turnOff: async (id) => { entries[id].screenControl = false; }, chromeHolder: () => chrome.holder,
+    chromeHolder: () => chrome.holder,
     openPage: async (_id, url) => new URL(url).origin,
     pick: () => (availability.reason ? { driver: null, reason: availability.reason } : { driver: drivers[drivers.push(fakeDriver()) - 1], reason: null }),
   });
@@ -279,11 +279,14 @@ test("Stop ends a running action within a second and the agent cannot start agai
   const startedAtMs = Date.now();
   assert.equal((await call("POST", screenOf(OWN, "/stop"), { agent: OWN })).status, 403);
   const stopped = await call("POST", screenOf(OWN, "/stop"));
-  assert.deepEqual([stopped.body.open, stopped.body.enabled], [false, false]);
-  assert.equal((await running).status, 409);
+  // Paused, the setting left as it was.
+  assert.deepEqual([stopped.body.open, stopped.body.enabled, stopped.body.paused], [false, true, true]);
+  const cut = await running;
+  assert.equal(cut.status, 403);
+  assert.match(cut.body.error, /stopped you/);
   assert.ok(Date.now() - startedAtMs < 1000);
   assert.equal((await call("POST", screenOf(OWN, "/action"), { agent: OWN, body: PRESS })).status, 403);
-  assert.equal(entries[OWN].screenControl, false);
+  assert.equal(entries[OWN].screenControl, true);
   assert.ok((await call("GET", screenOf(OWN))).body.history.some((step) => step.action === "stop" && step.actor === "user"));
 });
 
@@ -356,7 +359,7 @@ test("computer control is off by default: an agent's request raises a card, and 
   assert.equal((await call("POST", screenOf(OTHER, "/action"), { agent: OTHER, body: PRESS })).status, 403);
 });
 
-test("a declined request answers the agent, and an agent the founder stopped cannot ask again", async (t) => {
+test("a declined request answers the agent, and an agent turned off cannot ask again", async (t) => {
   const { call, master, entries } = await serve(t);
   master.on = false;
   entries[OTHER].screenControl = undefined;
@@ -366,7 +369,7 @@ test("a declined request answers the agent, and an agent the founder stopped can
   entries[OTHER].screenControl = false;
   const stopped = await call("POST", screenOf(OTHER, "/enable-request"), { agent: OTHER });
   assert.equal(stopped.status, 403);
-  assert.match(stopped.body.error, /founder stopped it/);
+  assert.match(stopped.body.error, /turned it off/);
 });
 
 test("without a graphical session the option is not offered and a request says why in one line", async (t) => {

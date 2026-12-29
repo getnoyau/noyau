@@ -10,6 +10,7 @@ import { LiveStage } from "../mission-browser/live-stage.jsx";
 import { TypeBar } from "../mission-browser/type-bar.jsx";
 import { useMissionBrowser } from "../mission-browser/use-mission-browser.js";
 import { ConfirmCard } from "./confirm-card.jsx";
+import { PausedCard } from "./paused-card.jsx";
 import { screenStepLabel } from "./screen-steps.js";
 import { SupervisionBar } from "./supervision.jsx";
 import { clearWatchedScreen, setWatchedScreen } from "./watched-screen.js";
@@ -156,6 +157,7 @@ export function ScreenPanel({ session, api }) {
           <AppIcon name="screen" size={28} />
           <h3>{tr("screenControl.title")}</h3>
           <p className="mission-browser-muted">{tr("screenControl.closedHint")}</p>
+          <PausedCard api={api} sessionId={session.id} name={session.name} />
           {screen.closedDuringAsk && <p className="mission-browser-notice" role="alert">{tr("screenControl.closedDuringAsk")}</p>}
         </div>
       )}

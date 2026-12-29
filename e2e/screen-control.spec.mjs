@@ -40,7 +40,8 @@ async function mockServer(page, context, initial = {}) {
       return json({ enabled: server.projectEnabled, available: server.available, message: server.message });
     }
     if (pathname === `${BASE}/stop`) {
-      Object.assign(server, { stops: server.stops + 1, open: false, enabled: false });
+      // A pause: the setting stays as it was.
+      Object.assign(server, { stops: server.stops + 1, open: false });
       return json(overview());
     }
     if (pathname === BASE) return json({ ...overview(), history: [...server.steps].reverse() });
@@ -280,7 +281,7 @@ for (const viewport of VIEWPORTS) {
       const banner = page.getByTestId("screen-control-pill");
       await banner.getByRole("button", { name: "Stop" }).click();
       await expect(banner).toHaveCount(0);
-      expect([server.stops, server.enabled]).toEqual([1, false]);
+      expect([server.stops, server.enabled]).toEqual([1, true]);
       server.open = true;
       await page.goto(`/e2e/screen-control.html?theme=${theme}`);
       const live = page.getByTestId("screen-control-live");

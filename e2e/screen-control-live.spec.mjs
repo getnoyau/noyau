@@ -9,6 +9,7 @@ import http from "node:http";
 import path from "node:path";
 import readline from "node:readline";
 import { startIsolatedNoyau } from "./isolated-noyau.mjs";
+import { auditUi } from "./ui-audit.mjs";
 import { shotPath } from "./helpers/shots.mjs";
 
 const has = (binary) => { try { execFileSync("which", [binary], { stdio: "ignore" }); return true; } catch { return false; } };
@@ -44,8 +45,8 @@ function mcpClient({ command, args }, env) {
   return { use, stop: () => child.kill() };
 }
 
-test("an allowed agent opens a page, answers the native file picker, and Stop ends it at once", async ({ browser }) => {
-  test.setTimeout(90_000);
+test("an allowed agent opens a page, answers the native file picker, Stop pauses it at once and one tap lets it go on", async ({ browser }) => {
+  test.setTimeout(150_000);
   const processes = [];
   const start = async (command, args, stream) => {
     const child = spawn(command, args, { stdio: ["ignore", stream === 1 ? "pipe" : "ignore", "ignore", "pipe"] });
@@ -123,15 +124,47 @@ test("an allowed agent opens a page, answers the native file picker, and Stop en
     await page.waitForTimeout(300);
     const startedAtMs = Date.now();
     await banner.getByTestId("screen-control-banner-stop").click();
-    expect(await waiting).toMatch(/taken over/);
+    expect(await waiting).toMatch(/stopped you/);
     expect(Date.now() - startedAtMs).toBeLessThan(STOP_LIMIT_MS);
-    await expect(agent.use("screenshot")).rejects.toThrow(/off for this agent/);
+    await expect(agent.use("screenshot")).rejects.toThrow(/stopped you/);
     await expect(banner).toHaveCount(0);
 
     const { history } = await noyau.api(context, "GET", `/api/sessions/${session.id}/screen`);
     const actions = history.map((step) => step.action).reverse();
     for (const action of ["open", "windows", "focus", "screenshot", "click", "type", "press", "stop"]) expect(actions).toContain(action);
     expect(history.find((step) => step.action === "press").shot).toMatch(/^[0-9a-f]{64}$/);
+
+    // One tap in the conversation gives the screen back, at a desk and on a phone; the setting never moved.
+    const stop = () => noyau.api(context, "POST", `/api/sessions/${session.id}/screen/stop`);
+    const sizes = [[1280, 800], [390, 844]];
+    for (const [width, height] of sizes) {
+      if (width === 390) await stop();
+      expect((await noyau.api(context, "GET", `/api/sessions/${session.id}/screen`)).enabled).toBe(true);
+      await page.setViewportSize({ width, height });
+      await page.goto(`${noyau.url}/?session=${session.id}&lang=en`);
+      const card = page.getByTestId("screen-paused-card");
+      await expect(card).toBeVisible({ timeout: 10_000 });
+      expect(await auditUi(page, { scope: ".screen-paused-card" })).toEqual([]);
+      await page.screenshot({ path: shotPath(`screen-paused-${width}.png`) });
+      await card.getByTestId("screen-control-resume").click();
+      await expect(card).toHaveCount(0);
+      await agent.use("screenshot");
+    }
+
+    // Settings lists who is paused, each with its switch.
+    for (const [width, height] of sizes) {
+      await stop();
+      await page.setViewportSize({ width, height });
+      await page.goto(`${noyau.url}/?view=settings&section=agents&lang=en`);
+      const list = page.getByTestId("computer-control-off-agents");
+      await expect(list).toContainText("Paused by Stop", { timeout: 10_000 });
+      await list.scrollIntoViewIfNeeded();
+      expect(await auditUi(page, { scope: '[data-testid="computer-control-off-agents"]' })).toEqual([]);
+      await page.screenshot({ path: shotPath(`screen-off-agents-${width}.png`) });
+      await list.getByRole("switch", { name: "Atlas" }).click();
+      await expect(list).toHaveCount(0);
+      await agent.use("screenshot");
+    }
   } catch (error) {
     await fs.writeFile(shotPath("screen-live-failure.png"), Buffer.from((await agent?.use("screenshot"))?.data || "", "base64")).catch(() => {});
     throw error;

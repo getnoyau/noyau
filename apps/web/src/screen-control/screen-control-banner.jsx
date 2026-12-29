@@ -100,7 +100,12 @@ export function ScreenControlBanner({ api, isEnabled, onOpen }) {
     setIsBusy(true);
     setError("");
     try {
-      await (isAllowed ? api("/api/screen-control/enabled", { method: "PUT", body: JSON.stringify({ enabled: true }) }) : api(`/api/screen-control/requests/${encodeURIComponent(request.sessionId)}/deny`, { method: "POST" }));
+      if (!isAllowed) await api(`/api/screen-control/requests/${encodeURIComponent(request.sessionId)}/deny`, { method: "POST" });
+      else {
+        if (!request.paused || !computer.enabled) await api("/api/screen-control/enabled", { method: "PUT", body: JSON.stringify({ enabled: true }) });
+        // A paused agent goes on only by its own "Let it continue".
+        if (request.paused) await api(`/api/sessions/${encodeURIComponent(request.sessionId)}/screen/resume`, { method: "POST" });
+      }
     } catch (failure) {
       setError(tr(errorKey(failure)));
     } finally {
@@ -121,14 +126,14 @@ export function ScreenControlBanner({ api, isEnabled, onOpen }) {
     </aside>
   );
   const card = setupPopup || (request && !need && (
-    <aside className="nyds-banner nyds-request" role="alertdialog" aria-label={tr("screenControl.requestTitle")} data-testid="computer-control-request">
+    <aside className="nyds-banner nyds-request" role="alertdialog" aria-label={tr(request.paused ? "screenControl.requestPausedTitle" : "screenControl.requestTitle")} data-testid="computer-control-request">
       <span className="nyds-banner-text">
-        <strong>{tr("screenControl.requestTitle")}</strong>
-        <small className={error ? "is-error" : ""}>{error || tr("screenControl.requestBody", request.name || tr("common.agent"))}</small>
+        <strong>{tr(request.paused ? "screenControl.requestPausedTitle" : "screenControl.requestTitle")}</strong>
+        <small className={error ? "is-error" : ""}>{error || tr(request.paused ? "screenControl.requestPausedBody" : "screenControl.requestBody", request.name || tr("common.agent"))}</small>
         <small>{tr("screenControl.requestWarning", stopKeyName())}</small>
       </span>
       <button type="button" className="ny-btn" disabled={isBusy} onClick={() => answer(false)} data-testid="computer-control-request-deny">{tr("screenControl.requestDeny")}</button>
-      <button type="button" className="ny-btn ny-btn--primary" disabled={isBusy} aria-busy={isBusy} onClick={() => answer(true)} data-testid="computer-control-request-enable">{tr("screenControl.requestEnable")}</button>
+      <button type="button" className="ny-btn ny-btn--primary" disabled={isBusy} aria-busy={isBusy} onClick={() => answer(true)} data-testid="computer-control-request-enable">{tr(request.paused ? "screenControl.resume" : "screenControl.requestEnable")}</button>
     </aside>
   ));
   const confirm = active?.confirm;

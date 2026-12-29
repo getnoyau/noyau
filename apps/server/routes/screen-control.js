@@ -7,6 +7,8 @@ import { validSessionId } from "../tmux.js";
 import { maskError, maskForAgent, setCreatesKey } from "../mission-browser/secret-mask.js";
 import { NO_PICTURES } from "./mission-browser.js";
 import { MODES } from "../screen-control/session.js";
+import { pausedMessage, screenOffAgents } from "../screen-control/pause.js";
+import { NEEDS_ENABLE } from "../screen-control/manager.js";
 
 const STREAM_PING_MS = 25_000;
 const ASK_ID = /^ask-[a-z0-9]+-[0-9a-f]{6}$/;
@@ -15,7 +17,7 @@ const httpError = (message, statusCode) => Object.assign(new Error(message), { s
 
 // notifyAsk(sessionId, ask): pushes "Your turn on the screen"; tellAgent(sessionId): the user gave the screen back.
 // setEnabled(sessionId, isEnabled): keeps the setting on the agent; setProjectEnabled(projectId, isEnabled): on the project.
-export function screenControlRoutes({ isCreatingKey = () => false, sendGuard = null, screenControl, store, projects, primaryProfileId, sessionVisible, setEnabled, setProjectEnabled, setMaster = async () => {}, permissionOf = () => null, isAllAgents = () => false, setAllAgents = async () => {}, getDefaultMode = () => "supervised", setDefaultMode = async () => {}, notifyEnable = async () => {}, notifySetup = async () => {}, onDeclined = () => {}, notifyConfirm = async () => {}, notifyAsk = async () => {}, onResult = () => {}, tellAgent = () => {}, audit = () => {}, helperApp = null, alerts = null }) {
+export function screenControlRoutes({ isCreatingKey = () => false, sendGuard = null, screenControl, store, projects, primaryProfileId, sessionVisible, setEnabled, setProjectEnabled, setMaster = async () => {}, permissionOf = () => null, isAllAgents = () => false, setAllAgents = async () => {}, getDefaultMode = () => "supervised", setDefaultMode = async () => {}, notifyEnable = async () => {}, notifySetup = async () => {}, onDeclined = () => {}, notifyConfirm = async () => {}, notifyAsk = async () => {}, onResult = () => {}, tellAgent = () => {}, tellResumed = () => {}, audit = () => {}, helperApp = null, alerts = null }) {
   const router = createRouter();
   const isOwner = (request) => !request.agentSessionId && !request.apiTokenId && request.profile?.id === primaryProfileId;
 
@@ -38,13 +40,18 @@ export function screenControlRoutes({ isCreatingKey = () => false, sendGuard = n
       actor = actorOf(request);
       if (actor === "agent") setCreatesKey(request.params.id, isCreatingKey(request.params.id));
       if (only && actor !== only) throw httpError(only === "user" ? "Only the user does this." : "Only the agent does this.", 403);
-      const result = await work({ request, response, actor, sessionId: request.params.id });
+      let result = await work({ request, response, actor, sessionId: request.params.id });
+      // A question or a card cut by the Stop says why.
+      if (actor === "agent" && screenControl.isPaused?.(request.params.id) && result?.status && !["enabled", "pending"].includes(result.status)) result = { ...result, message: pausedMessage(request.params.id) };
       if (result !== undefined && !response.headersSent) response.set("Cache-Control", "no-store").json(actor === "agent" ? maskForAgent(request.params.id, result) : result);
     } catch (error) {
-      next(actor === "agent" ? maskError(request.params.id, error) : error);
+      // Stopped while this ran: whatever failed, the agent is told it was stopped.
+      const told = actor === "agent" && error.message !== NEEDS_ENABLE && screenControl.isPaused?.(request.params.id) ? httpError(pausedMessage(request.params.id), 403) : error;
+      next(actor === "agent" ? maskError(request.params.id, told) : told);
     }
   };
 
+  // For the agent: a paused one is told so before anything says the screen is closed.
   function openSession(sessionId) {
     const session = screenControl.get(sessionId);
     if (!session) throw httpError("The screen is not open: this agent is not controlling it.", 404);
@@ -59,7 +66,7 @@ export function screenControlRoutes({ isCreatingKey = () => false, sendGuard = n
 
   const overview = async (sessionId) => {
     const session = screenControl.get(sessionId);
-    return { enabled: screenControl.isEnabled(sessionId), source: permissionOf(sessionId), mode: screenControl.modeOf(sessionId), ...screenControl.availability(), open: Boolean(session), state: session?.state() || null };
+    return { enabled: screenControl.isEnabled(sessionId), paused: screenControl.isPaused(sessionId), source: permissionOf(sessionId), mode: screenControl.modeOf(sessionId), ...screenControl.availability(), open: Boolean(session), state: session?.state() || null };
   };
 
   // What the red markers say: the missing thing, only to someone who turned computer control on, installed the helper or
@@ -73,9 +80,9 @@ export function screenControlRoutes({ isCreatingKey = () => false, sendGuard = n
   // The banner of every Noyau window: which agent is on the screen now.
   router.get("/api/screen-control", (request, response) => {
     const active = isOwner(request) ? screenControl.active() : null;
-    const requests = isOwner(request) ? screenControl.pendingRequests().map(({ id, sessionId, need }) => ({ id, sessionId, name: store.get(sessionId)?.name || "", ...(need ? { need } : {}) })) : [];
+    const requests = isOwner(request) ? screenControl.pendingRequests().map(({ id, sessionId, need, paused }) => ({ id, sessionId, name: store.get(sessionId)?.name || "", ...(need ? { need } : {}), ...(paused ? { paused } : {}) })) : [];
     const { available, reason, message, masterEnabled } = screenControl.availability();
-    response.set("Cache-Control", "no-store").json({ active: active && { ...active, name: store.get(active.sessionId)?.name || "" }, ...(isOwner(request) ? { computer: { available, reason, message, enabled: masterEnabled, allAgents: isAllAgents(), defaultMode: getDefaultMode(), requests, ...missingSetup({ available, reason, masterEnabled, hasRequest: requests.length > 0 }), ...(helperApp ? { hasHelperApp: true } : {}), ...(alerts?.failure() ? { alertsBroken: true } : {}) } } : {}) });
+    response.set("Cache-Control", "no-store").json({ active: active && { ...active, name: store.get(active.sessionId)?.name || "" }, ...(isOwner(request) ? { computer: { available, reason, message, enabled: masterEnabled, allAgents: isAllAgents(), defaultMode: getDefaultMode(), requests, off: screenOffAgents(store.all?.() || {}, primaryProfileId), ...missingSetup({ available, reason, masterEnabled, hasRequest: requests.length > 0 }), ...(helperApp ? { hasHelperApp: true } : {}), ...(alerts?.failure() ? { alertsBroken: true } : {}) } } : {}) });
   });
 
   // The owner tries this computer's notification, from Settings.
@@ -140,6 +147,8 @@ export function screenControlRoutes({ isCreatingKey = () => false, sendGuard = n
       if (isEnabled) {
         const need = await screenControl.need();
         for (const item of screenControl.pendingRequests()) {
+          // A paused agent goes on only from its own "Let it continue".
+          if (screenControl.isPaused(item.sessionId)) continue;
           await setEnabled(item.sessionId, true);
           // Still missing something: the agent goes on waiting, and resumes once it is given.
           if (need) item.need = need;
@@ -163,7 +172,7 @@ export function screenControlRoutes({ isCreatingKey = () => false, sendGuard = n
       if (isEnabled && !screenControl.availability().available) throw httpError(screenControl.availability().message, 409);
       await setAllAgents(isEnabled);
       if (isEnabled && screenControl.isMasterOn() && !(await screenControl.need())) {
-        for (const { sessionId } of screenControl.pendingRequests()) if (screenControl.isEnabled(sessionId)) screenControl.settleRequest(sessionId, "enabled");
+        for (const { sessionId } of screenControl.pendingRequests()) if (screenControl.isEnabled(sessionId) && !screenControl.isPaused(sessionId)) screenControl.settleRequest(sessionId, "enabled");
       }
       if (!isEnabled) await screenControl.closeDisabled();
       audit(isEnabled ? "screen-control.all-agents-enable" : "screen-control.all-agents-disable", { profileId: request.profile.id });
@@ -202,7 +211,7 @@ export function screenControlRoutes({ isCreatingKey = () => false, sendGuard = n
   // The agent found screen control off: asks the owner (a card in Noyau) and waits for the answer.
   router.post("/api/sessions/:id/screen/enable-request", handle("agent", async ({ sessionId }) => {
     const need = await screenControl.need();
-    const alreadyAllowed = screenControl.isMasterOn() && screenControl.isEnabled(sessionId);
+    const alreadyAllowed = screenControl.isMasterOn() && screenControl.isEnabled(sessionId) && !screenControl.isPaused(sessionId);
     if (alreadyAllowed && !need) return { id: "", status: "enabled" };
     const wasPending = screenControl.pendingRequests().some((item) => item.sessionId === sessionId);
     const asked = screenControl.requestEnable(sessionId);
@@ -222,15 +231,33 @@ export function screenControlRoutes({ isCreatingKey = () => false, sendGuard = n
     const isEnabled = request.body?.enabled === true;
     if (isEnabled && !screenControl.availability().available) throw httpError(screenControl.availability().message, 409);
     await setEnabled(sessionId, isEnabled);
-    if (!isEnabled) await screenControl.close(sessionId);
+    // The person's own switch: on lifts a pause, off wins over it (no card for it any more).
+    if (isEnabled) await screenControl.resume(sessionId);
+    else {
+      await screenControl.pauses.set(sessionId, null);
+      screenControl.settleRequest(sessionId, "denied");
+      await screenControl.close(sessionId);
+    }
     audit(isEnabled ? "screen-control.enable" : "screen-control.disable", { profileId: request.profile.id, sessionId });
     return overview(sessionId);
   }));
 
-  // Stop: unlike taking the screen back, the agent cannot resume until the owner turns the setting on again.
+  // Stop: unlike taking the screen back, the agent is paused until the person lets it go on. The setting stays.
   router.post("/api/sessions/:id/screen/stop", handle("user", async ({ request, sessionId }) => {
     await screenControl.stop(sessionId);
     audit("screen-control.stop", { profileId: request.profile.id, sessionId });
+    return overview(sessionId);
+  }));
+
+  // "Let it continue": the person's only, never an agent's. An agent an older Stop turned off is turned on by this tap.
+  router.post("/api/sessions/:id/screen/resume", handle("user", async ({ request, sessionId }) => {
+    if (screenControl.isPaused(sessionId)) {
+      if (!screenControl.isEnabled(sessionId)) await setEnabled(sessionId, true);
+      const { wasAsking } = await screenControl.resume(sessionId);
+      // An agent waiting on its card goes on by itself; one that gave up is told.
+      if (!wasAsking) Promise.resolve(tellResumed(sessionId)).catch(() => {});
+      audit("screen-control.resume", { profileId: request.profile.id, sessionId });
+    }
     return overview(sessionId);
   }));
 

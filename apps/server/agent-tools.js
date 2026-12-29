@@ -519,6 +519,10 @@ export class AgentCommunicationService {
       outcome = this.tmux.launchOutcome ? await this.tmux.launchOutcome(session.id) : null;
     }
     const launchError = outcome?.failed ? { engine: session.assistant, message: outcome.error } : null;
+    // A stopped agent does not get the screen back through one it creates.
+    const paused = callerSessionId ? this.store?.get(callerSessionId)?.screenPaused : null;
+    const child = paused ? this.store.get(session.id) : null;
+    if (child) await this.store.set(session.id, { ...child, screenPaused: { atMs: paused.atMs, card: null } });
     if (isolated && this.projectSetup) {
       this.projectSetup.adopt(isolated.scope, session.id);
       // Kept for end of turn (runOnSettle) and folder removal.

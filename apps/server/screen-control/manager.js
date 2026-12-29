@@ -5,6 +5,7 @@ import path from "node:path";
 import { AdminAudit } from "../admin-audit.js";
 import { pickDriver, UNAVAILABLE, DRIVERS } from "./drivers.js";
 import { MODES, ScreenSession } from "./session.js";
+import { memoryPauses, OFF_MESSAGE, pausedMessage } from "./pause.js";
 
 const IDLE_CLOSE_MS = 2 * 60_000;
 // A screen taken back and left alone no longer keeps other agents out; its agent still waits for "Give back".
@@ -20,18 +21,17 @@ const PROBE_TIMEOUT_MS = 60_000;
 const MAX_HISTORY = 100;
 
 export const NEEDS_ENABLE = "Screen control is off. The founder must turn it on: the Noyau client asks them for you and waits; do not work around it.";
-const STOPPED = "Screen control is off for this agent: the founder stopped it. Do not look for another way; wait for their message.";
 const httpError = (message, statusCode) => Object.assign(new Error(message), { statusCode });
 const pause = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
 
 export class ScreenControl {
-  // isEnabled(sessionId): the owner turned screen control on for this agent; turnOff(sessionId) takes it away at once,
-  // before its promise settles (the write to disk); chromeHolder(): the agent driving Chrome now, which owns the same
-  // mouse; openPage(sessionId, url): see ScreenSession.
+  // isEnabled(sessionId): the owner turned screen control on for this agent; pauses: who the owner stopped (pause.js),
+  // whose set() applies at once, before its promise settles (the write to disk); onStopped(sessionId): a Stop happened;
+  // chromeHolder(): the agent driving Chrome now, which owns the same mouse; openPage(sessionId, url): see ScreenSession.
   // isMasterOn(): the computer owner's global "Computer control" option (off by default); canRequest(sessionId): this
   // agent may ask for it (an agent the owner stopped may not).
-  constructor({ dataDir, isEnabled, isMasterOn = () => true, canRequest = () => true, turnOff = async () => {}, chromeHolder = () => null, openPage = null, pick = pickDriver, nameOf = () => "", getMode = null, saveMode = () => {}, getDefaultMode = () => null, setupNeed = null, onKept = null, onActionStopped = () => {}, now = () => Date.now(), presenceCheckMs = PRESENCE_CHECK_MS, probeTimeoutMs = PROBE_TIMEOUT_MS }) {
-    Object.assign(this, { root: path.join(dataDir, "screen-control"), isEnabled, isMasterOn, canRequest, turnOff, chromeHolder, openPage, pick, nameOf, saveMode, getDefaultMode, setupNeed, now, presenceCheckMs, probeTimeoutMs, onKept, onActionStopped });
+  constructor({ dataDir, isEnabled, isMasterOn = () => true, canRequest = () => true, pauses = memoryPauses(), onStopped = () => {}, chromeHolder = () => null, openPage = null, pick = pickDriver, nameOf = () => "", getMode = null, saveMode = () => {}, getDefaultMode = () => null, setupNeed = null, onKept = null, onActionStopped = () => {}, now = () => Date.now(), presenceCheckMs = PRESENCE_CHECK_MS, probeTimeoutMs = PROBE_TIMEOUT_MS }) {
+    Object.assign(this, { root: path.join(dataDir, "screen-control"), isEnabled, isMasterOn, canRequest, pauses, onStopped, chromeHolder, openPage, pick, nameOf, saveMode, getDefaultMode, setupNeed, now, presenceCheckMs, probeTimeoutMs, onKept, onActionStopped });
     this.alerted = new Set();
     this.silent = null;
     this.probing = null;
@@ -126,10 +126,15 @@ export class ScreenControl {
     const { available, reason, message } = this.availability();
     // A missing helper is something the person can give: the agent waits for it like for the switch.
     if (!available && reason !== "macos-helper") throw httpError(message, 503);
-    if (!this.canRequest(sessionId)) throw httpError(STOPPED, 403);
+    const paused = this.pauses.get(sessionId);
+    if (!paused && !this.canRequest(sessionId)) throw httpError(OFF_MESSAGE, 403);
     const existing = this.requests.get(sessionId);
     if (existing?.status === "pending") return existing;
-    const request = { id: `enable-${this.now().toString(36)}-${Math.random().toString(16).slice(2, 8)}`, sessionId, status: "pending", atMs: this.now() };
+    if (paused) {
+      if (paused.card !== "ready") throw httpError(pausedMessage(sessionId), 403);
+      this.keepPause(sessionId, { ...paused, card: "asked" });
+    }
+    const request = { id: `enable-${this.now().toString(36)}-${Math.random().toString(16).slice(2, 8)}`, sessionId, status: "pending", atMs: this.now(), ...(paused ? { paused: true } : {}) };
     this.requests.set(sessionId, request);
     return request;
   }
@@ -145,7 +150,7 @@ export class ScreenControl {
       const request = this.requests.get(sessionId);
       if (!request || request.id !== id) throw httpError("No such request is waiting.", 404);
       // Allowed already, and what was missing has been given: the agent goes on by itself.
-      if (request.status === "pending" && request.need && this.isMasterOn() && this.isEnabled(sessionId) && !(await this.need())) request.status = "enabled";
+      if (request.status === "pending" && request.need && this.isMasterOn() && this.isEnabled(sessionId) && !this.isPaused(sessionId) && !(await this.need())) request.status = "enabled";
       if (request.status !== "pending" || this.now() >= deadline) return { id, status: request.status };
       await pause(Math.min(250, Math.max(1, deadline - this.now())));
     }
@@ -167,6 +172,8 @@ export class ScreenControl {
 
   settleRequest(sessionId, status) {
     const request = this.requests.get(sessionId);
+    const paused = status === "denied" && request?.status === "pending" && this.pauses.get(sessionId);
+    if (paused) this.keepPause(sessionId, { ...paused, card: "refused" });
     if (request?.status === "pending") request.status = status;
     return request || null;
   }
@@ -199,8 +206,45 @@ export class ScreenControl {
   }
 
   assertEnabled(sessionId) {
+    const refusal = this.pauseRefusal(sessionId);
+    if (refusal) throw refusal;
     if (this.isMasterOn() && this.isEnabled(sessionId)) return;
-    throw httpError(this.canRequest(sessionId) ? NEEDS_ENABLE : STOPPED, 403);
+    throw httpError(this.canRequest(sessionId) ? NEEDS_ENABLE : OFF_MESSAGE, 403);
+  }
+
+  isPaused(sessionId) {
+    return Boolean(this.pauses.get(sessionId));
+  }
+
+  // What a paused agent is told, null when it is not paused. NEEDS_ENABLE makes its command ask with the one-tap card.
+  pauseRefusal(sessionId) {
+    const paused = this.pauses.get(sessionId);
+    if (!paused) return null;
+    const isAsking = this.requests.get(sessionId)?.status === "pending";
+    return httpError(paused.card === "ready" || isAsking ? NEEDS_ENABLE : pausedMessage(sessionId), 403);
+  }
+
+  keepPause(sessionId, pause) {
+    Promise.resolve(this.pauses.set(sessionId, pause)).catch((error) => console.warn(`[screen-control] pause of ${sessionId} not saved: ${error.message}`));
+  }
+
+  // The person wrote to a paused agent: if its task needs the screen, it may ask once.
+  personWrote(sessionId) {
+    const paused = this.pauses.get(sessionId);
+    if (!paused || (paused.card !== null && paused.card !== "asked") || this.requests.get(sessionId)?.status === "pending") return;
+    this.keepPause(sessionId, { ...paused, card: "ready" });
+  }
+
+  // The person lets it go on. A card it was waiting on is answered, unless this computer still misses something.
+  async resume(sessionId) {
+    if (!this.isPaused(sessionId)) return { resumed: false, wasAsking: false };
+    await this.pauses.set(sessionId, null);
+    const request = this.requests.get(sessionId);
+    if (request?.status !== "pending") return { resumed: true, wasAsking: false };
+    const need = await this.need();
+    if (need || !this.isMasterOn()) request.need = need;
+    else request.status = "enabled";
+    return { resumed: true, wasAsking: true };
   }
 
   busyWith(sessionId) {
@@ -248,7 +292,7 @@ export class ScreenControl {
       throw httpError("The user is using this computer right now. Wait a minute, then try again.", 409);
     }
     // Turned off while it was opening.
-    if (!this.isEnabled(sessionId)) {
+    if (!this.isEnabled(sessionId) || this.isPaused(sessionId)) {
       await session.close();
       this.assertEnabled(sessionId);
     }
@@ -269,13 +313,18 @@ export class ScreenControl {
     return true;
   }
 
-  // The user's Stop: the running action ends and the agent loses the screen until it is turned on again.
+  // The user's Stop: the running action ends, the screen closes and this agent is paused. Its setting is not touched.
   async stop(sessionId) {
-    const isOff = this.turnOff(sessionId);
+    const isKept = this.pauses.set(sessionId, { atMs: this.now(), card: null });
+    this.settleRequest(sessionId, "denied");
+    // That was not an answer to a card: the person's next message may still bring one.
+    const paused = this.pauses.get(sessionId);
+    if (paused?.card) this.keepPause(sessionId, { ...paused, card: null });
+    this.onStopped(sessionId);
     const session = this.sessions.get(sessionId);
     if (session && !session.isClosed) session.logStep("user", "stop");
     await this.close(sessionId);
-    await isOff;
+    await isKept;
   }
 
   // After a setting changed: nobody keeps a screen they are no longer allowed to use.

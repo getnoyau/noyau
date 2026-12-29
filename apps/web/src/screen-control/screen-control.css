@@ -135,3 +135,11 @@
 /* Said on a phone only, wherever the sentence sits. */
 .computer-setup-phone.computer-setup-phone.computer-setup-phone { display: none; }
 @media (pointer: coarse), (max-width: 759px) { .computer-setup-phone.computer-setup-phone.computer-setup-phone { display: block; } }
+
+/* Stopped by the person: a pause to lift, not a fault. */
+.computer-setup-card.screen-paused-card { border-color: var(--ny-border); }
+.settings-page .settings-list article .screen-off-agents { margin: var(--ny-space-2) 0 0; padding: 0; list-style: none; }
+.settings-page .settings-list article .screen-off-agents li { display: flex; align-items: center; justify-content: space-between; gap: var(--ny-space-3); min-height: var(--ny-touch-target); }
+.settings-page .settings-list article .screen-off-agents li span { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
+.settings-page .settings-list article .screen-off-agents li small { margin: 0; }
+.settings-page .settings-list article .screen-off-agents li b { font-size: inherit; font-weight: var(--ny-weight-strong); }
