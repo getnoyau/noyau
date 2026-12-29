@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import "./terminal-view.css";
+import { useIsPaused } from "../screen-control/paused-card.jsx";
 import { ScreenPillSlot } from "../screen-control/pill-slot.jsx";
 import React, { useState, useRef, useEffect, useCallback } from "react";
 import { useEscape } from "../use-dismiss.js";
@@ -564,7 +565,9 @@ export function LoadedTerminalView({ session, sessions, projects = [], onOpenMap
   const contextPercent = contextLeft(session);
   const contextLevel = session.contextAdvice?.level || "ok";
   const notShell = session.assistant !== "shell";
-  const canWatchScreen = notShell && Boolean(session.screenControl) && session.canEdit !== false;
+  // A paused agent keeps its tab, where “Let it continue” is, even with its setting off.
+  const isScreenPaused = useIsPaused(session.id);
+  const canWatchScreen = notShell && Boolean(session.screenControl || isScreenPaused) && session.canEdit !== false;
   // Project-level tabs of the conversation's right-hand panel.
   const workbenchSlots = [
     attachedProject && { id: "files", icon: "folder", label: tr("common.files"), render: () => <ProjectFilesSection project={attachedProject} agents={sessions.filter((agent) => agent.projectId === attachedProject.id)} onOpenAgent={onSwitchAgent} startOpen /> },

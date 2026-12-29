@@ -240,8 +240,19 @@ export class ScreenControl {
   // The person wrote to a paused agent: if its task needs the screen, it may ask once.
   personWrote(sessionId) {
     const paused = this.pauses.get(sessionId);
-    if (!paused || (paused.card !== null && paused.card !== "asked") || this.requests.get(sessionId)?.status === "pending") return;
-    void this.pause(sessionId, { ...paused, card: "ready" });
+    if (!paused) return;
+    const { notice, ...kept } = paused;
+    const mayAsk = (kept.card === null || kept.card === "asked") && this.requests.get(sessionId)?.status !== "pending";
+    // What the Stop had to say has been seen.
+    if (notice || mayAsk) void this.pause(sessionId, mayAsk ? { ...kept, card: "ready" } : kept);
+  }
+
+  // The person closes what their Stop said in the conversation: the pause stays.
+  async hideNotice(sessionId) {
+    const paused = this.pauses.get(sessionId);
+    if (!paused?.notice) return;
+    const { notice: _notice, ...kept } = paused;
+    await this.pause(sessionId, kept);
   }
 
   // The person lets it go on, and the agents its Stop had paused with it.
@@ -348,7 +359,7 @@ export class ScreenControl {
     const others = (this.pauses.childrenOf?.(sessionId) || []).filter((child) => !this.isPaused(child));
     const atMs = this.now();
     const saved = [sessionId, ...others].map((id) => {
-      const kept = this.pause(id, { atMs, card: null, ...(id === sessionId ? {} : { by: sessionId }) });
+      const kept = this.pause(id, { atMs, card: null, ...(id === sessionId ? { notice: true } : { by: sessionId }) });
       // A card it was waiting on goes: that is no refusal, the person's next message may still bring one.
       const request = this.requests.get(id);
       if (request?.status === "pending") request.status = "denied";

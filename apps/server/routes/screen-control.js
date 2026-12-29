@@ -248,6 +248,12 @@ export function screenControlRoutes({ isCreatingKey = () => false, sendGuard = n
     return overview(sessionId);
   }));
 
+  // Closes the Stop's card in the conversation, on every device; the agent stays paused.
+  router.post("/api/sessions/:id/screen/hide-notice", handle("user", async ({ sessionId }) => {
+    await screenControl.hideNotice(sessionId);
+    return overview(sessionId);
+  }));
+
   // "Let it continue": the person's only, never an agent's. An agent an older Stop turned off is turned on by this tap.
   router.post("/api/sessions/:id/screen/resume", handle("user", async ({ request, sessionId }) => {
     if (screenControl.isPaused(sessionId)) {

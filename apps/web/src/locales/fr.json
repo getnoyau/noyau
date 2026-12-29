@@ -8351,7 +8351,7 @@
   "screenControl.offAgentsHint": "Active un agent pour lui rendre l’écran.",
   "screenControl.offAgentPaused": "En pause après Arrêter",
   "screenControl.offAgentOff": "Désactivé",
-  "screenControl.pausedHint": "En pause après Arrêter. Appuie sur « Laisser continuer » dans sa conversation ou son onglet Ordinateur.",
+  "screenControl.pausedHint": "En pause après Arrêter. Il n'utilise plus l'écran tant que tu ne le laisses pas continuer.",
   "screenControl.takeBack": "Reprendre",
   "screenControl.title": "Écran",
   "screenControl.screenLocked": "L'écran est verrouillé ou affiche une invite système. Déverrouillez-le sur l'ordinateur pour le voir ici.",

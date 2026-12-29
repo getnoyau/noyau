@@ -1,0 +1,6 @@
+{
+  "kind": "patch",
+  "en": [
+    "The card saying you stopped an agent no longer stays in its conversation: it goes once you write to the agent or close it. The agent stays paused until you tap Let it continue, in its Computer tab or its settings."
+  ]
+}

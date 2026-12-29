@@ -26,6 +26,12 @@ export function ScreenControlOption({ api, kind = "sessions", id }) {
     try { setStatus(await api(`${base}/enabled`, { method: "PUT", body: JSON.stringify({ enabled: isEnabled }) })); } catch (failure) { setError(tr(errorKey(failure))); } finally { setIsBusy(false); }
   }
 
+  async function resume() {
+    setIsBusy(true);
+    setError("");
+    try { setStatus(await api(`${base}/resume`, { method: "POST" })); } catch (failure) { setError(tr(errorKey(failure))); } finally { setIsBusy(false); }
+  }
+
   if (typeof status?.enabled !== "boolean") return null;
   const isOffered = status.available || status.enabled;
   const isProject = kind === "projects";
@@ -37,6 +43,7 @@ export function ScreenControlOption({ api, kind = "sessions", id }) {
         <span><strong>{tr("screenControl.optionTitle")}</strong><small>{isOffered ? tr(status.paused ? "screenControl.pausedHint" : isProject ? "screenControl.projectHint" : status.source === "all" ? "screenControl.fromAllHint" : "screenControl.optionHint", stopKeyName()) : status.reason ? tr(unavailableKey(status.reason), commandIn(status.message)) : status.message}</small></span>
         {isProject && <input {...toggleProps} role="switch" className="project-switch" />}
       </label>
+      {status.paused && <button type="button" className="ny-btn screen-option-resume" disabled={isBusy} aria-busy={isBusy} onClick={resume} data-testid="screen-control-option-resume">{tr("screenControl.resume")}</button>}
       {error && <p className="form-error" role="alert">{error}</p>}
     </>
   );

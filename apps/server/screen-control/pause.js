@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Stop pauses one agent's screen: the setting is not touched, the pause is kept with the agent, and only the person lifts it.
 // A paused agent may ask for the screen once, and only after the person has written to it again.
-// The record: { atMs, card: null | "ready" (may ask) | "asked" | "refused" (never again), by?: the agent whose Stop it is }.
+// The record: { atMs, card: null | "ready" (may ask) | "asked" | "refused" (never again), by?: the agent whose Stop it is,
+// notice?: true from the person's own Stop until they write or close it (the card in the conversation) }.
 // A Stop also pauses the agents that one created.
 
 export const PAUSED_PREFIX = "The person stopped you";
-export const pausedMessage = (sessionId) => `${PAUSED_PREFIX}: screen control is paused for this agent. Do not retry and do not look for another way: ask them what they want, and wait. Only they can let you go on, with “Let it continue” in this conversation (/?session=${encodeURIComponent(sessionId)}) or in its Computer tab.`;
+export const pausedMessage = (sessionId) => `${PAUSED_PREFIX}: screen control is paused for this agent. Do not retry and do not look for another way: ask them what they want, and wait. Only they can let you go on, with “Let it continue” in your Computer tab (/?session=${encodeURIComponent(sessionId)}).`;
 export const OFF_MESSAGE = "Screen control is off for this agent: the person turned it off. Do not look for another way; ask them. They can turn it on with the switch at the bottom of this agent's edit window, or in Settings > Agents: /?view=settings&section=agents";
 
 // Kept in memory when nothing else keeps it.
@@ -67,7 +68,7 @@ export function pauseAtCreation(store, { replaceId = null, migratedFrom = null, 
 export function screenOffAgents(entries, primaryProfileId) {
   return Object.entries(entries)
     .filter(([, entry]) => (entry.profileId || primaryProfileId) === primaryProfileId && entry.assistant !== "shell" && !entry.archived && (entry.screenControl === false || entry.screenPaused))
-    .map(([sessionId, entry]) => ({ sessionId, name: entry.name || "", paused: Boolean(entry.screenPaused), ...(entry.screenPaused?.by ? { byName: entries[entry.screenPaused.by]?.name || "" } : {}) }));
+    .map(([sessionId, entry]) => ({ sessionId, name: entry.name || "", paused: Boolean(entry.screenPaused), ...(entry.screenPaused?.notice ? { notice: true } : {}), ...(entry.screenPaused?.by ? { byName: entries[entry.screenPaused.by]?.name || "" } : {}) }));
 }
 
 // Once, for the agents an earlier Stop turned off: their setting stays off, and they get the same one-tap card as a paused one.

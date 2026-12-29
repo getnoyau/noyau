@@ -138,6 +138,11 @@
 
 /* Stopped by the person: a pause to lift, not a fault. */
 .computer-setup-card.screen-paused-card { border-color: var(--ny-border); }
+.screen-paused-head { display: flex; align-self: stretch; align-items: flex-start; justify-content: space-between; gap: var(--ny-space-2); }
+.screen-paused-head strong { min-width: 0; overflow-wrap: anywhere; }
+.screen-paused-head .ny-btn { flex: none; justify-content: center; padding: 0; width: var(--ny-control-md); height: var(--ny-control-md); }
+@media (pointer: coarse), (max-width: 759px) { .screen-paused-head .ny-btn { width: var(--ny-touch-target); height: var(--ny-touch-target); } }
+.screen-option-resume { align-self: flex-start; }
 .settings-page .settings-list article .screen-off-agents { margin: var(--ny-space-2) 0 0; padding: 0; list-style: none; }
 .settings-page .settings-list article .screen-off-agents li { display: flex; align-items: center; justify-content: space-between; gap: var(--ny-space-3); min-height: var(--ny-touch-target); }
 .settings-page .settings-list article .screen-off-agents li span { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }

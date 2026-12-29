@@ -134,20 +134,41 @@ test("an allowed agent opens a page, answers the native file picker, Stop pauses
     for (const action of ["open", "windows", "focus", "screenshot", "click", "type", "press", "stop"]) expect(actions).toContain(action);
     expect(history.find((step) => step.action === "press").shot).toMatch(/^[0-9a-f]{64}$/);
 
-    // One tap in the conversation gives the screen back, at a desk and on a phone; the setting never moved.
+    // The conversation says it once: closed or answered, the card goes, and the pause stays until "Let it continue".
     const stop = () => noyau.api(context, "POST", `/api/sessions/${session.id}/screen/stop`);
+    const overview = () => noyau.api(context, "GET", `/api/sessions/${session.id}/screen`);
     const sizes = [[1280, 800], [390, 844]];
     for (const [width, height] of sizes) {
       if (width === 390) await stop();
-      expect((await noyau.api(context, "GET", `/api/sessions/${session.id}/screen`)).enabled).toBe(true);
+      expect((await overview()).enabled).toBe(true);
       await page.setViewportSize({ width, height });
       await page.goto(`${noyau.url}/?session=${session.id}&lang=en`);
       const card = page.getByTestId("screen-paused-card");
       await expect(card).toBeVisible({ timeout: 10_000 });
       expect(await auditUi(page, { scope: ".screen-paused-card" })).toEqual([]);
       await page.screenshot({ path: shotPath(`screen-paused-${width}.png`) });
-      await card.getByTestId("screen-control-resume").click();
-      await expect(card).toHaveCount(0);
+      if (width === 1280) {
+        await card.getByTestId("screen-paused-close").click();
+        await expect(card).toHaveCount(0);
+        const polled = page.waitForResponse("**/api/screen-control");
+        await page.reload();
+        await polled;
+      } else {
+        await page.locator(".agent-chat-bottom textarea").first().fill("Carry on without the screen.");
+        await page.locator(".agent-chat-send").click();
+      }
+      await expect(card).toHaveCount(0, { timeout: 10_000 });
+      expect((await overview()).paused).toBe(true);
+      await page.screenshot({ path: shotPath(`screen-paused-gone-${width}.png`) });
+      const toolbar = page.locator(".terminal-toolbar");
+      await (width < 760 ? toolbar.getByRole("button", { name: "Thread actions" }) : toolbar.locator(".terminal-actions").getByRole("button", { name: "Agent actions" })).click();
+      await page.getByRole("dialog", { name: "Thread actions" }).getByRole("button", { name: /^Screen/ }).click();
+      const tab = page.locator(".agent-workbench");
+      await expect(tab.getByTestId("screen-paused-card")).toBeVisible({ timeout: 10_000 });
+      expect(await auditUi(page, { scope: ".screen-paused-card" })).toEqual([]);
+      await page.screenshot({ path: shotPath(`screen-paused-tab-${width}.png`) });
+      await tab.getByTestId("screen-control-resume").click();
+      await expect(tab.getByTestId("screen-paused-card")).toHaveCount(0);
       await agent.use("screenshot");
     }
 
@@ -166,7 +187,8 @@ test("an allowed agent opens a page, answers the native file picker, Stop pauses
       await agent.use("screenshot");
     }
   } catch (error) {
-    await fs.writeFile(shotPath("screen-live-failure.png"), Buffer.from((await agent?.use("screenshot"))?.data || "", "base64")).catch(() => {});
+    const failed = await agent?.use("screenshot").catch(() => null);
+    if (failed) await fs.writeFile(shotPath("screen-live-failure.png"), Buffer.from(failed.data, "base64")).catch(() => {});
     throw error;
   } finally {
     agent?.stop();

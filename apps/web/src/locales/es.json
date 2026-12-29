@@ -8351,7 +8351,7 @@
   "screenControl.offAgentsHint": "Activa uno para devolverle la pantalla.",
   "screenControl.offAgentPaused": "En pausa por Detener",
   "screenControl.offAgentOff": "Desactivado",
-  "screenControl.pausedHint": "En pausa por Detener. Pulsa «Dejar continuar» en su conversación o en su pestaña Ordenador.",
+  "screenControl.pausedHint": "En pausa por Detener. No usa la pantalla hasta que lo dejes continuar.",
   "screenControl.takeBack": "Recuperar",
   "screenControl.title": "Pantalla",
   "screenControl.screenLocked": "La pantalla está bloqueada o muestra un aviso del sistema. Desbloquéala en el ordenador para verla aquí.",

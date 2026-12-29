@@ -8351,7 +8351,7 @@
   "screenControl.offAgentsHint": "Schalten Sie einen ein, um ihm den Bildschirm zurückzugeben.",
   "screenControl.offAgentPaused": "Durch Stoppen pausiert",
   "screenControl.offAgentOff": "Deaktiviert",
-  "screenControl.pausedHint": "Durch Stoppen pausiert. Klicken Sie in seiner Unterhaltung oder seinem Tab „Computer“ auf „Weitermachen lassen“.",
+  "screenControl.pausedHint": "Durch Stoppen pausiert. Er bleibt vom Bildschirm fern, bis Sie ihn weitermachen lassen.",
   "screenControl.takeBack": "Zurücknehmen",
   "screenControl.title": "Bildschirm",
   "screenControl.screenLocked": "Der Bildschirm ist gesperrt oder zeigt eine Systemabfrage. Entsperren Sie ihn am Computer, um ihn hier zu sehen.",

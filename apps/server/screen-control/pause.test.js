@@ -89,7 +89,7 @@ test("Stop pauses the agent and leaves its setting; every screen way is refused 
     assert.equal(reply.status, 403, suffix);
     assert.match(reply.body.error, /^The person stopped you: .*Do not retry and do not look for another way/, suffix);
   }
-  assert.deepEqual((await call("GET", "/api/screen-control")).body.computer.off, [{ sessionId: AGENT, name: "Own", paused: true }]);
+  assert.deepEqual((await call("GET", "/api/screen-control")).body.computer.off, [{ sessionId: AGENT, name: "Own", paused: true, notice: true }]);
   const tabs = new ComputerBrowser({ screenControl: manager });
   assert.equal(tabs.usable(AGENT), false);
   await assert.rejects(tabs.route({ sessionId: AGENT, profileId: "owner", body: { url: "https://example.com/" } }), /stopped you/);
@@ -185,6 +185,46 @@ test("an agent an older Stop turned off stays off and gets the same card; one sw
   await call("POST", screenOf("/resume"));
   assert.equal(store.get(AGENT).screenControl, true);
   assert.equal((await act()).status, 200);
+});
+
+const noticeOf = async (call) => (await call("GET", "/api/screen-control")).body.computer.off.find((item) => item.sessionId === AGENT)?.notice === true;
+
+test("a Stop says so in the conversation until the person writes, and a new Stop says so again", async (t) => {
+  const { call, stop, manager, store, agent } = await start(t);
+  await stop();
+  assert.equal(await noticeOf(call), true);
+  manager.personWrote(AGENT);
+  await store.queue;
+  assert.equal(await noticeOf(call), false);
+  assert.equal(manager.isPaused(AGENT), true);
+  assert.equal((await agent("POST", "/enable-request")).body.status, "pending");
+  await stop();
+  assert.equal(await noticeOf(call), true);
+});
+
+test("closed by the person, the card stays gone after a restart and the agent stays paused; an agent cannot close it", async (t) => {
+  const first = await start(t);
+  await first.stop();
+  assert.equal((await first.agent("POST", "/hide-notice")).status, 403);
+  assert.equal((await first.call("POST", screenOf("/hide-notice"), { token: true })).status, 403);
+  assert.equal(await noticeOf(first.call), true);
+  assert.equal((await first.call("POST", screenOf("/hide-notice"))).body.paused, true);
+  const again = await start(t, { dataDir: first.dir });
+  assert.equal(await noticeOf(again.call), false);
+  assert.equal((await again.act()).status, 403);
+});
+
+test("no card for a pause the start-up migration or a parent's Stop put there", async (t) => {
+  const { store, manager, call, stop } = await start(t, { entry: { name: "Own", screenControl: false } });
+  await pauseStoppedBefore({ entries: store.all(), pauses: manager.pauses, history: async () => [{ atMs: 5, actor: "user", action: "stop" }], settingChanges: async () => [] });
+  assert.equal(manager.isPaused(AGENT), true);
+  assert.equal(await noticeOf(call), false);
+  await store.set("child", { name: "Child", creatorId: AGENT });
+  await call("POST", screenOf("/resume"));
+  await stop();
+  assert.equal(manager.isPaused("child"), true);
+  assert.equal(manager.pauses.get("child").notice, undefined);
+  assert.equal(await noticeOf(call), true);
 });
 
 // A host that latches the stop (Windows) stays stopped as long as it runs: the screen given back is a new driver.

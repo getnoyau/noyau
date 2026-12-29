@@ -5101,7 +5101,7 @@
   "screenControl.offAgentsHint": "Switch one on to give it the screen back.",
   "screenControl.offAgentPaused": "Paused by Stop",
   "screenControl.offAgentOff": "Turned off",
-  "screenControl.pausedHint": "Paused by Stop. Press “Let it continue” in its conversation or its Computer tab.",
+  "screenControl.pausedHint": "Paused by Stop. It stays off the screen until you let it continue.",
   "screenControl.takeBack": "Take back",
   "screenControl.title": "Screen",
   "screenControl.screenLocked": "The screen is locked or shows a system prompt. Unlock it at the computer to see it here.",
