@@ -18,7 +18,7 @@ const SCREEN_OFF = {
   agent: "The founder turned computer control off for you, and it does not come back by itself. Ask them to turn it on: your edit window, the computer control switch at the bottom. Then resume again.",
   computer: "Computer control is turned off on this computer, and it does not come back by itself. Ask the founder to turn it on: Settings > Agent behaviour > Computer control. Then resume again.",
 };
-const PAUSED = "The founder stopped you: your screen control is paused. Do not retry and do not look for another way. Ask them what they want and wait: only they can let you go on, with “Let it continue” in your Computer tab or in this key's window. Then resume again.";
+const PAUSED = "The founder stopped you: your screen control is paused. Do not retry and do not look for another way. Ask them what they want and wait: only they can let you go on, with “Let it continue” in your Screen tab or in this key's window. Then resume again.";
 const compared = ({ account, named, found, matches }) => (matches
   ? `${account}: "${found}" noted. Go on.`
   : `Stop: the founder named the ${account} account "${named}", the page shows "${found}". Do nothing there. Ask with noyau-browser ask which account to use. They switch it themself: then report what the page shows. If they tell you to use this one, report it again with --founder-chose.`);

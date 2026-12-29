@@ -166,6 +166,9 @@ test("an allowed agent opens a page, answers the native file picker, Stop pauses
       const tab = page.locator(".agent-workbench");
       await expect(tab.getByTestId("screen-paused-card")).toBeVisible({ timeout: 10_000 });
       expect(await auditUi(page, { scope: ".screen-paused-card" })).toEqual([]);
+      // The phone's drawer slides in.
+      await tab.evaluate(async (node) => { for (let root = node; root; root = root.parentElement) await Promise.all(root.getAnimations().map((animation) => animation.finished)); });
+      await page.waitForTimeout(500);
       await page.screenshot({ path: shotPath(`screen-paused-tab-${width}.png`) });
       await tab.getByTestId("screen-control-resume").click();
       await expect(tab.getByTestId("screen-paused-card")).toHaveCount(0);

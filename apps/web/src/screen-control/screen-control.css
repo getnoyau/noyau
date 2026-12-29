@@ -137,7 +137,7 @@
 @media (pointer: coarse), (max-width: 759px) { .computer-setup-phone.computer-setup-phone.computer-setup-phone { display: block; } }
 
 /* Stopped by the person: a pause to lift, not a fault. */
-.computer-setup-card.screen-paused-card { border-color: var(--ny-border); }
+.computer-setup-card.screen-paused-card { border-color: var(--ny-border); text-align: left; }
 .screen-paused-head { display: flex; align-self: stretch; align-items: flex-start; justify-content: space-between; gap: var(--ny-space-2); }
 .screen-paused-head strong { min-width: 0; overflow-wrap: anywhere; }
 .screen-paused-head .ny-btn { flex: none; justify-content: center; padding: 0; width: var(--ny-control-md); height: var(--ny-control-md); }

@@ -6,7 +6,7 @@
 // A Stop also pauses the agents that one created.
 
 export const PAUSED_PREFIX = "The person stopped you";
-export const pausedMessage = (sessionId) => `${PAUSED_PREFIX}: screen control is paused for this agent. Do not retry and do not look for another way: ask them what they want, and wait. Only they can let you go on, with “Let it continue” in your Computer tab (/?session=${encodeURIComponent(sessionId)}).`;
+export const pausedMessage = (sessionId) => `${PAUSED_PREFIX}: screen control is paused for this agent. Do not retry and do not look for another way: ask them what they want, and wait. Only they can let you go on, with “Let it continue” in your Screen tab (/?session=${encodeURIComponent(sessionId)}).`;
 export const OFF_MESSAGE = "Screen control is off for this agent: the person turned it off. Do not look for another way; ask them. They can turn it on with the switch at the bottom of this agent's edit window, or in Settings > Agents: /?view=settings&section=agents";
 
 // Kept in memory when nothing else keeps it.

@@ -5089,7 +5089,7 @@
   "screenControl.stepWait": "wait",
   "screenControl.stepWindows": "list the windows",
   "screenControl.stop": "Stop",
-  "screenControl.stopHint": "Stop it now. This agent is paused until you press “Let it continue” in its conversation or its Computer tab. On this computer: Ctrl+{0}+Esc.",
+  "screenControl.stopHint": "Stop it now. This agent is paused until you press “Let it continue” in its conversation or its Screen tab. On this computer: Ctrl+{0}+Esc.",
   "screenControl.pausedTitle": "You stopped {0}",
   "screenControl.pausedByTitle": "{0} is paused with the agent that created it",
   "screenControl.pauseNotSaved": "The Stop could not be saved to disk. It holds now, but a server restart would lift it.",

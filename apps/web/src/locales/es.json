@@ -8339,7 +8339,7 @@
   "screenControl.stepWait": "espera",
   "screenControl.stepWindows": "listar las ventanas",
   "screenControl.stop": "Detener",
-  "screenControl.stopHint": "Detenlo ahora. Este agente queda en pausa hasta que pulses «Dejar continuar» en su conversación o en su pestaña Ordenador. En este equipo: Ctrl+{0}+Esc.",
+  "screenControl.stopHint": "Detenlo ahora. Este agente queda en pausa hasta que pulses «Dejar continuar» en su conversación o en su pestaña Pantalla. En este equipo: Ctrl+{0}+Esc.",
   "screenControl.pausedTitle": "Has detenido a {0}",
   "screenControl.pausedByTitle": "{0} está en pausa junto con el agente que lo creó",
   "screenControl.pauseNotSaved": "No se pudo guardar la detención en el disco. Se mantiene por ahora, pero un reinicio del servidor la levantaría.",

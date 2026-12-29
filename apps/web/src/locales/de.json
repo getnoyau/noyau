@@ -8339,7 +8339,7 @@
   "screenControl.stepWait": "warten",
   "screenControl.stepWindows": "die Fenster auflisten",
   "screenControl.stop": "Stoppen",
-  "screenControl.stopHint": "Jetzt stoppen. Dieser Agent bleibt pausiert, bis Sie in seiner Unterhaltung oder seinem Tab „Computer“ auf „Weitermachen lassen“ klicken. Auf diesem Computer: Ctrl+{0}+Esc.",
+  "screenControl.stopHint": "Jetzt stoppen. Dieser Agent bleibt pausiert, bis Sie in seiner Unterhaltung oder seinem Tab „Bildschirm“ auf „Weitermachen lassen“ klicken. Auf diesem Computer: Ctrl+{0}+Esc.",
   "screenControl.pausedTitle": "Sie haben {0} gestoppt",
   "screenControl.pausedByTitle": "{0} ist zusammen mit dem Agenten pausiert, der ihn erstellt hat",
   "screenControl.pauseNotSaved": "Das Stoppen konnte nicht gespeichert werden. Es gilt jetzt, aber ein Neustart des Servers würde es aufheben.",
