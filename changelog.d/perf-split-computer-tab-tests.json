@@ -1,6 +1,0 @@
-{
-  "kind": "patch",
-  "en": [
-    "Checks before a release are faster: the longest group of automatic tests now runs in five parts at the same time."
-  ]
-}

@@ -1,6 +1,0 @@
-{
-  "kind": "patch",
-  "en": [
-    "Checks before a release are faster: the site is not built and tested twice when nothing in it has changed since it last passed."
-  ]
-}

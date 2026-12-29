@@ -1,6 +1,0 @@
-{
-  "kind": "minor",
-  "en": [
-    "On Windows with the standard install, an agent can now use the Windows screen, mouse and keyboard, with the same approval cards, banner and stop shortcut as on Linux. Tried on a Windows 11 virtual machine."
-  ]
-}

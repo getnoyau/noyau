@@ -1,6 +1,0 @@
-{
-  "kind": "patch",
-  "en": [
-    "Let it continue now also lifts the agents a Stop had paused when the stopped agent has since switched engine, and one that cannot be saved no longer leaves the others paused."
-  ]
-}

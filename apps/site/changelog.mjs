@@ -5,7 +5,7 @@
 // package.json's version (test/changelog.test.js). A release translates it, then takes its notes from it (scripts/release-notes.mjs).
 export const CHANGELOG = [
   {
-    from: "0.384.3", to: "0.385.0", start: "2026-12-29", end: "2026-12-29",
+    from: "0.384.3", to: "0.386.0", start: "2026-12-29", end: "2026-12-29",
     en: { title: "Latest improvements", items: [
       "The website's plugin list shows Social 0.9.0.",
       "On a phone, pinned messages stay behind their pin button, whatever the screen size: tap it to see them.",
@@ -28,6 +28,15 @@ export const CHANGELOG = [
       "The copy on a paired computer now keeps the .env files of a project whose code has not changed, with their latest content.",
       "Editing only a .env file now starts the copy to a paired computer, and a .env file that is a link is listed as left out instead of being skipped silently.",
       "Comments: an answer on Facebook, Threads or TikTok leaves only when the connected account has the chosen handle or ID. A display name is no longer enough, because two accounts can have the same one. If your account was chosen by its name, the Comments page asks you to choose it again.",
+      "Automatic comments are now checked with your own Claude account when there is no model proxy, instead of being refused. A network says it is not ready when nothing can check its comments.",
+      "On Windows with the standard install, an agent can now use the Windows screen, mouse and keyboard, with the same approval cards, banner and stop shortcut as on Linux. Tried on a Windows 11 virtual machine.",
+      "Model gateway: the list of providers shows the type of each one in words again.",
+      "Copy now between paired machines is no longer ignored when you ask just as the previous copy finishes.",
+      "When a save is refused, its message now stays visible under the top bar while you scroll.",
+      "Let it continue now also lifts the agents a Stop had paused when the stopped agent has since switched engine, and one that cannot be saved no longer leaves the others paused.",
+      "Checks before a release are faster: the preview images of the site are drawn again only when something in them changes.",
+      "Checks before a release are faster: the site is not built and tested twice when nothing in it has changed since it last passed.",
+      "Checks before a release are faster: the longest group of automatic tests now runs in five parts at the same time.",
     ] },
   },
   {

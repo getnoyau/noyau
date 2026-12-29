@@ -1,6 +1,0 @@
-{
-  "kind": "patch",
-  "en": [
-    "When a save is refused, its message now stays visible under the top bar while you scroll."
-  ]
-}

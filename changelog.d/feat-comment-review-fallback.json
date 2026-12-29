@@ -1,6 +1,0 @@
-{
-  "kind": "patch",
-  "en": [
-    "Automatic comments are now checked with your own Claude account when there is no model proxy, instead of being refused. A network says it is not ready when nothing can check its comments."
-  ]
-}
