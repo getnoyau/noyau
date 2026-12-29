@@ -8,9 +8,19 @@ const USAGE = `Usage:
   node scripts/noyau-access.mjs status              The keys you were asked to create
   node scripts/noyau-access.mjs check <id>          The key is in the vault: Noyau tests it and connects it
   node scripts/noyau-access.mjs resume <id>         Take the work up again after waiting for the founder
+  node scripts/noyau-access.mjs account <id> <which> "<account shown>"  Compare it with the one the founder named
+  node scripts/noyau-access.mjs account <id> <which> "<account shown>" --founder-chose  The founder told you to use this one
   node scripts/noyau-access.mjs fail <id> <reason>  You cannot finish: one plain sentence for the founder
   node scripts/noyau-access.mjs fail <id> --missing  What the service needs first does not exist (only if your brief says so)`;
 const NEXT = { connected: "The key works and is connected. You are done.", "vault-locked": "The key is saved. The founder must unlock the vault to finish: they have been told. You are done." };
+// Why the screen was not given back, by where it was turned off.
+const SCREEN_OFF = {
+  agent: "The founder turned computer control off for you, and it does not come back by itself. Ask them to turn it on: your edit window, the computer control switch at the bottom. Then resume again.",
+  computer: "Computer control is turned off on this computer, and it does not come back by itself. Ask the founder to turn it on: Settings > Agent behaviour > Computer control. Then resume again.",
+};
+const compared = ({ account, named, found, matches }) => (matches
+  ? `${account}: "${found}" noted. Go on.`
+  : `Stop: the founder named the ${account} account "${named}", the page shows "${found}". Do nothing there. Ask with noyau-browser ask which account to use. They switch it themself: then report what the page shows. If they tell you to use this one, report it again with --founder-chose.`);
 const line = ({ id, service, status, error, label }) => [id, service, status, error || label].filter(Boolean).join(" · ");
 
 async function main([command = "status", id, ...words]) {
@@ -20,9 +30,13 @@ async function main([command = "status", id, ...words]) {
     const { setups } = await api("/api/agent/access-setups");
     return console.log(setups.map(line).join("\n") || "No key to create.");
   }
-  if (!id || !["check", "resume", "fail"].includes(command) || (command === "fail" && !words.length)) throw new Error(USAGE);
-  const setup = await api(`/api/agent/access-setups/${encodeURIComponent(id)}/${command}`, { method: "POST", body: JSON.stringify(command === "fail" ? words[0] === "--missing" ? { missing: true } : { reason: words.join(" ") } : {}) });
-  const next = command === "resume" && setup.status === "working" ? (setup.hasScreen === false ? "Your screen right could not be given back: ask the founder to turn computer control on for you, then resume again." : "You are back on it: look at the page as it is now and go on.") : NEXT[setup.status];
+  const needsWords = command === "fail" || command === "account";
+  if (!id || !["check", "resume", "fail", "account"].includes(command) || (needsWords && !words.length)) throw new Error(USAGE);
+  const [which, ...shown] = words.filter((word) => word !== "--founder-chose");
+  const asked = { fail: () => (words[0] === "--missing" ? { missing: true } : { reason: words.join(" ") }), account: () => ({ account: which, found: shown.join(" "), founderChose: words.includes("--founder-chose") }) };
+  const setup = await api(`/api/agent/access-setups/${encodeURIComponent(id)}/${command}`, { method: "POST", body: JSON.stringify(asked[command]?.() || {}) });
+  if (command === "account" && setup.account) return console.log(compared(setup));
+  const next = command === "resume" && setup.status === "working" ? (setup.hasScreen === false ? SCREEN_OFF[setup.screenOff] || SCREEN_OFF.agent : "You are back on it: look at the page as it is now and go on.") : NEXT[setup.status];
   console.log([line(setup), next].filter(Boolean).join("\n"));
 }
 

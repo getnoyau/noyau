@@ -15,6 +15,13 @@
 .nykey-note { margin-right: auto; }
 .nykey-share { display: grid; gap: var(--ny-space-2); }
 .nykey-share:not(:has(button, [role="alert"])) { display: none; }
+.nykey-before { display: grid; gap: var(--ny-space-3); min-width: 0; }
+.nykey-before > strong { font-size: var(--ny-text-sm); font-weight: var(--ny-weight-medium); }
+.nykey-before ul { display: grid; gap: var(--ny-space-2); margin: 0; padding-left: var(--ny-space-4); font-size: var(--ny-text-sm); }
+.nykey-before li small { display: block; color: var(--ny-text-muted); font-size: var(--ny-text-sm); }
+.nykey-before li a { display: inline-flex; align-items: center; gap: var(--ny-space-1); min-height: var(--ny-space-6); }
+.nykey-account { display: grid; justify-items: start; gap: var(--ny-space-2); font-size: var(--ny-text-sm); }
+.nykey-account > .nyp-field { justify-self: stretch; }
 .nykey-lock { min-height: 0; }
 .nykey-lock .vault-lock { margin-top: 0; }
 @keyframes nykey-turn { to { transform: rotate(360deg); } }

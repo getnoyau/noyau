@@ -139,6 +139,8 @@ test("the vault login is offered by name, and never guessed between two", async 
   } finally { await env.close(); }
 });
 
+const confirmAll = (service, accounts = {}) => ({ items: ACCESS_SERVICES[service].before.map((item) => item.id), accounts: Object.fromEntries(ACCESS_SERVICES[service].accounts.map((item) => [item.id, accounts[item.id] || ""])) });
+
 test("an agent that creates a key types only its own logins, each on its own site", async () => {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-key-login-"));
   try {
@@ -146,7 +148,7 @@ test("an agent that creates a key types only its own logins, each on its own sit
     const service = await new AccessSetupService({ file: path.join(dir, "s.json"), vaultScope: (id) => id, vault: { names: async () => ({ initialized: true, unlocked: true, entries: [] }) },
       deps: { project: () => ({ name: "Atlas" }), browsers: async () => ({ computer: false, chrome: true, missing: null }), agentAlive: () => true, startAgent: async (_profile, input) => { started.push(input.prompt); return { thread: { id: `agent-${started.length}` } }; }, stopAgent: async () => {} } }).load();
     const origin = { kind: "playbook", run: "r", access: "instagram" };
-    const { id } = await service.start("me", "p1", "instagram", { origin, logins: [{ network: "instagram", entry: "INSTAGRAM_ATLAS", hosts: ["instagram.com"] }] });
+    const { id } = await service.start("me", "p1", "instagram", { origin, logins: [{ network: "instagram", entry: "INSTAGRAM_ATLAS", hosts: ["instagram.com"] }], confirmed: confirmAll("instagram") });
     assert.match(started[0], /on instagram\.com, node \S*noyau-browser\.mjs fill-secret --name "INSTAGRAM_ATLAS"/);
     assert.match(started[0], /confirm sign-in/);
     const refusal = (fill, names = ["agent-1"]) => service.fillRefusal(names, { entry: "INSTAGRAM_ATLAS", url: "https://www.instagram.com/accounts/login/", ...fill });
@@ -158,7 +160,7 @@ test("an agent that creates a key types only its own logins, each on its own sit
     assert.match(refusal({}, ["agent-9"]), /not for the agent of a key/);
     await service.cancel("p1", id);
     assert.match(refusal({}), /not for the agent of a key/, "over: nothing more to type");
-    await service.start("me", "p1", "youtube", { origin });
+    await service.start("me", "p1", "youtube", { confirmed: confirmAll("youtube"), origin });
     assert.doesNotMatch(started[1], /Sign-in from the vault/);
   } finally { await fs.rm(dir, { recursive: true, force: true }); }
 });

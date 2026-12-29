@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import React, { useCallback, useEffect, useRef, useState } from "react";
+import { AccessBefore } from "./access-before.jsx";
 import { AppIcon } from "./app-icon.jsx";
 import { openChromeSettings } from "./chrome-agents.jsx";
 import { LANGUAGE, tr } from "./i18n.js";
@@ -28,6 +29,8 @@ function Parts({ service }) {
     <div><strong>{tr("accessCreate.youDo")}</strong><ul>{service.founder.map((item) => <li key={pick(item)}>{pick(item)}</li>)}</ul></div>
   </div>;
 }
+
+const openAgentSettings = (sessionId) => window.dispatchEvent(new CustomEvent("noyau:edit-agent", { detail: { sessionId } }));
 
 // A key just connected for a playbook: the installed plugins that take the same one, one tap each, never alone.
 function AlsoUse({ api, serviceId, used, busy, variant = "primary", onUse }) {
@@ -80,6 +83,8 @@ export function AccessCreate({ api, project, serviceId, origin, logins = [], unl
   // The service refused the key the vault holds: only a new one is offered then.
   const [isRefused, setRefused] = useState(false);
   const [vault, setVault] = useState(null);
+  // The click that waits for the prerequisites to be confirmed: { use }.
+  const [asking, setAsking] = useState(null);
   const path = setupsPath(project.id);
   const vaultPath = `/api/projects/${encodeURIComponent(project.id)}/vault`;
   const seen = useRef("");
@@ -113,12 +118,12 @@ export function AccessCreate({ api, project, serviceId, origin, logins = [], unl
 
   const run = async (what, work) => {
     setBusy(what); setError("");
-    try { put((await work()).setup); }
-    catch (failure) { setError(failure.message); if (failure.status === 423) void readVault(); if (what === "stored" && failure.status === 409) setRefused(true); }
+    try { put((await work()).setup); setAsking(null); }
+    catch (failure) { if (failure.code === "confirm-first") return setAsking({ use: undefined }); setError(failure.message); if (failure.status === 423) void readVault(); if (what === "stored" && failure.status === 409) setRefused(true); }
     finally { setBusy(""); }
   };
-  const post = (from, use) => api(path, { method: "POST", body: JSON.stringify({ service: serviceId, ...from, ...(use ? { use } : {}), ...(isolated ? { browser: "chromium" } : {}), founderLanguage: LANGUAGE }) });
-  const start = (use) => run("start", () => post(origin, use));
+  const post = (from, use, confirmed) => api(path, { method: "POST", body: JSON.stringify({ service: serviceId, ...from, ...(use ? { use } : {}), ...(confirmed ? { confirmed } : {}), ...(isolated ? { browser: "chromium" } : {}), founderLanguage: LANGUAGE }) });
+  const start = (use, confirmed) => run("start", () => post(origin, use, confirmed));
   const useStored = () => run("stored", () => post(origin, "vault"));
   const share = (plugin, connection) => run(`share:${plugin}`, () => post({ plugin, connection }, "vault"));
   const check = () => run("check", () => api(`${path}/${encodeURIComponent(setup.id)}/check`, { method: "POST", body: "{}" }));
@@ -135,8 +140,14 @@ export function AccessCreate({ api, project, serviceId, origin, logins = [], unl
   const failure = error && <Banner tone="error">{error}</Banner>;
   const lock = <div className="vault-view nykey-lock"><LockScreen initialized={vault?.initialized !== false} projectName={project.name} call={(route, options) => api(vaultPath + route, options)} onOpen={opened} /></div>;
 
+  const before = asking && service.before && <AccessBefore service={service} known={data.known} given={setup?.confirmed} busy={busy === "start"} onBack={() => setAsking(null)} onConfirm={(confirmed) => start(asking.use, confirmed)} />;
+  const screenOff = setup?.screenOff && <Banner tone="warning">{tr(setup.screenOff === "computer" ? "accessCreate.screenOffComputer" : "accessCreate.screenOffAgent")}<span className="nykey-browsers">
+    <Button size="sm" onClick={() => (setup.screenOff === "computer" ? openComputerSetup() : openAgentSettings(setup.agentId))}>{tr(setup.screenOff === "computer" ? "computerSetup.title" : "accessCreate.agentSettings")}</Button>
+  </span></Banner>;
+
   if (setup?.status === "working") return <div className="nykey" data-testid="access-create" data-status="working">
     <p className="nykey-now" role="status"><AppIcon name="spinner" size={16} /><span><strong>{tr("accessCreate.working", service.name)}</strong><small>{tr("accessCreate.workingHint")}</small></span></p>
+    {screenOff}
     {failure}
     <div className="nykey-actions">
       <Button variant="ghost" busy={busy === "cancel"} onClick={cancel}>{tr("accessCreate.stop")}</Button>
@@ -148,6 +159,7 @@ export function AccessCreate({ api, project, serviceId, origin, logins = [], unl
     {failure}
     {vault?.unlocked || !unlock ? <div className="nykey-actions"><Button variant="primary" busy={busy === "check"} onClick={check}>{tr("accessCreate.checkKey")}</Button></div> : lock}
   </div>;
+  if (before) return <div className="nykey" data-testid="access-create" data-status="confirming">{note}{failure}{before}</div>;
   if (setup?.status === "connected" && (!busy || busy.startsWith("share:"))) return <div className="nykey" data-testid="access-create" data-status="connected">
     <Banner tone="success" title={tr("accessCreate.connected", service.name)}>{tr("accessCreate.connectedHint")}</Banner>
     {note}
@@ -190,8 +202,8 @@ export function AccessCreate({ api, project, serviceId, origin, logins = [], unl
         {isolated && <span className="nykey-note">{tr("playbooks.isolatedChosen")}</span>}
         {isStored && <Button variant="primary" busy={busy === "stored"} onClick={useStored}>{tr("accessCreate.useStored")}</Button>}
         {service.isStored
-          ? <Button variant={isStored ? "secondary" : "primary"} busy={busy === "start"} disabled={notReady} onClick={() => start("new")}>{tr("accessCreate.createNew")}</Button>
-          : <Button variant="primary" busy={busy === "start"} disabled={notReady} onClick={() => start()}>{setup?.status === "failed" ? tr("accessCreate.tryAgain") : tr("accessCreate.create")}</Button>}
+          ? <Button variant={isStored ? "secondary" : "primary"} busy={busy === "start"} disabled={notReady} onClick={() => setAsking({ use: "new" })}>{tr("accessCreate.createNew")}</Button>
+          : <Button variant="primary" busy={busy === "start"} disabled={notReady} onClick={() => setAsking({})}>{setup?.status === "failed" ? tr("accessCreate.tryAgain") : tr("accessCreate.create")}</Button>}
       </div>
     </>}
   </div>;

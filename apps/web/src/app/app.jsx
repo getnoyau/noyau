@@ -354,6 +354,11 @@ export function App() {
     }
   }, []);
   useEffect(() => {
+    const onEditAgent = (event) => setEditingId(event.detail?.sessionId || null);
+    window.addEventListener("noyau:edit-agent", onEditAgent);
+    return () => window.removeEventListener("noyau:edit-agent", onEditAgent);
+  }, []);
+  useEffect(() => {
     const onCreateEvent = (event) => createFrom(event.detail?.kind, event.detail?.projectId || null);
     window.addEventListener("noyau:create", onCreateEvent);
     return () => window.removeEventListener("noyau:create", onCreateEvent);

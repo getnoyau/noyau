@@ -25,11 +25,23 @@ const fail = (message, statusCode = 400, code) => Object.assign(new Error(messag
 const list = (value) => (Array.isArray(value) ? value : []);
 const clean = (value, max = MAX_ERROR) => String(value ?? "").trim().replace(/\s+/g, " ").slice(0, max);
 const keyOf = (projectId, serviceId) => `${projectId}:${serviceId}`;
+const MAX_ACCOUNT = 80;
+const NO_CONFIRMATION = "Confirm what is needed first: no agent starts before.";
+// What the person confirmed, checked against what this service asks: every prerequisite, and for each account a name or
+// "" for the one signed in. null when something is left out.
+export function confirmationOf(serviceId, confirmed) {
+  const { before, accounts } = accessService(serviceId);
+  const items = new Set(list(confirmed?.items));
+  if (!before.every((item) => items.has(item.id))) return null;
+  if (!accounts.every((item) => typeof confirmed.accounts?.[item.id] === "string")) return null;
+  return Object.fromEntries(accounts.map((item) => [item.id, clean(confirmed.accounts[item.id], MAX_ACCOUNT)]));
+}
+const sameAccount = (a, b) => a.replace(/^@/, "").toLowerCase() === b.replace(/^@/, "").toLowerCase();
 const fingerprint = (value) => crypto.createHash("sha256").update(value).digest("hex");
 
 export class AccessSetupService {
-  // deps: project(id), browsers(profileId, projectId) -> { computer, chrome, missing }, probe(), grantScreen(agentId, setupId), regrantScreen(agentId, setupId) -> false when the person stopped it, releaseScreen(agentId, setupId),
-  // startAgent(profileId, { prompt, project, name }), sendAgent(profileId, id, message), stopAgent(profileId, id), agentAlive(id),
+  // deps: project(id), browsers(profileId, projectId) -> { computer, chrome, missing }, probe(), grantScreen(agentId, setupId), regrantScreen(agentId, setupId) -> true | "off" (turned off by the person) | "paused", releaseScreen(agentId, setupId),
+  // screenOff(agentId) -> "computer" | "agent" | null, startAgent(profileId, { prompt, project, name }), sendAgent(profileId, id, message), stopAgent(profileId, id), agentAlive(id),
   // deliver(setup, origin, use) -> { ok, error? } where use(consume) gives the key to consume only, notify(setup).
   constructor({ file, vault, vaultScope, deps, fetchImpl, now = () => Date.now(), scriptDir = "scripts" }) {
     this.store = new SessionStore(file);
@@ -78,11 +90,17 @@ export class AccessSetupService {
   view(setup) {
     const isGone = setup.status === "working" && Boolean(setup.agentId) && !this.deps.agentAlive(setup.agentId);
     return {
-      id: setup.id, service: setup.service, status: isGone ? "failed" : setup.status, error: isGone ? AGENT_GONE : setup.error, isMissing: Boolean(setup.isMissing), label: setup.label,
+      id: setup.id, service: setup.service, status: isGone ? "failed" : setup.status, ...(setup.confirmed ? { confirmed: setup.confirmed } : {}), ...this.screenOffOf(setup), error: isGone ? AGENT_GONE : setup.error, isMissing: Boolean(setup.isMissing), label: setup.label,
       agentId: setup.agentId, updatedAt: setup.updatedAt,
       // served: they got this key before; nothing is delivered to them again.
       origins: [...setup.origins, ...list(setup.served).map((origin) => ({ ...origin, served: true }))].map(({ kind, run, plugin, served }) => ({ kind, ...(run ? { run } : {}), ...(plugin ? { plugin } : {}), ...(served ? { served } : {}) })),
     };
+  }
+
+  // The person turned computer control off while the work waits: it does not come back by itself, the window says where.
+  screenOffOf(setup) {
+    const where = setup.way === "screen" && setup.status === "working" && setup.agentId ? this.deps.screenOff?.(setup.agentId) : null;
+    return where ? { screenOff: where } : {};
   }
 
   isLive(setup) { return Boolean(setup) && LIVE.includes(this.view(setup).status); }
@@ -179,24 +197,27 @@ export class AccessSetupService {
     return list(setup.former).some((past) => past.id === id && names.includes(past.agentId)) ? "former" : null;
   }
 
-  // Back to work with what the work needs. false: the person stopped this agent's screen, or it cannot have it.
+  // Back to work with what the work needs. -> true, or why the screen stays taken: "off" | "paused".
   async revive(setup, change = {}) {
     await this.save(setup, { ...change, status: "working", error: null, isMissing: false });
-    return setup.way !== "screen" || !setup.agentId || await this.deps.regrantScreen(setup.agentId, setup.id);
+    return setup.way !== "screen" || !setup.agentId ? true : this.deps.regrantScreen(setup.agentId, setup.id);
   }
 
   // A new click while the agent of the failed work is still there: the same conversation goes on. null: start another.
-  async continueWith(setup, { origin, browser, founderLanguage, logins, isFresh }) {
+  async continueWith(setup, { origin, browser, founderLanguage, logins, isFresh, confirmed }) {
     if (!setup.origins.some((item) => JSON.stringify(item) === JSON.stringify(origin))) setup.origins = [...setup.origins, origin];
     if (!isFresh && await this.storedEntry(setup)) {
       const result = await this.verify(setup);
       if (result.ok) return this.view(await this.finish(setup, result));
       if (!result.refused) throw fail(result.error, 502);
     }
+    if (!confirmed) throw fail(NO_CONFIRMATION, 409, "confirm-first");
     const way = await this.browserFor(setup.profileId, setup.projectId, browser);
+    // Another account may have been named: what the agent reported before no longer counts.
+    Object.assign(setup, { confirmed, found: {} });
     if (isFresh && !this.replaced.has(setup.id)) await this.noteReplaced(setup);
-    const hasScreen = await this.revive(setup, { way, logins, isFresh, served: [], ...(founderLanguage ? { founderLanguage } : {}) });
-    const isTold = hasScreen && await Promise.resolve(this.deps.sendAgent(setup.profileId, setup.agentId, goOn(this.brief(setup)))).then(() => true, () => false);
+    const screen = await this.revive(setup, { way, logins, isFresh, served: [], ...(founderLanguage ? { founderLanguage } : {}) });
+    const isTold = screen === true && await Promise.resolve(this.deps.sendAgent(setup.profileId, setup.agentId, goOn(this.brief(setup)))).then(() => true, () => false);
     if (isTold) return this.view(setup);
     await this.save(setup, { status: "failed", error: AGENT_GONE });
     return null;
@@ -204,9 +225,10 @@ export class AccessSetupService {
 
   // use: "vault" connects the key the vault holds and never starts an agent; "new" creates one even so; else a stored key
   // that works is used and one the service refuses is replaced.
-  start(profileId, projectId, serviceId, { origin, browser = "chrome", founderLanguage = null, logins = [], use = null } = {}) {
+  start(profileId, projectId, serviceId, { origin, browser = "chrome", founderLanguage = null, logins = [], use = null, confirmed = null } = {}) {
     const service = accessService(serviceId);
     if (!service) throw fail("Noyau cannot create a key for this service.", 404);
+    const accounts = confirmationOf(serviceId, confirmed);
     return this.serial(keyOf(projectId, serviceId), async () => {
       const current = this.store.get(keyOf(projectId, serviceId));
       if (this.isLive(current)) {
@@ -217,7 +239,7 @@ export class AccessSetupService {
       if (!initialized || !unlocked) throw fail("Unlock this project's vault first: the key goes there.", 423, "vault-locked");
       const language = /^[a-z]{2}(?:-[A-Z]{2})?$/.test(String(founderLanguage || "")) ? founderLanguage : null;
       if (use !== "vault" && current?.status === "failed" && current.agentId && this.deps.agentAlive(current.agentId)) {
-        const resumed = await this.continueWith(current, { origin, browser, founderLanguage: language, logins, isFresh: use === "new" || Boolean(current.isFresh) });
+        const resumed = await this.continueWith(current, { origin, browser, founderLanguage: language, logins, isFresh: use === "new" || Boolean(current.isFresh), confirmed: accounts });
         if (resumed) return resumed;
       }
       const at = this.now();
@@ -242,6 +264,8 @@ export class AccessSetupService {
         if (!result.refused) throw fail(result.error, 502);
         if (use === "vault") throw fail(`The key in the vault does not work: ${result.error}`, 409, "key-refused");
       } else if (use === "vault") throw fail("This project's vault holds no key for this service.", 404, "no-key");
+      if (!accounts) throw fail(NO_CONFIRMATION, 409, "confirm-first");
+      setup.confirmed = accounts;
       setup.way = await this.browserFor(profileId, projectId, browser);
       // Saved before the agent starts: its first call must find it.
       await this.save(setup);
@@ -264,9 +288,34 @@ export class AccessSetupService {
       const setup = this.find(projectId, id);
       if (setup.status === "cancelled") throw fail(CANCELLED, 409);
       if (caller !== "own" || !["working", "failed"].includes(setup.status)) return this.view(setup);
-      const hasScreen = await this.revive(setup);
-      return { ...this.view(setup), hasScreen };
+      const screen = await this.revive(setup);
+      return { ...this.view(setup), hasScreen: screen === true, ...(screen === true ? {} : { screen, screenOff: this.deps.screenOff?.(setup.agentId) || "agent" }) };
     });
+  }
+
+  // The agent says which account it found signed in. One that is not the named one stops it until the person has spoken.
+  report(projectId, id, { account, found, isChosen = false }) {
+    const { service } = this.find(projectId, id);
+    return this.serial(keyOf(projectId, service), async () => {
+      const setup = this.find(projectId, id);
+      const { accounts, name } = accessService(service);
+      const target = accounts.find((item) => item.id === account);
+      const seen = clean(found, MAX_ACCOUNT);
+      if (!target || !seen) throw fail(`Say which account of ${name} and what the page shows: ${accounts.map((item) => item.id).join(" or ")}.`);
+      if (setup.status === "cancelled") throw fail(CANCELLED, 409);
+      const named = setup.confirmed?.[account] || "";
+      const matches = !named || sameAccount(named, seen) || isChosen;
+      await this.save(setup, { found: { ...setup.found, [account]: { name: seen, matches } } });
+      return { ...this.view(setup), account: target.name, named, found: seen, matches };
+    });
+  }
+
+  // A named account the agent has not found, or found different: its key is not connected.
+  assertAccounts(setup) {
+    for (const { id, name } of accessService(setup.service).accounts) {
+      const named = setup.confirmed?.[id];
+      if (named && !setup.found?.[id]?.matches) throw fail(`The founder named the ${name} account "${named}". Say which one is signed in with the account command (${id}), and if it differs, ask the founder before going on.`, 409, "account-unconfirmed");
+    }
   }
 
   // Checks the key in the vault, then hands it over. Called by the agent, or by the founder once the vault is unlocked.
@@ -279,6 +328,7 @@ export class AccessSetupService {
       if (setup.status === "cancelled" && caller !== "owner") throw fail(CANCELLED, 409);
       if (setup.status === "failed" && caller === "own") await this.revive(setup);
       else if (!LIVE.includes(setup.status) && !(setup.status === "failed" && caller === "former")) throw fail("This key creation is over.", 409);
+      if (caller !== "owner") this.assertAccounts(setup);
       let result;
       try {
         await this.assertNewKey(setup);
@@ -333,6 +383,20 @@ export class AccessSetupService {
 
   tell(setup) { Promise.resolve(this.deps.notify?.(this.view(setup), setup)).catch(() => {}); }
 
+  // What the person confirmed, so that the agent does not ask again, and the accounts it has to look for.
+  confirmedLines(setup, script) {
+    const service = accessService(setup.service);
+    return [
+      `The founder confirmed before you started, do not ask again: ${service.before.map((item) => item.need.en).join("; ")}.`,
+      ...service.accounts.map(({ id, name }) => {
+        const named = setup.confirmed?.[id];
+        return named
+          ? `${name} account: the founder named ${JSON.stringify(named)}. As soon as the site shows who is signed in, and before doing anything there, run ${script("noyau-access.mjs")} account ${setup.id} ${id} "<the account the page shows>". If it says they differ, stop and ask. Never sign in, out or switch account yourself.`
+          : `${name} account: the founder said to use the one already signed in. Never sign out or switch account yourself; name the one you used in your last line.`;
+      }),
+    ];
+  }
+
   brief(setup) {
     const service = accessService(setup.service);
     const script = (name) => `node ${this.scriptDir}/${name}`;
@@ -340,6 +404,8 @@ export class AccessSetupService {
     return [
       `# Create the ${service.name} API key of the project "${project}"`,
       `The founder clicked "Create it for me": create one API key on ${service.url} and store it in this project's vault. Do nothing else on that account.`,
+      "",
+      ...this.confirmedLines(setup, script),
       "",
       "Steps:",
       ...service.recipe.map((step, index) => `${index + 1}. ${step.replace("<project>", project)}`),

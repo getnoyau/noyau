@@ -8,6 +8,7 @@ import express from "express";
 import { AccessSetupService } from "./access-setup.js";
 import { accessSetupRoutes, agentAccessSetupRoutes } from "./access-setup-routes.js";
 import { VaultService } from "./vault.js";
+import { ACCESS_SERVICES } from "../../packages/shared/access-services.js";
 
 const GOOD = `sk_${"0123456789abcdef".repeat(4)}`;
 const OLD = `sk_${"fedcba9876543210".repeat(4)}`;
@@ -15,6 +16,8 @@ const SCOPE = "project-p1";
 const PASSWORD = "correct horse battery";
 const RUN = { kind: "playbook", run: "r1", access: "zernio" };
 const PLUGIN = { kind: "plugin", plugin: "social", connection: "zernio" };
+const confirmAll = (service, accounts = {}) => ({ items: ACCESS_SERVICES[service].before.map((item) => item.id), accounts: Object.fromEntries(ACCESS_SERVICES[service].accounts.map((item) => [item.id, accounts[item.id] || ""])) });
+const CONFIRMED = confirmAll("zernio");
 
 async function setup({ chrome = true, computer = false, answers = true, down = false } = {}) {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-access-setup-"));
@@ -33,7 +36,7 @@ async function setup({ chrome = true, computer = false, answers = true, down = f
       project: () => ({ name: "Atlas" }), browsers: async () => ({ computer: env.computer, chrome: env.chrome, missing: env.computer ? null : { code: "screenOff", action: "computer", message: "Computer control is turned off: turn it on first." } }),
       probe: async () => (env.answers ? { ok: true } : { ok: false, message: "no picture" }),
       grantScreen: async (agent, id) => { env.granted.push([agent, id]); },
-      regrantScreen: async (agent, id) => { env.regranted.push([agent, id]); return !env.isStopped; },
+      regrantScreen: async (agent, id) => { env.regranted.push([agent, id]); return env.isStopped ? "off" : true; }, screenOff: () => (env.isStopped ? "agent" : null),
       sendAgent: async (_profile, agent, message) => { if (env.isUnreachable) throw new Error("gone"); env.sent.push([agent, message]); },
       releaseScreen: async (agent, id) => { env.released.push([agent, id]); }, agentAlive: (id) => env.alive.has(id),
       startAgent: async (_profile, input) => { env.started.push(input); const id = `agent-${env.started.length}`; env.alive.add(id); return { thread: { id } }; },
@@ -42,7 +45,7 @@ async function setup({ chrome = true, computer = false, answers = true, down = f
       notify: async (view) => { env.told.push(view.status); },
     },
   }).load();
-  env.start = (options = {}) => env.service.start("me", "p1", "zernio", { origin: RUN, ...options });
+  env.start = (options = {}) => env.service.start("me", "p1", "zernio", { origin: RUN, confirmed: CONFIRMED, ...options });
   env.close = () => fs.rm(dir, { recursive: true, force: true });
   return env;
 }
@@ -213,7 +216,7 @@ test("routes: the owner starts it, only its own agent ends it, tokens are refuse
   };
   const base = "/api/projects/p1/access-setups";
   try {
-    const start = (headers = {}) => call("POST", base, { body: { service: "zernio" }, ...headers });
+    const start = (headers = {}) => call("POST", base, { body: { service: "zernio", confirmed: CONFIRMED }, ...headers });
     for (const [headers, status] of [[{ "x-agent": "agent-1" }, 403], [{ "x-token": "t" }, 403], [{ "x-profile": "guest" }, 403], [{ "x-profile": "other" }, 404]]) assert.equal((await start(headers)).status, status);
     assert.equal((await call("POST", base, { body: { service: "constructor" } })).status, 404);
     await save(env, GOOD);
@@ -296,13 +299,13 @@ test("an agent that created a key takes no picture afterwards: failed, cancelled
 });
 
 test("LinkedIn without a company page: the founder reads why in their language and where to create one; other services have no such end", async () => {
-  const { ACCESS_SERVICES, publicService } = await import("../../packages/shared/access-services.js");
+  const { publicService } = await import("../../packages/shared/access-services.js");
   const env = await setup();
   try {
     const { needs } = ACCESS_SERVICES.linkedin;
     await fs.access(new URL(`../../playbooks/${needs.playbook}.json`, import.meta.url));
     for (const language of ["en", "fr", "es", "de"]) assert.ok(needs.missing[language], language);
-    const { id } = await env.service.start("owner", "p1", "linkedin", { origin: { kind: "plugin", plugin: "social", connection: "linkedin" }, founderLanguage: "fr" });
+    const { id } = await env.service.start("owner", "p1", "linkedin", { origin: { kind: "plugin", plugin: "social", connection: "linkedin" }, founderLanguage: "fr", confirmed: confirmAll("linkedin") });
     const brief = env.service.brief({ id, service: "linkedin", projectId: "p1" }, "chrome");
     assert.match(brief, new RegExp(`manages no company Page: .*noyau-access.mjs fail ${id} --missing`));
     const ended = await env.service.failed("p1", id, "", { isMissing: true });
@@ -476,5 +479,76 @@ test("a new key asked: the former one of the vault does not pass for it", async 
     await save(env, OLD);
     await assert.rejects(env.service.check("p1", id, { caller: "own" }), (error) => error.code === "key-refused", "another key is checked as usual");
     assert.doesNotMatch(await fs.readFile(path.join(env.dir, "access-setups.json"), "utf8"), /[0-9a-f]{64}/);
+  } finally { await env.close(); }
+});
+
+test("no agent starts, and none is taken up again, before every prerequisite and account is confirmed", async () => {
+  const env = await setup();
+  try {
+    for (const confirmed of [null, { items: [], accounts: { zernio: "" } }, { items: ["zernio"] }, { items: ["zernio"], accounts: {} }, { items: ["zernio"], accounts: { zernio: null } }]) {
+      await assert.rejects(env.start({ confirmed }), (error) => error.code === "confirm-first" && error.statusCode === 409, JSON.stringify(confirmed));
+    }
+    assert.deepEqual([env.started.length, env.granted.length, env.service.list("p1").length], [0, 0, 0]);
+    const { id } = await env.start();
+    await env.service.failed("p1", id, "No answer.");
+    await assert.rejects(env.start({ confirmed: null }), (error) => error.code === "confirm-first");
+    assert.deepEqual([env.started.length, env.sent.length, env.service.list("p1")[0].status], [1, 0, "failed"]);
+    // A key the vault already holds needs no agent, so nothing to confirm.
+    await save(env, GOOD);
+    assert.equal((await env.start({ confirmed: null })).status, "connected");
+    assert.equal(env.started.length, 1);
+  } finally { await env.close(); }
+});
+
+test("a named account other than the one signed in stops the agent until the founder has spoken", async () => {
+  const env = await setup();
+  try {
+    const { id, confirmed } = await env.start({ confirmed: confirmAll("zernio", { zernio: "@Atlas" }) });
+    assert.deepEqual(confirmed, { zernio: "@Atlas" });
+    assert.match(env.started[0].prompt, new RegExp(`the founder named "@Atlas"[^\\n]*noyau-access.mjs account ${id} zernio`));
+    assert.match(env.started[0].prompt, /do not ask again: A Zernio account/);
+    await save(env, GOOD);
+    const check = () => env.service.check("p1", id, { caller: "own" });
+    await assert.rejects(check(), (error) => error.code === "account-unconfirmed");
+    const other = await env.service.report("p1", id, { account: "zernio", found: "perso" });
+    assert.deepEqual([other.matches, other.named, other.found], [false, "@Atlas", "perso"]);
+    await assert.rejects(check(), (error) => error.code === "account-unconfirmed");
+    assert.equal(env.delivered.length, 0);
+    assert.equal((await env.service.report("p1", id, { account: "zernio", found: "atlas" })).matches, true);
+    assert.equal((await check()).status, "connected");
+    await assert.rejects(env.service.report("p1", id, { account: "bank", found: "x" }), /Say which account/);
+  } finally { await env.close(); }
+});
+
+test("the founder can keep the account found, and the one signed in needs no report", async () => {
+  const env = await setup();
+  try {
+    const first = await env.start({ confirmed: confirmAll("zernio", { zernio: "atlas" }) });
+    assert.equal((await env.service.report("p1", first.id, { account: "zernio", found: "perso", isChosen: true })).matches, true);
+    await save(env, GOOD);
+    assert.equal((await env.service.check("p1", first.id, { caller: "own" })).status, "connected");
+    await env.close();
+  } finally { await env.close(); }
+  const signed = await setup();
+  try {
+    const { id } = await signed.start();
+    assert.match(signed.started[0].prompt, /use the one already signed in/);
+    await save(signed, GOOD);
+    assert.equal((await signed.service.check("p1", id, { caller: "own" })).status, "connected");
+  } finally { await signed.close(); }
+});
+
+test("computer control turned off stays off on resume, and the reply says where it was turned off", async () => {
+  const env = await setup({ computer: true });
+  try {
+    const { id } = await env.start();
+    env.isStopped = true;
+    assert.equal(env.service.list("p1")[0].screenOff, "agent");
+    const resumed = await env.service.resume("p1", id);
+    assert.deepEqual([resumed.hasScreen, resumed.screen, resumed.screenOff], [false, "off", "agent"]);
+    assert.equal(env.granted.length, 1, "nothing gave the right again");
+    env.isStopped = false;
+    assert.equal((await env.service.resume("p1", id)).hasScreen, true);
+    assert.equal(env.service.list("p1")[0].screenOff, undefined);
   } finally { await env.close(); }
 });

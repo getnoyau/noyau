@@ -2788,9 +2788,11 @@ const accessSetups = await new AccessSetupService({
     browsers: keyBrowsers,
     probe: () => screenControl.probe(),
     grantScreen: async (agentId, setupId) => { for (const id of sessionIdsOfAgent(agentId)) await playbookScreen.mark(id, setupId); },
-    // allow, not mark: the right was taken back, and one the founder stopped stays off.
-    regrantScreen: async (agentId, setupId) => (await Promise.all(sessionIdsOfAgent(agentId).map((id) => playbookScreen.allow(id, setupId)))).some(Boolean),
+    // allow, not mark: the right was taken back, and one the founder turned off stays off.
+    regrantScreen: async (agentId, setupId) => (await Promise.all(sessionIdsOfAgent(agentId).map((id) => playbookScreen.allow(id, setupId)))).some(Boolean) && screenControl.isMasterOn() ? true : "off",
     releaseScreen: async (agentId, setupId) => { for (const id of sessionIdsOfAgent(agentId)) await playbookScreen.takeBack(id, setupId); },
+    // Who turned it off: the master switch of this computer, or this agent's own.
+    screenOff: (agentId) => (!screenControl.isMasterOn() ? "computer" : sessionIdsOfAgent(agentId).some((id) => store.get(id)?.screenControl === false) ? "agent" : null),
     startAgent: (profileId, input) => threadService.start(profileId, { ...input, full: true, callerName: "Noyau" }),
     sendAgent: (profileId, id, message) => threadService.send(profileId, id, { message, full: true, callerName: "Noyau" }),
     stopAgent: (profileId, id) => threadService.stop(profileId, id, { full: true }),
@@ -2830,6 +2832,7 @@ app.use("/api/agent/access-setups", agentAccessSetupRoutes({
 app.use("/api", accessSetupRoutes({
   setups: accessSetups, ownerProject: (request) => ownerAccess.requireOwner(request), canUseVault: (profileId) => profileService.can(profileId, "vault"),
   browsers: keyBrowsers,
+  profilesOf: (projectId) => playbooks.provenProfiles(projectId),
   loginsOf: async (projectId, origin) => (origin.kind === "playbook" ? playbooks.accessLogins(projectId, origin.run, origin.access) : []),
   originOf: (projectId, profileId, { run, access, plugin, connection }, service) => {
     if (run) {

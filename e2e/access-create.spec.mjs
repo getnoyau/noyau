@@ -16,6 +16,7 @@ const BOOK = validatePlaybook(JSON.parse(fs.readFileSync(new URL("../playbooks/x
 const VIEWS = [{ tag: "desktop", width: 1280, height: 860 }, { tag: "phone", width: 390, height: 844 }];
 const SETUPS = "/api/projects/shop/access-setups";
 
+const CONFIRMED = { items: ["zernio"], accounts: { zernio: "" } };
 const OFF = { code: "screenOff", action: "computer", message: "Computer control is turned off: turn it on first." };
 async function mockServer(page, { browsers = { computer: true, chrome: false, missing: null }, unlocked = true } = {}) {
   const server = { browsers, unlocked, setup: null, present: false, calls: [], refuse: null, stored: null, refusedKey: null, plugins: [] };
@@ -34,7 +35,7 @@ async function mockServer(page, { browsers = { computer: true, chrome: false, mi
     if (pathname === "/api/projects/shop/vault/unlock") { server.unlocked = true; return json({ token: "vault-token" }); }
     if (pathname === SETUPS && method === "GET") {
       const services = Object.values(ACCESS_SERVICES).map((service) => ({ ...publicService(service), ...(server.stored && service.id === "zernio" ? { isStored: true, storedEntry: server.stored } : {}) }));
-      return json({ services, setups: server.setup ? [server.setup] : [], browsers: server.browsers, vaultLocked: !server.unlocked });
+      return json({ services, known: server.known, setups: server.setup ? [server.setup] : [], browsers: server.browsers, vaultLocked: !server.unlocked });
     }
     if (pathname === "/api/plugins/contributions") return json({ plugins: server.plugins });
     if (pathname === SETUPS) {
@@ -48,6 +49,7 @@ async function mockServer(page, { browsers = { computer: true, chrome: false, mi
       }
       if (server.refuse) return json({ error: server.refuse }, 502);
       server.to("working");
+      server.setup.service = body.service;
       return json({ setup: server.setup });
     }
     if (pathname === `${SETUPS}/acs-1/check`) { server.present = true; server.to("connected"); return json({ setup: server.setup }); }
@@ -91,14 +93,16 @@ for (const { tag, ...viewport } of VIEWS) for (const theme of ["noyau", "light"]
     await way.getByText("Create it for me").click();
 
     await card.getByRole("button", { name: "Create it for me" }).click();
+    await card.getByRole("button", { name: "I have all this, start" }).click();
     await expect(card).toHaveAttribute("data-status", "working");
-    expect(server.calls.at(-1)).toEqual({ method: "POST", pathname: SETUPS, body: { service: "zernio", run: "run-1", access: "zernio", founderLanguage: "en" } });
+    expect(server.calls.at(-1)).toEqual({ method: "POST", pathname: SETUPS, body: { service: "zernio", run: "run-1", access: "zernio", confirmed: CONFIRMED, founderLanguage: "en" } });
     await look(page, "playbook-working", ".pb-access");
 
     server.to("failed", "Zernio asked for a payment card.");
     await expect(card).toContainText("Zernio asked for a payment card.");
     await look(page, "playbook-failed", ".pb-access");
     await card.getByRole("button", { name: "Try again" }).click();
+    await card.getByRole("button", { name: "I have all this, start" }).click();
     await expect(card).toHaveAttribute("data-status", "working");
 
     server.present = true;
@@ -138,15 +142,17 @@ for (const { tag, ...viewport } of VIEWS) for (const theme of ["noyau", "light"]
     await card.getByRole("button", { name: /isolated/i }).click();
     server.refuse = "Zernio does not answer. Try again later.";
     await create.click();
+    await card.getByRole("button", { name: "I have all this, start" }).click();
     await expect(card).toContainText("Zernio does not answer.");
     server.refuse = null;
-    await create.click();
+    await card.getByRole("button", { name: "I have all this, start" }).click();
     await expect(card).toHaveAttribute("data-status", "working");
-    expect(server.calls.at(-1).body).toEqual({ service: "zernio", plugin: "social", connection: "zernio", browser: "chromium", founderLanguage: "en" });
+    expect(server.calls.at(-1).body).toEqual({ service: "zernio", plugin: "social", connection: "zernio", confirmed: CONFIRMED, browser: "chromium", founderLanguage: "en" });
 
     await card.getByRole("button", { name: "Stop", exact: true }).click();
     await expect(card).toHaveAttribute("data-status", "cancelled");
     await create.click();
+    await card.getByRole("button", { name: "I have all this, start" }).click();
     await expect(card).toHaveAttribute("data-status", "working");
 
     // The vault locked itself while the agent worked: unlocking it finishes the work.
@@ -160,6 +166,48 @@ for (const { tag, ...viewport } of VIEWS) for (const theme of ["noyau", "light"]
     await look(page, "plugin-connected", "[role=dialog]");
     await dialog.getByRole("button", { name: "Close" }).last().click();
     expect((await page.evaluate(() => window.closedWith)).status).toBe("connected");
+    expect(errors).toEqual([]);
+  });
+
+  test(`plugin window ${tag} ${theme}: the prerequisites are confirmed first, and a missing one starts nothing`, async ({ page }) => {
+    const errors = [];
+    onPageError(page, (error) => errors.push(error.message));
+    await page.addInitScript(() => localStorage.setItem("noyau:lang", "en"));
+    const server = await mockServer(page);
+    server.known = { instagram: "@atlas" };
+    await page.goto(`/e2e/access-create.html?theme=${theme}&service=instagram&name=Instagram`);
+    const card = page.getByTestId("access-create");
+    const step = card.getByTestId("access-before");
+    await card.getByRole("button", { name: "Create it for me" }).click();
+    for (const item of ACCESS_SERVICES.instagram.before) await expect(step).toContainText(item.need.en);
+    await expect(card.getByTestId("access-account-instagram").locator("input")).toHaveValue("@atlas");
+    await expect(card.getByTestId("access-account-facebook").locator("input")).toHaveCount(0);
+    await look(page, "plugin-before", "[role=dialog]");
+
+    await step.getByRole("button", { name: "I miss one" }).click();
+    const help = card.getByTestId("access-before-missing");
+    await expect(help).toContainText(ACCESS_SERVICES.instagram.before[1].how.en);
+    await expect(help.getByRole("link", { name: "Official page" })).toHaveCount(ACCESS_SERVICES.instagram.before.length);
+    await look(page, "plugin-before-missing", "[role=dialog]");
+    await help.getByRole("button", { name: "Back" }).click();
+    expect(server.calls).toEqual([]);
+
+    // A named account needs its name.
+    const facebook = card.getByTestId("access-account-facebook");
+    await facebook.getByRole("radio", { name: "This one" }).click();
+    const start = step.getByRole("button", { name: "I have all this, start" });
+    await expect(start).toBeDisabled();
+    await facebook.locator("input").fill("Alex Martin");
+    await start.click();
+    await expect(card).toHaveAttribute("data-status", "working");
+    expect(server.calls.at(-1).body.confirmed).toEqual({ items: ["facebook", "instagram", "app", "allow"], accounts: { facebook: "Alex Martin", instagram: "@atlas" } });
+
+    server.setup = { ...server.setup, service: "instagram", screenOff: "agent" };
+    await page.evaluate(() => window.addEventListener("noyau:edit-agent", (event) => { window.editedAgent = event.detail.sessionId; }));
+    await expect(card).toContainText("Computer control is off for this agent");
+    await look(page, "plugin-screen-off", "[role=dialog]");
+    await card.getByRole("button", { name: "Open the agent's settings" }).click();
+    expect(await page.evaluate(() => window.editedAgent)).toBe("agent-1");
     expect(errors).toEqual([]);
   });
 

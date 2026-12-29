@@ -215,6 +215,7 @@ for (const [service, fake] of Object.entries(SERVICES)) test(`dry run: the agent
     expect(await auditUi(page, { scope: "[role=dialog]" })).toEqual([]);
     const card = dialog.getByTestId("access-create");
     await card.getByRole("button", { name: "Create it for me" }).click();
+    await card.getByRole("button", { name: "I have all this, start" }).click();
     await expect(card).toHaveAttribute("data-status", "working", { timeout: 30_000 });
 
     // Their only other part: signing in, then handing the browser back.
@@ -324,6 +325,7 @@ test("dry run: the playbook connects an existing YouTube channel to Social and r
     await card.getByRole("button", { name: /isolated/i }).click();
     await page.screenshot({ path: shotPath("dry-run-playbook-access.png") });
     await card.getByRole("button", { name: "Create it for me" }).click();
+    await card.getByRole("button", { name: "I have all this, start" }).click();
     await expect(card).toHaveAttribute("data-status", "working", { timeout: 30_000 });
 
     const { agentId } = (await noyau.api(context, "GET", `/api/projects/${projectId}/access-setups`)).setups[0];

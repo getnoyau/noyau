@@ -10,10 +10,26 @@ const META_APP = [
   "App: use the one named \"Noyau - <project>\" if there is one, otherwise create it: use case \"Other\", type Business, no business portfolio. Never open or change another app. Leave it in development mode: never publish it, never start an app review or a business verification. If Meta demands one, stop with fail.",
 ];
 
+// before: what has to be true before an agent starts, each with how to get it and the official page it comes from. The person
+// confirms all of it; nothing starts otherwise. accounts: the accounts the agent will meet, named by the person or "the one signed in".
+const META_DEVELOPER = { id: "facebook", url: "https://developers.facebook.com/docs/development/register",
+  need: t("A Facebook account that can create and manage the Meta app", "Un compte Facebook qui peut créer et gérer l'application Meta", "Una cuenta de Facebook que pueda crear y gestionar la aplicación de Meta", "Ein Facebook-Konto, das die Meta-App erstellen und verwalten kann"),
+  how: t("Create a Facebook account, then register it as a developer on Meta's page: it sends a code by phone and by e-mail.", "Crée un compte Facebook, puis inscris-le comme développeur sur la page de Meta : elle envoie un code par téléphone et par e-mail.", "Crea una cuenta de Facebook y regístrala como desarrollador en la página de Meta: envía un código por teléfono y por correo.", "Erstelle ein Facebook-Konto und registriere es auf der Seite von Meta als Entwickler: Sie sendet einen Code per Telefon und per E-Mail.") };
+const META_ALLOW = { id: "allow", url: "https://developers.facebook.com/docs/development/register",
+  need: t("You are available to accept Meta's terms and to allow the access", "Tu es disponible pour accepter les conditions de Meta et autoriser l'accès", "Estás disponible para aceptar las condiciones de Meta y autorizar el acceso", "Du bist da, um die Bedingungen von Meta anzunehmen und den Zugriff zu erlauben"),
+  how: t("Start when you can stay at the screen for a few minutes: only you can accept the terms and click Allow.", "Lance quand tu peux rester devant l'écran quelques minutes : toi seul peux accepter les conditions et cliquer sur Autoriser.", "Empieza cuando puedas quedarte unos minutos ante la pantalla: solo tú puedes aceptar las condiciones y hacer clic en Permitir.", "Starte, wenn du ein paar Minuten am Bildschirm bleiben kannst: Nur du kannst die Bedingungen annehmen und auf Zulassen klicken.") };
+const account = (id, name) => ({ id, name });
+
 export const ACCESS_SERVICES = {
   zernio: {
     id: "zernio", name: "Zernio", entry: "Zernio", field: "ZERNIO_API_KEY", verify: "zernio", checkedAt: "2026-12-25",
     url: "https://zernio.com/dashboard/api-keys", revokeUrl: "https://zernio.com/dashboard/api-keys",
+    before: [
+      { id: "zernio", url: "https://docs.zernio.com/quickstart",
+        need: t("A Zernio account, or an e-mail address to create one", "Un compte Zernio, ou une adresse e-mail pour en créer un", "Una cuenta de Zernio, o un correo para crearla", "Ein Zernio-Konto oder eine E-Mail-Adresse, um eines zu erstellen"),
+        how: t("Sign up on zernio.com: two social accounts are free, a card is asked beyond that.", "Inscris-toi sur zernio.com : deux comptes sociaux sont gratuits, une carte est demandée au-delà.", "Regístrate en zernio.com: dos cuentas sociales son gratis; a partir de ahí pide una tarjeta.", "Registriere dich auf zernio.com: Zwei Social-Konten sind kostenlos, darüber hinaus wird eine Karte verlangt.") },
+    ],
+    accounts: [account("zernio", "Zernio")],
     founder: [
       t("Sign in to Zernio, or sign up: free for 2 social accounts, no card", "Te connecter à Zernio, ou créer un compte : gratuit pour 2 comptes sociaux, sans carte", "Iniciar sesión en Zernio o registrarte: gratis para 2 cuentas sociales, sin tarjeta", "Bei Zernio anmelden oder registrieren: kostenlos für 2 Social-Konten, ohne Karte"),
       t("Solve a captcha or enter a code, if Zernio asks for one", "Résoudre un captcha ou saisir un code, si Zernio en demande un", "Resolver un captcha o introducir un código, si Zernio lo pide", "Ein Captcha lösen oder einen Code eingeben, falls Zernio danach fragt"),
@@ -36,6 +52,12 @@ export const ACCESS_SERVICES = {
     id: "youtube", name: "YouTube", entry: "YouTube API key", field: "YOUTUBE_API_KEY", verify: "youtube-key", shape: /^(?:AIza|AQ)/, checkedAt: "2026-12-25",
     signIn: { youtube: ["accounts.google.com"] },
     url: "https://console.cloud.google.com/apis/credentials", revokeUrl: "https://console.cloud.google.com/apis/credentials",
+    before: [
+      { id: "google", url: "https://developers.google.com/youtube/v3/getting-started",
+        need: t("A Google account that you can sign in to", "Un compte Google auquel tu peux te connecter", "Una cuenta de Google en la que puedas iniciar sesión", "Ein Google-Konto, bei dem du dich anmelden kannst"),
+        how: t("Create a Google account: it is what opens the Google Cloud console, where the key is made.", "Crée un compte Google : c'est lui qui ouvre la console Google Cloud, où la clé est créée.", "Crea una cuenta de Google: es la que abre la consola de Google Cloud, donde se crea la clave.", "Erstelle ein Google-Konto: Damit öffnest du die Google Cloud Console, in der der Schlüssel entsteht.") },
+    ],
+    accounts: [account("google", "Google")],
     founder: [
       t("Sign in to Google, with its code if it asks for one", "Te connecter à Google, avec son code s'il en demande un", "Iniciar sesión en Google, con su código si lo pide", "Bei Google anmelden, mit dem Code, falls danach gefragt wird"),
       t("Nothing to pay: the key is free, without a card", "Rien à payer : la clé est gratuite, sans carte", "Nada que pagar: la clave es gratuita, sin tarjeta", "Nichts zu bezahlen: Der Schlüssel ist kostenlos, ohne Karte"),
@@ -58,6 +80,17 @@ export const ACCESS_SERVICES = {
     signIn: { facebook: ["facebook.com"], instagram: ["instagram.com"] },
     url: "https://developers.facebook.com/apps", revokeUrl: "https://www.instagram.com/accounts/manage_access/",
     note: t("Only with a Meta app of yours that already has \"API setup with Instagram login\": Meta does not give it to apps created today, and Noyau cannot make the key with a new app yet. For your own professional account; the token lasts 60 days. Meta's terms limit automated use of its site: it could restrict your account, so the choice is yours.", "Seulement avec une application Meta à toi qui a déjà « API setup with Instagram login » : Meta ne le donne pas aux applications créées aujourd'hui, et Noyau ne sait pas encore créer la clé avec une application neuve. Pour ton propre compte professionnel ; le jeton dure 60 jours. Les conditions de Meta limitent l'usage automatisé de son site : il pourrait restreindre ton compte, à toi de décider.", "Solo con una aplicación de Meta tuya que ya tenga «API setup with Instagram login»: Meta no lo da a las aplicaciones creadas hoy, y Noyau aún no puede crear la clave con una aplicación nueva. Para tu propia cuenta profesional; el token dura 60 días. Las condiciones de Meta limitan el uso automatizado de su sitio: podría restringir tu cuenta, tú decides.", "Nur mit einer eigenen Meta-App, die bereits \"API setup with Instagram login\" hat: Meta gibt das heute erstellten Apps nicht, und mit einer neuen App kann Noyau den Schlüssel noch nicht erstellen. Für dein eigenes professionelles Konto; das Token gilt 60 Tage. Die Bedingungen von Meta begrenzen die automatisierte Nutzung seiner Website: Dein Konto könnte eingeschränkt werden, du entscheidest."),
+    before: [
+      META_DEVELOPER,
+      { id: "instagram", url: "https://developers.facebook.com/docs/instagram-platform/create-an-instagram-app/",
+        need: t("A professional, public Instagram account that you can sign in to", "Un compte Instagram professionnel et public, auquel tu peux te connecter", "Una cuenta de Instagram profesional y pública en la que puedas iniciar sesión", "Ein professionelles, öffentliches Instagram-Konto, bei dem du dich anmelden kannst"),
+        how: t("In Instagram, open Account type and tools, then Switch to professional account. Meta's page asks for that account to be public.", "Dans Instagram, ouvre Type de compte et outils, puis Passer à un compte professionnel. La page de Meta demande que ce compte soit public.", "En Instagram, abre Tipo de cuenta y herramientas y luego Cambiar a cuenta profesional. La página de Meta pide que esa cuenta sea pública.", "Öffne in Instagram Kontotyp und Tools und dann Zu professionellem Konto wechseln. Die Seite von Meta verlangt, dass dieses Konto öffentlich ist.") },
+      { id: "app", url: "https://developers.facebook.com/documentation/instagram-platform/instagram-api-with-instagram-login/migration-guide",
+        need: t("A Meta app of yours that already has \"API setup with Instagram login\"", "Une application Meta à toi qui a déjà « API setup with Instagram login »", "Una aplicación de Meta tuya que ya tenga «API setup with Instagram login»", "Eine eigene Meta-App, die bereits \"API setup with Instagram login\" hat"),
+        how: t("It cannot be added: Meta does not give it to apps created today. Without such an app, Noyau cannot make this key yet.", "Cela ne s'ajoute pas : Meta ne le donne pas aux applications créées aujourd'hui. Sans une telle application, Noyau ne sait pas encore créer cette clé.", "No se puede añadir: Meta no lo da a las aplicaciones creadas hoy. Sin una aplicación así, Noyau aún no puede crear esta clave.", "Das lässt sich nicht hinzufügen: Meta gibt es heute erstellten Apps nicht. Ohne eine solche App kann Noyau diesen Schlüssel noch nicht erstellen.") },
+      META_ALLOW,
+    ],
+    accounts: [account("facebook", "Facebook"), account("instagram", "Instagram")],
     founder: [
       t("Sign in to Facebook, then to the Instagram account, with their codes", "Te connecter à Facebook, puis au compte Instagram, avec leurs codes", "Iniciar sesión en Facebook y luego en la cuenta de Instagram, con sus códigos", "Bei Facebook und dann beim Instagram-Konto anmelden, mit den Codes"),
       t("Click Allow for this Instagram account", "Cliquer sur Autoriser pour ce compte Instagram", "Hacer clic en Permitir para esta cuenta de Instagram", "Für dieses Instagram-Konto auf Zulassen klicken"),
@@ -80,6 +113,14 @@ export const ACCESS_SERVICES = {
     signIn: { facebook: ["facebook.com"] },
     url: "https://developers.facebook.com/apps", revokeUrl: "https://www.facebook.com/settings?tab=business_tools",
     note: t("For the Pages you manage. The token lasts about 60 days, then you create another one here. Meta's terms limit automated use of its site: it could restrict your account, so the choice is yours.", "Pour les Pages que tu gères. Le jeton dure environ 60 jours, puis tu en crées un autre ici. Les conditions de Meta limitent l'usage automatisé de son site : il pourrait restreindre ton compte, à toi de décider.", "Para las páginas que administras. El token dura unos 60 días; luego creas otro aquí. Las condiciones de Meta limitan el uso automatizado de su sitio: podría restringir tu cuenta, tú decides.", "Für die Seiten, die du verwaltest. Das Token gilt etwa 60 Tage, danach erstellst du hier ein neues. Die Bedingungen von Meta begrenzen die automatisierte Nutzung seiner Website: Dein Konto könnte eingeschränkt werden, du entscheidest."),
+    before: [
+      META_DEVELOPER,
+      { id: "page", url: "https://www.facebook.com/help/104002523024878",
+        need: t("A Facebook Page that this account manages", "Une Page Facebook que ce compte gère", "Una página de Facebook que esta cuenta administre", "Eine Facebook-Seite, die dieses Konto verwaltet"),
+        how: t("Create a Page on facebook.com/pages/create, or ask its owner to give this account access to it.", "Crée une Page sur facebook.com/pages/create, ou demande à son propriétaire d'y donner accès à ce compte.", "Crea una página en facebook.com/pages/create, o pide a su propietario que dé acceso a esta cuenta.", "Erstelle eine Seite auf facebook.com/pages/create oder bitte den Inhaber, diesem Konto Zugriff zu geben.") },
+      META_ALLOW,
+    ],
+    accounts: [account("facebook", "Facebook")],
     founder: [
       t("Sign in to Facebook, with its code", "Te connecter à Facebook, avec son code", "Iniciar sesión en Facebook, con su código", "Bei Facebook anmelden, mit dem Code"),
       t("Choose your Pages and click Allow", "Choisir tes Pages et cliquer sur Autoriser", "Elegir tus páginas y hacer clic en Permitir", "Deine Seiten auswählen und auf Zulassen klicken"),
@@ -102,6 +143,18 @@ export const ACCESS_SERVICES = {
     signIn: { linkedin: ["linkedin.com"] },
     url: "https://www.linkedin.com/developers/apps", revokeUrl: "https://www.linkedin.com/mypreferences/d/data-sharing-for-permitted-services",
     note: t("It posts on your own profile and reads no figures. The token lasts about 60 days. LinkedIn's rules forbid agents that act on its site: it could restrict your account.", "Il publie sur ton propre profil et ne lit aucun chiffre. Le jeton dure environ 60 jours. Les règles de LinkedIn interdisent les agents qui agissent sur son site : il pourrait restreindre ton compte.", "Publica en tu propio perfil y no lee cifras. El token dura unos 60 días. Las normas de LinkedIn prohíben los agentes que actúan en su sitio: podría restringir tu cuenta.", "Es veröffentlicht in deinem eigenen Profil und liest keine Zahlen. Das Token gilt etwa 60 Tage. LinkedIn verbietet Agenten, die auf seiner Website handeln: Dein Konto könnte eingeschränkt werden."),
+    before: [
+      { id: "linkedin", url: "https://www.linkedin.com/help/linkedin/answer/a1667239",
+        need: t("A LinkedIn account that you can sign in to", "Un compte LinkedIn auquel tu peux te connecter", "Una cuenta de LinkedIn en la que puedas iniciar sesión", "Ein LinkedIn-Konto, bei dem du dich anmelden kannst"),
+        how: t("Join LinkedIn with your own name: apps are created from a member account.", "Inscris-toi sur LinkedIn à ton nom : les applications se créent depuis un compte de membre.", "Regístrate en LinkedIn con tu nombre: las aplicaciones se crean desde una cuenta de miembro.", "Melde dich mit deinem Namen bei LinkedIn an: Apps werden von einem Mitgliedskonto aus erstellt.") },
+      { id: "page", url: "https://www.linkedin.com/help/linkedin/answer/a543852",
+        need: t("A LinkedIn company page that this account manages", "Une page entreprise LinkedIn que ce compte gère", "Una página de empresa de LinkedIn que esta cuenta administre", "Eine LinkedIn-Unternehmensseite, die dieses Konto verwaltet"),
+        how: t("The \"LinkedIn company page\" playbook creates it, or create it from LinkedIn's For Business menu.", "Le playbook « Page entreprise LinkedIn » la crée, ou crée-la depuis le menu Pour les entreprises de LinkedIn.", "El playbook «Página de empresa en LinkedIn» la crea, o créala desde el menú Para negocios de LinkedIn.", "Das Playbook \"LinkedIn-Unternehmensseite\" erstellt sie, oder erstelle sie über das LinkedIn-Menü Für Unternehmen.") },
+      { id: "app", url: "https://www.linkedin.com/help/linkedin/answer/a1667239",
+        need: t("A link to a privacy policy and a square logo for the app", "Un lien vers une politique de confidentialité et un logo carré pour l'application", "Un enlace a una política de privacidad y un logo cuadrado para la aplicación", "Ein Link zu einer Datenschutzerklärung und ein quadratisches Logo für die App"),
+        how: t("LinkedIn's app form asks for both: publish a privacy page on your site and have the logo file at hand.", "Le formulaire d'application de LinkedIn demande les deux : publie une page de confidentialité sur ton site et garde le fichier du logo sous la main.", "El formulario de LinkedIn pide ambos: publica una página de privacidad en tu sitio y ten a mano el archivo del logo.", "Das App-Formular von LinkedIn verlangt beides: Veröffentliche eine Datenschutzseite auf deiner Website und halte die Logodatei bereit.") },
+    ],
+    accounts: [account("linkedin", "LinkedIn")],
     founder: [
       t("Sign in to LinkedIn, with its code if it asks for one", "Te connecter à LinkedIn, avec son code s'il en demande un", "Iniciar sesión en LinkedIn, con su código si lo pide", "Bei LinkedIn anmelden, mit dem Code, falls danach gefragt wird"),
       t("Have a company page, accept the API terms and click Allow", "Avoir une page entreprise, accepter les conditions de l'API et cliquer sur Autoriser", "Tener una página de empresa, aceptar las condiciones de la API y hacer clic en Permitir", "Eine Unternehmensseite haben, die API-Bedingungen annehmen und auf Zulassen klicken"),
@@ -131,6 +184,15 @@ export const ACCESS_SERVICES = {
     signIn: { x: ["x.com", "twitter.com"] },
     url: "https://console.x.com", revokeUrl: "https://console.x.com",
     note: t("Reading figures needs credits that you buy in advance from X: without them, this key reads nothing. The agent never pays. X's rules forbid automated use of its site: it could suspend your account.", "Lire des chiffres demande des crédits que tu achètes d'avance à X : sans eux, cette clé ne lit rien. L'agent ne paie jamais. Les règles de X interdisent l'usage automatisé de son site : il pourrait suspendre ton compte.", "Leer cifras requiere créditos que compras por adelantado a X: sin ellos, esta clave no lee nada. El agente nunca paga. Las normas de X prohíben el uso automatizado de su sitio: podría suspender tu cuenta.", "Zahlen zu lesen kostet Guthaben, das du vorab bei X kaufst: Ohne Guthaben liest dieser Schlüssel nichts. Der Agent bezahlt nie. X verbietet die automatisierte Nutzung seiner Website: Dein Konto könnte gesperrt werden."),
+    before: [
+      { id: "x", url: "https://docs.x.com/x-api/getting-started/getting-access",
+        need: t("An X account, and you available to accept its developer agreement", "Un compte X, et toi disponible pour accepter son accord développeur", "Una cuenta de X, y tú disponible para aceptar su acuerdo para desarrolladores", "Ein X-Konto, und du bist da, um die Entwicklervereinbarung anzunehmen"),
+        how: t("Create an X account. In X's developer console, only you accept the agreement and say how you will use the API.", "Crée un compte X. Dans la console développeur de X, toi seul acceptes l'accord et dis comment tu utiliseras l'API.", "Crea una cuenta de X. En la consola de desarrolladores de X, solo tú aceptas el acuerdo y dices cómo usarás la API.", "Erstelle ein X-Konto. In der Entwicklerkonsole von X nimmst nur du die Vereinbarung an und sagst, wie du die API nutzt.") },
+      { id: "credits", url: "https://docs.x.com/x-api/getting-started/pricing",
+        need: t("To read figures: credits that you buy in X's console", "Pour lire des chiffres : des crédits que tu achètes dans la console de X", "Para leer cifras: créditos que compras en la consola de X", "Um Zahlen zu lesen: Guthaben, das du in der Konsole von X kaufst"),
+        how: t("Buy them yourself in X's developer console, before or after. The agent never pays; without credits the key reads nothing.", "Achète-les toi-même dans la console développeur de X, avant ou après. L'agent ne paie jamais ; sans crédits, la clé ne lit rien.", "Cómpralos tú en la consola de desarrolladores de X, antes o después. El agente nunca paga; sin créditos, la clave no lee nada.", "Kaufe es selbst in der Entwicklerkonsole von X, vorher oder danach. Der Agent bezahlt nie; ohne Guthaben liest der Schlüssel nichts.") },
+    ],
+    accounts: [account("x", "X")],
     founder: [
       t("Sign in to X, accept its developer agreement and tell X how you will use the API", "Te connecter à X, accepter son accord développeur et dire à X comment tu utiliseras l'API", "Iniciar sesión en X, aceptar su acuerdo para desarrolladores y decir a X cómo usarás la API", "Bei X anmelden, die Entwicklervereinbarung annehmen und X sagen, wie du die API nutzt"),
       t("Buy credits yourself in X's console, if you want to read figures", "Acheter toi-même des crédits dans la console de X, si tu veux lire des chiffres", "Comprar tú los créditos en la consola de X, si quieres leer cifras", "Selbst Guthaben in der Konsole von X kaufen, wenn du Zahlen lesen willst"),
@@ -154,7 +216,7 @@ export const ACCESS_SERVICES = {
 export const accessService = (id) => (typeof id === "string" && Object.hasOwn(ACCESS_SERVICES, id) ? ACCESS_SERVICES[id] : null);
 
 // What a page may show before the founder agrees: no recipe.
-export const publicService = ({ id, name, url, revokeUrl, note = null, needs = null, founder, agent }) => ({ id, name, url, revokeUrl, note, needs: needs && { playbook: needs.playbook, missing: needs.missing }, founder, agent });
+export const publicService = ({ id, name, url, revokeUrl, note = null, needs = null, founder, agent, before, accounts }) => ({ id, name, url, revokeUrl, note, needs: needs && { playbook: needs.playbook, missing: needs.missing }, founder, agent, before, accounts });
 
 /** What the key of this vault field looks like, when a page can show other keys next to it. @param {string} field */
 export const secretShape = (field) => Object.values(ACCESS_SERVICES).find((service) => service.field === field)?.shape || null;
