@@ -17,7 +17,13 @@ export function memoryPauses() {
 // The pause lives on the agent's record, so a restart does not lift it. No other writer of the record can change it.
 export function storePauses(store) {
   store.hold?.("screenPaused");
+  // Every id an agent has gone by: a switched engine gives it a new one, and what it did before stays under the old.
+  const namesOf = (id) => {
+    const entry = store.get(id);
+    return new Set([id, entry?.agentId, ...(entry?.agentAliases || [])].filter(Boolean));
+  };
   return {
+    namesOf,
     get: (id) => store.get(id)?.screenPaused || null,
     set: (id, pause) => {
       const entry = store.get(id);
@@ -31,8 +37,7 @@ export function storePauses(store) {
       const parents = [id];
       while (parents.length) {
         const parent = parents.shift();
-        const entry = store.get(parent);
-        const names = new Set([parent, entry?.agentId, ...(entry?.agentAliases || [])].filter(Boolean));
+        const names = namesOf(parent);
         for (const [child, other] of entries) {
           if (child === id || found.has(child) || !(names.has(other.creatorId) || names.has(other.missionParent))) continue;
           found.add(child);

@@ -247,7 +247,8 @@ export class ScreenControl {
   // The person lets it go on, and the agents its Stop had paused with it.
   async resume(sessionId) {
     if (!this.isPaused(sessionId)) return { resumed: false, wasAsking: false };
-    const children = (this.pauses.childrenOf?.(sessionId) || []).filter((child) => this.pauses.get(child)?.by === sessionId);
+    const names = this.pauses.namesOf?.(sessionId) || new Set([sessionId]);
+    const children = (this.pauses.childrenOf?.(sessionId) || []).filter((child) => names.has(this.pauses.get(child)?.by));
     const lifted = await this.lift(sessionId);
     for (const child of children) await this.lift(child);
     return lifted;
@@ -255,7 +256,9 @@ export class ScreenControl {
 
   // A card it was waiting on is answered, unless this computer still misses something.
   async lift(sessionId) {
-    await this.pauses.set(sessionId, null);
+    // Lifted in memory whatever the disk says; unsaved, a restart only brings the pause back, and one failure must not
+    // keep the other agents of this Stop paused.
+    await Promise.resolve(this.pauses.set(sessionId, null)).catch((error) => console.warn(`[screen-control] lifted pause of ${sessionId} not saved: ${error.message}`));
     this.unsaved.delete(sessionId);
     const request = this.requests.get(sessionId);
     if (request?.status !== "pending") return { resumed: true, wasAsking: false };

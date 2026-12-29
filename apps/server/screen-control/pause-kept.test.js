@@ -169,3 +169,28 @@ test("a Stop the disk refuses still holds, the person is told, and it is saved a
   await new Promise((resolve) => { setTimeout(resolve, 20); });
   assert.equal(screen.unsaved.has(ID), false);
 });
+
+test("after a switch that gave the agent a new id, letting it continue still lifts the agents its Stop paused", async (t) => {
+  const { store, screen, stop, create, tmux } = await setup(t);
+  const child = await create({ creatorId: ID });
+  await stop();
+  const handover = new SessionHandover({ agentMap: null, agentMemory: { capture: async () => {} }, context: null, handover: null, journal: null, store, tmux, codexHome: () => null, primaryProfileId: "p" });
+  handover.goal = async () => null;
+  const moved = await handover.spawn({ sessionId: ID, session: { id: ID, assistant: "codex", name: "Atlas", cwd: store.get(ID).cwd }, metadata: store.get(ID), target: "codex", prompt: "Go on" });
+  assert.notEqual(moved.id, ID);
+  refused(screen, moved.id);
+  await screen.resume(moved.id);
+  assert.equal(screen.isPaused(moved.id), false);
+  assert.equal(screen.isPaused(child.id), false);
+});
+
+test("a lifted pause the disk refuses does not keep the other agents of the Stop paused", async (t) => {
+  const { store, screen, stop, create } = await setup(t);
+  const first = await create({ creatorId: ID });
+  const second = await create({ creatorId: ID });
+  await stop();
+  store.persist = async () => { throw new Error("disk full"); };
+  await screen.resume(ID);
+  for (const id of [ID, first.id, second.id]) assert.equal(screen.isPaused(id), false, id);
+  delete store.persist;
+});
