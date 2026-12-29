@@ -75,5 +75,5 @@ A branch or release merged without the queue must not put a new entry above the 
 
 - Config: the file of the automatic suites (`docs/auto-suites.md`, Setup), plus the optional `catalogKey`.
 - Here, `~/.local/state/noyau-merge-queue/`: `queue/`, `repo/`, `export/`, `history.jsonl` (minutes from queue to main, branches queued without proof). `NOYAU_MERGE_QUEUE_STATE` points elsewhere.
-- CI machine, `~/noyau-merge-queue/`: `repo.git`, `work/` (node_modules kept), `runs/<date>-<sha>/` (logs, last 40), `proofs/`. The scripts are copied there on each run.
+- CI machine, `~/noyau-merge-queue/`: `repo.git`, `work/` (node_modules kept, and `.cache`: the site's preview images, named after everything they draw, deleted after a week without use; the nightly run draws them all again), `runs/<date>-<sha>/` (logs, last 40), `proofs/`. The scripts are copied there on each run.
 - Code: `scripts/merge-queue.mjs` (commands), `merge-queue-batch.mjs` (batch), `merge-queue-git.mjs` (replay), `merge-gate.mjs` (CI machine), `branch-proof.mjs` (proof), `changelog-fragments.mjs`.

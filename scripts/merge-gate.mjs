@@ -112,7 +112,8 @@ function checkout(sha) {
     git(["worktree", "add", "--quiet", "--detach", "--force", WORK, sha], REPO);
   }
   git(["checkout", "--quiet", "--detach", "--force", sha]);
-  git(["clean", "-ffdxq", "-e", "node_modules"]);
+  // .cache holds the site's preview images, named after what they draw (scripts/og-images.mjs): 75 s to draw them all again.
+  git(["clean", "-ffdxq", "-e", "node_modules", "-e", "/.cache"]);
 }
 
 // Dependencies are reinstalled only when the lock file changes, the project's own version aside.

@@ -1,0 +1,6 @@
+{
+  "kind": "patch",
+  "en": [
+    "Checks before a release are faster: the preview images of the site are drawn again only when something in them changes."
+  ]
+}

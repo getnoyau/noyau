@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Social preview images (1200x630) for every page of getnoyau.com, rendered in Chromium from one template.
-// Cached by content in .cache/og-images: an unchanged page is not rendered again.
+// Cached in .cache/og-images by what is drawn: an unchanged page is not rendered again, a changed template, font, logo, picture or text is.
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+import { createRequire } from "node:module";
 import { langTag } from "../apps/site/constants.mjs";
 import { engineBrandSvg } from "../packages/shared/engine-brands.js";
 
-const VERSION = "og-9";
+const KEPT_DAYS = 7;
 const W = 1200, H = 630;
 
 const BADGES = {
@@ -26,6 +27,8 @@ const BADGES = {
 
 // Engine marks shown as logo tiles, like the site hero.
 const ENGINES = ["claude", "codex", "gemini", "antigravity", "cursor", "opencode", "copilot", "pi"];
+// Once: each call numbers its gradients anew, which would give the same page another hash.
+const ENGINE_CHIPS = ENGINES.map((id) => `<span class="chip">${engineBrandSvg(id, { size: 28 })}</span>`).join("");
 
 const FALLBACK = {
   en: "The open-source, self-hosted workspace for your AI coding agents.",
@@ -71,7 +74,6 @@ function template({ lang, eyebrow, title, description, shot, mobile, phone, engi
   const badges = (BADGES[lang] || BADGES.en).map((b) => `<span class="badge">${esc(b)}</span>`).join("");
   const hasHand = Boolean(phone ? shot : mobile);
   const narrow = hasHand;
-  const chips = ENGINES.map((id) => `<span class="chip">${engineBrandSvg(id, { size: 28 })}</span>`).join("");
   const showEngines = engines || !description;
   const kind = !shot ? "none" : hasHand && !phone ? "pair" : phone ? "phone" : "desk";
   return `<!DOCTYPE html><html lang="${esc(langTag(lang))}"><head><meta charset="utf-8"><style>
@@ -124,53 +126,89 @@ p.desc{margin-top:18px;max-width:${narrow ? 520 : 560}px;font-size:21px;line-hei
 .url i{width:8px;height:8px;border-radius:50%;background:#b8ff5e;box-shadow:0 0 12px #b8ff5e}
 </style></head><body class="k-${kind}"><div class="bg"></div><div class="grid"></div>${stage({ shot, mobile, phone }, assets)}<div class="noise"></div>
 <div class="copy"><div class="head"><div class="brand">${LOGO(34)}Noyau</div>${eyebrow ? `<span class="eyebrow">${esc(eyebrow)}</span>` : ""}</div>
-<h1>${accent(title)}</h1>${description && !engines ? `<p class="desc">${esc(description)}</p>` : ""}${showEngines ? `<div class="engines">${chips}</div>` : ""}</div>
+<h1>${accent(title)}</h1>${description && !engines ? `<p class="desc">${esc(description)}</p>` : ""}${showEngines ? `<div class="engines">${ENGINE_CHIPS}</div>` : ""}</div>
 <div class="badges">${badges}</div><div class="url"><i></i>getnoyau.com</div>
 </body></html>`;
 }
 
-// One job per page: its name holds a hash of everything drawn, so a changed page gets a new URL (immutable cache).
-export function ogJob({ slug, lang, eyebrow, title, description, shot = null, mobile = null, phone = false, engines = false, shotBytes = null }) {
-  // Legal pages repeat their title as description: drawing it twice looks broken.
-  if (String(description || "").trim().toLowerCase() === String(title || "").trim().toLowerCase()) description = FALLBACK[lang] || FALLBACK.en;
-  const hash = crypto.createHash("sha256").update(JSON.stringify([VERSION, lang, eyebrow, title, description, shot, mobile, phone, engines])).update(shotBytes || "").digest("hex").slice(0, 10);
-  return { slug, lang, eyebrow, title, description, shot, mobile, phone, engines, hash, url: `/assets/og/${slug}.${hash}.png` };
+const FONT_FILES = { inter: "inter-latin", "inter-ext": "inter-latin-ext", mono: "jetbrains-mono-latin" };
+const sha256 = (content) => crypto.createHash("sha256").update(content).digest("hex");
+
+/** The fonts and pictures of the template: `data` gives them to the page, `digest` stands for their bytes in the hash of a job. */
+export function ogAssets({ root, mediaDir }) {
+  const source = (convert) => {
+    const known = new Map();
+    const read = (file, type) => {
+      if (!known.has(file)) known.set(file, convert(fs.readFileSync(file), type));
+      return known.get(file);
+    };
+    return {
+      font: (name) => read(path.join(root, `apps/web/public/fonts/${FONT_FILES[name]}-wght-normal.woff2`), "font/woff2"),
+      image: (name) => read(path.join(mediaDir, name), "image/webp"),
+    };
+  };
+  return { data: source((bytes, type) => `data:${type};base64,${bytes.toString("base64")}`), digest: source((bytes) => sha256(bytes)) };
 }
 
-export async function renderOgImages(jobs, { root, mediaDir, cacheDir, fallback }) {
+// Runs in the page. The desktop starts below the text, however many lines the headline and description take.
+async function placeDesk() {
+  await document.fonts.ready;
+  const desk = document.querySelector(".desk");
+  if (desk) desk.style.top = `${Math.max(desk.offsetTop, Math.ceil(document.querySelector(".copy").getBoundingClientRect().bottom) + 30)}px`;
+}
+
+// One job per page: its name holds a hash of everything drawn, so a changed page gets a new URL (immutable cache).
+// The hash is taken from the finished HTML: nothing to bump by hand when the template or a logo changes.
+export function ogJob({ slug, lang, eyebrow, title, description, shot = null, mobile = null, phone = false, engines = false }, assets) {
+  // Legal pages repeat their title as description: drawing it twice looks broken.
+  if (String(description || "").trim().toLowerCase() === String(title || "").trim().toLowerCase()) description = FALLBACK[lang] || FALLBACK.en;
+  const drawn = { lang, eyebrow, title, description, shot, mobile, phone, engines };
+  const hash = sha256(`${template(drawn, assets.digest)}${placeDesk}`).slice(0, 10);
+  return { slug, ...drawn, hash, url: `/assets/og/${slug}.${hash}.png` };
+}
+
+// Another Chromium draws again, although the URL stays: the picture is meant to be the same.
+function rendererVersion() {
+  try { return createRequire(import.meta.url)("playwright/package.json").version; } catch { return "none"; }
+}
+
+// Images no build used for a week go, with the unfinished files of a build that was killed.
+function pruneCache(cacheDir, now) {
+  for (const name of fs.readdirSync(cacheDir)) {
+    const file = path.join(cacheDir, name);
+    const stat = fs.statSync(file, { throwIfNoEntry: false });
+    if (stat && now - stat.mtimeMs > KEPT_DAYS * 24 * 3_600_000) fs.rmSync(file, { force: true });
+  }
+}
+
+const launchChromium = async () => (await import("playwright")).chromium.launch();
+
+export async function renderOgImages(jobs, { assets, cacheDir, fallback, launch = launchChromium, now = Date.now() }) {
   fs.mkdirSync(cacheDir, { recursive: true });
+  const version = rendererVersion();
+  const cachedFile = (job) => path.join(cacheDir, `${job.hash}-${version}.png`);
   const results = new Map();
   const pending = [];
   for (const job of jobs) {
-    const cached = path.join(cacheDir, `${job.hash}.png`);
-    if (fs.existsSync(cached)) results.set(job.url, fs.readFileSync(cached));
-    else pending.push(job);
+    const cached = cachedFile(job);
+    if (fs.existsSync(cached)) {
+      results.set(job.url, fs.readFileSync(cached));
+      fs.utimesSync(cached, new Date(now), new Date(now));
+    } else pending.push(job);
   }
   if (pending.length) {
     let browser;
     try {
-      const { chromium } = await import("playwright");
-      browser = await chromium.launch();
+      browser = await launch();
       const page = await browser.newPage({ viewport: { width: W, height: H }, deviceScaleFactor: 1 });
-      const dataUri = new Map();
-      const uri = (file, type) => {
-        if (!dataUri.has(file)) dataUri.set(file, `data:${type};base64,${fs.readFileSync(file).toString("base64")}`);
-        return dataUri.get(file);
-      };
-      const assets = {
-        font: (name) => uri(path.join(root, `apps/web/public/fonts/${{ inter: "inter-latin", "inter-ext": "inter-latin-ext", mono: "jetbrains-mono-latin" }[name]}-wght-normal.woff2`), "font/woff2"),
-        image: (name) => uri(path.join(mediaDir, name), "image/webp"),
-      };
       for (const job of pending) {
-        await page.setContent(template(job, assets), { waitUntil: "load" });
-        await page.evaluate(async () => {
-          await document.fonts.ready;
-          // The desktop starts below the text, however many lines the headline and description take.
-          const desk = document.querySelector(".desk");
-          if (desk) desk.style.top = `${Math.max(desk.offsetTop, Math.ceil(document.querySelector(".copy").getBoundingClientRect().bottom) + 30)}px`;
-        });
+        await page.setContent(template(job, assets.data), { waitUntil: "load" });
+        await page.evaluate(placeDesk);
         const png = await page.screenshot({ type: "png" });
-        fs.writeFileSync(path.join(cacheDir, `${job.hash}.png`), png);
+        // Aside, then renamed: a build killed here never leaves half an image that the next one would trust.
+        const unfinished = `${cachedFile(job)}.${process.pid}.tmp`;
+        fs.writeFileSync(unfinished, png);
+        fs.renameSync(unfinished, cachedFile(job));
         results.set(job.url, png);
       }
     } catch (error) {
@@ -181,5 +219,7 @@ export async function renderOgImages(jobs, { root, mediaDir, cacheDir, fallback 
       await browser?.close();
     }
   }
+  console.log(`OG images: ${jobs.length - pending.length} from the cache, ${pending.length} to draw.`);
+  pruneCache(cacheDir, now);
   return results;
 }

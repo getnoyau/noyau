@@ -26,7 +26,7 @@ import { CONTACT_COPY } from "../apps/site/contact-page.mjs";
 import { SCENES_COPY } from "../apps/site/scenes-copy.mjs";
 import { HOME_COPY, HOME_NOW, HOME_POINTS } from "../apps/site/home-copy.mjs";
 import { appWindow, logo3d, phones, scenePlayer } from "../apps/site/scenes.mjs";
-import { ogJob, renderOgImages } from "./og-images.mjs";
+import { ogAssets, ogJob, renderOgImages } from "./og-images.mjs";
 
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
 const desktopReleases = await resolveDesktopReleases();
@@ -86,6 +86,7 @@ for (const name of fs.readdirSync(path.join(root, "apps/site/media")).sort()) {
 const shotName = (key, lang) => (media[`shot-${key}-${lang}.webp`] ? `shot-${key}-${lang}.webp` : `shot-${key}-en.webp`);
 // Social previews: one image per page and language, drawn from its headline, description and screenshot.
 const ogJobs = new Map();
+const ogSources = ogAssets({ root, mediaDir: path.join(root, "apps/site/media") });
 const mediaByUrl = Object.fromEntries(Object.entries(media).map(([name, href]) => [href, name]));
 const pickMedia = (name, lang) => [`${name}-${lang}.webp`, `${name}-en.webp`].find((file) => media[file]) || null;
 const OG_HOME = { en: "Agent workspace", fr: "Espace de travail des agents", es: "Espacio de trabajo de agentes", de: "Agenten-Workspace", it: "Spazio di lavoro per agenti", pt: "Espaço de trabalho de agentes", nl: "Werkplek voor agents", pl: "Przestrzeń dla agentów", ja: "エージェントのワークスペース", ko: "에이전트 워크스페이스", zh: "智能体工作区" };
@@ -115,8 +116,7 @@ function og({ c, key, title, description, body, preload }) {
     const mobileFile = key === "home" ? pickMedia("hero-chat-m", c.lang) : pickMedia(`hero-${hero[1]}-m`, c.lang);
     if (deskFile && mobileFile) [desk, mobile, phone] = [deskFile, mobileFile, false];
   }
-  const shotBytes = [desk, mobile].filter(Boolean).map((file) => fs.readFileSync(path.join(root, "apps/site/media", file)));
-  const job = ogJob({ slug: `${key}-${c.lang}`, lang: c.lang, eyebrow: ogEyebrow(key, c), title: headline, description: plainText(description), shot: desk, mobile, phone, engines: key === "home", shotBytes: shotBytes.length ? Buffer.concat(shotBytes) : null });
+  const job = ogJob({ slug: `${key}-${c.lang}`, lang: c.lang, eyebrow: ogEyebrow(key, c), title: headline, description: plainText(description), shot: desk, mobile, phone, engines: key === "home" }, ogSources);
   ogJobs.set(job.url, job);
   return job.url;
 }
@@ -991,7 +991,7 @@ if (fs.existsSync(path.join(skillsCatalog, "index.json.sig"))) {
   fs.cpSync(path.join(skillsCatalog, "noyau"), path.join(out, "skills-catalog", "noyau"), { recursive: true });
 }
 
-const ogImages = await renderOgImages([...ogJobs.values()], { root, mediaDir: path.join(root, "apps/site/media"), cacheDir: path.join(root, ".cache/og-images"), fallback: fs.readFileSync(path.join(root, "apps/site/media/og-en.png")) });
+const ogImages = await renderOgImages([...ogJobs.values()], { assets: ogSources, cacheDir: path.join(root, ".cache/og-images"), fallback: fs.readFileSync(path.join(root, "apps/site/media/og-en.png")) });
 for (const [href, png] of ogImages) write(href, png);
 
 // Cloudflare Pages headers: strict CSP on the whole site; the demo (Vite app) removes it and keeps the common headers.
