@@ -1,7 +1,0 @@
-{
-  "kind": "patch",
-  "en": [
-    "Plugins that list agent hooks still load, now with a warning: Noyau never ran those hooks, so the option is gone from the SDK and the guide.",
-    "A worktrees.layout.remove script in a project is now ignored: it never ran, is no longer documented and no longer asks for approval."
-  ]
-}

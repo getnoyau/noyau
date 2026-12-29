@@ -1,6 +1,0 @@
-{
-  "kind": "patch",
-  "en": [
-    "A test of automatic takeover between computers no longer fails at random on a slow machine."
-  ]
-}
