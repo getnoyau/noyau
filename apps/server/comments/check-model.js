@@ -50,23 +50,23 @@ export function createCheckModel({ fetchImpl = fetch, url = process.env.NOYAU_LL
 
   // Out of time is not the same as nobody there: the error says so, and the setup state keeps what it last saw.
   async function ask(request) {
-    const budget = AbortSignal.timeout(budgetMs);
+    // A timer of its own, not AbortSignal.timeout: that one does not keep Node running while everything else hangs.
+    const budget = new AbortController();
     const outOfTime = () => Object.assign(new Error("The check took too long."), { code: "checkCut" });
-    let stop;
+    let timer;
     const cut = new Promise((resolve, reject) => {
-      stop = () => reject(outOfTime());
-      budget.addEventListener("abort", stop, { once: true });
+      timer = setTimeout(() => { budget.abort(); reject(outOfTime()); }, budgetMs);
     });
     try {
-      const reply = await Promise.race([answer({ ...request, budget, endsAt: performance.now() + budgetMs }), cut]);
+      const reply = await Promise.race([answer({ ...request, budget: budget.signal, endsAt: performance.now() + budgetMs }), cut]);
       remember(request.profileId, true);
       return reply;
     } catch (error) {
-      if (budget.aborted) throw outOfTime();
+      if (budget.signal.aborted) throw outOfTime();
       remember(request.profileId, false);
       throw error;
     } finally {
-      budget.removeEventListener("abort", stop);
+      clearTimeout(timer);
     }
   }
 
