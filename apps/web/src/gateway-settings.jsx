@@ -223,7 +223,7 @@ function Providers({ api, overview, reload }) {
       ? <ProviderForm key={provider.id} api={api} refused={refused} initial={provider} onCancel={() => setEditing(null)} onDone={() => { closeForm(provider.id); reload(); }} />
       : <article key={provider.id} className={`nyg-provider${provider.enabled ? "" : " off"}`} aria-label={provider.name}>
         <header>
-          <div className="nya-token-main"><strong>{provider.name} <span className="nya-pill">{provider.virtual ? tr("gateway.noyauEngine") : KINDS.find(([id]) => id === provider.kind)?.[1]}</span>{provider.hasApiKey && <span className="nya-pill">{tr("common.keySaved")}</span>}{provider.prefix && <span className="nya-pill">{provider.prefix}</span>}</strong><small>{provider.virtual ? tr("gateway.configuredAdministrationEngines") : provider.baseUrl}</small></div>
+          <div className="nya-token-main"><strong>{provider.name} <span className="nya-pill">{provider.virtual ? tr("gateway.noyauEngine") : tr(KINDS.find(([id]) => id === provider.kind)?.[1] || provider.kind)}</span>{provider.hasApiKey && <span className="nya-pill">{tr("common.keySaved")}</span>}{provider.prefix && <span className="nya-pill">{provider.prefix}</span>}</strong><small>{provider.virtual ? tr("gateway.configuredAdministrationEngines") : provider.baseUrl}</small></div>
           <label className="nyg-switch"><input type="checkbox" checked={provider.enabled} aria-label={`${tr("common.enable")} ${provider.name}`} onChange={() => patch(provider, { enabled: !provider.enabled })} /><span>{provider.enabled ? tr("common.active") : tr("common.off")}</span></label>
         </header>
         <div className="nyg-models">

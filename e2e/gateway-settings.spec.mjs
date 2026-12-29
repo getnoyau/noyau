@@ -86,6 +86,18 @@ test("an admin tests an upstream, imports its models, opens the gateway and the 
   await expect(page.locator(".nya-snippets pre")).toContainText('"atlas/qwen"');
 });
 
+test("the type of a provider is shown in words, never as the key of its translation", async ({ page }) => {
+  await page.goto("/e2e/gateway-settings.html?admin=1");
+  await page.getByRole("tab", { name: "Fournisseurs" }).click();
+  await page.getByRole("button", { name: "Ajouter un fournisseur" }).click();
+  await page.getByRole("textbox", { name: "Nom du fournisseur" }).fill("Atlas");
+  await page.getByRole("combobox", { name: "Type" }).selectOption("openai");
+  await page.getByRole("button", { name: "Enregistrer" }).click();
+  const provider = page.getByRole("article", { name: "Atlas" });
+  await expect(provider.getByText("API compatible OpenAI", { exact: true })).toBeVisible();
+  await expect(provider).not.toContainText("api.");
+});
+
 test("phone width: every tab fits without horizontal scroll", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/e2e/gateway-settings.html?admin=1");
