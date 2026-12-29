@@ -79,8 +79,8 @@ test.afterAll(async () => {
 });
 
 // The agent's own tool, as the agent runs it.
-const cli = (agentId, args) => exec(process.execPath, [path.resolve("scripts/noyau-comments.mjs"), ...args], {
-  cwd: noyau.directory, env: { ...process.env, NOYAU_DATA_DIR: noyau.directory, NOYAU_API_URL: noyau.url, NOYAU_SESSION_ID: agentId },
+const cli = (agentId, args, server = noyau) => exec(process.execPath, [path.resolve("scripts/noyau-comments.mjs"), ...args], {
+  cwd: server.directory, env: { ...process.env, NOYAU_DATA_DIR: server.directory, NOYAU_API_URL: server.url, NOYAU_SESSION_ID: agentId },
 }).then(({ stdout }) => stdout, (error) => { throw new Error(error.stderr || error.message); });
 
 const propose = (agentId, extra) => {
@@ -632,4 +632,50 @@ test("the computer first: what it misses leads to its setting, and a network by 
     await context.close();
   }
   await admin.close();
+});
+
+test("with nothing to check its comments, a network that sends by itself says it is not ready, at 1280 and 390", async ({ browser }, info) => {
+  test.setTimeout(180_000);
+  // Its own server: no model proxy, and a Claude CLI that answers nothing.
+  const origin = `http://127.0.0.1:${fakeApi.address().port}`;
+  const alone = await startIsolatedNoyau({
+    claudeScript: AGENT,
+    env: { NOYAU_YOUTUBE_API_ORIGIN: origin, NOYAU_GOOGLE_TOKEN_URL: `${origin}/token`, NOYAU_LLM_PROXY_URL: "http://127.0.0.1:9/v1/chat/completions" },
+  });
+  try {
+    const sent = ytPosted.length;
+    const desktop = await browser.newContext({ ignoreHTTPSErrors: true, serviceWorkers: "block", viewport: { width: 1280, height: 900 } });
+    await alone.login(desktop);
+    const { project } = await alone.api(desktop, "POST", "/api/projects", { name: "Nothing checks", rootPath: alone.directory });
+    const base = `/api/projects/${project.id}/playbooks`;
+    const { run } = await alone.api(desktop, "POST", base, { playbookId: "useful-comments" });
+    await alone.api(desktop, "POST", `${base}/${run.id}/launch`, { founderLanguage: "en" });
+    const agentId = Object.values((await alone.api(desktop, "GET", `${base}/${run.id}`)).agentIds)[0];
+    await alone.api(desktop, "PUT", `/api/projects/${project.id}/comments/senders/youtube`, { accessToken: "ya29.e2e-secret" });
+    await alone.api(desktop, "PUT", `/api/projects/${project.id}/comments/networks/youtube`, { isOn: true, handle: "@acme", mode: "auto", confirmConsent: true });
+    const tool = (args) => cli(agentId, args, alone);
+    await tool(["start"]);
+    const card = { network: "youtube", url: "https://www.youtube.com/watch?v=alone1", author: "Good Dev", title: "Preventing CI port collisions", published: new Date(Date.now() - 86_400_000).toISOString(), score: "88", reason: "Asks how to avoid conflicts.", text: YT_AUTO_TEXT };
+    expect(await tool(["propose", ...Object.entries(card).flatMap(([name, value]) => [`--${name}`, value])])).toContain("Refused:");
+    expect(ytPosted.length).toBe(sent);
+
+    for (const view of [{ tag: "desktop", width: 1280, height: 900, phone: false }, { tag: "phone", width: 390, height: 844, phone: true }]) {
+      const context = await browser.newContext({ ignoreHTTPSErrors: true, serviceWorkers: "block", viewport: { width: view.width, height: view.height }, isMobile: view.phone, hasTouch: view.phone });
+      await alone.login(context);
+      await context.addInitScript(() => { localStorage.setItem("noyau:lang", "en"); });
+      const page = await context.newPage();
+      const errors = [];
+      onPageError(page, (error) => errors.push(error.message));
+      await page.goto(`${alone.url}/?view=playbooks&project=${project.id}&run=${run.id}`);
+      const networks = page.getByTestId("comment-networks");
+      await expect(networks).toContainText("No AI account can check comments at the moment", { timeout: 30_000 });
+      expect(await auditUi(page, { scope: ".pb-run" })).toEqual([]);
+      await page.screenshot({ path: info.outputPath(`${view.tag}-no-check-model.png`), fullPage: true });
+      expect(errors).toEqual([]);
+      await context.close();
+    }
+    await desktop.close();
+  } finally {
+    await alone.stop();
+  }
 });

@@ -153,7 +153,8 @@ export async function checkComment({ post = {}, comment = "", productName = "", 
   let raw;
   try {
     raw = await llmCall({ system: SYSTEM_PROMPT, user: buildUserPrompt({ post, comment, productName, projectDocs, topics, disclosure }) });
-  } catch {
+  } catch (error) {
+    if (error?.code === "checkCut") return { ok: false, verdict: "unsure", code: "checkUnsure", isCut: true, reason: "Check step took too long: dropped." };
     return { ok: false, verdict: "unsure", code: "checkUnsure", reason: "Check step could not reach the model: dropped." };
   }
   return parseVerdict(raw);

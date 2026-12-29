@@ -124,7 +124,8 @@ export async function checkOwnAnswer({ author = "", ownHandle = "", isBot = fals
   let raw;
   try {
     raw = await llmCall({ system: SYSTEM_PROMPT, user });
-  } catch {
+  } catch (error) {
+    if (error?.code === "checkCut") return { action: "escalate", verdict: "unsure", code: "checkUnsure", isCut: true, reason: "Check step took too long: waits for a person." };
     return { action: "escalate", verdict: "unsure", code: "checkUnsure", reason: "Check step could not reach the model: waits for a person." };
   }
   return parseOwnAnswerVerdict(raw);

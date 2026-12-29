@@ -24,6 +24,9 @@ const MAX_ROUNDS = 200;
 const LOG_LIFE_MS = 365 * DAY_MS;
 const OLDER_THAN_LOG = { code: "olderThanLog", detail: "This comment may be older than the log Noyau has here, so an earlier answer could be missing from it: waits for a person." };
 const MAX_CARDS = 10_000;
+// A check that ran out of time is final (dropped, or waiting for a person): proposing the same again gives back that card.
+const cutCard = (state, { kind, network, postKey, parentCommentId }) => state.cards.find((card) => card.isCheckCut && card.network === network && card.kind === kind
+  && (kind === "ownAnswer" ? card.parentCommentId === parentCommentId : card.postKey === postKey));
 // A round still open after this was interrupted (agent stopped, quota): the next one may start.
 const ROUND_LIFE_MS = 2 * 3_600_000;
 const COMMUNITY = /^[a-z0-9_]{2,21}$/;
@@ -627,10 +630,14 @@ export class CommentService {
     const precheck = await this.serial(projectId, async () => {
       const state = this.state(projectId);
       this.openRound(state, by);
+      const cut = cutCard(state, proposal);
+      if (cut) return { cut };
       const settings = state.networks[input.network];
       const refused = checkProposal({ proposal, settings, communities: state.communities, cards: state.cards, productName: this.deps.productName?.(projectId) || "", runStatus: this.runStatus(projectId), now: this.now() });
       return { refused, needsAiCheck: !refused && settings?.mode === "auto", topics: state.topics };
     });
+
+    if (precheck.cut) return precheck.cut;
 
     // Run the separate tool-less safety/quality check outside the project lock so other requests never stall.
     let checkResult = null;
@@ -653,6 +660,8 @@ export class CommentService {
 
     const saved = await this.change(projectId, (state) => {
       const round = this.openRound(state, by);
+      const cut = cutCard(state, proposal);
+      if (cut) return cut;
       const settings = state.networks[input.network];
       const ruleRefused = checkProposal({ proposal, settings, communities: state.communities, cards: state.cards, productName: this.deps.productName?.(projectId) || "", runStatus: this.runStatus(projectId), now: this.now() });
       const checkRefused = !ruleRefused && checkResult && !checkResult.ok ? refusal(checkResult.code || "checkFailed", checkResult.reason || "Check step refused this comment.") : null;
@@ -660,6 +669,7 @@ export class CommentService {
       const card = {
         id: newId("cc"), roundId: round.id, ...proposal, account: settings?.handle || "", mode: settings?.mode || "copy", status: refused ? "refused" : "ready",
         ...(checkResult ? { checkVerdict: checkResult.verdict, checkedAt: this.now() } : {}),
+        ...(!ruleRefused && checkResult?.isCut ? { isCheckCut: true } : {}),
         ...(refused ? { code: refused.code, detail: refused.message } : {}), createdAt: this.now(), openedAt: null, decidedAt: refused ? this.now() : null, decidedBy: null,
       };
       state.cards.push(card);
@@ -704,10 +714,13 @@ export class CommentService {
     const precheck = await this.serial(projectId, async () => {
       const state = this.state(projectId);
       this.openRound(state, by);
+      const cut = cutCard(state, proposal);
+      if (cut) return { cut };
       const settings = state.networks[input.network];
       const refused = checkOwnAnswerProposal({ proposal, settings, cards: state.cards, runStatus: this.runStatus(projectId), now: this.now() });
       return { refused, settings };
     });
+    if (precheck.cut) return precheck.cut;
 
     // Server-side verification: for API-backed networks, read the real parent comment AND verify post ownership
     // directly from the official API. Never trust the agent's copy of URL, postKey, author or incoming text.
@@ -806,6 +819,8 @@ export class CommentService {
 
     const saved = await this.change(projectId, (state) => {
       const round = this.openRound(state, by);
+      const cut = cutCard(state, proposal);
+      if (cut) return cut;
       const settings = state.networks[input.network];
       const ruleRefused = checkOwnAnswerProposal({ proposal: effectiveProposal, settings, cards: state.cards, runStatus: this.runStatus(projectId), now: this.now() });
       const skipOrOwnershipRefused = !ruleRefused && (answerCheck?.action === "skip" || answerCheck?.action === "refuse")
@@ -823,6 +838,7 @@ export class CommentService {
         serverVerifiedOwnPost,
         ...(escalated ? { needsPerson: true, escalationCode: answerCheck.code, escalationReason: answerCheck.reason } : {}),
         ...(answerCheck && !refused && !escalated ? { checkVerdict: answerCheck.verdict, checkedAt: this.now() } : {}),
+        ...(escalated && answerCheck.isCut ? { isCheckCut: true } : {}),
         ...(refused ? { code: refused.code, detail: refused.message } : {}),
         createdAt: this.now(),
         openedAt: null,

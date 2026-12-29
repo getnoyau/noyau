@@ -37,7 +37,7 @@ export class TaskReviewerRunner {
     Object.assign(this, { spawnImpl: spawn, binaries, claudeConfigFor, timeoutMs });
   }
 
-  async run({ engine, model = null, prompt }) {
+  async run({ engine, model = null, prompt, timeoutMs = this.timeoutMs }) {
     const scratch = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-review-"));
     const outputFile = path.join(scratch, "reply.txt");
     try {
@@ -50,7 +50,7 @@ export class TaskReviewerRunner {
         child.stdout.on("data", (chunk) => { output = `${output}${chunk}`.slice(-MAX_OUTPUT); });
         child.stderr.on("data", (chunk) => { errors = `${errors}${chunk}`.slice(-4000); });
         child.on("error", reject);
-        const timer = setTimeout(() => { child.kill("SIGTERM"); reject(new Error("Review timed out.")); }, this.timeoutMs);
+        const timer = setTimeout(() => { child.kill("SIGTERM"); reject(new Error("Review timed out.")); }, Math.min(timeoutMs, this.timeoutMs));
         child.on("close", (code) => {
           clearTimeout(timer);
           if (code !== 0) reject(new Error(`Reviewer exited with code ${code}: ${errors.trim().split("\n").slice(-2).join(" ") || "no output"}`));
