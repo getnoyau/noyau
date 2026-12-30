@@ -59,23 +59,26 @@ export function environmentOf(text) {
 }
 
 // Node, Noyau's options and its script are Noyau's; the options added are the person's, and so is any other command.
-function mergeProgram(text, entry, wanted) {
+function mergeProgram(text, entry, wanted, ownOptions) {
   const items = strings(text, entry);
   const script = items.findIndex(({ value }) => isServerScript(value));
   if (!items.length || !isNode(items[0].value) || script < 1) return { edits: [], kept: ["ProgramArguments"] };
   const options = wanted.slice(1, -1);
+  // A Node that does not know one of them would exit at once, and launchd would not say so.
+  const outdated = items.slice(1, script).filter(({ value }) => ownOptions.includes(value) && !options.includes(value));
   const missing = options.filter((option) => !items.some(({ value }) => value === option));
   return {
     edits: [
       { ...items[0], text: [wanted[0], ...missing].map(element).join("") },
       { ...items[script], text: element(wanted.at(-1)) },
+      ...outdated.map((item) => ({ ...item, text: "" })),
     ],
-    kept: items.filter(({ value }, index) => index && index !== script && !options.includes(value)).map(({ value }) => argumentName(value)),
+    kept: items.filter((item, index) => index && index !== script && !options.includes(item.value) && !outdated.includes(item)).map(({ value }) => argumentName(value)),
   };
 }
 
-/** -> { text, kept }: `fresh` is the file Noyau would write, `replaced` the variables that must go. */
-export function mergePlist(text, fresh, replaced) {
+/** -> { text, kept }: `fresh` is the file Noyau would write, `replaced` the variables that must go, `ownOptions` Noyau's for Node. */
+export function mergePlist(text, fresh, replaced, ownOptions) {
   const current = readPlist(text);
   const wanted = readPlist(fresh);
   if (!current) throw new Error("The service file could not be read, so it was not changed. Run again with --force to replace it; a copy is kept.");
@@ -88,7 +91,7 @@ export function mergePlist(text, fresh, replaced) {
     const value = valueOf(fresh, entry);
     if (!mine) added.push(`\n  <key>${entry.name}</key>${value}`);
     else if (entry.name === "ProgramArguments") {
-      const program = mergeProgram(text, mine, strings(fresh, entry).map((item) => item.value));
+      const program = mergeProgram(text, mine, strings(fresh, entry).map((item) => item.value), ownOptions);
       edits.push(...program.edits);
       kept.push(...program.kept);
     } else if (["Label", "WorkingDirectory"].includes(entry.name)) edits.push({ start: mine.valueStart, end: mine.end, text: value });

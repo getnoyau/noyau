@@ -20,7 +20,8 @@ export const unitPath = ({ home = os.homedir(), label = LABEL } = {}) => path.jo
 const domain = () => `gui/${os.userInfo().uid}`;
 
 // SIGUSR1 would open Node's debugger to any process of the user, the agents included. Node 22.13 has no such option.
-const HARDENING = ["--disable-sigusr1"].filter((flag) => process.allowedNodeEnvironmentFlags.has(flag));
+const OWN_OPTIONS = ["--disable-sigusr1"];
+const HARDENING = OWN_OPTIONS.filter((flag) => process.allowedNodeEnvironmentFlags.has(flag));
 
 export function render({ nodePath = process.execPath, appDir, port, host, dataDir, home = os.homedir(), label = LABEL }) {
   // launchd starts with a minimal PATH: Homebrew (tmux, git) must be in it.
@@ -78,7 +79,7 @@ async function ownedOrAbsent(file, force) {
 }
 
 // The marker of an older version becomes the present one.
-const merge = (text, fresh, replaced) => mergePlist(text.replace(LEGACY_MARKER, MARKER), fresh, replaced);
+const merge = (text, fresh, replaced) => mergePlist(text.replace(LEGACY_MARKER, MARKER), fresh, replaced, OWN_OPTIONS);
 
 export async function install(options, { run = execFileAsync, home = os.homedir(), wait, label = LABEL } = {}) {
   const file = unitPath({ home, label });

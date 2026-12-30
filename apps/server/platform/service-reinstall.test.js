@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { mergePlist } from "./launchd-merge.js";
 import * as launchd from "./service-launchd.js";
 import * as systemd from "./service-systemd.js";
 
@@ -142,4 +143,12 @@ test("macOS: a file without variables gets Noyau's, and one that cannot be read 
   await assert.rejects(broken.install(), /could not be read.*--force/s);
   assert.equal(await broken.read(), bare.replace("<key>RunAtLoad</key>", "<key>RunAtLoad"));
   assert.deepEqual(broken.calls, []);
+});
+
+test("macOS: an option of Noyau's that the new Node does not know goes, the person's stay", () => {
+  const program = (...options) => ["/old/bin/node", ...options, "server/index.js"].map((item) => `<string>${item}</string>`).join("");
+  const plist = (items) => launchd.render(OLD).replace(/<array>.*<\/array>/, `<array>${items}</array>`);
+  const { text, kept } = mergePlist(plist(program("--disable-sigusr1", "--max-old-space-size=4096")), plist(program()), [], ["--disable-sigusr1"]);
+  assert.ok(text.includes(`<array>${program("--max-old-space-size=4096")}</array>`), text);
+  assert.deepEqual(kept.filter((name) => name.startsWith("--")), ["--max-old-space-size"]);
 });
