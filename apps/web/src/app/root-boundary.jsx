@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import { APP_VERSION as RUNNING_VERSION } from "../app-version.js";
+import { runningVersion } from "../app-version.js";
 import { reportClientError } from "../client-errors.js";
 import React from "react";
 import { NoyauLoading } from "../noyau-loader.jsx";
@@ -20,7 +20,7 @@ function CoreAgentRescue({ error }) {
       const { sessions = [] } = await apiOnline("/api/sessions");
       const core = sessions.find((session) => session.core);
       if (!core) throw new Error("no-core");
-      const report = `The Noyau web interface crashed (v${RUNNING_VERSION}): "${String(error?.message || error)}". ${error?.stack ? `Stack: ${String(error.stack).slice(0, 1500)}` : ""}`;
+      const report = `The Noyau web interface crashed (v${runningVersion() || "unknown"}): "${String(error?.message || error)}". ${error?.stack ? `Stack: ${String(error.stack).slice(0, 1500)}` : ""}`;
       const message = text.trim() ? `${text.trim()}\n\n${report}` : `${report}\nPlease find and fix the cause.`;
       await apiOnline(`/api/sessions/${encodeURIComponent(core.id)}/message`, { method: "POST", body: JSON.stringify({ text: message }) });
       setText("");
@@ -47,7 +47,7 @@ export class RootBoundary extends React.Component {
   constructor(props) { super(props); this.state = { error: null, isLeaving: false }; }
   static getDerivedStateFromError(error) { return { error, isLeaving: leavingMsLeft(error) > 0 }; }
   componentDidCatch(error, info) {
-    const report = () => reportClientError(error, { boundary: "root", componentStack: info?.componentStack, version: RUNNING_VERSION });
+    const report = () => reportClientError(error, { boundary: "root", componentStack: info?.componentStack, version: runningVersion() });
     if (!this.state.isLeaving) { report(); return; }
     this.timer = setTimeout(() => { this.setState({ isLeaving: false }); report(); }, leavingMsLeft(error));
   }

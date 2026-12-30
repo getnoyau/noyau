@@ -32,7 +32,7 @@ import { noyauAlert } from "../dialog-host.jsx";
 import { primaryAssigneeId } from "../assignees.jsx";
 import { announceSettingsSaved, SettingsLayout, SettingsSection, openAdminSection, SettingsIcon } from "../shell/settings-sections.jsx";
 import { PhoneConnectCard, PhoneProfileCard, PhoneSettingsFooter } from "../mobile/settings-phone-cards.jsx";
-import { APP_VERSION as RUNNING_VERSION } from "../app-version.js";
+import { learnVersion, runningVersion } from "../app-version.js";
 import AppearanceSettings from "../appearance-settings.jsx";
 import { AlertSoundSettings } from "../alert-sound-settings.jsx";
 import { SubscriptionsSettings } from "../subscriptions-settings.jsx";
@@ -455,7 +455,7 @@ export function SettingsView({ projects = [], sessions = [], permission, notific
   }
   const notificationLabel = { active: tr("common.testNotification"), local: tr("settings.localAlerts"), insecure: tr("settings.httpsRequired"), denied: tr("settings.alertsBlocked") }[permission] || tr("common.enableAlerts");
   useEffect(() => {
-    fetch("/version.json", { cache: "no-store" }).then((response) => response.ok ? response.json() : null).then(setVersionInfo).catch(() => {});
+    fetch("/version.json", { cache: "no-store" }).then((response) => response.ok ? response.json() : null).then((info) => { learnVersion(info); setVersionInfo(info); }).catch(() => {});
   }, []);
   async function refreshApp() {
     setRefreshing(true);
@@ -468,7 +468,7 @@ export function SettingsView({ projects = [], sessions = [], permission, notific
   const isComputerMissing = Boolean(useComputer()?.need);
   const notificationValue = { active: tr("settings.onFemininePlural"), denied: tr("settings.blockedPlural") }[permission] || "";
   const aboutRows = <>
-    <article><span className="setting-symbol update-symbol"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 6.2M20 5v6h-6" /></svg></span><div><strong>{tr("settings.interfaceUpdate")}</strong><small>{versionInfo ? tr("settings.interfaceServerBuild", RUNNING_VERSION, versionInfo.version, versionInfo.build) : tr("settings.interfaceServerUnavailable", RUNNING_VERSION)}</small></div><button className="ghost" onClick={refreshApp} disabled={refreshing}>{refreshing ? tr("common.refreshing") : tr("settings.reloadLatestVersion")}</button></article>
+    <article><span className="setting-symbol update-symbol"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 6.2M20 5v6h-6" /></svg></span><div><strong>{tr("settings.interfaceUpdate")}</strong><small>{versionInfo ? tr("settings.interfaceServerBuild", runningVersion() || tr("common.unknown"), versionInfo.version, versionInfo.build) : tr("settings.interfaceServerUnavailable", runningVersion() || tr("common.unknown"))}</small></div><button className="ghost" onClick={refreshApp} disabled={refreshing}>{refreshing ? tr("common.refreshing") : tr("settings.reloadLatestVersion")}</button></article>
     <article><span className="setting-symbol"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m8 7-5 5 5 5M16 7l5 5-5 5" /></svg></span><div><strong>{tr("common.poweredNoyau")}</strong><small>{tr("settings.freeSoftwareUnderAgpl3")}</small></div><a className="ghost" href={versionInfo?.sourceUrl || "https://github.com/getnoyau/noyau"} target="_blank" rel="noopener noreferrer">{tr("settings.viewCode")}</a></article>
   </>;
   return (
@@ -586,7 +586,7 @@ export function SettingsView({ projects = [], sessions = [], permission, notific
       <SettingsSection id="stockage" group={tr("common.system")} title={tr("common.storage")} description={isAdmin ? tr("settings.spaceUsedConversationsLogsTemporary") : tr("settings.spaceUsedArchivedConversationsAttachments")}>
         <StorageMaintenanceSettings api={api} isAdmin={isAdmin} />
       </SettingsSection>
-      <SettingsSection id="apropos" phoneOnly title={tr("common.about")} value={RUNNING_VERSION} description={tr("settings.noyauVersionInterfaceUpdateSource")}>
+      <SettingsSection id="apropos" phoneOnly title={tr("common.about")} value={runningVersion()} description={tr("settings.noyauVersionInterfaceUpdateSource")}>
         {aboutRows}
       </SettingsSection>
       </SettingsLayout>

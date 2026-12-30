@@ -23,7 +23,8 @@ import { formatKb } from "../format-kb.js";
 import { Copy } from "../exposure-panel.jsx";
 import { friendlyError, withFriendlyErrors } from "./friendly-error.js";
 import { accountSummary, agentSummary, diskSummary, formatUptime, quotaSummary } from "./admin-summary.js";
-import { APP_VERSION as RUNNING_VERSION } from "../app-version.js";
+import { runningVersion } from "../app-version.js";
+import { DeviceApprovalSettings } from "./device-approval-settings.jsx";
 import { UpdateBanner, UpdatePanel } from "./noyau-update.jsx";
 import { PluginUpdatesCard } from "./plugin-updates.jsx";
 import { Banner } from "../ui/banner.jsx";
@@ -124,7 +125,7 @@ function Overview({ api, data, sessions, quotas, onUsage }) {
     <ServerHealthCard health={health} />
     <Card className="nyadm-card" title={tr("common.installation")} description={tr("admin.versionMachineHostingNoyau")}>
       <dl className="nyadm-facts">
-        <div><dt>{tr("admin.version")}</dt><dd>{version?.version || RUNNING_VERSION}</dd></div>
+        <div><dt>{tr("admin.version")}</dt><dd>{version?.version || runningVersion()}</dd></div>
         <div><dt>{tr("common.machine")}</dt><dd>{system.data || system.error ? system.data?.hostname || "—" : <span className="nysk-bar nyadm-fact-wait" />}</dd></div>
         <div><dt>{tr("common.system")}</dt><dd>{system.data || system.error ? system.data?.platform || "—" : <span className="nysk-bar nyadm-fact-wait" />}</dd></div>
         <div><dt>{tr("admin.started")}</dt><dd>{startedAt ? new Date(startedAt).toLocaleString(LOCALE, { dateStyle: "medium", timeStyle: "short" }) : system.error ? "—" : <span className="nysk-bar nyadm-fact-wait" />}</dd></div>
@@ -400,6 +401,7 @@ export default function AdminPanel({ api: rawApi, profile, profileId, onProfiles
       <div className="nyadm">
         {lazy(<NoyauConnectCard api={api} onOpen={() => openAdminSection("connect")} />, "rows", 1)}
         {lazy(<EasyAddressPanel api={api} />, "rows", 1)}
+        <DeviceApprovalSettings api={api} />
         <details className="nyadm-advanced" data-testid="xp-advanced">
           <summary><strong>{tr("admin.otherMethodsAdvanced")}</strong><small>{tr("admin.localNetworkVpnTunnelDirect")}</small><span className="nyadm-advanced-chevron"><AppIcon name="chevron-down" size={16} /></span></summary>
           <div className="nyadm-advanced-body">

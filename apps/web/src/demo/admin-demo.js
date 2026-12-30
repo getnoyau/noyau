@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Administration demo: a small family install (Alex, Sam, Lou suspended, Orbit to approve).
 import { localized } from "./demo-english.js";
-import { APP_VERSION as RUNNING_VERSION } from "../app-version.js";
+import { APP_VERSION } from "../app-version.js";
+const RUNNING_VERSION = APP_VERSION || "1.0.0";
 const DAY = 86_400_000;
 const HOUR = 3_600_000;
 

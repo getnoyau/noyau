@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // @ts-check
 // One gate for every way into an account: does this sign-in open a session now or wait for an approval, which device is it,
-// and who is told. The ways in and what each one does are listed in docs/remote-access.md.
+// and who is told. The ways in and what each one does are listed in docs/device-approval.md.
 import { describeAgent, maskAddress } from "./login-sessions.js";
 import { FIRST_METHODS } from "./known-device.js";
 import { swallow } from "./observability.js";
@@ -11,7 +11,7 @@ import { swallow } from "./observability.js";
 const STRONG_METHODS = new Set(["passkey", "biometric", "reset", "invite", "signup", "setup", "wifi-pairing"]);
 const MAX_PUSHES_PER_HOUR = 3;
 const HOUR_MS = 3_600_000;
-const DEVICES_URL = "/?view=settings&section=account";
+const DEVICES_URL = "/?view=settings&section=compte";
 
 export function createSignInGate({ devices, approvals, loginSessions, fromInternet, isEnabled, addressOf, notify, credentials, now = () => Date.now() }) {
   /** @type {Map<string, number[]>} */

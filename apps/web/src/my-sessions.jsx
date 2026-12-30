@@ -11,20 +11,26 @@ export function MySessions({ api }) {
   const [sessions, setSessions] = useState(null);
   const [error, setError] = useState("");
   const [armed, setArmed] = useState("");
+  const [notice, setNotice] = useState("");
   const load = useCallback(async () => {
     try { setSessions((await api("/api/auth/sessions"))?.sessions || []); setError(""); } catch (failure) { setError(failure.message); }
   }, [api]);
   useEffect(() => { void load(); }, [load]);
   const act = async (key, work) => {
     if (armed !== key) { setArmed(key); return; }
-    setArmed(""); setError("");
+    setArmed(""); setError(""); setNotice("");
     try { await work(); await load(); } catch (failure) { setError(failure.message); }
   };
+  const notMe = (session) => act(`not-me:${session.id}`, async () => {
+    await api(`/api/auth/devices/${encodeURIComponent(session.deviceId)}/not-me`, { method: "POST" });
+    setNotice(tr("deviceApproval.notMeDone"));
+  });
   if (!sessions) return error ? <p className="form-error" role="alert">{error}</p> : null;
   const others = sessions.filter((session) => !session.current);
   const list = <ul className="nymy-list">
     {sessions.map((session) => <li key={session.id}>
       <span><strong>{deviceLabel(session.device, tr)}{session.current && <em>{tr("common.device")}</em>}</strong><small>{[session.address, tr("common.active2", ago(session.lastSeenAt)), session.remember ? tr("common.remembered30Days") : tr("common.12Hours")].filter(Boolean).join(" · ")}</small></span>
+      {!session.current && session.deviceId && <button type="button" className={`ghost${armed === `not-me:${session.id}` ? " danger" : ""}`} onBlur={() => setArmed("")} onClick={() => notMe(session)}>{armed === `not-me:${session.id}` ? tr("deviceApproval.notMeConfirm") : tr("deviceApproval.notMe")}</button>}
       {!session.current && <button type="button" className={`ghost${armed === session.id ? " danger" : ""}`} onBlur={() => setArmed("")} onClick={() => act(session.id, () => api(`/api/auth/sessions/${encodeURIComponent(session.id)}`, { method: "DELETE" }))}>{armed === session.id ? tr("common.close2") : tr("common.close")}</button>}
     </li>)}
   </ul>;
@@ -36,6 +42,7 @@ export function MySessions({ api }) {
       {sessions.length > 4
         ? <details className="nymy-devices-drawer"><summary>{tr("common.showAll", sessions.length)}</summary>{list}</details>
         : list}
+      {notice && <p className="form-success" role="status">{notice}</p>}
       {error && <p className="form-error" role="alert">{error}</p>}
     </article>
   </>;

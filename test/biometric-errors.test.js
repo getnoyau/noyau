@@ -30,7 +30,7 @@ test("server and network: HTTP status, public code, offline", () => {
 test("silent cancel, broken access = reconnect, never technical text", () => {
   assert.deepEqual(describeBiometricError(native("CANCELLED")).tone, "quiet");
   assert.equal(describeBiometricError(native("CANCELLED")).title, "");
-  for (const code of ["INVALIDATED", "EXPIRED", "REVOKED"]) assert.equal(describeBiometricError(native(code)).action, "relogin", code);
+  for (const code of ["INVALIDATED", "EXPIRED", "REVOKED", "APPROVAL_NEEDED"]) assert.equal(describeBiometricError(native(code)).action, "relogin", code);
   // An unreadable vault is often momentary (app switch): retrying must not revoke the phone.
   assert.equal(describeBiometricError(native("VAULT")).action, "retry");
   for (const code of ["LOCKOUT", "LOCKOUT_PERMANENT", "RATE_LIMITED"]) assert.equal(describeBiometricError(native(code)).action, "wait", code);

@@ -146,12 +146,15 @@ const initialChunk = { name: "app", tags: ["$initial"], test: (id) => !ENTRY.tes
 // Vite 7's default browsers, kept on purpose: Vite 8's rewrite `max-width` media queries to a range syntax that Safari before 16.4 ignores.
 const BROWSERS = ["chrome107", "edge107", "firefox104", "safari16"];
 
+// The page a server gives before sign-in does not carry the version (apps/web/src/app-version.js); apps, demo and dev do.
+const isServedToStrangers = process.argv.includes("build") && !process.env.VITE_NOYAU_BUNDLED && !process.env.VITE_NOYAU_DEMO;
+
 export default defineConfig({
   root: path.join(repo, "apps/web"),
   plugins: [react(), languageTablePreload(), completeLanguageTables(), lazyViewsWaitForTexts(), uiManifestPlugin({ version }), e2ePages()],
   // NOYAU_BASE=/noyau/ for the GitHub Pages demo (npm run build:demo); "/" everywhere else.
   base: process.env.NOYAU_BASE || "/",
-  define: { __NOYAU_VERSION__: JSON.stringify(version) },
+  define: { __NOYAU_VERSION__: JSON.stringify(isServedToStrangers ? "" : version) },
   // Cache per checkout: node_modules is shared between worktrees, and a common cache rewritten by another server breaks in-flight imports.
   cacheDir: path.join(repo, ".data/vite"),
   server: { fs: { allow: [repo] }, watch: { ignored: ["**/.data/**", "**/.noyau-worktrees/**", "**/.claude/worktrees/**", "**/dist-site/**", "**/apps/desktop/app/dist/**"] } },

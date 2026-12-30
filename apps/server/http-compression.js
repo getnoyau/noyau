@@ -109,6 +109,13 @@ export async function precompressDirectory(directory, { log = () => {} } = {}) {
 
 const TYPES = { ".js": "text/javascript; charset=utf-8", ".mjs": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".html": "text/html; charset=utf-8", ".json": "application/json; charset=utf-8", ".svg": "image/svg+xml", ".txt": "text/plain; charset=utf-8", ".map": "application/json; charset=utf-8", ".wasm": "application/wasm", ".xml": "application/xml; charset=utf-8", ".webmanifest": "application/manifest+json; charset=utf-8" };
 
+/** The build manifest names the exact version: 404 for its file and its compressed copies, however the path is written. */
+export function hideBuildManifest(request, response, next) {
+  let pathname;
+  try { pathname = path.posix.normalize(decodeURIComponent(request.path)); } catch { return next(); }
+  return /^\/+ui-manifest\.json(?:\.br|\.gz)?$/i.test(pathname) ? response.status(404).end() : next();
+}
+
 // Serves dist/x.js.br or .gz when the browser accepts it; anything else falls through to express.static.
 export function precompressedStatic(root) {
   const base = path.resolve(root);

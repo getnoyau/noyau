@@ -17,6 +17,7 @@ import { applyTheme } from "./theme.js";
 import { api } from "./api.js";
 import { UiIcon } from "./ui-icon.jsx";
 import { getPasswordFeedback } from "./password-feedback.js";
+import { DeviceWaiting, keepWaiting, readWaiting } from "./device-waiting.jsx";
 
 // Access screens: session stored client-side, password field that can be revealed, #setup-code= fragment read only once.
 function storeLogin(data) {
@@ -298,6 +299,8 @@ export function Login({ onLogin, onOffline }) {
   const [others, setOthers] = useState(false);
   const [biometricOffer, setBiometricOffer] = useState(null);
   const [passkeyOffer, setPasskeyOffer] = useState(null);
+  // Signing in from the Internet on a new device: another device must allow it.
+  const [waiting, setWaiting] = useState(readWaiting);
   const passwordRef = useRef(null);
 
   const [configNonce, setConfigNonce] = useState(0);
@@ -319,6 +322,20 @@ export function Login({ onLogin, onOffline }) {
       .catch(() => setConfig({ setupNeeded: false, picker: false, signup: "closed", profiles: [], oidc: { enabled: false, providerName: "SSO" }, unreachable: true }));
   }, [configNonce]);
 
+  async function finishLogin(res) {
+    storeLogin(res);
+    setWaiting(null);
+    // Biometric unlock asks for the password again: not possible once the page was loaded anew while waiting.
+    if (isNative && res?.profile?.id && token) {
+      try {
+        const status = await biometricStatus(res.profile.id);
+        if (status.available && !status.enabled) { setBiometricOffer({ profileId: res.profile.id, label: status.label, kind: status.kind }); return; }
+      } catch { /* Login remains usable if biometric hardware is unavailable. */ }
+    }
+    if (!isNative && res?.profile?.id && await shouldOfferPasskey(res.profile.id).catch(() => false)) { setPasskeyOffer(res.profile.id); return; }
+    setToken(""); onLogin();
+  }
+
   async function submit(event) {
     event.preventDefault();
     setLoading(true);
@@ -326,15 +343,8 @@ export function Login({ onLogin, onOffline }) {
     try {
       const master = screen === "master";
       const res = await api("/api/auth", { method: "POST", body: JSON.stringify(master ? { password: token, remember } : { identifier: identifier.trim(), password: token, remember }) });
-      storeLogin(res);
-      if (isNative && res?.profile?.id) {
-        try {
-          const status = await biometricStatus(res.profile.id);
-          if (status.available && !status.enabled) { setBiometricOffer({ profileId: res.profile.id, label: status.label, kind: status.kind }); return; }
-        } catch { /* Login remains usable if biometric hardware is unavailable. */ }
-      }
-      if (!isNative && res?.profile?.id && await shouldOfferPasskey(res.profile.id).catch(() => false)) { setPasskeyOffer(res.profile.id); return; }
-      setToken(""); onLogin();
+      if (res?.status === "approval") { keepWaiting(res); setWaiting(res); return; }
+      await finishLogin(res);
     } catch (reason) {
       setError(loginError(reason));
     } finally {
@@ -349,6 +359,7 @@ export function Login({ onLogin, onOffline }) {
   if (config.setupNeeded) return <FirstRunSetup onLogin={onLogin} initialCode={setupCode} />;
   if (passkeyOffer) return <PasskeyOffer profileId={passkeyOffer} api={api} Mark={<Mark />} Shell={AuthShell} onDone={() => { setToken(""); setPasskeyOffer(null); onLogin(); }} />;
   if (biometricOffer) return <AuthShell><h1>{tr("common.fasterSign")}</h1><p className="nyauth-lead">{tr("app.openProfilePhonePasswordWont", biometricSensor(biometricOffer).with)}</p>{error?.tone === "quiet" ? <p className="biometric-hint" role="status">{error.detail}</p> : <AuthAlert error={error?.tone ? { title: error.title || error.detail, detail: error.title ? error.detail : "" } : error} />}<button className="primary wide nyauth-submit" type="button" disabled={loading} onClick={async () => { setLoading(true); setError(""); try { await enableBiometric(biometricOffer.profileId, token); setToken(""); setBiometricOffer(null); onLogin(); } catch (reason) { setError(describeBiometricError(reason, { sensor: biometricSensor(biometricOffer), context: "enroll" })); } finally { setLoading(false); } }}>{loading ? tr("common.enabling") : tr("common.turn", biometricSensor(biometricOffer).name)}</button><button className="ghost wide" type="button" disabled={loading} onClick={() => { setToken(""); setBiometricOffer(null); onLogin(); }}>{tr("common.later")}</button></AuthShell>;
+  if (waiting) return <DeviceWaiting key={waiting.request} waiting={waiting} api={api} Shell={AuthShell} onApproved={finishLogin} onPasskey={() => { setWaiting(null); setToken(""); onLogin(); }} onLeave={() => { setWaiting(null); setToken(""); }} />;
   if (screen === "signup") return <AuthShell><SignupForm mode={config.signup} onLogin={onLogin} onBack={() => { setScreen("login"); setError(""); }} /></AuthShell>;
 
   const master = screen === "master";

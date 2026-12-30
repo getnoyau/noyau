@@ -67,6 +67,7 @@ async function signOut() {
 export async function biometricPasswordLogin(profileId, password) {
   if (!profileId || !password) throw Object.assign(new Error("Missing password or profile."), { code: "WRONG_PASSWORD" });
   const result = await request("/api/auth", { method: "POST", body: JSON.stringify({ identifier: profileId, password, remember: true }) });
+  if (result?.status === "approval") throw Object.assign(new Error("This device needs an approval."), { code: "APPROVAL_NEEDED" });
   if (result?.profile?.id !== profileId) throw Object.assign(new Error("Unexpected login profile."), { code: "WRONG_PASSWORD" });
   saveSession(result);
 }

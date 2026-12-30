@@ -53,6 +53,7 @@ const MESSAGES = {
   OFFLINE: { tone: "warning", action: "retry", title: trKey("common.serverUnreachable"), detail: trKey("biometric.checkConnectionVpnThenTry") },
   SERVER: { tone: "warning", action: "retry", title: trKey("biometric.serverError"), detail: trKey("biometric.noyauServerRanIntoProblem") },
   RATE_LIMITED: { tone: "warning", action: "wait", title: trKey("biometric.tooManyAttemptsAttempts"), detail: trKey("biometric.serverBlockingAttemptsFewMinutes") },
+  APPROVAL_NEEDED: { tone: "warning", action: "relogin", title: trKey("deviceApproval.unlockTitle"), detail: trKey("deviceApproval.unlockDetail") },
   WRONG_PASSWORD: { tone: "warning", action: "retry", title: trKey("biometric.wrongPassword"), detail: trKey("biometric.checkAccountsPasswordTryAgain") },
   DEVICE_LIMIT: { tone: "warning", action: "retry", title: trKey("biometric.tenDevicesMaximum"), detail: trKey("biometric.revokeOldDeviceListBelow") },
   UNKNOWN: { tone: "warning", action: "retry", title: trKey("biometric.unlockingDidntWork"), detail: trKey("biometric.tryAgainUsePassword2") },

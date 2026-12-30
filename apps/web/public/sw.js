@@ -13,7 +13,7 @@ async function currentVersion(fresh = false) {
     const response = await fetch("/version.json", { cache: "no-store" });
     if (response.ok) {
       const data = await response.json();
-      knownVersion = data.release || data.build || data.version || "dev";
+      knownVersion = data.build || data.release || data.version || "dev";
       knownVersionAt = Date.now();
       return knownVersion;
     }

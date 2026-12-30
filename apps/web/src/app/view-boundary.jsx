@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import { APP_VERSION as RUNNING_VERSION } from "../app-version.js";
+import { runningVersion } from "../app-version.js";
 import { reportClientError } from "../client-errors.js";
 import React, { useLayoutEffect, useRef } from "react";
 import { tr } from "../i18n.js";
@@ -34,7 +34,7 @@ export class ViewBoundary extends React.Component {
   }
 
   componentDidCatch(error, info) {
-    const report = () => reportClientError(error, { boundary: "view", componentStack: info?.componentStack, view: String(this.props.viewKey || "").split(":")[0], version: RUNNING_VERSION });
+    const report = () => reportClientError(error, { boundary: "view", componentStack: info?.componentStack, view: String(this.props.viewKey || "").split(":")[0], version: runningVersion() });
     if (!this.state.isLeaving) { report(); return; }
     this.timer = setTimeout(() => { this.setState({ isLeaving: false }); report(); }, leavingMsLeft(error));
   }

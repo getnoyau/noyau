@@ -8,6 +8,7 @@ Welcome to the Noyau documentation index.
 - [Chiffrement du disque et des sauvegardes](./chiffrement-disque.md)
 - [Why Noyau? (architecture & comparisons)](./why-noyau.md)
 - [Remote Access (WireGuard, Tailscale, Cloudflare Tunnel, HTTPS)](./remote-access.md)
+- [New devices from the Internet: approval, ways in, `noyau devices`](./device-approval.md)
 - [Noyau Connect (`relay.getnoyau.com`, `noyau connect`)](./noyau-home.md)
 
 ## Core Features

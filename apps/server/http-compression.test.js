@@ -6,7 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import zlib from "node:zlib";
 import express from "express";
-import { acceptedEncodings, compressJson, precompressDirectory, precompressedStatic } from "./http-compression.js";
+import { acceptedEncodings, compressJson, hideBuildManifest, precompressDirectory, precompressedStatic } from "./http-compression.js";
 
 async function serve(app) {
   const server = await new Promise((resolve) => { const s = app.listen(0, "127.0.0.1", () => resolve(s)); });
@@ -102,4 +102,10 @@ test("precompressed assets are served with the original type and stay inside the
       assert.equal(escape.status, 404);
     } finally { await close(); }
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("the build manifest is hidden however its path is written, other files are not", () => {
+  const status = (pathname) => { let code = 200; hideBuildManifest({ path: pathname }, { status: (value) => { code = value; return { end() {} }; } }, () => {}); return code; };
+  for (const pathname of ["/ui-manifest.json", "/ui-manifest.json.br", "//ui-manifest.json", "/UI-manifest.json.gz", "/%75i-manifest.json", "/assets/%2e%2e/ui-manifest.json"]) assert.equal(status(pathname), 404, pathname);
+  for (const pathname of ["/manifest.webmanifest", "/api/mobile/ui/manifest", "/assets/ui-manifest.json", "/%"]) assert.equal(status(pathname), 200, pathname);
 });

@@ -34,6 +34,7 @@ import { useModules, setModules as setFeatureModules, setAllowedWidgets, useAllo
 import { effectiveHomeWidgets } from "../../../../packages/shared/home-widgets.js";
 import { ShareHost } from "../share-host.jsx";
 import { PhoneApproval } from "../phone-approval.jsx";
+import { DeviceApproval } from "../device-approval.jsx";
 import { openScreenPane } from "../screen-control/screen-steps.js";
 import { isPluginView, offlinePluginViews, PluginGlyph, ReinstallBanner, PluginViews, pluginViewTitle, purgePluginCaches, refreshPluginContributions, usePluginContributions } from "../plugins/views.jsx";
 import { SettingsView } from "../views/settings-view-lazy.js";
@@ -164,7 +165,7 @@ export function App() {
     followId: sessions.some((session) => session.id === activeId && session.assistant !== "shell" && session.canEdit !== false) ? activeId : null,
   });
   const { permission, nativePush, notificationInfo, enableNotifications } = useNotifications({ auth, profileId });
-  const { updateReady, serverLost, liveUiNeedsApp, applyUpdate, checkForUpdate } = useClientUpdates({ offlineMode });
+  const { updateReady, serverLost, liveUiNeedsApp, applyUpdate, checkForUpdate } = useClientUpdates({ auth, offlineMode });
   const { usageRequest, usageHandled, requestUsage } = useUsageRequest({ setActiveId, setView });
   const { reconnect, tryReconnect } = useReconnect({ offlineMode, setOfflineMode, setAuth, refresh, nativeOfflineExplicitRef });
 
@@ -525,6 +526,7 @@ export function App() {
       {!offlineMode && <NotificationToasts api={api} sessions={orderedSessions} projects={projects} renderProjectIcon={renderProjectIcon} renderAgentIcon={renderAgentIcon} onOpenAgent={openAgentSession} />}
       {!offlineMode && auth && <UpdateAvailabilityWatch admin={isAdmin} profileId={profileId} />}
       {!offlineMode && auth && <PhoneApproval api={api} />}
+      {!offlineMode && auth && <DeviceApproval api={api} />}
       {!offlineMode && <ShareHost api={api} sessions={orderedSessions} projects={projects} recent={lastInteractedMap} renderAgentIcon={renderAgentIcon} onOpenAgent={openAgentSession} />}
       {!offlineMode && <CommandPalette api={api} activeSessionId={activeId} isAdmin={isAdmin} isOwner={primaryProfile} sessions={orderedSessions} projects={projects} renderProjectIcon={renderProjectIcon} onOpenAgent={openAgentSession} onOpenProject={(id) => { setActiveId(null); setSelectedProjectId(id); setView("projects"); }} onView={(next) => { setActiveId(null); if (next === "projects") setSelectedProjectId(null); setView(next); }} onCreate={(kind) => createFrom(kind, view === "projects" ? selectedProjectId : null)} />}
       {!offlineMode && auth && Boolean(primaryProfile) && <ScreenControlBanner api={api} isEnabled onOpen={watchScreen} />}

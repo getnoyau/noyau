@@ -212,7 +212,7 @@ import { redirectTarget } from "./session-exposure.js";
 import { NativePushService, NotificationGateway, heldNotice } from "./native-push-service.js";
 import { BackgroundAlertService } from "./background-alerts.js";
 import { staticCacheHeaders } from "./static-cache.js";
-import { compressJson, precompressedStatic } from "./http-compression.js";
+import { compressJson, hideBuildManifest, precompressedStatic } from "./http-compression.js";
 import { BiometricAuthService, biometricSessionRoutes } from "./biometric-auth.js";
 import { PasskeyService, passkeyManageRoutes, passkeySessionRoutes, relyingParty } from "./passkey-auth.js";
 import { OidcAuthService, oidcAdminRoutes, oidcPublicRoutes } from "./oidc-auth.js";
@@ -4450,6 +4450,8 @@ app.use((error, request, response, _next) => {
 });
 
 if (process.env.NODE_ENV === "production") {
+  // It names the exact version; apps read it signed in, at /api/mobile/ui/manifest.
+  app.use(hideBuildManifest);
   app.use(precompressedStatic(path.join(root, "dist")));
   app.use(express.static(path.join(root, "dist"), { index: false, setHeaders: staticCacheHeaders }));
   app.use((request, response, next) => {

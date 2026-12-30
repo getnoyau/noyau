@@ -1,0 +1,21 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* A new device signing in from the Internet: the same code and facts on both screens, so they are compared line by line. */
+.nyapv-layer { z-index: calc(var(--ny-z-alert, 1100) + 1); }
+.nyapv-code { margin: 0; padding: var(--ny-space-4) var(--ny-space-3); border-radius: var(--ny-radius-lg); background: var(--ny-surface-hover); color: var(--ny-text); font-family: var(--ny-font-mono); font-size: 2rem; font-weight: var(--ny-weight-strong); line-height: 1.2; letter-spacing: .06em; text-align: center; white-space: nowrap; }
+.nyapv-facts { display: grid; gap: var(--ny-space-2); margin: 0; font-size: var(--ny-text-sm); }
+.nyapv-facts > div { display: flex; align-items: baseline; justify-content: space-between; gap: var(--ny-space-4); }
+.nyapv-facts dt { flex: none; color: var(--ny-text-muted); }
+.nyapv-facts dd { min-width: 0; margin: 0; color: var(--ny-text); font-weight: var(--ny-weight-medium); text-align: right; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.nyapv .ny-modal-body, .nyapv-wait { display: grid; gap: var(--ny-space-4); }
+.nyapv .ny-modal-body { padding-bottom: var(--ny-space-4); }
+.nyapv .ny-modal-body p:not(.nyapv-code) { margin: 0; font-size: var(--ny-text-md); line-height: 1.45; }
+.nyapv .ny-modal-actions { flex: 1; }
+.nyapv .ny-modal-actions > .ny-btn { flex: 1; justify-content: center; }
+.nyapv-help > summary { display: flex; align-items: center; min-height: 2rem; color: var(--ny-accent); font-size: var(--ny-text-sm); font-weight: var(--ny-weight-medium); cursor: pointer; }
+.nyapv-help ul { display: grid; gap: var(--ny-space-2); margin: var(--ny-space-2) 0 0; padding: 0 0 0 var(--ny-space-5); color: var(--ny-text-muted); font-size: var(--ny-text-sm); line-height: 1.5; }
+.nyapv-help code { font-family: var(--ny-font-mono); font-size: var(--ny-text-xs); overflow-wrap: anywhere; }
+.nyauth .nyapv-passkey { display: grid; gap: var(--ny-space-2); }
+.nyauth .nyapv-passkey p { margin: 0; color: var(--ny-text-muted); font-size: var(--ny-text-xs); line-height: 1.5; }
+.nyauth .nyapv-passkey .passkey-login { margin: 0; }
+.nyauth .nyapv-wait .nyauth-center { margin-top: 0; }
+@media (max-width: 759px), (pointer: coarse) { .nyapv-help > summary { min-height: 2.5rem; } }

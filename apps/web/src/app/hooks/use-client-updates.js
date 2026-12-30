@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { useEffect, useRef, useState } from "react";
-import { APP_VERSION as RUNNING_VERSION } from "../../app-version.js";
+import { learnVersion, runningVersion } from "../../app-version.js";
 import { clientUpdateDecision, editingDraft, reloadNow } from "../../client-version.js";
 import { homeReturnUrl, runningBundledShell, shouldReturnHome } from "../../native-home-return.js";
 import { isNative, nativeServer } from "../../native-mobile.js";
@@ -24,7 +24,7 @@ const HOME_RETURN_TIMEOUT_MS = 5_000;
 const runningEntry = () => document.querySelector('script[type="module"][src*="/assets/"]')?.getAttribute("src") || null;
 
 // Keeps the running UI on the server's build: never reloaded under the user's eyes, applied when hidden or on click.
-export function useClientUpdates({ offlineMode }) {
+export function useClientUpdates({ auth, offlineMode }) {
   const [updateReady, setUpdateReady] = useState(null);
   // Online but the server stays unreachable: often a reissued local certificate the browser no longer trusts, hidden
   // behind the service worker's cached shell. A reload without it lets the browser show its own warning.
@@ -35,6 +35,12 @@ export function useClientUpdates({ offlineMode }) {
   // Page start, or the server answering again after being unreachable: a stale shell from the offline cache may be
   // running, and the user has not started anything yet. Cleared by the first conclusive version check.
   const reconnectedRef = useRef(Date.now());
+
+  // Only a signed-in page may read the exact version from the Internet (app-version.js).
+  useEffect(() => {
+    if (!auth || offlineMode || runningVersion()) return;
+    fetch("/version.json", { cache: "no-store" }).then((response) => (response.ok ? response.json() : null)).then((info) => learnVersion(info)).catch(() => {});
+  }, [auth, offlineMode]);
 
   // Bundled native assets are frozen: reloading them never brings the server's build (see native-home-return.js).
   useEffect(() => {
@@ -48,7 +54,7 @@ export function useClientUpdates({ offlineMode }) {
         if (!version || disposed) return;
         const known = localStorage.getItem(VERSION_KEY);
         const lastAttempt = sessionStorage.getItem("noyau:version-reload-attempt");
-        const decision = clientUpdateDecision({ runningVersion: RUNNING_VERSION, serverVersion: info.version, serverRelease: version, knownRelease: known, lastAttempt, runningEntry: runningEntry(), serverEntry: info.entry });
+        const decision = clientUpdateDecision({ runningVersion: runningVersion(), serverVersion: info.version, serverRelease: version, knownRelease: known, lastAttempt, runningEntry: runningEntry(), serverEntry: info.entry });
         if (decision.current) { reconnectedRef.current = 0; if (known !== version) localStorage.setItem(VERSION_KEY, version); setUpdateReady(null); return; }
         if (decision.reload) {
           if (document.fullscreenElement) return;

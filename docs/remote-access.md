@@ -167,7 +167,7 @@ Redirige le port 443 de la box vers `https-port` (4243). Au renouvellement, refa
 
 Code de sortie 0 si tout est opérationnel, 1 sinon. La vérification porte sur le serveur en cours : redémarre d'abord Noyau après un changement de mode.
 
-Sonde publique utilisée (sans authentification, ne révèle rien d'autre) : `GET /api/exposure/probe` et WebSocket `/ws/exposure-probe`.
+Sonde publique utilisée : `GET /api/exposure/probe` et WebSocket `/ws/exposure-probe`. Depuis Internet, elle ne donne l'identité de l'instance qu'à une personne connectée ou à `noyau expose check`, qui envoie une preuve valable 2 minutes.
 
 ## Sécurité quand Noyau est exposé sans VPN
 
@@ -176,6 +176,7 @@ Les agents ont accès aux fichiers et au terminal de la machine. En modes `tunne
 - **Inscriptions** : fermées ou sur validation (Réglages > Administration). Ouvertes = danger.
 - **Liste des comptes** sur l'écran de connexion : à masquer.
 - **Passkey** pour chaque administrateur (Face ID, empreinte, clé de sécurité) : remplace le mot de passe et résiste au hameçonnage. Noyau n'a pas de code TOTP.
+- **Approbation des nouveaux appareils** venus d'Internet, active par défaut : voir [device-approval.md](device-approval.md).
 - **URL publique en HTTPS** obligatoire.
 - **Limitation des tentatives de connexion** (déjà en place) : 20 échecs par adresse et 5 par identifiant toutes les 15 minutes, comptés sur l'adresse réelle du visiteur transmise par un proxy de confiance (et non plus sur l'adresse du proxy, ce qui bloquait tout le monde à la fois).
 - Tunnel : Cloudflare Access conseillé. Direct : garde Noyau à jour (`noyau update`).
@@ -188,7 +189,7 @@ Le QR code (assistant, Réglages, `noyau qr`) prend la bonne adresse selon le mo
 2. en mode VPN : l'URL `tailscale serve`, sinon l'adresse VPN `https://100.x.y.z:4243` ;
 3. sinon l'adresse du réseau local sur le port HTTPS.
 
-L'application Android / iPhone s'appaire avec cette adresse (écran « Serveur ») : elle exige `https://` et une origine sans chemin, ce que la page signale si l'URL ne convient pas. En VPN, active le VPN sur le téléphone avant de scanner ; avec le certificat local, installe `/noyau-ca.cer` sur le téléphone.
+L'application Android / iPhone s'appaire avec cette adresse (écran « Serveur ») : elle exige `https://` et une origine sans chemin, ce que la page signale si l'URL ne convient pas. En VPN, active le VPN sur le téléphone avant de scanner ; avec le certificat local, installe `/noyau-ca.cer` sur le téléphone, depuis la maison ou le VPN : ce fichier n'est pas donné aux visiteurs venus d'Internet.
 
 ## Preuve
 
