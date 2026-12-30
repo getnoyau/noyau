@@ -63,34 +63,41 @@ export function macosSystem({ home, run = runCommand, isTaken = portTaken }) {
   };
 }
 
+const LOOPBACKS = ["127.0.0.1", "::1"];
+
 /**
  * This Mac does not hear the network answers of its own programs: it gets its easy name from the system's own service, for
- * itself only. The registration lasts as long as the process.
+ * itself only. The registration lasts as long as the processes. Both kinds of address: without an IPv6 answer, macOS waits
+ * five seconds for one at every visit.
  */
 export class LocalName {
   constructor({ spawnImpl = spawn } = {}) {
     this.spawnImpl = spawnImpl;
-    /** @type {import("node:child_process").ChildProcess | null} */
-    this.child = null;
+    /** @type {Map<string, import("node:child_process").ChildProcess>} */
+    this.children = new Map();
     this.name = "";
   }
 
   sync(name) {
-    if (name === this.name && (this.child || !name)) return;
-    this.stop();
+    if (name !== this.name) this.stop();
     if (!name) return;
     this.name = name;
-    const child = this.spawnImpl("/usr/bin/dns-sd", ["-lo", "-P", "Noyau easy address", "_https._tcp", "local", "443", name, "127.0.0.1"], { stdio: "ignore" });
-    this.child = child;
+    for (const address of LOOPBACKS) if (!this.children.has(address)) this.#register(address);
+  }
+
+  #register(address) {
+    const service = address === "::1" ? "Noyau easy address (IPv6)" : "Noyau easy address";
+    const child = this.spawnImpl("/usr/bin/dns-sd", ["-lo", "-P", service, "_https._tcp", "local", "443", this.name, address], { stdio: "ignore" });
+    this.children.set(address, child);
     // Gone for any reason: the next sync registers it again.
-    const forget = () => { if (this.child === child) this.child = null; };
+    const forget = () => { if (this.children.get(address) === child) this.children.delete(address); };
     child.once("error", forget);
     child.once("exit", forget);
   }
 
   stop() {
-    this.child?.kill();
-    this.child = null;
+    for (const child of this.children.values()) child.kill();
+    this.children.clear();
     this.name = "";
   }
 }

@@ -300,18 +300,19 @@ test("the Mac's own name lasts as long as it is on, and comes back when its help
   const children = [];
   const names = new LocalName({ spawnImpl: (command, args) => { const child = Object.assign(new EventEmitter(), { args, kill: () => { child.isKilled = true; } }); children.push(child); return child; } });
   names.sync("noyau.local"); names.sync("noyau.local");
-  assert.equal(children.length, 1);
-  assert.deepEqual(children[0].args.slice(0, 2), ["-lo", "-P"], "never announced to the network");
+  assert.deepEqual(children.map((child) => child.args.at(-1)), ["127.0.0.1", "::1"], "without an IPv6 answer macOS waits five seconds");
+  for (const child of children) assert.deepEqual(child.args.slice(0, 2), ["-lo", "-P"], "never announced to the network");
   children[0].emit("exit", 1);
   names.sync("noyau.local");
-  assert.equal(children.length, 2);
+  assert.deepEqual(children.map((child) => child.args.at(-1)), ["127.0.0.1", "::1", "127.0.0.1"]);
   names.sync("");
-  assert.ok(children[1].isKilled);
+  assert.ok(children[1].isKilled && children[2].isKilled);
 });
 
 test("the extra port serves this computer, and closes when it is switched off", async (t) => {
   const free = await new Promise((resolve) => { const probe = net.createServer().listen(0, () => { const { port } = probe.address(); probe.close(() => resolve(port)); }); });
-  const ports = new EasyPorts({ onConnection: (socket) => socket.on("error", () => {}).end("hello"), isOpenToNetwork: () => false });
+  let isOpen = false;
+  const ports = new EasyPorts({ onConnection: (socket) => socket.on("error", () => {}).end("hello"), isOpenToNetwork: () => isOpen });
   t.after(() => ports.sync([]));
   const say = (host) => new Promise((resolve) => { let text = ""; net.connect(free, host).on("data", (part) => { text += part; }).on("close", () => resolve(text)).on("error", () => {}); });
   ports.sync([free]);
@@ -320,6 +321,12 @@ test("the extra port serves this computer, and closes when it is switched off", 
   assert.equal(await portTaken(free), true);
   const lan = Object.values(os.networkInterfaces()).flat().find((item) => item.family === "IPv4" && !item.internal);
   if (lan) assert.equal(await say(lan.address), "", "a caller that is not this computer is turned away");
+  const addresses = Object.values(os.networkInterfaces()).flat().filter((item) => item.family === "IPv6");
+  if (addresses.some((item) => item.internal)) assert.equal(await say("::1"), "hello");
+  isOpen = true;
+  if (lan) assert.equal(await say(lan.address), "hello");
+  const lan6 = addresses.find((item) => !item.internal && !item.address.startsWith("fe80"));
+  if (lan6) assert.equal(await say(lan6.address), "", "IPv6 never serves the network");
   ports.sync([]);
   await new Promise((resolve) => setTimeout(resolve, 50));
   assert.equal(await portTaken(free), false);
