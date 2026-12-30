@@ -274,7 +274,7 @@ async function gateOn(sha, request, { withExport = true, onSent = () => {} } = {
   } catch (error) {
     throw new QueueStop(`the gate did not run on ${name}: ${String(error.stderr || error.message).trim().split("\n").slice(-3).join(" ")}`);
   }
-  log(`gate ${shortSha(sha)}: ${verdict.status}, ${describeSteps(verdict.steps)}${verdict.notReused ? ` · e2e not reused: ${verdict.notReused}` : ""}${verdict.siteNotReused ? ` · site not reused: ${verdict.siteNotReused}` : ""}`);
+  log(`gate ${shortSha(sha)}: ${verdict.status}, ${describeSteps(verdict.steps)}${verdict.notReused ? ` · e2e not reused: ${verdict.notReused}` : ""}${verdict.siteNotReused ? ` · site not reused: ${verdict.siteNotReused}` : ""}${verdict.memory ? ` · lowest available memory ${verdict.memory.lowestAvailableMb} MB, swap ${verdict.memory.highestSwapMb} MB` : ""}`);
   return { ...verdict, ok: verdict.status === "pass", reason: failureReason(verdict) };
 }
 

@@ -1,0 +1,6 @@
+{
+  "kind": "patch",
+  "en": [
+    "Each test run on the Mac test machine reports how much memory it had left, and large selections of browser tests run in parts."
+  ]
+}

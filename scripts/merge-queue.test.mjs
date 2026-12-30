@@ -6,7 +6,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { failedTestFiles, failureFolders, joinParts, parseAffected, pickSpecs, SMOKE_SPECS } from "./merge-gate.mjs";
+import { failedTestFiles, failureFolders, joinParts, parseAffected, partsFor, pickSpecs, SMOKE_SPECS, watchMemory } from "./merge-gate.mjs";
 import { isConfirmedFailure, isSameFailure, landBatch, QueueStop } from "./merge-queue-batch.mjs";
 import { cleanMessage, commitVersion, git, mergeKnown, openClone, replayBranch, resetToMain } from "./merge-queue-git.mjs";
 import { connectSeconds } from "./suites-queue.mjs";
@@ -290,4 +290,17 @@ test("the e2e in parts gives one outcome: sums, every failure, and a confirmatio
 test("a machine that starts on demand gets the time to start", () => {
   assert.equal(connectSeconds({ onDemand: true }), 1200);
   assert.equal(connectSeconds({}), 10);
+});
+
+test("a large selection of specs runs in parts like the full e2e, a small one in a single pass", () => {
+  assert.deepEqual([0, 1, 90, 91, 339, 900].map((selected) => partsFor(selected, 4)), [4, 1, 1, 2, 4, 4]);
+  assert.deepEqual([0, 339].map((selected) => partsFor(selected, 1)), [1, 1], "a larger machine never splits");
+});
+
+test("the gate keeps the lowest available memory and the highest swap of its run", () => {
+  const at = (available, swapFree) => `MemTotal:  8000000 kB\nMemAvailable:   ${available * 1024} kB\nSwapTotal:  ${1000 * 1024} kB\nSwapFree:  ${swapFree * 1024} kB\n`;
+  const contents = [at(5000, 1000), at(1800, 900), at(4000, 950)];
+  const memory = watchMemory(() => contents.shift());
+  for (let i = 0; i < 3; i += 1) memory.sample();
+  assert.deepEqual(memory.result(), { lowestAvailableMb: 1800, highestSwapMb: 100 });
 });

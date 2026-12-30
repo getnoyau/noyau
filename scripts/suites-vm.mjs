@@ -285,10 +285,20 @@ function sshArgs() {
     "-o", `ProxyCommand=${quoted(process.execPath)} ${quoted(import.meta.filename)} connect`, "noyau@noyau-tests"];
 }
 
+// Runs COMMAND and says on stderr what memory it left. The sampler ends with its parent: it must not keep the lock.
+const WITH_MARGIN = `samples=$(mktemp)
+(while kill -0 $$ 2>/dev/null; do awk '/^MemAvailable/{a=$2} /^SwapTotal/{t=$2} /^SwapFree/{f=$2} END{print int(a/1024), int((t-f)/1024)}' /proc/meminfo; sleep 2; done) >> "$samples" 2>/dev/null </dev/null &
+bash -c COMMAND
+code=$?
+awk 'NR==1||$1<low{low=$1} $2>swap{swap=$2} END{print "test machine: lowest available memory " low " MB, swap " swap+0 " MB"}' "$samples" >&2
+rm -f "$samples"
+exit $code`;
+
 async function runCommand(...words) {
   const command = (words[0] === "--" ? words.slice(1) : words).join(" ");
   if (!command) throw new Error("run needs a command");
-  const quoted = `'${command.replaceAll("'", "'\\''")}'`;
+  const quote = (text) => `'${text.replaceAll("'", "'\\''")}'`;
+  const quoted = quote(WITH_MARGIN.replace("COMMAND", () => quote(command)));
   const child = spawn("ssh", [...sshArgs(), `PATH="$HOME/ci-node/bin:$PATH" flock ~/.suite.lock bash -c ${quoted}`], { stdio: "inherit" });
   process.exitCode = await new Promise((resolve) => child.on("close", (code) => resolve(code ?? 1)));
 }

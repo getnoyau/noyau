@@ -28,6 +28,9 @@ const KEPT_RUNS = 40;
 const WORKERS = Number(process.env.NOYAU_SUITES_WORKERS) || 16;
 // The full e2e in this many passes, one after the other: each starts with new browsers, which keeps a small machine out of trouble.
 const PARTS = Number(process.env.NOYAU_SUITES_PARTS) || 1;
+// A selection of specs gets one pass per this many files, never more than the full e2e.
+const SPECS_PER_PART = 90;
+const MEMORY_SAMPLE_MS = 2000;
 const MAX_RERUN_TESTS = 20;
 const NOT_STARTED_EXIT_CODE = 4;
 const STEP_TIMEOUT_MS = 25 * 60_000;
@@ -182,10 +185,14 @@ export function joinParts(parts) {
   return { counts, quarantined: all("quarantined"), flaky: all("flaky"), failures: all("failures"), ok: !failed.length, ...(failed.length ? { isConfirmed: failed.every((part) => part.isConfirmed) } : {}) };
 }
 
+/** Passes for this many selected spec files; none selected means all of them. */
+export const partsFor = (selected, most = PARTS) => (selected ? Math.min(most, Math.ceil(selected / SPECS_PER_PART)) : most);
+
 async function runAppSpecs(options) {
-  if (PARTS === 1 || options.specs.length) return runSpecs(options);
+  const count = partsFor(options.specs.length);
+  if (count === 1) return runSpecs(options);
   const parts = [];
-  for (let part = 1; part <= PARTS; part += 1) parts.push(await runSpecs({ ...options, name: `${options.name}-${part}`, shard: [`--shard=${part}/${PARTS}`] }));
+  for (let part = 1; part <= count; part += 1) parts.push(await runSpecs({ ...options, name: `${options.name}-${part}`, shard: [`--shard=${part}/${count}`] }));
   return joinParts(parts);
 }
 
@@ -340,6 +347,18 @@ async function gate({ sha, base, isFailFast = false, only = null, onlySpecs = nu
   return verdict;
 }
 
+/** The margin a run left on the machine, from successive contents of /proc/meminfo. */
+export function watchMemory(read) {
+  let lowest = null;
+  let swap = 0;
+  const sample = () => {
+    const mb = Object.fromEntries([...read().matchAll(/^(MemAvailable|SwapTotal|SwapFree): +(\d+) kB$/gm)].map(([, key, kb]) => [key, Math.round(kb / 1024)]));
+    lowest = Math.min(lowest ?? Infinity, mb.MemAvailable);
+    swap = Math.max(swap, mb.SwapTotal - mb.SwapFree);
+  };
+  return { sample, result: () => ({ lowestAvailableMb: lowest, highestSwapMb: swap }) };
+}
+
 /** Opens this gate's temp folder. Returns null, or why the gate must not start. */
 function openTmpDir() {
   for (const dir of removeDeadRunTmpDirs()) console.error(`deleted ${dir}, left by a run that died`);
@@ -375,10 +394,14 @@ async function main() {
   for (const old of fs.readdirSync(RUNS).sort().slice(0, -KEPT_RUNS)) fs.rmSync(path.join(RUNS, old), { recursive: true, force: true });
   killLeftovers();
   const started = Date.now();
+  const memory = watchMemory(() => fs.readFileSync("/proc/meminfo", "utf8"));
+  memory.sample();
+  const sampling = setInterval(memory.sample, MEMORY_SAMPLE_MS);
   const verdict = await gate(request, runDir);
+  clearInterval(sampling);
   killLeftovers();
   closeTmpDir();
-  const line = JSON.stringify({ ...verdict, durationMs: Date.now() - started });
+  const line = JSON.stringify({ ...verdict, memory: memory.result(), durationMs: Date.now() - started });
   fs.writeFileSync(path.join(runDir, "verdict.json"), line);
   process.stdout.write(`${VERDICT_PREFIX}${line}\n`, () => process.exit(0));
 }
