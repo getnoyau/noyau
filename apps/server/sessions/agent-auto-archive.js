@@ -25,12 +25,15 @@ export function autoArchiveDays(entry, choice) {
   return Number(setting);
 }
 
-/** @param {any} entry @param {{ activityAt?: string }} [session] @param {number} [outputAtSeconds] */
+/** Null when a date is missing or cannot be read: unknown is not "inactive". @param {any} entry @param {{ activityAt?: string }} [session] @param {number} [outputAtSeconds] */
 export function lastActivityMs(entry, session = {}, outputAtSeconds = 0) {
-  const stamps = ["agentStateUpdatedAt", "lastClaudeTurnCompletedAt", "switchedAt", "createdAt"].map((key) => Date.parse(entry?.[key] || ""));
+  const stamps = ["agentStateUpdatedAt", "lastClaudeTurnCompletedAt", "switchedAt", "createdAt"].map((key) => entry?.[key]).filter(Boolean).map((value) => Date.parse(value));
   // Asleep, only its screen lives in tmux: recreated after a restart, it says nothing about the agent.
-  if (!entry?.hibernatedAt) stamps.push(Date.parse(session.activityAt || ""), outputAtSeconds * 1000);
-  return Math.max(0, ...stamps.filter(Number.isFinite));
+  if (!entry?.hibernatedAt) {
+    if (session.activityAt) stamps.push(Date.parse(session.activityAt));
+    if (outputAtSeconds) stamps.push(outputAtSeconds * 1000);
+  }
+  return stamps.length && stamps.every(Number.isFinite) ? Math.max(...stamps) : null;
 }
 
 export class AgentAutoArchive {
@@ -78,7 +81,8 @@ export class AgentAutoArchive {
   #idleDays(session) {
     const entry = this.store.get(session.id);
     const days = entry ? autoArchiveDays(entry, this.settingOf(entry.profileId || null)) : 0;
-    return days && this.now() - lastActivityMs(entry, session, this.tmux.outputAt?.get(session.id)) >= days * DAY_MS ? days : 0;
+    const activeAtMs = days ? lastActivityMs(entry, session, this.tmux.outputAt?.get(session.id)) : null;
+    return activeAtMs !== null && this.now() - activeAtMs >= days * DAY_MS ? days : 0;
   }
 
   async #archiveIfFinished(session) {
@@ -96,16 +100,23 @@ export class AgentAutoArchive {
   }
 
   // A stop of the server between "archived" and "closed" left the agent on both sides. Alive, it is kept and its copy
-  // goes; closed, only its record is left to remove. Archives of this run belong to a closing that may still be going on.
+  // goes; closed, only its record is left to remove. An older archive that holds something else is never the one to go.
+  // Archives of this run belong to a closing that may still be going on.
   async settleInterrupted() {
     const doubles = (await this.archives.list()).filter((item) => this.store.get(item.id) && Date.parse(item.archivedAt) < this.startedAtMs);
-    for (const { id } of doubles) {
-      const entry = this.store.get(id);
-      if (await this.tmux.exists(id)) {
-        // Written first: without it the agent would not come back after a reboot, and its archive would be gone.
-        await this.store.set(id, { ...entry, autoRestore: true, stopRequestedAt: null });
-        await this.archives.remove(id);
-      } else if (entry.stopRequestedAt && entry.autoRestore === false) await this.store.remove(id);
+    // One that cannot be settled stays as it is and must not hold back the others.
+    for (const { id } of doubles) await this.#settle(id).catch(swallow("auto-archive.settle", { repeatMs: HOURLY }));
+  }
+
+  async #settle(id) {
+    const entry = this.store.get(id);
+    if (await this.tmux.exists(id)) {
+      // Written first: without it the agent would not come back after a reboot, and its archive would be gone.
+      if (entry.stopRequestedAt) await this.store.set(id, { ...entry, autoRestore: true, stopRequestedAt: null });
+      await this.archives.clearDouble(id, entry);
+    } else if (entry.stopRequestedAt && entry.autoRestore === false) {
+      if (!await this.archives.holds(id, entry)) await this.archives.archive(id, entry);
+      await this.store.remove(id);
     }
   }
 

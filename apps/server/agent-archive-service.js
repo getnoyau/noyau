@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { permissionModeOf } from "../../packages/shared/permission-modes.js";
+import { randomUUID } from "node:crypto";
 import path from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import { readJsonFile, writeJsonAtomic } from "./json-file.js";
 import { logEvent, swallow } from "./observability.js";
 
@@ -14,6 +16,10 @@ const REAPPLIED_SETTINGS = ["engineEffort", "autoClaudeSwitch", "conversationId"
 export function hasConversation(item) {
   return Boolean(item.hasHistory || item.threadId || item.agentSessionId || item.transcriptPath || item.settings?.conversationId);
 }
+
+// How each engine finds its own conversation again.
+const conversationKeys = (item) => [item.threadId, item.agentSessionId, item.transcriptPath, item.conversationId || item.settings?.conversationId].map((key) => key || null);
+const startsWith = (history, start) => start.length <= history.length && isDeepStrictEqual(history.slice(0, start.length), start);
 
 // What a screen is told: whether there is a conversation, never where it is.
 export function archiveView(item) {
@@ -93,7 +99,9 @@ export class AgentArchiveService {
   async archive(id, entry = {}, { reason = "closed", inactiveDays = null, closedBy = null } = {}) {
     if (!id || typeof entry !== "object") return null;
     return this.enqueue(async () => {
-      const archives = await this.read();
+      let archives = await this.read();
+      const double = archives.find((item) => item.id === id);
+      if (double && !await this.isHeldBy(double, id, entry)) archives = await this.setAside(double);
       const filtered = archives.filter((item) => item.id !== id);
       const archivedItem = {
         id,
@@ -126,6 +134,50 @@ export class AgentArchiveService {
       const next = this.trim([archivedItem, ...filtered], archivedItem.profileId);
       await this.write(next);
       return archivedItem;
+    });
+  }
+
+  // The archive says nothing that the agent of the same id does not hold itself. What cannot be read is not held.
+  async isHeldBy(item, id, entry) {
+    const own = conversationKeys(entry);
+    if (conversationKeys(item).some((key, index) => key && key !== own[index])) return false;
+    if (!item.hasHistory) return true;
+    if (!this.histories) return false;
+    const [archived, current] = await Promise.all([this.histories.archivedHistory(id), this.histories.conversationHistory(entry)]);
+    return archived.length > 0 && startsWith(current, archived);
+  }
+
+  // Another conversation under the id of an agent that is there (data copied between machines): kept under an id of its own.
+  async setAside(item) {
+    const id = `${item.id.slice(0, 60)}-${randomUUID().slice(0, 8)}`;
+    if (item.hasHistory) await this.histories?.copyArchivedHistory(item.id, id);
+    // Its former names belong to the agent that is there: messages sent to them must reach that one.
+    const archives = (await this.read()).map((other) => (other.id === item.id ? { ...item, id, agentId: null, agentAliases: [] } : other));
+    await this.write(archives);
+    logEvent("warn", "agent_archive_set_aside", { archivedId: item.id, keptAs: id });
+    return archives;
+  }
+
+  /** The agent of this id is there: its archive goes only if the agent holds all of it, else it is set aside. */
+  async clearDouble(id, entry) {
+    return this.enqueue(async () => {
+      const archives = await this.read();
+      const item = archives.find((other) => other.id === id);
+      if (!item) return;
+      if (await this.isHeldBy(item, id, entry)) await this.write(archives.filter((other) => other !== item));
+      else await this.setAside(item);
+    });
+  }
+
+  /** Whether the archive of this id holds the whole conversation of this record. */
+  async holds(id, entry) {
+    return this.enqueue(async () => {
+      const item = (await this.read()).find((other) => other.id === id);
+      if (!item) return false;
+      const kept = conversationKeys(item);
+      if (conversationKeys(entry).some((key, index) => key && key !== kept[index])) return false;
+      const history = this.histories ? await this.histories.conversationHistory(entry) : [];
+      return !history.length || startsWith(await this.histories.archivedHistory(id), history);
     });
   }
 

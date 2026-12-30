@@ -90,6 +90,14 @@ export class SessionsStore extends SessionStore {
     return Array.isArray(history) ? history : [];
   }
 
+  // One that could not be read was already renamed by the reader, and stays in the folder: nothing left to copy.
+  copyArchivedHistory(id, copyId) {
+    return this.serial(async () => {
+      const content = await fs.readFile(this.archivedHistoryFile(id)).catch((error) => { if (error.code !== "ENOENT") throw error; });
+      if (content) await writeFileAtomic(this.archivedHistoryFile(copyId), content, { dirMode: 0o700 });
+    });
+  }
+
   dropArchivedHistory(id) { return this.serial(() => fs.rm(this.archivedHistoryFile(id), { force: true })); }
 
   async remove(id) {

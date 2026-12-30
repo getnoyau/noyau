@@ -88,6 +88,18 @@ test("recent output, a recent turn or a recent creation counts as activity; a sl
   assert.deepEqual(await auto.sweep(), []);
 });
 
+test("an agent whose last activity is unknown, or in the future, is kept", async (t) => {
+  assert.equal(lastActivityMs({}, {}), null);
+  assert.equal(lastActivityMs({ createdAt: daysAgo(5), agentStateUpdatedAt: "not a date" }), null);
+  const undated = { createdAt: null, hibernatedAt: daysAgo(4) };
+  const { auto, live, archives } = await harness(t, {
+    "noyau-agent-undated": finished(undated),
+    "noyau-agent-unreadable": finished({ ...undated, createdAt: "not a date" }),
+    "noyau-agent-future": finished({ lastClaudeTurnCompletedAt: daysAgo(-30) }),
+  });
+  assert.deepEqual([await auto.sweep(), live.size, await archives.list()], [[], 3, []]);
+});
+
 const asks = [{ direction: "in", text: "Fix it" }, { direction: "out", text: "Two ways are possible.\n\nWhich one do you want?" }];
 const KEPT = {
   "the core agent": [{ core: true }, {}, "core"],
@@ -245,6 +257,81 @@ for (const step of ["before the archive is written", "once the archive is writte
     assert.equal((await next.store.archivedHistory(id)).length, 2);
   });
 }
+
+// Data copied from another machine: an archive under the id of an agent that is there, holding another conversation.
+const older = [{ direction: "in", text: "An older request" }, { direction: "out", text: "The older answer." }];
+const asTexts = (history) => history.map((message) => message.text);
+async function withOlderDouble(t, extra = {}, double = {}) {
+  const id = "noyau-agent-a";
+  const context = await harness(t, { [id]: finished({ agentId: "noyau-agent-stable", ...extra }) });
+  await context.archives.archive(id, finished({ agentId: "noyau-agent-stable", conversationHistory: older, ...double }), { reason: "inactive", inactiveDays: 3 });
+  context.auto.startedAtMs = Date.now() + 1000;
+  context.auto.keepReason = async () => "open";
+  return { id, ...context };
+}
+
+for (const [what, double] of Object.entries({ "another displayed history": {}, "another engine conversation": { agentSessionId: "9f9f9f9f", conversationHistory: null } })) {
+  test(`a live agent and an older archive of the same id with ${what}: both are kept`, async (t) => {
+    const { id, auto, archives, store, live, revival, tmux } = await withOlderDouble(t, {}, double);
+    await auto.sweep();
+    await auto.sweep();
+    assert.deepEqual([[...live], asTexts(await store.conversationHistory(store.get(id)))], [[id], asTexts(conversation)]);
+    const [kept, ...others] = await archives.list();
+    assert.deepEqual([others.length, kept.name, kept.inactiveDays, kept.agentSessionId], [0, "Worker", 3, double.agentSessionId || "0b6f3c1e"]);
+    assert.notEqual(kept.id, id);
+    if (kept.hasHistory) assert.deepEqual(asTexts(await store.archivedHistory(kept.id)), asTexts(older));
+    // Messages still reach the live agent, by each of its ids, and the older one can be restored next to it.
+    assert.deepEqual([await revival.find(id), await revival.find("noyau-agent-stable")], [null, null]);
+    const back = await archives.restore(kept.id, { tmux });
+    assert.notEqual(store.get(back.id).agentId, "noyau-agent-stable");
+    if (kept.hasHistory) assert.deepEqual(asTexts(await store.conversationHistory(store.get(back.id))), asTexts(older));
+    assert.ok(store.get(id));
+  });
+}
+
+test("an archived history that cannot be read is set aside with its archive, its content still on disk", async (t) => {
+  const { id, auto, archives, store } = await withOlderDouble(t);
+  await fs.writeFile(store.archivedHistoryFile(id), "[{ half");
+  await auto.sweep();
+  const [kept] = await archives.list();
+  assert.notEqual(kept.id, id);
+  const folder = path.dirname(store.archivedHistoryFile(id));
+  const contents = await Promise.all((await fs.readdir(folder)).map((name) => fs.readFile(path.join(folder, name), "utf8")));
+  assert.ok(contents.includes("[{ half"));
+});
+
+test("a double that cannot be settled does not hold back the other agents", async (t) => {
+  const { auto, archives, store } = await withOlderDouble(t);
+  await store.set("noyau-agent-b", finished({ name: "Other" }));
+  auto.tmux.list = async () => [{ id: "noyau-agent-b", managed: true, activityAt: daysAgo(5) }];
+  archives.clearDouble = async () => { throw new Error("EIO: i/o error"); };
+  auto.keepReason = async () => null;
+  assert.deepEqual(await auto.sweep(), ["noyau-agent-b"]);
+});
+
+test("the copy of an interrupted archiving goes, also when the agent worked on since", async (t) => {
+  const { id, auto, archives, store } = await withOlderDouble(t, { conversationHistory: [...conversation, ...older] }, { conversationHistory: conversation });
+  await auto.sweep();
+  assert.deepEqual(await archives.list(), []);
+  assert.equal((await store.conversationHistory(store.get(id))).length, 4);
+});
+
+test("closing an agent never overwrites an older archive of the same id", async (t) => {
+  const { id, reset, archives, store } = await withOlderDouble(t);
+  await reset.archive(id);
+  const list = await archives.list();
+  const texts = await Promise.all(list.map(async (item) => asTexts(await store.archivedHistory(item.id))));
+  assert.deepEqual([list.length, list[0].id, texts], [2, id, [asTexts(conversation), asTexts(older)]]);
+});
+
+test("a stopped agent whose archive holds another conversation is archived before its record goes", async (t) => {
+  const { id, auto, archives, store, live } = await withOlderDouble(t, { autoRestore: false, stopRequestedAt: daysAgo(0) });
+  live.delete(id);
+  await auto.sweep();
+  assert.equal(store.get(id), null);
+  const texts = await Promise.all((await archives.list()).map(async (item) => asTexts(await store.archivedHistory(item.id))));
+  assert.deepEqual(texts, [asTexts(conversation), asTexts(older)]);
+});
 
 test("the account keeps its choice, and an unknown value is the automatic one", async (t) => {
   const directory = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-auto-archive-profile-"));
