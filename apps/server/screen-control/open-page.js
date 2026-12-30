@@ -6,7 +6,8 @@ import { heavySpawn } from "../heavy-process.js";
 import { windowsEnv, windowsSide } from "./wsl.js";
 
 const run = (command, args, env) => new Promise((resolve) => { execFile(command, args, { env, timeout: 5000 }, (error, stdout) => resolve(error ? "" : String(stdout).trim())); });
-const GOOGLE_CHROME = /^google-chrome(?!-beta|-unstable)[^/]*\.desktop$/;
+// Chrome installs two menu entries for itself: either can be the default.
+const GOOGLE_CHROME = /^(google-chrome(?!-beta|-unstable)[^/]*|com\.google\.Chrome)\.desktop$/;
 
 const execute = (command, args, env) => new Promise((resolve) => { execFile(command, args, { env, timeout: 15_000 }, (error) => resolve(!error)); });
 

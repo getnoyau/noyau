@@ -17,7 +17,7 @@ const harness = (defaultBrowser) => {
 };
 
 test("Linux: a default browser other than Google Chrome opens the page itself, readable on the screen", async () => {
-  for (const browser of ["firefox.desktop", "chromium.desktop", "firefox_firefox.desktop", ""]) {
+  for (const browser of ["firefox.desktop", "chromium.desktop", "google-chrome-beta.desktop", "com.google.Chrome.beta.desktop", "firefox_firefox.desktop", ""]) {
     const { seen, options } = harness(browser);
     assert.equal(await openInDefaultBrowser("https://example.com/", options), true);
     assert.deepEqual(seen, [["xdg-open", "https://example.com/", "1"]], browser);
@@ -25,9 +25,11 @@ test("Linux: a default browser other than Google Chrome opens the page itself, r
 });
 
 test("Linux: Google Chrome as the default browser keeps the agent account's profile", async () => {
-  const { seen, options } = harness("google-chrome.desktop");
-  await openInDefaultBrowser("https://example.com/", options);
-  assert.deepEqual(seen, [["profile", "https://example.com/"]]);
+  for (const name of ["google-chrome.desktop", "com.google.Chrome.desktop"]) {
+    const { seen, options } = harness(name);
+    await openInDefaultBrowser("https://example.com/", options);
+    assert.deepEqual(seen, [["profile", "https://example.com/"]], name);
+  }
 });
 
 test("elsewhere the system's own default browser is used", async () => {

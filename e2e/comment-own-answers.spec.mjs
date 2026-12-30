@@ -68,6 +68,8 @@ for (const network of Object.keys(POSTS)) test(`own answers on the screen, ${net
     // The person's Chrome, which finds the made-up sites on this machine.
     const wrapper = path.join(noyau.directory, "bin/google-chrome");
     await fs.writeFile(wrapper, `#!/bin/sh\nexec /usr/bin/google-chrome ${site.flags.map((flag) => `'${flag}'`).join(" ")} --window-position=0,0 --window-size=1200,860 "$@"\n`, { mode: 0o700 });
+    // The other way to open a page leads to the same Chrome: the system's own would reach the real sites.
+    await fs.writeFile(path.join(noyau.directory, "bin/xdg-open"), `#!/bin/sh\nexec '${wrapper}' "$@"\n`, { mode: 0o700 });
     const chromeDir = path.join(noyau.directory, ".config/google-chrome");
     await fs.mkdir(path.join(chromeDir, "Default"), { recursive: true });
     await fs.writeFile(path.join(chromeDir, "First Run"), "");
