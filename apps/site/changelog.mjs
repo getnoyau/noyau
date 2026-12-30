@@ -5,6 +5,14 @@
 // package.json's version (test/changelog.test.js). A release translates it, then takes its notes from it (scripts/release-notes.mjs).
 export const CHANGELOG = [
   {
+    from: "0.387.1", to: "0.387.1", start: "2026-12-30", end: "2026-12-30",
+    en: { title: "Latest improvements", items: [
+      "Updated two build tools to versions with security fixes.",
+      "\"Copy now\" between paired computers is no longer lost when memory is short or another backup is running: it runs as soon as it can start.",
+      "A test of copies between two computers now says why a copy did not finish.",
+    ] },
+  },
+  {
     from: "0.367.0", to: "0.387.0", start: "2026-12-26", end: "2026-12-30",
     en: { title: "Publish to Instagram and Facebook, answer comments from your computer, back up and pair your Noyau", items: [
       "New: with the Social plugin 0.11.0, scheduled posts can be published directly to Instagram and Facebook with your own Meta keys. This has not been confirmed on a real Meta account yet: check your first posts.",
