@@ -12,6 +12,7 @@ const RUNS_WHILE_PAUSED = {
   "engineUpdates.start": "installs engine updates",
   "engineProviders.start": "reads which providers are installed",
   "sweepSharedFiles": "local clean-up",
+  "folderAccess.refresh": "reads what macOS allows on this machine",
   "storageMaintenance.start": "local clean-up",
   "sweepVaults": "local clean-up",
   "pluginUpdates.start": "reads the plugin catalogue",

@@ -37,6 +37,8 @@ const DATA = new Map([
   ["outgoing-hold.json", "never"],
   // Where this machine keeps its files, and the copies made when that changed: a restore maps paths itself.
   ...names("location.json path-moves").map((name) => [name, "never"]),
+  // What macOS allowed on this very machine: another one has its own answers.
+  ["mac-permissions.json", "never"],
   // Pairings, their tokens and keys, and the copies received from other Noyau: never in a copy, so that a restore cannot
   // become a second writer and copies never nest.
   ["peers", "never"],
