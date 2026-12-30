@@ -37,6 +37,12 @@ At home, on a VPN and on the computer, nothing changes. Devices signed in before
 - After a single sign-on, the page receives its request through a cookie read once, never through the address: a link cannot open the waiting screen with somebody else's code.
 - "It was not me", in Settings > My account, signs the device out with the devices it allowed and the access they created. The device in use stays signed in.
 
+## Known limits
+
+- The 24-hour rule covers what a device does to its own account. An administrator's new device can still act on any account from Administration (sign out, reset a password, disable, remove). Each of these actions is written to the journal.
+- Deleting your own account asks for the password, from a new device too, but nothing more: somebody who has the password and was let in can delete the account at once.
+- An agent running under the same system user as Noyau can read the access key from the disk.
+
 ## No other device signed in
 
 Sign in from home or a VPN, use a passkey, or run this on the computer where Noyau is installed:
