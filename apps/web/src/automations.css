@@ -31,8 +31,8 @@
 .nyt .nyt-check input, .nyt-modes input { width: auto; min-height: 0; margin: 3px 0 0; accent-color: var(--ny-accent); }
 .nyt-check b, .nyt-check small, .nyt-modes b, .nyt-modes small { display: block; }
 .nyt-check b, .nyt-modes b { font-weight: var(--ny-weight-medium); }
-.nyt-modes b { line-height: 20px; }
-.nyt .nyt-modes input, .nyt-modes input { flex: none; width: 16px; height: 16px; margin: 2px 0 0; }
+.nyt-modes b { line-height: 1.25rem; }
+.nyt .nyt-modes input, .nyt-modes input { flex: none; width: 1rem; height: 1rem; margin: .125rem 0 0; }
 .nyt-check small, .nyt-modes small { color: var(--ny-text-muted); margin-top: 2px; line-height: 1.45; }
 .nyt-modes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--ny-space-2); }
 .nyt-modes label { display: flex; gap: var(--ny-space-2); align-items: flex-start; padding: var(--ny-space-3); border: 1px solid var(--ny-border); border-radius: var(--ny-radius-md); cursor: pointer; }

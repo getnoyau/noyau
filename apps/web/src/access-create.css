@@ -25,9 +25,9 @@
 .nykey-choice { display: grid; gap: var(--ny-space-2); min-width: 0; margin: 0; padding: 0; border: 0; font-size: var(--ny-text-sm); }
 .nykey-choice legend { margin-bottom: var(--ny-space-2); padding: 0; }
 .nykey-choice label { display: flex; align-items: flex-start; gap: var(--ny-space-2); min-height: var(--ny-space-6); cursor: pointer; }
-.nykey-choice input { flex: none; width: 16px; height: 16px; margin: 2px 0 0; }
+.nykey-choice input { flex: none; width: 1rem; height: 1rem; margin: .125rem 0 0; }
 .nykey-choice label > span { display: grid; min-width: 0; }
-.nykey-choice strong { font-weight: var(--ny-weight-medium); line-height: 20px; }
+.nykey-choice strong { font-weight: var(--ny-weight-medium); line-height: 1.25rem; }
 .nykey-choice small { color: var(--ny-text-muted); font-size: var(--ny-text-sm); }
 .nykey-lock { min-height: 0; }
 .nykey-lock .vault-lock { margin-top: 0; }

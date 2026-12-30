@@ -53,6 +53,7 @@
 .vault-transfer-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 220px) 110px 150px; gap: 10px; align-items: center; padding: 8px 12px; border-bottom: 1px solid var(--ny-border-subtle, var(--line)); content-visibility: auto; contain-intrinsic-size: auto 52px; }
 .vault-transfer-row:last-child { border-bottom: 0; }
 .vault-transfer-row.skipped .vault-transfer-name, .vault-transfer-row.skipped .vault-transfer-secrets { opacity: .55; }
+.vault-view .vault-transfer-pick input { margin: 0; }
 .vault-transfer-pick { display: flex; align-items: center; gap: 10px; min-width: 0; cursor: pointer; }
 .vault-transfer-name { display: grid; min-width: 0; }
 .vault-transfer-name b, .vault-transfer-name small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
