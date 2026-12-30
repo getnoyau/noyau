@@ -245,3 +245,99 @@ test("until the reader has been tried in real browsers, every page it gives has 
     } finally { driver.close(); }
   }
 });
+
+// A caffeinate that notes how it was called. Waking opens a screen that only sleeps, or does what onWake says.
+function fakeDisplay(t, state, { onWake = "" } = {}) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "noyau-mac-awake-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const [lock, calls, helperLog, caffeinate] = ["lock", "calls", "helper", "caffeinate"].map((name) => path.join(dir, name));
+  fs.writeFileSync(lock, state);
+  fs.writeFileSync(calls, "");
+  const wake = onWake ? `echo ${onWake} > "${lock}"` : `[ "$(cat "${lock}")" = asleep ] && echo open > "${lock}"`;
+  fs.writeFileSync(caffeinate, `#!/bin/sh\necho "$@" >> "${calls}"\nif [ "$1" = -u ]; then ${wake}; exit 0; fi\necho $$ > "${dir}/pid"\nexec sleep 30\n`, { mode: 0o755 });
+  const driver = macosDriver({ env: { ...process.env, FAKE_LOCK: lock, FAKE_LOG: helperLog }, command: process.execPath, args: [FAKE], caffeinate, wakeWaitMs: 1500 });
+  t.after(() => driver.close());
+  const holderPid = () => { try { return Number(fs.readFileSync(path.join(dir, "pid"), "utf8")); } catch { return 0; } };
+  return {
+    driver, holderPid,
+    calls: () => fs.readFileSync(calls, "utf8").split("\n").filter(Boolean),
+    asked: () => fs.readFileSync(helperLog, "utf8").trim().split("\n").map((line) => JSON.parse(line).cmd),
+  };
+}
+
+const isAlive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
+async function until(check, what) {
+  for (let attempt = 0; attempt < 100; attempt += 1) {
+    if (check()) return;
+    await new Promise((resolve) => { setTimeout(resolve, 50); });
+  }
+  assert.fail(`never happened: ${what}`);
+}
+
+test("a display that only sleeps is woken once for the agent, and nothing is typed", async (t) => {
+  const { driver, calls, asked } = fakeDisplay(t, "asleep");
+  assert.deepEqual(await Promise.all([driver.isLocked({ canWake: true }), driver.isLocked({ canWake: true })]), [false, false]);
+  assert.deepEqual(calls(), ["-u -t 5"]);
+  assert.deepEqual([...new Set(asked())], ["locked"]);
+});
+
+test("without canWake, for someone who only watches, a sleeping display stays asleep", async (t) => {
+  const { driver, calls } = fakeDisplay(t, "asleep");
+  assert.equal(await driver.isLocked(), true);
+  assert.deepEqual(calls(), []);
+});
+
+test("a screen that is not locked wakes nothing", async (t) => {
+  const { driver, calls } = fakeDisplay(t, "open");
+  assert.equal(await driver.isLocked({ canWake: true }), false);
+  assert.deepEqual(calls(), []);
+});
+
+test("a screen locked with a password stays locked after one wake, and nothing is typed", async (t) => {
+  const { driver, calls, asked } = fakeDisplay(t, "locked");
+  assert.equal(await driver.isLocked({ canWake: true }), true);
+  assert.deepEqual(calls(), ["-u -t 5"]);
+  assert.deepEqual([...new Set(asked())], ["locked"]);
+});
+
+test("a helper gone before or while the display wakes is an error, never 'not locked', and is not started again", async (t) => {
+  const before = fakeDisplay(t, "gone");
+  await assert.rejects(before.driver.isLocked({ canWake: true }), /stopped/);
+  assert.deepEqual(before.calls(), []);
+  const during = fakeDisplay(t, "locked", { onWake: "gone" });
+  await assert.rejects(during.driver.isLocked({ canWake: true }), /stopped/);
+  assert.equal(during.calls().length, 1);
+});
+
+test("a stop while the display wakes ends the wait, and the helper is not started again", async (t) => {
+  const { driver, calls, asked } = fakeDisplay(t, "locked");
+  const waiting = assert.rejects(driver.isLocked({ canWake: true }), /stopped/);
+  await until(() => calls().length === 1, "the wake");
+  driver.close();
+  await waiting;
+  const count = asked().length;
+  await new Promise((resolve) => { setTimeout(resolve, 600); });
+  assert.equal(asked().length, count);
+});
+
+test("the display is kept awake by one process, tied to this server, until it is let go or the driver closes", async (t) => {
+  const { driver, calls, holderPid } = fakeDisplay(t, "open");
+  driver.keepAwake(true);
+  driver.keepAwake(true);
+  await until(holderPid, "the first hold");
+  const first = holderPid();
+  assert.deepEqual(calls(), [`-d -w ${process.pid}`]);
+  driver.keepAwake(false);
+  await until(() => !isAlive(first), "the release");
+  driver.keepAwake(true);
+  await until(() => holderPid() !== first, "the second hold");
+  driver.close();
+  await until(() => !isAlive(holderPid()), "the release at close");
+});
+
+test("a Mac without caffeinate still answers, and keepAwake does not throw", async (t) => {
+  const driver = macosDriver({ env: process.env, command: process.execPath, args: [FAKE], caffeinate: "/nonexistent/caffeinate" });
+  t.after(() => driver.close());
+  assert.doesNotThrow(() => driver.keepAwake(true));
+  assert.equal(await driver.isLocked({ canWake: true }), false);
+});

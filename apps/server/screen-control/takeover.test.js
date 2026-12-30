@@ -766,3 +766,39 @@ test("on macOS a terminal stays off limits even when the agent opened it; other 
     await session.close();
   }
 });
+
+test("only an agent's action or screenshot may wake a sleeping display, never someone who watches", async () => {
+  for (const look of [(session) => session.act("agent", { type: "press", key: "Enter" }), (session) => session.screenshot()]) {
+    const { driver, session } = await openSession();
+    const asked = [];
+    driver.isScreenLocked = true;
+    driver.isLocked = async ({ canWake = false } = {}) => { asked.push(canWake); if (canWake) driver.isScreenLocked = false; return driver.isScreenLocked; };
+    driver.capture = async () => { if (driver.isScreenLocked) throw new Error("asleep"); return { widthPx: 8, heightPx: 8, data: Buffer.alloc(256) }; };
+    let isShownLocked = false;
+    const leave = session.subscribe((type, data) => { if (type === "state") isShownLocked = data.isScreenLocked; });
+    for (let n = 0; n < 200 && !isShownLocked; n += 1) await new Promise((resolve) => { setTimeout(resolve, 20); });
+    leave();
+    assert.ok(isShownLocked && asked.length && !asked.includes(true), String(asked));
+    await look(session);
+    assert.ok(asked.includes(true));
+    await session.close();
+  }
+});
+
+test("the display is kept awake only while the agent has the screen: not taken back, done or stopped", async (t) => {
+  const { call, manager } = await serve(t);
+  const held = [];
+  manager.pick = () => ({ driver: { ...fakeDriver(), keepAwake: (isOn) => { held.push(isOn); } }, reason: null });
+  await call("POST", screenOf(OWN, "/action"), { agent: OWN, body: PRESS });
+  assert.equal(held.at(-1), true);
+  await call("POST", screenOf(OWN, "/control"), { body: { controller: "user" } });
+  assert.equal(held.at(-1), false);
+  await call("POST", screenOf(OWN, "/control"), { body: { controller: "agent" } });
+  assert.equal(held.at(-1), true);
+  await call("DELETE", screenOf(OWN), { agent: OWN });
+  assert.equal(held.at(-1), false);
+  await call("POST", screenOf(OWN, "/action"), { agent: OWN, body: PRESS });
+  assert.equal(held.at(-1), true);
+  await manager.stop(OWN);
+  assert.equal(held.at(-1), false);
+});

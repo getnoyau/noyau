@@ -265,6 +265,7 @@ export class ScreenSession {
     this.agentName = name;
     if (this.isClosed || name === null) return;
     this.driver.banner?.(this.controller === "agent" ? { name: bannerName(name, this.mode) } : null);
+    this.driver.keepAwake?.(this.controller === "agent");
   }
 
   setController(controller, { note = "", takenBy = "noyau", isSeen = false } = {}) {
@@ -532,9 +533,10 @@ export class ScreenSession {
     return this.openedWindows;
   }
 
+  // Only for the agent, never for someone watching: it may wake a display that is asleep.
   // Asked every time: an answer kept even for a second lets a picture or a key through right after a lock.
   async assertUnlocked() {
-    if (await this.driver.isLocked().catch(unreadable)) throw httpError(LOCKED, 409);
+    if (await this.driver.isLocked({ canWake: true }).catch(unreadable)) throw httpError(LOCKED, 409);
   }
 
   // One action at a time, in order; "turn" makes a running one stop as soon as the screen changes hands.
@@ -1356,6 +1358,7 @@ export class ScreenSession {
     if (this.unaskedCount) this.logStep("agent", "unasked-summary", { count: this.unaskedCount });
     this.isClosed = true;
     this.driver.banner?.(null);
+    this.driver.keepAwake?.(false);
     this.turn += 1;
     clearTimeout(this.frameTimer);
     const hadAsk = Boolean(this.ask);

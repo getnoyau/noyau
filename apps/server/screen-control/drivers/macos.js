@@ -9,9 +9,13 @@ import { parseCombo } from "../keys.js";
 import { findApps, openApp } from "./macos/apps.js";
 import { restartHelper, connectHelper, isMacScreenOff, isMacTooOld, isTestHelper, isInstalled } from "./macos/app.js";
 import { HelperClient } from "./macos/helper-client.js";
+import { CAFFEINATE, displayAwake } from "./macos/awake.js";
 import { serviceState } from "../../platform/service-upgrade.js";
 
 const READY_TIMEOUT_MS = 10_000;
+// How long a display that was asleep has to come back, and how often the lock is read meanwhile.
+const WAKE_WAIT_MS = 5_000;
+const WAKE_POLL_MS = 250;
 // The helper's whole-page reader has not been tried in Safari, Firefox or Chrome: until it has, every page it gives has a gap,
 // so that nothing is sent on its word.
 const IS_DOCUMENT_READER_PROVEN = false;
@@ -43,7 +47,9 @@ const REFUSALS = {
   "node-old": "The screen helper needs a newer Node.js than the one running this Noyau server.",
 };
 
-export function macosDriver({ env = process.env, command = null, args = [], isDocumentReaderProven = IS_DOCUMENT_READER_PROVEN } = {}) {
+export function macosDriver({ env = process.env, command = null, args = [], isDocumentReaderProven = IS_DOCUMENT_READER_PROVEN, caffeinate = command ? null : CAFFEINATE, wakeWaitMs = WAKE_WAIT_MS } = {}) {
+  const display = displayAwake(caffeinate);
+  let waking = null;
   let helper = null;
   let starting = null;
   let onPhysicalInput = null;
@@ -77,6 +83,22 @@ export function macosDriver({ env = process.env, command = null, args = [], isDo
 
   const ask = async (cmd, fields) => (await (await connected()).request(cmd, fields));
   const result = async (cmd, fields) => (await ask(cmd, fields)).result;
+  // macOS says "locked" as soon as the display sleeps, even on a Mac that asks for no password: only a display that is on tells.
+  async function isLockedOnceAwake() {
+    const asked = helper;
+    const assertStillOpen = () => { if (!asked || helper !== asked || asked.isClosed) throw new Error("The macOS screen helper stopped."); };
+    assertStillOpen();
+    display.wake();
+    const deadlineMs = performance.now() + wakeWaitMs;
+    while (performance.now() < deadlineMs) {
+      await new Promise((resolve) => { setTimeout(resolve, WAKE_POLL_MS); });
+      // Closed meanwhile, or gone: asking would start it again, and nobody knows whether the screen is locked.
+      assertStillOpen();
+      if (!(await asked.request("locked")).result) return false;
+    }
+    return true;
+  }
+
   // The last window list named nobody with the keyboard: keys must not go to an unknown target.
   let noActiveWindow = false;
   // Safari does not take Command+Left as Back, and Firefox does not take Command+[ on every keyboard: the browser in front decides.
@@ -123,7 +145,13 @@ export function macosDriver({ env = process.env, command = null, args = [], isDo
       return { widthPx, heightPx };
     },
 
-    isLocked: () => result("locked"),
+    async isLocked({ canWake = false } = {}) {
+      if (!await result("locked")) return false;
+      if (!canWake) return true;
+      waking ||= isLockedOnceAwake().finally(() => { waking = null; });
+      return waking;
+    },
+    keepAwake(isOn) { if (isOn) display.hold(); else display.release(); },
     isPasswordFocused: () => result("passwordFocused"),
     isPasswordAsked: () => result("passwordAsked"),
     async powerChoice({ press } = {}) { return (Boolean(press) && isLogOutChord(press)) || result("powerChoice"); },
@@ -168,6 +196,7 @@ export function macosDriver({ env = process.env, command = null, args = [], isDo
 
     close() {
       onPhysicalInput = null;
+      display.release();
       helper?.close();
       helper = null;
     },

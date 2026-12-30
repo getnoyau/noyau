@@ -127,6 +127,13 @@ terminal.
 
 There is one build, and it serves the service only: `build.sh` takes no compile option and the source has no switch for it.
 
+## A display that sleeps
+
+macOS reports the screen as locked as soon as the display sleeps, even when no password is asked. For an agent's action or
+screenshot, never for someone who watches, the driver wakes the display once with `caffeinate -u` and reads the lock again for
+up to 5 seconds; a screen that asks for a password stays refused, and nothing is typed. While the agent has the screen,
+`caffeinate -d -w <server pid>` keeps the display on: it ends at Take back, done and Stop, and by itself if the server dies.
+
 ## Trying a checkout on a Mac
 
 `scripts/macos-helper-test-build.mjs` (kept out of the public export) installs "Noyau Screen Helper Test.app", with its own
@@ -148,4 +155,4 @@ windows), and the banner (a click goes through it, and it leaves with the sessio
 
 **Not tried yet:** a second screen, the banner in another language than English, the Settings card against a real helper, the
 real service `dev.noyau.server`, Launchpad and Mission Control, the Passwords panel, 1Password, the selected row of System
-Settings.
+Settings, the driver waking a sleeping display (by hand, `caffeinate -u -t 5` did on 2026-12-30).

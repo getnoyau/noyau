@@ -32,7 +32,7 @@ Coordinates are screen pixels, origin top left, of the whole desktop (primary sc
 | `id` | property | same as `info.id` |
 | `open(onPhysicalInput)` | callback | connect (and ask for consent/permissions once). `onPhysicalInput("key"\|"button"\|"motion")` reports the REAL mouse and keyboard, never the driver's own injected input; `onPhysicalInput("stop")` is Ctrl+Alt+Escape (Ctrl+Option+Esc on macOS) |
 | `size()` | none | `{ widthPx, heightPx }` |
-| `isLocked()` | none | boolean: the session is locked (the agent must never type its password) |
+| `isLocked({ canWake? })` | `canWake: true` only for an agent's action or screenshot | boolean: the session is locked (the agent must never type its password). With `canWake`, a system that says "locked" for a display that only sleeps wakes it once and reads again (macOS); others ignore it |
 | `capture(region?)` | `{x,y,width,height}` or none | `{ widthPx, heightPx, data }`, `data` = raw BGRA bytes (blue first, alpha ignored) `widthPx*heightPx*4` of the region (the core encodes PNG/JPEG) |
 | `pointer()` | none | `{ x, y, mask }` current pointer; `mask` = modifier mask (X11 style: Control 4, Alt 8) or 0 |
 | `move({x,y})` | point | move the pointer there, as a real move |
@@ -54,6 +54,7 @@ Coordinates are screen pixels, origin top left, of the whole desktop (primary sc
 | `shortcuts` (optional) | property | `{ selectAll, back, forward, reload, closeWindow }`: the chords that do this here, when they are not `Control+a`, `Alt+Left`, `Alt+Right`, `F5`, `Alt+F4` (macOS). `fileDialogHint` says what to type in the file dialog, and `info.keys` what an agent must know about the keys (shown by `status`) |
 | `keepsOwnTerminalsOff` (optional) | property | `true` when a terminal stays off limits even if the agent opened it (macOS: it may hold grants the agent lacks); elsewhere the agent may use the terminals it started |
 | `banner(info)` (optional, sync) | `{ name }` or `null` | shows on the computer's own screen that `name` is controlling it, with the stop shortcut, in the language of the person's system; `null` takes it down. It takes no focus, lets clicks through, is in neither `windows()` nor `readPage()`, ends with the process, and never throws. The core shows it only while the agent is the one acting |
+| `keepAwake(isOn)` (optional, sync) | boolean | keeps the display from going to sleep while the agent is the one acting; ends with the process and with `close()`, and never throws |
 | `paste(text)` (optional) | string | put the text on the clipboard, press the paste shortcut, give the person's clipboard back; the core uses it for long or non-ASCII text (typing it key by key loses or doubles characters) |
 | `fieldValue()` (optional) | none | the text of the focused editable field, or `null` when nothing can say; the core reads it back after typing and retypes once through `paste` on a mismatch |
 | `isPasswordFocused()` | none | boolean: the focused field is a password field (accessibility API) |

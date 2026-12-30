@@ -14,6 +14,12 @@ readline.createInterface({ input: process.stdin }).on("line", (line) => {
   const reply = (result, bytes) => out({ id: request.id, ok: true, result }, bytes);
   if (process.env.FAKE_UNREADABLE && ["locked", "passwordFocused", "windows"].includes(request.cmd)) return out({ id: request.id, ok: false, error: "The state could not be read.", code: "unreadable" });
   switch (request.cmd) {
+    // The file says how the screen is: "open", "asleep", "locked", or "gone" for a helper that stops when asked.
+    case "locked": {
+      const state = process.env.FAKE_LOCK ? fs.readFileSync(process.env.FAKE_LOCK, "utf8").trim() : "open";
+      if (state === "gone") process.exit(1);
+      return reply(state !== "open");
+    }
     case "permissions": return reply({ accessibility: process.env.FAKE_ACCESSIBILITY !== "0", screen: process.env.FAKE_SCREEN !== "0", watching: true });
     case "powerChoice": return reply(process.env.FAKE_POWER === "1");
     case "passwordAsked": return reply(process.env.FAKE_PASSWORD_ASKED === "1");
