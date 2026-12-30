@@ -3,13 +3,12 @@ import { test, expect } from "@playwright/test";
 import { CASES } from "./overlay-cases.mjs";
 import { watchOverlays, findOverlay, overlayIssues, isOverlayOpen, clickOutside, auditOverlay } from "./overlay-probe.mjs";
 import { onPageError } from "./helpers/page-errors.mjs";
-import { waitForAnimations } from "./helpers/settle.mjs";
+import { waitForAnimations, waitForQuietPage } from "./helpers/settle.mjs";
 
-// Let the overlay finish opening (some are positioned by script, not by CSS animations).
-const OVERLAY_SETTLE_MS = 400;
-
-// Allow the demo shell to settle before installing overlay observers.
+// Longest wait for a page that never stops changing: the demo shell before the overlay observers are installed, then the
+// overlay itself (some are positioned by script, not by CSS animations).
 const APP_SETTLE_MS = 1200;
+const OVERLAY_SETTLE_MS = 400;
 
 // Every popup of the demo (dialogs, sheets, menus, popovers, palette): on screen, never under the bottom bar,
 // scrolls inside, focus inside, primary action placed right, closes on Escape and on a click outside. Audit docs/audits/ergo-dialogues.md.
@@ -37,11 +36,11 @@ async function openCase(page, c, phone) {
   await page.goto(`/?demo=1${c.url}`);
   // Under a full parallel run the dev server can take more than 30 s to serve the whole module graph.
   await page.waitForFunction(() => window.__noyauMounted, null, { timeout: 60_000 });
-  await page.waitForTimeout(APP_SETTLE_MS);
+  await waitForQuietPage(page, { maxMs: APP_SETTLE_MS });
   await watchOverlays(page);
   await c.open(page, phone);
   if (c.then) await c.then(page, phone);
-  await page.waitForTimeout(OVERLAY_SETTLE_MS);
+  await waitForQuietPage(page, { maxMs: OVERLAY_SETTLE_MS });
   // A phone sheet can still be sliding in after that pause in WebKit: measure where it lands.
   await waitForAnimations(page);
   // A window loaded on demand can mount after that pause on a busy machine.

@@ -31,6 +31,21 @@ export async function waitForAnimations(target, { subtree = true } = {}) {
   }, { maxWaitMs: MAX_ANIMATION_WAIT_MS, subtree });
 }
 
+const QUIET_MS = 150;
+
+/** Resolves once nothing in the page (elements, text, classes, styles) has changed for 150 ms, or after maxMs. */
+export async function waitForQuietPage(page, { maxMs }) {
+  await page.evaluate(({ quietMs, maxMs: most }) => new Promise((resolve) => {
+    let timer;
+    const observer = new MutationObserver(() => restart());
+    const done = () => { clearTimeout(timer); clearTimeout(limit); observer.disconnect(); resolve(); };
+    const restart = () => { clearTimeout(timer); timer = setTimeout(done, quietMs); };
+    const limit = setTimeout(done, most);
+    observer.observe(document, { subtree: true, childList: true, characterData: true, attributes: true });
+    restart();
+  }), { quietMs: QUIET_MS, maxMs });
+}
+
 /** Waits until the element's bounding box stops moving for two consecutive frames. */
 export async function waitForStableBox(locator) {
   await locator.evaluate(async (element) => {
