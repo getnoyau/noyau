@@ -1,0 +1,6 @@
+{
+  "kind": "patch",
+  "en": [
+    "macOS: scripts/macos-smb-mount.sh keeps the network share of a task list mounted, and mounts it again after a restart or a network cut."
+  ]
+}
