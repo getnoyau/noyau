@@ -13,7 +13,7 @@ import { isRunTmpDir } from "./suites-tmp.mjs";
 const PATTERNS = ["**/*.test.{cjs,mjs,js}", "**/*-test.{cjs,mjs,js}", "**/*_test.{cjs,mjs,js}", "**/test-*.{cjs,mjs,js}", "**/test.{cjs,mjs,js}", "**/test/**/*.{cjs,mjs,js}"];
 const files = () => [...new Set(PATTERNS.flatMap((pattern) => fs.globSync(pattern, { exclude: (file) => /(^|\/)(node_modules|plugin-kit)(\/|$)/.test(String(file)) })))].filter((file) => !file.startsWith(`test${path.sep}journey${path.sep}`)).sort();
 const args = process.argv.slice(2);
-const nodeFlags = args.filter((arg) => arg === "--experimental-test-coverage" || arg.startsWith("--test-coverage-"));
+const nodeFlags = args.filter((arg) => arg === "--experimental-test-coverage" || /^--test-(coverage-|concurrency=)/.test(arg));
 const testArgs = args.filter((arg) => !nodeFlags.includes(arg));
 // A file that never exits (a server or socket left open by a failed teardown) is stopped and reported by name,
 // instead of holding the run and the machine's test lock forever. Far above the slowest file.
