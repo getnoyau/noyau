@@ -440,6 +440,7 @@ test("profiles: members see others without their settings, only admins create or
     resetProfileTodo: () => {},
     removeProfileEverywhere: async (id, { action }) => { delete store[id]; events.push(["removed", id, action]); },
     sendAvatar: async (_request, response) => response.status(204).end(),
+    youngGuard: { beforePassword: async (request) => events.push(["young-device-check", request.profile.id]) },
   })));
   const seen = (await call("GET", "/api/profiles", { headers: { "x-profile": "sam" } })).data;
   assert.deepEqual([seen.isAdmin, seen.activeProfileId, seen.primaryProfileId], [false, "sam", "alex"]);
@@ -462,7 +463,7 @@ test("profiles: members see others without their settings, only admins create or
   assert.deepEqual((await call("DELETE", "/api/profiles/kim")).data, { ok: true });
   assert.deepEqual(events, [
     ["runtime", "kim"], ["audit", "user.create", "kim"], ["avatar-remove", "sam"], ["audit", "user.avatar-remove", "sam"],
-    ["password", "sam"], ["signout", "sam"], ["removed", "kim", "user.remove"],
+    ["young-device-check", "sam"], ["password", "sam"], ["signout", "sam"], ["removed", "kim", "user.remove"],
   ]);
 });
 

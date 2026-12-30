@@ -17,7 +17,7 @@ import { applyTheme } from "./theme.js";
 import { api } from "./api.js";
 import { UiIcon } from "./ui-icon.jsx";
 import { getPasswordFeedback } from "./password-feedback.js";
-import { DeviceWaiting, keepWaiting, readWaiting } from "./device-waiting.jsx";
+import { DeviceWaiting, keepWaiting, readWaiting, resumeWaiting } from "./device-waiting.jsx";
 
 // Access screens: session stored client-side, password field that can be revealed, #setup-code= fragment read only once.
 function storeLogin(data) {
@@ -315,8 +315,10 @@ export function Login({ onLogin, onOffline }) {
     }
   }, []);
   useEffect(() => {
+    const resumed = readWaiting() ? null : resumeWaiting();
     fetch("/api/auth/profiles", { cache: "no-store" })
       .then((res) => (res.ok ? res.json() : null))
+      .then(async (data) => { const found = await resumed; if (found) setWaiting(found); return data; })
       .then((data) => setConfig({ setupNeeded: data?.setupNeeded === true, picker: Boolean(data?.picker), signup: data?.signup || "closed", profiles: Array.isArray(data?.profiles) ? data.profiles : [], oidc: data?.oidc || { enabled: false, providerName: "SSO" } }))
       // Silent server: the form stays usable, with the status shown and a retry.
       .catch(() => setConfig({ setupNeeded: false, picker: false, signup: "closed", profiles: [], oidc: { enabled: false, providerName: "SSO" }, unreachable: true }));

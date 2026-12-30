@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Noyau Connect on the instance side: Ed25519 identity, account pairing, outbound tunnel to the relay (no open port).
-// Subdomain visitors arrive through the tunnel and are replayed as HTTP on the loopback, recognized by the connection the tunnel opened.
+// Subdomain visitors arrive through the tunnel and are replayed as HTTP on the loopback, recognized by the tunnel's own connection or startup secret.
 import crypto from "node:crypto";
 import fs from "node:fs/promises";
 import http from "node:http";
@@ -17,6 +17,8 @@ import { swallow } from "./observability.js";
 export const localFingerprint = (publicKey) => crypto.createHash("sha256").update(Buffer.from(String(publicKey), "base64url")).digest("hex").slice(0, 16).toUpperCase().match(/.{4}/g).join(" ");
 
 export const DEFAULT_RELAY = "https://relay.getnoyau.com";
+export const RELAY_HEADER = "x-noyau-home-relay";
+const LOOPBACK = new Set(["127.0.0.1", "::1", "::ffff:127.0.0.1"]);
 const STATE_VERSION = 1;
 const nonce = () => crypto.randomBytes(18).toString("base64url");
 const RESPONSE_SKIP = new Set(["connection", "keep-alive", "transfer-encoding", "upgrade", "proxy-connection"]);
@@ -24,8 +26,12 @@ const RESPONSE_SKIP = new Set(["connection", "keep-alive", "transfer-encoding", 
 export class NoyauHome {
   constructor({ dataDir, relayUrl = process.env.NOYAU_HOME_RELAY || DEFAULT_RELAY, localPort, localHost = "127.0.0.1", name = "Noyau", fetchImpl = fetch, log = console, onChange = () => {}, WebSocketImpl = WebSocket }) {
     Object.assign(this, { dir: path.join(dataDir, "noyau-home"), relayUrl: String(relayUrl).replace(/\/+$/, ""), localPort, localHost, defaultName: name, fetchImpl, log, onChange, WebSocketImpl });
-    // Local ports of the connections the tunnel itself opened to this server: the only proof that a request was relayed.
+    // Two proofs that a request was relayed, either is enough: the local port of a connection the tunnel opened, and a secret
+    // of this startup that only the tunnel adds. A visitor who gives up closes the connection, and its port is forgotten
+    // before the server reads the request: the secret still arrives with it.
     this.tunnelPorts = new Set();
+    this.relaySecret = crypto.randomBytes(32).toString("base64url");
+    this.judged = new WeakMap();
     this.tunnelAgent = new http.Agent({ keepAlive: true });
     this.tunnelAgent.createConnection = (options) => this.connectLocal(options);
     this.state = { version: STATE_VERSION, enabled: false };
@@ -79,10 +85,15 @@ export class NoyauHome {
     return socket;
   }
 
-  // Told by the connection, never by a header: a lost or forged header changes nothing.
+  /** Judged once, at the first question: the secret is then removed, so no route, plugin or log ever sees it. */
   isRelayed(req) {
-    const remote = req.socket?.remoteAddress || "";
-    return ["127.0.0.1", "::1", "::ffff:127.0.0.1"].includes(remote) && this.tunnelPorts.has(req.socket.remotePort);
+    if (this.judged.has(req)) return this.judged.get(req);
+    const given = Buffer.from(String(req.headers[RELAY_HEADER] || "")); const secret = Buffer.from(this.relaySecret);
+    delete req.headers[RELAY_HEADER];
+    const isSecret = given.length === secret.length && crypto.timingSafeEqual(given, secret);
+    const isRelayed = LOOPBACK.has(req.socket?.remoteAddress || "") && (isSecret || this.tunnelPorts.has(req.socket.remotePort));
+    this.judged.set(req, isRelayed);
+    return isRelayed;
   }
 
   status() {
@@ -274,6 +285,7 @@ export class NoyauHome {
     headers.host = this.publicHost() || head.host;
     headers["x-forwarded-for"] = /^[0-9a-fA-F:.]{2,45}$/.test(String(head.ip || "")) ? head.ip : "0.0.0.0";
     headers["x-forwarded-proto"] = "https";
+    headers[RELAY_HEADER] = this.relaySecret;
     return headers;
   }
 

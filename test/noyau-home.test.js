@@ -6,7 +6,7 @@ import path from "node:path";
 import { after, test } from "node:test";
 import { NativePushService } from "../apps/server/native-push-service.js";
 import http from "node:http";
-import { NoyauHome } from "../apps/server/noyau-home.js";
+import { NoyauHome, RELAY_HEADER } from "../apps/server/noyau-home.js";
 import { registerNoyauHomeRoutes, relayedRequestMiddleware } from "../apps/server/noyau-home-routes.js";
 import { decodeFrame, encodeFrame, FRAME, forwardableHeaders, hostOnlyCookie, normalizePairingCode, signedMessage, verifyEd25519 } from "../packages/shared/noyau-home-protocol.js";
 
@@ -30,7 +30,7 @@ test("protocol: frames, forwarded headers, cookies, codes", () => {
   assert.notEqual(signedMessage.tunnel({ instanceId: "ins_a", timestamp: 1, nonce: "n" }), signedMessage.pairPoll({ pairingId: "ins_a", timestamp: 1, nonce: "n" }));
 });
 
-test("private identity, relayed requests told by their connection and never by a header", async () => {
+test("private identity, relayed requests told by the tunnel's connection or secret, never by a forged header", async () => {
   const home = await newHome();
   const stat = await fs.stat(path.join(home.dir, "identity.json"));
   assert.equal(stat.mode & 0o777, 0o600);
@@ -43,6 +43,8 @@ test("private identity, relayed requests told by their connection and never by a
   assert.deepEqual(seen, [[undefined, true], ["forged", false]]);
   const [tunnelPort] = home.tunnelPorts;
   assert.equal(home.isRelayed({ headers: {}, socket: { remoteAddress: "192.168.1.20", remotePort: tunnelPort } }), false, "same port on another machine");
+  const own = (value, address) => { const request = fakeRequest({ [RELAY_HEADER]: value }, address); const answer = home.isRelayed(request); assert.equal(request.headers[RELAY_HEADER], undefined, "removed, authentic or not"); assert.equal(home.isRelayed(request), answer, "same answer once removed"); return answer; };
+  assert.deepEqual([own(home.relaySecret), own(home.relaySecret, "192.168.1.20"), own(`${home.relaySecret}x`), own("")], [true, false, false, false]);
   home.tunnelAgent.destroy(); server.closeAllConnections();
   await new Promise((resolve) => server.close(resolve));
   for (let index = 0; index < 100 && home.tunnelPorts.size; index += 1) await new Promise((resolve) => setTimeout(resolve, 10));

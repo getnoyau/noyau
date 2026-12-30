@@ -75,9 +75,12 @@ export function createSignInGate({ devices, approvals, loginSessions, fromIntern
     tell(device.profileId, { title: `${label} added from a new device`, body: `${device.name} · ${device.address} signed in less than 24 hours ago. Not you? Open Settings › Account and choose "It was not me".`, tag: `lasting-${device.id}-${now()}` }, { push: true });
   }
 
+  /** A new device removed older ones or their access: everyone hears about it. */
+  const alertRemoval = (device) => tell(device.profileId, { title: "A new device removed access", body: `${device.name} · ${device.address} signed in less than 24 hours ago and removed another device or its access. Not you? Change your password at home or on the computer.`, tag: `removal-${device.id}-${now()}` }, { push: true });
+
   /** "It was not me": the device, those it let in, their sessions and every lasting access they made. */
-  async function disown(profileId, deviceId) {
-    const ids = devices.descendants(profileId, deviceId);
+  async function disown(profileId, deviceId, { except = null } = {}) {
+    const ids = devices.descendants(profileId, deviceId).filter((id) => id !== except);
     approvals.cancel(profileId);
     await devices.voidLegacy(profileId);
     for (const id of ids) await devices.forget(profileId, id);
@@ -93,5 +96,5 @@ export function createSignInGate({ devices, approvals, loginSessions, fromIntern
     await devices.forgetProfile(profileId, { except: exceptSession ? loginSessions.get(exceptSession)?.deviceId || null : null });
   }
 
-  return { forgetDevice: (profileId, id) => devices.forget(profileId, id), mustWait, wait, enter, deviceOf, keepKnown, lastingAccess, disown, forgetAll, collect: (secret) => approvals.collect(secret) };
+  return { forgetDevice: (profileId, id) => devices.forget(profileId, id), mustWait, wait, enter, deviceOf, keepKnown, lastingAccess, alertRemoval, disown, forgetAll, collect: (secret) => approvals.collect(secret) };
 }

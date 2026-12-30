@@ -140,7 +140,7 @@ test("It was not me: the device, those it let in and what they made are gone", o
   const oldest = sessions.filter((session) => session.address === "203.0.113.x").sort((a, b) => a.createdAt - b.createdAt)[0];
   assert.ok(target && oldest);
   assert.equal((await as(bad)("POST", `/api/auth/devices/${oldest.deviceId}/not-me`)).status, 409, "not the device in use");
-  assert.equal((await sam("POST", `/api/auth/devices/${oldest.deviceId}/not-me`)).status, 200);
+  assert.equal((await sam("POST", `/api/auth/devices/${oldest.deviceId}/not-me`, { json: { password: PASSWORD } })).status, 200);
   assert.equal((await as(bad)("GET", "/api/profiles")).status, 401);
   assert.equal((await as(second)("GET", "/api/profiles")).status, 401, "the device it let in goes too");
   assert.equal((await call("GET", "/api/sessions", { token: token.data.token })).status, 401, "and the token it made");

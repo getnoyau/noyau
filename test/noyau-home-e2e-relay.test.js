@@ -12,9 +12,12 @@ import { WebSocketServer } from "ws";
 import { NoyauHome } from "../apps/server/noyau-home.js";
 import { relayedRequestMiddleware, transportOf } from "../apps/server/noyau-home-routes.js";
 import { CookieJar, E2eClient } from "../packages/shared/noyau-home-e2e-channel.js";
+import { FRAME } from "../packages/shared/noyau-home-protocol.js";
 import { startRelay } from "./support/fake-relay.js";
 
 const secret = (label) => `${label}-${crypto.randomBytes(6).toString("hex")}`;
+// What the server saw of requests their visitor gave up: [url, relayed, address, protocol, tunnel secret].
+const handled = [];
 const MARK = { request: secret("REQUEST-SECRET"), response: secret("RESPONSE-SECRET"), cookie: secret("COOKIE-SECRET"), token: secret("TOKEN-SECRET"), path: secret("PATH-SECRET"), wsUp: secret("WS-UP-SECRET"), wsDown: secret("WS-DOWN-SECRET"), wsBinary: secret("WS-BINARY-SECRET"), big: secret("BIG-SECRET"), plain: secret("PLAIN-MARKER") };
 const BIG_SIZE = 3 * 1024 * 1024 + 123;
 const PUBLIC_HOST = "box.home.localhost";
@@ -29,6 +32,7 @@ function startApp() {
   const middleware = relayedRequestMiddleware(home);
   const server = http.createServer((request, response) => {
     middleware(request, response, () => {
+      if (request.url.startsWith("/api/aborted")) handled.push([request.url, request.noyauHome === true, request.ip, request.protocol, request.headers["x-noyau-home-relay"]]);
       const chunks = [];
       request.on("data", (chunk) => chunks.push(chunk));
       request.on("end", () => {
@@ -44,6 +48,7 @@ function startApp() {
   });
   localSockets = new WebSocketServer({ noServer: true });
   server.on("upgrade", (request, socket, head) => {
+    if (request.url.startsWith("/ws/aborted")) { handled.push([request.url, home.isRelayed(request), "198.51.100.7", "https", request.headers["x-noyau-home-relay"]]); socket.destroy(); return; }
     if (!home.isRelayed(request) || request.headers["x-noyau-home-e2e"] !== "1" || request.headers.origin !== "capacitor://localhost") { socket.end("HTTP/1.1 401 Unauthorized\r\n\r\n"); return; }
     localSockets.handleUpgrade(request, socket, head, (websocket) => {
       websocket.send(MARK.wsDown);
@@ -158,6 +163,38 @@ test("encrypted channel: a record tampered by the relay closes the channel", asy
   // A fresh channel works again afterwards.
   assert.equal(await (await client.fetch("/api/plain")).text(), MARK.plain);
   client.close();
+});
+
+test("a request its visitor aborts keeps the tunnel's mark: new connection, kept connection, WebSocket, encrypted channel", async () => {
+  const { state } = relay;
+  const head = (url) => ({ method: "POST", path: url, headers: [["content-type", "text/plain"]], ip: "198.51.100.7", host: PUBLIC_HOST });
+  const abort = (url) => { const id = state.next++; state.send(FRAME.REQ_HEAD, id, head(url)); state.send(FRAME.REQ_BODY, id, new TextEncoder().encode("guess")); state.send(FRAME.REQ_END, id); setImmediate(() => state.send(FRAME.RESET, id)); };
+  for (let round = 0; round < 60; round += 1) {
+    if (round % 2) await state.plainRequest("/api/plain"); // leaves a connection open for the next one
+    abort(`/api/aborted/plain-${round}`);
+    const socket = state.next++;
+    state.send(FRAME.WS_OPEN, socket, { path: `/ws/aborted/${round}`, headers: [], ip: "198.51.100.7", host: PUBLIC_HOST });
+    setImmediate(() => state.send(FRAME.RESET, socket));
+    await new Promise((resolve) => setTimeout(resolve, 5));
+  }
+  const { client } = newClient();
+  for (let round = 0; round < 60; round += 1) {
+    const controller = new AbortController();
+    const asked = client.fetch(`/api/aborted/channel-${round}`, { method: "POST", body: "guess", signal: controller.signal }).then((response) => response.text()).catch(() => {});
+    setTimeout(() => controller.abort(), round % 4);
+    await asked;
+  }
+  // The connection closes before the server reads: the case that lost the mark.
+  for (let round = 0; round < 60; round += 1) await new Promise((resolve) => {
+    const request = http.request({ host: "127.0.0.1", port: home.localPort, method: "POST", path: `/api/aborted/closed-${round}`, headers: home.localHeaders(head("/")), agent: home.tunnelAgent });
+    request.on("error", () => {}); request.on("close", resolve);
+    request.end("guess", () => request.destroy());
+  });
+  await new Promise((resolve) => setTimeout(resolve, 200));
+  client.close();
+  for (const kind of ["plain", "channel", "closed"]) assert.ok(handled.some(([url]) => url.includes(kind)), `${kind}: some aborted requests reach the server`);
+  assert.deepEqual(handled.filter(([, isRelayed, ip, protocol]) => !isRelayed || ip !== "198.51.100.7" || protocol !== "https"), []);
+  assert.deepEqual(handled.filter(([, , , , mark]) => mark !== undefined), [], "the secret stops before the routes");
 });
 
 test("middleware: the e2e header is only recognized on a relayed request", async () => {

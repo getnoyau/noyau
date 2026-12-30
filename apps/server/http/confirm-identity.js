@@ -3,9 +3,10 @@ const fail = (statusCode, message, extra = {}) => Object.assign(new Error(messag
 
 /**
  * Asks again for the password or a passkey before an action that outlives the session or changes the server:
- * a stolen session cookie alone must not be enough. `name` keeps the attempts of each action apart.
+ * a stolen session cookie alone must not be enough. `name` keeps the attempts of each action apart; `accepts` may turn down
+ * a passkey that proves nothing for this action.
  */
-export function createIdentityCheck({ name, profiles, passkeys = null, secret, throttle, rp }) {
+export function createIdentityCheck({ name, profiles, passkeys = null, secret, throttle, rp, accepts = () => true }) {
   const methods = (profileId) => ({ password: Boolean(profiles.getPublic(profileId)?.hasPassword), passkeys: passkeys?.list(profileId).length || 0 });
 
   async function passkeyOptions(request) {
@@ -22,7 +23,7 @@ export function createIdentityCheck({ name, profiles, passkeys = null, secret, t
     if (typeof password === "string" && password) ok = Boolean(profiles.authenticate(password, request.profile.id, secret));
     else if (passkey && passkeys) {
       const identity = await passkeys.authenticate(passkey, { origin: rp(request).origin }).catch(() => null);
-      ok = identity?.profileId === request.profile.id;
+      ok = identity?.profileId === request.profile.id && accepts(identity);
     }
     if (!ok) {
       throttle.fail(remote);

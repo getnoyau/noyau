@@ -2,6 +2,7 @@
 import crypto from "node:crypto";
 import path from "node:path";
 import express from "express";
+import { handOver } from "./waiting-cookie.js";
 import { parseCookies } from "./cookies.js";
 import { SecretBox } from "./secret-box.js";
 import { SessionStore } from "./session-store.js";
@@ -578,9 +579,8 @@ export function oidcPublicRoutes({ service, secret, throttle, audit = null, open
       });
       throttle?.clear?.(remoteKey(request));
       if (result.invited) await audit?.record({ actorId: result.profileId, action: "user.invite-accept", targetId: result.profileId });
-      // The fragment never reaches a server or a log; the page reads it once and shows the code.
       const waiting = result.invited ? null : waitFor(request, result.profileId);
-      if (waiting) return response.redirect(302, `/#device-approval=${encodeURIComponent(JSON.stringify(waiting))}`);
+      if (waiting) { handOver(response, waiting); return response.redirect(302, "/"); }
       const session = openSession ? await openSession(request, response, result.profileId, result.invited ? "invite" : "oidc") : null;
       const token = createSessionToken({
         profileId: result.profileId,

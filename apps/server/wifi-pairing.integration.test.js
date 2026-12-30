@@ -5,6 +5,7 @@ import crypto from "node:crypto";
 import https from "node:https";
 import test from "node:test";
 import { hasTmux, startServer } from "./test-support/real-server.js";
+import { PASSWORD } from "./test-support/sign-in.js";
 import { beginPairing, pollPairing } from "../../packages/shared/wifi-pairing-phone.js";
 
 function phone(port, headers = {}) {
@@ -66,6 +67,19 @@ test("a phone on the private network is allowed from a signed-in page, into that
   assert.ok((await server.alex("GET", "/api/admin/sessions")).data.sessions.some((item) => item.id === device.id), "and in Administration");
   assert.equal((await server.sam("DELETE", `/api/auth/sessions/${device.id}`)).status, 200);
   assert.equal((await server.anyone(done.token)("GET", "/api/auth/session")).status, 401, "revoked like any session");
+
+  // A phone is tied to the device that allowed it: "It was not me" on that device takes the phone with it.
+  const other = await server.anyone("")("POST", "/api/auth", { json: { profileId: "sam", password: PASSWORD } });
+  const stranger = server.anyone(other.data.token);
+  const second = await beginPairing({ call, device: "Second phone" });
+  const asked = (await stranger("GET", "/api/pairing/request")).data.request;
+  assert.equal((await stranger("POST", "/api/pairing/decide", { json: { pairingId: asked.id, approve: true, digits: second.code.slice(-3) } })).status, 200);
+  const paired = server.anyone((await pollPairing({ call, pairing: second })).token);
+  const strangerSession = (await stranger("GET", "/api/auth/sessions")).data.sessions.find((item) => item.current);
+  const upward = await paired("DELETE", `/api/auth/sessions/${strangerSession.id}`, { json: { password: PASSWORD } });
+  assert.deepEqual([upward.status, upward.data.code], [403, "device-too-new"], "the phone cannot throw out the device that allowed it");
+  assert.equal((await server.sam("POST", `/api/auth/devices/${strangerSession.deviceId}/not-me`, { json: { password: PASSWORD } })).status, 200);
+  assert.equal((await paired("GET", "/api/auth/session")).status, 401, "gone with the device that allowed it");
 
   // Admin switch: pairing off for everyone.
   assert.equal((await server.sam("PUT", "/api/pairing/settings", { json: { pairing: false } })).status, 403);

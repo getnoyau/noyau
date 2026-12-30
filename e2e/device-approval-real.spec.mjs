@@ -107,18 +107,54 @@ test("Refuse offers a new password, and the refused phone learns nothing", async
   await expect(computer.locator("#account-password")).toBeVisible();
 });
 
-test("a single sign-on comes back to the same waiting screen", async ({ browser }) => {
-  const phone = await open(browser, { width: 390, isRemote: true });
+test("after a single sign-on the server hands the request over; a link cannot open the waiting screen", async ({ browser }) => {
   const waiting = { status: "approval", request: "x.1.y", code: "ABC DEF", device: "Safari · iPhone", address: "203.0.113.x", expiresAt: Date.now() + 600_000 };
+  const victim = await open(browser, { width: 390, isRemote: true });
+  await victim.goto(`${base}/#device-approval=${encodeURIComponent(JSON.stringify(waiting))}`);
+  await expect(victim.locator("#login-password")).toBeVisible();
+  await expect(victim.locator(".nyapv-code")).toHaveCount(0);
+
+  const phone = await open(browser, { width: 390, isRemote: true });
+  await phone.context().addCookies([{ name: "__Host-noyau_waiting", value: encodeURIComponent(JSON.stringify(waiting)), domain: "127.0.0.1", path: "/", secure: true, httpOnly: true, sameSite: "Strict" }]);
   await phone.route("**/api/auth/device-approval", (route) => route.fulfill({ json: { status: "expired" } }));
-  await phone.goto(`${base}/#device-approval=${encodeURIComponent(JSON.stringify(waiting))}`);
+  await phone.goto(base);
   expect(await code(phone)).toBe("ABC DEF");
-  expect(new URL(phone.url()).hash).toBe("");
+  expect((await phone.context().cookies()).filter(({ name }) => name === "__Host-noyau_waiting")).toEqual([]);
   await expect(phone.getByRole("heading", { name: "This request has ended" })).toBeVisible();
   expect(await auditUi(phone, { scope: ".nyauth" })).toEqual([]);
   await phone.screenshot({ path: shotPath("expired-390.png") });
   await phone.getByRole("button", { name: "Back to sign-in" }).click();
   await expect(phone.locator("#login-password")).toBeVisible();
+});
+
+test("a new device must give the password to remove an older one, and cannot remove the one that allowed it", async ({ browser }) => {
+  const computer = await atHome(browser, "sam", 1280);
+  const phone = await open(browser, { width: 390, isRemote: true });
+  await signIn(phone);
+  await card(computer).getByRole("button", { name: "Allow" }).click();
+  await expect(phone.locator(".content")).toBeVisible({ timeout: 30_000 });
+  await phone.goto(`${base}/?view=settings&section=compte`);
+  // The session the test server opened for Sam, older than both.
+  const { sessions } = (await server.sam("GET", "/api/auth/sessions")).data;
+  const row = (id) => phone.locator(".nymy-list li").nth(sessions.findIndex((session) => session.id === id));
+  const allowing = sessions.find((session) => /Chrome/.test(session.device) && session.address !== "203.0.113.x");
+  const older = sessions.find((session) => session.current);
+  for (const name of ["Close", "Close?"]) await row(allowing.id).getByRole("button", { name, exact: true }).click();
+  await expect(phone.getByRole("alert").filter({ hasText: "cannot sign out the device that allowed it" })).toBeVisible();
+  for (const name of ["Close", "Close?"]) await row(older.id).getByRole("button", { name, exact: true }).click();
+  const ask = phone.getByRole("dialog", { name: "Confirm it is you" });
+  await expect(ask).toBeVisible();
+  expect(await auditUi(phone, { scope: ".ny-modal-layer" })).toEqual([]);
+  await phone.screenshot({ path: shotPath("confirm-390.png") });
+  await phone.setViewportSize({ width: 1280, height: 800 });
+  expect(await auditUi(phone, { scope: ".ny-modal-layer" })).toEqual([]);
+  await phone.screenshot({ path: shotPath("confirm-1280.png") });
+  await ask.getByLabel("Confirm your password").fill(PASSWORD);
+  await ask.getByRole("button", { name: "Confirm", exact: true }).click();
+  await expect(ask).toBeHidden();
+  expect((await server.sam("GET", "/api/auth/session")).status).toBe(401);
+  await computer.reload();
+  await expect(computer.locator(".content")).toBeVisible({ timeout: 30_000 });
 });
 
 test("turning the approval off says the risk and asks for the password", async ({ browser }) => {

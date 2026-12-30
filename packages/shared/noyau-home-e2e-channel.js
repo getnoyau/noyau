@@ -216,6 +216,7 @@ class E2eChannel {
     const id = this.next++;
     let resolveHead; let rejectHead;
     const head = new Promise((resolve, reject) => { resolveHead = resolve; rejectHead = reject; });
+    head.catch(() => {}); // an abort while the request is still being sent: awaited below
     const stream = { credit: STREAM_WINDOW, creditWaiters: [], queue: [], ended: false, error: null, waiter: null, consumed: 0, controller: null,
       head: resolveHead,
       fail: (error) => { stream.error = error; rejectHead(error); stream.wake(); for (const wake of stream.creditWaiters.splice(0)) wake(); },

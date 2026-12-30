@@ -4,7 +4,7 @@ A device Noyau does not know, signing in from the Internet, opens no session. It
 
 ## Where a request comes from
 
-`apps/server/request-origin.js` decides from the connection and every forwarding hop. Home is this computer, the local network and a VPN. Everything else is the Internet, and so is anything unclear. Requests from Noyau Connect are recognised by the tunnel's own connection, never by a header.
+`apps/server/request-origin.js` decides from the connection and every forwarding hop. Home is this computer, the local network and a VPN. Everything else is the Internet, and so is anything unclear. Requests from Noyau Connect are recognised by the tunnel's own connection, or by a secret of each startup that only the tunnel adds and that is removed at once. A header sent by a visitor changes nothing.
 
 Limits: a proxy on this computer that forwards without any `X-Forwarded-*` header looks like the computer itself. Behind Docker, set the exposure mode, so that the gateway address counts as the Internet.
 
@@ -22,7 +22,7 @@ Limits: a proxy on this computer that forwards without any `X-Forwarded-*` heade
 | Access key sent directly (header, WebSocket, download, ticket) | Refused, 401 | It would skip every check |
 | Agent tokens, login tokens without a registered session | Refused, 401 | Whoever has the access key can make them |
 | API tokens, plugin and extension tokens | Unchanged | Created by a signed-in person, listed and revocable |
-| Phone pairing over Wi-Fi | Refused from the Internet | It only exists on the local network |
+| Phone pairing over Wi-Fi | Refused from the Internet | It only exists on the local network. The phone is tied to the device that allowed it, so "It was not me" removes both |
 
 At home, on a VPN and on the computer, nothing changes. Devices signed in before this version stay signed in; their old cookie counts for 30 days, or until the next password change.
 
@@ -33,7 +33,9 @@ At home, on a VPN and on the computer, nothing changes. Devices signed in before
 - Refusing, or changing the password, ends every waiting request of the account.
 - A notification only opens Noyau. The answer is given on a signed-in screen; agents and API tokens cannot give it.
 - Every new device sends one alert, wherever it signs in from. For 24 hours, a passkey, a biometric unlock, an API token, an extension or a gateway key it adds sends one too.
-- "It was not me", in Settings > My account, signs the device out with the devices it allowed and the access they created.
+- For its first 24 hours, a device cannot remove the devices that allowed it, their access, or change the password if another device allowed it. Removing any other older device or access asks for the password, or a passkey it did not make itself, and alerts everyone. Agents cannot remove devices.
+- After a single sign-on, the page receives its request through a cookie read once, never through the address: a link cannot open the waiting screen with somebody else's code.
+- "It was not me", in Settings > My account, signs the device out with the devices it allowed and the access they created. The device in use stays signed in.
 
 ## No other device signed in
 

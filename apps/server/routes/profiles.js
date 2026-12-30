@@ -6,7 +6,7 @@ import { AVATAR_MAX_BYTES } from "../profile-avatar.js";
 import { createLoginThrottle, verifyPasswordAsync } from "../security.js";
 
 // /api/profiles : accounts, their photo and password. Removal and photo sending stay shared with the auth routes.
-export function profileRoutes({ profileService, profileAvatars, primaryProfileId, isAdminRequest, ensureProfileRuntime, adminAudit, signOutEverywhere, resetProfileTodo, removeProfileEverywhere, sendAvatar }) {
+export function profileRoutes({ profileService, profileAvatars, primaryProfileId, isAdminRequest, ensureProfileRuntime, adminAudit, signOutEverywhere, resetProfileTodo, removeProfileEverywhere, sendAvatar, youngGuard }) {
   const router = express.Router();
   router.get("/api/profiles", (request, response) => {
     // A user sees the other accounts to share with them and copy their appearance, without their paths or other settings.
@@ -42,6 +42,7 @@ export function profileRoutes({ profileService, profileAvatars, primaryProfileId
       const changesPassword = request.body?.password !== undefined;
       const passwordRefused = changesPassword && (passwordChangeRefused(request.params.id, request.body.password, self) || await ownPasswordUnconfirmed(request, self));
       if (passwordRefused) return response.status(passwordRefused[0]).json(passwordRefused[1]);
+      if (changesPassword && self) await youngGuard.beforePassword(request);
       const profile = await profileService.update(request.params.id, request.body);
       if (changesPassword && self) await signOutEverywhere(request.params.id, { except: request.loginSessionId || "-" });
       resetProfileTodo(profile.id);
@@ -140,6 +141,7 @@ export function profileRoutes({ profileService, profileAvatars, primaryProfileId
       const self = request.profile.id === request.params.id;
       const refused = passwordChangeRefused(request.params.id, password, self) || await ownPasswordUnconfirmed(request, self);
       if (refused) return response.status(refused[0]).json(refused[1]);
+      if (self) await youngGuard.beforePassword(request);
       const profile = await profileService.setPassword(request.params.id, password);
       if (self) await signOutEverywhere(request.params.id, { except: request.loginSessionId || "-" });
       if (!self) await adminAudit.record({ actorId: request.profile.id, action: password ? "user.password-reset" : "user.password-clear", targetId: request.params.id });

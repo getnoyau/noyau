@@ -34,6 +34,7 @@ export class BiometricAuthService {
   }
   /** The entry of the phone this secret was given to, kept so its next unlock is not a new device. */
   async setKnownDevice(id, deviceId) { const device = this.store.get(id); if (device && device.deviceId !== deviceId) await this.store.set(id, { ...device, deviceId }); }
+  deviceIdOf(profileId, id) { const entry = this.store.get(id); return entry?.profileId === profileId ? entry.deviceId || null : null; }
   async revokeFrom(profileId, deviceIds) { for (const [id, device] of Object.entries(this.store.all())) if (device.profileId === profileId && deviceIds.has(device.deviceId)) await this.revoke(profileId, id); }
   async revoke(profileId, id) { const write = this.queue.catch(() => {}).then(async () => { if (this.store.get(id)?.profileId === profileId) await this.store.remove(id); }); this.queue = write; return write; }
 }

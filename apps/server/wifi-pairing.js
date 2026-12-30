@@ -209,7 +209,7 @@ export class WifiPairing {
     // Set before the first await: a second answer from another page finds nothing left to decide.
     request.state = "deciding";
     try {
-      const issued = await this.issue(profileId, { device: request.device, ip: request.ip });
+      const issued = await this.issue(profileId, { device: request.device, ip: request.ip, approvedBy: approver.device || null });
       const transcript = await transcriptHash({ pairingId: request.id, spki: request.spki, phoneKey: request.phoneKey, serverKey: request.serverKey, phoneNonce: request.phoneNonce, serverNonce: request.serverNonce });
       const key = await envelopeKey({ privateKey: request.serverPrivate, peerKey: request.phoneKey, transcript });
       const { sessionId = null, ...payload } = issued;

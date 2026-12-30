@@ -130,6 +130,7 @@ export class ApiTokenService {
     });
   }
 
+  deviceIdOf(profileId, id) { const entry = this.store.get(id); return entry?.profileId === profileId ? entry.deviceId || null : null; }
   async revokeFrom(profileId, deviceIds) { for (const [id, token] of Object.entries(this.store.all())) if (token.profileId === profileId && deviceIds.has(token.deviceId)) await this.revoke(profileId, id); }
 
   active(id) {

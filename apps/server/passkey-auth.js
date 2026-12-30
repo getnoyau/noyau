@@ -103,6 +103,7 @@ export class PasskeyService {
     this.queue = write; return write;
   }
 
+  deviceIdOf(profileId, id) { const key = this.store.get(id); return key?.profileId === profileId ? key.deviceId || null : null; }
   async revokeFrom(profileId, deviceIds) { for (const [id, key] of Object.entries(this.store.all())) if (key.profileId === profileId && deviceIds.has(key.deviceId)) await this.revoke(profileId, id); }
   async revoke(profileId, id) { const write = this.queue.catch(() => {}).then(async () => { if (this.store.get(id)?.profileId === profileId) await this.store.remove(id); }); this.queue = write; return write; }
 }
@@ -154,7 +155,7 @@ export function passkeySessionRoutes({ service, profiles, secret, throttle, rp =
 }
 
 // Signed-in profile routes: list, add (after a recent password sign-in or confirmed password), revocation.
-export function passkeyManageRoutes({ service, profiles, secret, signingSecret = secret, throttle, rp = relyingParty, now = () => Date.now(), deviceOf = async () => null }) {
+export function passkeyManageRoutes({ service, profiles, secret, signingSecret = secret, throttle, rp = relyingParty, now = () => Date.now(), deviceOf = async () => null, beforeRemoval = async () => {} }) {
   const router = express.Router();
   const freshPasswordSession = (request) => {
     const session = verifySessionToken(request.rawSessionToken, signingSecret, SESSION_MAX_AGE_MS, now());
@@ -180,6 +181,6 @@ export function passkeyManageRoutes({ service, profiles, secret, signingSecret =
     try { response.set("Cache-Control", "no-store").status(201).json(await service.register(request.profile.id, request.body || {}, { origin: rp(request).origin, deviceId: (await deviceOf(request))?.id || null })); }
     catch (error) { next(error); }
   });
-  router.delete("/:id", async (request, response, next) => { try { await service.revoke(request.profile.id, request.params.id); response.sendStatus(204); } catch (error) { next(error); } });
+  router.delete("/:id", async (request, response, next) => { try { await beforeRemoval(request, [service.deviceIdOf(request.profile.id, request.params.id)]); await service.revoke(request.profile.id, request.params.id); response.sendStatus(204); } catch (error) { next(error); } });
   return router;
 }

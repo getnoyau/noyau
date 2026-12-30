@@ -2,6 +2,7 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { AppIcon } from "../app-icon.jsx";
 import { tr, LOCALE, trCount } from "../i18n.js";
+import { useIdentityPrompt } from "../identity-prompt.jsx";
 import { cancelledByUser, currentPasskeyLabel, dismissOffer, hasLocalPasskey, loginWithPasskey, offerDismissed, passkeysUsable, platformPasskeyAvailable, prepareLogin, prepareRegistration, registerPasskey, rememberPasskey } from "./passkey-client.js";
 
 // The label can open the sentence in English ("passkey sign-in").
@@ -66,6 +67,7 @@ export function PasskeyOffer({ profileId, api, onDone, Mark = null, Shell = null
 // Settings > Security: the profile's keys, add this device, revoke.
 export function PasskeySettings({ profileId, api, native = false }) {
   const usable = passkeysUsable({ native });
+  const [confirmed, identityDialog] = useIdentityPrompt(api);
   const [keys, setKeys] = useState([]); const [busy, setBusy] = useState(false); const [status, setStatus] = useState("");
   const [step, setStep] = useState("idle"); const [password, setPassword] = useState(""); const prepared = useRef(null);
   const label = currentPasskeyLabel();
@@ -86,12 +88,13 @@ export function PasskeySettings({ profileId, api, native = false }) {
   };
   const revoke = async (key) => {
     setBusy(true); setStatus("");
-    try { await api(`/api/auth/passkeys/${key.id}`, { method: "DELETE" }); setStatus(tr("passkeys.passkeyRevoked")); await refresh(); if (keys.length <= 1) rememberPasskey(profileId, false); }
+    try { if (!await confirmed((proof) => api(`/api/auth/passkeys/${key.id}`, { method: "DELETE", body: JSON.stringify(proof) }))) return; setStatus(tr("passkeys.passkeyRevoked")); await refresh(); if (keys.length <= 1) rememberPasskey(profileId, false); }
     catch (reason) { setStatus(message(reason)); }
     finally { setBusy(false); }
   };
   const summary = !usable ? tr("passkeys.notAvailableHereOpenNoyau") : keys.length ? trCount(keys.length, "passkeys.passkeyOneGestureSignNo", "passkeys.passkeysOneGestureSignNo") : tr("passkeys.oneGestureSignAddingKey", label);
   return <>
+    {identityDialog}
     <article className="setting-select-row biometric-setting passkey-setting"><span className="setting-symbol"><AppIcon name="lock" /></span><div><strong>{capitalize(tr("passkeys.sign2", label))}</strong><small>{summary}</small>{status && <small role="status">{status}</small>}</div>
       {step === "ready" ? <button className="primary" type="button" disabled={busy} onClick={confirm}>{busy ? tr("passkeys.pleaseWait") : tr("passkeys.continue", label)}</button> : <button className="ghost" type="button" disabled={busy || !usable || step === "password"} onClick={() => prepare()}>{busy ? tr("passkeys.pleaseWait") : tr("passkeys.addDevice")}</button>}
     </article>

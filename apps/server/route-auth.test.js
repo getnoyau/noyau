@@ -19,6 +19,7 @@ const PUBLIC = new Set([
   "GET /api/auth/profiles", "GET /api/auth/profiles/:id/avatar", "POST /api/setup", "POST /api/auth", "POST /api/auth/signup",
   "GET /api/auth/invitation", "POST /api/auth/invitation", "POST /api/auth/switch", "POST /api/logout", "GET /api/auth/session",
   "POST /api/auth/device-approval", // 256-bit signed request of the waiting device; a session only after an approval
+  "POST /api/auth/device-approval/resume", // hands back, once, the request kept in the caller's own cookie
   "GET /noyau-ca.cer", "GET /noyau-easy.cer", "GET /version.json", "GET /manifest.webmanifest", "POST /share-target",
   "GET /install/build/:grant/manifest.plist", "GET /install/build/:grant/:filename", "GET /download/project-file/:grant/:filename", // signed grants
   "GET /notification-icon/:id", "GET /api/oauth/onenote/callback", "GET /api/google/oauth/callback", "GET /api/mcp-servers/oauth/callback", // OAuth state (single-use, bound to the member)

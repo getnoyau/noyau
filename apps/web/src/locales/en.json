@@ -10141,7 +10141,7 @@
   "easyTrust.reopen": "Close the browser completely, then open {0}.",
   "easyTrust.localNetwork": "If the device asks whether the browser may use the local network, allow it.",
   "deviceApproval.title": "Allow this device to sign in?",
-  "deviceApproval.compare": "Allow it only if you are signing in now and the new device shows this code.",
+  "deviceApproval.compare": "Allow it only if you are signing in on that device right now, yourself, and it shows this code. If someone sent you a link or asked you to allow it, refuse.",
   "deviceApproval.codeLabel": "Code {0}",
   "deviceApproval.device": "Device",
   "deviceApproval.from": "From",
@@ -10173,5 +10173,12 @@
   "deviceApproval.turnOffRisk": "Anyone on the Internet who has a password will be able to sign in without your approval.",
   "deviceApproval.turnOff": "Turn off",
   "deviceApproval.unlockTitle": "This phone needs to be allowed again",
-  "deviceApproval.unlockDetail": "Sign in again: one of your other devices will ask you to allow it."
+  "deviceApproval.unlockDetail": "Sign in again: one of your other devices will ask you to allow it.",
+  "deviceApproval.confirmTitle": "Confirm it is you",
+  "deviceApproval.confirmWhy": "This device signed in less than 24 hours ago. Confirm before it removes another device or its access.",
+  "deviceApproval.tooNew": "This device was allowed less than 24 hours ago, so it cannot sign out the device that allowed it. Use that device, or wait.",
+  "deviceApproval.confirmNeeded": "Confirm your password or a passkey: this device signed in less than 24 hours ago.",
+  "deviceApproval.requestGone": "This request is no longer waiting.",
+  "deviceApproval.currentDevice": "This is the device you are using.",
+  "deviceApproval.personOnly": "Only a person signed in to this account can do this."
 }

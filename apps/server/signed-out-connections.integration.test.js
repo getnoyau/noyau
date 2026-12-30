@@ -50,7 +50,7 @@ test("a revoked device loses its open terminal, sockets and event streams at onc
   const kept = { terminal: "still open", changes: "still open", native: "still open", stream: "still open" };
 
   const lost = await device(), mine = await device();
-  assert.equal((await request(port, mine.token, "DELETE", `/api/auth/sessions/${lost.id}`)).status, 200);
+  assert.equal((await request(port, mine.token, "DELETE", `/api/auth/sessions/${lost.id}`, { json: { password: PASSWORD } })).status, 200);
   assert.deepEqual(await lost.ends(), cut, "one device revoked");
   assert.deepEqual(await mine.ends(2_500), kept, "the device that revokes keeps its own, past the periodic check");
 

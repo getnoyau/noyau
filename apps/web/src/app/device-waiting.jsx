@@ -10,22 +10,26 @@ import { PasskeyLoginButton } from "../passkeys/passkey-ui.jsx";
 const POLL_MS = 3000;
 const LONGEST_WAIT_MS = 10 * 60_000;
 const STORAGE_KEY = "noyau:device-approval";
-const FRAGMENT = "#device-approval=";
 const isWaiting = (value) => Boolean(value?.status === "approval" && value.request && value.code && value.expiresAt > Date.now());
 
 export function keepWaiting(value) {
   try { if (value) sessionStorage.setItem(STORAGE_KEY, JSON.stringify(value)); else sessionStorage.removeItem(STORAGE_KEY); } catch { /* lost on reload, nothing else */ }
 }
-/** A single sign-on comes back with the request in the fragment; a page loaded again finds its own. */
+/** A page loaded again finds its own request. Never read from the address: a link could show somebody else's code here. */
 export function readWaiting() {
   try {
-    let value = null;
-    if (location.hash.startsWith(FRAGMENT)) {
-      value = JSON.parse(decodeURIComponent(location.hash.slice(FRAGMENT.length)));
-      history.replaceState(history.state, "", `${location.pathname}${location.search}`);
-      if (isWaiting(value)) keepWaiting(value);
-    } else value = JSON.parse(sessionStorage.getItem(STORAGE_KEY) || "null");
+    const value = JSON.parse(sessionStorage.getItem(STORAGE_KEY) || "null");
     return isWaiting(value) ? value : null;
+  } catch { return null; }
+}
+/** After a single sign-on: the request this browser opened, handed over once by the server. */
+export async function resumeWaiting() {
+  try {
+    const response = await fetch("/api/auth/device-approval/resume", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
+    const { waiting } = response.ok ? await response.json() : {};
+    if (!isWaiting(waiting)) return null;
+    keepWaiting(waiting);
+    return waiting;
   } catch { return null; }
 }
 

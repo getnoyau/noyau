@@ -469,6 +469,7 @@ import { DeviceApprovals, formatCode } from "./device-approval.js";
 import { createInternetCheck, visitorAddress } from "./request-origin.js";
 import { createSignInGate } from "./sign-in-gate.js";
 import { isAppOrPage, REMOTE_KEY_REFUSED, remoteKeyJournal } from "./remote-key.js";
+import { createYoungDeviceGuard } from "./young-device.js";
 import { createProbeKey, PROBE_KEY_HEADER, probeKeyMatches } from "./probe-key.js";
 import { deviceApprovalPublicRoutes, deviceApprovalRoutes, lastingAccessAlerts } from "./routes/device-approval.js";
 import { EXPOSED_MODES } from "../../packages/shared/exposure-logic.js";
@@ -2652,8 +2653,8 @@ const wifiPairing = new WifiPairing({
   notify: ({ device }) => void push.send({ title: "A phone asks to connect", body: `${device} is waiting. Open Noyau and type the last 3 digits it shows.`, kind: "waiting", tag: "wifi-pairing-request", url: "/" }, primaryProfileId, null, { everywhere: true }).catch(() => {}),
   audit: (action, details) => { void adminAudit.record({ actorId: details?.profileId || null, action, targetId: details?.profileId || null, details }); },
   // Same kind of entry as a remembered sign-in: listed and revocable in the account's devices and in Administration.
-  issue: async (profileId, { device, ip }) => {
-    const session = await signInGate.enter({ headers: {}, ip }, null, profileId, { remember: true, method: "wifi-pairing", device });
+  issue: async (profileId, { device, ip, approvedBy }) => {
+    const session = await signInGate.enter({ headers: {}, ip }, null, profileId, { remember: true, method: "wifi-pairing", device, approvedBy });
     profileActivity.touch(profileId, "login");
     const token = createSessionToken({ profileId, issuedAt: session.createdAt, sessionId: session.id }, signingSecret);
     return { token, profile: { ...profileService.getPublic(profileId), id: profileId }, expiresAt: session.expiresAt, sessionId: session.id };
@@ -2818,13 +2819,18 @@ app.use("/api/hooks", (request, response, next) => {
   response.status(403).json({ error: "Only agents on this machine can use this." });
 });
 
+// A passkey made by a device that is itself new proves nothing more than that device.
+const isSettledPasskey = ({ profileId, passkeyId }) => { const made = passkeyAuth.deviceIdOf(profileId, passkeyId); return !made || !knownDevices.isYoung(profileId, made); };
+const youngCheck = createIdentityCheck({ name: "young-device", profiles: profileService, passkeys: passkeyAuth, secret: accessToken, throttle: createLoginThrottle({ limit: 5 }), rp: relyingParty, accepts: isSettledPasskey });
+const youngGuard = createYoungDeviceGuard({ gate: signInGate, devices: knownDevices, identityCheck: youngCheck });
 app.use(deviceApprovalRoutes({
+  youngGuard, youngCheck,
   approvals: deviceApprovals, gate: signInGate, isAdmin: isAdminRequest, adminAudit,
   isLocalCommand: (request) => Boolean(request.masterAuthenticated) && loopbackRequest(request) && !fromInternet(request),
   settings: { get: () => ({ enabled: authSettingsStore.get("deviceApproval")?.on !== false, reachable: noyauHome.status().enabled || EXPOSED_MODES.has(serverConfig.exposure) || Boolean(serverConfig.publicUrl) }), set: (on) => authSettingsStore.set("deviceApproval", { on }) },
-  identityCheck: createIdentityCheck({ name: "device-approval", profiles: profileService, passkeys: passkeyAuth, secret: accessToken, throttle: createLoginThrottle({ limit: 5 }), rp: relyingParty }),
+  identityCheck: createIdentityCheck({ name: "device-approval", profiles: profileService, passkeys: passkeyAuth, secret: accessToken, throttle: createLoginThrottle({ limit: 5 }), rp: relyingParty, accepts: isSettledPasskey }),
 }));
-app.use(accountRoutes({ gate: signInGate, loginSessions, loginThrottle, loopbackApi, profileService, removeProfileEverywhere, requestAddress, signOutEverywhere, throttled, verifyPasswordAsync }));
+app.use(accountRoutes({ gate: signInGate, youngGuard, loginSessions, loginThrottle, loopbackApi, profileService, removeProfileEverywhere, requestAddress, signOutEverywhere, throttled, verifyPasswordAsync }));
 
 // Owner-only: settings and sharing (PATCH /), deletion, archiving, guardrails and account bindings. Everything else is open to teammates with write access.
 const OWNER_ONLY_ACTIONS = new Set(["", "archive", "restrictions", "autonomy", "claude-account", "claude-auto-switch", "codex-account", "engine-account", "claude-sign-in"]);
@@ -3065,8 +3071,9 @@ const aiWorkers = new AiWorkers({ dataDir, defaultProfileId: () => primaryProfil
 outgoing.start("ai-workers", () => aiWorkers.start());
 for (const signal of ["SIGTERM", "SIGINT"]) process.prependOnceListener(signal, () => aiWorkers.stop());
 app.use(aiWorkerRoutes({ aiWorkers, sessions: store, projects, isAdmin: (profileId) => profileService.isAdmin(profileId), validSessionId, sessionOwned, svgSandbox: SVG_SANDBOX }));
-app.use("/api/auth/passkeys", noApiToken, passkeyManageRoutes({ service: passkeyAuth, profiles: profileService, secret: accessToken, signingSecret, throttle: createLoginThrottle(), deviceOf: signInGate.deviceOf }));
+app.use("/api/auth/passkeys", noApiToken, passkeyManageRoutes({ service: passkeyAuth, profiles: profileService, secret: accessToken, signingSecret, throttle: createLoginThrottle(), deviceOf: signInGate.deviceOf, beforeRemoval: youngGuard.beforeRemoval }));
 app.use(authDeviceRoutes({
+  youngGuard,
   deviceOf: signInGate.deviceOf,
   apiTokens, biometricAuth, enrollThrottle: createLoginThrottle(), requestAddress,
   identityCheck: createIdentityCheck({ name: "api-token", profiles: profileService, passkeys: passkeyAuth, secret: accessToken, throttle: createLoginThrottle({ limit: 5 }), rp: relyingParty }),
@@ -3285,7 +3292,7 @@ registerExposureRoutes(app, {
   security: () => ({ auth: authSettings(), admins: profileService.activeAdminIds().map((id) => ({ name: profileService.get(id)?.name || id, passkeys: passkeyAuth.list(id).length })) }),
 });
 registerWifiPairingRoutes(app, {
-  pairing: wifiPairing, isAdmin: isAdminRequest, address: requestAddress,
+  pairing: wifiPairing, isAdmin: isAdminRequest, address: requestAddress, deviceOf: signInGate.deviceOf,
   account: (request) => { const { name, avatarUrl = null } = profileService.getPublic(request.profile.id); return { name, avatarUrl }; },
   settings: {
     get: wifiSettings,
@@ -3383,7 +3390,7 @@ async function sendAvatar(request, response, profile) {
   response.sendFile(file, { dotfiles: "allow", headers: { "Content-Type": "image/webp" } });
 }
 
-app.use(profileRoutes({ profileService, profileAvatars, primaryProfileId, isAdminRequest, ensureProfileRuntime, adminAudit, signOutEverywhere, resetProfileTodo, removeProfileEverywhere, sendAvatar }));
+app.use(profileRoutes({ youngGuard, profileService, profileAvatars, primaryProfileId, isAdminRequest, ensureProfileRuntime, adminAudit, signOutEverywhere, resetProfileTodo, removeProfileEverywhere, sendAvatar }));
 
 app.use(systemRoutes({ adminOnly: primaryProfileOnly, agentCommunication, agentIsolation, agentUser, ownIsolationStatus, setOwnIsolation, archiveSession: (id) => sessionReset.archive(id), assertSessionOwned, commandSandbox, hardwareService, heavyReads, isAdminRequest, loopbackRequest, powerService, projects, root, sessionOwned, sessionVisible, store, systemResources, tmux }));
 app.use(storageRoutes({ storageUsage, storageMaintenance, categories: STORAGE_CATEGORIES, isAdminRequest, adminAudit }));

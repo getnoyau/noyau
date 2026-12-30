@@ -237,7 +237,10 @@ test("OIDC SSO: the callback only answers the browser that started the sign-in",
   const remote = await start();
   const waiting = await fetch(`http://127.0.0.1:${server.address().port}/api/auth/oidc/callback?code=c&state=${remote.state}`, { redirect: "manual", headers: { cookie: remote.cookie, "x-test-internet": "1" } });
   assert.equal(session(waiting), false);
-  assert.deepEqual(JSON.parse(decodeURIComponent(waiting.headers.get("location").replace("/#device-approval=", ""))), { status: "approval", code: "ABC DEF" });
+  assert.equal(waiting.headers.get("location"), "/", "nothing in the address: a link could carry the same thing");
+  const handed = waiting.headers.getSetCookie().find((line) => line.startsWith("__Host-noyau_waiting="));
+  assert.match(handed, /; HttpOnly; Secure; SameSite=Strict; Path=\/; Max-Age=600$/);
+  assert.deepEqual(JSON.parse(decodeURIComponent(handed.split(";")[0].split("=")[1])), { status: "approval", code: "ABC DEF" });
 });
 
 test("OIDC client secret stays with its issuer's host", async (t) => {

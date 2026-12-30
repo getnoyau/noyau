@@ -5,6 +5,7 @@ import { tr, LOCALE, trKey } from "./i18n.js";
 import { CopyButton } from "./ui/copy-button.jsx";
 import { Button } from "./ui/button.jsx";
 import { SectionActions } from "./shell/section-actions.jsx";
+import { useIdentityPrompt } from "./identity-prompt.jsx";
 import { cancelledByUser } from "./passkeys/passkey-client.js";
 
 const SCOPES = [
@@ -44,6 +45,7 @@ function Snippets({ origin, token }) {
 
 export default function ApiAccessSettings({ api }) {
   const [tokens, setTokens] = useState([]);
+  const [confirmed, identityDialog] = useIdentityPrompt(api);
   const [confirm, setConfirm] = useState({ password: true, passkeys: 0 });
   const [form, setForm] = useState(null);
   const [created, setCreated] = useState(null);
@@ -82,11 +84,12 @@ export default function ApiAccessSettings({ api }) {
   async function revoke(id) {
     if (confirming !== id) { setConfirming(id); return; }
     setConfirming(null);
-    try { await api(`/api/auth/api-tokens/${encodeURIComponent(id)}`, { method: "DELETE" }); if (created?.id === id) setCreated(null); await load(); } catch (failure) { setError(failure.message); }
+    try { if (!await confirmed((proof) => api(`/api/auth/api-tokens/${encodeURIComponent(id)}`, { method: "DELETE", body: JSON.stringify(proof) }))) return; if (created?.id === id) setCreated(null); await load(); } catch (failure) { setError(failure.message); }
   }
 
   return (
     <section className="panel nya">
+      {identityDialog}
       {!form && <SectionActions><Button variant="primary" onClick={() => { setForm({ name: "", scope: "agents", days: 90, password: "" }); setCreated(null); }}>{tr("api.newToken")}</Button></SectionActions>}
       {error && <p className="nya-error" role="alert">{error}</p>}
 

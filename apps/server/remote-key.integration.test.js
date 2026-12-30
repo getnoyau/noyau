@@ -8,7 +8,7 @@ import test from "node:test";
 import WebSocket from "ws";
 import { agentToken } from "./agent-tokens.js";
 import { createSessionToken } from "./security.js";
-import { NET, options, setup } from "./test-support/sign-in.js";
+import { NET, options, PASSWORD, setup } from "./test-support/sign-in.js";
 
 test("the access key and what it can sign are refused from the Internet on every kind of route", options, async (t) => {
   const { master, call, port, alex, data } = await setup(t);
@@ -72,7 +72,7 @@ test("cookies from before numbered entries: known, then all void at once", optio
   assert.equal((await signIn(NET, { cookie: legacy })).status, 200, "a device known before the update stays known");
   const alexMac = crypto.createHmac("sha256", master).update("known-device:alex").digest("base64url").slice(0, 32);
   assert.equal((await call("POST", "/api/auth", { from: NET, cookie: `noyau_device=${Buffer.from("alex").toString("base64url")}.${alexMac}`, json: { password: master } })).status, 202, "the access key signs these cookies, so they do not help it");
-  assert.equal((await sam("POST", "/api/auth/sessions/sign-out-others")).status, 200);
+  assert.equal((await sam("POST", "/api/auth/sessions/sign-out-others", { json: { password: PASSWORD } })).status, 200);
   assert.equal((await signIn(NET, { cookie: legacy })).status, 202);
 });
 

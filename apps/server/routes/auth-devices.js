@@ -3,7 +3,7 @@ import { noApiToken } from "../http/no-api-token.js";
 import { createRouter } from "./router.js";
 
 // Signed-in devices that unlock with biometrics, and the account's API tokens.
-export function authDeviceRoutes({ deviceOf = async () => null, apiTokens, biometricAuth, enrollThrottle, identityCheck, requestAddress }) {
+export function authDeviceRoutes({ deviceOf = async () => null, apiTokens, biometricAuth, enrollThrottle, identityCheck, requestAddress, youngGuard }) {
   const router = createRouter();
   router.get("/api/auth/biometric/devices", (request, response) => {
     response.set("Cache-Control", "no-store").json({ devices: biometricAuth.list(request.profile.id) });
@@ -23,6 +23,7 @@ export function authDeviceRoutes({ deviceOf = async () => null, apiTokens, biome
   });
   router.delete("/api/auth/biometric/devices/:id", async (request, response, next) => {
     try {
+      await youngGuard.beforeRemoval(request, [biometricAuth.deviceIdOf(request.profile.id, request.params.id)]);
       await biometricAuth.revoke(request.profile.id, request.params.id);
       response.sendStatus(204);
     } catch (error) {
@@ -53,6 +54,7 @@ export function authDeviceRoutes({ deviceOf = async () => null, apiTokens, biome
   });
   router.delete("/api/auth/api-tokens/:id", noApiToken, async (request, response, next) => {
     try {
+      await youngGuard.beforeRemoval(request, [apiTokens.deviceIdOf(request.profile.id, request.params.id)]);
       const revoked = await apiTokens.revoke(request.profile.id, request.params.id);
       response.sendStatus(revoked ? 204 : 404);
     } catch (error) {

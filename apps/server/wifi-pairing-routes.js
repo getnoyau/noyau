@@ -56,7 +56,7 @@ export function registerWifiPairingPublicRoutes(app, { pairing, address, availab
   });
 }
 
-export function registerWifiPairingRoutes(app, { pairing, isAdmin, settings, phoneLink, discoveryState, account, address, listen = async () => null }) {
+export function registerWifiPairingRoutes(app, { pairing, isAdmin, settings, phoneLink, discoveryState, account, address, deviceOf, listen = async () => null }) {
   // A person at one of their own sessions: never an agent, an API token, the access key or a chat channel.
   const isPerson = (request) => !request.agentSessionId && !request.apiTokenId && !request.masterAuthenticated && !request.channelApiId;
   const personOnly = (request, response, next) => (isPerson(request) ? next() : response.status(403).json({ error: "Only a signed-in person can let a phone in.", code: "person-only" }));
@@ -70,7 +70,7 @@ export function registerWifiPairingRoutes(app, { pairing, isAdmin, settings, pho
   });
   app.post("/api/pairing/decide", personOnly, async (request, response, next) => {
     try { const { pairingId, approve, digits } = request.body || {};
-      response.json(await pairing.decide({ profileId: request.profile.id, pairingId: String(pairingId || ""), approve: approve === true, digits, approver: { session: request.loginSessionId, address: address(request) } })); } catch (error) { send(response, error, next); }
+      response.json(await pairing.decide({ profileId: request.profile.id, pairingId: String(pairingId || ""), approve: approve === true, digits, approver: { session: request.loginSessionId, address: address(request), device: (await deviceOf(request))?.id || null } })); } catch (error) { send(response, error, next); }
   });
   const adminView = () => ({ ...settings.get(), ...discoveryState() });
   app.get("/api/pairing/settings", (request, response) => {

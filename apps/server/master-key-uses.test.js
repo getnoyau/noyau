@@ -58,6 +58,7 @@ const NOTHING_STORED = [
   "accessToken: createIdentityCheck < authDeviceRoutes", // checks a password or a passkey, writes nothing
   "accessToken: createIdentityCheck < easyAddressRoutes", // the same
   "accessToken: createIdentityCheck < deviceApprovalRoutes", // the same check
+  "accessToken: createIdentityCheck", // and again, before a new device removes an older one
   "accessToken: createProbeKey < registerExposureRoutes", // key of one probe, sent and forgotten
   "accessToken: if",
   "accessToken: loadSigningSecret",

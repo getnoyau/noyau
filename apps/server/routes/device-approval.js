@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { DeviceApprovals } from "../device-approval.js";
 import { isSignedInPerson } from "../http/signed-in-person.js";
+import { takeOver } from "../waiting-cookie.js";
 import { createRouter } from "./router.js";
 
 const LASTING_ACCESS = [
@@ -24,6 +25,10 @@ export function deviceApprovalPublicRoutes({ gate, issueSession, profileService 
       response.json({ status: "approved", ...(await issueSession(request, response, profile, { method, remember, approvedBy })) });
     } catch (error) { next(error); }
   });
+  // After a single sign-on, the page asks for the request its own sign-in opened.
+  router.post("/api/auth/device-approval/resume", (request, response) => {
+    response.set("Cache-Control", "no-store").json({ waiting: takeOver(request, response) });
+  });
   return router;
 }
 
@@ -36,9 +41,9 @@ export function lastingAccessAlerts({ gate }) {
   };
 }
 
-export function deviceApprovalRoutes({ approvals, gate, isAdmin, isLocalCommand, settings, identityCheck, adminAudit }) {
+export function deviceApprovalRoutes({ approvals, gate, isAdmin, isLocalCommand, settings, identityCheck, youngGuard, youngCheck, adminAudit }) {
   const router = createRouter();
-  const refuse = (response) => response.status(403).json({ error: "Only a person signed in to this account can answer.", code: "person-only" });
+  const refuse = (response) => response.status(403).json({ error: "Only a person signed in to this account can do this.", code: "person-only" });
   const answer = (handler) => async (request, response, next) => {
     response.set("Cache-Control", "no-store");
     try { await handler(request, response); } catch (error) {
@@ -68,9 +73,20 @@ export function deviceApprovalRoutes({ approvals, gate, isAdmin, isLocalCommand,
     if (!isSignedInPerson(request)) return refuse(response);
     const own = await gate.deviceOf(request);
     if (own?.id === request.params.id) return response.status(409).json({ error: "This is the device you are using.", code: "current-device" });
-    const count = await gate.disown(request.sessionProfileId, request.params.id);
+    await youngGuard.beforeRemoval(request, [request.params.id]);
+    const count = await gate.disown(request.sessionProfileId, request.params.id, { except: own?.id });
     void adminAudit.record({ actorId: request.sessionProfileId, action: "device.not-me", targetId: request.sessionProfileId, details: { deviceId: request.params.id } });
     response.json({ ok: true, count });
+  }));
+
+  // What a device signed in for less than 24 hours can confirm a removal with.
+  router.get("/api/auth/devices/confirm", answer(async (request, response) => {
+    if (!isSignedInPerson(request)) return refuse(response);
+    response.json({ confirm: youngCheck.methods(request.profile.id) });
+  }));
+  router.post("/api/auth/devices/confirm/options", answer(async (request, response) => {
+    if (!isSignedInPerson(request)) return refuse(response);
+    response.json(await youngCheck.passkeyOptions(request));
   }));
 
   const admin = (handler) => answer(async (request, response) => {
