@@ -11,12 +11,23 @@ LLAMA_RELEASE="b6280"
 MODEL_SMALL_URL="https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/resolve/91cad51170dc346986eccefdc2dd33a9da36ead9/qwen2.5-1.5b-instruct-q4_k_m.gguf"
 MODEL_LARGE_URL="https://huggingface.co/Qwen/Qwen2.5-3B-Instruct-GGUF/resolve/7dabda4d13d513e3e842b20f0d435c732f172cbe/qwen2.5-3b-instruct-q4_k_m.gguf"
 
+case "$(uname -s)-$(uname -m)" in
+  Linux-x86_64) LLAMA_BUILD="ubuntu-x64"; LLAMA_SHA="ac01dfe6ff999daafb3f78f9fe2b503e7a40c7f498cb1a822aec4e9e7df780a6" ;;
+  Darwin-arm64) LLAMA_BUILD="macos-arm64"; LLAMA_SHA="dffe11c77dd0eb24754ea1295ccb72bd00293d7f89a80bff5a9d8003e3245e83" ;;
+  Darwin-x86_64) LLAMA_BUILD="macos-x64"; LLAMA_SHA="665b48f5b987c3b749a681bd4d2d61a3ef831099f6ad0e84b79b306ea6b1ceb9" ;;
+  *) echo "No llama.cpp build for $(uname -s) $(uname -m): put your own llama-server in $DIR/build/bin." >&2; LLAMA_BUILD="" ;;
+esac
+
 mkdir -p "$DIR"
 cd "$DIR"
 
-if [ ! -x "build/bin/llama-server" ]; then
-  echo "→ llama.cpp ($LLAMA_RELEASE)"
-  verified_download llama.zip ac01dfe6ff999daafb3f78f9fe2b503e7a40c7f498cb1a822aec4e9e7df780a6 "https://github.com/ggml-org/llama.cpp/releases/download/$LLAMA_RELEASE/llama-$LLAMA_RELEASE-bin-ubuntu-x64.zip"
+# A binary that does not start here (data moved from another computer) is replaced.
+if ! build/bin/llama-server --version >/dev/null 2>&1; then
+  [ -n "$LLAMA_BUILD" ] || exit 1
+  echo "→ llama.cpp ($LLAMA_RELEASE, $LLAMA_BUILD)"
+  verified_download llama.zip "$LLAMA_SHA" "https://github.com/ggml-org/llama.cpp/releases/download/$LLAMA_RELEASE/llama-$LLAMA_RELEASE-bin-$LLAMA_BUILD.zip"
+  # Removed first: unpacking over a link would write into the file it points to.
+  rm -rf "${DIR:?}/build/bin"
   python3 -c "import zipfile; zipfile.ZipFile('llama.zip').extractall('.')"
   rm -f llama.zip
   chmod +x build/bin/*
@@ -37,9 +48,9 @@ echo "→ Test"
 PID=$!
 for _ in $(seq 1 60); do
   sleep 1
-  if curl -s -m 2 http://127.0.0.1:8119/health >/dev/null 2>&1; then break; fi
+  if curl -sf -m 2 http://127.0.0.1:8119/health >/dev/null 2>&1; then break; fi
 done
-curl -s -m 2 http://127.0.0.1:8119/health && echo " → modèle prêt"
+curl -sf -m 2 http://127.0.0.1:8119/health && echo " → modèle prêt"
 kill "$PID" 2>/dev/null || true
 
 echo

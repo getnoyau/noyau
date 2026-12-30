@@ -1,0 +1,6 @@
+{
+  "kind": "patch",
+  "en": [
+    "The local model can now be installed on a Mac, and a model copied from another kind of computer says to install it again instead of stopping with code 126."
+  ]
+}

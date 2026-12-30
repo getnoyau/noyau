@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { LocalLlm } from "./local-llm.js";
+import { LocalLlm, runsHere } from "./local-llm.js";
 
 async function fixture({ large = true, small = true } = {}) {
   const directory = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-llm-"));
@@ -133,5 +133,33 @@ test("under memory pressure the model is not loaded, but one already running sti
   assert.equal(spawned, 0);
   healthy = true;
   assert.equal(await service.chat([{ role: "user", content: "a" }]), "ok");
+  await fs.rm(directory, { recursive: true, force: true });
+});
+
+const elf = (machine) => { const header = Buffer.alloc(20); header.writeUInt32BE(0x7f454c46, 0); header.writeUInt16LE(machine, 18); return header; };
+const macho = (cpu) => { const header = Buffer.alloc(20); header.writeUInt32LE(0xfeedfacf, 0); header.writeUInt32LE(cpu, 4); return header; };
+
+test("a binary made for another system or processor is recognised", () => {
+  const linux = { platform: "linux", arch: "x64" };
+  const mac = { platform: "darwin", arch: "arm64" };
+  assert.equal(runsHere(elf(0x3e), linux), true);
+  assert.equal(runsHere(elf(0x3e), mac), false);
+  assert.equal(runsHere(elf(0xb7), linux), false);
+  assert.equal(runsHere(macho(0x0100000c), mac), true);
+  assert.equal(runsHere(macho(0x01000007), mac), true);
+  assert.equal(runsHere(macho(0x0100000c), { platform: "darwin", arch: "x64" }), false);
+  assert.equal(runsHere(macho(0x0100000c), linux), false);
+  assert.equal(runsHere(Buffer.from("#!/bin/sh\nexec llama-server"), mac), true);
+});
+
+test("a binary from another system is not started, and the reason says to install again", async () => {
+  const directory = await fixture();
+  const foreign = process.platform === "linux" ? macho(0x0100000c) : elf(0x3e);
+  await fs.writeFile(path.join(directory, "llm", "build", "bin", "llama-server"), foreign);
+  let spawned = 0;
+  const service = new LocalLlm({ dataDir: directory, spawnFn: () => { spawned += 1; }, fetchFn: async () => ({ ok: false }) });
+  assert.equal(await service.ensure(), false);
+  assert.equal(spawned, 0);
+  assert.match(service.lastError, /another system.*local-llm-install/);
   await fs.rm(directory, { recursive: true, force: true });
 });

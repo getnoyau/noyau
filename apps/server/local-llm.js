@@ -7,6 +7,19 @@ import { heavySpawn } from "./heavy-process.js";
 import { TASK_PAUSED } from "./observability.js";
 import { terminatePid } from "./process-reaper.js";
 
+const ELF_ARCH = { 0x3e: "x64", 0xb7: "arm64" };
+const MACHO_ARCH = { 0x01000007: "x64", 0x0100000c: "arm64" };
+
+// Read from the first bytes of a binary. An unknown format (a script, a universal binary) is left to the kernel to judge.
+export function runsHere(header, { platform = process.platform, arch = process.arch } = {}) {
+  if (header.length < 20) return true;
+  if (header.readUInt32BE(0) === 0x7f454c46) return platform === "linux" && (ELF_ARCH[header.readUInt16LE(18)] ?? arch) === arch;
+  if (header.readUInt32LE(0) !== 0xfeedfacf) return true;
+  const built = MACHO_ARCH[header.readUInt32LE(4)] ?? arch;
+  // Rosetta runs an Intel build on Apple silicon.
+  return platform === "darwin" && (built === arch || built === "x64");
+}
+
 // Small local model served by llama-server: no AI quota consumption.
 // The server starts on demand, handles one request at a time, then stops when idle.
 export class LocalLlm {
@@ -87,6 +100,18 @@ export class LocalLlm {
     return binary && Boolean(await this.pickModel());
   }
 
+  // A data folder moved from another computer brings its binary along.
+  async madeForAnotherSystem() {
+    const file = await fs.open(this.binary).catch(() => null);
+    if (!file) return false;
+    try {
+      const { buffer, bytesRead } = await file.read(Buffer.alloc(20), 0, 20, 0);
+      return !runsHere(buffer.subarray(0, bytesRead));
+    } finally {
+      await file.close();
+    }
+  }
+
   async healthy() {
     try {
       const response = await this.fetchFn(`http://${this.host}:${this.port}/health`, { signal: AbortSignal.timeout(1500) });
@@ -106,6 +131,11 @@ export class LocalLlm {
       this.lastError = "Local model missing. Run scripts/local-llm-install.sh.";
       return false;
     }
+    if (await this.madeForAnotherSystem()) {
+      this.lastError = "The local model was made for another system. Run scripts/local-llm-install.sh to install it again.";
+      return false;
+    }
+    if (this.starting) return this.starting;
 
     this.starting = (async () => {
       this.model = await this.pickModel();
