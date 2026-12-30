@@ -350,6 +350,9 @@ test("continue in my Chrome: the page opens in a new tab, a tap on a 390 px phon
     channel: "chromium", ignoreHTTPSErrors: true, colorScheme: "dark",
     args: [`--disable-extensions-except=${extension}`, `--load-extension=${extension}`, "--ignore-certificate-errors"],
   });
+  // Missed its target once on a busy machine (30/12/2026), cause unknown: a failure keeps what explains it.
+  await context.tracing.start({ screenshots: true, snapshots: true });
+  const seen = {};
   try {
     const worker = context.serviceWorkers()[0] || await context.waitForEvent("serviceworker");
     const extensionId = new URL(worker.url()).host;
@@ -385,9 +388,11 @@ test("continue in my Chrome: the page opens in a new tab, a tap on a 390 px phon
     await expect.poll(() => image.evaluate((img) => document.getAnimations().filter((animation) => animation.playState === "running" && animation.effect.getComputedTiming().iterations !== Infinity && animation.effect.target?.contains(img)).length)).toBe(0);
     const box = await image.boundingBox();
     const scale = box.width / tabWidth;
+    Object.assign(seen, { tabWidth, box, picture: await image.evaluate((img) => [img.naturalWidth, img.naturalHeight]) });
     await phone.mouse.click(box.x + 270 * scale, box.y + 205 * scale);
     await expect.poll(() => tab.evaluate(() => window.clicks), { timeout: 15_000 }).toHaveLength(1);
     const [click] = await tab.evaluate(() => window.clicks);
+    Object.assign(seen, { click, boxAfter: await image.boundingBox(), pictureAfter: await image.evaluate((img) => [img.naturalWidth, img.naturalHeight]), tabAfter: await tab.evaluate(() => [innerWidth, innerHeight, scrollX, scrollY]) });
     expect(click.trusted).toBe(true);
     expect(click.id).toBe("box");
     expect(Math.abs(click.x - 270)).toBeLessThanOrEqual(8);
@@ -423,6 +428,13 @@ test("continue in my Chrome: the page opens in a new tab, a tap on a 390 px phon
     expect(await auditUi(phone, { scope: ".mission-browser" })).toEqual([]);
     await phone.screenshot({ path: `${SHOTS}-handover-after.png` });
     expect(tab.isClosed(), "the page stays open in the user's Chrome").toBe(false);
+  } catch (error) {
+    const trace = test.info().outputPath("trace.zip");
+    await context.tracing.stop({ path: trace }).catch(() => {});
+    await test.info().attach("trace", { path: trace }).catch(() => {});
+    await test.info().attach("measures", { body: JSON.stringify(seen, null, 2), contentType: "application/json" });
+    error.message += `\nMeasured: ${JSON.stringify(seen)}`;
+    throw error;
   } finally {
     await context.close();
     site.close();
