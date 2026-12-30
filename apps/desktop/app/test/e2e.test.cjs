@@ -29,8 +29,9 @@ function harness({ fail = null } = {}) {
 }
 
 test("Noyau Connect: relay domain, settings cleaned", () => {
-  assert.equal(isRelayHost("https://box.home.getnoyau.com"), true);
-  assert.equal(isRelayHost("https://home.getnoyau.com.evil.example"), false);
+  assert.equal(isRelayHost("https://box-home.getnoyau.com"), true);
+  assert.equal(isRelayHost("https://box-home.getnoyau.com.evil.example"), false);
+  assert.equal(isRelayHost("https://review.getnoyau.com"), false, "another site of the same domain");
   assert.equal(isRelayHost("https://192.168.1.2:4242"), false);
   assert.deepEqual(cleanHomeSettings({ homeKeys: { "https://a.example": KEY, "https://b.example/path": KEY, "https://c.example": "court" }, homePlain: ["https://a.example", "http://x", 4] }), { homeKeys: { "https://a.example": KEY }, homePlain: ["https://a.example"] });
   assert.deepEqual(lib.cleanSettings({}).homeKeys, {});
@@ -44,24 +45,24 @@ test("Noyau Connect : serveur ordinaire, aucune interception", async () => {
 
 test("Noyau Connect: channel established, only the instance's requests go through it", async () => {
   const { e2e, request, settings, handled, calls } = harness();
-  const result = await e2e.prepare("https://box.home.getnoyau.com");
+  const result = await e2e.prepare("https://box-home.getnoyau.com");
   assert.equal(result.mode, "e2e");
-  assert.equal(settings().homeKeys["https://box.home.getnoyau.com"], KEY, "first use pins the key");
-  assert.equal((await request("https://box.home.getnoyau.com/api/x")).via, "e2e");
+  assert.equal(settings().homeKeys["https://box-home.getnoyau.com"], KEY, "first use pins the key");
+  assert.equal((await request("https://box-home.getnoyau.com/api/x")).via, "e2e");
   assert.equal((await request("https://cdn.example/a.js")).via, "net");
-  assert.deepEqual(e2e.state(), { active: true, origin: "https://box.home.getnoyau.com", fingerprint: "ABCD EF01 2345 6789" });
-  e2e.forget("https://box.home.getnoyau.com");
+  assert.deepEqual(e2e.state(), { active: true, origin: "https://box-home.getnoyau.com", fingerprint: "ABCD EF01 2345 6789" });
+  e2e.forget("https://box-home.getnoyau.com");
   assert.equal(handled(), false);
-  assert.equal(settings().homeKeys["https://box.home.getnoyau.com"], undefined);
+  assert.equal(settings().homeKeys["https://box-home.getnoyau.com"], undefined);
   assert.ok(calls.some(([name]) => name === "unhandle"));
 });
 
 test("Noyau Connect: changed key blocked, old instance on explicit consent", async () => {
-  assert.equal((await harness({ fail: "key-mismatch" }).e2e.prepare("https://box.home.getnoyau.com")).mode, "blocked");
+  assert.equal((await harness({ fail: "key-mismatch" }).e2e.prepare("https://box-home.getnoyau.com")).mode, "blocked");
   const old = harness({ fail: "unavailable" });
-  assert.equal((await old.e2e.prepare("https://box.home.getnoyau.com")).mode, "unavailable");
-  old.e2e.allowPlain("https://box.home.getnoyau.com");
-  assert.equal((await old.e2e.prepare("https://box.home.getnoyau.com")).mode, "plain");
+  assert.equal((await old.e2e.prepare("https://box-home.getnoyau.com")).mode, "unavailable");
+  old.e2e.allowPlain("https://box-home.getnoyau.com");
+  assert.equal((await old.e2e.prepare("https://box-home.getnoyau.com")).mode, "plain");
   assert.equal(old.handled(), false);
 });
 

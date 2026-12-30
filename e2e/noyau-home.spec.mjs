@@ -131,7 +131,7 @@ for (const theme of ["dark", "light"]) test(`app: end-to-end encryption status w
   await page.emulateMedia({ colorScheme: theme });
   await page.addInitScript((value) => { document.documentElement.dataset.theme = value === "light" ? "light" : "noyau"; }, theme);
   for (const [width, height] of sizes) {
-    await page.setViewportSize({ width, height }); await page.goto("/e2e/noyau-home.html?view=app&server=https://maison.home.getnoyau.com");
+    await page.setViewportSize({ width, height }); await page.goto("/e2e/noyau-home.html?view=app&server=https://maison-home.getnoyau.com");
     const status = page.locator(".nh-e2e-status");
     await expect(status).toHaveAttribute("data-state", "pending");
     await expect(page.getByRole("button", { name: /Se connecter à Noyau/ })).toBeEnabled();

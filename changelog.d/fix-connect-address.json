@@ -1,0 +1,6 @@
+{
+  "kind": "patch",
+  "en": [
+    "Noyau Connect addresses open again: they are now one level shorter, so the secure connection works in every browser."
+  ]
+}

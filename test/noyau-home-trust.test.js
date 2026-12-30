@@ -11,7 +11,7 @@ const memory = new Map();
 globalThis.localStorage = { getItem: (key) => (memory.has(key) ? memory.get(key) : null), setItem: (key, value) => memory.set(key, String(value)), removeItem: (key) => memory.delete(key) };
 const { PLAIN_TTL, allowPlain, fingerprintMatches, pinHomeKey, pinnedHomeKey, plainAllowed, trustHomeKey } = await import("../apps/web/src/noyau-home-e2e.js");
 
-const ORIGIN = "https://maison.home.getnoyau.com";
+const ORIGIN = "https://maison-home.getnoyau.com";
 const newKey = () => crypto.generateKeyPairSync("ed25519").publicKey.export({ format: "jwk" }).x;
 beforeEach(() => memory.clear());
 

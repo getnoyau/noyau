@@ -6,7 +6,8 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { pathToFileURL } = require("node:url");
 
-const HOME_DOMAIN = String(process.env.NOYAU_HOME_DOMAIN || "home.getnoyau.com").toLowerCase();
+// End of the host name of every Noyau Connect server, separator included.
+const HOME_SUFFIX = String(process.env.NOYAU_HOME_SUFFIX || "-home.getnoyau.com").toLowerCase();
 const FATAL = new Set(["key-mismatch", "bad-signature"]);
 const KEY_PATTERN = /^[A-Za-z0-9_-]{43}$/;
 
@@ -32,19 +33,19 @@ function cleanHomeSettings(value) {
   return { homeKeys: keys, homePlain: plain };
 }
 
-function isRelayHost(server, domain = HOME_DOMAIN) {
-  try { return new URL(server).hostname.toLowerCase().endsWith(`.${domain}`); } catch { return false; }
+function isRelayHost(server, suffix = HOME_SUFFIX) {
+  try { return new URL(server).hostname.toLowerCase().endsWith(suffix); } catch { return false; }
 }
 
 // settings(): live settings object (homeKeys, homePlain); save(): persists it; cookieFile: per-origin cookie jar on disk.
-function createDesktopE2e({ protocol, net, settings, save, cookieFile, WebSocketImpl = globalThis.WebSocket, domain = HOME_DOMAIN, onState = () => {}, load = loadModules }) {
+function createDesktopE2e({ protocol, net, settings, save, cookieFile, WebSocketImpl = globalThis.WebSocket, suffix = HOME_SUFFIX, onState = () => {}, load = loadModules }) {
   let active = null; let handling = false;
   const sockets = new Map();
 
   const readCookies = () => { try { return JSON.parse(fs.readFileSync(cookieFile, "utf8")) || {}; } catch { return {}; } };
   const writeCookies = (all) => { try { fs.mkdirSync(path.dirname(cookieFile), { recursive: true }); fs.writeFileSync(cookieFile, JSON.stringify(all), { mode: 0o600 }); } catch { /* best effort */ } };
 
-  const isHome = (server) => { const origin = originOf(server); return Boolean(origin) && (isRelayHost(origin, domain) || Boolean(settings().homeKeys?.[origin])); };
+  const isHome = (server) => { const origin = originOf(server); return Boolean(origin) && (isRelayHost(origin, suffix) || Boolean(settings().homeKeys?.[origin])); };
   const plainAllowed = (server) => settings().homePlain.includes(originOf(server));
 
   function install() {
@@ -125,4 +126,4 @@ function createDesktopE2e({ protocol, net, settings, save, cookieFile, WebSocket
   return { isHome, prepare, allowPlain, forget, state, socket, deactivate };
 }
 
-module.exports = { createDesktopE2e, cleanHomeSettings, isRelayHost, loadModules, sharedDir, HOME_DOMAIN };
+module.exports = { createDesktopE2e, cleanHomeSettings, isRelayHost, loadModules, sharedDir, HOME_SUFFIX };

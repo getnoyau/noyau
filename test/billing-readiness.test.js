@@ -27,11 +27,11 @@ test("handleStoreNotification requires store credentials before accepting notifi
 test("NoyauHome exposes entitlement received on hello control frame", async () => {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "nh-entitlement-"));
   const home = new NoyauHome({ dataDir: dir, localPort: 4242, log: {} });
-  home.control(JSON.stringify({ t: "hello", url: "https://demo.home.getnoyau.com", push: { ios: true, android: false }, entitlement: { active: true, status: "trialing", plan: "monthly", periodEnd: 1800000000000 } }));
+  home.control(JSON.stringify({ t: "hello", url: "https://demo-home.getnoyau.com", push: { ios: true, android: false }, entitlement: { active: true, status: "trialing", plan: "monthly", periodEnd: 1800000000000 } }));
   assert.deepEqual(home.status().entitlement, { active: true, status: "trialing", plan: "monthly", periodEnd: 1800000000000 });
   // The hello saves the new URL without awaiting it: removing the folder mid-write fails with ENOTEMPTY.
   const saved = () => fs.readFile(path.join(dir, "noyau-home", "state.json"), "utf8").then((text) => JSON.parse(text).url, () => null);
-  for (const deadline = Date.now() + 30_000; await saved() !== "https://demo.home.getnoyau.com" && Date.now() < deadline;) await new Promise((resolve) => setTimeout(resolve, 20));
-  assert.equal(await saved(), "https://demo.home.getnoyau.com");
+  for (const deadline = Date.now() + 30_000; await saved() !== "https://demo-home.getnoyau.com" && Date.now() < deadline;) await new Promise((resolve) => setTimeout(resolve, 20));
+  assert.equal(await saved(), "https://demo-home.getnoyau.com");
   await fs.rm(dir, { recursive: true, force: true });
 });

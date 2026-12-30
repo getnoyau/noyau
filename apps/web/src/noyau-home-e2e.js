@@ -6,7 +6,8 @@ import { CookieJar, E2eClient } from "../../../packages/shared/noyau-home-e2e-ch
 import { E2eError } from "../../../packages/shared/noyau-home-e2e.js";
 import { PUBLIC_KEY_PATTERN, keyFingerprint } from "../../../packages/shared/noyau-home-protocol.js";
 
-export const NOYAU_HOME_DOMAIN = String(import.meta.env?.VITE_NOYAU_HOME_DOMAIN || "home.getnoyau.com").toLowerCase();
+// End of the host name of every Noyau Connect server, separator included.
+export const NOYAU_HOME_SUFFIX = String(import.meta.env?.VITE_NOYAU_HOME_SUFFIX || "-home.getnoyau.com").toLowerCase();
 const KEYS = "noyau:home-keys";
 const MARKS = "noyau:home-servers";
 const PLAIN = "noyau:home-plain";
@@ -21,7 +22,7 @@ const update = (key, origin, value) => { const map = readMap(key); if (value ===
 const originOf = (value) => { try { return new URL(String(value)).origin; } catch { return ""; } };
 
 export function isRelayHost(origin) {
-  try { const host = new URL(origin).hostname.toLowerCase(); return host.endsWith(`.${NOYAU_HOME_DOMAIN}`); } catch { return false; }
+  try { const host = new URL(origin).hostname.toLowerCase(); return host.length > NOYAU_HOME_SUFFIX.length && host.endsWith(NOYAU_HOME_SUFFIX); } catch { return false; }
 }
 // A Noyau Connect server: on the relay's domain, picked from the Noyau Connect finder, scanned with its key, or already pinned.
 export function isHomeServer(origin) {
