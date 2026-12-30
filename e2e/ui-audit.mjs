@@ -192,9 +192,28 @@ function auditInPage({ scope, ignore, touchMin, anatomy, INTERACTIVE }) {
     if (w > 2 && h > 2 && !inside(x, y) && !inside(y, x)) add("se chevauche avec un autre contrôle", b, name(a));
   }
 
+  const all = (selector) => [...root.querySelectorAll(selector)].filter((el) => visible(el) && !ignored(el));
+  // Checkbox or radio beside its text: centred on the first line, or on the whole text when it has several.
+  for (const box of all("label input[type=checkbox], label input[type=radio]")) {
+    const frame = box.getBoundingClientRect();
+    const lines = [];
+    const texts = document.createTreeWalker(box.closest("label"), NodeFilter.SHOW_TEXT);
+    for (let node = texts.nextNode(); node; node = texts.nextNode()) {
+      if (!node.data.trim() || !visible(node.parentElement)) continue;
+      const range = document.createRange(); range.selectNodeContents(node);
+      for (const r of range.getClientRects()) if (r.width > 1 && r.height > 1) lines.push(r);
+    }
+    if (!lines.length) continue;
+    const first = lines.reduce((top, r) => (r.top < top.top ? r : top));
+    const isBeside = first.top < frame.bottom && first.bottom > frame.top;
+    if (!isBeside) continue;
+    const middle = (frame.top + frame.bottom) / 2;
+    const block = (first.top + Math.max(...lines.map((r) => r.bottom))) / 2;
+    const gap = Math.min(Math.abs(middle - (first.top + first.bottom) / 2), Math.abs(middle - block));
+    if (gap > 1.5) add("case décalée de son texte", box.closest("label"), `${Math.round(gap * 10) / 10} px`);
+  }
   // anatomy (v2): page-level norms (rapport-ui-methode §4); opt-in so feature specs keep their [] while lots 3-5 land.
   if (!anatomy) return issues;
-  const all = (selector) => [...root.querySelectorAll(selector)].filter((el) => visible(el) && !ignored(el));
   // Section titled by an h2 in its header: one sentence of description stays visible under it.
   for (const head of all("section > header")) {
     if (!head.querySelector(":scope > h2")) continue;
@@ -247,25 +266,6 @@ function auditInPage({ scope, ignore, touchMin, anatomy, INTERACTIVE }) {
       for (const r of range.getClientRects()) if (r.width > 1 && r.height > 1) lines.add(Math.round(r.top / 4));
     }
     if (lines.size > 1 && el.getBoundingClientRect().height > 44) add("bouton sur plusieurs lignes", el, `${lines.size} lignes`);
-  }
-  // Checkbox or radio beside its text: centred on the first line, or on the whole text when it has several.
-  for (const box of all("label input[type=checkbox], label input[type=radio]")) {
-    const frame = box.getBoundingClientRect();
-    const lines = [];
-    const texts = document.createTreeWalker(box.closest("label"), NodeFilter.SHOW_TEXT);
-    for (let node = texts.nextNode(); node; node = texts.nextNode()) {
-      if (!node.data.trim() || !visible(node.parentElement)) continue;
-      const range = document.createRange(); range.selectNodeContents(node);
-      for (const r of range.getClientRects()) if (r.width > 1 && r.height > 1) lines.push(r);
-    }
-    if (!lines.length) continue;
-    const first = lines.reduce((top, r) => (r.top < top.top ? r : top));
-    const isBeside = first.top < frame.bottom && first.bottom > frame.top;
-    if (!isBeside) continue;
-    const middle = (frame.top + frame.bottom) / 2;
-    const block = (first.top + Math.max(...lines.map((r) => r.bottom))) / 2;
-    const gap = Math.min(Math.abs(middle - (first.top + first.bottom) / 2), Math.abs(middle - block));
-    if (gap > 1.5) add("case décalée de son texte", box.closest("label"), `${Math.round(gap * 10) / 10} px`);
   }
   // Page title shown twice: in the top bar and again as a heading of the page.
   const barTitle = document.querySelector(".ny-topbar-title h1, .ny-topbar-title strong, .ny-topbar-title h2");
