@@ -137,6 +137,6 @@ export async function networkInterfaceNames() {
 export const isWsl = () => false;
 export const openUrlCommand = (url) => ["open", [url]];
 // BSD du has no -t threshold: reduced depth to keep the output reasonable.
-export const diskScanCommand = () => ["nice", ["-n19", "du", "-x", "-k", "-d", "4", "/"]];
+export const diskScanCommand = (ignored = []) => ["nice", ["-n19", "du", "-x", "-k", "-d", "4", ...ignored.flatMap((name) => ["-I", name]), "/"]];
 
 export const service = launchd;

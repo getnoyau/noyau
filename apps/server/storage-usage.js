@@ -4,12 +4,12 @@ import fs from "node:fs/promises";
 import platform from "./platform/index.js";
 import { promisify } from "node:util";
 import { writeJsonAtomic } from "./json-file.js";
+import { folderAccess } from "./platform/protected-folders.js";
 
 const run = promisify(execFile);
 const SCAN_TIMEOUT_MS = 5 * 60_000;
 const STALE_MS = 6 * 3_600_000;
 const MAX_FOLDERS = 3000;
-const DU_ARGS = ["-c3", "nice", "-n19", "du", "-x", "-k", "-d", "6", "-t", "100M", "/"];
 
 export async function readDisk(target = "/") {
   const stats = await fs.statfs(target);
@@ -51,9 +51,10 @@ export function unmountedPartitions(lsblkJson) {
 }
 
 export class StorageUsage {
-  constructor({ file, now = () => Date.now(), exec = run, scanCommand = platform.diskScanCommand() }) {
+  constructor({ file, now = () => Date.now(), exec = run, scanCommand = null }) {
     // Native Windows: no du, the scan returns a readable error.
-    Object.assign(this, { file, now, exec, scanCommand: scanCommand || ["noyau-du-indisponible", []] });
+    // Asked at each scan: what a Mac allows changes while the server runs.
+    Object.assign(this, { file, now, exec, scanCommand: () => scanCommand || platform.diskScanCommand(folderAccess.heldNames()) || ["noyau-du-indisponible", []] });
     this.result = null;
     this.scanning = null;
     this.error = null;
@@ -65,7 +66,7 @@ export class StorageUsage {
 
   async scan() {
     // du exits with an error on unreadable folders while its output stays good.
-    const [command, args] = this.scanCommand || ["ionice", DU_ARGS];
+    const [command, args] = this.scanCommand();
     const du = await this.exec(command, args, { timeout: SCAN_TIMEOUT_MS, maxBuffer: 16 * 1024 * 1024 }).catch((error) => {
       if (error.killed || !error.stdout) throw error;
       return error;

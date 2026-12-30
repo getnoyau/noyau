@@ -6,6 +6,7 @@ import { projectExecFile } from "./project-exec.js";
 import { approvalItems, approvalState, commandHash, expandHome, normalizeOverrides, readConfigFile, resolveConfig, starterConfig, CONFIG_FILES } from "./project-config.js";
 import { createProjectWorktree, discoverRepositories, repoTop, MAX_AUTO_SELECTED } from "./project-worktrees.js";
 import { reasonText } from "./auto-pull.js";
+import { folderAccess } from "./platform/protected-folders.js";
 
 // Project folders are agent-writable: their git config and hooks run as the agent user when isolation is on.
 const execFileAsync = projectExecFile;
@@ -214,7 +215,7 @@ export class ProjectSetupService {
   async autoPullTargets() {
     const out = [];
     for (const [id, project] of Object.entries(this.projects.all() || {})) {
-      if (!project?.rootPath) continue;
+      if (!project?.rootPath || folderAccess.isHeld(project.rootPath)) continue;
       const context = await this.load({ projectId: id }).catch(() => null);
       if (!context?.config.autoPull) continue;
       const repos = await this.repositories(context);

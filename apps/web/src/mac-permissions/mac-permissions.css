@@ -1,0 +1,12 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+.nymp-intro { margin: 0 0 var(--ny-space-2); font-size: var(--ny-text-sm); color: var(--ny-text-muted); }
+.nymp-list { list-style: none; margin: var(--ny-space-3) 0 0; padding: 0; display: flex; flex-direction: column; }
+.nymp-row { padding: var(--ny-space-3) 0; border-top: 1px solid var(--ny-border-subtle); font-size: var(--ny-text-sm); }
+.nymp-row p { margin: var(--ny-space-1) 0 0; color: var(--ny-text-muted); }
+.nymp-head { display: flex; align-items: center; justify-content: space-between; gap: var(--ny-space-2); }
+.nymp-state { flex: none; font-size: var(--ny-text-xs); color: var(--ny-text-muted); }
+.nymp-state.is-granted { color: var(--green); }
+.nymp-state.is-denied { color: var(--red); }
+.nymp-row p.nymp-lost, .nymp-lost { color: var(--red); }
+.nymp-action { display: flex; align-items: center; flex-wrap: wrap; gap: var(--ny-space-2); margin-top: var(--ny-space-2); }
+.nymp-action small { color: var(--ny-text-muted); font-size: var(--ny-text-xs); }

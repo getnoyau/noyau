@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import fs from "node:fs/promises";
 import path from "node:path";
+import { folderAccess } from "./platform/protected-folders.js";
 
 const FILES = ["AGENTS.md", "CLAUDE.md"];
 const AGENTS_MD_MAX_CHARS = 8000;
@@ -9,6 +10,7 @@ const RENOTIFY_DAYS = 14;
 const DAY = 86_400_000;
 
 async function repoRoot(cwd) {
+  if (folderAccess.isHeld(cwd)) return null;
   let dir = path.resolve(cwd);
   for (;;) {
     if (await fs.stat(path.join(dir, ".git")).catch(() => null)) return dir;

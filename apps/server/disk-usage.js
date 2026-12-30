@@ -2,12 +2,13 @@
 // Tree sizes, cached: the admin views them, which must not trigger a disk walk on every render.
 import fs from "node:fs/promises";
 import path from "node:path";
+import { folderAccess } from "./platform/protected-folders.js";
 
-export async function pathSize(target, { maxEntries = 50_000 } = {}) {
+export async function pathSize(target, { maxEntries = 50_000, isHeld = folderAccess.isHeld } = {}) {
   let total = 0;
   let seen = 0;
   const walk = async (current) => {
-    if (++seen > maxEntries) return;
+    if (++seen > maxEntries || isHeld(current)) return;
     const stat = await fs.lstat(current).catch(() => null);
     if (!stat || stat.isSymbolicLink()) return;
     if (stat.isFile()) total += stat.size;

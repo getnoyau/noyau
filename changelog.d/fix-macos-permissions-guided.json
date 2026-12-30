@@ -1,0 +1,6 @@
+{
+  "kind": "minor",
+  "en": [
+    "On a Mac, a new settings page shows what macOS allows Noyau to read and do, and Noyau no longer opens permission windows by scanning your folders on its own."
+  ]
+}

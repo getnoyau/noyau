@@ -14,6 +14,7 @@ import { httpError as fail } from "./http-error.js";
 import { vaultPath } from "./obsidian-markdown.js";
 import { commitState, planVaultSync } from "./obsidian-plan.js";
 import { SessionStore } from "./session-store.js";
+import { folderAccess } from "./platform/protected-folders.js";
 
 const MAX_LINKS = 10;
 const MAX_ROOTS = 20;
@@ -71,7 +72,7 @@ export class ObsidianSync {
     const found = [];
     for (const [profileId, state] of this.profiles()) {
       for (const link of state.links || []) {
-        if (link.mode === "server" && link.auto && this.isAdmin(profileId)) found.push([profileId, link]);
+        if (link.mode === "server" && link.auto && this.isAdmin(profileId) && !folderAccess.isHeld(link.path)) found.push([profileId, link]);
       }
     }
     return found;

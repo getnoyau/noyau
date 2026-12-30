@@ -7,6 +7,7 @@ import path from "node:path";
 import { applySelection, dataItems, DEFAULT_LIMIT_BYTES, engineItems, folderItems, NOT_COVERED, SECRET_FILE, selection } from "./catalogue.js";
 import { captureRepository, copySqlite, ignoredEnvFiles, isRepository, isSqlite, readStable, scrubText } from "./capture.js";
 import { CHUNK_BYTES, FORMAT } from "./format.js";
+import { folderAccess } from "../platform/protected-folders.js";
 
 export const DELETED_ATTACHMENT_DAYS = 30;
 export const RETENTION = { allDays: 2, daily: 14, weekly: 8, monthly: 6 };
@@ -45,6 +46,7 @@ export async function collect({ dataDir, home = os.homedir(), projects = [], upl
     const root = path.resolve(project.root);
     if (seen.has(root)) continue;
     if (root === path.parse(root).root || inside(home, root) || inside(dataDir, root)) { errors.push({ path: root, reason: "projectFolderTooWide" }); continue; }
+    if (folderAccess.isHeld(root)) { errors.push({ path: root, reason: "folderNotAllowed" }); continue; }
     if (!(await fs.stat(root).catch(() => null))) continue;
     const repos = await findRepositories(root);
     for (const [index, repo] of repos.entries()) if (![...repositories].some((other) => other.root === repo)) repositories.push({ projectId: project.id, key: `git:${project.id}:${index}`, root: repo });

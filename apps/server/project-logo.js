@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import fs from "node:fs/promises";
 import path from "node:path";
+import { folderAccess } from "./platform/protected-folders.js";
 
 export const IMAGE_EXTENSIONS = new Set([".svg", ".png", ".webp", ".jpg", ".jpeg", ".ico", ".gif", ".avif"]);
 const IGNORED_DIRECTORIES = new Set(["node_modules", "vendor", ".git", "dist", "build", "out", ".next", ".nuxt", "coverage", ".cache", "target", "tmp", "logs", ".data", ".gemini"]);
@@ -32,6 +33,7 @@ export class ProjectLogoService {
 
   async find(root) {
     const resolved = path.resolve(root);
+    if (folderAccess.isHeld(resolved)) return null;
     const cached = this.cache.get(resolved);
     if (cached && cached.expires > Date.now()) return cached.value;
     const stat = await fs.stat(resolved);

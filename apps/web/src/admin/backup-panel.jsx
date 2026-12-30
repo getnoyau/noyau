@@ -25,7 +25,7 @@ const NOT_COVERED = {
 };
 const REASONS = {
   secretName: trKey("backup.reason.secretName"), needsEncryption: trKey("backup.reason.needsEncryption"), envLink: trKey("backup.reason.envLink"), tooLarge: trKey("backup.reason.tooLarge"),
-  EACCES: trKey("backup.reason.unreadable"), EPERM: trKey("backup.reason.unreadable"), changing: trKey("backup.reason.changing"), projectFolderTooWide: trKey("backup.reason.tooWide"),
+  EACCES: trKey("backup.reason.unreadable"), EPERM: trKey("backup.reason.unreadable"), changing: trKey("backup.reason.changing"), projectFolderTooWide: trKey("backup.reason.tooWide"), folderNotAllowed: trKey("backup.reason.notAllowed"),
 };
 const INTERVALS = [[1, trKey("backup.every.hour")], [6, trKey("backup.every.sixHours")], [12, trKey("backup.every.twelveHours")], [24, trKey("backup.every.day")], [168, trKey("backup.every.week")]];
 const RETENTIONS = {

@@ -20,6 +20,7 @@ import { useAllowedWidgets, setAllowedWidgets } from "../app-modules.js";
 import { requestWeatherLocation } from "../weather-location.js";
 import { AppIcon } from "../app-icon.jsx";
 import { ComputerControlSettings } from "../screen-control/computer-control-settings.jsx";
+import { MacPermissionsSettings } from "../mac-permissions/mac-permissions-settings.jsx";
 import { useComputer } from "../screen-control/setup-store.js";
 import { SettingSwitch } from "../shell/setting-switch.jsx";
 import { MemoryLevelSetting } from "./memory-level-setting.jsx";
@@ -506,7 +507,7 @@ export function SettingsView({ projects = [], sessions = [], permission, notific
         <EngineProvidersSettings api={api}/><SubscriptionSharesSettings api={api}/><NativeSessionsImport api={api}/>
       </SettingsSection>
       <SettingsSection id="agents" badge={isComputerMissing ? tr("computerSetup.marker") : ""} isAlert={isComputerMissing} group={tr("common.agents")} title={tr("settings.agentBehaviour")} description={tr("settings.contextReplyStyleHistory")}>
-        <CoreAgentSettings/><ContextCompactSettings/><MemoryLevelSetting api={api}/><TerseRepliesSettings/><ComputerControlSettings api={api}/>
+        <CoreAgentSettings/><ContextCompactSettings/><MemoryLevelSetting api={api}/><TerseRepliesSettings/><ComputerControlSettings api={api}/><MacPermissionsSettings api={api}/>
         <article>
           <span className="setting-symbol"><AppIcon name="trash"/></span>
           <div>

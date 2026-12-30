@@ -12,6 +12,7 @@ import { setBounded } from "./platform/bounded-map.js";
 import platform from "./platform/index.js";
 import { MapGraph, applyOverrides, mapKpis, markPaid, summarizeChats, weighActivity } from "./map-graph.js";
 import { DIFFUSION_UNIT, SCAN_SHEET_SOURCE, addDeclaredApis, addDeclaredLinks, addProviderNode, agentNode, declaredNode, moduleNodeOf, remoteCronNode, triggersOf } from "./map-nodes.js";
+import { folderAccess } from "./platform/protected-folders.js";
 
 export { redact };
 
@@ -239,7 +240,7 @@ export class AgentMapService {
 
   async runScan(projectId, context, job) {
     const state = this.scanStore.project(projectId);
-    const dirs = this.dirOwners().dirs(projectId).map((dir) => path.join(this.workspaceRoot, dir));
+    const dirs = this.dirOwners().dirs(projectId).map((dir) => path.join(this.workspaceRoot, dir)).filter((dir) => !folderAccess.isHeld(dir));
     const live = await this.build({ ...context, projectId, span: WINDOWS["24h"], window: "24h", withScan: false });
     const unitIds = new Set(live.nodes.flatMap((node) => [node.meta.unit, node.meta.service]).filter(Boolean));
     const envFiles = (await this.systemdUnits()).filter((unit) => unitIds.has(unit.Id)).flatMap((unit) => unit.envFiles || []);

@@ -276,6 +276,9 @@ import { maskForAgent } from "./mission-browser/secret-mask.js";
 import { screenControlRoutes } from "./routes/screen-control.js";
 import { createRemoteControl } from "./remote-control.js";
 import { remoteControlRoutes } from "./routes/remote-control.js";
+import { createMacPermissions } from "./mac-permissions.js";
+import { macPermissionsRoutes } from "./routes/mac-permissions.js";
+import { folderAccess } from "./platform/protected-folders.js";
 import { screenHelperApp } from "./screen-control/drivers/macos/app.js";
 import { upgradeOwnService } from "./platform/service-upgrade.js";
 import { ScreenControl } from "./screen-control/manager.js";
@@ -1706,6 +1709,9 @@ const projectSetup = new ProjectSetupService({
   projects, featureStore, scripts: projectScripts,
   pathAllowed: (projectId, dir) => { const owner = projects.get(projectId)?.profileId || primaryProfileId; return profileService.isAdmin(owner) || directoryAllowed(owner, dir); },
 });
+// Known before any scan starts, then followed: the person can answer a macOS window at any time.
+await folderAccess.refresh();
+setInterval(() => { void folderAccess.refresh(); }, 60_000).unref();
 projectSetup.autoPull = new AutoPullService({ projects: () => projectSetup.autoPullTargets(), onPulled: ({ projectId, results }) => console.log(`[pull auto] ${projects.get(projectId)?.name || projectId} : ${results.filter((item) => item.status === "pulled").map((item) => `${path.basename(item.path)} +${item.commits}`).join(", ")}`) });
 outgoing.start("auto-pull", () => projectSetup.autoPull.start());
 const { memoryGuard } = startAgentMemoryGuard({ localLlm, promptWatcher, relaunchAgent, store, tmux, held: () => outgoing.held() });
@@ -4153,6 +4159,8 @@ setInterval(async () => {
 }, 60_000).unref();
 for (const signal of ["SIGTERM", "SIGINT"]) process.prependOnceListener(signal, () => screenControl.closeAll());
 app.use(computerTaskRoutes({ tasks: computerTasks, primaryProfileId }));
+const macPermissions = createMacPermissions({ dataDir, paths: () => [workspaceRoot, ...Object.values(projects.all()).map((project) => project.rootPath), ...Object.values(store.all()).map((session) => session.cwd), ...obsidian.autoServerLinks().map(([, link]) => link.path)] });
+app.use(macPermissionsRoutes({ macPermissions, primaryProfileId }));
 app.use(remoteControlRoutes({ remoteControl: createRemoteControl({ dataDirectory: dataDir }), primaryProfileId }));
 app.use(screenControlRoutes({
   helperApp: macScreenHelper,
