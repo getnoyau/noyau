@@ -145,7 +145,7 @@ export function ProjectModule({ module, settingsExtra, onEnvironment, onRemove, 
         )}
         {(module.actions || []).filter((action) => action.longRunning).map((action) => <ModuleLongAction key={action.id} module={module} action={action} onAction={onAction} />)}
         <ModuleBoard module={module} />
-        {module.tracker && (module.tracker.view === "gallery" ? <ModuleGallery module={module} api={api} /> : <ModuleTracker module={module} api={api} />)}
+        {module.tracker && (module.tracker.view === "gallery" ? <ModuleGallery module={module} api={api} /> : <ModuleTracker key={module.id} module={module} api={api} />)}
         {module.chat && <>
           <React.Suspense fallback={<LazyViewLoading />}><ChannelChat
             title={module.name}

@@ -58,7 +58,7 @@ const placeCaret = (cell) => {
   selection.addRange(range);
 };
 
-export function RichScriptEditor({ label, value, title, onSave, placeholder }) {
+export function RichScriptEditor({ label, value, title, onSave, placeholder, unsaved = false }) {
   const box = useRef(null);
   const editor = useRef(null);
   const [state, setState] = useState("saved");
@@ -67,6 +67,7 @@ export function RichScriptEditor({ label, value, title, onSave, placeholder }) {
   const [marks, setMarks] = useState({});
   const [cell, setCell] = useState(null);
   const lastSaved = useRef(scriptHtml(value));
+  const typed = useRef(null);
   const timer = useRef(null);
 
   useEffect(() => {
@@ -80,7 +81,9 @@ export function RichScriptEditor({ label, value, title, onSave, placeholder }) {
 
   function save() {
     clearTimeout(timer.current);
-    const html = editor.current ? scriptHtml(editor.current.innerHTML) : lastSaved.current;
+    // Unmounting clears the editor ref before the last save runs: the text then comes from the last keystroke.
+    const html = editor.current ? scriptHtml(editor.current.innerHTML) : typed.current === null ? lastSaved.current : scriptHtml(typed.current);
+    typed.current = null;
     if (html !== lastSaved.current) { lastSaved.current = html; onSave(html); }
     setState("saved");
   }
@@ -88,6 +91,7 @@ export function RichScriptEditor({ label, value, title, onSave, placeholder }) {
 
   function changed() {
     setState("dirty");
+    typed.current = editor.current?.innerHTML ?? null;
     setCount((editor.current?.innerText.trim().match(/\S+/g) || []).length);
     clearTimeout(timer.current);
     timer.current = setTimeout(save, 800);
@@ -199,7 +203,7 @@ export function RichScriptEditor({ label, value, title, onSave, placeholder }) {
       <div className="tracker-script-bar">
         <strong>{full ? title : label}</strong>
         <small>{tr("rich.wordsMinSpoken", count, Math.max(1, Math.round(count / 150)))}</small>
-        <em>{state === "dirty" ? tr("rich.edited") : tr("common.saved")}</em>
+        <em>{state === "dirty" ? tr("rich.edited") : unsaved ? tr("notes.notSaved") : tr("common.saved")}</em>
         <button type="button" className="ghost" onClick={toggleFull}>{full ? tr("common.exitFullscreen") : tr("common.fullScreen")}</button>
       </div>
       <div className="rs-toolbar" role="toolbar" aria-label={tr("common.formatting")}>

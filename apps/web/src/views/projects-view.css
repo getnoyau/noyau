@@ -155,11 +155,11 @@
 .module-tracker-add { min-height: 32px; padding: 0 14px; border: 1px solid var(--module-accent); border-radius: 8px; background: color-mix(in srgb, var(--module-accent) 16%, transparent); color: var(--text); font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; }
 .module-tracker-list { display: grid; gap: 6px; }
 .module-tracker-item { --tone: var(--ny-text-muted); border: 1px solid var(--line); border-left: 3px solid var(--tone); border-radius: 9px; background: var(--ny-surface-raised); }
-.module-tracker-item[data-status="0"] { --tone: var(--ny-text-muted); }
-.module-tracker-item[data-status="1"] { --tone: var(--ny-state-working); }
-.module-tracker-item[data-status="2"] { --tone: var(--ny-state-waiting); }
-.module-tracker-item[data-status="3"] { --tone: var(--ny-state-available); }
-.module-tracker-item[data-status="4"] { --tone: var(--violet); }
+.module-tracker-item[data-status="0"], .tracker-side-row[data-status="0"] { --tone: var(--ny-text-muted); }
+.module-tracker-item[data-status="1"], .tracker-side-row[data-status="1"] { --tone: var(--ny-state-working); }
+.module-tracker-item[data-status="2"], .tracker-side-row[data-status="2"] { --tone: var(--ny-state-waiting); }
+.module-tracker-item[data-status="3"], .tracker-side-row[data-status="3"] { --tone: var(--ny-state-available); }
+.module-tracker-item[data-status="4"], .tracker-side-row[data-status="4"] { --tone: var(--violet); }
 .module-tracker-line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 10px; }
 .module-tracker-cell { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12px; }
 .module-tracker-cell select, .module-tracker-form select, .module-tracker-form input:not([type=checkbox]), .tracker-image label input { min-height: 30px; padding: 0 8px; border: 1px solid var(--line); border-radius: 7px; background: var(--c-0b0f0d); color: var(--text); font: inherit; font-size: 12.5px; }

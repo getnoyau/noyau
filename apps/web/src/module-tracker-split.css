@@ -1,0 +1,57 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* Tracker of written content: narrow list and always-open item from 1024 px, two screens below (SHEET_QUERY in module-tracker-split.jsx). */
+.tracker-split { --tracker-top: calc(var(--ny-safe-top) + var(--ny-topbar-height) + var(--ny-space-1)); display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--ny-space-4); align-items: start; min-width: 0; }
+.tracker-side { display: grid; grid-template-rows: auto minmax(0, 1fr); gap: var(--ny-space-2); min-width: 0; }
+.tracker-side-scroll { position: relative; display: grid; align-content: start; gap: var(--ny-space-1); min-width: 0; }
+.tracker-side-scroll ul { display: grid; gap: var(--ny-space-1); margin: 0; padding: 0; list-style: none; }
+.tracker-side-scroll .module-tracker-archive { display: grid; margin-top: var(--ny-space-2); }
+.tracker-side-scroll .module-tracker-archive > summary { padding: var(--ny-space-1) var(--ny-space-2); }
+.tracker-side-row { --tone: var(--ny-text-muted); display: flex; align-items: center; min-width: 0; border-radius: var(--ny-radius-lg); list-style: none; }
+.tracker-side-row:hover { background: var(--ny-surface-hover); }
+.tracker-side-row.current { background: color-mix(in srgb, var(--module-accent) 14%, transparent); box-shadow: inset 2px 0 0 var(--module-accent); }
+.tracker-side-row.dragging { background: var(--ny-surface-raised); box-shadow: var(--ny-shadow-pop); }
+.tracker-side-item { flex: 1; display: grid; gap: var(--ny-space-1); min-width: 0; min-height: var(--ny-control-lg); padding: var(--ny-space-2) var(--ny-space-3); border: 0; border-radius: var(--ny-radius-lg); background: none; color: var(--ny-text); font: inherit; text-align: left; cursor: pointer; }
+.tracker-side-item:focus-visible { outline: 2px solid var(--ny-focus); outline-offset: -2px; }
+.tracker-side-item > strong { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; font-size: var(--ny-text-sm); font-weight: var(--ny-weight-medium); line-height: 1.35; overflow-wrap: anywhere; }
+.tracker-side-item > small { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ny-space-1); color: var(--ny-text-muted); font-size: var(--ny-text-xs); }
+.tracker-side-item > small > i { width: 6px; aspect-ratio: 1; border-radius: 50%; background: var(--tone); }
+.tracker-side-item > small > em { margin-left: var(--ny-space-1); color: var(--ny-state-error); font-style: normal; }
+.tracker-side-row > .module-tracker-handle { margin: 0; }
+.tracker-doc { min-width: 0; outline: none; scroll-margin-top: var(--tracker-top); }
+.tracker-doc-head, .tracker-doc-body { box-sizing: border-box; width: 100%; max-width: 78ch; margin-inline: auto; }
+.tracker-doc-head { display: flex; align-items: flex-start; gap: var(--ny-space-3); }
+.tracker-doc-head > h3 { flex: 1; min-width: 0; margin: 0; padding-block: var(--ny-space-1); color: var(--ny-text); font-size: var(--ny-text-lg); font-weight: var(--ny-weight-strong); line-height: 1.35; overflow-wrap: anywhere; }
+.tracker-doc-actions { flex: none; display: flex; align-items: center; gap: var(--ny-space-1); }
+.tracker-doc-delete { color: var(--ny-state-error); }
+.tracker-doc-back svg { transform: rotate(180deg); }
+.tracker-doc-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--ny-space-3); padding-top: var(--ny-space-2); }
+.tracker-doc-short { padding: 0; }
+.tracker-doc-facts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ny-space-1) var(--ny-space-4); margin: 0; color: var(--ny-text-muted); font-size: var(--ny-text-xs); line-height: 1.5; }
+.tracker-doc-facts b { color: var(--ny-text); font-weight: var(--ny-weight-medium); }
+.tracker-doc-facts a { display: inline-flex; align-items: center; gap: var(--ny-space-1); color: var(--ny-text); text-decoration: underline; text-underline-offset: 3px; }
+.tracker-doc-facts > * { min-width: 0; overflow-wrap: anywhere; }
+.tracker-doc-form { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: var(--ny-space-3); align-items: start; }
+.tracker-doc-form > :first-child { grid-column: 1 / -1; }
+.tracker-doc-form .tracker-tag-menu { right: auto; left: 0; }
+/* The text is the page: it grows with its content and the page scrolls, except in full screen. */
+.tracker-doc .tracker-script:not(.full) .rs-toolbar, .tracker-doc .tracker-script:not(.full) .rs-editor { box-sizing: border-box; max-width: none; }
+.tracker-doc .tracker-script:not(.full) .rs-editor { height: auto; min-height: calc(50vh / var(--ny-zoom, 1)); overflow: visible; resize: none; }
+@media (min-width: 1024px) {
+  /* clip keeps the rounded corners like hidden does, but lets the list stick to the page scroll. */
+  :is(.project-modules, .project-module):has(.tracker-split) { overflow: clip; }
+  .tracker-split.has-doc { grid-template-columns: 250px minmax(0, 1fr); gap: var(--ny-space-5); }
+  /* Same height rule as .module-tracker-panel; 1.14 is the zoom of a module body on a desktop. */
+  .tracker-side { position: sticky; top: var(--tracker-top); max-height: calc(100vh / var(--ny-zoom, 1) / 1.14 - var(--tracker-top) - 2 * var(--ny-space-8) - var(--ny-space-3)); }
+  .tracker-side-scroll { overflow-y: auto; overscroll-behavior: contain; }
+  .tracker-side-row > .module-tracker-handle { opacity: 0; }
+  .tracker-side-row:is(:hover, :focus-within, .dragging) > .module-tracker-handle { opacity: 1; }
+  .tracker-doc .tracker-script:not(.full) .rs-toolbar { position: sticky; top: var(--tracker-top); z-index: 2; }
+}
+@media (max-width: 1023px) {
+  .tracker-doc { position: fixed; inset: 0; z-index: 200; overflow-y: auto; overscroll-behavior: contain; padding: 0 var(--ny-space-4) calc(var(--ny-space-4) + var(--ny-safe-bottom)); background: var(--ny-surface); }
+  .tracker-doc-head { position: sticky; top: 0; z-index: 3; padding: calc(var(--ny-space-3) + var(--ny-safe-top)) 0 var(--ny-space-3); background: var(--ny-surface); }
+  .tracker-doc-short :is(.tracker-tag.current, .nyp-input) { min-height: var(--ny-control-touch); }
+}
+@media (max-width: 759px) {
+  .tracker-doc-form .tracker-tag-menu, .tracker-doc-short .tracker-tag-menu { right: var(--ny-space-3); left: var(--ny-space-3); }
+}
