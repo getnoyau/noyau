@@ -32,18 +32,36 @@ export async function waitForAnimations(target, { subtree = true } = {}) {
 }
 
 const QUIET_MS = 150;
+const inFlight = new WeakMap();
 
-/** Resolves once nothing in the page (elements, text, classes, styles) has changed for 150 ms, or after maxMs. */
+// Playwright has no list of the requests in progress: count them from the first call for this page, before it loads anything.
+export function watchRequests(page) {
+  if (inFlight.has(page)) return;
+  const requests = new Set();
+  inFlight.set(page, requests);
+  page.on("request", (request) => requests.add(request));
+  for (const end of ["requestfinished", "requestfailed"]) page.on(end, (request) => requests.delete(request));
+}
+
+/**
+ * Resolves once the page stands still for 150 ms: nothing changed in it, no loading placeholder on screen, no request in progress.
+ * After maxMs it resolves anyway, like a fixed pause of that length. Call watchRequests(page) before the page loads.
+ */
 export async function waitForQuietPage(page, { maxMs }) {
-  await page.evaluate(({ quietMs, maxMs: most }) => new Promise((resolve) => {
-    let timer;
-    const observer = new MutationObserver(() => restart());
-    const done = () => { clearTimeout(timer); clearTimeout(limit); observer.disconnect(); resolve(); };
-    const restart = () => { clearTimeout(timer); timer = setTimeout(done, quietMs); };
-    const limit = setTimeout(done, most);
-    observer.observe(document, { subtree: true, childList: true, characterData: true, attributes: true });
-    restart();
-  }), { quietMs: QUIET_MS, maxMs });
+  const requests = inFlight.get(page);
+  if (!requests) throw new Error("waitForQuietPage needs watchRequests(page) before the page loads");
+  const deadline = Date.now() + maxMs;
+  let isQuiet = false;
+  while (!isQuiet && Date.now() < deadline) {
+    const wasIdle = requests.size === 0;
+    const isStill = await page.evaluate((quietMs) => new Promise((resolve) => {
+      let hasChanged = false;
+      const observer = new MutationObserver(() => { hasChanged = true; });
+      observer.observe(document, { subtree: true, childList: true, characterData: true, attributes: true });
+      setTimeout(() => { observer.disconnect(); resolve(!hasChanged && !document.querySelector("[aria-busy=true], .ny-loading-label")); }, quietMs);
+    }), Math.min(QUIET_MS, Math.max(1, deadline - Date.now())));
+    isQuiet = wasIdle && isStill && requests.size === 0;
+  }
 }
 
 /** Waits until the element's bounding box stops moving for two consecutive frames. */

@@ -3,7 +3,7 @@ import { test, expect } from "@playwright/test";
 import { CASES } from "./overlay-cases.mjs";
 import { watchOverlays, findOverlay, overlayIssues, isOverlayOpen, clickOutside, auditOverlay } from "./overlay-probe.mjs";
 import { onPageError } from "./helpers/page-errors.mjs";
-import { waitForAnimations, waitForQuietPage } from "./helpers/settle.mjs";
+import { waitForAnimations, waitForQuietPage, watchRequests } from "./helpers/settle.mjs";
 
 // Longest wait for a page that never stops changing: the demo shell before the overlay observers are installed, then the
 // overlay itself (some are positioned by script, not by CSS animations).
@@ -33,6 +33,7 @@ const focusInside = (page) => page.evaluate(() => { const el = document.querySel
 const IGNORE = [".ny-guide-sr"];
 
 async function openCase(page, c, phone) {
+  watchRequests(page);
   await page.goto(`/?demo=1${c.url}`);
   // Under a full parallel run the dev server can take more than 30 s to serve the whole module graph.
   await page.waitForFunction(() => window.__noyauMounted, null, { timeout: 60_000 });
