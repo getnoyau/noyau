@@ -31,7 +31,7 @@ Every app spec in 4 parts, about 2,777 tests, 30/12/2026, machine of 10 GB. The 
 | Workers | Time | Lowest memory left in the machine |
 |---|---|---|
 | 8 (kept) | 21 min 32 s | 1,780 MB |
-| 10 | 19 min 21 s | 888 MB, too close to the end: there is no swap |
+| 10 | 19 min 21 s | 888 MB, too close to the end: there is no swap. About 20 idle programs left by earlier tests were still running: measure again now that the clean-up stops them. |
 
 `npm test` and its run on the export wait for each other (`scripts/run-tests.mjs`), so starting them together gains nothing.
 
