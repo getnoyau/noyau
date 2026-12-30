@@ -1,0 +1,6 @@
+{
+  "kind": "patch",
+  "en": [
+    "Screen control on Linux opens pages in your own Chrome profile again when Chrome is installed under its new application name."
+  ]
+}
