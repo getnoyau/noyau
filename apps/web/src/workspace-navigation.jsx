@@ -204,7 +204,7 @@ export function WorkspaceNavigation({ missionQuestions = 0, playbookLeft = 0, ap
     late("plugins", pluginNav.length > 0 || isAdmin) && { id: "plugins", label: tr("common.plugins"), count: pluginNav.length || null, onOpen: () => { setSheet("plugins"); } },
     (profileCount > 1 || shareCount > 0) && { id: "shared", label: tr("common.shares"), count: shareCount || null, view: "shared", onOpen: () => goView("shared") },
     onUsage && { id: "quotas", label: tr("common.quotas"), count: quotaPeak == null ? null : `${quotaPeak} %`, onOpen: () => { setSheet(""); onUsage(); } },
-    isOwner && { id: "remote-control", label: tr("remoteControl.tile"), keywords: [tr("remoteControl.title")], glyph: <AppIcon name="screen" size={20} />, onOpen: () => { setScreen(""); openRemoteControl(); } },
+    isOwner && { id: "remote-control", label: tr("remoteControl.tile"), keywords: [tr("remoteControl.title")], glyph: <AppIcon name="screen" size={20} />, onOpen: openRemoteControl },
     late("admin", isAdmin) && { id: "admin", label: tr("common.administration"), view: "admin", dot: updateDot, onOpen: () => goView("admin") },
   ].filter(Boolean);
   const entries = [

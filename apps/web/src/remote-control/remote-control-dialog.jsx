@@ -3,6 +3,7 @@ import React, { useEffect, useState } from "react";
 import { Modal } from "../ui/modal.jsx";
 import { Skeleton } from "../ui/skeleton.jsx";
 import { writeClipboard } from "../copy-text.js";
+import { useBackLayer } from "../mobile/use-back-layer.js";
 import { tr } from "../i18n.js";
 import "./remote-control.css";
 
@@ -17,6 +18,8 @@ export default function RemoteControlDialog({ api, onClose }) {
   const [isEditing, setEditing] = useState(false);
   const [isSaving, setSaving] = useState(false);
   const [isCopied, setCopied] = useState(false);
+  // Phone back closes the window and leaves what was under it.
+  useBackLayer(true, onClose);
   const adopt = (data) => { setInfo(data); setDraft(data.saved || data.address); setError(""); };
 
   useEffect(() => { api("/api/remote-control").then(adopt).catch((failure) => setError(failure.message)); }, [api]);
