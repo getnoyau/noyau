@@ -136,7 +136,7 @@
       "echarts": "^6.1.0"
     },
     "tar": "^8.1.0",
-    "minimatch": "^11.0.10",
+    "minimatch": "^11.0.31",
     "glob": "^15.0.0",
     "kdbxweb": {
       "@xmldom/xmldom": "^0.8.15",
