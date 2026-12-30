@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { test, expect } from "@playwright/test";
 import { shotPath } from "./helpers/shots.mjs";
+import { auditUi } from "./ui-audit.mjs";
 
 // Multi-account sign-in screen: no account listed by default, identifier or e-mail, rate limiting, sign-up, recovery key.
 test.use({ serviceWorkers: "block" });
@@ -127,3 +128,19 @@ test("the sign-in screen shows the required attribution, linked to the source co
   await expect(link).toHaveAttribute("href", /^https?:\/\//);
   await page.screenshot({ path: shotPath("connexion-mention.png") });
 });
+
+for (const width of [1280, 390]) {
+  test(`the sign-in screen is aligned at ${width} px, "Remember me" included`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await mockAuth(page);
+    await page.goto("/");
+    const remember = page.locator(".nyauth-check");
+    await expect(remember).toBeVisible();
+    await page.evaluate(() => document.fonts.ready);
+    expect(await auditUi(page, { scope: ".nyauth-check" })).toEqual([]);
+    await page.screenshot({ path: shotPath(`login-remember-${width}.png`) });
+    // The check itself sees the fault it is there for.
+    await remember.locator("input").evaluate((box) => { box.style.marginTop = "8px"; });
+    expect((await auditUi(page, { scope: ".nyauth" })).join()).toContain("case décalée de son texte");
+  });
+}

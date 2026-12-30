@@ -84,8 +84,8 @@
 .nyauth .nyauth-link.muted:hover { color: var(--ny-text-muted); }
 .nyauth .nyauth-center { justify-self: center; margin-top: var(--ny-space-4); }
 .nyauth-note { margin: var(--ny-space-1) 0 0; padding: var(--ny-space-2) var(--ny-space-3); border-radius: var(--ny-radius-md); background: var(--ny-info-surface, var(--ny-surface-raised)); color: var(--ny-text-muted); font-size: var(--ny-text-xs); line-height: 1.5; }
-.nyauth .nyauth-check { display: flex; align-items: flex-start; gap: var(--ny-space-2); margin: 0; color: var(--ny-text); font-size: var(--ny-text-sm); cursor: pointer; }
-.nyauth .nyauth-check input { width: 16px; height: 16px; min-width: 16px; margin: 2px 0 0; accent-color: var(--ny-accent); cursor: pointer; }
+.nyauth .nyauth-check { display: flex; align-items: center; gap: var(--ny-space-2); margin: 0; color: var(--ny-text); font-size: var(--ny-text-sm); line-height: 1.4; cursor: pointer; }
+.nyauth .nyauth-check input { width: 16px; height: 16px; min-width: 16px; margin: 0; padding: 0; accent-color: var(--ny-accent); cursor: pointer; }
 .nyauth-error-inline { color: var(--ny-state-error) !important; }
 .nyauth .nyauth-card .wide { width: 100%; margin: 0; }
 .nyauth .nyauth-card .nyauth-submit { height: 44px; margin-top: var(--ny-space-1); border-radius: var(--ny-radius-md); background: var(--ny-accent); border: 1px solid var(--ny-accent); color: var(--ny-accent-contrast); font-size: var(--ny-text-md); font-weight: var(--ny-weight-strong); }
