@@ -9,6 +9,7 @@
 .nyapv .ny-modal-body, .nyapv-wait { display: grid; gap: var(--ny-space-4); }
 .nyapv .ny-modal-body { padding-bottom: var(--ny-space-4); }
 .nyapv .ny-modal-body p:not(.nyapv-code) { margin: 0; font-size: var(--ny-text-md); line-height: 1.45; }
+.nyapv .ny-modal-body p.nyapv-code { margin: 0; color: var(--ny-text); }
 .nyapv .ny-modal-actions { flex: 1; }
 .nyapv .ny-modal-actions > .ny-btn { flex: 1; justify-content: center; }
 .nyapv-help > summary { display: flex; align-items: center; min-height: 2rem; color: var(--ny-accent); font-size: var(--ny-text-sm); font-weight: var(--ny-weight-medium); cursor: pointer; }

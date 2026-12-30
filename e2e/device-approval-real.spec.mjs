@@ -11,6 +11,7 @@ const PASSWORD = "motdepasse-test-1";
 const NET = { "x-forwarded-for": "203.0.113.9", "x-forwarded-proto": "https" };
 test.skip(!hasTmux, "tmux missing");
 test.setTimeout(240_000);
+test.use({ actionTimeout: 15_000 });
 
 let server, base, cleanups;
 test.beforeEach(async () => {
@@ -24,19 +25,26 @@ async function open(browser, { width, isRemote = false }) {
   const context = await browser.newContext({ ignoreHTTPSErrors: true, locale: "en-US", viewport: { width, height: width < 500 ? 844 : 800 }, serviceWorkers: "block", ...(isRemote ? { extraHTTPHeaders: NET } : {}) });
   return context.newPage();
 }
-/** Audits and captures one state at both widths, in both themes. Soft, so that one run shows every finding. */
-async function look(page, name, scope) {
+/**
+ * Audits and captures one state at both widths, in both themes. Soft, so that one run shows every finding.
+ * `reopen` brings the state back after a change of width: settings are another page on a phone, which closes their dialogs.
+ */
+async function look(page, name, scope, reopen = async () => {}) {
   const before = page.viewportSize();
-  for (const width of [1280, 390]) for (const theme of ["dark", "light"]) {
-    await page.setViewportSize({ width, height: width < 500 ? 844 : 800 });
-    await page.evaluate((value) => { document.documentElement.dataset.theme = value; }, theme === "dark" ? "noyau" : "light");
+  const resize = async (width) => { await page.setViewportSize({ width, height: width < 500 ? 844 : 800 }); await reopen(); };
+  for (const width of [1280, 390]) {
+    await resize(width);
     await page.locator(scope).first().scrollIntoViewIfNeeded();
-    await page.waitForTimeout(300);
-    expect.soft(await auditUi(page, { scope }), `${name} ${width} ${theme}`).toEqual([]);
-    await page.screenshot({ path: shotPath(`${name}-${width}-${theme}.png`) });
+    for (const theme of ["dark", "light"]) {
+      await page.evaluate((value) => { document.documentElement.dataset.theme = value; }, theme === "dark" ? "noyau" : "light");
+      await page.waitForTimeout(300);
+      expect.soft(await auditUi(page, { scope }), `${name} ${width} ${theme}`).toEqual([]);
+      await page.screenshot({ path: shotPath(`${name}-${width}-${theme}.png`) });
+    }
+    await expect(page.getByText("This screen crashed.")).toHaveCount(0);
+    await page.evaluate(() => { document.documentElement.dataset.theme = "noyau"; });
   }
-  await page.evaluate(() => { document.documentElement.dataset.theme = "noyau"; });
-  await page.setViewportSize(before);
+  await resize(before.width);
 }
 async function atHome(browser, identifier, width) {
   const page = await open(browser, { width });
@@ -75,10 +83,11 @@ test("both screens show the same code; Allow signs the phone in; It was not me s
   await expect(card(computer)).toBeHidden();
   await expect(phone.locator(".content")).toBeVisible({ timeout: 30_000 });
 
-  await computer.goto(`${base}/?view=settings&section=compte`);
+  const openAccount = async () => { await computer.goto(`${base}/?view=settings&section=compte`); await expect(computer.locator(".nymy-list li").first()).toBeVisible(); };
+  await openAccount();
   const row = computer.locator(".nymy-list li", { hasText: "203.0.113.x" });
   await expect(row).toHaveCount(1);
-  await look(computer, "devices", ".nymy-list");
+  await look(computer, "devices", ".nymy-list", openAccount);
   await row.getByRole("button", { name: "It was not me" }).click();
   await row.getByRole("button", { name: "Sign it out?" }).click();
   await expect(computer.getByText("This device is signed out and must be allowed again.")).toBeVisible();
@@ -89,7 +98,7 @@ test("both screens show the same code; Allow signs the phone in; It was not me s
   expect((await computer.context().request.post(`${base}/api/auth/sessions/sign-out-others`, { headers: { origin: base }, data: { password: PASSWORD } })).ok()).toBe(true);
   await computer.reload();
   await expect(computer.locator(".nymy-list li")).toHaveCount(1);
-  await look(computer, "devices-none", ".nymy-list");
+  await look(computer, "devices-none", ".nymy-list", openAccount);
 });
 
 test("Refuse offers a new password, and the refused phone learns nothing", async ({ browser }) => {
@@ -134,18 +143,17 @@ test("a new device must give the password to remove an older one, and cannot rem
   await signIn(phone);
   await card(computer).getByRole("button", { name: "Allow" }).click();
   await expect(phone.locator(".content")).toBeVisible({ timeout: 30_000 });
+  const row = (pattern) => phone.locator(".nymy-list li").filter({ hasText: pattern });
+  // The session the test server opened for Sam is older than both devices and has no browser name.
+  const older = row("Unknown"), allowing = row(/Chrome.*127\.0\.0\.x/s);
+  const close = async (item) => { for (const name of ["Close", "Close?"]) await item.getByRole("button", { name, exact: true }).click(); };
   await phone.goto(`${base}/?view=settings&section=compte`);
-  // The session the test server opened for Sam, older than both.
-  const { sessions } = (await server.sam("GET", "/api/auth/sessions")).data;
-  const row = (id) => phone.locator(".nymy-list li").nth(sessions.findIndex((session) => session.id === id));
-  const allowing = sessions.find((session) => /Chrome/.test(session.device) && session.address !== "203.0.113.x");
-  const older = sessions.find((session) => session.current);
-  for (const name of ["Close", "Close?"]) await row(allowing.id).getByRole("button", { name, exact: true }).click();
+  await close(allowing);
   await expect(phone.getByRole("alert").filter({ hasText: "cannot sign out the device that allowed it" })).toBeVisible();
-  for (const name of ["Close", "Close?"]) await row(older.id).getByRole("button", { name, exact: true }).click();
   const ask = phone.getByRole("dialog", { name: "Confirm it is you" });
-  await expect(ask).toBeVisible();
-  await look(phone, "confirm", ".ny-modal-layer");
+  const askAgain = async () => { await phone.goto(`${base}/?view=settings&section=compte`); await close(older); await expect(ask).toBeVisible(); };
+  await askAgain();
+  await look(phone, "confirm", ".ny-modal-layer", askAgain);
   await ask.getByLabel("Confirm your password").fill(PASSWORD);
   await ask.getByRole("button", { name: "Confirm", exact: true }).click();
   await expect(ask).toBeHidden();
@@ -156,29 +164,31 @@ test("a new device must give the password to remove an older one, and cannot rem
 
 test("turning the approval off says the risk and asks for the password", async ({ browser }) => {
   expect((await server.alex("POST", "/api/profiles/alex/password", { json: { password: PASSWORD } })).status).toBe(200);
-  for (const width of [1280, 390]) {
-    const page = await atHome(browser, "alex", width);
-    await page.goto(`${base}/?view=admin&section=exterieur`);
-    const toggle = page.getByRole("switch", { name: "Approve new devices from the Internet" });
-    await expect(toggle).toHaveAttribute("aria-checked", "true");
-    if (width === 1280) await look(page, "setting", ".nyadm-card:has([role=switch][aria-label='Approve new devices from the Internet'])");
+  const page = await atHome(browser, "alex", 1280);
+  const toggle = page.getByRole("switch", { name: "Approve new devices from the Internet" });
+  const ask = page.getByRole("dialog", { name: "Stop approving new devices?" });
+  const openSetting = async () => { await page.goto(`${base}/?view=admin&section=exterieur`); await expect(toggle).toHaveAttribute("aria-checked", "true"); };
+  const askWrong = async () => {
+    await openSetting();
     await toggle.click();
-    const ask = page.getByRole("dialog", { name: "Stop approving new devices?" });
     await expect(ask).toContainText("without your approval");
     await ask.getByLabel("Confirm your password").fill("wrong");
     await ask.getByRole("button", { name: "Turn off" }).click();
     await expect(ask.getByRole("alert")).toBeVisible();
-    if (width === 1280) await look(page, "turn-off", ".ny-modal-layer");
-    await ask.getByLabel("Confirm your password").fill(PASSWORD);
-    await ask.getByRole("button", { name: "Turn off" }).click();
-    await expect(ask).toBeHidden();
-    await expect(toggle).toHaveAttribute("aria-checked", "false");
-    await toggle.click();
-    await expect(toggle).toHaveAttribute("aria-checked", "true");
-  }
+  };
+  await openSetting();
+  await look(page, "setting", ".nyadm-card:has([role=switch][aria-label='Approve new devices from the Internet'])", openSetting);
+  await look(page, "turn-off", ".ny-modal-layer", askWrong);
+  await ask.getByLabel("Confirm your password").fill(PASSWORD);
+  await ask.getByRole("button", { name: "Turn off" }).click();
+  await expect(ask).toBeHidden();
+  await expect(toggle).toHaveAttribute("aria-checked", "false");
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-checked", "true");
 });
 
 test("a visitor from the Internet cannot read the exact version, a signed-in person can", async ({ browser }) => {
+  expect((await server.alex("POST", "/api/profiles/alex/password", { json: { password: PASSWORD } })).status).toBe(200);
   const { version } = JSON.parse(await fs.readFile(path.join(root, "package.json"), "utf8"));
   const visitor = await open(browser, { width: 1280, isRemote: true });
   const texts = [];
