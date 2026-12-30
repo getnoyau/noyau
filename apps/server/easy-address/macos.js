@@ -38,7 +38,8 @@ export function macosSystem({ home, run = runCommand, isTaken = portTaken }) {
       if (isHttpsTaken) throw Object.assign(new Error("Another program already uses port 443 on this computer. Nothing was changed; the address with a port keeps working."), { code: "port_taken" });
       return { files: [], userFiles: [], packages: [], prepare: [], start: [], stop: [], ports: isHttpTaken ? [443] : [443, 80],
         warnings: isHttpTaken ? ["Another program uses port 80: type https:// in front of the address."] : [],
-        notes: ["macOS will ask for your password once, to trust the certificate."] };
+        notes: ["macOS will ask for your password once, to trust the certificate."],
+        after: ["The first time, macOS asks whether Chrome or Firefox may find devices on local networks. Answer Allow: otherwise that browser cannot open the address. To change the answer: System Settings, Privacy & Security, Local Network."] };
     },
 
     async trust({ caFile }) {

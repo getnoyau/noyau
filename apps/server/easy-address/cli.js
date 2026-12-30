@@ -51,6 +51,7 @@ export async function easyAddressCommand({ action, dataDir, config, isWsl, name,
   const state = await stateAfterEnable({ dataDir, instanceId });
   report(state, log);
   log("Restart your browsers once. You will need to sign in again at this address.");
+  for (const note of plan.after || []) log(note);
   if (!listensOnLan(config.host)) log("Only this computer can open it: Noyau does not listen on the network (noyau config set host 0.0.0.0).");
   return state.state === "active" ? 0 : 2;
 }
