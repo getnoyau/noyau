@@ -84,13 +84,29 @@ export function TrackerSplit({ module, config, tracker }) {
   }
   useClosing(sheet && Boolean(current), sheet, back);
 
-  // The list scrolls alone to show the selected row; offsets stay right under the page zoom, unlike client rectangles.
-  const ready = Boolean(items);
+  // The list ends at the bottom of the window wherever the page is scrolled, and scrolls alone to show the selected row.
+  // Offsets stay right under the page zoom, unlike client rectangles.
+  const ready = Boolean(items?.length);
   useLayoutEffect(() => {
-    const list = scrollRef.current, row = rowButton(selected?.id || "")?.parentElement;
-    if (!list || !row || sheet) return;
-    if (row.offsetTop < list.scrollTop) list.scrollTop = row.offsetTop;
-    else if (row.offsetTop + row.offsetHeight > list.scrollTop + list.clientHeight) list.scrollTop = row.offsetTop + row.offsetHeight - list.clientHeight;
+    const list = scrollRef.current;
+    if (!list || sheet) return undefined;
+    const side = list.parentElement;
+    const row = () => rowButton(selected?.id || "")?.parentElement;
+    const above = (node) => node.offsetTop - list.scrollTop, below = (node) => node.offsetTop + node.offsetHeight - list.scrollTop - list.clientHeight;
+    const fit = (force) => {
+      const node = row(), seen = node && above(node) >= 0 && below(node) <= 0;
+      const box = side.getBoundingClientRect();
+      side.style.setProperty("--tracker-room", `${Math.round((window.innerHeight - box.top) / (box.width / side.offsetWidth || 1))}px`);
+      // Out of view because the person scrolled the list: left alone.
+      if (!node || !(force || seen)) return;
+      if (above(node) < 0) list.scrollTop += above(node);
+      else if (below(node) > 0) list.scrollTop += below(node);
+    };
+    fit(true);
+    const onMove = () => fit(false);
+    window.addEventListener("scroll", onMove, { passive: true });
+    window.addEventListener("resize", onMove);
+    return () => { window.removeEventListener("scroll", onMove); window.removeEventListener("resize", onMove); };
   }, [selected?.id, ready, sheet]);
   // Another item starts at its beginning, even when the previous text was read far down.
   const previous = useRef(null);
@@ -116,7 +132,7 @@ export function TrackerSplit({ module, config, tracker }) {
     <div className="module-tracker">
       {error
         ? <Banner tone="error" action={<Button size="sm" onClick={tracker.reload}>{tr("common.retry")}</Button>}>{error}</Banner>
-        : <div className="tracker-split has-doc"><Skeleton kind="nav" count={8} /><Skeleton kind="panel" count={4} /></div>}
+        : <div className="tracker-split has-doc loading"><Skeleton kind="nav" count={8} /><Skeleton kind="panel" count={4} /></div>}
     </div>
   );
 

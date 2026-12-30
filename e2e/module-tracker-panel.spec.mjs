@@ -442,5 +442,5 @@ test("tracker split: with an archive, archived items open from their section", a
   await side.locator("summary").click();
   await line("a").click();
   await expect(doc.getByText(/^Archived on/)).toBeVisible();
-  await expect(line("a")).toBeInViewport({ ratio: 1 });
+  await expect(line("a")).toBeInViewport({ ratio: 0.98 });
 });

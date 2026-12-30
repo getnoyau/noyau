@@ -16,11 +16,11 @@
 .tracker-side-item > small { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ny-space-1); color: var(--ny-text-muted); font-size: var(--ny-text-xs); }
 .tracker-side-item > small > i { width: 6px; aspect-ratio: 1; border-radius: 50%; background: var(--tone); }
 .tracker-side-item > small > em { margin-left: var(--ny-space-1); color: var(--ny-state-error); font-style: normal; }
-.tracker-side-row > .module-tracker-handle { margin: 0; }
+.tracker-side-row > .module-tracker-handle { align-self: stretch; height: auto; margin: 0; }
 .tracker-doc { min-width: 0; outline: none; scroll-margin-top: var(--tracker-top); }
 .tracker-doc-head, .tracker-doc-body { box-sizing: border-box; width: 100%; max-width: 78ch; margin-inline: auto; }
 .tracker-doc-head { display: flex; align-items: flex-start; gap: var(--ny-space-3); }
-.tracker-doc-head > h3 { flex: 1; min-width: 0; margin: 0; padding-block: var(--ny-space-1); color: var(--ny-text); font-size: var(--ny-text-lg); font-weight: var(--ny-weight-strong); line-height: 1.35; overflow-wrap: anywhere; }
+.tracker-doc .tracker-doc-head > h3 { flex: 1; min-width: 0; margin: 0; padding-block: var(--ny-space-1); color: var(--ny-text); font-size: var(--ny-text-lg); font-weight: var(--ny-weight-strong); line-height: 1.35; letter-spacing: normal; overflow-wrap: anywhere; text-transform: none; }
 .tracker-doc-actions { flex: none; display: flex; align-items: center; gap: var(--ny-space-1); }
 .tracker-doc-delete { color: var(--ny-state-error); }
 .tracker-doc-back svg { transform: rotate(180deg); }
@@ -34,14 +34,18 @@
 .tracker-doc-form > :first-child { grid-column: 1 / -1; }
 .tracker-doc-form .tracker-tag-menu { right: auto; left: 0; }
 /* The text is the page: it grows with its content and the page scrolls, except in full screen. */
+.tracker-doc .tracker-script:not(.full) .tracker-script-bar { flex-wrap: nowrap; }
+.tracker-doc .tracker-script:not(.full) .tracker-script-bar > small { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tracker-doc .tracker-script:not(.full) .tracker-script-bar > :is(em, button) { flex: none; }
 .tracker-doc .tracker-script:not(.full) .rs-toolbar, .tracker-doc .tracker-script:not(.full) .rs-editor { box-sizing: border-box; max-width: none; }
 .tracker-doc .tracker-script:not(.full) .rs-editor { height: auto; min-height: calc(50vh / var(--ny-zoom, 1)); overflow: visible; resize: none; }
 @media (min-width: 1024px) {
   /* clip keeps the rounded corners like hidden does, but lets the list stick to the page scroll. */
   :is(.project-modules, .project-module):has(.tracker-split) { overflow: clip; }
+  .tracker-split.loading { align-items: stretch; }
   .tracker-split.has-doc { grid-template-columns: 250px minmax(0, 1fr); gap: var(--ny-space-5); }
-  /* Same height rule as .module-tracker-panel; 1.14 is the zoom of a module body on a desktop. */
-  .tracker-side { position: sticky; top: var(--tracker-top); max-height: calc(100vh / var(--ny-zoom, 1) / 1.14 - var(--tracker-top) - 2 * var(--ny-space-8) - var(--ny-space-3)); }
+  /* --tracker-room: what is left below the list top (module-tracker-split.jsx). Same cap as .module-tracker-panel; 1.14 is the zoom of a module body on a desktop. */
+  .tracker-side { position: sticky; top: var(--tracker-top); max-height: max(15em, min(var(--tracker-room, 100vh) - var(--ny-space-3), 100vh / var(--ny-zoom, 1) / 1.14 - var(--tracker-top) - 2 * var(--ny-space-8) - var(--ny-space-3))); }
   .tracker-side-scroll { overflow-y: auto; overscroll-behavior: contain; }
   .tracker-side-row > .module-tracker-handle { opacity: 0; }
   .tracker-side-row:is(:hover, :focus-within, .dragging) > .module-tracker-handle { opacity: 1; }
