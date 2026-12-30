@@ -36,9 +36,9 @@
 .vault-transfer-option.active { border-color: var(--ny-accent, var(--green)); background: color-mix(in srgb, var(--ny-accent, var(--green)) 6%, transparent); }
 .vault-transfer-option.plain.active { border-color: color-mix(in srgb, var(--red) 60%, transparent); background: color-mix(in srgb, var(--red) 6%, transparent); }
 .vault-transfer-option span, .vault-transfer-toggle span { display: grid; gap: 3px; min-width: 0; }
-.vault-transfer-option b, .vault-transfer-toggle b { font-size: 13px; font-weight: 600; }
+.vault-transfer-option b, .vault-transfer-toggle b { font-size: 13px; font-weight: 600; line-height: 20px; }
 .vault-transfer-option small, .vault-transfer-toggle small { color: var(--ny-text-muted, var(--muted)); font-size: 12px; line-height: 1.45; }
-.vault-view .vault-transfer-option input, .vault-view .vault-transfer-toggle input, .vault-view .vault-transfer-pick input { flex: none; width: 16px; height: 16px; margin: 1px 0 0; padding: 0; accent-color: var(--ny-accent, var(--green)); }
+.vault-view .vault-transfer-option input, .vault-view .vault-transfer-toggle input, .vault-view .vault-transfer-pick input { flex: none; width: 16px; height: 16px; margin: 2px 0 0; padding: 0; accent-color: var(--ny-accent, var(--green)); }
 
 .vault-transfer-preview { display: grid; gap: 12px; min-width: 0; }
 .vault-transfer-summary { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 13px; }
@@ -86,5 +86,5 @@
   .vault-transfer-row select, .vault-transfer-action { grid-area: action; }
   .vault-view .vault-transfer-row select { height: 40px; }
   .vault-transfer-action { display: none; }
-  .vault-view .vault-transfer-option input, .vault-view .vault-transfer-toggle input, .vault-view .vault-transfer-pick input { width: 20px; height: 20px; }
+  .vault-view .vault-transfer-option input, .vault-view .vault-transfer-toggle input, .vault-view .vault-transfer-pick input { width: 20px; height: 20px; margin: 0; }
 }
