@@ -9,6 +9,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { spawn } from "node:child_process";
 import platform, { openUrl, describe } from "../platform/index.js";
+import { runDevices } from "../cli-devices.js";
 import { resolveServerConfig, serverConfigFile } from "../server-config.js";
 import { isMainScript } from "../../../scripts/main-script.mjs";
 
@@ -27,7 +28,8 @@ const HELP = `Usage: noyau <command> [options]
   open                       Open Noyau in the browser (--setup for the Getting Started guide)
   config                     Network settings: config set port 8080, config set https-port 8443,
                              config set host 0.0.0.0 (local network; default: 127.0.0.1), config set behind-proxy true, config set public-url <url>,
-                             config set exposure <local|vpn|tunnel|proxy|direct>, config set tls-cert <file>
+                             config set exposure <local|vpn|tunnel|proxy|direct>, config set tls-cert <file>,
+                             config set remote-access-key true (accept the access key from the Internet; off by default)
   qr                         Show a QR code to open Noyau on a phone (local network, VPN, or public URL)
   expose [status]            Show the remote access mode and the command to run (docs/remote-access.md)
   expose check [url]         Check the public URL: certificate, cookies, proxy headers, and WebSocket
@@ -42,6 +44,8 @@ const HELP = `Usage: noyau <command> [options]
   backup …                   Back up and restore: noyau backup --help
   thread …                   Start and manage threads (agents): noyau thread --help
   connect [status|pair|…]     Manage the Noyau Connect tunnel (status, pairing, QR code, disconnect)
+  devices [list]             Show the new devices waiting for an approval to sign in from the Internet
+  devices approve <code>     Let in the device that shows this code (refuse <code> turns it down)
   workflow …                 Manage durable workflows: list, start, runs, resume, cancel, signal
 
 Options: --port <n> (default: 4242), --https-port <n> (default: 4243), --host <address>, --data <directory>, --force, --setup, --json, --purge, --yes, --beta, --main
@@ -267,6 +271,7 @@ export async function main(argv = process.argv.slice(2), { log = console.log } =
     log(options.json ? JSON.stringify(st, null, 2) : `Noyau Connect: ${st?.connected ? "connected" : st?.enabled ? "enabled (offline)" : "disabled"}${st?.publicUrl ? ` · ${st.publicUrl}` : ""}`);
     return 0;
   }
+  if (command === "devices") return runDevices({ args: options._.slice(1), port: portOf(options), token: await readText(path.join(dataOf(options), "access-token")), log, json: options.json });
   if (command === "workflow") {
     const sub = options._[1] || "list";
     const base = (await probe(portOf(options))) || `http://127.0.0.1:${portOf(options)}`;

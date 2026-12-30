@@ -20,8 +20,9 @@ function probeView(request, instanceId) {
   };
 }
 
-export function registerExposureProbe(app, { instanceId }) {
+export function registerExposureProbe(app, { instanceId, isAllowed = () => true }) {
   app.get(PROBE_PATH, (request, response) => {
+    if (!isAllowed(request)) return response.set("Cache-Control", "no-store").json({ ok: true });
     // Same attributes as the session cookie: the check sees whether it crosses the proxy intact.
     response.set("Cache-Control", "no-store").set("Set-Cookie", `${PROBE_COOKIE}=1; HttpOnly; SameSite=Strict; Path=/; Max-Age=60; Secure`).json(probeView(request, instanceId));
   });
@@ -46,12 +47,12 @@ async function setListenLan({ dataDir, running, env = process.env, lan }) {
 export function probeSocket(websocketServer, request, socket, head, instanceId) {
   websocketServer.handleUpgrade(request, socket, head, (websocket) => {
     guardSocket(websocket, "probe");
-    websocket.send(JSON.stringify({ instance: instanceId }));
+    websocket.send(JSON.stringify(instanceId ? { instance: instanceId } : { ok: true }));
     setTimeout(() => websocket.close(1000), 50);
   });
 }
 
-export function registerExposureRoutes(app, { isAdmin, dataDir, running, instanceId, remote, lan, security, run, tailscaleBin = null, env = process.env, check = checkAccess, localCa = null, onSaved = async () => {}, automaticHosts = () => [] }) {
+export function registerExposureRoutes(app, { isAdmin, dataDir, running, instanceId, remote, lan, security, run, tailscaleBin = null, env = process.env, check = checkAccess, localCa = null, probeKey = () => null, onSaved = async () => {}, automaticHosts = () => [] }) {
   const guard = (request, response) => {
     if (isAdmin(request)) return true;
     response.status(403).json({ error: "Administrators only." });
@@ -146,7 +147,7 @@ export function registerExposureRoutes(app, { isAdmin, dataDir, running, instanc
     try {
       const url = String(request.body?.url || "").trim() || (await view()).phone.url;
       // The check targets the running server: its settings, not those awaiting a restart.
-      response.set("Cache-Control", "no-store").json(await check(url, { instanceId, mode: running.exposure, behindProxy: running.behindProxy, localCa: localCa ? await localCa() : null }));
+      response.set("Cache-Control", "no-store").json(await check(url, { instanceId, mode: running.exposure, behindProxy: running.behindProxy, localCa: localCa ? await localCa() : null, probeKey: probeKey() }));
     } catch (error) { next(error); }
   });
 }

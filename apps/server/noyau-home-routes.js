@@ -31,8 +31,6 @@ export function registerNoyauHomeRoutes(app, { isAdmin, home, onChange = async (
 export function relayedRequestMiddleware(home) {
   return (request, _response, next) => {
     if (!home.isRelayed(request)) {
-      // The secret header must never reach a route unless it is authentic.
-      if (request.headers["x-noyau-home-relay"]) delete request.headers["x-noyau-home-relay"];
       if (request.headers[E2E_HEADER]) delete request.headers[E2E_HEADER];
       return next();
     }

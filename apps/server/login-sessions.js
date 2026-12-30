@@ -35,11 +35,11 @@ export class LoginSessions {
     this.onRevoke = () => {};
   }
 
-  async create(profileId, { remember = false, userAgent = "", address = "", method = "password", ttlMs = null, device = "" } = {}) {
+  async create(profileId, { remember = false, userAgent = "", address = "", method = "password", ttlMs = null, device = "", deviceId = null } = {}) {
     await this.prune();
     const id = crypto.randomBytes(16).toString("hex");
     const at = this.now();
-    const entry = { profileId, createdAt: at, lastSeenAt: at, expiresAt: at + (ttlMs || (remember ? REMEMBER_SESSION_MS : SHORT_SESSION_MS)), remember: Boolean(remember), device: String(device || "").slice(0, 60) || describeAgent(userAgent), address: maskAddress(address), method };
+    const entry = { profileId, createdAt: at, lastSeenAt: at, expiresAt: at + (ttlMs || (remember ? REMEMBER_SESSION_MS : SHORT_SESSION_MS)), remember: Boolean(remember), device: String(device || "").slice(0, 60) || describeAgent(userAgent), address: maskAddress(address), method, ...(deviceId ? { deviceId } : {}) };
     await this.store.set(id, entry);
     // After the write: simultaneous logins all see the sessions and do not exceed the cap.
     const own = Object.entries(this.store.all()).filter(([key, value]) => value.profileId === profileId && key !== id)
@@ -60,6 +60,9 @@ export class LoginSessions {
     }
     return { id, ...entry };
   }
+
+  get(id) { return SESSION_ID.test(String(id || "")) ? this.store.get(id) || null : null; }
+  async setDevice(id, deviceId) { const entry = this.get(id); if (entry) await this.store.set(id, { ...entry, deviceId }); }
 
   list(profileId = null) {
     const at = this.now();

@@ -5,7 +5,8 @@ import os from "node:os";
 import path from "node:path";
 import { after, test } from "node:test";
 import { NativePushService } from "../apps/server/native-push-service.js";
-import { NoyauHome, RELAY_HEADER } from "../apps/server/noyau-home.js";
+import http from "node:http";
+import { NoyauHome } from "../apps/server/noyau-home.js";
 import { registerNoyauHomeRoutes, relayedRequestMiddleware } from "../apps/server/noyau-home-routes.js";
 import { decodeFrame, encodeFrame, FRAME, forwardableHeaders, hostOnlyCookie, normalizePairingCode, signedMessage, verifyEd25519 } from "../packages/shared/noyau-home-protocol.js";
 
@@ -29,14 +30,23 @@ test("protocol: frames, forwarded headers, cookies, codes", () => {
   assert.notEqual(signedMessage.tunnel({ instanceId: "ins_a", timestamp: 1, nonce: "n" }), signedMessage.pairPoll({ pairingId: "ins_a", timestamp: 1, nonce: "n" }));
 });
 
-test("private identity, local secret recognized only from loopback", async () => {
+test("private identity, relayed requests told by their connection and never by a header", async () => {
   const home = await newHome();
   const stat = await fs.stat(path.join(home.dir, "identity.json"));
   assert.equal(stat.mode & 0o777, 0o600);
-  assert.equal(home.isRelayed(fakeRequest({ [RELAY_HEADER]: home.relaySecret })), true);
-  assert.equal(home.isRelayed(fakeRequest({ [RELAY_HEADER]: home.relaySecret }, "192.168.1.20")), false);
-  assert.equal(home.isRelayed(fakeRequest({ [RELAY_HEADER]: `${home.relaySecret}x` })), false);
-  assert.equal(home.isRelayed(fakeRequest({})), false);
+  const seen = [];
+  const server = http.createServer((request, response) => { seen.push([request.headers["x-noyau-home-relay"], home.isRelayed(request)]); response.end(); });
+  const port = await new Promise((resolve) => server.listen(0, "127.0.0.1", () => resolve(server.address().port)));
+  const get = (options) => new Promise((resolve, reject) => http.get({ host: "127.0.0.1", port, ...options }, (response) => { response.resume(); response.on("end", resolve); }).on("error", reject));
+  await get({ agent: home.tunnelAgent });
+  await get({ headers: { "x-noyau-home-relay": "forged", "x-forwarded-for": "203.0.113.9" } });
+  assert.deepEqual(seen, [[undefined, true], ["forged", false]]);
+  const [tunnelPort] = home.tunnelPorts;
+  assert.equal(home.isRelayed({ headers: {}, socket: { remoteAddress: "192.168.1.20", remotePort: tunnelPort } }), false, "same port on another machine");
+  home.tunnelAgent.destroy(); server.closeAllConnections();
+  await new Promise((resolve) => server.close(resolve));
+  for (let index = 0; index < 100 && home.tunnelPorts.size; index += 1) await new Promise((resolve) => setTimeout(resolve, 10));
+  assert.equal(home.tunnelPorts.size, 0, "a closed connection is forgotten");
   assert.equal(home.status().phase, "unpaired");
   await assert.rejects(home.setEnabled(true), /Pair this machine/);
   home.close();
@@ -74,12 +84,14 @@ test("pairing: when a second code is refused, the one on screen still works", as
 test("middleware: relayed request marked HTTPS with the visitor IP, forged header removed", async () => {
   const home = await newHome();
   const middleware = relayedRequestMiddleware(home);
-  const relayed = fakeRequest({ [RELAY_HEADER]: home.relaySecret, "x-forwarded-for": "203.0.113.9" });
+  home.tunnelPorts.add(50_000);
+  const relayed = fakeRequest({ "x-forwarded-for": "203.0.113.9" });
+  relayed.socket.remotePort = 50_000;
   middleware(relayed, null, () => {});
   assert.equal(relayed.noyauHome, true); assert.equal(relayed.secure, true); assert.equal(relayed.ip, "203.0.113.9"); assert.equal(relayed.protocol, "https");
-  const forged = fakeRequest({ [RELAY_HEADER]: "faux", "x-forwarded-for": "6.6.6.6" }, "192.168.1.20");
+  const forged = fakeRequest({ "x-noyau-home-relay": "faux", "x-forwarded-for": "6.6.6.6" }, "192.168.1.20");
   middleware(forged, null, () => {});
-  assert.equal(forged.noyauHome, undefined); assert.equal(forged.headers[RELAY_HEADER], undefined);
+  assert.equal(forged.noyauHome, undefined);
   home.close();
 });
 

@@ -71,7 +71,7 @@ export class E2eEndpoint {
   }
 
   headers(inner) {
-    // localHeaders filters the app's headers (hop-by-hop, x-noyau-home-*, x-forwarded-*) and adds the relay secret.
+    // localHeaders filters the app's headers (hop-by-hop, x-noyau-home-*, x-forwarded-*).
     const headers = this.home.localHeaders({ headers: Array.isArray(inner) ? inner : [], ip: this.head.ip, host: this.head.host });
     headers[E2E_HEADER] = "1";
     return headers;
@@ -123,7 +123,7 @@ export class E2eEndpoint {
     const stream = { credit: STREAM_WINDOW, received: 0, request: null, response: null, retry: null };
     this.streams.set(id, stream);
     const fail = () => { if (this.streams.get(id) !== stream) return; this.streams.delete(id); this.out(FRAME.RESET, id, "local"); };
-    const request = http.request({ host: this.home.localHost, port: this.home.localPort, method, path, headers: this.headers(head.headers) });
+    const request = http.request({ host: this.home.localHost, port: this.home.localPort, method, path, headers: this.headers(head.headers), agent: this.home.tunnelAgent });
     stream.request = request;
     request.on("error", fail);
     request.on("response", (response) => {
@@ -151,7 +151,7 @@ export class E2eEndpoint {
     const headers = this.headers(head.headers);
     const protocols = String(headers["sec-websocket-protocol"] || "").split(",").map((item) => item.trim()).filter(Boolean);
     delete headers["sec-websocket-protocol"];
-    const socket = new WebSocket(`ws://${this.home.localHost}:${this.home.localPort}${path}`, protocols, { headers, maxPayload: 1024 * 1024 });
+    const socket = new WebSocket(`ws://${this.home.localHost}:${this.home.localPort}${path}`, protocols, { headers, maxPayload: 1024 * 1024, createConnection: (options) => this.home.connectLocal(options) });
     let accepted = false;
     socket.on("unexpected-response", (_request, response) => { this.out(FRAME.WS_ACCEPT, id, { status: response.statusCode }); response.resume(); socket.terminate(); });
     socket.on("open", () => {

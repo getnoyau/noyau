@@ -1,0 +1,6 @@
+{
+  "kind": "minor",
+  "en": [
+    "Signing in from the Internet on a new device now waits for your approval on a device you already use, with the same code on both screens. A new device always sends an alert, and \"It was not me\" signs it out. The access key no longer opens Noyau from the Internet, and visitors who are not signed in no longer see the exact version."
+  ]
+}

@@ -64,7 +64,7 @@ export class ApiTokenService {
    * @param {string} profileId
    * @param {{ name?: string, scope?: string, days?: number }} [options]
    */
-  async create(profileId, { name, scope = "agents", days = DEFAULT_LIFETIME_DAYS } = {}) {
+  async create(profileId, { name, scope = "agents", days = DEFAULT_LIFETIME_DAYS } = {}, { deviceId = null } = {}) {
     if (!this.profiles.get(profileId)) throw fail("Unknown profile.", 404);
     const label = String(name || "").trim().replace(/\s+/g, " ").slice(0, 80);
     if (!label) throw fail("Token name is required.");
@@ -77,13 +77,13 @@ export class ApiTokenService {
       const secret = crypto.randomBytes(32).toString("base64url");
       const createdAt = this.now();
       const expiresAt = lifetime ? createdAt + lifetime * DAY_MS : null;
-      await this.store.set(id, { profileId, name: label, scope, createdAt, expiresAt, hash: digest(secret).toString("hex") });
+      await this.store.set(id, { profileId, name: label, scope, createdAt, expiresAt, hash: digest(secret).toString("hex"), ...(deviceId ? { deviceId } : {}) });
       return { id, name: label, profileId, scope, createdAt, expiresAt, token: `${PREFIX}${id}_${secret}` };
     });
   }
 
   // A paired browser extension: same storage and revocation, a narrower allowlist of its own.
-  async createExtension(profileId, { name }) {
+  async createExtension(profileId, { name, deviceId = null }) {
     if (!this.profiles.get(profileId)) throw fail("Unknown profile.", 404);
     const label = String(name || "").trim().replace(/\s+/g, " ").slice(0, 80) || "Chrome extension";
     return this.enqueue(async () => {
@@ -92,7 +92,7 @@ export class ApiTokenService {
       const secret = crypto.randomBytes(32).toString("base64url");
       const createdAt = this.now();
       const expiresAt = createdAt + EXTENSION_LIFETIME_DAYS * DAY_MS;
-      await this.store.set(id, { profileId, name: label, scope: EXTENSION_SCOPE, createdAt, expiresAt, hash: digest(secret).toString("hex") });
+      await this.store.set(id, { profileId, name: label, scope: EXTENSION_SCOPE, createdAt, expiresAt, hash: digest(secret).toString("hex"), ...(deviceId ? { deviceId } : {}) });
       return { id, name: label, profileId, scope: EXTENSION_SCOPE, createdAt, expiresAt, token: `${PREFIX}${id}_${secret}` };
     });
   }
@@ -129,6 +129,8 @@ export class ApiTokenService {
       return true;
     });
   }
+
+  async revokeFrom(profileId, deviceIds) { for (const [id, token] of Object.entries(this.store.all())) if (token.profileId === profileId && deviceIds.has(token.deviceId)) await this.revoke(profileId, id); }
 
   active(id) {
     const entry = this.store.get(id);

@@ -7,6 +7,7 @@ const CLEAR_SESSION_COOKIE = "noyau_session=; HttpOnly; SameSite=Strict; Path=/;
 
 // Authenticated account self-service routes: active login sessions, GDPR export, and self-deletion.
 export function accountRoutes({
+  gate,
   loginSessions,
   loginThrottle,
   loopbackApi,
@@ -33,6 +34,8 @@ export function accountRoutes({
       const session = loginSessions.list(request.profile.id).find((item) => item.id === request.params.id);
       if (!session) return response.status(404).json({ error: "Session not found." });
       await loginSessions.revoke(session.id);
+      // A device signed out from the list is one the person no longer trusts: it needs an approval again.
+      if (session.deviceId) await gate.forgetDevice(request.profile.id, session.deviceId);
       response.json({ ok: true });
     } catch (error) {
       next(error);
@@ -99,6 +102,8 @@ export function accountRoutes({
 
   router.post("/api/auth/sessions/sign-out-others", async (request, response, next) => {
     try {
+      await gate.deviceOf(request);
+      await gate.forgetAll(request.profile.id, { exceptSession: request.loginSessionId });
       const count = await loginSessions.revokeProfile(request.profile.id, { except: request.loginSessionId || "-" });
       response.json({ ok: true, count });
     } catch (error) {

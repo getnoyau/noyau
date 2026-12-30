@@ -9,6 +9,7 @@ import os from "node:os";
 import path from "node:path";
 import tls from "node:tls";
 import WebSocket from "ws";
+import { PROBE_KEY_HEADER } from "./probe-key.js";
 import { EXPOSED_MODES, PROBE_PATH, PROBE_SOCKET_PATH, PROBE_COOKIE } from "../../packages/shared/exposure-logic.js";
 
 export * from "../../packages/shared/exposure-logic.js";
@@ -96,12 +97,12 @@ export function phoneChoices({ url, lan = [], vpn = [], securePort = null }) {
 
 const TLS_ERRORS = new Set(["DEPTH_ZERO_SELF_SIGNED_CERT", "SELF_SIGNED_CERT_IN_CHAIN", "UNABLE_TO_VERIFY_LEAF_SIGNATURE", "UNABLE_TO_GET_ISSUER_CERT_LOCALLY", "CERT_HAS_EXPIRED", "ERR_TLS_CERT_ALTNAME_INVALID", "CERT_UNTRUSTED"]);
 
-function request(url, { ca, timeoutMs }) {
+function request(url, { ca, timeoutMs, probeKey }) {
   return new Promise((resolve, reject) => {
     const target = new URL(url);
     const secure = target.protocol === "https:";
     // Explicit rejectUnauthorized: the check ignores NODE_TLS_REJECT_UNAUTHORIZED.
-    const options = { method: "GET", headers: { accept: "application/json", "user-agent": "noyau-exposure-check" }, timeout: timeoutMs, ...(secure ? { rejectUnauthorized: true, servername: net(target.hostname) ? undefined : target.hostname, ...(ca ? { ca } : {}) } : {}) };
+    const options = { method: "GET", headers: { accept: "application/json", "user-agent": "noyau-exposure-check", ...(probeKey ? { [PROBE_KEY_HEADER]: probeKey } : {}) }, timeout: timeoutMs, ...(secure ? { rejectUnauthorized: true, servername: net(target.hostname) ? undefined : target.hostname, ...(ca ? { ca } : {}) } : {}) };
     const req = (secure ? https : http).request(target, options, (response) => {
       const cert = secure ? response.socket.getPeerCertificate?.() : null;
       let body = "";
@@ -116,13 +117,13 @@ function request(url, { ca, timeoutMs }) {
 }
 const net = (host) => /^[\d.]+$|:/.test(host);
 
-function socketProbe(url, { ca, timeoutMs, instanceId }) {
+function socketProbe(url, { ca, timeoutMs, instanceId, probeKey }) {
   return new Promise((resolve) => {
     const target = new URL(PROBE_SOCKET_PATH, url);
     target.protocol = target.protocol === "https:" ? "wss:" : "ws:";
     let done = false;
     const finish = (result) => { if (done) return; done = true; clearTimeout(timer); try { socket.terminate(); } catch { /* already closed */ } resolve(result); };
-    const socket = new WebSocket(target, { rejectUnauthorized: true, ...(ca ? { ca } : {}), handshakeTimeout: timeoutMs, headers: { origin: new URL(url).origin } });
+    const socket = new WebSocket(target, { rejectUnauthorized: true, ...(ca ? { ca } : {}), handshakeTimeout: timeoutMs, headers: { origin: new URL(url).origin, ...(probeKey ? { [PROBE_KEY_HEADER]: probeKey } : {}) } });
     const timer = setTimeout(() => finish({ ok: false, detail: "No WebSocket response (timed out): does the proxy forward Upgrade and Connection?" }), timeoutMs);
     socket.on("message", (data) => {
       let message = {};
@@ -160,7 +161,7 @@ const certDetail = (cert) => {
  * localCa: Noyau local authority certificate, accepted as a second resort (local network, VPN).
  * Chaque check : { id, ok: true | false | null (avertissement), label, detail }.
  */
-export async function checkAccess(url, { instanceId, mode = "local", behindProxy = false, localCa = null, timeoutMs = 8000, redirected = false } = {}) {
+export async function checkAccess(url, { instanceId, mode = "local", behindProxy = false, localCa = null, probeKey = null, timeoutMs = 8000, redirected = false } = {}) {
   const checks = [];
   const add = (id, ok, label, detail) => checks.push({ id, ok, label, detail });
   let target;
@@ -170,10 +171,10 @@ export async function checkAccess(url, { instanceId, mode = "local", behindProxy
   }
   const probeUrl = new URL(PROBE_PATH, target).href;
   let result = null, ca = null, trust = "public";
-  try { result = await request(probeUrl, { timeoutMs }); }
+  try { result = await request(probeUrl, { timeoutMs, probeKey }); }
   catch (error) {
     if (TLS_ERRORS.has(error.code) && localCa) {
-      try { ca = [...tls.rootCertificates, pemOf(localCa)]; result = await request(probeUrl, { ca, timeoutMs }); trust = "local"; }
+      try { ca = [...tls.rootCertificates, pemOf(localCa)]; result = await request(probeUrl, { ca, timeoutMs, probeKey }); trust = "local"; }
       catch (second) { add("reach", false, "Access", `Unreachable: ${second.message}`); }
     } else if (TLS_ERRORS.has(error.code)) {
       add("certificate", false, "Certificate", `Refused (${error.code}): use a trusted certificate (Let's Encrypt, tunnel, tailscale serve).`);
@@ -188,7 +189,7 @@ export async function checkAccess(url, { instanceId, mode = "local", behindProxy
   if (location && !redirected) {
     const next = new URL(location, probeUrl);
     if (next.protocol === "https:") {
-      const followed = await checkAccess(next.origin + target.pathname.replace(/\/$/, ""), { instanceId, mode, behindProxy, localCa, timeoutMs, redirected: true });
+      const followed = await checkAccess(next.origin + target.pathname.replace(/\/$/, ""), { instanceId, mode, behindProxy, localCa, probeKey, timeoutMs, redirected: true });
       return { ...followed, checks: [{ id: "redirect", ok: null, label: "Address", detail: `${target.origin} redirects to ${next.origin}. Use the destination address directly on your devices.` }, ...followed.checks] };
     }
   }
@@ -232,7 +233,7 @@ export async function checkAccess(url, { instanceId, mode = "local", behindProxy
     }
   }
 
-  const socket = await socketProbe(target.origin + target.pathname.replace(/\/$/, "") + "/", { ca, timeoutMs, instanceId });
+  const socket = await socketProbe(target.origin + target.pathname.replace(/\/$/, "") + "/", { ca, timeoutMs, instanceId, probeKey });
   add("websocket", socket.ok, "WebSocket (terminals)", socket.detail);
   return { url: target.origin + target.pathname.replace(/\/$/, ""), ok: checks.every((check) => check.ok !== false), checks };
 }

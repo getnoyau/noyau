@@ -18,8 +18,9 @@ export function authRoutes({
   authSettings,
   authenticated,
   clearSetupCode,
-  createSessionToken,
   ensureProfileRuntime,
+  exchangesKey = () => false,
+  gate,
   identifierThrottle,
   identifierThrottleKey,
   invitations,
@@ -29,19 +30,26 @@ export function authRoutes({
   loginThrottle,
   primaryProfileId,
   profileService,
-  rememberKnownDevice,
   requestAddress,
   sendAvatar,
   setupCodeMatches,
   signOutEverywhere,
   oidcStatus = () => ({ enabled: false, providerName: "SSO" }),
-  signingSecret,
   signupThrottle,
   throttled,
   tokenMatches,
 }) {
   const router = createRouter();
   const isPickerProfile = (profile) => profileService.isActive(profile.id) && profile.hasPassword;
+
+  const countAttempt = (remote, identifierKey) => { loginThrottle.fail(remote); if (identifierKey) identifierThrottle.fail(identifierKey); };
+  // A new device from the Internet: the same answer whatever the credentials were (device-approval.js).
+  function waitForApproval(request, response, { result, remote, identifier, method }) {
+    const isRight = result.status === "ok";
+    loginAttempts.record({ outcome: isRight ? "blocked" : "failed", address: remote, identifier, method, reason: isRight ? "needs-approval" : "invalid-credentials" });
+    response.status(202).setHeader("Cache-Control", "no-store");
+    response.json(gate.wait(request, { profileId: isRight ? result.profile.id : null, method, remember: Boolean(request.body?.remember) }));
+  }
 
   // Login screen: no account list unless the admin explicitly enables the profile picker (local family use).
   router.get("/api/auth/profiles", (_request, response) => {
@@ -94,7 +102,7 @@ export function authRoutes({
       const profile = await profileService.completeSetup(request.body);
       await clearSetupCode();
       await adminAudit.record({ actorId: profile.id, action: "instance.setup", targetId: profile.id });
-      response.json(await issueSession(request, response, profile, { remember: Boolean(request.body?.remember) }));
+      response.json(await issueSession(request, response, profile, { remember: Boolean(request.body?.remember), method: "setup" }));
     } catch (error) {
       next(error);
     }
@@ -111,7 +119,7 @@ export function authRoutes({
         .toLowerCase()
         .slice(0, MAX_IDENTIFIER_CHARS);
       const identifierKey = identifier
-        ? identifierThrottleKey(request, identifier, profileService.findByIdentifier(identifier), signingSecret)
+        ? identifierThrottleKey(request, identifier, profileService.findByIdentifier(identifier))
         : null;
       // Parallel attempts share the same budget: a check only starts when a failure would still fit in it.
       leave = await enterThrottles([loginThrottle, remote], ...(identifierKey ? [[identifierThrottle, identifierKey]] : []));
@@ -120,6 +128,10 @@ export function authRoutes({
         loginAttempts.record({ outcome: "blocked", address: remote, identifier });
         return;
       }
+      const method = identifier ? "password" : "access-key";
+      // Decided before the check, and counted as an attempt either way: the answer and the limit are the same for a right password.
+      const mustWait = gate.mustWait(request, identifier ? profileService.findByIdentifier(identifier) : primaryProfileId, method);
+      if (mustWait) countAttempt(remote, identifierKey);
       let result;
       if (identifier) {
         result = await profileService.loginAsync(identifier, credential);
@@ -128,7 +140,7 @@ export function authRoutes({
           ? { status: "ok", profile: { ...profileService.getPublic(primaryProfileId), id: primaryProfileId } }
           : { status: "invalid" };
       }
-      const method = identifier ? "password" : "access-key";
+      if (mustWait) return waitForApproval(request, response, { result, remote, identifier, method });
       if (result.status !== "ok") {
         loginThrottle.fail(remote);
         if (identifierKey) identifierThrottle.fail(identifierKey);
@@ -143,7 +155,6 @@ export function authRoutes({
         remember: Boolean(request.body?.remember),
         method,
       });
-      rememberKnownDevice(request, response, result.profile?.id, signingSecret);
       response.json(session);
     } catch (error) {
       next(error);
@@ -173,7 +184,7 @@ export function authRoutes({
       await ensureProfileRuntime(profile.id);
       await adminAudit.record({ actorId: profile.id, action: pending ? "user.signup-request" : "user.signup", targetId: profile.id });
       if (pending) return response.status(202).json({ ok: true, pending: true });
-      response.status(201).json(await issueSession(request, response, profile));
+      response.status(201).json(await issueSession(request, response, profile, { method: "signup" }));
     } catch (error) {
       next(error);
     }
@@ -220,7 +231,7 @@ export function authRoutes({
         action: reset ? "user.password-reset-done" : "user.invite-accept",
         targetId: profile.id,
       });
-      response.json(await issueSession(request, response, profile, { method: reset ? "reset" : "invite" }));
+      response.json(await issueSession(request, response, profile, { method: reset ? "reset" : "invite", invitedBy: entry.createdBy || null }));
     } catch (error) {
       next(error);
     }
@@ -232,10 +243,13 @@ export function authRoutes({
       const remote = requestAddress(request);
       const profileId = request.body?.profileId || null;
       if (!profileId) return response.status(400).json({ error: "Profile ID required." });
-      const identifierKey = identifierThrottleKey(request, String(profileId).toLowerCase(), String(profileId), signingSecret);
+      const identifierKey = identifierThrottleKey(request, String(profileId).toLowerCase(), String(profileId));
       leave = await enterThrottles([loginThrottle, remote], [identifierThrottle, identifierKey]);
       if (throttled(response, loginThrottle.retryAfter(remote), identifierThrottle.retryAfter(identifierKey))) return;
+      const mustWait = gate.mustWait(request, String(profileId), "password");
+      if (mustWait) countAttempt(remote, identifierKey);
       const result = await profileService.loginAsync(profileId, request.body?.password || request.body?.token);
+      if (mustWait) return waitForApproval(request, response, { result, remote, identifier: String(profileId), method: "password" });
       if (result.status !== "ok") {
         loginThrottle.fail(remote);
         identifierThrottle.fail(identifierKey);
@@ -248,7 +262,6 @@ export function authRoutes({
       loginThrottle.clear(remote);
       identifierThrottle.clear(identifierKey);
       const session = await issueSession(request, response, result.profile);
-      rememberKnownDevice(request, response, result.profile?.id, signingSecret);
       response.json(session);
     } catch (error) {
       next(error);
@@ -269,20 +282,24 @@ export function authRoutes({
     }
   });
 
-  router.get("/api/auth/session", (request, response) => {
+  router.get("/api/auth/session", async (request, response, next) => {
+    try {
     // An agent token must not be swapped for its owner's login token (that would escape the agent route policy).
     const ok = authenticated(request)
       && !request.agentSessionId
       && profileService.isActive(request.sessionProfileId || primaryProfileId);
     const profile = ok ? profileService.getPublic(request.sessionProfileId || primaryProfileId) : null;
+    // The access key is never handed back. An app or a page that still holds it gets a registered session instead, once.
+    if (ok && request.masterAuthenticated) {
+      return response.json({ authenticated: true, ...(exchangesKey(request) ? await issueSession(request, response, { ...profile, id: primaryProfileId }, { remember: true, method: "access-key" }) : {}), profile });
+    }
+    if (ok) await gate.keepKnown(request, response);
     // A web page never gets the token back: it authenticates with the HttpOnly cookie only.
     if (!sessionTokenExposable(request)) {
       return response.status(ok ? 200 : 401).json({ authenticated: ok, profile });
     }
-    const token = ok && profile
-      ? (request.rawSessionToken || createSessionToken({ profileId: profile.id, issuedAt: Date.now() }, signingSecret))
-      : null;
-    response.status(ok ? 200 : 401).json({ authenticated: ok, profile, token });
+    response.status(ok ? 200 : 401).json({ authenticated: ok, profile, token: (ok && request.loginSessionId && request.rawSessionToken) || null });
+    } catch (error) { next(error); }
   });
 
   return router;

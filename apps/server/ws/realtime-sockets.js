@@ -91,6 +91,7 @@ export function createRealtimeSockets({
   liveConnections,
   nativeWebSocketTickets,
   noteRefusedHost,
+  isProbeAllowed = () => true,
   noyauHome,
   primaryProfileId,
   profileService,
@@ -249,7 +250,6 @@ export function createRealtimeSockets({
 
   async function handleUpgrade(request, socket, head) {
     const relayed = noyauHome.isRelayed(request);
-    if (!relayed) delete request.headers["x-noyau-home-relay"];
     if (!relayed && !hostAllowed(request.headers.host)) {
       noteRefusedHost(request.headers.host);
       refuseUpgrade(socket);
@@ -262,7 +262,7 @@ export function createRealtimeSockets({
 
     // Public exposure check probe: verifies WebSocket traversal through any reverse proxy.
     if (url.pathname === "/ws/exposure-probe") {
-      probeSocket(probeSockets, request, socket, head, instanceId);
+      probeSocket(probeSockets, request, socket, head, isProbeAllowed(request) ? instanceId : null);
       return;
     }
     // Runner tunnel: uses its own runner token over TLS (or loopback behind a TLS-terminating proxy).

@@ -10,14 +10,16 @@ import { memoryLimitMb } from "./agent-slice.js";
 import { parseHostList } from "./host-guard.js";
 import { writeJsonAtomic } from "./json-file.js";
 
-const SERVER_DEFAULTS = Object.freeze({ port: 4242, httpsPort: 4243, host: "127.0.0.1", behindProxy: false, publicUrl: "", trustProxy: "loopback", exposure: "local", tlsCert: "", tlsKey: "", allowedHosts: [], testMachine: "", agentMemoryLimit: "" });
+const SERVER_DEFAULTS = Object.freeze({ port: 4242, httpsPort: 4243, host: "127.0.0.1", behindProxy: false, publicUrl: "", trustProxy: "loopback", exposure: "local", tlsCert: "", tlsKey: "", allowedHosts: [], testMachine: "", agentMemoryLimit: "", remoteAccessKey: false });
 export const SERVER_KEYS = Object.keys(SERVER_DEFAULTS);
-const ENV = { port: "PORT", httpsPort: "NOYAU_HTTPS_PORT", host: "HOST", behindProxy: "NOYAU_BEHIND_PROXY", publicUrl: "NOYAU_PUBLIC_URL", trustProxy: "NOYAU_TRUST_PROXY", exposure: "NOYAU_EXPOSURE", allowedHosts: "NOYAU_ALLOWED_HOSTS", tlsCert: "NOYAU_TLS_CERT_FILE", tlsKey: "NOYAU_TLS_KEY_FILE", testMachine: "NOYAU_TEST_MACHINE", agentMemoryLimit: "NOYAU_AGENT_MEMORY_LIMIT" };
+// Changed only by someone on the computer (the noyau command, server.json, the environment), never over HTTP.
+export const LOCAL_ONLY_KEYS = new Set(["remoteAccessKey"]);
+const ENV = { port: "PORT", httpsPort: "NOYAU_HTTPS_PORT", host: "HOST", behindProxy: "NOYAU_BEHIND_PROXY", publicUrl: "NOYAU_PUBLIC_URL", trustProxy: "NOYAU_TRUST_PROXY", exposure: "NOYAU_EXPOSURE", allowedHosts: "NOYAU_ALLOWED_HOSTS", tlsCert: "NOYAU_TLS_CERT_FILE", tlsKey: "NOYAU_TLS_KEY_FILE", testMachine: "NOYAU_TEST_MACHINE", agentMemoryLimit: "NOYAU_AGENT_MEMORY_LIMIT", remoteAccessKey: "NOYAU_REMOTE_ACCESS_KEY" };
 const TEST_MACHINE_MAX_CHARS = 200;
 // Below this a single agent would already crawl.
 const MIN_AGENT_MEMORY_MB = 2048;
 const EXPOSURES = ["local", "vpn", "tunnel", "proxy", "direct"];
-const KEY_LIST = "port, https-port, host, behind-proxy, public-url, trust-proxy, exposure, tls-cert, tls-key, allowed-hosts, test-machine, agent-memory-limit";
+const KEY_LIST = "port, https-port, host, behind-proxy, public-url, trust-proxy, exposure, tls-cert, tls-key, allowed-hosts, test-machine, agent-memory-limit, remote-access-key";
 // Names accepted by the installer and docker-compose besides the historical names.
 const ENV_ALIASES = { port: ["NOYAU_PORT"], host: ["NOYAU_HOST"] };
 // NOYAU_HOST before HOST: openSUSE (/etc/profile) and tcsh export HOST=<machine name>, which is not a chosen address.
@@ -88,7 +90,7 @@ export function parseServerValue(key, value) {
     if (!text || net.isIP(text) === 0 && !/^(localhost|[a-zA-Z0-9.-]+)$/.test(text)) throw invalidSetting(`${key}: invalid address (e.g. 0.0.0.0 for the local network or 127.0.0.1 for this machine only).`);
     return text;
   }
-  if (name === "behindProxy") return truthy(value);
+  if (name === "behindProxy" || name === "remoteAccessKey") return truthy(value);
   if (name === "publicUrl") {
     const text = String(value || "").trim().replace(/\/+$/, "");
     if (!text) return "";

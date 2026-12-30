@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Noyau Connect on the instance side: Ed25519 identity, account pairing, outbound tunnel to the relay (no open port).
-// Subdomain visitors arrive through the tunnel and are replayed as HTTP on the loopback, marked with a startup secret.
+// Subdomain visitors arrive through the tunnel and are replayed as HTTP on the loopback, recognized by the connection the tunnel opened.
 import crypto from "node:crypto";
 import fs from "node:fs/promises";
 import http from "node:http";
+import net from "node:net";
 import path from "node:path";
 import WebSocket from "ws";
 import { CLOSE, CREDIT_STEP, FRAME, MAX_CHUNK, PROTOCOL_VERSION, STREAM_WINDOW, creditPayload, creditValue, decodeFrame, encodeFrame, forwardableHeaders, frameJson, signedMessage } from "../../packages/shared/noyau-home-protocol.js";
@@ -16,7 +17,6 @@ import { swallow } from "./observability.js";
 export const localFingerprint = (publicKey) => crypto.createHash("sha256").update(Buffer.from(String(publicKey), "base64url")).digest("hex").slice(0, 16).toUpperCase().match(/.{4}/g).join(" ");
 
 export const DEFAULT_RELAY = "https://relay.getnoyau.com";
-export const RELAY_HEADER = "x-noyau-home-relay";
 const STATE_VERSION = 1;
 const nonce = () => crypto.randomBytes(18).toString("base64url");
 const RESPONSE_SKIP = new Set(["connection", "keep-alive", "transfer-encoding", "upgrade", "proxy-connection"]);
@@ -24,8 +24,10 @@ const RESPONSE_SKIP = new Set(["connection", "keep-alive", "transfer-encoding", 
 export class NoyauHome {
   constructor({ dataDir, relayUrl = process.env.NOYAU_HOME_RELAY || DEFAULT_RELAY, localPort, localHost = "127.0.0.1", name = "Noyau", fetchImpl = fetch, log = console, onChange = () => {}, WebSocketImpl = WebSocket }) {
     Object.assign(this, { dir: path.join(dataDir, "noyau-home"), relayUrl: String(relayUrl).replace(/\/+$/, ""), localPort, localHost, defaultName: name, fetchImpl, log, onChange, WebSocketImpl });
-    // Secret specific to this startup: only the tunnel bridge knows it, so the server recognizes relayed requests.
-    this.relaySecret = crypto.randomBytes(32).toString("base64url");
+    // Local ports of the connections the tunnel itself opened to this server: the only proof that a request was relayed.
+    this.tunnelPorts = new Set();
+    this.tunnelAgent = new http.Agent({ keepAlive: true });
+    this.tunnelAgent.createConnection = (options) => this.connectLocal(options);
     this.state = { version: STATE_VERSION, enabled: false };
     this.connection = { phase: "off", error: "", connectedAt: null, push: { ios: false, android: false } };
     this.streams = new Map(); this.sockets = new Map(); this.pushWaits = new Map();
@@ -68,13 +70,19 @@ export class NoyauHome {
   sign(message, key = this.key) { return crypto.sign(null, Buffer.from(message), key.privateKey).toString("base64url"); }
 
   publicHost() { try { return this.state.url ? new URL(this.state.url).host.toLowerCase() : ""; } catch { return ""; } }
-  // Request arrived through the tunnel: exact secret and local socket (nobody else reaches the loopback with this secret).
+  /** Connection from the tunnel to the local server, known by its port before the first byte leaves. */
+  connectLocal(options) {
+    const socket = net.connect({ ...options, path: undefined });
+    let port = null;
+    socket.once("connect", () => { port = socket.localPort; this.tunnelPorts.add(port); });
+    socket.once("close", () => { if (port !== null) this.tunnelPorts.delete(port); });
+    return socket;
+  }
+
+  // Told by the connection, never by a header: a lost or forged header changes nothing.
   isRelayed(req) {
-    const given = String(req.headers[RELAY_HEADER] || "");
     const remote = req.socket?.remoteAddress || "";
-    if (!given || !["127.0.0.1", "::1", "::ffff:127.0.0.1"].includes(remote)) return false;
-    const left = Buffer.from(given); const right = Buffer.from(this.relaySecret);
-    return left.length === right.length && crypto.timingSafeEqual(left, right);
+    return ["127.0.0.1", "::1", "::ffff:127.0.0.1"].includes(remote) && this.tunnelPorts.has(req.socket.remotePort);
   }
 
   status() {
@@ -229,7 +237,7 @@ export class NoyauHome {
     this.setPhase(phase);
   }
 
-  close() { this.closed = true; clearTimeout(this.pollTimer); this.disconnect("off"); }
+  close() { this.closed = true; clearTimeout(this.pollTimer); this.disconnect("off"); this.tunnelAgent.destroy(); }
 
   control(text) {
     if (text === "pong") { this.lastPong = Date.now(); return; }
@@ -266,7 +274,6 @@ export class NoyauHome {
     headers.host = this.publicHost() || head.host;
     headers["x-forwarded-for"] = /^[0-9a-fA-F:.]{2,45}$/.test(String(head.ip || "")) ? head.ip : "0.0.0.0";
     headers["x-forwarded-proto"] = "https";
-    headers[RELAY_HEADER] = this.relaySecret;
     return headers;
   }
 
@@ -307,7 +314,7 @@ export class NoyauHome {
     const stream = { credit: STREAM_WINDOW, received: 0, request: null, response: null };
     this.streams.set(id, stream);
     const fail = () => { if (!this.streams.has(id)) return; this.streams.delete(id); this.send(FRAME.RESET, id, "local"); };
-    const request = http.request({ host: this.localHost, port: this.localPort, method: head.method, path: String(head.path || "/").startsWith("/") ? head.path : "/", headers: this.localHeaders(head) });
+    const request = http.request({ host: this.localHost, port: this.localPort, method: head.method, path: String(head.path || "/").startsWith("/") ? head.path : "/", headers: this.localHeaders(head), agent: this.tunnelAgent });
     stream.request = request;
     request.on("error", fail);
     request.on("response", (response) => {
@@ -334,7 +341,7 @@ export class NoyauHome {
     const headers = this.localHeaders(head);
     const protocols = String(headers["sec-websocket-protocol"] || "").split(",").map((item) => item.trim()).filter(Boolean);
     delete headers["sec-websocket-protocol"];
-    const socket = new WebSocket(`ws://${this.localHost}:${this.localPort}${String(head.path || "/").startsWith("/") ? head.path : "/"}`, protocols, { headers, maxPayload: 1024 * 1024 });
+    const socket = new WebSocket(`ws://${this.localHost}:${this.localPort}${String(head.path || "/").startsWith("/") ? head.path : "/"}`, protocols, { headers, maxPayload: 1024 * 1024, createConnection: (options) => this.connectLocal(options) });
     let accepted = false;
     socket.on("unexpected-response", (_request, response) => { this.send(FRAME.WS_ACCEPT, id, { status: response.statusCode }); response.resume(); socket.terminate(); });
     socket.on("open", () => { accepted = true; this.sockets.set(id, socket); this.send(FRAME.WS_ACCEPT, id, { status: 101, protocol: socket.protocol || "" }); });

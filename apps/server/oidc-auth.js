@@ -541,7 +541,7 @@ const stateCookie = (value, maxAge, secure) => `${STATE_COOKIE}=${value}; HttpOn
 
 const sessionCookie = (token, secure) => `noyau_session=${encodeURIComponent(token)}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${SESSION_MAX_AGE_SECONDS}${secure ? "; Secure" : ""}`;
 
-export function oidcPublicRoutes({ service, secret, throttle, audit = null, openSession = null, secureCookie = () => true, originOf = requestOrigin }) {
+export function oidcPublicRoutes({ service, secret, throttle, audit = null, openSession = null, waitFor = () => null, secureCookie = () => true, originOf = requestOrigin }) {
   const router = express.Router();
   const remoteKey = (request) => `oidc:${request.ip || request.socket.remoteAddress || "unknown"}`;
 
@@ -578,12 +578,15 @@ export function oidcPublicRoutes({ service, secret, throttle, audit = null, open
       });
       throttle?.clear?.(remoteKey(request));
       if (result.invited) await audit?.record({ actorId: result.profileId, action: "user.invite-accept", targetId: result.profileId });
-      const session = openSession ? await openSession(request, result.profileId, "oidc") : null;
+      // The fragment never reaches a server or a log; the page reads it once and shows the code.
+      const waiting = result.invited ? null : waitFor(request, result.profileId);
+      if (waiting) return response.redirect(302, `/#device-approval=${encodeURIComponent(JSON.stringify(waiting))}`);
+      const session = openSession ? await openSession(request, response, result.profileId, result.invited ? "invite" : "oidc") : null;
       const token = createSessionToken({
         profileId: result.profileId,
         ...(session ? { issuedAt: session.createdAt, sessionId: session.id } : {}),
       }, secret);
-      response.set("Set-Cookie", [clearState, sessionCookie(token, secureCookie(request))]);
+      response.append("Set-Cookie", sessionCookie(token, secureCookie(request)));
       response.redirect(302, "/");
     } catch (error) {
       if (error.statusCode === 401) throttle?.fail?.(remoteKey(request));

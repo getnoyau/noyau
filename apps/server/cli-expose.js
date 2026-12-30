@@ -4,6 +4,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { readServerConfig, resolveServerConfig } from "./server-config.js";
 import { checkAccess, exposureCommands, phoneUrl } from "./exposure.js";
+import { createProbeKey } from "./probe-key.js";
 import { lanAddresses } from "./setup-status.js";
 
 const MODE_LABELS = { local: "Local network only", vpn: "VPN (Tailscale, WireGuard)", tunnel: "Tunnel without an open port (Cloudflare)", proxy: "Reverse proxy (Caddy, Nginx)", direct: "Built-in HTTPS, open port" };
@@ -39,7 +40,8 @@ export async function runExpose({ args, dataDir, log = console.log, env = proces
     if (!instanceId) { log("Noyau has not started with this data folder yet: start it, then run the check again."); return 1; }
     // Same authority as the server: NOYAU_CA_CERT if the environment imposes a certificate, otherwise the data folder's.
     const localCa = await fs.readFile(env.NOYAU_CA_CERT || path.join(dataDir, "tls", "ca-cert.cer")).catch(() => null);
-    const result = await check(target || url, { instanceId, mode: config.exposure, behindProxy: config.behindProxy, localCa });
+    const accessToken = (await fs.readFile(path.join(dataDir, "access-token"), "utf8").catch(() => "")).trim();
+    const result = await check(target || url, { instanceId, mode: config.exposure, behindProxy: config.behindProxy, localCa, probeKey: accessToken ? createProbeKey(accessToken) : null });
     log(json ? JSON.stringify(result, null, 2) : formatCheck(result));
     return result.ok ? 0 : 1;
   }

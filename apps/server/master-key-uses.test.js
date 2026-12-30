@@ -57,16 +57,19 @@ const NOTHING_STORED = [
   "accessToken: createHttpAuthService",
   "accessToken: createIdentityCheck < authDeviceRoutes", // checks a password or a passkey, writes nothing
   "accessToken: createIdentityCheck < easyAddressRoutes", // the same
+  "accessToken: createIdentityCheck < deviceApprovalRoutes", // the same check
+  "accessToken: createProbeKey < registerExposureRoutes", // key of one probe, sent and forgotten
   "accessToken: if",
   "accessToken: loadSigningSecret",
   "accessToken: passkeyManageRoutes",
+  "accessToken: probeKeyMatches",
   "accessToken: publicErrorMessage < response.status(status).json",
   "accessToken: sessionHistoryRoutes",
   "accessToken: updateRoutes",
   "accessTokenState: const accessToken",
   "accessTokenState: if",
+  "signingSecret: KnownDevices (known-devices.json)", // signs cookies; the file holds no key and no seal
   "signingSecret: agentToken < TmuxController",
-  "signingSecret: authRoutes",
   "signingSecret: biometricSessionRoutes",
   "signingSecret: createHttpAuthService",
   "signingSecret: createSessionToken < WifiPairing",
@@ -107,7 +110,7 @@ test("a new store, a second file or a renamed key is noticed", () => {
 const CRYPTO = /createCipheriv|createHmac|hkdf|createSign\b|subtle\.(encrypt|sign|importKey)|new SecretBox\b|SealedAccountStore\b|\bcipherKey\(|\bseal\(|\b(read|load)SigningSecret\(/;
 const FILES = {
   "access key or signing key, carried over": ["automations.js", "biometric-auth.js", "linear-client.js", "linked-environments.js", "master-key-rotation.js", "mcp-oauth-gateway.js", "onenote.js", "passkey-auth.js"],
-  "access key or signing key, nothing stored": ["agent-tokens.js", "index.js", "known-device.js", "security.js"],
+  "access key or signing key, nothing stored": ["agent-tokens.js", "index.js", "known-device.js", "probe-key.js", "security.js"],
 };
 const OWN_KEY = {
   "backup/format.js": "random key of each backup repository, wrapped by its random recovery key",
@@ -117,6 +120,7 @@ const OWN_KEY = {
   "comments/social-reply-senders.js": "random key file per network",
   "comments/youtube-sender.js": "random key file",
   "credential-broker.js": "random key file",
+  "device-approval.js": "random key made at start",
   "gateway-store.js": "random key file",
   "git-accounts.js": "random key file, through SealedAccountStore",
   "google/google-connect.js": "random key file",

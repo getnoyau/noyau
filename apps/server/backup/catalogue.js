@@ -30,7 +30,7 @@ const DATA = new Map([
   ...names("project-files project-files-trash").map((name) => [name, "projectFiles"]),
   ...names(`access-setups.json access-token api-tokens.json biometric-devices.json calendar-subscriptions.json
     credential-broker credential-mirrors git-accounts google invitations.json jira-accounts linear-accounts.json
-    linked-environments.json login-sessions.json mcp-oauth-tokens.json mcp-servers.json native-push-devices.json noyau-home oidc passkeys.json
+    known-devices.json linked-environments.json login-sessions.json mcp-oauth-tokens.json mcp-servers.json native-push-devices.json noyau-home oidc passkeys.json
     push-subscriptions.json signing-key ssh-agent ssh-relay telegram tls ui-signing-key.pem vapid.json vault`).map((name) => [name, "secrets"]),
   // Rebuilt, temporary, or secrets meant to be used once.
   // Written by a restore: a copy of it must not decide what the next one may do.

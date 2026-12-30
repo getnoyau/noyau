@@ -57,7 +57,7 @@ export class PasskeyService {
     return { challengeId: this.issue("register", { challenge: options.challenge, profileId, rpID, stamp: this.stamp(profileId) }), options };
   }
 
-  async register(profileId, { challengeId, response, name } = {}, { origin }) {
+  async register(profileId, { challengeId, response, name } = {}, { origin, deviceId = null }) {
     const pending = this.take(challengeId, "register");
     if (pending.profileId !== profileId) throw fail("Request expired. Try again.", 401);
     let verification;
@@ -70,7 +70,7 @@ export class PasskeyService {
       if (this.list(profileId).length >= PASSKEY_LIMIT) throw fail("At most ten passkeys; revoke an old key first.", 409);
       if (Object.values(this.store.all()).some((key) => key.credentialId === credential.id)) throw fail("This passkey is already registered.", 409);
       const id = crypto.randomUUID(); const createdAt = this.now();
-      const record = { profileId, credentialId: credential.id, publicKey: isoBase64URL.fromBuffer(credential.publicKey), counter: credential.counter, transports: credential.transports || response?.response?.transports || [], name: String(name || "Appareil").trim().slice(0, 80) || "Appareil", deviceType: credentialDeviceType, backedUp: Boolean(credentialBackedUp), createdAt, lastUsedAt: null, stamp: pending.stamp };
+      const record = { profileId, credentialId: credential.id, publicKey: isoBase64URL.fromBuffer(credential.publicKey), counter: credential.counter, transports: credential.transports || response?.response?.transports || [], name: String(name || "Appareil").trim().slice(0, 80) || "Appareil", deviceType: credentialDeviceType, backedUp: Boolean(credentialBackedUp), createdAt, lastUsedAt: null, stamp: pending.stamp, ...(deviceId ? { deviceId } : {}) };
       await this.store.set(id, record);
       return { id, name: record.name, createdAt };
     });
@@ -103,6 +103,7 @@ export class PasskeyService {
     this.queue = write; return write;
   }
 
+  async revokeFrom(profileId, deviceIds) { for (const [id, key] of Object.entries(this.store.all())) if (key.profileId === profileId && deviceIds.has(key.deviceId)) await this.revoke(profileId, id); }
   async revoke(profileId, id) { const write = this.queue.catch(() => {}).then(async () => { if (this.store.get(id)?.profileId === profileId) await this.store.remove(id); }); this.queue = write; return write; }
 }
 
@@ -140,9 +141,9 @@ export function passkeySessionRoutes({ service, profiles, secret, throttle, rp =
     try {
       const identity = await service.authenticate(request.body || {}, { origin: rp(request).origin });
       throttle.clear(remoteKey(request));
-      const session = openSession ? await openSession(request, identity.profileId, "passkey") : null;
+      const session = openSession ? await openSession(request, response, identity.profileId, "passkey") : null;
       const token = createSessionToken({ profileId: identity.profileId, passkeyId: identity.passkeyId, ...(session ? { issuedAt: session.createdAt, sessionId: session.id } : {}) }, secret);
-      response.set("Set-Cookie", sessionCookie(token, secureCookie(request)));
+      response.append("Set-Cookie", sessionCookie(token, secureCookie(request)));
       response.json(withoutWebToken(request, { ok: true, profile: profiles.resolve(identity.profileId), token, expiresAt: session?.expiresAt || Date.now() + SESSION_MAX_AGE_MS }));
     } catch (error) {
       if (error.statusCode === 401) throttle.fail(remoteKey(request));
@@ -153,7 +154,7 @@ export function passkeySessionRoutes({ service, profiles, secret, throttle, rp =
 }
 
 // Signed-in profile routes: list, add (after a recent password sign-in or confirmed password), revocation.
-export function passkeyManageRoutes({ service, profiles, secret, signingSecret = secret, throttle, rp = relyingParty, now = () => Date.now() }) {
+export function passkeyManageRoutes({ service, profiles, secret, signingSecret = secret, throttle, rp = relyingParty, now = () => Date.now(), deviceOf = async () => null }) {
   const router = express.Router();
   const freshPasswordSession = (request) => {
     const session = verifySessionToken(request.rawSessionToken, signingSecret, SESSION_MAX_AGE_MS, now());
@@ -176,7 +177,7 @@ export function passkeyManageRoutes({ service, profiles, secret, signingSecret =
     try { response.json(await service.registrationOptions(request.profile.id, { rpID: rp(request).rpID })); } catch (error) { next(error); }
   });
   router.post("/", async (request, response, next) => {
-    try { response.set("Cache-Control", "no-store").status(201).json(await service.register(request.profile.id, request.body || {}, { origin: rp(request).origin })); }
+    try { response.set("Cache-Control", "no-store").status(201).json(await service.register(request.profile.id, request.body || {}, { origin: rp(request).origin, deviceId: (await deviceOf(request))?.id || null })); }
     catch (error) { next(error); }
   });
   router.delete("/:id", async (request, response, next) => { try { await service.revoke(request.profile.id, request.params.id); response.sendStatus(204); } catch (error) { next(error); } });

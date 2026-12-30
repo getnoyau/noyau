@@ -3,7 +3,7 @@ import { noApiToken } from "../http/no-api-token.js";
 import { createRouter } from "./router.js";
 
 // Signed-in devices that unlock with biometrics, and the account's API tokens.
-export function authDeviceRoutes({ apiTokens, biometricAuth, enrollThrottle, identityCheck, requestAddress }) {
+export function authDeviceRoutes({ deviceOf = async () => null, apiTokens, biometricAuth, enrollThrottle, identityCheck, requestAddress }) {
   const router = createRouter();
   router.get("/api/auth/biometric/devices", (request, response) => {
     response.set("Cache-Control", "no-store").json({ devices: biometricAuth.list(request.profile.id) });
@@ -13,7 +13,7 @@ export function authDeviceRoutes({ apiTokens, biometricAuth, enrollThrottle, ide
     const retry = enrollThrottle.retryAfter(remote);
     if (retry) return response.status(429).set("Retry-After", String(retry)).json({ error: "Too many attempts. Try again later.", code: "RATE_LIMITED" });
     try {
-      const device = await biometricAuth.enroll(request.profile.id, request.body);
+      const device = await biometricAuth.enroll(request.profile.id, request.body, { deviceId: (await deviceOf(request))?.id || null });
       enrollThrottle.clear(remote);
       response.set("Cache-Control", "no-store").status(201).json(device);
     } catch (error) {
@@ -45,7 +45,7 @@ export function authDeviceRoutes({ apiTokens, biometricAuth, enrollThrottle, ide
   router.post("/api/auth/api-tokens", noApiToken, async (request, response, next) => {
     try {
       if (!request.masterAuthenticated) await identityCheck.confirm(request);
-      const token = await apiTokens.create(request.profile.id, request.body);
+      const token = await apiTokens.create(request.profile.id, request.body, { deviceId: (await deviceOf(request))?.id || null });
       response.set("Cache-Control", "no-store").status(201).json(token);
     } catch (error) {
       next(error);

@@ -26,7 +26,7 @@ test("own password change and identifier lockout", { skip: !hasTmux && "tmux mis
   assert.equal((await sam("PATCH", "/api/profiles/sam", { json: { password: "nouveau-secret-42", currentPassword: "faux-mot-de-passe" } })).status, 403);
   const changed = await sam("PATCH", "/api/profiles/sam", { json: { password: "nouveau-secret-42", currentPassword: "motdepasse-test-1" } });
   assert.equal(changed.status, 200, JSON.stringify(changed.data));
-  assert.equal((await login("nouveau-secret-42", known)).status, 200);
+  assert.equal((await login("nouveau-secret-42", known)).status, 429, "a new password also forgets the other devices");
 });
 
 test("parallel wrong passwords share one budget", { skip: !hasTmux && "tmux missing", timeout: 120_000 }, async (t) => {

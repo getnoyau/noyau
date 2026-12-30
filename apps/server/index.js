@@ -464,7 +464,14 @@ import { SystemResourcesService, processTable, sessionProcesses } from "./system
 import { LoginSessions } from "./login-sessions.js";
 import { createVoiceBroadcast } from "./voice-broadcast.js";
 import { createVoiceHolder } from "./voice-holder.js";
-import { identifierThrottleKey, rememberKnownDevice } from "./known-device.js";
+import { KnownDevices } from "./known-device.js";
+import { DeviceApprovals, formatCode } from "./device-approval.js";
+import { createInternetCheck, visitorAddress } from "./request-origin.js";
+import { createSignInGate } from "./sign-in-gate.js";
+import { isAppOrPage, REMOTE_KEY_REFUSED, remoteKeyJournal } from "./remote-key.js";
+import { createProbeKey, PROBE_KEY_HEADER, probeKeyMatches } from "./probe-key.js";
+import { deviceApprovalPublicRoutes, deviceApprovalRoutes, lastingAccessAlerts } from "./routes/device-approval.js";
+import { EXPOSED_MODES } from "../../packages/shared/exposure-logic.js";
 import { createLoginThrottle, createSessionToken, loadAccessToken, loadSigningSecret, SESSION_MAX_AGE_MS, verifyPasswordAsync } from "./security.js";
 import { isMainScript } from "../../scripts/main-script.mjs";
 
@@ -670,6 +677,8 @@ const invitations = new Invitations({ store: invitationStore });
 const loginSessionStore = new SessionStore(path.join(dataDir, "login-sessions.json"));
 await loginSessionStore.load();
 const loginSessions = new LoginSessions({ store: loginSessionStore });
+const knownDevices = new KnownDevices({ file: path.join(dataDir, "known-devices.json"), secret: signingSecret });
+await knownDevices.load();
 // The account picker is for local shared instances; signup may be closed, open, or approval-based.
 const authSettingsStore = new SessionStore(path.join(dataDir, "auth-settings.json"));
 await authSettingsStore.load();
@@ -2503,9 +2512,27 @@ const loginAttempts = new LoginAttempts();
 const serverStartedAt = Date.now();
 const healthMonitor = new HealthMonitor({ startedAt: serverStartedAt });
 const clientErrors = new ClientErrorLog();
+const fromInternet = createInternetCheck({
+  isRelayed: (request) => noyauHome.isRelayed(request), exposure: serverConfig.exposure, behindProxy: serverConfig.behindProxy,
+  trusts: (address) => Boolean(app.get("trust proxy fn")?.(address, 0)),
+});
+const deviceApprovals = new DeviceApprovals({
+  // The code is there to compare. The notification only opens Noyau: Allow is pressed on the signed-in screen.
+  notify: ({ id, device, address, code, profileId }) => push.send({ title: "New device wants to sign in", body: `${device} · ${address} · code ${formatCode(code)}. Open Noyau to allow or refuse it.`, kind: "waiting", tag: `device-approval-${id}`, url: "/" }, profileId, null, { everywhere: true }),
+  audit: (action, details) => { void adminAudit.record({ actorId: details.profileId, action, targetId: details.profileId, details }); },
+});
+const signInGate = createSignInGate({
+  devices: knownDevices, approvals: deviceApprovals, loginSessions, fromInternet, addressOf: (request) => visitorAddress(request, requestAddress(request)),
+  isEnabled: () => authSettingsStore.get("deviceApproval")?.on !== false,
+  notify: (profileId, entry, options) => reminders.notify(profileId, entry, options),
+  credentials: [passkeyAuth, biometricAuth, apiTokens].map((service) => (profileId, ids) => service.revokeFrom(profileId, ids)),
+});
 const httpAuth = createHttpAuthService({
   accessToken, apiTokens, biometricAuth, buildGrantSecret, cancelPairings: (profileId) => extensionPairing.cancel(profileId),
   getSocketServers: () => [sockets, voiceSockets, sessionChangeSockets],
+  forgetDevices: signInGate.forgetAll, enter: signInGate.enter, fromInternet, allowsRemoteKey: () => serverConfig.remoteAccessKey,
+  // Never the key itself. One entry per route family and device type an hour: a client that retries must not fill the journal.
+  onRemoteKey: remoteKeyJournal((details) => adminAudit.record({ actorId: null, action: "access-key.refused", details })),
   loginSessions, moduleOwned, moduleService, passkeyAuth, getPluginApiTokens: () => pluginApiTokens, plugins,
   getTelegramApiTokens: () => telegramApiTokens, telegramAllowed: (profileId) => Boolean(telegram.store.token(profileId)),
   primaryProfileId, profileActivity, profileService, signingSecret, store,
@@ -2523,6 +2550,8 @@ app.set("strict routing", true);
 const loginThrottle = createLoginThrottle({ limit: 20 });
 const identifierThrottle = createLoginThrottle({ limit: 5 });
 const signupThrottle = createLoginThrottle({ limit: 5, windowMs: 60 * 60 * 1000 });
+// No session and from the Internet: gets no version, certificate or address details.
+const isStranger = (request) => fromInternet(request) && !authenticated(request);
 const nativeWebSocketTickets = new NativeWebSocketTickets();
 app.disable("x-powered-by");
 app.use(requestIdMiddleware);
@@ -2596,19 +2625,21 @@ app.use((request, response, next) => {
   response.status(403).json({ error: "Request refused: it does not come from the Noyau interface.", code: "cross-site" });
 });
 // Same short lifetime as before, but each device now has its own revocable entry in loginSessions.
-const openDeviceSession = async (request, profileId, method) => {
-  const session = await loginSessions.create(profileId, { userAgent: request.headers["user-agent"], address: requestAddress(request), method, ttlMs: SESSION_MAX_AGE_MS });
+const openDeviceSession = async (request, response, profileId, method, { deviceId = null } = {}) => {
+  const session = await signInGate.enter(request, response, profileId, { method, deviceId, ttlMs: SESSION_MAX_AGE_MS });
   profileActivity.touch(profileId, "login");
   return session;
 };
 app.use("/api/auth/passkey", passkeySessionRoutes({ service: passkeyAuth, profiles: profileService, secret: signingSecret, throttle: createLoginThrottle(), openSession: openDeviceSession }));
 app.use("/api/auth/biometric", biometricSessionRoutes({ service: biometricAuth, profiles: profileService, secret: signingSecret, throttle: createLoginThrottle(), openSession: openDeviceSession }));
-app.use("/api/auth/oidc", oidcPublicRoutes({ service: oidcAuth, secret: signingSecret, audit: adminAudit, throttle: createLoginThrottle(), openSession: openDeviceSession, secureCookie: (request) => Boolean(request.secure || request.protocol === "https") }));
+app.use("/api/auth/oidc", oidcPublicRoutes({ service: oidcAuth, secret: signingSecret, audit: adminAudit, throttle: createLoginThrottle(), openSession: openDeviceSession, waitFor: (request, profileId) => (signInGate.mustWait(request, profileId, "oidc") ? signInGate.wait(request, { profileId, method: "oidc" }) : null), secureCookie: (request) => Boolean(request.secure || request.protocol === "https") }));
 
-app.use(authRoutes({ adminAudit, authSettings, authenticated, clearSetupCode: async () => { setupCode = null; await fs.rm(setupCodeFile, { force: true }).catch(() => {}); }, createSessionToken, ensureProfileRuntime, identifierThrottle, identifierThrottleKey, invitations, issueSession, loginAttempts, loginSessions, loginThrottle, oidcStatus: () => oidcAuth.publicStatus(), primaryProfileId, profileService, rememberKnownDevice, requestAddress, sendAvatar, setupCodeMatches, signOutEverywhere, signingSecret, signupThrottle, throttled, tokenMatches }));
-app.use(publicAssetRoutes({ appVersion, backgroundAlerts, buildGrantSecret, clientVersion, clientVersionEntry: () => clientVersionCache.entry, easyAuthority: async () => easyAddress.authority(), fileAccess, grantedBuild, httpsOrigin, primaryProfileId, profileService, projectFilesService, projectImages, projectLogos, root, store }));
+app.use(authRoutes({ adminAudit, authSettings, authenticated, clearSetupCode: async () => { setupCode = null; await fs.rm(setupCodeFile, { force: true }).catch(() => {}); }, ensureProfileRuntime, exchangesKey: isAppOrPage, gate: signInGate, identifierThrottle, identifierThrottleKey: (...args) => knownDevices.throttleKey(...args), invitations, issueSession, loginAttempts, loginSessions, loginThrottle, oidcStatus: () => oidcAuth.publicStatus(), primaryProfileId, profileService, requestAddress, sendAvatar, setupCodeMatches, signOutEverywhere, signupThrottle, throttled, tokenMatches }));
+app.use(deviceApprovalPublicRoutes({ gate: signInGate, issueSession, profileService }));
+app.use(publicAssetRoutes({ appVersion, isStranger, backgroundAlerts, buildGrantSecret, clientVersion, clientVersionEntry: () => clientVersionCache.entry, easyAuthority: async () => easyAddress.authority(), fileAccess, grantedBuild, httpsOrigin, primaryProfileId, profileService, projectFilesService, projectImages, projectLogos, root, store }));
 
-registerExposureProbe(app, { instanceId });
+const isProbeAllowed = (request) => !isStranger(request) || probeKeyMatches(accessToken, request.headers[PROBE_KEY_HEADER]);
+registerExposureProbe(app, { instanceId, isAllowed: isProbeAllowed });
 // Wi-Fi pairing (docs/audits/wifi-pairing.md): the admin switches live with the other sign-in settings.
 const wifiSettings = () => ({ visible: authSettingsStore.get("wifiVisible")?.on !== false, pairing: authSettingsStore.get("wifiPairing")?.on !== false });
 const wifiSecureHost = () => process.env.NOYAU_HTTPS_HOST || host;
@@ -2622,7 +2653,7 @@ const wifiPairing = new WifiPairing({
   audit: (action, details) => { void adminAudit.record({ actorId: details?.profileId || null, action, targetId: details?.profileId || null, details }); },
   // Same kind of entry as a remembered sign-in: listed and revocable in the account's devices and in Administration.
   issue: async (profileId, { device, ip }) => {
-    const session = await loginSessions.create(profileId, { remember: true, address: ip, method: "wifi-pairing", device });
+    const session = await signInGate.enter({ headers: {}, ip }, null, profileId, { remember: true, method: "wifi-pairing", device });
     profileActivity.touch(profileId, "login");
     const token = createSessionToken({ profileId, issuedAt: session.createdAt, sessionId: session.id }, signingSecret);
     return { token, profile: { ...profileService.getPublic(profileId), id: profileId }, expiresAt: session.expiresAt, sessionId: session.id };
@@ -2688,7 +2719,7 @@ let playbookOAuth = null;
 app.get(PLAYBOOK_OAUTH_PATH, (request, response, next) => (playbookOAuth ? playbookOAuthCallback({ oauth: playbookOAuth })(request, response) : next()));
 
 app.use("/api", async (request, response, next) => {
-  if (!authenticated(request)) return request.apiTokenDenied ? response.status(403).json({ error: "This API token cannot access this action." }) : response.status(401).json({ error: "Unauthorized." });
+  if (!authenticated(request)) return request.remoteKeyRefused ? response.status(401).json({ error: REMOTE_KEY_REFUSED, code: "remote-key-refused" }) : request.apiTokenDenied ? response.status(403).json({ error: "This API token cannot access this action." }) : response.status(401).json({ error: "Unauthorized." });
   // SameSite=Strict cookies can cross ports on one host, so cookie-authenticated writes must originate in the UI.
   if (request.cookieAuthenticated && !SAFE_METHODS.has(request.method) && crossSiteWrite(request)) return response.status(403).json({ error: "Request refused: it does not come from the Noyau interface.", code: "cross-site" });
   try {
@@ -2708,6 +2739,7 @@ app.use("/api", async (request, response, next) => {
 });
 
 app.use("/api", liveConnections.trackStreams);
+app.use(lastingAccessAlerts({ gate: signInGate }));
 
 const machineMemory = (profileId) => memoryStatus({
   memoryGuard,
@@ -2786,7 +2818,13 @@ app.use("/api/hooks", (request, response, next) => {
   response.status(403).json({ error: "Only agents on this machine can use this." });
 });
 
-app.use(accountRoutes({ loginSessions, loginThrottle, loopbackApi, profileService, removeProfileEverywhere, requestAddress, signOutEverywhere, throttled, verifyPasswordAsync }));
+app.use(deviceApprovalRoutes({
+  approvals: deviceApprovals, gate: signInGate, isAdmin: isAdminRequest, adminAudit,
+  isLocalCommand: (request) => Boolean(request.masterAuthenticated) && loopbackRequest(request) && !fromInternet(request),
+  settings: { get: () => ({ enabled: authSettingsStore.get("deviceApproval")?.on !== false, reachable: noyauHome.status().enabled || EXPOSED_MODES.has(serverConfig.exposure) || Boolean(serverConfig.publicUrl) }), set: (on) => authSettingsStore.set("deviceApproval", { on }) },
+  identityCheck: createIdentityCheck({ name: "device-approval", profiles: profileService, passkeys: passkeyAuth, secret: accessToken, throttle: createLoginThrottle({ limit: 5 }), rp: relyingParty }),
+}));
+app.use(accountRoutes({ gate: signInGate, loginSessions, loginThrottle, loopbackApi, profileService, removeProfileEverywhere, requestAddress, signOutEverywhere, throttled, verifyPasswordAsync }));
 
 // Owner-only: settings and sharing (PATCH /), deletion, archiving, guardrails and account bindings. Everything else is open to teammates with write access.
 const OWNER_ONLY_ACTIONS = new Set(["", "archive", "restrictions", "autonomy", "claude-account", "claude-auto-switch", "codex-account", "engine-account", "claude-sign-in"]);
@@ -3027,8 +3065,9 @@ const aiWorkers = new AiWorkers({ dataDir, defaultProfileId: () => primaryProfil
 outgoing.start("ai-workers", () => aiWorkers.start());
 for (const signal of ["SIGTERM", "SIGINT"]) process.prependOnceListener(signal, () => aiWorkers.stop());
 app.use(aiWorkerRoutes({ aiWorkers, sessions: store, projects, isAdmin: (profileId) => profileService.isAdmin(profileId), validSessionId, sessionOwned, svgSandbox: SVG_SANDBOX }));
-app.use("/api/auth/passkeys", noApiToken, passkeyManageRoutes({ service: passkeyAuth, profiles: profileService, secret: accessToken, signingSecret, throttle: createLoginThrottle() }));
+app.use("/api/auth/passkeys", noApiToken, passkeyManageRoutes({ service: passkeyAuth, profiles: profileService, secret: accessToken, signingSecret, throttle: createLoginThrottle(), deviceOf: signInGate.deviceOf }));
 app.use(authDeviceRoutes({
+  deviceOf: signInGate.deviceOf,
   apiTokens, biometricAuth, enrollThrottle: createLoginThrottle(), requestAddress,
   identityCheck: createIdentityCheck({ name: "api-token", profiles: profileService, passkeys: passkeyAuth, secret: accessToken, throttle: createLoginThrottle({ limit: 5 }), rp: relyingParty }),
 }));
@@ -3047,7 +3086,7 @@ function notifySiteApproval(tab, site) {
   void inboxNotify(tab.profileId || entry?.profileId, { kind: "agent", title: "Your OK is needed", body: `${entry?.name ? `${entry.name}: ` : ""}allow ${site} in your Chrome`, group: `agent:${tab.sessionId}`, url }).catch(swallow("lent-tabs.notify-approval"));
 }
 const lentTabs = new LentTabs({ onHandBack: tellBrowserHandedBack, onApproval: notifySiteApproval, blockedPorts: [port, httpsPort].filter(Boolean), pairedTokens: (profileId) => apiTokens.list(profileId).filter((token) => token.scope === "extension" && !token.expired).map((token) => token.id), pairedBrowsers: (profileId) => apiTokens.list(profileId).filter((token) => token.scope === "extension" && !token.expired), audit: (action, details) => { void adminAudit.record({ actorId: details?.profileId || null, action, targetId: details?.sessionId || null, details }); } });
-registerChromeExtensionRoutes(app, { pairing: extensionPairing, apiTokens, profileUploadDir, sessionWritable, store, appVersion, onRevoke: (tokenId) => lentTabs.stopForToken(tokenId), seesRequestCodes: (request) => request.profile?.id === primaryProfileId });
+registerChromeExtensionRoutes(app, { deviceOf: signInGate.deviceOf, pairing: extensionPairing, apiTokens, profileUploadDir, sessionWritable, store, appVersion, onRevoke: (tokenId) => lentTabs.stopForToken(tokenId), seesRequestCodes: (request) => request.profile?.id === primaryProfileId });
 const allowedSites = new AllowedSites({ file: path.join(dataDir, "chrome-allowed-sites.json") });
 registerLentTabRoutes(app, { lentTabs, sessionWritable, allowedSites });
 const browserInstaller = new BrowserInstaller({ pairing: extensionPairing, lentTabs, apiTokens, serverOrigin: `${process.env.NOYAU_TLS_CERT && !serverConfig.behindProxy ? "https" : "http"}://127.0.0.1:${port}`, audit: (action, details) => { void adminAudit.record({ actorId: details?.profileId || null, action, targetId: details?.browser || null, details }); } });
@@ -3236,6 +3275,7 @@ registerSetupAccountRoutes(app, {
 registerServerConfigRoutes(app, { isAdmin: isAdminRequest, dataDir, running: serverConfig, onSaved: reloadAllowedHosts });
 registerNoyauHomeRoutes(app, { isAdmin: isAdminRequest, home: noyauHome });
 registerExposureRoutes(app, {
+  probeKey: () => createProbeKey(accessToken),
   isAdmin: isAdminRequest, dataDir, running: serverConfig, instanceId,
   onSaved: reloadAllowedHosts, automaticHosts: () => hostAllowed.automatic(),
   remote: () => remoteStatus(), lan: () => reachableLanAddresses(host),
@@ -3320,6 +3360,7 @@ async function removeProfileEverywhere(id, { actorId, action, erase = false }) {
     try { return await run(); } catch (error) { failed.push(name); console.warn(`Remove account ${id}: ${name}: ${error.message}`); return null; }
   };
   await step("sessions", () => loginSessions.revokeProfile(id));
+  await step("devices", () => signInGate.forgetAll(id));
   await step("access", () => forgetProfileAccess(id));
   await step("invitations", () => invitations.revoke(id));
   await step("activity", () => profileActivity.forget(id));
@@ -4440,7 +4481,7 @@ if (secureServer) setInterval(() => {
 }, 5 * 60_000).unref();
 const realtimeSockets = createRealtimeSockets({
   TERMINAL_WRITE_TYPES, agentStop, app, authenticated, broadcastVoice, buildSessionsResponse, clearSkillsCache, connectionAllowed: httpAuth.connectionAllowed,
-  heavyReads, hostAllowed, inputGate, instanceId, listModules, liveConnections, nativeWebSocketTickets, noteRefusedHost, noyauHome,
+  heavyReads, hostAllowed, inputGate, instanceId, isProbeAllowed, listModules, liveConnections, nativeWebSocketTickets, noteRefusedHost, noyauHome,
   primaryProfileId, profileService, profileUploadDir, projectOrderStore, promptTriage, promptWatcher,
   recordContextMarker, runnerHub, scopedProjects, sendLedger, serverConfig, sessionVisible, sessionWritable,
   setAgentState, signInScreen, skillsManager, snapshotSessionTurn, store, terminalClients, terminalPtys,

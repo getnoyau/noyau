@@ -59,6 +59,11 @@ export function createHttpAuthService({
   biometricAuth,
   buildGrantSecret,
   cancelPairings = () => {},
+  forgetDevices = async () => {},
+  fromInternet = () => false,
+  allowsRemoteKey = () => false,
+  onRemoteKey = () => {},
+  enter,
   getSocketServers,
   loginSessions,
   moduleOwned,
@@ -84,6 +89,11 @@ export function createHttpAuthService({
 
   // Login token: signed, not predating a forced sign-out, and still registered if tied to a login session.
   // Legacy / passkey / biometric tokens without a session id keep the shorter default lifetime.
+  // The access key opens everything without a session and also signs sessions and agent tokens. From the Internet, neither the
+  // key nor anything its holder could sign alone is accepted: only what this server registered. The one check for every
+  // route, download, ticket and WebSocket, since all of them go through authenticated().
+  const refusesKeyMade = (request) => !allowsRemoteKey() && fromInternet(request);
+
   function verifyLoginToken(token, { touch = true } = {}) {
     const verified = verifySessionToken(token, signingSecret, REMEMBER_SESSION_MS);
     if (!verified || !profileService.tokenValid(verified.profileId, verified.issuedAt)) return null;
@@ -111,16 +121,12 @@ export function createHttpAuthService({
   }
 
   // Opens a registered login session (visible and revocable) and sets the HttpOnly cookie.
-  async function issueSession(request, response, profile, { remember = false, method = "password" } = {}) {
-    const session = await loginSessions.create(profile.id, {
-      remember,
-      userAgent: request.headers["user-agent"],
-      address: requestAddress(request),
-      method,
-    });
+  async function issueSession(request, response, profile, { remember = false, method = "password", ...device } = {}) {
+    response.removeHeader("Set-Cookie");
+    const session = await enter(request, response, profile.id, { remember, method, ...device });
     const token = createSessionToken({ profileId: profile.id, issuedAt: session.createdAt, sessionId: session.id }, signingSecret);
     const maxAge = remember ? `Max-Age=${Math.floor((session.expiresAt - session.createdAt) / 1000)}; ` : "";
-    response.setHeader("Set-Cookie", `noyau_session=${encodeURIComponent(token)}; HttpOnly; SameSite=Strict; Path=/; ${maxAge}Secure`);
+    response.append("Set-Cookie", `noyau_session=${encodeURIComponent(token)}; HttpOnly; SameSite=Strict; Path=/; ${maxAge}Secure`);
     profileActivity.touch(profile.id, "login");
     return withoutWebToken(request, { ok: true, profile, token, expiresAt: session.expiresAt });
   }
@@ -129,6 +135,7 @@ export function createHttpAuthService({
   // Long-lived API tokens and paired extensions go too: whoever made one with a stolen session loses it here.
   async function signOutEverywhere(profileId, { except = null } = {}) {
     cancelPairings(profileId);
+    await forgetDevices(profileId, { exceptSession: except });
     await apiTokens.revokeProfile(profileId);
     const count = await loginSessions.revokeProfile(profileId, { except });
     if (!except) {
@@ -182,6 +189,7 @@ export function createHttpAuthService({
       // Agent token: acts as the agent's owner only; X-Noyau-Profile is ignored.
       if (isAgentToken(bearer)) {
         if (!request.headers.authorization) return false;
+        if (refusesKeyMade(request)) { request.remoteKeyRefused = true; return false; }
         const sessionId = agentTokenSession(signingSecret, bearer);
         const entry = sessionId ? store.get(sessionId) : null;
         const owner = entry && !entry.archived ? entry.profileId || null : null;
@@ -193,6 +201,12 @@ export function createHttpAuthService({
 
       // Anything not shaped like a signed or prefixed token is treated as a master key guess and throttled per address.
       const keyGuess = !bearer.startsWith("nyk_") && !SIGNED_TOKEN_SHAPE.test(bearer);
+      if (keyGuess && refusesKeyMade(request)) {
+        // The same answer for a right and a wrong key, and no count: behind a proxy it would lock out this computer's own hooks.
+        if (tokenMatches(bearer)) onRemoteKey(request);
+        request.remoteKeyRefused = true;
+        return false;
+      }
       if (keyGuess && masterKeyThrottle.retryAfter(requestAddress(request))) return false;
       if (tokenMatches(bearer)) {
         request.sessionProfileId = primaryProfileId;
@@ -216,6 +230,7 @@ export function createHttpAuthService({
       }
 
       const verified = verifyLoginToken(bearer);
+      if (verified && !verified.sessionId && refusesKeyMade(request)) { request.remoteKeyRefused = true; return false; }
       if (loginTokenActive(verified)) {
         request.sessionProfileId = verified.profileId;
         request.rawSessionToken = bearer;
@@ -242,7 +257,7 @@ export function createHttpAuthService({
     const cookie = parseCookies(request.headers.cookie).noyau_session;
     if (cookie) {
       const verified = verifyLoginToken(cookie);
-      if (loginTokenActive(verified)) {
+      if (loginTokenActive(verified) && (verified.sessionId || !refusesKeyMade(request))) {
         request.sessionProfileId = verified.profileId;
         request.rawSessionToken = cookie;
         request.loginSessionId = verified.sessionId || null;

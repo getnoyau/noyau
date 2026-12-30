@@ -35,6 +35,7 @@ export function publicAssetRoutes({
   easyAuthority = async () => null,
   fileAccess,
   grantedBuild,
+  isStranger = () => false,
   httpsOrigin,
   primaryProfileId,
   profileService,
@@ -54,9 +55,9 @@ export function publicAssetRoutes({
     response.json(result);
   });
 
-  router.get("/noyau-ca.cer", async (_request, response, next) => {
+  router.get("/noyau-ca.cer", async (request, response, next) => {
     try {
-      if (!process.env.NOYAU_CA_CERT) return response.status(404).end();
+      if (!process.env.NOYAU_CA_CERT || isStranger(request)) return response.status(404).end();
       response.type("application/x-x509-ca-cert");
       response.setHeader("Content-Disposition", "attachment; filename=noyau-local-ca.cer");
       response.send(await fs.readFile(process.env.NOYAU_CA_CERT));
@@ -66,8 +67,9 @@ export function publicAssetRoutes({
   });
 
   // The authority of the easy address, for the person's other devices; 404 while it is off.
-  router.get("/noyau-easy.cer", async (_request, response, next) => {
+  router.get("/noyau-easy.cer", async (request, response, next) => {
     try {
+      if (isStranger(request)) return response.status(404).end();
       const authority = await easyAuthority();
       if (!authority) return response.status(404).end();
       response.type("application/x-x509-ca-cert");
@@ -79,15 +81,15 @@ export function publicAssetRoutes({
     }
   });
 
-  router.get("/version.json", async (_request, response, next) => {
+  router.get("/version.json", async (request, response, next) => {
     try {
       response.setHeader("Cache-Control", "no-store, no-cache, must-revalidate");
       const build = await clientVersion();
       // AGPL-3.0 section 13: remote users must be able to obtain the source code of the running version.
       response.json({
-        version: appVersion,
+        // Installed apps update themselves from build, entry and minApp without a session.
+        ...(isStranger(request) ? {} : { version: appVersion, release: `${appVersion}+${build}` }),
         build,
-        release: `${appVersion}+${build}`,
         minApp: MIN_NATIVE_APP,
         entry: build === "dev" ? null : clientVersionEntry(),
         license: "AGPL-3.0-only",

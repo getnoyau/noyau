@@ -214,7 +214,7 @@ test("OIDC SSO: the callback only answers the browser that started the sign-in",
   await service.load();
   await service.saveConfig({ enabled: true, providerName: "Example", issuer: idp.issuer, clientId: "noyau" });
   const app = express();
-  app.use("/api/auth/oidc", oidcPublicRoutes({ service, secret: "test-secret", throttle: null, originOf: () => "https://noyau.local" }));
+  app.use("/api/auth/oidc", oidcPublicRoutes({ service, secret: "test-secret", throttle: null, originOf: () => "https://noyau.local", waitFor: (request) => (request.headers["x-test-internet"] ? { status: "approval", code: "ABC DEF" } : null) }));
   const server = http.createServer(app).listen(0, "127.0.0.1");
   await new Promise((resolve) => server.once("listening", resolve));
   onTeardown(t, () => closeServer(server));
@@ -233,6 +233,11 @@ test("OIDC SSO: the callback only answers the browser that started the sign-in",
   const own = await start();
   const back = await get(`/callback?code=c&state=${own.state}`, own.cookie);
   assert.equal(session(back), true, back.headers.get("location"));
+  // A new device from the Internet: no session, the page shows the code read from the fragment.
+  const remote = await start();
+  const waiting = await fetch(`http://127.0.0.1:${server.address().port}/api/auth/oidc/callback?code=c&state=${remote.state}`, { redirect: "manual", headers: { cookie: remote.cookie, "x-test-internet": "1" } });
+  assert.equal(session(waiting), false);
+  assert.deepEqual(JSON.parse(decodeURIComponent(waiting.headers.get("location").replace("/#device-approval=", ""))), { status: "approval", code: "ABC DEF" });
 });
 
 test("OIDC client secret stays with its issuer's host", async (t) => {

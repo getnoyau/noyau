@@ -89,9 +89,10 @@ export class ExtensionPairing {
     return this.findRequest(id).code === normalizeCode(code);
   }
 
-  approveRequest(profileId, id) {
+  approveRequest(profileId, id, deviceId = null) {
     const entry = this.findRequest(id);
     entry.profileId = profileId;
+    entry.deviceId = deviceId;
     this.audit("chrome-extension.request-approved", { profileId, requestId: entry.id });
     return true;
   }
@@ -112,19 +113,19 @@ export class ExtensionPairing {
     if (entry.denied) { this.requests.delete(hash); return { status: "denied" }; }
     if (!entry.profileId) return { status: "pending", expiresAt: entry.expiresAt };
     this.requests.delete(hash);
-    const token = await this.apiTokens.createExtension(entry.profileId, { name: `Chrome · ${entry.name}` });
+    const token = await this.apiTokens.createExtension(entry.profileId, { name: `Chrome · ${entry.name}`, deviceId: entry.deviceId });
     this.audit("chrome-extension.paired", { profileId: entry.profileId, tokenId: token.id, requestId: entry.id });
     return { status: "approved", token: token.token, tokenId: token.id, expiresAt: token.expiresAt };
   }
 
-  issue(profileId) {
+  issue(profileId, deviceId = null) {
     this.prune();
     const live = [...this.codes.entries()].filter(([, entry]) => entry.profileId === profileId);
     // Oldest first out: a forgotten code never stays valid behind a new one for long.
     for (const [hash] of live.slice(0, Math.max(0, live.length - MAX_LIVE_CODES + 1))) this.codes.delete(hash);
     const code = randomCode();
     const expiresAt = this.now() + CODE_TTL_MS;
-    this.codes.set(digest(code), { profileId, expiresAt });
+    this.codes.set(digest(code), { profileId, expiresAt, deviceId });
     this.audit("chrome-extension.code", { profileId });
     return { code: formatCode(code), expiresAt };
   }
@@ -142,7 +143,7 @@ export class ExtensionPairing {
     if (!entry) throw fail("This code is invalid or has expired. Create a new one in Noyau Settings.", 401, "invalid-code");
     this.codes.delete(hash);
     const label = String(name || "").trim().slice(0, 60);
-    const token = await this.apiTokens.createExtension(entry.profileId, { name: label ? `Chrome · ${label}` : "Chrome extension" });
+    const token = await this.apiTokens.createExtension(entry.profileId, { name: label ? `Chrome · ${label}` : "Chrome extension", deviceId: entry.deviceId });
     this.audit("chrome-extension.paired", { profileId: entry.profileId, tokenId: token.id });
     return token;
   }
@@ -250,10 +251,10 @@ export function registerChromeExtensionPublicRoutes(app, { pairing, throttle, ad
   });
 }
 
-export function registerChromeExtensionRoutes(app, { pairing, apiTokens, profileUploadDir, sessionWritable, store, appVersion, onRevoke = () => {}, seesRequestCodes = () => true, codeThrottle = createLoginThrottle() }) {
+export function registerChromeExtensionRoutes(app, { deviceOf = async () => null, pairing, apiTokens, profileUploadDir, sessionWritable, store, appVersion, onRevoke = () => {}, seesRequestCodes = () => true, codeThrottle = createLoginThrottle() }) {
   // Settings side (signed-in session only).
-  app.post("/api/extension/pairing-codes", noApiToken, (request, response) => {
-    response.set("Cache-Control", "no-store").status(201).json(pairing.issue(request.profile.id));
+  app.post("/api/extension/pairing-codes", noApiToken, async (request, response) => {
+    response.set("Cache-Control", "no-store").status(201).json(pairing.issue(request.profile.id, (await deviceOf(request))?.id));
   });
   app.delete("/api/extension/pairing-codes", noApiToken, (request, response) => {
     pairing.cancel(request.profile.id);
@@ -272,8 +273,8 @@ export function registerChromeExtensionRoutes(app, { pairing, apiTokens, profile
   app.get("/api/extension/pair-requests", noApiToken, (request, response) => {
     response.set("Cache-Control", "no-store").json({ requests: seesRequestCodes(request) ? pairing.pendingRequests() : pairing.pendingRequests().map(({ code: _code, address: _address, ...entry }) => entry) });
   });
-  app.post("/api/extension/pair-requests/:id/approve", noApiToken, (request, response, next) => {
-    try { checkRequestCode(request); pairing.approveRequest(request.profile.id, request.params.id); response.json({ approved: true }); } catch (error) { if (error.statusCode) return response.status(error.statusCode).json({ error: error.message }); next(error); }
+  app.post("/api/extension/pair-requests/:id/approve", noApiToken, async (request, response, next) => {
+    try { const device = await deviceOf(request); checkRequestCode(request); pairing.approveRequest(request.profile.id, request.params.id, device?.id); response.json({ approved: true }); } catch (error) { if (error.statusCode) return response.status(error.statusCode).json({ error: error.message }); next(error); }
   });
   app.delete("/api/extension/pair-requests/:id", noApiToken, (request, response, next) => {
     try { checkRequestCode(request); pairing.denyRequest(request.profile.id, request.params.id); response.sendStatus(204); } catch (error) { if (error.statusCode) return response.status(error.statusCode).json({ error: error.message }); next(error); }

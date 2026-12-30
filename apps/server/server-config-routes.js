@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Settings > Server (administrator): reads and saves <data>/server.json; applied at the next restart.
-import { SERVER_KEYS, readServerConfig, resolveServerConfig, writeServerConfig, portFree, suggestPort } from "./server-config.js";
+import { LOCAL_ONLY_KEYS, SERVER_KEYS, readServerConfig, resolveServerConfig, writeServerConfig, portFree, suggestPort } from "./server-config.js";
 
 export function registerServerConfigRoutes(app, { isAdmin, dataDir, running, env = process.env, isFree = portFree, onSaved = async () => {} }) {
   const guard = (request, response) => {
@@ -32,7 +32,7 @@ export function registerServerConfigRoutes(app, { isAdmin, dataDir, running, env
     try {
       const body = request.body || {};
       const changes = {};
-      for (const key of SERVER_KEYS) if (Object.hasOwn(body, key)) changes[key] = body[key];
+      for (const key of SERVER_KEYS) if (!LOCAL_ONLY_KEYS.has(key) && Object.hasOwn(body, key)) changes[key] = body[key];
       // A port already occupied would prevent restart; suggest the next available one.
       for (const key of ["port", "httpsPort"]) {
         if (changes[key] === undefined || changes[key] === "" || Number(changes[key]) === running[key]) continue;
