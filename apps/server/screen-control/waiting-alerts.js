@@ -42,7 +42,7 @@ export function createWaitingAlerts({ screenControl, notifier, inboxNotify, name
       key: `confirm:${sessionId}:${confirmation.id}`, kind: confirmation.kind === "plan" ? "plan" : "confirm",
       // A plan is long: the card shows it.
       detail: confirmation.kind === "plan" ? "" : confirmation.summary || "", url: screenUrl(sessionId),
-      isPending: () => sessionOf(sessionId)?.confirmations.view()?.id === confirmation.id,
+      isPending: () => screenControl.cardsOf(sessionId)?.confirmations.view()?.id === confirmation.id,
       entry: { kind: "agent", title: "Approve with one tap", body: named(sessionId, confirmation.summary || confirmation.kind), group: `agent:${sessionId}:confirm` },
     }),
     ask: (sessionId, ask, url) => send(sessionId, {

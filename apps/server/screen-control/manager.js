@@ -4,7 +4,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { AdminAudit } from "../admin-audit.js";
 import { pickDriver, UNAVAILABLE, DRIVERS } from "./drivers.js";
-import { MODES, ScreenSession } from "./session.js";
+import { MODES, PLAN_NEEDED, ScreenSession } from "./session.js";
 import { memoryPauses, OFF_MESSAGE, pausedMessage } from "./pause.js";
 import { UNATTENDED, isGrantValid, memoryGrants, newGrant } from "./unattended.js";
 import { httpError } from "../http-error.js";
@@ -15,6 +15,10 @@ const TAKEN_RELEASE_MS = 15 * 60_000;
 // How long what a person left is still told to an agent whose screen was closed meanwhile.
 const HAND_BACK_KEPT_MS = 30 * 60_000;
 const SWEEP_INTERVAL_MS = 10_000;
+// How long an approved plan waits for a screen that another agent has; each try starts it again.
+const PLAN_KEPT_MS = 15 * 60_000;
+// The driver of an agent whose plan is waiting: it reaches no screen.
+const NO_SCREEN = Object.freeze({ id: "none", releaseAll: async () => {}, close: () => {} });
 // Before starting: is someone using this computer right now?
 const PRESENCE_CHECK_MS = 600;
 // How long a screen that did not answer counts as silent, and how long an answer is waited for.
@@ -42,6 +46,10 @@ export class ScreenControl {
     this.getMode = getMode || ((sessionId) => this.modes.get(sessionId));
     this.requests = new Map();
     this.sessions = new Map();
+    // Agents whose plan waits for its answer, or for the screen once approved: a card, and no screen.
+    this.planning = new Map();
+    // The screen of an agent that has just shown its plan, while it closes.
+    this.parking = null;
     this.unread = new Map();
     this.opening = null;
     this.logs = new Map();
@@ -62,7 +70,7 @@ export class ScreenControl {
 
   // The default changed: open screens of agents without their own choice follow it.
   followDefaultMode() {
-    for (const [sessionId, session] of this.sessions) if (!session.isClosed) session.followMode(this.modeOf(sessionId));
+    for (const sessionId of this.sessionIds()) this.cardsOf(sessionId).followMode(this.modeOf(sessionId));
   }
 
   // "Full autonomy" while it lasts, else null.
@@ -77,7 +85,7 @@ export class ScreenControl {
     if (!this.isMasterOn() || !this.isEnabled(sessionId)) throw httpError("Turn on screen control for this agent first.", 409);
     await this.grants.clearDone(sessionId);
     await this.grants.set(sessionId, grant);
-    const session = this.sessions.get(sessionId);
+    const session = this.cardsOf(sessionId);
     if (session && !session.isClosed) {
       session.unaskedCount = 0;
       session.followMode(UNATTENDED);
@@ -87,7 +95,7 @@ export class ScreenControl {
 
   async endUnattended(sessionId) {
     const saved = this.grants.set(sessionId, null);
-    const session = this.sessions.get(sessionId);
+    const session = this.cardsOf(sessionId);
     if (session && !session.isClosed) session.followMode(this.modeOf(sessionId));
     await saved;
   }
@@ -106,7 +114,7 @@ export class ScreenControl {
     void this.grants.set(sessionId, null).catch((error) => console.warn(`[screen-control] end of full autonomy of ${sessionId} not saved: ${error.message}`));
     this.modes.set(sessionId, mode);
     this.saveMode(sessionId, mode);
-    const session = this.sessions.get(sessionId);
+    const session = this.cardsOf(sessionId);
     if (session && !session.isClosed) session.setMode(mode);
     return mode;
   }
@@ -223,8 +231,20 @@ export class ScreenControl {
     if (this.requests.get(sessionId)?.id === id) this.requests.delete(sessionId);
   }
 
+  // Only an agent whose screen is open.
   get(sessionId) {
     return this.sessions.get(sessionId) || null;
+  }
+
+  // Where the cards of this agent are: its screen, or its plan that waits without one.
+  cardsOf(sessionId) {
+    return this.sessions.get(sessionId) || this.planning.get(sessionId) || null;
+  }
+
+  sessionIds() { return [...new Set([...this.sessions.keys(), ...this.planning.keys()])]; }
+
+  waitingPlans() {
+    return [...this.planning.values()].map((session) => ({ sessionId: session.sessionId, confirm: session.confirmations.view() })).filter(({ confirm }) => confirm);
   }
 
   // What every Noyau window shows: the agent on the screen now, if any.
@@ -319,38 +339,96 @@ export class ScreenControl {
   }
 
   busyWith(sessionId) {
-    return [...this.sessions.values()].find((session) => session.sessionId !== sessionId && (session.controller === "agent" || session.ask || this.now() - session.lastActiveAtMs < TAKEN_RELEASE_MS)) || null;
+    const isKept = (session) => (session.controller === "agent" ? session.holdsScreen : session.ask || this.now() - session.lastActiveAtMs < TAKEN_RELEASE_MS);
+    return [...this.sessions.values()].find((session) => session.sessionId !== sessionId && isKept(session)) || null;
   }
 
-  // The agent's session, started by its first command.
-  async acquire(sessionId) {
+  // An agent that would be refused for lack of an approved plan must be before the screen is opened, or kept, for it.
+  assertPlanned(sessionId) {
+    if (this.modeOf(sessionId) !== "supervised") return;
+    const session = this.cardsOf(sessionId);
+    if (!session?.planApproved && session?.controller !== "user") throw httpError(PLAN_NEEDED, 409);
+  }
+
+  // The card of a plan. Nobody knows when it will be answered: the screen is left to the others meanwhile.
+  async requestPlan(sessionId, summary, short) {
     this.assertEnabled(sessionId);
+    if (this.modeOf(sessionId) !== "supervised" || this.get(sessionId)?.controller === "user") return (await this.acquire(sessionId)).requestConfirm("plan", summary, short);
+    const { available, message } = this.availability();
+    if (!available) throw httpError(message, 503);
+    if (await this.need()) throw httpError(NEEDS_ENABLE, 403);
+    await this.opening?.promise.catch(() => {});
+    this.assertEnabled(sessionId);
+    const session = this.planning.get(sessionId) || this.park(sessionId);
+    session.planApproved = false;
+    return session.requestConfirm("plan", summary, short);
+  }
+
+  // Closes this agent's screen, if it has one, and keeps its cards.
+  park(sessionId) {
+    const open = this.sessions.get(sessionId);
+    const session = this.newSession(sessionId, NO_SCREEN);
+    if (open) Object.assign(session, open.carried());
+    this.planning.set(sessionId, session);
+    this.sessions.delete(sessionId);
+    if (open) this.parking = Promise.all([this.parking, open.close()]);
+    return session;
+  }
+
+  // Another agent needs the screen of this one, or it does nothing with it.
+  async leaveScreen(session) {
+    if (session.confirmations.view()) {
+      this.park(session.sessionId);
+      return this.parking;
+    }
+    this.keepHandBack(session);
+    return this.close(session.sessionId);
+  }
+
+  keepHandBack({ sessionId, handBack, interrupted, mustLook }) {
+    if (handBack) this.unread.set(sessionId, { handBack, interrupted, mustLook });
+  }
+
+  // The agent's session, started by its first command. isActing: the command changes something on the screen.
+  async acquire(sessionId, { isActing = false } = {}) {
+    this.assertEnabled(sessionId);
+    if (isActing) this.assertPlanned(sessionId);
     const existing = this.sessions.get(sessionId);
     if (existing && !existing.isClosed) return existing;
     if (await this.need()) throw httpError(NEEDS_ENABLE, 403);
     if (this.probing) await this.probing;
-    if (this.busyWith(sessionId) || (this.opening && this.opening.sessionId !== sessionId)) throw httpError("Another agent has the screen. Wait for it to finish, then try again.", 409);
+    if (this.busyWith(sessionId) || (this.opening && this.opening.sessionId !== sessionId)) {
+      const planned = this.planning.get(sessionId);
+      if (planned) planned.lastActiveAtMs = this.now();
+      throw httpError(`Another agent has the screen. Wait for it to finish, then try again.${planned?.planApproved ? " Your plan stays approved meanwhile." : ""}`, 409);
+    }
     const chromeHolder = this.chromeHolder();
     if (chromeHolder && chromeHolder !== sessionId) throw httpError("Another agent is using Chrome on this screen. Wait for it to finish, then try again.", 409);
     this.opening ||= { sessionId, promise: this.open(sessionId).finally(() => { this.opening = null; }) };
     return this.opening.promise;
   }
 
-  async open(sessionId) {
-    const { driver, reason } = this.pick();
-    if (!driver) throw httpError(UNAVAILABLE[reason], 503);
-    let isStarted = false;
-    let isStopHeard = false;
-    const session = new ScreenSession({
+  newSession(sessionId, driver, { isLogged = () => true, onStop = () => {} } = {}) {
+    return new ScreenSession({
       sessionId, driver, now: this.now, mode: this.modeOf(sessionId), getMode: () => this.modeOf(sessionId), getGrant: () => this.grantOf(sessionId),
       onUnasked: (kind) => { void this.grants.add(sessionId, kind).catch((error) => console.warn(`[screen-control] unasked action of ${sessionId} not counted: ${error.message}`)); },
       onMode: (mode) => { this.modes.set(sessionId, mode); this.saveMode(sessionId, mode); },
-      onStop: () => { isStopHeard = true; void this.stop(sessionId); },
+      onStop: () => { onStop(); void this.stop(sessionId); },
       onKept: () => this.onKept?.(sessionId),
       onActionStopped: () => this.onActionStopped(sessionId),
       openPage: this.openPage && ((url, browser, options) => this.openPage(sessionId, url, browser, options)),
-      onStep: ({ atMs: _atMs, actor, action, ...details }) => { if (isStarted) void this.logOf(sessionId).record({ actorId: actor, action, details }); },
+      onStep: ({ atMs: _atMs, actor, action, ...details }) => { if (isLogged()) void this.logOf(sessionId).record({ actorId: actor, action, details }); },
     });
+  }
+
+  async open(sessionId) {
+    const { driver, reason } = this.pick();
+    if (!driver) throw httpError(UNAVAILABLE[reason], 503);
+    await this.parking;
+    for (const other of [...this.sessions.values()]) if (other.sessionId !== sessionId && !other.holdsScreen) await this.leaveScreen(other);
+    let isStarted = false;
+    let isStopHeard = false;
+    const session = this.newSession(sessionId, driver, { isLogged: () => isStarted, onStop: () => { isStopHeard = true; } });
     try {
       await session.start();
       this.silent = null;
@@ -377,6 +455,9 @@ export class ScreenControl {
       throw httpError("The person pressed the stop shortcut while the screen was opening: nothing was done. Go on only if they tell you to.", 409);
     }
     isStarted = true;
+    const planned = this.planning.get(sessionId);
+    this.planning.delete(sessionId);
+    if (planned) Object.assign(session, planned.carried());
     const left = this.unread.get(sessionId);
     this.unread.delete(sessionId);
     if (left && this.now() - left.handBack.atMs < HAND_BACK_KEPT_MS) Object.assign(session, left);
@@ -386,11 +467,13 @@ export class ScreenControl {
   }
 
   async close(sessionId) {
-    const session = this.sessions.get(sessionId);
-    if (!session) return false;
-    this.sessions.delete(sessionId);
-    await session.close();
-    return true;
+    const closing = [this.sessions, this.planning].flatMap((sessions) => {
+      const session = sessions.get(sessionId);
+      sessions.delete(sessionId);
+      return session ? [session.close()] : [];
+    });
+    await Promise.all(closing);
+    return closing.length > 0;
   }
 
   // The user's Stop: the running action ends, the screen closes and this agent is paused, with those it created. No setting
@@ -406,7 +489,7 @@ export class ScreenControl {
       const request = this.requests.get(id);
       if (request?.status === "pending") request.status = "denied";
       this.onStopped(id);
-      const session = this.sessions.get(id);
+      const session = this.cardsOf(id);
       if (session && !session.isClosed) session.logStep("user", "stop");
       return kept;
     });
@@ -418,7 +501,7 @@ export class ScreenControl {
   // After a setting changed: nobody keeps a screen they are no longer allowed to use.
   async closeDisabled() {
     await this.endEveryUnattended((id) => !this.isEnabled(id));
-    await Promise.all([...this.sessions.keys()].filter((id) => !this.isEnabled(id)).map((id) => this.close(id)));
+    await Promise.all(this.sessionIds().filter((id) => !this.isEnabled(id)).map((id) => this.close(id)));
   }
 
   // The agent finished. A screen the user took back stays theirs: closing must not be a way around it.
@@ -444,23 +527,27 @@ export class ScreenControl {
       if (session.controller !== "agent") continue;
       session.confirmations.expireAbandoned();
       // Waiting for the founder's answer is not idling: the clock restarts once the card is settled.
-      if (session.confirmations.view()) session.lastActiveAtMs = this.now();
+      if (session.confirmations.view() && session.holdsScreen) session.lastActiveAtMs = this.now();
       else if (this.now() - session.lastActiveAtMs > IDLE_CLOSE_MS) {
-        const { handBack, interrupted, mustLook } = session;
-        if (handBack) this.unread.set(session.sessionId, { handBack, interrupted, mustLook });
-        void this.close(session.sessionId);
+        void this.leaveScreen(session);
       }
+    }
+    for (const session of [...this.planning.values()]) {
+      session.grant();
+      session.confirmations.expireAbandoned();
+      if (session.confirmations.view()) session.lastActiveAtMs = this.now();
+      else if (this.now() - session.lastActiveAtMs > (session.planApproved ? PLAN_KEPT_MS : IDLE_CLOSE_MS)) void this.leaveScreen(session);
     }
   }
 
   async forget(liveSessionIds) {
     if (!liveSessionIds?.size) return;
-    for (const id of [...this.sessions.keys()]) if (!liveSessionIds.has(id)) await this.close(id);
+    for (const id of this.sessionIds()) if (!liveSessionIds.has(id)) await this.close(id);
   }
 
   // Also how the option is turned off: the sweeper goes on, for the screens opened once it is on again.
   async closeAll() {
-    await Promise.all([...this.sessions.keys()].map((id) => this.close(id)));
+    await Promise.all([this.parking, ...this.sessionIds().map((id) => this.close(id))]);
     await Promise.all([...this.logs.values()].map((log) => log.queue));
   }
 }

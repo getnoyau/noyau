@@ -51,7 +51,7 @@ export class ComputerTasks {
   view(taskId) {
     const task = this.tasks.get(taskId);
     if (!task) return null;
-    const session = this.screenControl.get(taskId);
+    const session = this.screenControl.cardsOf(taskId);
     const confirm = session?.confirmations.view() || null;
     const mode = session?.mode || this.screenControl.modeOf(taskId);
     let state = "running";

@@ -8,8 +8,8 @@ test.use({ serviceWorkers: "block", locale: "en-US" });
 const VIEWPORTS = [{ name: "desktop", width: 1280, height: 800 }, { name: "phone", width: 390, height: 844 }];
 
 // The server side of the option: off by default, one pending request, then enabled or denied.
-async function mockServer(page, { available = true, confirm = null, active = null } = {}) {
-  const server = { active, modes: [], stopped: 0, enabled: false, allAgents: false, defaultMode: "supervised", requests: confirm ? [] : [{ id: "enable-1", sessionId: "atlas-agent", name: "Atlas checkout" }], puts: [], denies: [], answers: [], confirm };
+async function mockServer(page, { available = true, confirm = null, active = null, plans = [] } = {}) {
+  const server = { active, plans, modes: [], stopped: 0, enabled: false, allAgents: false, defaultMode: "supervised", requests: confirm ? [] : [{ id: "enable-1", sessionId: "atlas-agent", name: "Atlas checkout" }], puts: [], denies: [], answers: [], confirm };
   await page.route("**/api/**", (route) => {
     const request = route.request();
     const { pathname } = new URL(request.url());
@@ -31,10 +31,10 @@ async function mockServer(page, { available = true, confirm = null, active = nul
       return json({ defaultMode: server.defaultMode });
     }
     if (pathname.endsWith("/deny")) { server.denies.push(pathname); server.requests = []; return json({ ok: true }); }
-    if (pathname.endsWith("/answer")) { server.answers.push([pathname, request.postDataJSON()]); server.confirm = null; return json({ status: "approved" }); }
+    if (pathname.endsWith("/answer")) { server.answers.push([pathname, request.postDataJSON()]); server.confirm = null; server.plans = server.plans.filter((plan) => !pathname.includes(plan.confirm.id)); return json({ status: "approved" }); }
     if (pathname.endsWith("/screen/mode")) { const { mode } = request.postDataJSON(); server.modes.push(mode); server.active = { ...server.active, mode, pendingStop: null }; return json({ mode }); }
     if (pathname.endsWith("/screen/stop-action")) { server.stopped += 1; server.active = { ...server.active, pendingStop: null }; return json({ ok: true }); }
-    if (server.active && pathname === "/api/screen-control") return json({ active: server.active, computer: { available, reason: null, message: "", enabled: true, requests: [] } });
+    if (server.active && pathname === "/api/screen-control") return json({ active: server.active, plans: server.plans, computer: { available, reason: null, message: "", enabled: true, requests: [] } });
     if (pathname === "/api/screen-control") return json({ active: server.confirm && { sessionId: "atlas-agent", name: "Atlas checkout", controller: "agent", ask: null, confirm: server.confirm }, computer: { available, reason: available ? null : "no-display", message: available ? "" : "This computer has no screen session Noyau can control.", enabled: server.enabled, allAgents: server.allAgents, defaultMode: server.defaultMode, requests: server.requests } });
     return json({});
   });
@@ -190,6 +190,31 @@ for (const viewport of VIEWPORTS) {
   });
 
   for (const theme of ["noyau", "light"]) {
+    test(`computer control ${viewport.name} ${theme}: a plan waits for its answer while another agent works, whose Stop stays`, async ({ page }) => {
+      await page.setViewportSize({ width: viewport.width, height: viewport.height });
+      const active = { sessionId: "atlas-agent", since: 1, name: "Atlas checkout", controller: "agent", ask: null, confirm: null, mode: "autonomous", planApproved: false, pendingStop: null };
+      const server = await mockServer(page, { active });
+      await page.goto(`/e2e/computer-control.html?theme=${theme}`);
+      await page.getByTestId("screen-control-pill-open").click();
+      await expect(page.getByTestId("screen-control-banner")).toBeVisible();
+      server.plans = [{ sessionId: "links-agent", name: "Backlinks", confirm: { id: "confirm-9", kind: "plan", summary: "1. Open the directory\n2. Fill in the shop's address", status: "pending" } }];
+      const card = page.getByTestId("screen-control-confirm");
+      await expect(card).toContainText("Backlinks");
+      await expect(card.getByTestId("screen-control-confirm-watch")).toHaveCount(0);
+      await expect(page.getByTestId("screen-control-banner")).toHaveCount(0);
+      await expect(page.getByTestId("screen-control-pill")).toContainText("Atlas checkout");
+      await expect(page.getByTestId("screen-control-banner-stop")).toBeInViewport({ ratio: 0.99 });
+      const [cardBox, pillBox] = [await card.boundingBox(), await page.getByTestId("screen-control-pill").boundingBox()];
+      expect(pillBox.y >= cardBox.y + cardBox.height || pillBox.y + pillBox.height <= cardBox.y || pillBox.x >= cardBox.x + cardBox.width || pillBox.x + pillBox.width <= cardBox.x, "the pill and the card do not overlap").toBe(true);
+      expect(await auditUi(page, { scope: ".nyds-request" })).toEqual([]);
+      expect(await auditUi(page, { scope: ".nyds-pill" })).toEqual([]);
+      await page.screenshot({ path: shotPath(`screen-waiting-plan-${viewport.name}-${theme}.png`) });
+      await card.getByTestId("screen-control-confirm-approve").click();
+      await expect(card).toHaveCount(0);
+      expect(server.answers).toEqual([["/api/sessions/links-agent/screen/confirm/confirm-9/answer", { approved: true }]]);
+      await expect(page.getByTestId("screen-control-banner")).toContainText("Atlas checkout");
+    });
+
     test(`computer control ${viewport.name} ${theme}: the steps of a small task are shown whole, with a long path`, async ({ page }) => {
       await page.setViewportSize({ width: viewport.width, height: viewport.height });
       const path = "/usr/local/Cellar/node@24/24.11.1/libexec/lib/node_modules/corepack/shims/nodewin/very-long-folder-name-without-any-space/bin/node";

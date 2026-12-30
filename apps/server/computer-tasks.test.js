@@ -9,7 +9,7 @@ function setup({ available = true, master = true } = {}) {
   const screenControl = {
     availability: () => ({ available, message: available ? "" : "This computer has no screen session Noyau can control." }),
     isMasterOn: () => master, setMode: (id, mode) => { modes[id] = mode; session.mode = mode; }, modeOf: (id) => modes[id] || "supervised",
-    get: () => (state.open ? session : null), stop: async () => {},
+    cardsOf: () => (state.open ? session : null), stop: async () => {},
   };
   const state = { open: false, created: [], enabled: [] };
   const tasks = new ComputerTasks({ screenControl, createAgent: async (input) => { state.created.push(input); return "noyau-agent-voice1"; }, enable: async (id) => { state.enabled.push(id); } });

@@ -131,8 +131,8 @@ export class ComputerTab extends LentTab {
     return this.screen?.askView() || null;
   }
 
-  async session() {
-    return this.screenControl.acquire(this.sessionId);
+  async session(options) {
+    return this.screenControl.acquire(this.sessionId, options);
   }
 
   assertAskable(reason) { return this.screen?.assertAskable(reason); }
@@ -229,8 +229,8 @@ export class ComputerTab extends LentTab {
 
   // recheck(): asked once more after the 3 seconds of the announcement, just before the action. says: the step in the words of the banner.
   async act(actor, rawAction, { recheck = null, says = "" } = {}) {
-    const session = await this.session();
     const type = String(rawAction?.type || "");
+    const session = await this.session({ isActing: actor === "agent" && !NON_MUTATING.has(type) });
     // One announced step for the founder (Supervised): its small actions follow without a second wait.
     const label = says || `${type} ${rawAction?.selector || rawAction?.url || rawAction?.text || rawAction?.key || ""}`.trim();
     const done = actor === "agent"
@@ -595,12 +595,17 @@ export class ComputerTab extends LentTab {
 
   // The founder's one-tap approval card (sign-in, payment, deletion, public post): the agent waits, the card is theirs.
   async requestConfirm(kind, summary, short) {
+    if (kind === "plan") return this.screenControl.requestPlan(this.sessionId, summary, short);
     const session = await this.session();
     return session.requestConfirm(kind, summary, short);
   }
 
-  waitForConfirm(id, waitMs) { return this.screen.confirmations.wait(id, waitMs); }
-  cancelConfirm(id) { this.screen?.confirmations.cancel(id); return { ok: true }; }
+  async waitForConfirm(id, waitMs) {
+    const session = this.screenControl.cardsOf(this.sessionId);
+    if (!session) throw fail("No such confirmation is waiting.", 404);
+    return session.confirmations.wait(id, waitMs);
+  }
+  cancelConfirm(id) { this.screenControl.cardsOf(this.sessionId)?.confirmations.cancel(id); return { ok: true }; }
 
   async screenshotPng() {
     const session = await this.session();
@@ -610,7 +615,7 @@ export class ComputerTab extends LentTab {
   // The value goes from the vault to the keyboard only.
   // On the real screen the agent sees what is typed: a generated password, like a vault sign-in, goes into a password field only.
   async typeSecret(actor, selector, value, { isPasswordOnly = false, isGenerated = false } = {}) {
-    const session = await this.session();
+    const session = await this.session({ isActing: true });
     await session.fillSecretAt(selector ? (await this.target(selector, FIELD_TAGS)).point : null, value, { isPasswordOnly: isPasswordOnly || isGenerated });
   }
 

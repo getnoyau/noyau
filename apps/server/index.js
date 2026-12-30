@@ -1793,7 +1793,7 @@ const playbookScreen = {
     return silence ? { ready: false, reason: "silent", message: silence } : { ready: true };
   },
   probe: () => screenControl.probe(),
-  holder: () => { const active = screenControl.active(); return active?.controller === "agent" ? { sessionId: active.sessionId, name: store.get(active.sessionId)?.name || "" } : null; },
+  holder: () => { const active = screenControl.active(); return active?.controller === "agent" && screenControl.get(active.sessionId)?.holdsScreen ? { sessionId: active.sessionId, name: store.get(active.sessionId)?.name || "" } : null; },
   ...playbookGrants,
   // A playbook never gives back what the person stopped.
   allow: async (sessionId, runId) => (screenControl.isPaused(sessionId) ? null : playbookGrants.allow(sessionId, runId)),
@@ -4250,7 +4250,7 @@ const computerTasks = new ComputerTasks({
 });
 const computerBrowser = new ComputerBrowser({ screenControl, readsWhole: isAnswerWork, notifyEnable: notifyEnableCard, notifyAsk: notifyScreenAsk, prefersChrome: (sessionId) => playbooks.runOfAgent(sessionId)?.launchMode === "chrome" });
 setInterval(async () => {
-  if (!screenControl.sessions.size) return;
+  if (!screenControl.sessionIds().length) return;
   const live = await tmux.list().catch(() => null);
   if (live?.length) screenControl.forget(new Set(live.map((session) => session.id))).catch(() => {});
 }, 60_000).unref();
@@ -4432,7 +4432,7 @@ const agentAutoArchive = new AgentAutoArchive({
     ignoredQuestions: (entry) => notQuestionsFor(entry.profileId || primaryProfileId).ignored(),
     hasUnsent: (id) => inputGate.hasDraft(id) || inputGate.pending(id) > 0 || unsentDrafts.has(agentNames(id)),
     isOpen: (id) => Boolean(terminalClients.get(id)?.size),
-    hasBackgroundWork: (id, entry, session) => projectScripts.list(id).length > 0 || previews.items.has(id) || missionBrowsers.sessions.has(id) || screenControl.sessions.has(id) || agentProcesses.hasWork(id, entry, session),
+    hasBackgroundWork: (id, entry, session) => projectScripts.list(id).length > 0 || previews.items.has(id) || missionBrowsers.sessions.has(id) || Boolean(screenControl.cardsOf(id)) || agentProcesses.hasWork(id, entry, session),
     hasUnpushedWork,
   }),
 });

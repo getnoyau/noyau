@@ -1,0 +1,6 @@
+{
+  "kind": "patch",
+  "en": [
+    "In Supervised mode, an agent whose plan is not approved no longer takes the screen, keeps it from your other agents or keeps the display on. While a plan waits for your answer, other agents can use the screen; once approved, the agent takes the screen as soon as it is free."
+  ]
+}

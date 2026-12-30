@@ -38,6 +38,8 @@ export function ScreenControlBanner(props) {
 function BannerOfNow({ api, isEnabled, onOpen }) {
   const [polled, setActive] = useState(null);
   const [computer, setComputer] = useState(null);
+  // Agents whose plan waits for an answer: they have no screen, another agent may be using it.
+  const [plans, setPlans] = useState([]);
   const headless = useRef(false);
   const [isBusy, setIsBusy] = useState(false);
   const [error, setError] = useState("");
@@ -50,9 +52,9 @@ function BannerOfNow({ api, isEnabled, onOpen }) {
   useEffect(() => { publishScreenHolder(polled); }, [polled]);
   // Gone with the owner: what it told the rest of the app no longer holds.
   useEffect(() => () => { publishComputer(null); publishScreenHolder(null); }, []);
-  const load = useCallback(() => api("/api/screen-control").then((reply) => { setActive(reply?.active || null); setComputer(reply?.computer || null); }), [api]);
+  const load = useCallback(() => api("/api/screen-control").then((reply) => { setActive(reply?.active || null); setComputer(reply?.computer || null); setPlans(reply?.plans || []); }), [api]);
   useEffect(() => {
-    if (!isEnabled) { setActive(null); setComputer(null); return undefined; }
+    if (!isEnabled) { setActive(null); setComputer(null); setPlans([]); return undefined; }
     // Also while hidden: the tab's title has to say that something waits.
     const poll = () => { if (!headless.current) load().catch(() => {}); };
     poll();
@@ -67,14 +69,14 @@ function BannerOfNow({ api, isEnabled, onOpen }) {
   const live = useScreenEvents(isWatched ? null : polled?.sessionId, reload);
   const active = polled && live ? { ...polled, ...Object.fromEntries(LIVE_FIELDS.map((field) => [field, live[field]])) } : polled;
 
-  const isWaiting = Boolean(computer?.requests?.length || active?.confirm || active?.ask || active?.isKeptWaiting);
+  const isWaiting = Boolean(computer?.requests?.length || plans.length || active?.confirm || active?.ask || active?.isKeptWaiting);
   useEffect(() => { markTab(isWaiting); return () => markTab(false); }, [isWaiting]);
 
-  async function run(work) {
+  async function run(work, sessionId = active.sessionId) {
     setIsBusy(true);
     setError("");
     try {
-      await work(`/api/sessions/${encodeURIComponent(active.sessionId)}/screen`);
+      await work(`/api/sessions/${encodeURIComponent(sessionId)}/screen`);
     } catch (failure) {
       setError(failure.message);
     } finally {
@@ -149,26 +151,32 @@ function BannerOfNow({ api, isEnabled, onOpen }) {
       <button type="button" className="ny-btn ny-btn--primary" disabled={isBusy} aria-busy={isBusy} onClick={() => answer(true)} data-testid="computer-control-request-enable">{tr(request.paused ? "screenControl.resume" : "screenControl.requestEnable")}</button>
     </aside>
   ));
-  const confirm = active?.confirm;
-  const answerConfirm = (isApproved) => run((base) => api(`${base}/confirm/${encodeURIComponent(confirm.id)}/answer`, { method: "POST", body: JSON.stringify({ approved: isApproved }) }));
-  const confirmCard = confirm && <ConfirmCard key={confirm.id} confirm={confirm} name={active.name || tr("common.agent")} error={error} isBusy={isBusy} onAnswer={answerConfirm} onWatch={() => onOpen(active.sessionId)} />;
+  // One card at a time, and first whatever stops the agent on the screen; its Stop stays in the pill beside a plan.
+  const isTurnNeeded = Boolean(active?.ask || active?.isKeptWaiting);
+  const plan = !card && !isTurnNeeded ? plans[0] : null;
+  const asked = active?.confirm && !isWatched ? active : plan;
+  const confirm = asked?.confirm;
+  const answerConfirm = (isApproved) => run((base) => api(`${base}/confirm/${encodeURIComponent(confirm.id)}/answer`, { method: "POST", body: JSON.stringify({ approved: isApproved }) }), asked.sessionId);
+  const confirmCard = confirm && <ConfirmCard key={confirm.id} confirm={confirm} name={asked.name || tr("common.agent")} error={error} isBusy={isBusy} onAnswer={answerConfirm} onWatch={asked === active ? () => onOpen(active.sessionId) : undefined} />;
+  const isPlanShown = Boolean(confirmCard) && asked === plan;
   // A pending approval replaces the banner: it carries Watch, and nothing stacks over the conversation.
-  if (isWatched) return card || null;
-  if (confirmCard) return <>{card}{confirmCard}</>;
+  if (isWatched) return card || confirmCard || null;
+  if (confirmCard && !(isPlanShown && active)) return <>{card}{confirmCard}</>;
   if (!active) return card || null;
   const name = active.name || tr("common.agent");
   const isAgentDriving = active.controller === "agent";
   const title = active.ask ? tr("screenControl.bannerAsk", name) : active.isKeptWaiting ? tr("screenControl.bannerKept", name) : tr(isAgentDriving ? "screenControl.bannerAgent" : "screenControl.bannerYou", name);
   // In full only when the person is needed; else the pill, which they may put away for this turn.
-  const isNeeded = Boolean(active.ask || active.isKeptWaiting || error);
+  const isNeeded = isTurnNeeded || Boolean(error && !isPlanShown);
   const turn = turnOf(active);
-  const isOpen = isNeeded || openTurn === turn;
+  const isOpen = isNeeded || (openTurn === turn && !isPlanShown);
   const stopButton = <button type="button" className="ny-btn ny-btn--danger" disabled={isBusy} title={tr("screenControl.stopHint", stopKeyName())} onClick={stop} data-testid="screen-control-banner-stop">{tr("screenControl.stop")}</button>;
   if (!isOpen) {
-    if (holder.turn === turn && holder.isHidden) return card || null;
+    if (holder.turn === turn && holder.isHidden) return card || confirmCard || null;
     return (
       <>
         {card}
+        {confirmCard}
         <PlacedPill>
           <aside className={`nyds-pill${isAgentDriving ? " is-agent" : ""}${active.unattended ? " is-unattended" : ""}`} role="status" data-testid="screen-control-pill" data-controller={active.controller} {...swipeAway(() => setScreenSignHidden(true))}>
             <button type="button" className="nyds-pill-open" aria-expanded="false" aria-label={title} title={title} onClick={() => setOpenTurn(turn)} data-testid="screen-control-pill-open">

@@ -54,6 +54,7 @@ const BUTTONS = new Set(["left", "middle", "right"]);
 export const MODES = ["supervised", "autonomous"];
 // What changes something on screen: in Supervised mode each of these shows for a moment, and the founder can stop it.
 const MUTATING = new Set(["click", "type", "press", "scroll", "drag"]);
+export const needsPlan = (type) => MUTATING.has(type) || type === "open-app";
 // Text longer than this goes through the clipboard; so does any non-ASCII text.
 const PASTE_FROM_CHARS = 40;
 const VERIFY_SETTLE_MS = 250;
@@ -265,7 +266,23 @@ export class ScreenSession {
     this.agentName = name;
     if (this.isClosed || name === null) return;
     this.driver.banner?.(this.controller === "agent" ? { name: bannerName(name, this.mode) } : null);
-    this.driver.keepAwake?.(this.controller === "agent");
+    this.keepDisplayOn();
+  }
+
+  // False for an agent that may only look, its plan not approved: another agent that needs the screen takes it at once.
+  get holdsScreen() {
+    return this.controller === "user" || this.mode !== "supervised" || this.planApproved;
+  }
+
+  keepDisplayOn() {
+    if (!this.isClosed && this.agentName !== null) this.driver.keepAwake?.(this.controller === "agent" && this.holdsScreen);
+  }
+
+  // What outlives the screen of an agent whose plan is waiting, or approved while another agent works (manager.js).
+  carried() {
+    const { confirmations, planApproved, steps, looked, lastShot, handBack, interrupted, mustLook } = this;
+    // looked: a click from a picture taken before another agent worked is still compared with it.
+    return { confirmations, planApproved, steps, looked, lastShot, ...(handBack ? { handBack, interrupted, mustLook } : {}) };
   }
 
   setController(controller, { note = "", takenBy = "noyau", isSeen = false } = {}) {
@@ -570,7 +587,7 @@ export class ScreenSession {
           // Before the last check, so that nothing comes between it and the key.
           if (type === "press" && !options?.isRehearsal) await this.rememberScreen(actor, action);
           verdict = await this.assertNotDenied(action, null, options);
-        }, { isMutating: MUTATING.has(type) || type === "open-app" });
+        }, { isMutating: needsPlan(type) });
       }
       this.screen = await this.driver.size();
       const check = () => { if (this.turn !== turn || this.isClosed) throw httpError(actor === "agent" ? TAKEN_OVER : "The agent has the screen again.", 409); };
@@ -1240,7 +1257,7 @@ export class ScreenSession {
     if (this.turn !== turn) throw httpError(TAKEN_OVER, 409);
     if (!this.planApproved) throw httpError(PLAN_NEEDED, 409);
     const isStopped = await this.stopWindow.run(label, () => this.turn !== turn || this.isClosed);
-    if (isStopped) { this.planApproved = false; this.onActionStopped(); }
+    if (isStopped) { this.planApproved = false; this.keepDisplayOn(); this.onActionStopped(); }
     this.broadcast("state", this.state());
     this.assertCanAct("agent");
     if (this.turn !== turn) throw httpError(TAKEN_OVER, 409);
@@ -1291,6 +1308,8 @@ export class ScreenSession {
     this.giveBackIfTouched();
     if (confirmation.kind === "plan") {
       this.planApproved = isApproved;
+      this.lastActiveAtMs = this.now();
+      this.keepDisplayOn();
       this.broadcast("state", this.state());
     }
     if (isApproved && confirmation.steps && this.taskSeen?.id === id) this.task.begin({ id, steps: confirmation.steps, seen: this.taskSeen.seen });

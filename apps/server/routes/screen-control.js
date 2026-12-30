@@ -6,7 +6,7 @@ import { createRouter } from "./router.js";
 import { validSessionId } from "../tmux.js";
 import { maskError, maskForAgent, setCreatesKey } from "../mission-browser/secret-mask.js";
 import { NO_PICTURES } from "./mission-browser.js";
-import { MODES } from "../screen-control/session.js";
+import { MODES, needsPlan } from "../screen-control/session.js";
 import { pausedMessage, screenOffAgents } from "../screen-control/pause.js";
 import { NEEDS_ENABLE } from "../screen-control/manager.js";
 import { httpError } from "../http-error.js";
@@ -58,6 +58,13 @@ export function screenControlRoutes({ isCreatingKey = () => false, sendGuard = n
     return session;
   }
 
+  // A plan waits for its answer without a screen.
+  function cardsOf(sessionId) {
+    const session = screenControl.cardsOf(sessionId);
+    if (!session) throw httpError("No such confirmation is waiting.", 404);
+    return session;
+  }
+
   const askId = (request) => {
     const id = String(request.params.askId || "");
     if (!ASK_ID.test(id)) throw httpError("No such question is waiting.", 404);
@@ -75,7 +82,7 @@ export function screenControlRoutes({ isCreatingKey = () => false, sendGuard = n
 
   const overview = async (sessionId) => {
     const session = screenControl.get(sessionId);
-    return { enabled: screenControl.isEnabled(sessionId), paused: screenControl.isPaused(sessionId), source: permissionOf(sessionId), mode: screenControl.modeOf(sessionId), unattended: unattendedOf(sessionId), ...screenControl.availability(), open: Boolean(session), state: session?.state() || null };
+    return { enabled: screenControl.isEnabled(sessionId), paused: screenControl.isPaused(sessionId), source: permissionOf(sessionId), mode: screenControl.modeOf(sessionId), unattended: unattendedOf(sessionId), ...screenControl.availability(), open: Boolean(session), state: session?.state() || null, planApproved: screenControl.cardsOf(sessionId)?.planApproved === true };
   };
 
   // What the red markers say: the missing thing, only to someone who turned computer control on, installed the helper or
@@ -91,7 +98,7 @@ export function screenControlRoutes({ isCreatingKey = () => false, sendGuard = n
     const active = isOwner(request) ? screenControl.active() : null;
     const requests = isOwner(request) ? screenControl.pendingRequests().map(({ id, sessionId, need, paused }) => ({ id, sessionId, name: store.get(sessionId)?.name || "", ...(need ? { need } : {}), ...(paused ? { paused } : {}) })) : [];
     const { available, reason, message, masterEnabled } = screenControl.availability();
-    response.set("Cache-Control", "no-store").json({ active: active && { ...active, name: store.get(active.sessionId)?.name || "" }, ...(isOwner(request) ? { computer: { available, reason, message, enabled: masterEnabled, allAgents: isAllAgents(), defaultMode: getDefaultMode(), requests, unasked: unaskedAgents(), off: screenOffAgents(store.all?.() || {}, primaryProfileId).map((agent) => (screenControl.unsaved.has(agent.sessionId) ? { ...agent, unsaved: true } : agent)), ...missingSetup({ available, reason, masterEnabled, hasRequest: requests.length > 0 }), ...(helperApp ? { hasHelperApp: true } : {}), ...(alerts?.failure() ? { alertsBroken: true } : {}) } } : {}) });
+    response.set("Cache-Control", "no-store").json({ active: active && { ...active, name: store.get(active.sessionId)?.name || "" }, plans: isOwner(request) ? screenControl.waitingPlans().map((plan) => ({ ...plan, name: store.get(plan.sessionId)?.name || "" })) : [], ...(isOwner(request) ? { computer: { available, reason, message, enabled: masterEnabled, allAgents: isAllAgents(), defaultMode: getDefaultMode(), requests, unasked: unaskedAgents(), off: screenOffAgents(store.all?.() || {}, primaryProfileId).map((agent) => (screenControl.unsaved.has(agent.sessionId) ? { ...agent, unsaved: true } : agent)), ...missingSetup({ available, reason, masterEnabled, hasRequest: requests.length > 0 }), ...(helperApp ? { hasHelperApp: true } : {}), ...(alerts?.failure() ? { alertsBroken: true } : {}) } } : {}) });
   });
 
   // The owner tries this computer's notification, from Settings.
@@ -306,7 +313,7 @@ export function screenControlRoutes({ isCreatingKey = () => false, sendGuard = n
     const profileId = store.get(sessionId)?.profileId || primaryProfileId;
     const asked = { sessionId, profileId, actor, action: request.body || {} };
     if (actor === "agent") sendGuard?.assertScreenAction({ ...asked, frontWindow: screenControl.get(sessionId)?.state()?.frontWindow || null });
-    const session = actor === "agent" ? await screenControl.acquire(sessionId) : openSession(sessionId);
+    const session = actor === "agent" ? await screenControl.acquire(sessionId, { isActing: needsPlan(String(request.body?.type || "")) }) : openSession(sessionId);
     const recheck = actor === "agent" && sendGuard ? async () => {
       const windows = sendGuard.needsWindows(asked) ? await session.shownBrowsers() : undefined;
       sendGuard.assertScreenAction({ ...asked, frontWindow: session.state()?.frontWindow || null, windows });
@@ -347,13 +354,14 @@ export function screenControlRoutes({ isCreatingKey = () => false, sendGuard = n
 
   // One-tap confirmation of an irreversible action (pay, delete, publish, sign-in): the agent asks and waits, the owner answers.
   router.post("/api/sessions/:id/screen/confirm", handle("agent", async ({ request, sessionId }) => {
-    const session = await screenControl.acquire(sessionId);
     const { kind, summary, short, steps } = request.body || {};
-    const confirmation = steps === undefined ? session.requestConfirm(String(kind || ""), summary, short) : await session.requestTask(String(kind || ""), summary, steps);
+    const isPlan = kind === "plan" && steps === undefined;
+    const session = isPlan ? null : await screenControl.acquire(sessionId);
+    const confirmation = isPlan ? await screenControl.requestPlan(sessionId, summary, short) : steps === undefined ? session.requestConfirm(String(kind || ""), summary, short) : await session.requestTask(String(kind || ""), summary, steps);
     return { ...confirmation, ...(confirmation.isWaived ? {} : await unreached(notifyConfirm(sessionId, confirmation))) };
   }));
-  router.get("/api/sessions/:id/screen/confirm/:confirmId", handle("agent", ({ request, sessionId }) => openSession(sessionId).confirmations.wait(String(request.params.confirmId), Number(request.query.waitMs) || undefined)));
-  router.delete("/api/sessions/:id/screen/confirm/:confirmId", handle("agent", ({ request, sessionId }) => { openSession(sessionId).confirmations.cancel(String(request.params.confirmId)); return { ok: true }; }));
+  router.get("/api/sessions/:id/screen/confirm/:confirmId", handle("agent", ({ request, sessionId }) => cardsOf(sessionId).confirmations.wait(String(request.params.confirmId), Number(request.query.waitMs) || undefined)));
+  router.delete("/api/sessions/:id/screen/confirm/:confirmId", handle("agent", ({ request, sessionId }) => { cardsOf(sessionId).confirmations.cancel(String(request.params.confirmId)); return { ok: true }; }));
   // What the agent did and saw, for the task that asked for it (voice); the screen is released with `done`.
   router.post("/api/sessions/:id/screen/result", handle("agent", ({ request, sessionId }) => ({ recorded: Boolean(onResult(sessionId, String(request.body?.summary || ""), { failed: request.body?.failed === true })) })));
   // The conversation's mode, and the Stop of the action about to run (Supervised).
@@ -385,7 +393,7 @@ export function screenControlRoutes({ isCreatingKey = () => false, sendGuard = n
   router.get("/api/sessions/:id/screen/mode", handle("user", ({ sessionId }) => ({ mode: screenControl.modeOf(sessionId) })));
   router.post("/api/sessions/:id/screen/stop-action", handle("user", ({ sessionId }) => openSession(sessionId).stopPending()));
   router.post("/api/sessions/:id/screen/confirm/:confirmId/answer", handle("user", ({ request, sessionId }) => {
-    const confirmation = openSession(sessionId).answerConfirm(String(request.params.confirmId), request.body?.approved === true);
+    const confirmation = cardsOf(sessionId).answerConfirm(String(request.params.confirmId), request.body?.approved === true);
     audit(confirmation.status === "approved" ? "screen-control.approve" : "screen-control.decline", { profileId: request.profile.id, sessionId, kind: confirmation.kind });
     return { status: confirmation.status };
   }));
