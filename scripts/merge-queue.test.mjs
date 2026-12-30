@@ -6,9 +6,10 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { failedTestFiles, failureFolders, parseAffected, pickSpecs, SMOKE_SPECS } from "./merge-gate.mjs";
+import { failedTestFiles, failureFolders, joinParts, parseAffected, pickSpecs, SMOKE_SPECS } from "./merge-gate.mjs";
 import { isConfirmedFailure, isSameFailure, landBatch, QueueStop } from "./merge-queue-batch.mjs";
 import { cleanMessage, commitVersion, git, mergeKnown, openClone, replayBranch, resetToMain } from "./merge-queue-git.mjs";
+import { connectSeconds } from "./suites-queue.mjs";
 
 // --- Batches: a fake gate that is red as long as the tree holds a faulty branch.
 
@@ -274,4 +275,19 @@ test("replay: the repository's hooks run on every replayed commit", async (t) =>
   const main = resetToMain(clone);
   await assert.rejects(replayBranch(clone, { sha: queued("leak") }), /refused by the repository's hooks:\nBLOCKED private word/);
   assert.equal(git(clone, ["rev-parse", "HEAD"]), main);
+});
+
+test("the e2e in parts gives one outcome: sums, every failure, and a confirmation only when all failed parts have one", () => {
+  const part = (more) => ({ ok: true, counts: { passed: 2, failed: 0 }, failures: [], flaky: [], quarantined: [], ...more });
+  assert.deepEqual(joinParts([part(), part({ flaky: ["a"] })]), { ok: true, counts: { passed: 4, failed: 0 }, failures: [], flaky: ["a"], quarantined: [] });
+  const red = part({ ok: false, failures: [{ id: "x" }], isConfirmed: true });
+  assert.equal(joinParts([part(), red]).ok, false);
+  assert.equal(joinParts([part(), red]).isConfirmed, true);
+  assert.deepEqual(joinParts([red, part({ ok: false, failures: [{ id: "y" }] })]), { ok: false, isConfirmed: false, counts: { passed: 4, failed: 0 }, failures: [{ id: "x" }, { id: "y" }], flaky: [], quarantined: [] });
+  assert.equal(joinParts([part(), { ok: false, failures: [] }]).isConfirmed, false, "a part that gave no report is never a confirmed failure");
+});
+
+test("a machine that starts on demand gets the time to start", () => {
+  assert.equal(connectSeconds({ onDemand: true }), 1200);
+  assert.equal(connectSeconds({}), 10);
 });

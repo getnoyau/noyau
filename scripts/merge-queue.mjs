@@ -13,7 +13,7 @@ import { admitBranch, branchProofFile, describeSuspects, GATE_SCRIPTS, pinReleas
 import { parseAffected, VERDICT_PREFIX } from "./merge-gate.mjs";
 import { describeSteps, failureReason, isConfirmedFailure, isSameFailure, landBatch, QueueStop } from "./merge-queue-batch.mjs";
 import { BranchError, commitVersion, git, openClone, replayBranch, resetToMain } from "./merge-queue-git.mjs";
-import { agentsForBranch, parseLsRemote, parseWorktreeList, shortSha } from "./suites-queue.mjs";
+import { agentsForBranch, connectSeconds, parseLsRemote, parseWorktreeList, shortSha } from "./suites-queue.mjs";
 
 const REPO_ROOT = path.resolve(import.meta.dirname, "..");
 const MAIN_REPO = path.dirname(execFileSync("git", ["rev-parse", "--path-format=absolute", "--git-common-dir"], { cwd: REPO_ROOT, encoding: "utf8" }).trim());
@@ -30,7 +30,7 @@ const DATA_DIR = process.env.NOYAU_DATA_DIR || path.join(MAIN_REPO, ".data");
 const REMOTE_ROOT = "noyau-merge-queue"; // relative to the remote home
 const REMOTE_PATH = "$HOME/ci-node/bin:$HOME/bin:$PATH";
 const MACHINE_LOCK = "~/.suite.lock"; // shared with the automatic and manual suites; a waiter makes the automatic one yield
-const SSH_OPTIONS = ["-i", CONFIG.sshKey || path.join(os.homedir(), ".ssh", "id_ed25519"), "-o", "BatchMode=yes", "-o", "ConnectTimeout=10", "-o", "ServerAliveInterval=15", "-o", "ServerAliveCountMax=8"];
+const SSH_OPTIONS = ["-i", CONFIG.sshKey || path.join(os.homedir(), ".ssh", "id_ed25519"), "-o", "BatchMode=yes", "-o", `ConnectTimeout=${connectSeconds(CONFIG)}`, "-o", "ServerAliveInterval=15", "-o", "ServerAliveCountMax=8"];
 const LISTED_HISTORY = 5;
 const MS_PER_MINUTE = 60_000;
 

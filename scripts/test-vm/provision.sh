@@ -9,6 +9,9 @@ READY=/var/lib/noyau-tests-ready-2
 if [ ! -e "$READY" ]; then
   # Temporary files go to the disk: in memory they would take the browsers' share.
   systemctl mask --now tmp.mount || true
+  # What this machine is, and what it can take: read by the tests and by the gate.
+  touch /etc/noyau-test-machine
+  printf 'NOYAU_SUITES_WORKERS=6\nNOYAU_SUITES_PARTS=4\n' >> /etc/environment
   timedatectl set-timezone "$PARAM_Timezone"
   export DEBIAN_FRONTEND=noninteractive
   # Chrome and the Java compiler: without them, or without the dialog and window tools below, tests skip instead of failing.

@@ -26,6 +26,8 @@ const EXPORT = path.join(ROOT, "export");
 const RUNS = path.join(ROOT, "runs");
 const KEPT_RUNS = 40;
 const WORKERS = Number(process.env.NOYAU_SUITES_WORKERS) || 16;
+// The full e2e in this many passes, one after the other: each starts with new browsers, which keeps a small machine out of trouble.
+const PARTS = Number(process.env.NOYAU_SUITES_PARTS) || 1;
 const MAX_RERUN_TESTS = 20;
 const NOT_STARTED_EXIT_CODE = 4;
 const STEP_TIMEOUT_MS = 25 * 60_000;
@@ -171,11 +173,27 @@ function keepFailures(report, runDir, name) {
   }
 }
 
-async function runSpecs({ name, specs, env = {}, runDir, quarantine, isRerun = false }) {
+/** One outcome out of those of the parts. A failure is confirmed only when every part that failed says so. */
+export function joinParts(parts) {
+  const all = (key) => parts.flatMap((part) => part[key] || []);
+  const counts = {};
+  for (const part of parts) for (const [key, count] of Object.entries(part.counts || {})) counts[key] = (counts[key] || 0) + count;
+  const failed = parts.filter((part) => !part.ok);
+  return { counts, quarantined: all("quarantined"), flaky: all("flaky"), failures: all("failures"), ok: !failed.length, ...(failed.length ? { isConfirmed: failed.every((part) => part.isConfirmed) } : {}) };
+}
+
+async function runAppSpecs(options) {
+  if (PARTS === 1 || options.specs.length) return runSpecs(options);
+  const parts = [];
+  for (let part = 1; part <= PARTS; part += 1) parts.push(await runSpecs({ ...options, name: `${options.name}-${part}`, shard: [`--shard=${part}/${PARTS}`] }));
+  return joinParts(parts);
+}
+
+async function runSpecs({ name, specs, env = {}, runDir, quarantine, shard = [], isRerun = false }) {
   const log = path.join(runDir, `${name}${isRerun ? "-rerun" : ""}.txt`);
   const report = log.replace(/\.txt$/, ".json");
   // A fresh port each time: fixed ones collide with other runs on this shared machine.
-  const code = await run(["npx", "playwright", "test", ...specs, `--workers=${isRerun ? 1 : WORKERS}`, "--reporter=line,json"], {
+  const code = await run(["npx", "playwright", "test", ...specs, ...shard, `--workers=${isRerun ? 1 : WORKERS}`, "--reporter=line,json"], {
     cwd: WORK, log, env: { PW_BROWSER: "chromium", PW_PORT: String(await freePort()), PLAYWRIGHT_JSON_OUTPUT_NAME: report, ...env },
   });
   let parsed;
@@ -304,7 +322,7 @@ async function gate({ sha, base, isFailFast = false, only = null, onlySpecs = nu
   const isReuseAllowed = canReuse && !fullReason;
   const proven = isReuseAllowed ? findProven(tested, ["e2e"], reuseProblem) : { problem: fullReason };
   if (proven.problem) console.error(`e2e runs in full: ${proven.problem}`);
-  if (specs === "all" || appSpecs.length) await step("e2e", () => proven.steps?.e2e ?? runSpecs({ name: "e2e", specs: appSpecs, runDir, quarantine }));
+  if (specs === "all" || appSpecs.length) await step("e2e", () => proven.steps?.e2e ?? runAppSpecs({ name: "e2e", specs: appSpecs, runDir, quarantine }));
   let releases = null;
   let provenSite = {};
   if (siteSpecs.length) {

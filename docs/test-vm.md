@@ -15,6 +15,7 @@ To make it the test machine of the queue, the suites and the skills: add the ali
 
 - Not started under 12 GB of available memory: it waits up to 15 minutes, then refuses.
 - The machine runs at low priority (nice 10), with at most 10 processors and 8 GB (`scripts/test-vm/lima.yaml`).
+- What it can take is written in the machine, in `/etc/environment`: 6 e2e workers, and the gate's full e2e in 4 parts with new browsers each (`NOYAU_SUITES_WORKERS`, `NOYAU_SUITES_PARTS`). With `onDemand`, the queue and the deploy wait up to 20 minutes for it to start.
 - Every 2 s a watcher reads memory, swap and the live server's response time. It stops the machine under 3.5 GB available (the live server puts idle agents to sleep under 2.5 GB), on new swap, or when an answer takes over five times its usual time for 30 s. Samples: `~/.lima-tests/samples.jsonl`; reasons: `~/.lima-tests/test-vm.log`.
 - It also stops the machine 2 minutes after the last connection, so a killed run leaves nothing. launchd starts the watcher again if it is killed. Work left running without a connection is stopped too.
 - `~/.config/noyau/test-vm.json`, optional: `pause` (launchd labels stopped during a run and always started again), `liveUrls` (what must stay fast).

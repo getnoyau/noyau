@@ -6,7 +6,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { agentsForBranch, failureKeys, formatStatusLine, formatSummary, INTEGRATE_PREFIX, MAIN_BRANCH, parseLsRemote, parseWorktreeList } from "./suites-queue.mjs";
+import { agentsForBranch, connectSeconds, failureKeys, formatStatusLine, formatSummary, INTEGRATE_PREFIX, MAIN_BRANCH, parseLsRemote, parseWorktreeList } from "./suites-queue.mjs";
 
 const REPO_ROOT = path.resolve(import.meta.dirname, "..");
 // Machine address, name, key and integrator stay out of the repo (it is exported publicly).
@@ -23,7 +23,7 @@ const MIRROR = path.join(STATE_DIR, "mirror.git");
 const INTEGRATOR = CONFIG.integrator;
 const DEFAULT_INTERVAL_SECONDS = 60;
 const KEPT_NOTIFIED_IDS = 500;
-const SSH_OPTIONS = ["-i", SSH_KEY, "-o", "BatchMode=yes", "-o", "ConnectTimeout=10"];
+const SSH_OPTIONS = ["-i", SSH_KEY, "-o", "BatchMode=yes", "-o", `ConnectTimeout=${connectSeconds(CONFIG)}`];
 const UNIT_NAME = "noyau-suites.service";
 const POLL_UNIT_NAME = "noyau-suites-poll.service";
 

@@ -163,7 +163,7 @@ function gateRoot(t) {
 
   // stdin stays open while the gate runs: it stops when that closes.
   const gate = async (request) => {
-    const child = spawn(process.execPath, [path.join(bin, "merge-gate.mjs"), JSON.stringify({ only: ["e2e"], base: main, ...request })], { env: { ...process.env, NOYAU_MERGE_GATE_ROOT: root, PLAYWRIGHT_BROWSERS_PATH: browsers }, stdio: ["pipe", "pipe", "pipe"] });
+    const child = spawn(process.execPath, [path.join(bin, "merge-gate.mjs"), JSON.stringify({ only: ["e2e"], base: main, ...request })], { env: { ...process.env, NOYAU_SUITES_PARTS: "", NOYAU_MERGE_GATE_ROOT: root, PLAYWRIGHT_BROWSERS_PATH: browsers }, stdio: ["pipe", "pipe", "pipe"] });
     let [output, errors] = ["", ""];
     child.stdout.on("data", (chunk) => { output += chunk; });
     child.stderr.on("data", (chunk) => { errors += chunk; });
@@ -324,7 +324,7 @@ test("gate: started through a linked folder, it runs, or says why it does not", 
   fs.mkdirSync(path.join(root, "work/.git"), { recursive: true });
   fs.symlinkSync(import.meta.dirname, path.join(root, "bin"));
   // A folder that is not a repository: the gate reaches Git and reports its refusal.
-  const { status, stderr } = spawnSync(process.execPath, [path.join(root, "bin/merge-gate.mjs"), JSON.stringify({ sha: SHA, base: SHA })], { env: { ...process.env, NOYAU_MERGE_GATE_ROOT: root }, stdio: ["pipe", "pipe", "pipe"], encoding: "utf8" });
+  const { status, stderr } = spawnSync(process.execPath, [path.join(root, "bin/merge-gate.mjs"), JSON.stringify({ sha: SHA, base: SHA })], { env: { ...process.env, NOYAU_SUITES_PARTS: "", NOYAU_MERGE_GATE_ROOT: root }, stdio: ["pipe", "pipe", "pipe"], encoding: "utf8" });
   assert.notEqual(status, 0);
   assert.match(stderr, process.platform === "linux" ? /git checkout/ : /runs on Linux only/);
 });

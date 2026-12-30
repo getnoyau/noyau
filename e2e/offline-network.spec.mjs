@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { execFile } from "node:child_process";
+import fs from "node:fs";
 import net from "node:net";
 import { expect, test } from "@playwright/test";
 
@@ -16,7 +17,7 @@ const reaches = (host, port) => new Promise((resolve) => {
 });
 
 test("no test reaches a real site: not the spec, not the browser, not a program it starts", async ({ page, baseURL }) => {
-  test.skip(process.platform !== "linux", "the test machine runs Linux");
+  test.skip(!fs.existsSync("/etc/noyau-test-machine"), "only the test machine promises it (scripts/test-vm/provision.sh)");
   // What the tests need stays: the servers of this machine.
   expect((await page.goto(`${baseURL}/e2e/admin-center.html`)).ok()).toBe(true);
   expect(await reaches(OUTSIDE, 443), HELP).toBe(false);

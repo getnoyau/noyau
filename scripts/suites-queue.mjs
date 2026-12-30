@@ -11,6 +11,8 @@ export const MAX_LISTED_FAILURES = 15;
 // The full suite of main runs each night from this local hour. Branches are tested by the merge gate, all in one run.
 export const NIGHTLY_HOUR = 2;
 const NIGHTLY_WINDOW_HOURS = 4;
+/** How long ssh waits for the test machine: one that starts on demand may first wait for memory (scripts/suites-vm.mjs). */
+export const connectSeconds = ({ onDemand = false } = {}) => (onDemand ? 1200 : 10);
 // Served by a static dist-site and a demo vite: run in the site step, not with the app's e2e.
 export const SITE_SPECS = ["e2e/site.spec.mjs", "e2e/demo-tour.spec.mjs"];
 // Ports on the CI machine: the runner picks its free ones in its range at each job; agents' own servers there use
