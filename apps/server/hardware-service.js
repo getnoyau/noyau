@@ -2,13 +2,18 @@
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { readMacTemperatures } from "./mac-temperatures.js";
+import { swallow } from "./observability.js";
+import platform from "./platform/index.js";
 
 export class HardwareService {
   constructor({
     hwmonDir = "/sys/class/hwmon",
     thermalDir = "/sys/class/thermal",
     powerSupplyDir = "/sys/class/power_supply",
+    readTemperatures = process.platform === "darwin" ? readMacTemperatures : null,
   } = {}) {
+    this.readTemperatures = readTemperatures;
     this.hwmonDir = hwmonDir;
     this.thermalDir = thermalDir;
     this.powerSupplyDir = powerSupplyDir;
@@ -192,11 +197,20 @@ export class HardwareService {
 
     // 4. System (Load, RAM, Cores)
     const totalMem = os.totalmem();
-    const freeMem = os.freemem();
+    // On a Mac, os.freemem() leaves out the file cache, which programs get back at once: the machine always looked full.
+    const available = await platform.memoryInfo().catch(() => null);
+    const freeMem = available ? available.availableKb * 1024 : os.freemem();
     const usedMem = totalMem - freeMem;
     const loadAvg = os.loadavg().map((val) => Math.round(val * 10) / 10);
     const cpuUsage = this.getCpuUsage();
     const cpus = os.cpus() || [];
+
+    // macOS has none of the folders above.
+    if (this.readTemperatures) {
+      const measured = await this.readTemperatures().catch(swallow("hardware.temperatures"));
+      cpuTemp ??= measured?.cpuTemp ?? null;
+      ssdTemp ??= measured?.ssdTemp ?? null;
+    }
 
     // Determining the overall thermal state
     let state = "normal"; // normal | warm | hot

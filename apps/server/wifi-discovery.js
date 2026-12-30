@@ -56,7 +56,7 @@ export class WifiDiscovery {
     return discoveryRecords({ id: this.id, name: machineName(this.hostname()), port: this.port, addresses: this.addresses() });
   }
 
-  #answer(query) {
+  #answer(query, from) {
     const records = this.#records();
     const answers = [];
     for (const question of query.questions || []) {
@@ -71,11 +71,13 @@ export class WifiDiscovery {
     if (!answers.length) return;
     const additionals = answers.some((item) => item.type === "PTR" && item.data === records.instance) ? [records.srv, records.txt, ...records.a] : answers.some((item) => item.type === "SRV") ? records.a : [];
     this.#send({ answers, additionals });
+    // Routers drop most multicast between cable and Wi-Fi: the phone that asked also gets its own copy.
+    if (from?.port && PRIVATE_V4.test(from.address || "")) this.#send({ answers, additionals }, this.mdns, undefined, { address: from.address, port: from.port });
   }
 
-  #send(packet, mdns = this.mdns, done = () => {}) {
+  #send(packet, mdns = this.mdns, done = () => {}, to = undefined) {
     // A send error (no multicast route right now) is dropped: the next query retries.
-    try { mdns ? mdns.respond(packet, () => done()) : done(); } catch { done(); }
+    try { mdns ? mdns.respond(packet, ...(to ? [to] : []), () => done()) : done(); } catch { done(); }
   }
 
   #announce(ttl, mdns, done) {
@@ -95,7 +97,7 @@ export class WifiDiscovery {
       this.#fail(error);
       return;
     }
-    this.mdns.on("query", (query) => this.#answer(query));
+    this.mdns.on("query", (query, from) => this.#answer(query, from));
     // No multicast (container, VPN-only host): one quiet line, then nothing.
     this.mdns.on("error", (error) => this.#fail(error));
     this.mdns.on("warning", () => {});

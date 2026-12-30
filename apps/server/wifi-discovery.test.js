@@ -7,8 +7,8 @@ import { SERVICE, WifiDiscovery, discoveryId, machineName } from "./wifi-discove
 function fakeFactory() {
   const created = [];
   const factory = (options) => {
-    const mdns = Object.assign(new EventEmitter(), { options, sent: [], destroyed: false });
-    mdns.respond = (packet, done) => { mdns.sent.push(packet); done?.(); };
+    const mdns = Object.assign(new EventEmitter(), { options, sent: [], direct: [], destroyed: false });
+    mdns.respond = (packet, to, done = to) => { mdns.sent.push(packet); if (to !== done) mdns.direct.push(to); done?.(); };
     mdns.destroy = () => { mdns.destroyed = true; };
     created.push(mdns);
     return mdns;
@@ -46,6 +46,18 @@ test("it answers browse and resolve queries", () => {
   assert.ok(mdns.sent[0].additionals.some((item) => item.type === "SRV"));
   mdns.emit("query", { questions: [{ name: "other._tcp.local", type: "PTR" }] });
   assert.equal(mdns.sent.length, 1, "other services are ignored");
+});
+
+test("the phone that asks also gets a direct answer, and only on the local network", () => {
+  const { discovery, created } = make();
+  discovery.start({ port: 4243 });
+  const [mdns] = created;
+  mdns.sent.length = 0;
+  mdns.emit("query", { questions: [{ name: SERVICE, type: "PTR" }] }, { address: "192.168.1.30", port: 5353, family: "IPv4", size: 40 });
+  assert.equal(mdns.sent.length, 2);
+  assert.deepEqual(mdns.direct, [{ address: "192.168.1.30", port: 5353 }]);
+  mdns.emit("query", { questions: [{ name: SERVICE, type: "PTR" }] }, { address: "8.8.8.8", port: 5353 });
+  assert.equal(mdns.direct.length, 1);
 });
 
 test("stopping sends a goodbye and closes the socket", () => {

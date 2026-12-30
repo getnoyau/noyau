@@ -47,7 +47,7 @@ test("HardwareService reads simulated hwmon and thermal zone sensors", async () 
   await fs.writeFile(path.join(batDir, "capacity"), "85\n");
   await fs.writeFile(path.join(batDir, "status"), "Discharging\n");
 
-  const service = new HardwareService({ hwmonDir, thermalDir, powerSupplyDir });
+  const service = new HardwareService({ hwmonDir, thermalDir, powerSupplyDir, readTemperatures: null });
   const data = await service.read();
 
   assert.equal(data.cpuTemp, 75);
@@ -69,6 +69,7 @@ test("HardwareService handles missing sensors without crashing", async () => {
     hwmonDir: path.join(root, "hwmon"),
     thermalDir: path.join(root, "thermal"),
     powerSupplyDir: path.join(root, "power_supply"),
+    readTemperatures: null,
   });
 
   const data = await service.read();
