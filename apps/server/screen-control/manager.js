@@ -17,6 +17,9 @@ const HAND_BACK_KEPT_MS = 30 * 60_000;
 const SWEEP_INTERVAL_MS = 10_000;
 // How long an approved plan waits for a screen that another agent has; each try starts it again.
 const PLAN_KEPT_MS = 15 * 60_000;
+// Tries do not move this one: hours after their yes, the person no longer expects the agent to act.
+const PLAN_MAX_WAIT_MS = 60 * 60_000;
+const PLAN_ENDED = "The approval of your plan has ended: it waited too long for the screen.";
 // The driver of an agent whose plan is waiting: it reaches no screen.
 const NO_SCREEN = Object.freeze({ id: "none", releaseAll: async () => {}, close: () => {} });
 // Before starting: is someone using this computer right now?
@@ -347,7 +350,16 @@ export class ScreenControl {
   assertPlanned(sessionId) {
     if (this.modeOf(sessionId) !== "supervised") return;
     const session = this.cardsOf(sessionId);
-    if (!session?.planApproved && session?.controller !== "user") throw httpError(PLAN_NEEDED, 409);
+    if (!session?.planApproved && session?.controller !== "user") throw httpError(session?.hasPlanEnded ? `${PLAN_ENDED} ${PLAN_NEEDED}` : PLAN_NEEDED, 409);
+  }
+
+  // An approval that has waited too long for the screen; the agent is told why for as long as one is kept.
+  endLatePlan(sessionId) {
+    const session = this.planning.get(sessionId);
+    if (!session?.planApproved) return;
+    const nowMs = this.now();
+    if (nowMs - session.planAnsweredAtMs < PLAN_MAX_WAIT_MS && nowMs - session.lastActiveAtMs <= PLAN_KEPT_MS) return;
+    Object.assign(session, { planApproved: false, hasPlanEnded: true, lastActiveAtMs: nowMs });
   }
 
   // The card of a plan. Nobody knows when it will be answered: the screen is left to the others meanwhile.
@@ -360,7 +372,7 @@ export class ScreenControl {
     await this.opening?.promise.catch(() => {});
     this.assertEnabled(sessionId);
     const session = this.planning.get(sessionId) || this.park(sessionId);
-    session.planApproved = false;
+    Object.assign(session, { planApproved: false, hasPlanEnded: false });
     return session.requestConfirm("plan", summary, short);
   }
 
@@ -392,6 +404,7 @@ export class ScreenControl {
   // The agent's session, started by its first command. isActing: the command changes something on the screen.
   async acquire(sessionId, { isActing = false } = {}) {
     this.assertEnabled(sessionId);
+    this.endLatePlan(sessionId);
     if (isActing) this.assertPlanned(sessionId);
     const existing = this.sessions.get(sessionId);
     if (existing && !existing.isClosed) return existing;
@@ -400,7 +413,8 @@ export class ScreenControl {
     if (this.busyWith(sessionId) || (this.opening && this.opening.sessionId !== sessionId)) {
       const planned = this.planning.get(sessionId);
       if (planned) planned.lastActiveAtMs = this.now();
-      throw httpError(`Another agent has the screen. Wait for it to finish, then try again.${planned?.planApproved ? " Your plan stays approved meanwhile." : ""}`, 409);
+      const minutes = planned?.planApproved ? Math.max(1, Math.ceil((planned.planAnsweredAtMs + PLAN_MAX_WAIT_MS - this.now()) / 60_000)) : 0;
+      throw httpError(`Another agent has the screen. Wait for it to finish, then try again.${minutes ? ` Your plan stays approved for ${minutes} more minute${minutes > 1 ? "s" : ""}, then you need a new one.` : ""}`, 409);
     }
     const chromeHolder = this.chromeHolder();
     if (chromeHolder && chromeHolder !== sessionId) throw httpError("Another agent is using Chrome on this screen. Wait for it to finish, then try again.", 409);
@@ -534,9 +548,10 @@ export class ScreenControl {
     }
     for (const session of [...this.planning.values()]) {
       session.grant();
+      this.endLatePlan(session.sessionId);
       session.confirmations.expireAbandoned();
       if (session.confirmations.view()) session.lastActiveAtMs = this.now();
-      else if (this.now() - session.lastActiveAtMs > (session.planApproved ? PLAN_KEPT_MS : IDLE_CLOSE_MS)) void this.leaveScreen(session);
+      else if (this.now() - session.lastActiveAtMs > (session.planApproved || session.hasPlanEnded ? PLAN_KEPT_MS : IDLE_CLOSE_MS)) void this.leaveScreen(session);
     }
   }
 

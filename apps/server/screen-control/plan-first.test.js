@@ -123,7 +123,7 @@ test("a plan waiting for its answer leaves the screen; approved, it is used once
   assert.equal((await waitFor(A, card)).body.status, "approved");
   assert.deepEqual((await banner()).plans, []);
   assert.equal((await status(A)).planApproved, true);
-  assert.match((await act(A)).body.error, /Another agent has the screen.*plan stays approved/s);
+  assert.match((await act(A)).body.error, /Another agent has the screen.*plan stays approved for \d+ more minutes/s);
   await done(B);
   assert.equal((await act(A, { type: "wait", seconds: 0 })).status, 200);
   assert.equal(manager.get(A).planApproved, true);
@@ -197,4 +197,34 @@ test("a click from a picture taken before another agent changed the screen is re
   assert.equal(refused.status, 409);
   assert.equal(refused.body.error, STALE_TARGET);
   assert.equal(screen.pressed.length, pressed);
+});
+
+test("however often it retries, an agent has one hour after the approval to get a busy screen, then shows a new plan", async (t) => {
+  const { manager, screen, clock, act, look, plan, answer, done, status } = await serve(t, { modes: { [B]: "autonomous" } });
+  await act(B);
+  await answer(A, await plan(A), true);
+  for (let minutes = 0; minutes < 50; minutes += 10) {
+    clock.ms += 10 * MINUTE_MS;
+    await act(B);
+    assert.match((await act(A)).body.error, /plan stays approved for \d+ more minutes?, then you need a new one/);
+    manager.sweep();
+  }
+  assert.match((await act(A)).body.error, / 10 more minutes/);
+  clock.ms += 10 * MINUTE_MS + 1000;
+  await act(B);
+  const late = await act(A);
+  assert.equal(late.status, 409);
+  assert.match(late.body.error, /approval of your plan has ended.*show your plan first/s);
+  await done(B);
+  assert.match((await act(A)).body.error, /has ended/, "nor once the screen is free");
+  assert.equal((await status(A)).planApproved, false);
+  const opened = screen.opened;
+  assert.equal((await look(A)).status, 200);
+  assert.equal(screen.opened, opened + 1);
+  assert.match((await act(A)).body.error, NO_PLAN, "a look does not bring it back");
+
+  await answer(A, await plan(A), true);
+  assert.equal((await act(A, { type: "wait", seconds: 0 })).status, 200);
+  clock.ms += 90 * MINUTE_MS;
+  assert.equal(manager.get(A).planApproved, true, "an agent already at work is not cut");
 });
