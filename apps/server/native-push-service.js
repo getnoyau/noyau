@@ -2,6 +2,7 @@
 import crypto from "node:crypto";
 import fs from "node:fs/promises";
 import http2 from "node:http2";
+import { APNS_ADDRESSES, askApple } from "./apns-request.js";
 import { SessionStore } from "./session-store.js";
 
 const encode = (value) => Buffer.from(JSON.stringify(value)).toString("base64url");
@@ -9,9 +10,9 @@ const encode = (value) => Buffer.from(JSON.stringify(value)).toString("base64url
 export const deviceRef = (deviceId) => typeof deviceId === "string" && deviceId ? crypto.createHash("sha256").update(deviceId).digest("hex").slice(0, 8) : "?";
 const log = (message) => console.info(`[push] ${message}`);
 export class NativePushService {
-  constructor({ file, fcmFile = process.env.NOYAU_FCM_SERVICE_ACCOUNT, apnsFile = process.env.NOYAU_APNS_KEY_FILE, apnsKeyId = process.env.NOYAU_APNS_KEY_ID, apnsTeamId = process.env.NOYAU_APNS_TEAM_ID, apnsTopic = "com.getnoyau.app", apnsSandbox = process.env.NOYAU_APNS_SANDBOX === "1", fetchImpl = fetch, relay = null }) {
+  constructor({ file, fcmFile = process.env.NOYAU_FCM_SERVICE_ACCOUNT, apnsFile = process.env.NOYAU_APNS_KEY_FILE, apnsKeyId = process.env.NOYAU_APNS_KEY_ID, apnsTeamId = process.env.NOYAU_APNS_TEAM_ID, apnsTopic = "com.getnoyau.app", apnsSandbox = process.env.NOYAU_APNS_SANDBOX === "1", fetchImpl = fetch, relay = null, connect = http2.connect, apnsTimeoutMs = 10_000 }) {
     // relay: Noyau Connect (pushAvailable/push), used when the machine has no keys of its own for the platform.
-    Object.assign(this, { fcmFile, apnsFile, apnsKeyId, apnsTeamId, apnsTopic, apnsSandbox, fetchImpl, relay }); this.store = new SessionStore(file); this.queue = Promise.resolve();
+    Object.assign(this, { fcmFile, apnsFile, apnsKeyId, apnsTeamId, apnsTopic, apnsSandbox, fetchImpl, relay, connect, apnsTimeoutMs }); this.store = new SessionStore(file); this.queue = Promise.resolve();
   }
   async load() { await this.store.load(); if (this.fcmFile) this.fcm = JSON.parse(await fs.readFile(this.fcmFile, "utf8")); if (this.apnsFile) this.apnsKey = await fs.readFile(this.apnsFile, "utf8"); }
   localStatus() { return { android: Boolean(this.fcm?.private_key && this.fcm?.client_email && this.fcm?.project_id), ios: Boolean(this.apnsKey && this.apnsKeyId && this.apnsTeamId) }; }
@@ -27,7 +28,10 @@ export class NativePushService {
     if (typeof token !== "string" || token.length < 20 || token.length > 4096 || !/^[a-zA-Z0-9_:.\-]+$/.test(token) || platform === "ios" && !/^[a-fA-F0-9]{64,200}$/.test(token) || typeof deviceId !== "string" || !/^[a-zA-Z0-9_-]{8,100}$/.test(deviceId)) { log(`registration refused for ${platform} device ${deviceRef(deviceId)} (profile ${profileId}): invalid token or device id`); throw new Error("Invalid push device."); }
     const write = this.queue.catch(() => {}).then(async () => {
       const entries = Object.entries(this.store.all()).map(([id, devices]) => [id, devices.filter((device) => device.token !== token && !(id === profileId && device.deviceId === deviceId))]);
-      const current = entries.find(([id]) => id === profileId)?.[1] || []; current.push({ platform, token, deviceId, updatedAt: new Date().toISOString() });
+      const current = entries.find(([id]) => id === profileId)?.[1] || []; 
+      // Apple's address goes with the token: kept when the same one is registered again.
+      const apnsEnvironment = platform === "ios" ? Object.values(this.store.all()).flat().find((device) => device.token === token)?.apnsEnvironment : null;
+      current.push({ platform, token, deviceId, updatedAt: new Date().toISOString(), ...(apnsEnvironment ? { apnsEnvironment } : {}) });
       await this.store.setMany([...entries.filter(([id]) => id !== profileId), [profileId, current.slice(-20)]]);
     }); this.queue = write; await write;
     log(`${platform} device ${deviceRef(deviceId)} registered for profile ${profileId} via ${this.sources()[platform]}`);
@@ -64,14 +68,31 @@ export class NativePushService {
       const response = await this.fetchImpl(`https://fcm.googleapis.com/v1/projects/${encodeURIComponent(this.fcm.project_id)}/messages:send`, { method: "POST", headers: { authorization: `Bearer ${await this.fcmToken()}`, "content-type": "application/json" }, body: JSON.stringify({ message: { token: device.token, notification: { title: String(payload.title || "Noyau").slice(0, 150), body: String(payload.body || "New activity").slice(0, 1000) }, data, android: { priority: "high" } } }), signal: AbortSignal.timeout(10000) });
       if (!response.ok) { const result = await response.json().catch(() => ({})); if (result.error?.details?.some((item) => item.errorCode === "UNREGISTERED")) { device.deadReason = "unregistered by Google"; return false; } throw new Error(`FCM send refused (${response.status}).`); } return true;
     }
-    const authorization = this.apnsToken();
-    return new Promise((resolve, reject) => {
-      const client = http2.connect(this.apnsSandbox ? "https://api.sandbox.push.apple.com" : "https://api.push.apple.com"); let settled = false; let status;
-      const finish = (error, value) => { if (settled) return; settled = true; clearTimeout(timer); client.destroy(); if (error) reject(error); else resolve(value); };
-      const timer = setTimeout(() => finish(new Error("APNs: timed out.")), 10000);
-      client.on("error", (error) => finish(error)); const request = client.request({ ":method": "POST", ":path": `/3/device/${device.token}`, authorization: `bearer ${authorization}`, "apns-topic": this.apnsTopic, "apns-push-type": "alert", "apns-priority": "10" });
-      request.on("response", (headers) => { status = headers[":status"]; }); request.on("data", () => {}); request.on("error", (error) => finish(error)); request.on("end", () => { if (status === 410) { device.deadReason = "unregistered by Apple"; finish(null, false); } else if (status === 200) finish(null, true); else finish(new Error(`APNs send refused (${status || "unknown"}).`)); }); request.end(JSON.stringify({ aps: { alert: { title: String(payload.title || "Noyau").slice(0, 150), body: String(payload.body || "New activity").slice(0, 1000) }, sound: "default" }, ...data }));
-    });
+    return this.sendToApple(device, JSON.stringify({ aps: { alert: { title: String(payload.title || "Noyau").slice(0, 150), body: String(payload.body || "New activity").slice(0, 1000) }, sound: "default" }, ...data }));
+  }
+  // A development build of the app is only known at Apple's sandbox address, the others only in production. The second one is
+  // asked after a definite "unknown token" and nothing else: after a timeout, the notification may already have been accepted.
+  async sendToApple(device, body) {
+    const first = device.apnsEnvironment || (this.apnsSandbox ? "sandbox" : "production");
+    for (const environment of [first, first === "sandbox" ? "production" : "sandbox"]) {
+      const { status, reason } = await askApple({ connect: this.connect, address: APNS_ADDRESSES[environment], token: device.token, authorization: this.apnsToken(), topic: this.apnsTopic, body, timeoutMs: this.apnsTimeoutMs });
+      if (status === 200) { if (environment !== first) await this.rememberEnvironment(device, environment); return true; }
+      if (status === 410) { device.deadReason = "unregistered by Apple"; return false; }
+      if (status !== 400 || reason !== "BadDeviceToken") throw new Error(`APNs send refused (${status || "unknown"}${reason ? ` ${reason}` : ""}).`);
+    }
+    device.deadReason = "unknown to Apple in production and sandbox (BadDeviceToken)";
+    return false;
+  }
+  // The notification is delivered: a failed write only means asking both addresses again next time.
+  async rememberEnvironment({ token, deviceId }, apnsEnvironment) {
+    let isNew = false;
+    const write = this.queue.catch(() => {}).then(async () => {
+      for (const [profileId, devices] of Object.entries(this.store.all())) if (devices.some((device) => device.token === token && device.apnsEnvironment !== apnsEnvironment)) {
+        await this.store.set(profileId, devices.map((device) => device.token === token ? { ...device, apnsEnvironment } : device));
+        isNew = true;
+      }
+    }); this.queue = write;
+    await write.then(() => { if (isNew) log(`ios device ${deviceRef(deviceId)} is reached at Apple's ${apnsEnvironment} address`); }, (error) => console.warn(`[push] Apple's address for ios device ${deviceRef(deviceId)} not saved: ${String(error?.code || "write failed")}`));
   }
   async send(payload, profileId, deviceId) {
     if (!profileId) return 0; const devices = this.devices(profileId, deviceId).map((device) => ({ ...device })); const results = await Promise.allSettled(devices.map((device) => this.sendOne(device, payload))); const deadDevices = devices.filter((_device, index) => results[index].status === "fulfilled" && results[index].value === false); const dead = new Set(deadDevices.map((device) => device.token));
