@@ -1,0 +1,60 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// "Full autonomy (unsafe)": for a limited time, one agent deletes, publishes, signs in and changes system settings without a
+// card. It lies over the agent's own mode, which comes back when it ends. Only the signed-in owner gives it (routes/screen-control.js).
+import { httpError } from "../http-error.js";
+
+export const UNATTENDED = "unattended";
+const HOUR_MS = 3_600_000;
+// null: until the person turns it off.
+export const DURATIONS = { "1h": HOUR_MS, "8h": 8 * HOUR_MS, "until-off": null };
+// A payment is apart: it asks unless the person also chose that it does not.
+const WAIVED_KINDS = new Set(["delete", "publish", "sign-in", "system"]);
+// Drivers cut the name on their banner at 60 characters: the mode must not be what is lost.
+const BANNER_NAME_CHARS = 30;
+
+export const isWaived = (grant, kind) => Boolean(grant) && (WAIVED_KINDS.has(kind) || (kind === "pay" && grant.pays === true));
+
+export const bannerName = (name, mode) => (mode === UNATTENDED ? `${String(name || "An agent").slice(0, BANNER_NAME_CHARS)} · Full autonomy (unsafe)` : name);
+
+// sessionId is part of the grant: copied to another agent's record, it is worth nothing.
+export function newGrant(sessionId, { duration = "1h", pays = false } = {}, now = Date.now()) {
+  if (!Object.hasOwn(DURATIONS, duration)) throw httpError(`Duration is one of: ${Object.keys(DURATIONS).join(", ")}.`);
+  const durationMs = DURATIONS[duration];
+  return { sessionId, atMs: now, untilMs: durationMs === null ? null : now + durationMs, pays: pays === true };
+}
+
+export const isGrantValid = (grant, sessionId, now) => Boolean(grant) && grant.sessionId === sessionId && (grant.untilMs === null || now < grant.untilMs);
+
+const addKind = (done, kind) => ({ count: (done?.count || 0) + 1, kinds: { ...done?.kinds, [kind]: (done?.kinds?.[kind] || 0) + 1 } });
+
+// done: what the agent did without asking, until the person closes the summary.
+export function memoryGrants() {
+  const grants = new Map();
+  const done = new Map();
+  const put = (map, id, value) => { if (value) map.set(id, value); else map.delete(id); };
+  return {
+    ids: () => [...grants.keys()],
+    get: (id) => grants.get(id) || null,
+    set: async (id, grant) => put(grants, id, grant),
+    done: (id) => done.get(id) || null,
+    add: async (id, kind) => put(done, id, addKind(done.get(id), kind)),
+    clearDone: async (id) => put(done, id, null),
+  };
+}
+
+// Kept on the agent's record, in fields no ordinary write of the record can change.
+export function storeGrants(store) {
+  const GRANT = "screenUnattended";
+  const DONE = "screenUnasked";
+  store.hold?.(GRANT);
+  store.hold?.(DONE);
+  const put = async (id, field, value) => { if (value || store.get(id)?.[field]) await store.setHeld(id, field, value); };
+  return {
+    ids: () => Object.keys(store.all()).filter((id) => store.get(id)?.[GRANT]),
+    get: (id) => store.get(id)?.[GRANT] || null,
+    set: (id, grant) => put(id, GRANT, grant),
+    done: (id) => store.get(id)?.[DONE] || null,
+    add: (id, kind) => put(id, DONE, addKind(store.get(id)?.[DONE], kind)),
+    clearDone: (id) => put(id, DONE, null),
+  };
+}

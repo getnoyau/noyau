@@ -398,7 +398,7 @@ export function missionBrowserRoutes({ missionBrowsers, lentTabs = null, compute
   router.post("/api/sessions/:id/browser/confirm", handle(async ({ request, actor, sessionId }) => {
     agentOnly(actor, "Only the agent asks for an approval.");
     const confirmation = await computerOf(sessionId).requestConfirm(String(request.body?.kind || ""), request.body?.summary, request.body?.short);
-    return { ...confirmation, ...await unreached(notifyConfirm(sessionId, confirmation)) };
+    return { ...confirmation, ...(confirmation.isWaived ? {} : await unreached(notifyConfirm(sessionId, confirmation))) };
   }));
   router.get("/api/sessions/:id/browser/confirm/:confirmId", handle(({ request, actor, sessionId }) => { agentOnly(actor, "Only the agent waits for an approval."); return computerOf(sessionId).waitForConfirm(String(request.params.confirmId), Number(request.query.waitMs) || undefined); }));
   router.delete("/api/sessions/:id/browser/confirm/:confirmId", handle(({ request, actor, sessionId }) => { agentOnly(actor, "Only the agent withdraws an approval."); return computerOf(sessionId).cancelConfirm(String(request.params.confirmId)); }));

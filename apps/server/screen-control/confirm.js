@@ -37,6 +37,7 @@ export class Confirmations {
     this.now = now;
     this.current = null;
     this.approved = new Map();
+    this.waived = null;
     this.counter = 0;
   }
 
@@ -51,6 +52,21 @@ export class Confirmations {
     if (line && kind === "plan") this.current.short = line;
     this.waitedAtMs = this.now();
     return this.current;
+  }
+
+  // Full autonomy: answered at once, on no card. It approves nothing by itself, so it is worth nothing once that mode has ended.
+  waive(kind) {
+    if (!KINDS.includes(kind)) throw Object.assign(new Error(`Say what it is: ${KINDS.join(", ")}.`), { statusCode: 400 });
+    this.counter += 1;
+    this.waived = { id: `confirm-${this.now().toString(36)}-${this.counter}`, kind, status: "approved", isWaived: true, atMs: this.now() };
+    return this.waived;
+  }
+
+  // The card on show when that mode is turned on: whoever waits for it goes on.
+  waiveCurrent() {
+    const { current } = this;
+    current.status = "approved";
+    this.waived = { ...current, isWaived: true };
   }
 
   settle(id, isApproved) {
@@ -70,6 +86,7 @@ export class Confirmations {
   }
 
   async wait(id, waitMs = 25_000) {
+    if (this.waived?.id === id) return { id, kind: this.waived.kind, status: "approved" };
     const deadline = this.now() + waitMs;
     for (;;) {
       if (!this.current || this.current.id !== id) throw Object.assign(new Error("No such confirmation is waiting."), { statusCode: 404 });

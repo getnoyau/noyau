@@ -10,6 +10,7 @@ import { MODES } from "../screen-control/session.js";
 import { pausedMessage, screenOffAgents } from "../screen-control/pause.js";
 import { NEEDS_ENABLE } from "../screen-control/manager.js";
 import { httpError } from "../http-error.js";
+import { isSignedInPerson } from "../http/signed-in-person.js";
 
 const STREAM_PING_MS = 25_000;
 const ASK_ID = /^ask-[a-z0-9]+-[0-9a-f]{6}$/;
@@ -63,9 +64,18 @@ export function screenControlRoutes({ isCreatingKey = () => false, sendGuard = n
     return id;
   };
 
+  const unattendedOf = (sessionId) => {
+    const grant = screenControl.grantOf(sessionId);
+    return grant && { untilMs: grant.untilMs, pays: grant.pays };
+  };
+  // Closed summaries of what was done without asking: the conversation shows them.
+  const unaskedAgents = () => Object.entries(store.all?.() || {})
+    .filter(([id, entry]) => (entry.profileId || primaryProfileId) === primaryProfileId && !entry.archived && screenControl.unaskedOf(id))
+    .map(([sessionId]) => ({ sessionId, ...screenControl.unaskedOf(sessionId) }));
+
   const overview = async (sessionId) => {
     const session = screenControl.get(sessionId);
-    return { enabled: screenControl.isEnabled(sessionId), paused: screenControl.isPaused(sessionId), source: permissionOf(sessionId), mode: screenControl.modeOf(sessionId), ...screenControl.availability(), open: Boolean(session), state: session?.state() || null };
+    return { enabled: screenControl.isEnabled(sessionId), paused: screenControl.isPaused(sessionId), source: permissionOf(sessionId), mode: screenControl.modeOf(sessionId), unattended: unattendedOf(sessionId), ...screenControl.availability(), open: Boolean(session), state: session?.state() || null };
   };
 
   // What the red markers say: the missing thing, only to someone who turned computer control on, installed the helper or
@@ -81,7 +91,7 @@ export function screenControlRoutes({ isCreatingKey = () => false, sendGuard = n
     const active = isOwner(request) ? screenControl.active() : null;
     const requests = isOwner(request) ? screenControl.pendingRequests().map(({ id, sessionId, need, paused }) => ({ id, sessionId, name: store.get(sessionId)?.name || "", ...(need ? { need } : {}), ...(paused ? { paused } : {}) })) : [];
     const { available, reason, message, masterEnabled } = screenControl.availability();
-    response.set("Cache-Control", "no-store").json({ active: active && { ...active, name: store.get(active.sessionId)?.name || "" }, ...(isOwner(request) ? { computer: { available, reason, message, enabled: masterEnabled, allAgents: isAllAgents(), defaultMode: getDefaultMode(), requests, off: screenOffAgents(store.all?.() || {}, primaryProfileId).map((agent) => (screenControl.unsaved.has(agent.sessionId) ? { ...agent, unsaved: true } : agent)), ...missingSetup({ available, reason, masterEnabled, hasRequest: requests.length > 0 }), ...(helperApp ? { hasHelperApp: true } : {}), ...(alerts?.failure() ? { alertsBroken: true } : {}) } } : {}) });
+    response.set("Cache-Control", "no-store").json({ active: active && { ...active, name: store.get(active.sessionId)?.name || "" }, ...(isOwner(request) ? { computer: { available, reason, message, enabled: masterEnabled, allAgents: isAllAgents(), defaultMode: getDefaultMode(), requests, unasked: unaskedAgents(), off: screenOffAgents(store.all?.() || {}, primaryProfileId).map((agent) => (screenControl.unsaved.has(agent.sessionId) ? { ...agent, unsaved: true } : agent)), ...missingSetup({ available, reason, masterEnabled, hasRequest: requests.length > 0 }), ...(helperApp ? { hasHelperApp: true } : {}), ...(alerts?.failure() ? { alertsBroken: true } : {}) } } : {}) });
   });
 
   // The owner tries this computer's notification, from Settings.
@@ -154,6 +164,7 @@ export function screenControlRoutes({ isCreatingKey = () => false, sendGuard = n
           else screenControl.settleRequest(item.sessionId, "enabled");
         }
       } else {
+        await screenControl.endEveryUnattended();
         await screenControl.closeAll();
       }
       audit(isEnabled ? "screen-control.master-enable" : "screen-control.master-disable", { profileId: request.profile.id });
@@ -235,6 +246,7 @@ export function screenControlRoutes({ isCreatingKey = () => false, sendGuard = n
     else {
       await screenControl.pause(sessionId, null);
       screenControl.settleRequest(sessionId, "denied");
+      await screenControl.endUnattended(sessionId);
       await screenControl.close(sessionId);
     }
     audit(isEnabled ? "screen-control.enable" : "screen-control.disable", { profileId: request.profile.id, sessionId });
@@ -337,7 +349,7 @@ export function screenControlRoutes({ isCreatingKey = () => false, sendGuard = n
   router.post("/api/sessions/:id/screen/confirm", handle("agent", async ({ request, sessionId }) => {
     const session = await screenControl.acquire(sessionId);
     const confirmation = session.requestConfirm(String(request.body?.kind || ""), request.body?.summary, request.body?.short);
-    return { ...confirmation, ...await unreached(notifyConfirm(sessionId, confirmation)) };
+    return { ...confirmation, ...(confirmation.isWaived ? {} : await unreached(notifyConfirm(sessionId, confirmation))) };
   }));
   router.get("/api/sessions/:id/screen/confirm/:confirmId", handle("agent", ({ request, sessionId }) => openSession(sessionId).confirmations.wait(String(request.params.confirmId), Number(request.query.waitMs) || undefined)));
   router.delete("/api/sessions/:id/screen/confirm/:confirmId", handle("agent", ({ request, sessionId }) => { openSession(sessionId).confirmations.cancel(String(request.params.confirmId)); return { ok: true }; }));
@@ -348,6 +360,26 @@ export function screenControlRoutes({ isCreatingKey = () => false, sendGuard = n
     const mode = screenControl.setMode(sessionId, String(request.body?.mode || ""));
     audit("screen-control.mode", { profileId: request.profile.id, sessionId, mode });
     return { mode };
+  }));
+  // "Full autonomy (unsafe)". The machine key passes for the owner elsewhere, and every script on this computer can read it: here
+  // the request has to come from a person signed in to the app, who confirmed what will no longer be asked.
+  router.put("/api/sessions/:id/screen/unattended", handle("user", async ({ request, sessionId }) => {
+    if (!isSignedInPerson(request)) throw httpError("Only a person signed in to Noyau turns on full autonomy.", 403);
+    const { duration, pays, confirmed: isConfirmed } = request.body || {};
+    if (isConfirmed !== true) throw httpError("Confirm what will no longer be asked.", 400);
+    const grant = await screenControl.allowUnattended(sessionId, { duration, pays });
+    audit("screen-control.unattended", { profileId: request.profile.id, sessionId, duration: duration || "1h", pays: grant.pays });
+    return overview(sessionId);
+  }));
+  router.delete("/api/sessions/:id/screen/unattended", handle("user", async ({ request, sessionId }) => {
+    await screenControl.endUnattended(sessionId);
+    audit("screen-control.unattended-end", { profileId: request.profile.id, sessionId });
+    return overview(sessionId);
+  }));
+  // Closes the summary of what was done without asking, on every device.
+  router.post("/api/sessions/:id/screen/hide-unasked", handle("user", async ({ sessionId }) => {
+    await screenControl.grants.clearDone(sessionId);
+    return overview(sessionId);
   }));
   router.get("/api/sessions/:id/screen/mode", handle("user", ({ sessionId }) => ({ mode: screenControl.modeOf(sessionId) })));
   router.post("/api/sessions/:id/screen/stop-action", handle("user", ({ sessionId }) => openSession(sessionId).stopPending()));

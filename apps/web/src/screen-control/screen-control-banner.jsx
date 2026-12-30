@@ -5,6 +5,7 @@ import { AppIcon } from "../app-icon.jsx";
 import { tr } from "../i18n.js";
 import { ConfirmCard } from "./confirm-card.jsx";
 import { ModeSelect, StopActionButton, supervisionLine } from "./supervision.jsx";
+import { UnattendedHost } from "./unattended.jsx";
 import { useScreenEvents } from "./use-screen-events.js";
 import { useWatchedScreen } from "./watched-screen.js";
 import "./screen-control.css";
@@ -16,7 +17,7 @@ import { markTab } from "./tab-signal.js";
 import { publishScreenHolder, setScreenSignHidden, turnOf, useScreenHolder } from "./screen-holder.js";
 
 const POLL_MS = 3000;
-const LIVE_FIELDS = ["controller", "isKeptWaiting", "ask", "confirm", "mode", "planApproved", "pendingStop"];
+const LIVE_FIELDS = ["controller", "isKeptWaiting", "ask", "confirm", "mode", "unattended", "planApproved", "pendingStop"];
 
 const SWIPE_PX = 40;
 // A swipe to either side puts the pill away, like a notification.
@@ -29,8 +30,12 @@ function swipeAway(dismiss) {
   };
 }
 
+export function ScreenControlBanner(props) {
+  return <><BannerOfNow {...props} /><UnattendedHost api={props.api} /></>;
+}
+
 // isEnabled: the computer owner is here and at least one of their agents may use the screen; otherwise nothing is asked.
-export function ScreenControlBanner({ api, isEnabled, onOpen }) {
+function BannerOfNow({ api, isEnabled, onOpen }) {
   const [polled, setActive] = useState(null);
   const [computer, setComputer] = useState(null);
   const headless = useRef(false);
@@ -165,10 +170,11 @@ export function ScreenControlBanner({ api, isEnabled, onOpen }) {
       <>
         {card}
         <PlacedPill>
-          <aside className={`nyds-pill${isAgentDriving ? " is-agent" : ""}`} role="status" data-testid="screen-control-pill" data-controller={active.controller} {...swipeAway(() => setScreenSignHidden(true))}>
+          <aside className={`nyds-pill${isAgentDriving ? " is-agent" : ""}${active.unattended ? " is-unattended" : ""}`} role="status" data-testid="screen-control-pill" data-controller={active.controller} {...swipeAway(() => setScreenSignHidden(true))}>
             <button type="button" className="nyds-pill-open" aria-expanded="false" aria-label={title} title={title} onClick={() => setOpenTurn(turn)} data-testid="screen-control-pill-open">
               <span className="nyds-banner-dot" aria-hidden="true" />
               <span className="nyds-pill-name">{name}</span>
+              {active.unattended && <span className="nyds-pill-mode">{tr("screenControl.unattended.short")}</span>}
             </button>
             {active.pendingStop && <StopActionButton isBusy={isBusy} onStop={stopAction} />}
             <button type="button" className="ny-btn ny-btn--danger nyds-pill-icon" disabled={isBusy} aria-label={tr("screenControl.stop")} title={tr("screenControl.stopHint", stopKeyName())} onClick={stop} data-testid="screen-control-banner-stop"><AppIcon name="stop" size={14} /></button>
@@ -181,7 +187,7 @@ export function ScreenControlBanner({ api, isEnabled, onOpen }) {
   return (
     <>
     {card}
-    <aside className={`nyds-banner${isAgentDriving ? " is-agent" : ""}`} role="status" data-testid="screen-control-banner" data-controller={active.controller}>
+    <aside className={`nyds-banner${isAgentDriving ? " is-agent" : ""}${active.unattended ? " is-unattended" : ""}`} role="status" data-testid="screen-control-banner" data-controller={active.controller}>
       <span className="nyds-banner-dot" aria-hidden="true" />
       <span className="nyds-banner-text">
         <strong>{title}</strong>
@@ -189,7 +195,7 @@ export function ScreenControlBanner({ api, isEnabled, onOpen }) {
         {!error && isAgentDriving && <small data-testid="screen-control-next">{supervisionLine(active)}</small>}
       </span>
       {active.pendingStop && <StopActionButton isBusy={isBusy} onStop={stopAction} />}
-      <ModeSelect mode={active.mode} isBusy={isBusy} onChange={setMode} />
+      <ModeSelect mode={active.mode} agent={{ sessionId: active.sessionId, name: active.name, onDone: reload }} isBusy={isBusy} onChange={setMode} />
       <button type="button" className={`ny-btn${active.ask ? " ny-btn--primary" : ""}`} onClick={() => onOpen(active.sessionId)} data-testid="screen-control-banner-open"><AppIcon name="eye" size={14} /><span>{tr("screenControl.watch")}</span></button>
       {stopButton}
       {!active.ask && <button type="button" className={`ny-btn${isAgentDriving ? " ny-btn--primary" : ""}`} disabled={isBusy} aria-busy={isBusy} onClick={() => setController(isAgentDriving ? "user" : "agent")} data-testid="screen-control-banner-control">{tr(isAgentDriving ? "screenControl.takeBack" : "screenControl.giveBack")}</button>}

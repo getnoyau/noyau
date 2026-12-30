@@ -283,6 +283,7 @@ import { screenHelperApp } from "./screen-control/drivers/macos/app.js";
 import { upgradeOwnService } from "./platform/service-upgrade.js";
 import { ScreenControl } from "./screen-control/manager.js";
 import { pauseStoppedBefore, storePauses } from "./screen-control/pause.js";
+import { storeGrants } from "./screen-control/unattended.js";
 import { createHelperPermissions, missingPiece } from "./screen-control/missing-piece.js";
 import { ComputerBrowser } from "./computer-tab.js";
 import { ComputerTasks } from "./computer-tasks.js";
@@ -1115,6 +1116,7 @@ const screenControl = new ScreenControl({
   canRequest: (sessionId) => store.get(sessionId)?.screenControl !== false && store.get(sessionId)?.assistant !== "shell",
   onActionStopped: (sessionId) => stopAnswer(sessionId),
   pauses: storePauses(store),
+  grants: storeGrants(store),
   // A session Noyau opened for a few seconds has no record to pause: its permission goes with it.
   onStopped: (sessionId) => { stopAnswer(sessionId); noyauBrowserSessions.delete(sessionId); },
   // Nothing to supervise: fixed steps the person just asked for, that type nothing.

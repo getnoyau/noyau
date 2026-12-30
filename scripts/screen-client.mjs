@@ -84,6 +84,7 @@ export function screenClient(env = process.env, fetchImpl = fetch) {
     // The founder's one-tap approval of an irreversible action; the next action of that kind is then allowed.
     async confirm(kind, summary, timeoutMs, onWaiting = () => {}, short = "") {
       const asked = await call("/confirm", { method: "POST", body: { kind, summary, ...(short ? { short } : {}) } });
+      if (asked.isWaived) return asked;
       warn(asked);
       onWaiting();
       const deadline = Date.now() + timeoutMs;

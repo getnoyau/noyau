@@ -13,6 +13,7 @@ import { ConfirmCard } from "./confirm-card.jsx";
 import { PausedCard } from "./paused-card.jsx";
 import { screenStepLabel } from "./screen-steps.js";
 import { SupervisionBar } from "./supervision.jsx";
+import { UnaskedCard } from "./unattended.jsx";
 import { clearWatchedScreen, setWatchedScreen } from "./watched-screen.js";
 import "../mission-browser/mission-browser.css";
 import "./screen-control.css";
@@ -119,7 +120,7 @@ export function ScreenPanel({ session, api }) {
         {/* An ask has its own "Done, hand back". */}
         {!ask && <button type="button" className="ny-btn ny-btn--primary" onClick={() => setDriver(isUserDriving ? "agent" : "user")} data-testid="screen-control-takeover">{tr(isUserDriving ? "screenControl.giveBack" : "screenControl.takeBack")}</button>}
       </div>
-      {!isUserDriving && screen.state && <SupervisionBar state={screen.state} isBusy={isBusy} onMode={(mode) => send("/mode", { mode }, "PUT")} onStopAction={() => send("/stop-action")} />}
+      {!isUserDriving && screen.state && <SupervisionBar state={screen.state} agent={{ sessionId: session.id, name: session.name, onDone: screen.refresh }} isBusy={isBusy} onMode={(mode) => send("/mode", { mode }, "PUT")} onStopAction={() => send("/stop-action")} />}
       {commandFailure}
       {confirm && <ConfirmCard key={confirm.id} confirm={confirm} name={session.name || tr("common.agent")} error={commandError} isBusy={isBusy} onAnswer={(isApproved) => send(`/confirm/${encodeURIComponent(confirm.id)}/answer`, { approved: isApproved })} />}
       {ask && <AskBanner key={ask.id} ask={ask} title={tr("screenControl.yourTurn")} onDone={(note) => setDriver("agent", note)} />}
@@ -158,6 +159,7 @@ export function ScreenPanel({ session, api }) {
           <h3>{tr("screenControl.title")}</h3>
           <p className="mission-browser-muted">{tr("screenControl.closedHint")}</p>
           <PausedCard api={api} sessionId={session.id} name={session.name} />
+          <UnaskedCard api={api} sessionId={session.id} />
           {screen.closedDuringAsk && <p className="mission-browser-notice" role="alert">{tr("screenControl.closedDuringAsk")}</p>}
         </div>
       )}

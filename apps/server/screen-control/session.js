@@ -16,6 +16,7 @@ import { NOT_A_PASSWORD_FIELD } from "../mission-browser/secrets.js";
 import { CANCEL_POWER, focusToCancel, isCancel, isPowerChord, isPowerDialog } from "./power-choices.js";
 import { POWER_STILL_OPEN, PowerGuard } from "./power-guard.js";
 import { StopWindow } from "./stop-window.js";
+import { UNATTENDED, bannerName, isWaived } from "./unattended.js";
 import { AGENT_MAX_WIDTH_PX, scaledSize, toScreenPoint, toScreenRegion, toViewBox, windowAt } from "./scale.js";
 import { httpError } from "../http-error.js";
 
@@ -80,6 +81,8 @@ const NAMED_RETRY_MS = 400;
 // A window too large to be read takes several seconds each time.
 const PARTIAL_TRIES = 2;
 const LAST_ACTION_MS = 2000;
+// What the agent said it was about to do explains the action that follows, not one half an hour later.
+const NOTE_KEPT_MS = 5 * 60_000;
 const BROWSERS = /chrom|firefox|msedge|microsoft.edge|brave|opera|vivaldi|safari/i;
 export const PLAN_NEEDED = "Supervised mode: show your plan first. Run noyau-screen plan \"1. first step\" \"2. second step\" (or noyau-browser confirm plan \"...\"), wait for the founder's approval, then act. In Autonomous mode there is no plan to approve.";
 
@@ -108,13 +111,18 @@ const unreadable = (error) => { throw httpError(error?.isForAgent ? error.messag
 const SHOW_TURNS = 12;
 const centerOf = ({ x, y, width, height }) => ({ x: Math.round(x + width / 2), y: Math.round(y + height / 2) });
 // onStop: the user pressed the stop shortcut; openPage(url): opens a page in the founder's signed-in Chrome, gives its site;
-// onActionStopped(): the user stopped an announced action within its 3 seconds.
+// onActionStopped(): the user stopped an announced action within its 3 seconds; getGrant(): the owner's "Full autonomy" while it
+// lasts, else null; getMode(): the mode once it has ended; onUnasked(kind): something was done that would have needed a card.
 export class ScreenSession {
-  constructor({ sessionId, driver, now = () => Date.now(), onStep = () => {}, onStop = () => {}, openPage = null, mode = "supervised", onMode = () => {}, onKept = null, onActionStopped = () => {} }) {
+  constructor({ sessionId, driver, now = () => Date.now(), onStep = () => {}, onStop = () => {}, openPage = null, mode = "supervised", onMode = () => {}, onKept = null, onActionStopped = () => {}, getGrant = () => null, getMode = () => "supervised", onUnasked = () => {} }) {
     this.onKept = onKept;
+    Object.assign(this, { getGrant, getMode, onUnasked });
+    this.unaskedNow = [];
+    this.unaskedNotes = new Map();
+    this.unaskedCount = 0;
     Object.assign(this, { sessionId, driver, now, onStep, onStop, openPage, onMode, onActionStopped });
     this.openedAtMs = now();
-    this.mode = MODES.includes(mode) ? mode : "supervised";
+    this.mode = MODES.includes(mode) || (mode === UNATTENDED && getGrant()) ? mode : "supervised";
     this.planApproved = false;
     this.stopWindow = new StopWindow({ now, onChange: () => this.broadcast("state", this.state()) });
     // Follows the calls made by a batch, so an action sent by someone else meanwhile is not taken for one of its steps.
@@ -186,6 +194,7 @@ export class ScreenSession {
       ask: this.ask,
       confirm: this.confirmations.view(),
       mode: this.mode,
+      unattended: this.unattendedView(),
       planApproved: this.planApproved,
       pendingStop: this.pendingStop,
       url: "",
@@ -193,6 +202,31 @@ export class ScreenSession {
   }
 
   get pendingStop() { return this.stopWindow.view(); }
+
+  unattendedView() {
+    const grant = this.mode === UNATTENDED ? this.getGrant() : null;
+    return grant && { untilMs: grant.untilMs, pays: grant.pays, count: this.unaskedCount };
+  }
+
+  // Asked for each action: the time can run out in the middle of a task.
+  grant() {
+    const grant = this.getGrant();
+    if (!grant && this.mode === UNATTENDED) this.followMode(this.getMode(), { isEnded: true });
+    return this.mode === UNATTENDED ? grant : null;
+  }
+
+  // Written once the action has run: what was refused on the way was not done.
+  logUnasked() {
+    const kinds = this.unaskedNow;
+    this.unaskedNow = [];
+    for (const kind of kinds) {
+      const said = this.unaskedNotes.get(kind);
+      this.unaskedNotes.delete(kind);
+      this.unaskedCount += 1;
+      this.onUnasked(kind);
+      this.logStep("agent", "unasked", { kind, ...(said && this.now() - said.atMs < NOTE_KEPT_MS ? { note: said.summary } : {}) });
+    }
+  }
 
   isWatched() {
     return [...this.subscribers.values()].some(Boolean);
@@ -228,7 +262,7 @@ export class ScreenSession {
   showBanner(name = this.agentName) {
     this.agentName = name;
     if (this.isClosed || name === null) return;
-    this.driver.banner?.(this.controller === "agent" ? { name } : null);
+    this.driver.banner?.(this.controller === "agent" ? { name: bannerName(name, this.mode) } : null);
   }
 
   setController(controller, { note = "", takenBy = "noyau", isSeen = false } = {}) {
@@ -409,7 +443,9 @@ export class ScreenSession {
     if (isOffered || (isJudged && isPowerChord(action))) kinds.add("system");
     // The window's own kind decides: the founder must have approved what this page does, not only what the agent says it does.
     const declared = action && !isCancelling ? this.confirmations.declaredKind(action) : null;
-    if (declared && kinds.size && !kinds.has(declared)) {
+    const grant = action ? this.grant() : null;
+    const isAllWaived = isWaived(grant, declared) && [...kinds].every((kind) => isWaived(grant, kind));
+    if (declared && kinds.size && !kinds.has(declared) && !isAllWaived) {
       const [kind] = kinds;
       this.logStep("agent", "confirm-needed", { kind });
       throw httpError(wrongIntent(declared, kind), 403);
@@ -417,7 +453,8 @@ export class ScreenSession {
     // Nothing on the screen needs it yet, so it is for the Enter of this text: used up when that Enter goes out, not before.
     const isForEnter = declared === "system" && !kinds.size && action.type === "type" && String(action.text ?? "").includes("\n");
     if (declared) kinds.add(declared);
-    const missing = [...kinds].find((kind) => !this.confirmations.isApproved(kind));
+    const unapproved = [...kinds].filter((kind) => !this.confirmations.isApproved(kind));
+    const missing = unapproved.find((kind) => !isWaived(grant, kind));
     if (missing) {
       this.logStep("agent", "confirm-needed", { kind: missing });
       const exitable = missing === "system" && !isOffered ? this.confirmations.exitOf(shown) : null;
@@ -428,6 +465,7 @@ export class ScreenSession {
     // The checks above can take a second on a page that loads: the key must not reach what came in front meanwhile.
     if (isLeaving && (await this.driver.windows().catch(unreadable)).find((window) => window.isActive)?.id !== front.id) throw httpError(LEFT_ALREADY, 409);
     if (isForEnter) kinds.clear();
+    this.unaskedNow = unapproved.filter((kind) => kinds.has(kind));
     for (const kind of kinds) this.confirmations.consume(kind);
     this.isSystemApproved = kinds.has("system");
     if (isLeaving) this.logStep("agent", "leave", { key: chord });
@@ -460,7 +498,10 @@ export class ScreenSession {
     const isOffered = await this.isPowerOffered(await this.driver.windows?.().catch(unreadable) || []);
     check();
     if (isApprovedEnter ? !isForEnter : !isOffered) return;
-    if (rest.startsWith("\n") && this.confirmations.consume("system")) {
+    const isApproved = rest.startsWith("\n") && this.confirmations.consume("system");
+    const isUnasked = !isApproved && rest.startsWith("\n") && isWaived(this.grant(), "system");
+    if (isUnasked) this.unaskedNow.push("system");
+    if (isApproved || isUnasked) {
       this.isSystemApproved = true;
       return;
     }
@@ -502,6 +543,8 @@ export class ScreenSession {
       const turn = this.turn;
       running.turn = turn;
       let verdict;
+      let isRefused = false;
+      this.unaskedNow = [];
       if (actor === "agent") {
         const type = String(action?.type || "");
         // Trying to look is enough, even when it is then refused or fails: the agent must still be able to ask for help.
@@ -532,7 +575,11 @@ export class ScreenSession {
         const step = this.logStep(actor, detail.action, detail.fields);
         const handBack = actor === "agent" && ["read", "windows"].includes(action?.type) && !action.isInternal ? this.takeHandBack() : null;
         return { ...step, ...detail.result, ...effect, ...(handBack ? { handBack } : {}) };
+      } catch (error) {
+        isRefused = !running.isStarted || error.message === STALE_TARGET;
+        throw error;
       } finally {
+        if (!isRefused) this.logUnasked();
         // A person's drag in progress keeps its button down between the pointer actions.
         if (!(action?.type === "pointer" && action.phase !== "up" && this.heldPointer)) await this.driver.releaseAll().catch(() => {});
         if (actor === "agent" && this.confirmations.canPress(action)) this.powerGuard.pressed({ isApproved: this.isSystemApproved });
@@ -932,6 +979,7 @@ export class ScreenSession {
         check();
         await this.driver.type(String(value), async () => check());
         this.logStep("agent", "fill-secret");
+        this.logUnasked();
       } finally {
         await this.driver.releaseAll().catch(() => {});
         this.powerGuard.pressed({ isApproved: this.isSystemApproved });
@@ -1088,10 +1136,19 @@ export class ScreenSession {
 
   // The agent asks the founder to approve one irreversible action; the card shows it, the answer unlocks one action.
   requestConfirm(kind, summary, short) {
+    const grant = this.grant();
+    if (grant && (kind === "plan" || isWaived(grant, kind))) {
+      this.noteUnasked(kind, summary);
+      return this.confirmations.waive(kind);
+    }
     const confirmation = this.confirmations.request(kind, summary, short);
     this.logStep("agent", "confirm", { kind, note: confirmation.summary });
     this.broadcast("state", this.state());
     return confirmation;
+  }
+
+  noteUnasked(kind, summary) {
+    if (kind !== "plan") this.unaskedNotes.set(kind, { summary: String(summary || "").trim().slice(0, MAX_LOGGED_CHARS), atMs: this.now() });
   }
 
   setMode(mode) {
@@ -1100,16 +1157,23 @@ export class ScreenSession {
     this.planApproved = false;
     this.onMode(mode);
     this.logStep("user", "mode", { note: mode });
+    this.showBanner();
     this.broadcast("state", this.state());
     return mode;
   }
 
-  // The owner's default changed: not this agent's own choice, so nothing is kept for it.
-  followMode(mode) {
+  // The owner's default changed, or "Full autonomy" was given or has ended: not this agent's own choice, so nothing is kept for it.
+  followMode(mode, { isEnded = false } = {}) {
     if (mode === this.mode) return;
     this.mode = mode;
     this.planApproved = false;
-    this.logStep("user", "mode", { note: mode });
+    const card = mode === UNATTENDED ? this.confirmations.view() : null;
+    if (card && (card.kind === "plan" || isWaived(this.getGrant(), card.kind))) {
+      this.noteUnasked(card.kind, card.summary);
+      this.confirmations.waiveCurrent();
+    }
+    this.logStep("user", "mode", { note: mode, ...(isEnded ? { isEnded } : {}) });
+    this.showBanner();
     this.broadcast("state", this.state());
   }
 
@@ -1255,6 +1319,7 @@ export class ScreenSession {
 
   async close() {
     if (this.isClosed) return;
+    if (this.unaskedCount) this.logStep("agent", "unasked-summary", { count: this.unaskedCount });
     this.isClosed = true;
     this.driver.banner?.(null);
     this.turn += 1;

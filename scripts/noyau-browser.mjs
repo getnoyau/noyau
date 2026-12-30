@@ -118,6 +118,7 @@ async function confirm(rest, flag) {
   const short = flag("--summary");
   const [kind, ...summary] = rest;
   const asked = await api("/confirm", { method: "POST", body: { kind, summary: summary.join(" "), ...(short ? { short } : {}) } });
+  if (asked.isWaived) return print(asked);
   if (asked.notAlerted) process.stderr.write(NOT_ALERTED);
   process.stderr.write("Waiting for the founder to approve (notified)...\n");
   const deadline = Date.now() + minutes * 60_000;

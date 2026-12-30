@@ -28,6 +28,8 @@ export function quietState(relative, value, now = new Date()) {
   if (relative === "sessions.json") {
     return Object.fromEntries(Object.entries(value).map(([id, entry]) => [id, {
       ...entry, hibernatedAt: entry.hibernatedAt || now.toISOString(),
+      // Dropped by JSON: full autonomy on the screen is chosen again on the restored machine.
+      screenUnattended: undefined,
       ...(entry.autonomy ? { autonomy: { ...entry.autonomy, paused: true } } : {}),
     }]));
   }

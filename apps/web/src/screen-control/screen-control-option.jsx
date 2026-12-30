@@ -4,10 +4,12 @@ import React, { useEffect, useState } from "react";
 import { tr } from "../i18n.js";
 import { commandIn, errorKey, unavailableKey } from "./setup-steps.js";
 import { stopKeyName } from "./stop-keys.js";
+import { ModeSelect, unattendedLine } from "./supervision.jsx";
+import "./screen-control.css";
 
 // The switch applies at once, apart from the form's Save: turning it off must stop a running agent right away.
 // kind: "sessions" (one agent) or "projects" (all the agents of a project).
-export function ScreenControlOption({ api, kind = "sessions", id }) {
+export function ScreenControlOption({ api, kind = "sessions", id, name = "" }) {
   const [status, setStatus] = useState(null);
   const [isBusy, setIsBusy] = useState(false);
   const [error, setError] = useState("");
@@ -32,6 +34,13 @@ export function ScreenControlOption({ api, kind = "sessions", id }) {
     try { setStatus(await api(`${base}/resume`, { method: "POST" })); } catch (failure) { setError(tr(errorKey(failure))); } finally { setIsBusy(false); }
   }
 
+  const reload = () => api(base).then(setStatus).catch(() => {});
+  async function setMode(mode) {
+    setIsBusy(true);
+    setError("");
+    try { await api(`${base}/mode`, { method: "PUT", body: JSON.stringify({ mode }) }); await reload(); } catch (failure) { setError(tr(errorKey(failure))); } finally { setIsBusy(false); }
+  }
+
   if (typeof status?.enabled !== "boolean") return null;
   const isOffered = status.available || status.enabled;
   const isProject = kind === "projects";
@@ -44,6 +53,12 @@ export function ScreenControlOption({ api, kind = "sessions", id }) {
         {isProject && <input {...toggleProps} role="switch" className="project-switch" />}
       </label>
       {status.paused && <button type="button" className="ny-btn screen-option-resume" disabled={isBusy} aria-busy={isBusy} onClick={resume} data-testid="screen-control-option-resume">{tr("screenControl.resume")}</button>}
+      {!isProject && status.enabled && status.mode && (
+        <div className="nyds-option-mode" data-testid="screen-control-option-mode">
+          <span><strong>{tr("screenControl.mode")}</strong><small className={status.unattended ? "is-unattended" : ""}>{status.unattended ? unattendedLine(status.unattended) : tr("screenControl.modeHint")}</small></span>
+          <ModeSelect mode={status.mode} agent={{ sessionId: id, name, onDone: reload }} isBusy={isBusy} onChange={setMode} testId="screen-control-option-mode-select" />
+        </div>
+      )}
       {error && <p className="form-error" role="alert">{error}</p>}
     </>
   );

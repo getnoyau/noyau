@@ -25,16 +25,16 @@ async function mockServer(page, context, initial = {}) {
   await shot.setContent(DESKTOP_HTML);
   const frame = (await shot.screenshot({ type: "jpeg", quality: 70 })).toString("base64");
   await shot.close();
-  const server = { enabled: false, projectEnabled: false, stops: 0, available: true, message: "", open: false, controller: "agent", ask: null, isScreenLocked: false, mode: "supervised", planApproved: true, pendingStop: null, confirm: null, modes: [], stoppedActions: 0, answers: [], actions: [], controls: [], steps: [{ atMs: Date.UTC(2026, 11, 13, 9), actor: "agent", action: "screenshot" }, { atMs: Date.UTC(2026, 11, 13, 9, 0, 4), actor: "agent", action: "click", x: 640, y: 310, count: 2 }], ...initial };
-  const supervision = () => ({ mode: server.mode, planApproved: server.planApproved, pendingStop: server.pendingStop, confirm: server.confirm });
+  const server = { enabled: false, projectEnabled: false, stops: 0, available: true, message: "", open: false, controller: "agent", ask: null, isScreenLocked: false, mode: "supervised", planApproved: true, pendingStop: null, confirm: null, unattended: null, unasked: [], choices: [], modes: [], stoppedActions: 0, answers: [], actions: [], controls: [], steps: [{ atMs: Date.UTC(2026, 11, 13, 9), actor: "agent", action: "screenshot" }, { atMs: Date.UTC(2026, 11, 13, 9, 0, 4), actor: "agent", action: "click", x: 640, y: 310, count: 2 }], ...initial };
+  const supervision = () => ({ mode: server.mode, unattended: server.unattended, planApproved: server.planApproved, pendingStop: server.pendingStop, confirm: server.confirm });
   const state = () => ({ ...supervision(), controller: server.controller, takenBy: null, isScreenLocked: server.isScreenLocked, ...SCREEN, steps: server.steps, ask: server.ask, url: "" });
-  const overview = () => ({ enabled: server.enabled, available: server.available, message: server.message, open: server.open, state: server.open ? state() : null });
+  const overview = () => ({ enabled: server.enabled, mode: server.mode, unattended: server.unattended, available: server.available, message: server.message, open: server.open, state: server.open ? state() : null });
   await page.route("**/api/**", async (route) => {
     const request = route.request();
     const { pathname } = new URL(request.url());
     const body = request.postDataJSON?.() || {};
     const json = (data, status = 200) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(data) });
-    if (pathname === "/api/screen-control") return json({ active: server.open ? { sessionId: "atlas-agent", name: "Atlas checkout", controller: server.controller, ask: server.ask, step: server.steps.at(-1), ...supervision() } : null });
+    if (pathname === "/api/screen-control") return json({ active: server.open ? { sessionId: "atlas-agent", name: "Atlas checkout", controller: server.controller, ask: server.ask, step: server.steps.at(-1), ...supervision() } : null, computer: { available: server.available, enabled: true, requests: [], off: [], unasked: server.open ? [] : server.unasked } });
     if (pathname.startsWith("/api/projects/shop/screen")) {
       if (request.method() === "PUT") server.projectEnabled = body.enabled;
       return json({ enabled: server.projectEnabled, available: server.available, message: server.message });
@@ -57,7 +57,14 @@ async function mockServer(page, context, initial = {}) {
       server.steps.push({ atMs: Date.UTC(2026, 11, 13, 9, 0, 9), actor: "user", action: body.controller === "user" ? "take-back" : "give-back" });
       return json(state());
     }
-    if (pathname === `${BASE}/mode`) { server.modes.push(body.mode); Object.assign(server, { mode: body.mode, planApproved: false, pendingStop: null }); return json({ mode: body.mode }); }
+    if (pathname === `${BASE}/unattended`) {
+      server.choices.push(body);
+      if (server.refusal) return json({ error: server.refusal }, 403);
+      Object.assign(server, { mode: "unattended", unattended: { untilMs: body.duration === "until-off" ? null : Date.now() + 3_600_000, pays: body.pays, count: 0 } });
+      return json(overview());
+    }
+    if (pathname === `${BASE}/hide-unasked`) { server.unasked = []; return json(overview()); }
+    if (pathname === `${BASE}/mode`) { server.modes.push(body.mode); Object.assign(server, { mode: body.mode, unattended: null, planApproved: false, pendingStop: null }); return json({ mode: body.mode }); }
     if (pathname === `${BASE}/stop-action`) { Object.assign(server, { stoppedActions: server.stoppedActions + 1, planApproved: false, pendingStop: null }); return json({ ok: true }); }
     if (pathname.startsWith(`${BASE}/confirm/`)) { server.answers.push([pathname, body]); Object.assign(server, { confirm: null, planApproved: body.approved }); return json({ status: body.approved ? "approved" : "declined" }); }
     if (pathname === `${BASE}/action`) { server.actions.push(body); return json({ step: { actor: "user", action: body.type }, state: state() }); }
@@ -257,6 +264,104 @@ for (const viewport of VIEWPORTS) {
         await page.unrouteAll({ behavior: "ignoreErrors" });
         await close();
       }
+    });
+
+    test(`screen control ${viewport.name} ${theme}: full autonomy is chosen knowingly, shows everywhere, and says at the end what it did`, async ({ page, context }) => {
+      await page.setViewportSize({ width: viewport.width, height: viewport.height });
+      const server = await mockServer(page, context, { enabled: true, open: true, mode: "autonomous" });
+      const settled = () => page.evaluate(() => Promise.all(document.getAnimations().filter((item) => Number.isFinite(item.effect.getComputedTiming().endTime)).map((item) => item.finished.catch(() => {}))));
+      const isWhole = (locator) => locator.evaluate((node) => node.scrollHeight <= node.clientHeight + 1);
+      const shoot = async (state) => { await settled(); await page.screenshot({ path: shotPath(`screen-unattended-${state}-${viewport.name}-${theme}.png`) }); };
+      const dialog = page.getByRole("alertdialog", { name: "Give Atlas checkout full autonomy (unsafe)?" });
+      await page.goto(`/e2e/screen-control.html?theme=${theme}`);
+      const live = page.getByTestId("screen-control-live");
+      await expect(live.locator("img")).toBeVisible();
+
+      // Choosing it changes nothing before the confirmation, which says what is no longer asked.
+      await live.getByTestId("screen-control-mode").selectOption("unattended");
+      for (const text of ["Delete files", "Publish and send in your name", "Sign in to your existing accounts", "Change system settings", "can hide instructions", "Passwords, codes and captchas stay yours"]) await expect(dialog).toContainText(text);
+      await expect(dialog.getByRole("radio", { name: "1 hour" })).toBeChecked();
+      await expect(dialog.getByTestId("screen-unattended-pays")).toHaveAttribute("aria-checked", "false");
+      expect(await auditUi(page, { scope: ".nyds-unattended" })).toEqual([]);
+      await shoot("dialog");
+      await dialog.getByRole("button", { name: "Cancel" }).click();
+      await expect(dialog).toHaveCount(0);
+      expect(server.choices).toEqual([]);
+      await expect(live.getByTestId("screen-control-mode")).toHaveValue("autonomous");
+
+      // Refused: the window stays, with the reason.
+      server.refusal = "Only a person signed in to Noyau turns on full autonomy.";
+      await live.getByTestId("screen-control-mode").selectOption("unattended");
+      await dialog.getByTestId("screen-unattended-confirm").click();
+      await expect(dialog.getByRole("alert")).toBeInViewport({ ratio: 0.99 });
+      await shoot("dialog-refused");
+      expect(await auditUi(page, { scope: ".nyds-unattended" })).toEqual([]);
+      server.refusal = null;
+      await dialog.getByRole("radio", { name: "Until I turn it off" }).click();
+      await dialog.getByTestId("screen-unattended-pays").click();
+      await expect(dialog).toContainText("On: the agent can spend money without your approval.");
+      await settled();
+      expect(await auditUi(page, { scope: ".nyds-unattended" })).toEqual([]);
+      await shoot("dialog-pays");
+      await dialog.getByTestId("screen-unattended-confirm").click();
+      await expect(dialog).toHaveCount(0);
+      expect(server.choices.at(-1)).toEqual({ confirmed: true, duration: "until-off", pays: true });
+      await expect(live.getByTestId("screen-control-next")).toHaveText("Full autonomy until turned off, payments included.");
+      await expect(live.getByTestId("screen-control-mode")).toHaveValue("unattended");
+      expect(await isWhole(live.getByTestId("screen-control-next"))).toBe(true);
+      expect(await auditUi(page, { scope: "[data-testid=screen-control-live]" })).toEqual([]);
+      await shoot("live");
+
+      // The banner of every other view, folded and open; another mode ends it.
+      await page.goto(`/e2e/screen-control.html?theme=${theme}&pane=0`);
+      await expect(page.getByTestId("screen-control-pill")).toContainText("Full autonomy");
+      expect(await auditUi(page, { scope: ".nyds-pill" })).toEqual([]);
+      await shoot("pill");
+      await page.getByTestId("screen-control-pill-open").click();
+      const banner = page.getByTestId("screen-control-banner");
+      await expect(banner).toHaveClass(/is-unattended/);
+      await expect(banner.getByTestId("screen-control-next")).toContainText("Full autonomy until turned off");
+      expect(await auditUi(page, { scope: ".nyds-banner" })).toEqual([]);
+      await shoot("banner");
+      // The window outlives the banner it was opened from.
+      await banner.getByTestId("screen-control-mode").selectOption("supervised");
+      await expect(banner).not.toHaveClass(/is-unattended/);
+      expect(server.modes).toEqual(["supervised"]);
+      await banner.getByTestId("screen-control-mode").selectOption("unattended");
+      await expect(dialog).toBeVisible();
+      server.open = false;
+      await expect(banner).toHaveCount(0, { timeout: 10_000 });
+      await expect(dialog).toBeVisible();
+      await dialog.getByRole("button", { name: "Cancel" }).click();
+
+      // With no screen open, the agent's settings say it and turn it off.
+      Object.assign(server, { mode: "unattended", unattended: { untilMs: null, pays: false } });
+      await page.getByRole("button", { name: "Agent settings" }).click();
+      const option = page.getByTestId("screen-control-option-mode");
+      await expect(option).toContainText("Full autonomy until turned off. Only payments ask.");
+      await option.scrollIntoViewIfNeeded();
+      const [box, words] = await Promise.all([option.boundingBox(), option.locator("small").boundingBox()]);
+      expect(words.width).toBeGreaterThan(box.width * 0.8);
+      expect(await auditUi(page, { scope: ".edit-agent-modal" })).toEqual([]);
+      await shoot("option");
+      await option.getByTestId("screen-control-option-mode-select").selectOption("autonomous");
+      await expect(option).not.toContainText("Full autonomy until");
+      expect(server.modes.at(-1)).toBe("autonomous");
+
+      // What it did, once the screen is closed.
+      server.unasked = [{ sessionId: "atlas-agent", count: 3, kinds: { delete: 2, "sign-in": 1 } }];
+      server.steps.push({ atMs: Date.UTC(2026, 11, 13, 9, 1), actor: "agent", action: "unasked", kind: "delete", note: "Delete the old invoices" });
+      await page.goto(`/e2e/screen-control.html?theme=${theme}`);
+      const card = page.getByTestId("screen-unasked-card");
+      await expect(card).toContainText("3 actions done without asking");
+      await expect(card).toContainText("Deletions: 2 · Sign-ins: 1");
+      await page.getByTestId("screen-control-history").getByRole("button").click();
+      await expect(page.getByTestId("screen-control-history")).toContainText("deletion done without asking: Delete the old invoices");
+      expect(await auditUi(page, { scope: ".nyds" })).toEqual([]);
+      await shoot("summary");
+      await card.getByTestId("screen-unasked-close").click();
+      await expect(card).toHaveCount(0);
+      expect(server.unasked).toEqual([]);
     });
 
     test(`screen control ${viewport.name} ${theme}: a locked screen replaces the last picture`, async ({ page, context }) => {

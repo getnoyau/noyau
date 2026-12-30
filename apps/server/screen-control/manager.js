@@ -6,6 +6,7 @@ import { AdminAudit } from "../admin-audit.js";
 import { pickDriver, UNAVAILABLE, DRIVERS } from "./drivers.js";
 import { MODES, ScreenSession } from "./session.js";
 import { memoryPauses, OFF_MESSAGE, pausedMessage } from "./pause.js";
+import { UNATTENDED, isGrantValid, memoryGrants, newGrant } from "./unattended.js";
 import { httpError } from "../http-error.js";
 
 const IDLE_CLOSE_MS = 2 * 60_000;
@@ -30,8 +31,8 @@ export class ScreenControl {
   // chromeHolder(): the agent driving Chrome now, which owns the same mouse; openPage(sessionId, url): see ScreenSession.
   // isMasterOn(): the computer owner's global "Computer control" option (off by default); canRequest(sessionId): this
   // agent may ask for it (an agent the owner stopped may not).
-  constructor({ dataDir, isEnabled, isMasterOn = () => true, canRequest = () => true, pauses = memoryPauses(), onStopped = () => {}, chromeHolder = () => null, openPage = null, pick = pickDriver, nameOf = () => "", getMode = null, saveMode = () => {}, getDefaultMode = () => null, setupNeed = null, onKept = null, onActionStopped = () => {}, now = () => Date.now(), presenceCheckMs = PRESENCE_CHECK_MS, probeTimeoutMs = PROBE_TIMEOUT_MS }) {
-    Object.assign(this, { root: path.join(dataDir, "screen-control"), isEnabled, isMasterOn, canRequest, pauses, onStopped, chromeHolder, openPage, pick, nameOf, saveMode, getDefaultMode, setupNeed, now, presenceCheckMs, probeTimeoutMs, onKept, onActionStopped });
+  constructor({ dataDir, isEnabled, isMasterOn = () => true, canRequest = () => true, pauses = memoryPauses(), grants = memoryGrants(), onStopped = () => {}, chromeHolder = () => null, openPage = null, pick = pickDriver, nameOf = () => "", getMode = null, saveMode = () => {}, getDefaultMode = () => null, setupNeed = null, onKept = null, onActionStopped = () => {}, now = () => Date.now(), presenceCheckMs = PRESENCE_CHECK_MS, probeTimeoutMs = PROBE_TIMEOUT_MS }) {
+    Object.assign(this, { root: path.join(dataDir, "screen-control"), isEnabled, isMasterOn, canRequest, pauses, grants, onStopped, chromeHolder, openPage, pick, nameOf, saveMode, getDefaultMode, setupNeed, now, presenceCheckMs, probeTimeoutMs, onKept, onActionStopped });
     this.alerted = new Set();
     // Pauses the disk refused: they hold in memory, and the person is told until they are saved.
     this.unsaved = new Set();
@@ -51,6 +52,7 @@ export class ScreenControl {
   // Supervised: a plan the founder approves, then every action shows with a 3 s Stop. Autonomous: no plan, no wait.
   // The agent's own choice wins over the owner's default, itself Supervised until they change it.
   modeOf(sessionId) {
+    if (this.grantOf(sessionId)) return UNATTENDED;
     return (this.getMode(sessionId) || this.defaultMode()) === "autonomous" ? "autonomous" : "supervised";
   }
 
@@ -63,8 +65,45 @@ export class ScreenControl {
     for (const [sessionId, session] of this.sessions) if (!session.isClosed) session.followMode(this.modeOf(sessionId));
   }
 
+  // "Full autonomy" while it lasts, else null.
+  grantOf(sessionId) {
+    const grant = this.grants.get(sessionId);
+    return isGrantValid(grant, sessionId, this.now()) ? grant : null;
+  }
+
+  // Never through setMode(), which voice, playbooks and the default mode use: only the owner's confirmed choice comes here.
+  async allowUnattended(sessionId, choice) {
+    const grant = newGrant(sessionId, choice, this.now());
+    if (!this.isMasterOn() || !this.isEnabled(sessionId)) throw httpError("Turn on screen control for this agent first.", 409);
+    await this.grants.clearDone(sessionId);
+    await this.grants.set(sessionId, grant);
+    const session = this.sessions.get(sessionId);
+    if (session && !session.isClosed) {
+      session.unaskedCount = 0;
+      session.followMode(UNATTENDED);
+    }
+    return grant;
+  }
+
+  async endUnattended(sessionId) {
+    const saved = this.grants.set(sessionId, null);
+    const session = this.sessions.get(sessionId);
+    if (session && !session.isClosed) session.followMode(this.modeOf(sessionId));
+    await saved;
+  }
+
+  async endEveryUnattended(isEnding = () => true) {
+    await Promise.all(this.grants.ids().filter(isEnding).map((id) => this.endUnattended(id)));
+  }
+
+  // What each agent did without asking, once its screen is closed.
+  unaskedOf(sessionId) {
+    return this.sessions.has(sessionId) ? null : this.grants.done(sessionId);
+  }
+
   setMode(sessionId, mode) {
     if (!MODES.includes(mode)) throw httpError(`Mode is one of: ${MODES.join(", ")}.`);
+    void this.grants.set(sessionId, null).catch((error) => console.warn(`[screen-control] end of full autonomy of ${sessionId} not saved: ${error.message}`));
     this.modes.set(sessionId, mode);
     this.saveMode(sessionId, mode);
     const session = this.sessions.get(sessionId);
@@ -193,7 +232,7 @@ export class ScreenControl {
     const open = [...this.sessions.values()].sort((a, b) => Number(b.controller === "agent") - Number(a.controller === "agent") || b.lastActiveAtMs - a.lastActiveAtMs);
     const session = open[0];
     if (!session) return null;
-    return { sessionId: session.sessionId, since: session.openedAtMs, controller: session.controller, takenBy: session.takenBy, isKeptWaiting: session.isKeptWaiting, ask: session.askView(), confirm: session.confirmations.view(), mode: session.mode, planApproved: session.planApproved, pendingStop: session.pendingStop && { label: session.pendingStop.label, untilMs: session.pendingStop.untilMs }, step: session.steps.at(-1) || null };
+    return { sessionId: session.sessionId, since: session.openedAtMs, controller: session.controller, takenBy: session.takenBy, isKeptWaiting: session.isKeptWaiting, ask: session.askView(), confirm: session.confirmations.view(), mode: session.mode, unattended: session.unattendedView(), planApproved: session.planApproved, pendingStop: session.pendingStop && { label: session.pendingStop.label, untilMs: session.pendingStop.untilMs }, step: session.steps.at(-1) || null };
   }
 
   logOf(sessionId) {
@@ -303,7 +342,8 @@ export class ScreenControl {
     let isStarted = false;
     let isStopHeard = false;
     const session = new ScreenSession({
-      sessionId, driver, now: this.now, mode: this.modeOf(sessionId),
+      sessionId, driver, now: this.now, mode: this.modeOf(sessionId), getMode: () => this.modeOf(sessionId), getGrant: () => this.grantOf(sessionId),
+      onUnasked: (kind) => { void this.grants.add(sessionId, kind).catch((error) => console.warn(`[screen-control] unasked action of ${sessionId} not counted: ${error.message}`)); },
       onMode: (mode) => { this.modes.set(sessionId, mode); this.saveMode(sessionId, mode); },
       onStop: () => { isStopHeard = true; void this.stop(sessionId); },
       onKept: () => this.onKept?.(sessionId),
@@ -356,6 +396,8 @@ export class ScreenControl {
   // The user's Stop: the running action ends, the screen closes and this agent is paused, with those it created. No setting
   // is touched.
   async stop(sessionId) {
+    // Someone who stops an agent does not expect it to come back acting without asking.
+    const ended = this.endEveryUnattended((id) => id === sessionId || this.pauses.childrenOf?.(sessionId).includes(id));
     const others = (this.pauses.childrenOf?.(sessionId) || []).filter((child) => !this.isPaused(child));
     const atMs = this.now();
     const saved = [sessionId, ...others].map((id) => {
@@ -370,10 +412,12 @@ export class ScreenControl {
     });
     await Promise.all([sessionId, ...others].map((id) => this.close(id)));
     await Promise.all(saved);
+    await ended;
   }
 
   // After a setting changed: nobody keeps a screen they are no longer allowed to use.
   async closeDisabled() {
+    await this.endEveryUnattended((id) => !this.isEnabled(id));
     await Promise.all([...this.sessions.keys()].filter((id) => !this.isEnabled(id)).map((id) => this.close(id)));
   }
 
@@ -393,7 +437,10 @@ export class ScreenControl {
 
   sweep() {
     for (const id of this.unsaved) void this.pause(id, this.pauses.get(id));
+    // Also when the permission itself was taken back: given again later, it must not bring this mode with it.
+    void this.endEveryUnattended((id) => !this.grantOf(id) || !this.isEnabled(id)).catch((error) => console.warn(`[screen-control] end of full autonomy not saved: ${error.message}`));
     for (const session of [...this.sessions.values()]) {
+      session.grant();
       if (session.controller !== "agent") continue;
       session.confirmations.expireAbandoned();
       // Waiting for the founder's answer is not idling: the clock restarts once the card is settled.

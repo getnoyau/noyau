@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import { tr } from "../i18n.js";
+import { tr, trCount } from "../i18n.js";
 
 const CLICK_KEYS = { right: "screenControl.stepRightClick", middle: "screenControl.stepMiddleClick" };
+// Text keys have no dash.
+export const kindKey = (kind) => (kind === "sign-in" ? "signIn" : kind);
 const MAX_TEXT_CHARS = 60;
 const SHORT_SHOT_CHARS = 8;
 
@@ -27,7 +29,11 @@ export function screenStepLabel(step) {
     case "confirm": return tr(step.kind === "plan" ? "screenControl.stepPlan" : "screenControl.stepConfirm", step.note || "");
     case "approve": return tr(step.kind === "plan" ? "screenControl.stepApprovePlan" : "screenControl.stepApprove");
     case "decline": return tr(step.kind === "plan" ? "screenControl.stepDeclinePlan" : "screenControl.stepDecline");
-    case "mode": return tr(step.note === "autonomous" ? "screenControl.stepModeAutonomous" : "screenControl.stepModeSupervised");
+    case "unasked": return [tr(`screenControl.stepUnasked.${kindKey(step.kind)}`), step.note].filter(Boolean).join(": ");
+    case "unasked-summary": return trCount(step.count, "screenControl.unasked.one", "screenControl.unasked.many");
+    case "mode": if (step.isEnded) return tr("screenControl.stepUnattendedEnded");
+      if (step.note === "unattended") return tr("screenControl.stepModeUnattended");
+      return tr(step.note === "autonomous" ? "screenControl.stepModeAutonomous" : "screenControl.stepModeSupervised");
     case "stop-action": return tr("screenControl.stepStopAction", step.note || "");
     case "windows": return tr("screenControl.stepWindows");
     case "focus": return tr("screenControl.stepFocus", step.title || "");
