@@ -15,6 +15,7 @@ const RUN_TMP_NAME = /^noyau-(suites|gate)-[0-9a-f]{8}$/;
 const OWNER_FILE = ".noyau-run-owner";
 const BYTES_PER_GB = 1024 ** 3;
 const DEFAULT_MIN_FREE_GB = 5;
+const OFFLINE_GROUP = "noyau-offline";
 const KILL_WAIT_MS = 5_000;
 const KILL_POLL_MS = 50;
 // quotactl_fd(Q_GETQUOTA) for this account: node has no call for it, and df does not show the limit.
@@ -138,15 +139,36 @@ function processStartTime(pid) {
   }
 }
 
-// Detached processes (browsers, tmux servers) leave the step's process group but keep its TMPDIR.
-function processesUsing(dir) {
-  const isInside = (value) => value === dir || value.startsWith(`${dir}/`);
-  return fs.readdirSync("/proc").filter((name) => /^\d+$/.test(name) && Number(name) !== process.pid).map(Number).filter((pid) => {
+/** This account's processes that this one may look into: { pid, cwd, tmp }. hidden: how many it may not. */
+export function readProcesses() {
+  const processes = [];
+  let hidden = 0;
+  for (const name of fs.readdirSync("/proc")) {
+    if (!/^\d+$/.test(name) || Number(name) === process.pid) continue;
     try {
-      if (isInside(fs.readlinkSync(`/proc/${pid}/cwd`).replace(/ \(deleted\)$/, ""))) return true;
-      return fs.readFileSync(`/proc/${pid}/environ`, "utf8").split("\0").some((entry) => entry.startsWith("TMPDIR=") && isInside(entry.slice("TMPDIR=".length)));
-    } catch {
-      return false;
-    }
-  });
+      if (fs.statSync(`/proc/${name}`).uid !== process.getuid()) continue;
+      const cwd = fs.readlinkSync(`/proc/${name}/cwd`).replace(/ \(deleted\)$/, "");
+      const tmp = fs.readFileSync(`/proc/${name}/environ`, "utf8").split("\0").find((entry) => entry.startsWith("TMPDIR="))?.slice("TMPDIR=".length) || "";
+      processes.push({ pid: Number(name), cwd, tmp });
+    } catch (error) { if (error.code === "EACCES") hidden += 1; }
+  }
+  return { processes, hidden };
 }
+
+// Browser tests run under a group of their own (e2e/helpers/offline.mjs), and Linux shows a process only to the same group: they are
+// asked for from inside it. Without this, what a browser test leaves behind is never found, nor stopped.
+function allProcesses() {
+  const { processes, hidden } = readProcesses();
+  if (!hidden) return processes;
+  const script = `import(${JSON.stringify(import.meta.url)}).then((own) => process.stdout.write(JSON.stringify(own.readProcesses().processes)))`;
+  const { status, stdout } = spawnSync("sg", [OFFLINE_GROUP, "-c", `exec '${process.execPath}' -e '${script}'`], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+  return status === 0 ? [...processes, ...JSON.parse(stdout).filter(({ pid }) => pid !== process.pid)] : processes;
+}
+
+/** Processes working in one of these folders or, with withTmp, using one as their TMPDIR: detached ones (browsers, tmux) keep both. */
+export function processesIn(folders, { withTmp = false } = {}) {
+  const isInside = (value) => folders.some((folder) => value === folder || value.startsWith(`${folder}/`));
+  return [...new Set(allProcesses().filter(({ cwd, tmp }) => isInside(cwd) || (withTmp && isInside(tmp))).map(({ pid }) => pid))];
+}
+
+const processesUsing = (dir) => processesIn([dir], { withTmp: true });

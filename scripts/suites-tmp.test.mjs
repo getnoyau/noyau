@@ -7,7 +7,7 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { landBatch, QueueStop } from "./merge-queue-batch.mjs";
-import { checkTmpSpace, createRunTmpDir, GATE_TMP_PREFIX, hasUserQuota, isRunTmpDir, removeDeadRunTmpDirs, removeRunTmpDir, SUITES_TMP_PREFIX } from "./suites-tmp.mjs";
+import { checkTmpSpace, createRunTmpDir, GATE_TMP_PREFIX, hasUserQuota, isRunTmpDir, processesIn, removeDeadRunTmpDirs, removeRunTmpDir, SUITES_TMP_PREFIX } from "./suites-tmp.mjs";
 
 const GB = 1024 ** 3;
 const onLinux = { skip: process.platform !== "linux" && "reads /proc, like the CI machine it runs on" };
@@ -123,4 +123,18 @@ test("a gate that did not start stops the queue: no branch is ejected", async ()
   };
   await assert.rejects(landBatch(["a"], ops), /not started: 1\.0 GB left/);
   assert.deepEqual(ejected, []);
+});
+
+const hasOfflineGroup = process.platform === "linux" && spawnSync("sg", ["noyau-offline", "-c", "true"], { stdio: "ignore" }).status === 0;
+
+test("what a browser test leaves behind is found although its group hides it", { skip: !hasOfflineGroup && "no noyau-offline group on this machine" }, async (t) => {
+  const dir = createRunTmpDir(GATE_TMP_PREFIX, tmpRoot(t));
+  const start = (cwd, env = {}) => spawn("sg", ["noyau-offline", "-c", "echo $$; exec sleep 60"], { cwd, env: { ...process.env, ...env }, detached: true, stdio: ["ignore", "pipe", "ignore"] });
+  const children = [start(dir), start("/", { TMPDIR: dir }), start("/")];
+  const pids = await Promise.all(children.map((child) => new Promise((resolve) => child.stdout.once("data", (text) => resolve(Number(text))))));
+  t.after(() => { for (const pid of pids) try { process.kill(pid, "SIGKILL"); } catch { /* already gone */ } });
+  assert.throws(() => fs.readlinkSync(`/proc/${pids[0]}/cwd`), { code: "EACCES" });
+  assert.deepEqual(processesIn([dir]).filter((pid) => pids.includes(pid)), [pids[0]]);
+  assert.equal(removeRunTmpDir(dir), null);
+  assert.deepEqual(pids.map(isAlive), [false, false, true], "a process of another folder is left alone");
 });

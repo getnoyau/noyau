@@ -11,7 +11,7 @@ import os from "node:os";
 import path from "node:path";
 import { buildProof, pinReleases, PROOF_STEPS, PROOFS_FOLDER, readEnvironment, RELEASES_FILE, reuseProblem, siteReuseProblem, treeProofFile, writeProof } from "./branch-proof.mjs";
 import { loadQuarantine, parsePlaywrightReport, parseTap, splitQuarantined } from "./suites-queue.mjs";
-import { checkTmpSpace, createRunTmpDir, GATE_TMP_PREFIX, removeDeadRunTmpDirs, removeRunTmpDir } from "./suites-tmp.mjs";
+import { checkTmpSpace, createRunTmpDir, GATE_TMP_PREFIX, processesIn, removeDeadRunTmpDirs, removeRunTmpDir } from "./suites-tmp.mjs";
 import { isMainScript } from "./main-script.mjs";
 
 export const VERDICT_PREFIX = "VERDICT ";
@@ -67,11 +67,8 @@ function killGroup(child) {
 
 // Tests leave detached processes (tmux servers): only those working inside our own folders, found by cwd.
 function killLeftovers() {
-  for (const pid of fs.readdirSync("/proc").filter((name) => /^\d+$/.test(name) && Number(name) !== process.pid)) {
-    let cwd;
-    try { cwd = fs.readlinkSync(`/proc/${pid}/cwd`).replace(/ \(deleted\)$/, ""); } catch { continue; }
-    if (![WORK, EXPORT].some((folder) => cwd === folder || cwd.startsWith(`${folder}/`))) continue;
-    try { process.kill(Number(pid), "SIGKILL"); } catch { /* already gone */ }
+  for (const pid of processesIn([WORK, EXPORT])) {
+    try { process.kill(pid, "SIGKILL"); } catch { /* already gone */ }
   }
 }
 

@@ -1,0 +1,6 @@
+{
+  "kind": "patch",
+  "en": [
+    "Test runs on the Mac test machine also stop the programs that browser tests leave behind."
+  ]
+}

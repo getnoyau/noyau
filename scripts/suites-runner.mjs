@@ -8,7 +8,7 @@ import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 import { cancelJobs, checksScript, countLockWaiters, dropStaleJobs, enqueueJob, findStackingBranch, isFullSuiteJob, isStackedBySubjects, jobId, parseListeners, pickPorts, PORT_IN_USE, RUNNER_PORT_RANGE, takenPortsMessage, nightlyDue, parseAffectedSpecs, SITE_SPECS, MAIN_BRANCH, staleReason, judgePlaywrightStep, loadQuarantine, parseFinishedSpecs, parseTap, restoreState, runStatus, specPattern, withFailures, takeNextJob } from "./suites-queue.mjs";
-import { checkTmpSpace, createRunTmpDir, removeDeadRunTmpDirs, removeRunTmpDir, SUITES_TMP_PREFIX } from "./suites-tmp.mjs";
+import { checkTmpSpace, createRunTmpDir, processesIn, removeDeadRunTmpDirs, removeRunTmpDir, SUITES_TMP_PREFIX } from "./suites-tmp.mjs";
 
 const ROOT = process.env.NOYAU_SUITES_ROOT || path.join(os.homedir(), "noyau-suites");
 const REPO = path.join(ROOT, "repo.git");
@@ -578,16 +578,9 @@ function yieldToWaitingSuite() {
 // Tests leave detached processes (tmux servers in their own session and scope): kill those working inside the job's
 // folder, found by /proc/<pid>/cwd, never by name on this shared machine.
 function killLeftovers(workDir) {
-  for (const pid of fs.readdirSync("/proc").filter((name) => /^\d+$/.test(name))) {
-    let cwd;
+  for (const pid of processesIn([workDir])) {
     try {
-      cwd = fs.readlinkSync(`/proc/${pid}/cwd`).replace(/ \(deleted\)$/, "");
-    } catch {
-      continue;
-    }
-    if (Number(pid) === process.pid || (cwd !== workDir && !cwd.startsWith(`${workDir}/`))) continue;
-    try {
-      process.kill(Number(pid), "SIGKILL");
+      process.kill(pid, "SIGKILL");
     } catch {
       // Already gone.
     }
