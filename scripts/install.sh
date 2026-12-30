@@ -420,11 +420,16 @@ if [ "$DRY_RUN" = 0 ]; then
       HOST_ADDR="$(ask "Listen address (127.0.0.1: this machine only; 0.0.0.0: local network, phone, VPN)" "$HOST_ADDR")"
     fi
   fi
+  # The ports Noyau has now, not those just chosen: config get would answer with the variables given to this script.
+  current_port() { (unset PORT NOYAU_PORT NOYAU_HTTPS_PORT; noyau_cli config get "$1"); }
+  CURRENT_PORT="$(current_port port)"
+  CURRENT_HTTPS_PORT="$(current_port https-port)"
+  is_own_port() { case "$1" in "$CURRENT_PORT"|"$CURRENT_HTTPS_PORT") port_is_noyau "$CURRENT_PORT" ;; *) port_is_noyau "$1" ;; esac; }
   # A port taken by another program would make startup fail: offer the next free one.
   for which in PORT HTTPS_PORT; do
     [ "$which" = HTTPS_PORT ] && [ "$BEHIND_PROXY" = true ] && continue
     value="${!which}"
-    if port_used "$value" && ! port_is_noyau "$PORT"; then
+    if port_used "$value" && ! is_own_port "$value"; then
       other="$([ "$which" = PORT ] && echo "$HTTPS_PORT" || echo "$PORT")"
       proposal="$(free_port "$value" "$other")"
       [ -n "$proposal" ] || die "port $value is taken and no free port was found after it: run again with --port <n>."
