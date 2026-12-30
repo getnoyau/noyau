@@ -5,11 +5,13 @@
 // package.json's version (test/changelog.test.js). A release translates it, then takes its notes from it (scripts/release-notes.mjs).
 export const CHANGELOG = [
   {
-    from: "0.387.1", to: "0.387.1", start: "2026-12-30", end: "2026-12-30",
+    from: "0.387.1", to: "0.387.2", start: "2026-12-30", end: "2026-12-30",
     en: { title: "Latest improvements", items: [
       "Updated two build tools to versions with security fixes.",
       "\"Copy now\" between paired computers is no longer lost when memory is short or another backup is running: it runs as soon as it can start.",
       "A test of copies between two computers now says why a copy did not finish.",
+      "The website's plugin list shows Social 0.11.0.",
+      "A Mac running Noyau from a source tree without the licence lines of the public copy now accepts the signed screen helper, so its permissions are kept.",
     ] },
   },
   {

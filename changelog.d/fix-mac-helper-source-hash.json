@@ -1,6 +1,0 @@
-{
-  "kind": "patch",
-  "en": [
-    "A Mac running Noyau from a source tree without the licence lines of the public copy now accepts the signed screen helper, so its permissions are kept."
-  ]
-}
