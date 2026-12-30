@@ -37,6 +37,10 @@ const USAGE = `Usage: node scripts/suites.mjs <command>
   results [count]        Recent results as JSON.
   install [--local]      Install or update the runner on ${HOST_NAME}; --local also installs the poll unit here.`;
 
+// A machine started for each run (docs/test-vm.md) has no service that waits for jobs, so nothing would ever run them.
+const QUEUE_COMMANDS = ["status", "enqueue", "cancel", "results", "install"];
+const NO_QUEUE = `${HOST_NAME} starts for each run and has no job queue. State: node scripts/suites-vm.mjs status. Run something: node scripts/suites.mjs shell 'flock ~/.suite.lock <command>'. Test branches: node scripts/merge-queue.mjs prove <branch>.`;
+
 const commands = { status, shell, poll, watch, enqueue, cancel, results, install };
 const [command, ...args] = process.argv.slice(2);
 if (!commands[command]) {
@@ -46,6 +50,12 @@ if (!commands[command]) {
 if (!HOST || !INTEGRATOR) {
   console.error(`Configure the CI machine in ${CONFIG_FILE}: { "host": "user@address", "name": "...", "sshKey": "...", "integrator": "<agent id>" }`);
   process.exit(2);
+}
+if (CONFIG.onDemand && QUEUE_COMMANDS.includes(command)) {
+  // Asking for the state is not an error; a request that cannot be carried out is.
+  if (command === "status") console.log(args.includes("--json") ? JSON.stringify({ isOnDemand: true, message: NO_QUEUE }) : NO_QUEUE);
+  else console.error(NO_QUEUE);
+  process.exit(command === "status" ? 0 : 2);
 }
 await commands[command](...args);
 

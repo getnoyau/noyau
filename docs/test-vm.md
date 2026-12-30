@@ -9,7 +9,9 @@ A Linux arm64 virtual machine that runs the heavy tests on the Mac that also run
 | `node scripts/suites-vm.mjs start` or `stop` | By hand. A stop also starts again what was paused. |
 | `node scripts/suites-vm.mjs status` | State and available memory, as JSON. |
 
-To make it the test machine of the queue, the suites and the skills: add the alias to `~/.ssh/config`, then set `"host": "noyau@noyau-tests"` and `"onDemand": true` in `~/.config/noyau/suites.json`. Nothing else holds an address.
+To make it the test machine of the queue, the suites and the skills: add the alias to `~/.ssh/config`, then set `"host": "noyau@noyau-tests"` and `"onDemand": true` in `~/.config/noyau/suites.json`. Nothing else holds an address. The alias goes through `scripts/test-vm/connect.sh`, which finds the installed Node by itself.
+
+This machine has no job queue: `suites.mjs status`, `enqueue`, `cancel`, `results` and `install` say so and start nothing. Nor does it run main at night: the merge gate has already tested every commit of main.
 
 ## Before and during a run
 

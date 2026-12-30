@@ -274,8 +274,8 @@ async function connect() {
 }
 
 /** The ssh alias that makes this machine look like any other: the first connection starts it. */
-function sshAlias() {
-  return ["Host noyau-tests", "  User noyau", `  ProxyCommand "${process.execPath}" "${path.resolve(import.meta.filename)}" connect`, `  UserKnownHostsFile "${path.join(HOME, "known_hosts")}"`, "  StrictHostKeyChecking accept-new", "  ConnectTimeout 1200"].join("\n");
+export function sshAlias() {
+  return ["Host noyau-tests", "  User noyau", `  ProxyCommand "${path.join(import.meta.dirname, "test-vm", "connect.sh")}"`, `  UserKnownHostsFile "${path.join(HOME, "known_hosts")}"`, "  StrictHostKeyChecking accept-new", "  ConnectTimeout 1200"].join("\n");
 }
 
 function sshArgs() {

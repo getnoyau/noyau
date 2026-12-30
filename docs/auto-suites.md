@@ -1,5 +1,7 @@
 # Automatic suites on the CI machine
 
+This page is about a test machine that is always on. One that starts for each run (`onDemand`, `docs/test-vm.md`) has none of it: no nightly run and no job queue.
+
 The full suite runs on main each night at 02:00 (local time of the CI machine, a LAN desktop reached over ssh) as a safety net only: it never gates a release. Branches queued by hand also run it. Pushed branches are not tested here: the merge gate tests them all in one run (`docs/merge-queue.md`), and a second run of the same code only made it wait. The result goes to the agent working on the branch and to the integrator.
 
 ## Affected specs

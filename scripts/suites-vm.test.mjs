@@ -2,8 +2,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
-import { LIMITS, stopReason } from "./suites-vm.mjs";
+import { spawnSync } from "node:child_process";
+import { LIMITS, sshAlias, stopReason } from "./suites-vm.mjs";
 
 const URL = "https://live/";
 const usual = { swapMb: 100, usualMs: { [URL]: 8 } };
@@ -38,4 +40,37 @@ test("the machine shares nothing with the Mac", () => {
   for (const line of ["plain: true", "mounts: []", "networkOpts: { hostLoopback: false }", "propagateProxyEnv: false"]) assert.ok(read("lima.yaml").includes(`\n${line}\n`), line);
   assert.match(read("lima.yaml"), /forwardAgent: false/);
   assert.match(read("host.sb"), /\(deny network-outbound \(remote ip "\*:\*"\)\)[^]*\(deny network-outbound \(remote ip "localhost:\*"\)\)/);
+});
+
+// A Node of the system would come first and really connect.
+const hasSystemNode = fs.existsSync("/usr/bin/node") || fs.existsSync("/bin/node");
+
+test("the ssh alias names no version of Node, and finds the newest one installed", { skip: hasSystemNode && "a system Node comes first" }, (t) => {
+  assert.ok(!sshAlias().includes(process.execPath) && sshAlias().includes("connect.sh"));
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "noyau-alias-"));
+  t.after(() => fs.rmSync(home, { recursive: true, force: true }));
+  for (const version of ["v9.1.0", "v24.0.0", "v22.23.2"]) {
+    const bin = path.join(home, ".nvm", "versions", "node", version, "bin");
+    fs.mkdirSync(bin, { recursive: true });
+    fs.writeFileSync(path.join(bin, "node"), `#!/bin/sh\necho ${version} "$@"\n`, { mode: 0o755 });
+  }
+  const { stdout } = spawnSync("/bin/sh", [path.join(import.meta.dirname, "test-vm", "connect.sh")], { env: { HOME: home, PATH: "/usr/bin:/bin" }, encoding: "utf8" });
+  assert.equal(stdout.trim(), `v24.0.0 ${path.join(import.meta.dirname, "suites-vm.mjs")} connect`);
+});
+
+test("on a machine without a job queue, the queue commands say so in one line and connect to nothing", (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "noyau-on-demand-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const config = path.join(dir, "suites.json");
+  fs.writeFileSync(config, JSON.stringify({ host: "nobody@invalid.invalid", name: "test-mac", integrator: "none", onDemand: true }));
+  const run = (...args) => spawnSync(process.execPath, [path.join(import.meta.dirname, "suites.mjs"), ...args], { env: { ...process.env, NOYAU_SUITES_CONFIG: config, NOYAU_SUITES_STATE: dir }, encoding: "utf8" });
+  const status = run("status");
+  assert.equal(status.status, 0);
+  assert.match(status.stdout, /^test-mac starts for each run and has no job queue\..*\n$/);
+  assert.equal(JSON.parse(run("status", "--json").stdout).isOnDemand, true);
+  for (const args of [["enqueue", "main"], ["cancel", "all"], ["results"], ["install"]]) {
+    const { status: code, stderr } = run(...args);
+    assert.equal(code, 2, args[0]);
+    assert.equal(stderr, status.stdout, args[0]);
+  }
 });
