@@ -23,9 +23,12 @@ if [ ! -e "$READY" ]; then
   # Off by default outside a desktop: Chrome would then show nothing to the screen reader under test.
   printf '[org.gnome.desktop.interface]\ntoolkit-accessibility=true\n' > /usr/share/glib-2.0/schemas/90_noyau-tests.gschema.override
   glib-compile-schemas /usr/share/glib-2.0/schemas
-  # No sudo, no extra group: this account runs the tests.
+  # No sudo: this account runs the tests.
   id noyau >/dev/null 2>&1 || useradd --create-home --shell /bin/bash noyau
   loginctl enable-linger noyau
+  # Browser tests run under this group, which the firewall keeps on the machine (e2e/helpers/offline.mjs).
+  groupadd -f noyau-offline
+  usermod -aG noyau-offline noyau
   install -d -m 700 -o noyau -g noyau /home/noyau/.ssh
   printf 'restrict,pty %s\n' "$PARAM_Key" > /home/noyau/.ssh/authorized_keys
   chown noyau: /home/noyau/.ssh/authorized_keys; chmod 600 /home/noyau/.ssh/authorized_keys
@@ -47,6 +50,7 @@ table inet noyau_tests {
   chain output {
     type filter hook output priority 0; policy accept;
     oifname "lo" accept
+    meta skgid $(getent group noyau-offline | cut -d: -f3) reject
     ct state established,related accept
     ip daddr ${dns} udp dport 53 accept
     ip daddr ${dns} tcp dport 53 accept

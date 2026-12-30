@@ -1,7 +1,6 @@
 {
   "kind": "patch",
   "en": [
-    "The full test suite can run in an isolated virtual machine on the same Mac as Noyau, and stops by itself before it slows Noyau down.",
-    "Screen control on Linux opens pages in your own Chrome profile again when Chrome is installed under its new application name."
+    "The full test suite can run in an isolated virtual machine on the same Mac as Noyau, and stops by itself before it slows Noyau down."
   ]
 }

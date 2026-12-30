@@ -3,6 +3,9 @@ import { defineConfig } from "@playwright/test";
 import { readQuarantine, quarantineProjects } from "./e2e/quarantine.mjs";
 import { longSpecsFirst } from "./e2e/long-specs.mjs";
 import { DEFAULT_SERVICE_WORKERS } from "./e2e/helpers/engines.mjs";
+import { enterOfflineGroup } from "./e2e/helpers/offline.mjs";
+
+await enterOfflineGroup();
 // PW_PORT: one port per worktree, so another agent's vite server is not reused.
 const port = Number(process.env.PW_PORT) || 4178;
 // --bypass-lock: the site suites run a demo server from the same checkout, on its own port.
