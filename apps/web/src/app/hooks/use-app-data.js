@@ -16,6 +16,7 @@ import { api, apiOnline } from "../api.js";
 import { takeBootSessions } from "../boot-sessions.js";
 import { markAgentListLoaded } from "../lazy-views.jsx";
 import { PROFILE_KEY, activeProfileId, deviceId } from "../profile.js";
+import { projectFromAddress } from "../project-address.js";
 import { preloadProjectImage } from "../project-icons.jsx";
 import { applyInstallIdentity, applyTheme } from "../theme.js";
 import { cachedView, storeView } from "../view-cache.js";
@@ -63,7 +64,7 @@ export function useAppData({ auth, setAuth, offlineMode, profileId, setProfileId
     if (profileId) seen.hadProfile = true;
     if (isFirstDiscovery) return;
     setLastAgentId(readLastAgentId(profileId));
-    setSelectedProjectId(null);
+    setSelectedProjectId(projectFromAddress(location.search));
     setProjects(cachedView("projects") || []);
     setSessions(cachedView("sessions") || []);
     setQuotas(cachedView("quotas") || { codex: null, claude: null });

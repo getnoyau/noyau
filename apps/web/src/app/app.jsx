@@ -54,6 +54,7 @@ import { sortAgents } from "./agent-list.jsx";
 import { UpdateAvailabilityWatch, Sidebar, Header, TouchSystemBar } from "./shell.jsx";
 import { ViewScrollReset, ViewBoundary } from "./view-boundary.jsx";
 import { VoiceAnswerCard, VoiceConfirmCard, VoiceOverlay } from "./voice-overlay.jsx";
+import { knownProjectId } from "./project-address.js";
 import { showProjectTasks } from "./voice-project-tasks.js";
 import { createAgentActions } from "./agent-actions.js";
 import { createModuleActions } from "./module-actions.js";
@@ -94,7 +95,6 @@ export function App() {
   const [auth, setAuth] = useState(readInitialAuth);
   const [profileId, setProfileId] = useState(() => activeProfileId());
   const [offlineMode, setOfflineMode] = useState(false);
-  const [selectedProjectId, setSelectedProjectId] = useState(null);
   const [menu, setMenu] = useState(false);
   // Folded sidebar (tablet, small screen): page takes full width, Menu reopens it on top.
   // Folded for one page visit only: persisting it made the sidebar seem to vanish on its own.
@@ -131,6 +131,7 @@ export function App() {
 
   const {
     activeId, activeIdRef, setActiveId, view, setView, openAgentSession,
+    selectedProjectId: wantedProjectId, setSelectedProjectId,
     mapProjectId, setMapProjectId, mapMode, mapScope, mapFocus, openProjectMap,
     skillsBackLabel, leaveSkills, skillsInitialScope, skillsInitialSkill,
     playbooksProject, setPlaybooksProject, playbookFocus,
@@ -141,6 +142,7 @@ export function App() {
     quotas, assistants, profiles, lastAgentId, conversationDrafts,
     refresh, refreshQuotas, refreshProfiles,
   } = useAppData({ auth, setAuth, offlineMode, profileId, setProfileId, activeId, setSelectedProjectId });
+  const selectedProjectId = knownProjectId(projects, wantedProjectId);
 
   const {
     bootPercent, bootStep, bootOffline, bootDetail, bootAttempts, bootNextRetry,

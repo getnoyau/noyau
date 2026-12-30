@@ -8,6 +8,7 @@ import { viewModule } from "../../app-modules.js";
 import { openFrameItem } from "../../plugins/frame-item.js";
 import { isPluginView, offlinePluginViews, pluginViewForAlias } from "../../plugins/views.jsx";
 import { activeProfileId } from "../profile.js";
+import { addressWithoutClosedProject, projectFromAddress } from "../project-address.js";
 
 const VALID_URL_VIEWS = ["projects", "map", "groceries", "calendar", "todos", "notes", "settings", "admin", "setup", "skills", "shared", "playbooks", "missions", "multichat", "plans"];
 const VALID_NATIVE_RESTORE_VIEWS = ["projects", "map", "groceries", "calendar", "todos", "settings", "dashboard"];
@@ -40,6 +41,7 @@ export function useNavigation({ auth, offlineMode, enabledModules, pluginContrib
   activeIdRef.current = activeId;
 
   const [view, setView] = useState(() => initialViewFromLocation(initialNativeNavigation));
+  const [selectedProjectId, setSelectedProjectId] = useState(() => projectFromAddress(location.search));
   const [mapProjectId, setMapProjectId] = useState(null);
   const [mapMode, setMapMode] = useState("map");
   const [mapScope, setMapScope] = useState("project");
@@ -114,6 +116,12 @@ export function useNavigation({ auth, offlineMode, enabledModules, pluginContrib
     else return;
     history.replaceState(history.state, "", `${url.pathname}${url.search}${url.hash}`);
   }, [view]);
+
+  // A closed project leaves the address, so a reload does not open it again.
+  useEffect(() => {
+    const address = addressWithoutClosedProject(location.href, { view, projectId: selectedProjectId });
+    if (address) history.replaceState(history.state, "", address);
+  }, [view, selectedProjectId]);
 
   useEffect(() => {
     if (isNative && auth) saveNativeNavigation(sessionStorage, activeProfileId(), activeId, view);
@@ -207,6 +215,7 @@ export function useNavigation({ auth, offlineMode, enabledModules, pluginContrib
       if (section && (nextView === "settings" || nextView === "admin")) {
         (nextView === "admin" ? openAdminSection : openSettingsSection)(section);
       }
+      if (nextView === "projects") setSelectedProjectId(projectFromAddress(target.search));
       setView(nextView || "dashboard");
     };
 
@@ -235,6 +244,8 @@ export function useNavigation({ auth, offlineMode, enabledModules, pluginContrib
     view,
     setView,
     openAgentSession,
+    selectedProjectId,
+    setSelectedProjectId,
     mapProjectId,
     setMapProjectId,
     mapMode,
