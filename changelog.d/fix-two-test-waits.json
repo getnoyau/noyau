@@ -1,0 +1,6 @@
+{
+  "kind": "patch",
+  "en": [
+    "Two automatic tests no longer fail now and then on a busy machine."
+  ]
+}

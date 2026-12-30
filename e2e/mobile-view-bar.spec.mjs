@@ -163,6 +163,8 @@ for (const theme of ["noyau", "light"]) {
     await waitForAnimations(page);
     expect(await auditUi(page, { scope: "main.content" })).toEqual([]);
     await page.locator(".ny-m-viewbar-back").tap();
+    // Skills leaves in several steps: toSpace could look before Space is back, then tap its tab, which closes it.
+    await expect(page.locator(".ny-space")).toBeVisible();
     await openView(page, VIEWS.find((view) => view.id === "playbooks"));
     await expect(page.locator(".view-skeleton")).toHaveCount(0);
     await waitForAnimations(page);

@@ -43,16 +43,18 @@ test("a finished agent leaves the list by itself and comes back for a message", 
     },
   });
   const names = async () => (await server.alex("GET", "/api/sessions")).data.sessions.map((session) => session.name).sort();
+  // The archive is written just before the agent closes: seeing one does not mean the agent has left the list.
+  const listBecomes = (expected) => until(async () => String(await names()) === String(expected), `only ${expected.join(", ")} in the list`);
   const archives = async () => (await server.alex("GET", "/api/agents/archives")).data.archives;
 
   const [archived] = await until(async () => { const list = await archives(); return list.length ? list : null; }, "the archive of the finished agent");
   assert.deepEqual([archived.name, archived.reason, archived.inactiveDays, archived.hasConversation], ["Done", "inactive", 1, true]);
-  assert.deepEqual(await names(), ["Draft", "Liked", "Mine"]);
+  await listBecomes(["Draft", "Liked", "Mine"]);
 
   // The draft is gone: that one may leave too.
   assert.equal((await server.alex("PUT", "/api/agents/drafts", { json: { device: "device-laptop", agents: [] } })).status, 200);
   await until(async () => (await archives()).length === 2, "the archive of the agent without its draft");
-  assert.deepEqual(await names(), ["Liked", "Mine"]);
+  await listBecomes(["Liked", "Mine"]);
 
   // Off for the account before one comes back.
   assert.equal((await server.alex("PATCH", "/api/profiles/alex", { json: { agentAutoArchive: "off" } })).status, 200);
