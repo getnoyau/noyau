@@ -1,0 +1,6 @@
+{
+  "kind": "patch",
+  "en": [
+    "Changing a setting with noyau config no longer rebuilds the service file: what you added to it stays, on macOS and Linux. Only the variable that would win over the new setting is removed, a copy of the file is kept, and the command says that it restarts Noyau before doing it."
+  ]
+}

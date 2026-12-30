@@ -26,7 +26,8 @@ const folder = async (t, content = OLD) => {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-service-upgrade-"));
   t.after(() => fs.rm(dir, { recursive: true, force: true }));
   const file = path.join(dir, "dev.noyau.server.plist");
-  await fs.writeFile(file, content, { mode: 0o644 });
+  await fs.writeFile(file, content);
+  await fs.chmod(file, 0o644);
   return { dir, file, dataDir: path.join(dir, "data") };
 };
 

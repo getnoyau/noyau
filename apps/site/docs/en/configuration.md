@@ -22,6 +22,8 @@ noyau config set port 8080       # checks the port is free, offers another one o
 noyau config unset port          # back to the default
 ```
 
+A change restarts Noyau, and the command says so first; `--no-restart` saves the setting without it. What you added to the service file stays. If that file sets the variable of the setting you change, such as `PORT`, only this variable is removed, since it would win over the new value, and a copy of the file is kept in `backups/service` in the data folder.
+
 | Key | Default | Purpose |
 |---|---|---|
 | `port` | `4242` | Main port, HTTP and HTTPS on the same port |

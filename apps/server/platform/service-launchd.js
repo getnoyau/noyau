@@ -49,9 +49,30 @@ ${Object.entries(env).map(([key, value]) => `    <key>${key}</key><string>${xml(
 `;
 }
 
+export const isOwn = (text) => text.includes(MARKER) || text.includes(LEGACY_MARKER);
+
+// Where each variable of the environment is, comments left out; null for a file that is not text (plutil can save it that way).
+function variableSpans(text) {
+  if (text.startsWith("bplist")) return null;
+  const shown = text.replace(/<!--[\s\S]*?-->/g, (comment) => " ".repeat(comment.length));
+  const environment = /<key>EnvironmentVariables<\/key>\s*<dict>([\s\S]*?)<\/dict>/d.exec(shown);
+  if (!environment) return [];
+  const [from] = environment.indices[1];
+  return [...environment[1].matchAll(/\s*<key>([^<]*)<\/key>\s*<string(?:\/>|>[^<]*<\/string>)/g)].map((match) => ({ name: match[1].trim(), start: from + match.index, end: from + match.index + match[0].length }));
+}
+
+export function variablesIn(text, names) {
+  const spans = variableSpans(text);
+  return spans && names.filter((name) => spans.some((span) => span.name === name));
+}
+
+export function withoutVariables(text, names) {
+  return variableSpans(text).filter(({ name }) => names.includes(name)).reverse().reduce((left, { start, end }) => left.slice(0, start) + left.slice(end), text);
+}
+
 async function ownedOrAbsent(file, force) {
   const current = await fs.readFile(file, "utf8").catch(() => null);
-  if (current !== null && !current.includes(MARKER) && !current.includes(LEGACY_MARKER) && !force) throw new Error(`${file} already exists and was not created by Noyau. Run again with --force to replace it.`);
+  if (current !== null && !isOwn(current) && !force) throw new Error(`${file} already exists and was not created by Noyau. Run again with --force to replace it.`);
 }
 
 export async function install(options, { run = execFileAsync, home = os.homedir() } = {}) {
@@ -60,6 +81,12 @@ export async function install(options, { run = execFileAsync, home = os.homedir(
   await fs.mkdir(path.dirname(file), { recursive: true });
   await fs.mkdir(path.join(home, "Library/Logs"), { recursive: true });
   await fs.writeFile(file, render({ ...options, home }));
+  await reload(file, { run });
+  return { kind, file };
+}
+
+// launchd reads the file again only this way: a restart keeps the job it already has in memory.
+export async function reload(file, { run = execFileAsync } = {}) {
   await run("launchctl", ["bootout", `${domain()}/${LABEL}`]).catch(() => {});
   // bootout returns before the old job is gone: bootstrap then fails with "5: Input/output error" for a moment.
   for (let attempt = 1; ; attempt += 1) {
@@ -71,7 +98,6 @@ export async function install(options, { run = execFileAsync, home = os.homedir(
       await new Promise((resolve) => { setTimeout(resolve, 500); });
     }
   }
-  return { kind, file };
 }
 
 export async function uninstall({ force = false } = {}, { run = execFileAsync, home = os.homedir() } = {}) {

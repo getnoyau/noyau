@@ -8,13 +8,13 @@ import path from "node:path";
 import { execFile, spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
+import { keepCopy, replaceFile } from "./service-file.js";
 import { LABEL, MARKER, unitPath } from "./service-launchd.js";
 
 const execFileAsync = promisify(execFile);
 export const FLAG = "--disable-sigusr1";
 export const STATUS_FILE = "update/service-upgrade.json";
 const LEGACY_MARKER = "<!-- Généré par « noyau service install » -->";
-const BACKUPS_KEPT = 5;
 // Longer than this without a result, the runner is gone.
 const RUNNING_FOR_MS = 5 * 60_000;
 
@@ -125,23 +125,6 @@ async function answers({ label, oldPid, probe, run, wait, tries }) {
   return false;
 }
 
-// The copy stays out of ~/Library/LaunchAgents: launchd loads every file it finds there.
-async function keepCopy(dataDir, file, stamp) {
-  const folder = path.join(dataDir, "backups", "service");
-  await fs.mkdir(folder, { recursive: true, mode: 0o700 });
-  const copy = path.join(folder, `${path.basename(file, ".plist")}-${new Date(stamp).toISOString().replace(/[:.]/g, "-")}.plist`);
-  await fs.copyFile(file, copy);
-  for (const old of (await fs.readdir(folder)).sort().slice(0, -BACKUPS_KEPT)) await fs.rm(path.join(folder, old), { force: true });
-  return copy;
-}
-
-// Replaced in one step, with the rights it had. The temporary name is not one launchd loads.
-async function replace(file, content) {
-  const { mode } = await fs.stat(file);
-  await fs.writeFile(`${file}.noyau-new`, content, { mode });
-  await fs.rename(`${file}.noyau-new`, file);
-}
-
 /** Adds the option, restarts the service, and puts the old file back when the server does not answer. */
 export async function upgradeService({ dataDir, label = LABEL, file, version, probe, run = execFileAsync, wait = sleep, tries = 60, now = Date.now }) {
   const finish = async (state, error = "") => { await writeStatus(dataDir, { state, error: String(error).slice(0, 300), version, at: now() }); return state; };
@@ -154,14 +137,14 @@ export async function upgradeService({ dataDir, label = LABEL, file, version, pr
     if (!await probe().then(() => true, () => false)) return await finish("failed", "The server did not answer before the change.");
     const oldPid = await jobPid({ label, run });
     await keepCopy(dataDir, file, now());
-    await replace(file, program.next);
+    await replaceFile(file, program.next);
     let failure = "The server did not answer after the change.";
     try {
       await reload({ label, file, run, wait });
       if (await answers({ label, oldPid, probe, run, wait, tries })) return await finish("done");
     } catch (error) { failure = error.message; }
     const failedPid = await jobPid({ label, run });
-    await replace(file, original);
+    await replaceFile(file, original);
     await reload({ label, file, run, wait });
     return await finish(await answers({ label, oldPid: failedPid, probe, run, wait, tries }) ? "restored" : "failed", failure);
   } catch (error) {

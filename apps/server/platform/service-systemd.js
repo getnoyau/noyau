@@ -48,9 +48,45 @@ export function render({ nodePath = process.execPath, appDir, port, host, dataDi
   ].join("\n");
 }
 
+export const isOwn = (text) => text.startsWith(MARKER) || text.startsWith(LEGACY_MARKER);
+
+const ASSIGNMENT = /"(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*'|(?:\\[^\n]|[^\s"'\\])+/g;
+// Each Environment= of [Service], with the lines it goes on to, and the variables it sets.
+function environmentLines(text) {
+  const found = [];
+  let section = "";
+  for (const line of text.matchAll(/^(?:[ \t]*[#;].*|(?:[^\n]*\\\n)*[^\n]*)(?:\n|$)/gm)) {
+    const header = /^\s*\[(.+)\]\s*$/.exec(line[0]);
+    if (header) section = header[1];
+    const start = /^[ \t]*Environment[ \t]*=/.exec(line[0]);
+    if (section !== "Service" || !start) continue;
+    const values = line[0].slice(start[0].length);
+    found.push({ start: line.index, text: line[0], prefix: start[0], values, assignments: [...values.matchAll(ASSIGNMENT)].map((match) => ({ name: match[0].replace(/^["']/, "").split("=")[0], index: match.index, length: match[0].length })) });
+  }
+  return found;
+}
+
+export function variablesIn(text, names) {
+  const set = environmentLines(text).flatMap(({ assignments }) => assignments.map(({ name }) => name));
+  return names.filter((name) => set.includes(name));
+}
+
+export function withoutVariables(text, names) {
+  let result = text;
+  for (const line of environmentLines(text).reverse()) {
+    const removed = line.assignments.filter(({ name }) => names.includes(name));
+    if (!removed.length) continue;
+    let { values } = line;
+    for (const { index, length } of removed.reverse()) values = values.slice(0, index).replace(/[ \t]+$/, "") + values.slice(index + length);
+    const kept = removed.length === line.assignments.length ? "" : line.prefix + values.replace(/^[ \t]+/, "");
+    result = result.slice(0, line.start) + kept + result.slice(line.start + line.text.length);
+  }
+  return result;
+}
+
 async function ownedOrAbsent(file, force) {
   const current = await fs.readFile(file, "utf8").catch(() => null);
-  if (current !== null && !current.startsWith(MARKER) && !current.startsWith(LEGACY_MARKER) && !force) throw new Error(`${file} already exists and was not created by Noyau. Run again with --force to replace it.`);
+  if (current !== null && !isOwn(current) && !force) throw new Error(`${file} already exists and was not created by Noyau. Run again with --force to replace it.`);
 }
 
 export async function install(options, { run = execFileAsync, home = os.homedir() } = {}) {
@@ -65,6 +101,11 @@ export async function install(options, { run = execFileAsync, home = os.homedir(
   // Without « linger », the service stops at logout; without sufficient rights, we carry on.
   const linger = await run("loginctl", ["enable-linger", os.userInfo().username]).then(() => true, () => false);
   return { kind, file, linger };
+}
+
+export async function reload(_file, { run = execFileAsync } = {}) {
+  await run("systemctl", ["--user", "daemon-reload"]);
+  await run("systemctl", ["--user", "restart", UNIT]);
 }
 
 export async function uninstall({ force = false } = {}, { run = execFileAsync, home = os.homedir() } = {}) {

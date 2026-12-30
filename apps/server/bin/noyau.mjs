@@ -170,7 +170,7 @@ export async function main(argv = process.argv.slice(2), { log = console.log } =
   }
   if (command === "config") {
     const { runConfig } = await import("../cli-config.js");
-    return runConfig({ args: options._.slice(1), dataDir: dataOf(options), appDir, implementation: platform, probe, log, noRestart: options["no-restart"] });
+    return runConfig({ args: options._.slice(1), dataDir: dataOf(options), implementation: platform, probe, log, noRestart: options["no-restart"] });
   }
   if (command === "service") {
     const service = platform.service;

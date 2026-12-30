@@ -8,7 +8,7 @@ import express from "express";
 import { hostFromMigration, migrateListenHost, parseServerValue, readServerConfig, writeServerConfig, resolveServerConfig, suggestPort } from "../apps/server/server-config.js";
 import { runConfig } from "../apps/server/cli-config.js";
 import { registerServerConfigRoutes } from "../apps/server/server-config-routes.js";
-import { render as renderSystemd } from "../apps/server/platform/service-systemd.js";
+import { render as renderSystemd, variablesIn } from "../apps/server/platform/service-systemd.js";
 import { render as renderLaunchd } from "../apps/server/platform/service-launchd.js";
 
 const tmp = () => fs.mkdtemp(path.join(os.tmpdir(), "noyau-server-config-"));
@@ -66,7 +66,7 @@ test("noyau config set: writes server.json then restarts the installed service",
   const unit = path.join(dir, "noyau.service");
   await fs.writeFile(unit, "[Service]\nExecStart=node noyau.mjs start\n");
   const restarted = [];
-  const implementation = { service: { kind: "systemd", status: async () => ({ installed: true, file: unit }), restartCommand: () => ["systemctl", ["--user", "restart", "noyau.service"]], install: async () => assert.fail("unité sans PORT : pas de régénération") } };
+  const implementation = { service: { kind: "systemd", variablesIn, status: async () => ({ installed: true, file: unit }), restartCommand: () => ["systemctl", ["--user", "restart", "noyau.service"]], install: async () => assert.fail("unité sans PORT : pas de régénération") } };
   const lines = [];
   const code = await runConfig({ args: ["set", "port", "8080"], dataDir: dir, implementation, env: {}, log: (line) => lines.push(line), isFree: async () => true, restart: async (command) => restarted.push(command) });
   assert.equal(code, 0);

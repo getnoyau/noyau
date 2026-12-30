@@ -26,6 +26,9 @@ const ENV_ALIASES = { port: ["NOYAU_PORT"], host: ["NOYAU_HOST"] };
 const ENV_ORDER = { host: ["NOYAU_HOST", "HOST"] };
 const isMachineName = (value, hostname) => { const name = String(hostname || "").toLowerCase(), wanted = String(value).toLowerCase(); return Boolean(name) && (wanted === name || wanted === name.split(".")[0]); };
 
+/** The environment variables that win over this setting. */
+export const variablesOf = (key) => [ENV[key], ...(ENV_ALIASES[key] || [])];
+
 export const serverConfigFile = (dataDir) => path.join(dataDir, "server.json");
 export const LAN_HOST = "0.0.0.0";
 // Before 0.288 the default was 0.0.0.0: these files prove an instance already ran with it, so its devices keep reaching it.
