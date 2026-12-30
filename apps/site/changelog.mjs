@@ -5,7 +5,7 @@
 // package.json's version (test/changelog.test.js). A release translates it, then takes its notes from it (scripts/release-notes.mjs).
 export const CHANGELOG = [
   {
-    from: "0.387.1", to: "0.389.1", start: "2026-12-30", end: "2026-12-30",
+    from: "0.387.1", to: "0.390.0", start: "2026-12-30", end: "2026-12-30",
     en: { title: "Latest improvements", items: [
       "Updated two build tools to versions with security fixes.",
       "\"Copy now\" between paired computers is no longer lost when memory is short or another backup is running: it runs as soon as it can start.",
@@ -30,6 +30,13 @@ export const CHANGELOG = [
       "Screen control on Linux opens pages in your own Chrome profile again when Chrome is installed under its new application name.",
       "On a Mac, an agent that controls the screen now wakes a display that has gone to sleep instead of asking you to unlock it, and the display stays on while the agent works. A screen locked with a password is still left to you.",
       "On a Mac, the dashboard shows the processor temperature, and the memory really in use instead of an almost full machine. Phones find Noyau on the Wi-Fi more reliably when the computer is connected by cable: it now also answers the phone directly.",
+      "The command noyau easy-address enable opens Noyau at https://noyau.local, without a port or a browser warning. It says what it changes, asks for one password at most, and noyau easy-address disable puts the computer back as it was. It works on Linux and macOS, and is not available on Windows yet.",
+      "Administration > Remote access can turn this easy address on and off from the computer that runs Noyau: it lists the changes first, asks who you are, then the computer asks for its own password.",
+      "While the easy address is on, Settings > Connect a phone explains how to use it on your phones and other computers.",
+      "At the end of an installation, the installer offers the easy address. The answer is no unless you say yes.",
+      "Signing in from the Internet on a new device now waits for your approval on a device you already use, with the same code on both screens. A new device always sends an alert, and \"It was not me\" signs it out. The access key no longer opens Noyau from the Internet, and visitors who are not signed in no longer see the exact version.",
+      "The commands that queue test runs say plainly when the test machine has no queue, and its ssh alias keeps working after a Node.js update.",
+      "Two automatic tests no longer fail now and then on a busy machine.",
     ] },
   },
   {

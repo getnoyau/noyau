@@ -1,6 +1,0 @@
-{
-  "kind": "patch",
-  "en": [
-    "The commands that queue test runs say plainly when the test machine has no queue, and its ssh alias keeps working after a Node.js update."
-  ]
-}
