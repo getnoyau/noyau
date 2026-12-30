@@ -257,6 +257,7 @@ export function linuxWaylandDriver({ env = process.env, tokenFile = null, comman
   const driver = {
     banner,
     id: "linux-wayland",
+    hearsPerson: true,
 
     async open(listener) {
       onPhysicalInput = listener;

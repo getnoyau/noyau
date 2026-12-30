@@ -172,6 +172,7 @@ export function windowsDriver({ command = "powershell.exe", args = ["-NoProfile"
 
   return {
     id: "windows",
+    hearsPerson: true,
     ...(wsl ? { fileDialogHint: `in the dialog type the file's Windows path (${wsl.windowsPath("/")}… for /… in this Linux) in the File name box and press Enter` } : {}),
 
     async open(listener) {

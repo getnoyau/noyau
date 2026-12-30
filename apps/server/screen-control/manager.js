@@ -21,6 +21,8 @@ const PLAN_KEPT_MS = 15 * 60_000;
 // expects the agent to act.
 const PLAN_MAX_WAIT_MS = 60 * 60_000;
 const PLAN_ENDED = "The approval of your plan has ended: it waited too long for the screen.";
+// How long a card or an ask may wait for the person while another agent wants the screen.
+const UNANSWERED_MS = 5 * 60_000;
 // The driver of an agent whose plan is waiting: it reaches no screen.
 const NO_SCREEN = Object.freeze({ id: "none", releaseAll: async () => {}, close: () => {} });
 // Before starting: is someone using this computer right now?
@@ -347,6 +349,17 @@ export class ScreenControl {
     return [...this.sessions.values()].find((session) => session.sessionId !== sessionId && isKept(session)) || null;
   }
 
+  // The agent on the screen waits for an answer that does not come, and this one would get the screen: that card ends now. In one
+  // step with taking the screen, so that an answer comes either before, and counts, or after, and is refused.
+  endUnanswered(sessionId) {
+    const chromeHolder = this.chromeHolder();
+    if (this.opening || (chromeHolder && chromeHolder !== sessionId)) return;
+    const other = this.busyWith(sessionId);
+    if (!other || other.unansweredSinceMs === null || this.now() - other.unansweredSinceMs < UNANSWERED_MS) return;
+    other.endUnanswered();
+    this.park(other.sessionId);
+  }
+
   // An agent that would be refused for lack of an approved plan must be before the screen is opened, or kept, for it.
   assertPlanned(sessionId) {
     if (this.modeOf(sessionId) !== "supervised") return;
@@ -412,6 +425,7 @@ export class ScreenControl {
     if (existing && !existing.isClosed) return existing;
     if (await this.need()) throw httpError(NEEDS_ENABLE, 403);
     if (this.probing) await this.probing;
+    this.endUnanswered(sessionId);
     if (this.busyWith(sessionId) || (this.opening && this.opening.sessionId !== sessionId)) {
       const planned = this.planning.get(sessionId);
       if (planned) planned.lastActiveAtMs = this.now();

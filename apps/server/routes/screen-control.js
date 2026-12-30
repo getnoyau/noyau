@@ -8,6 +8,7 @@ import { maskError, maskForAgent, setCreatesKey } from "../mission-browser/secre
 import { NO_PICTURES } from "./mission-browser.js";
 import { MODES, needsPlan } from "../screen-control/session.js";
 import { pausedMessage, screenOffAgents } from "../screen-control/pause.js";
+import { ENDED_UNANSWERED } from "../screen-control/confirm.js";
 import { NEEDS_ENABLE } from "../screen-control/manager.js";
 import { httpError } from "../http-error.js";
 import { isSignedInPerson } from "../http/signed-in-person.js";
@@ -348,7 +349,7 @@ export function screenControlRoutes({ isCreatingKey = () => false, sendGuard = n
     return { ...ask, ...await unreached(notifyAsk(sessionId, ask)) };
   }));
 
-  router.get("/api/sessions/:id/screen/ask/:askId", handle("agent", ({ request, sessionId }) => openSession(sessionId).waitForAsk(askId(request), Number(request.query.waitMs) || undefined)));
+  router.get("/api/sessions/:id/screen/ask/:askId", handle("agent", ({ request, sessionId }) => (screenControl.cardsOf(sessionId) || openSession(sessionId)).waitForAsk(askId(request), Number(request.query.waitMs) || undefined)));
 
   router.delete("/api/sessions/:id/screen/ask/:askId", handle("agent", ({ request, sessionId }) => openSession(sessionId).cancelAsk(askId(request))));
 
@@ -399,6 +400,7 @@ export function screenControlRoutes({ isCreatingKey = () => false, sendGuard = n
   }));
 
   router.post("/api/sessions/:id/screen/control", handle("user", ({ request, sessionId }) => {
+    if (!screenControl.get(sessionId) && screenControl.cardsOf(sessionId)?.hasLostScreen) throw httpError(ENDED_UNANSWERED, 409);
     const session = openSession(sessionId);
     const isGivenBack = request.body?.controller === "agent" && session.controller === "user" && !session.ask;
     const state = session.setController(request.body?.controller, { note: request.body?.note });

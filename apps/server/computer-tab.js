@@ -143,7 +143,8 @@ export class ComputerTab extends LentTab {
     return session.requestUser(reason);
   }
 
-  waitForAsk(id, waitMs) { return this.screen.waitForAsk(id, waitMs); }
+  // Also once another agent has taken the screen from an ask nobody answered.
+  waitForAsk(id, waitMs) { return this.screenControl.cardsOf(this.sessionId)?.waitForAsk(id, waitMs) ?? Promise.resolve({ id, status: "unknown" }); }
   cancelAsk(id) { return this.screen.cancelAsk(id); }
   setController(controller, options) { return this.screen.setController(controller, options); }
   signal() { /* no extension to message */ }
@@ -254,6 +255,12 @@ export class ComputerTab extends LentTab {
     }
   }
 
+  // Asked after each wait, before anything is concluded from the screen: it may be another agent's by now.
+  assertScreenKept(session) {
+    const lost = session.hasLostScreen && session.unansweredMessage;
+    if (lost) throw fail(lost, 409, "screen-lost");
+  }
+
   async holdForUnlock() {
     const session = await this.session();
     const isAsked = (otherwise) => session.isPasswordAsked().catch(() => otherwise);
@@ -268,8 +275,10 @@ export class ComputerTab extends LentTab {
     }
     const callEnd = this.now() + CAPTCHA_CALL_MS;
     for (;;) {
+      this.assertScreenKept(session);
       if (session.isClosed) throw fail("The screen is not being controlled.", 404);
       const isOpen = await isAsked(true);
+      this.assertScreenKept(session);
       const isCurrent = session.ask?.id === ask.id;
       if (!isOpen) {
         if (isCurrent) session.setController("agent", { note: "Password window gone", isSeen: true });
@@ -299,8 +308,10 @@ export class ComputerTab extends LentTab {
     const startedAt = this.now();
     const callEnd = startedAt + CAPTCHA_CALL_MS;
     for (;;) {
+      this.assertScreenKept(session);
       if (!session.ask || session.ask.id !== ask.id) return "solved";
       const page = await this.readQuiet(session).catch(() => null);
+      this.assertScreenKept(session);
       if (page && session.ask?.id === ask.id) { const region = captchaRegion(page, session.screen); if (region) session.setCaptchaRegion(region); }
       if (page && !detectCaptcha(page)) {
         session.setController("agent", { note: "Captcha gone", isSeen: true });

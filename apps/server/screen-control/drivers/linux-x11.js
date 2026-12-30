@@ -159,6 +159,7 @@ export function linuxX11Driver({ env = process.env, connect = (options) => X11Cl
 
   return {
     id: "linux-x11",
+    hearsPerson: true,
     banner,
 
     async open(listener) {

@@ -107,6 +107,7 @@ export function macosDriver({ env = process.env, command = null, args = [], isDo
 
   return {
     id: "macos",
+    hearsPerson: true,
     // Command does on a Mac what Control does elsewhere: Control+A goes to the start of the line, F5 does nothing in Chrome.
     shortcuts: {
       selectAll: "Meta+a", reload: "Meta+r", closeWindow: "Meta+w",

@@ -1,0 +1,6 @@
+{
+  "kind": "patch",
+  "en": [
+    "An agent that waits for your answer no longer keeps the computer's screen from your other agents for ever. After 5 minutes without an answer, and without you using the computer, another agent that needs the screen gets it. The request then ends, nothing is approved, and the first agent asks you again later."
+  ]
+}

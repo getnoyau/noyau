@@ -14,6 +14,7 @@ const APPROVAL_TTL_MS = 5 * 60_000;
 const ABANDONED_MS = 30 * 60_000;
 // What presses nothing. Any other action is judged, a new one included.
 const PRESSES_NOTHING = new Set(["move", "scroll", "read", "wait", "windows", "focus", "open", "release"]);
+export const ENDED_UNANSWERED = "This request has ended: it had no answer for 5 minutes and another agent took the screen. Nothing was approved. The agent will ask again.";
 const POLL_MS = 250;
 const MAX_SUMMARY_CHARS = 300;
 const MAX_SHORT_CHARS = 160;
@@ -73,6 +74,7 @@ export class Confirmations {
 
   settle(id, isApproved) {
     const current = this.current;
+    if (current?.id === id && current.status === "unanswered") throw Object.assign(new Error(ENDED_UNANSWERED), { statusCode: 409 });
     if (!current || current.id !== id || current.status !== "pending") throw Object.assign(new Error("No such confirmation is waiting."), { statusCode: 404 });
     current.status = isApproved ? "approved" : "declined";
     if (isApproved && !current.steps) this.approved.set(current.kind, this.now() + APPROVAL_TTL_MS);
@@ -81,6 +83,12 @@ export class Confirmations {
 
   cancel(id) {
     if (this.current?.id === id && this.current.status === "pending") this.current.status = "cancelled";
+  }
+
+  // Another agent took the screen before any answer: whoever waits reads `message`, and nothing approved earlier stays usable.
+  endUnanswered(message) {
+    this.approved.clear();
+    if (this.current?.status === "pending") Object.assign(this.current, { status: "unanswered", message });
   }
 
   expireAbandoned() {
@@ -93,7 +101,7 @@ export class Confirmations {
     for (;;) {
       if (!this.current || this.current.id !== id) throw Object.assign(new Error("No such confirmation is waiting."), { statusCode: 404 });
       this.waitedAtMs = this.now();
-      if (this.current.status !== "pending" || this.now() >= deadline) return { id, kind: this.current.kind, status: this.current.status };
+      if (this.current.status !== "pending" || this.now() >= deadline) return { id, kind: this.current.kind, status: this.current.status, ...(this.current.message ? { message: this.current.message } : {}) };
       await pause(Math.min(POLL_MS, Math.max(1, deadline - this.now())));
     }
   }

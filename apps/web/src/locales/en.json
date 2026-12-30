@@ -5165,6 +5165,7 @@
   "screenControl.stepStopAction": "stopped the action: {0}",
   "screenControl.stepTakeBack": "took the screen back",
   "screenControl.stepTakeBackInput": "took the screen back with the mouse or keyboard",
+  "screenControl.stepUnanswered": "no answer after 5 minutes: another agent took the screen",
   "screenControl.stepType": "type \"{0}\"",
   "screenControl.stepTypeHidden": "typed text",
   "screenControl.stepWait": "wait",

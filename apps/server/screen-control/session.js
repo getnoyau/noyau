@@ -103,6 +103,7 @@ const LOCKED = "The screen is locked. Never type its password: run ask \"Unlock 
 export const PASSWORD_FIELD = "This is a password field: nothing was typed. Never type a password or a code: run ask \"<what to fill in>\" and wait.";
 const LOOK_FIRST = "You acted and have not looked at the result yet. Take a screenshot or read the page, try another way if it did not work, and ask only for what you cannot do yourself.";
 const RESUME_FIRST = "The person had the screen since your last look, so nothing was done. Take a screenshot or read the page, then go on from what it shows: do not start over, reopen your first page or redo what they did.";
+const SCREEN_LOST = "Another agent had the screen since your last look, so nothing was done. Take a screenshot or read the page, bring your own window or page back in front, then go on from what it shows.";
 const RESUME_HINT = "The person had the screen. This is the state they left: go on from it, do not start over or redo what they did.";
 const VAGUE_ASK = "Say exactly what the person has to do, in one short sentence: \"Type the code sent to your phone, then give the screen back\".";
 const LEFT_ALREADY = "The settings page is not in front any more, so the key was not pressed. Take a screenshot before acting.";
@@ -140,6 +141,8 @@ export class ScreenSession {
     // Why the user drives: "noyau" (Take back), "input" (real mouse or keyboard), "ask" (the agent asked).
     this.takenBy = null;
     this.isKeptWaiting = false;
+    // Its card ended without an answer because another agent wanted the screen, and it has not looked since.
+    this.hasLostScreen = false;
     this.lastInputAtMs = null;
     this.steps = [];
     this.subscribers = new Map();
@@ -280,9 +283,26 @@ export class ScreenSession {
 
   // What outlives the screen of an agent whose plan is waiting, or approved while another agent works (manager.js).
   carried() {
-    const { confirmations, planApproved, steps, looked, lastShot, handBack, interrupted, mustLook } = this;
+    const { confirmations, asks, planApproved, steps, looked, lastShot, handBack, interrupted, mustLook, hasLostScreen } = this;
     // looked: a click from a picture taken before another agent worked is still compared with it.
-    return { confirmations, planApproved, steps, looked, lastShot, ...(handBack ? { handBack, interrupted, mustLook } : {}) };
+    return { confirmations, asks, planApproved, steps, looked, lastShot, ...(handBack ? { handBack, interrupted, mustLook } : {}), ...(hasLostScreen ? { hasLostScreen, mustLook: true } : {}) };
+  }
+
+  // Since when nobody has answered what this agent waits for, nor touched the computer; null when nothing waits, when the person
+  // has the screen on purpose, or when this system could not tell that they are using it. A plan holds no screen by itself.
+  get unansweredSinceMs() {
+    if (!this.driver.hearsPerson) return null;
+    const card = this.controller === "agent" ? this.confirmations.view() : this.takenBy === "ask" ? this.ask : null;
+    return card && card.kind !== "plan" ? Math.max(card.atMs, this.lastInputAtMs ?? 0) : null;
+  }
+
+  endUnanswered() {
+    const message = `No answer after 5 minutes: another agent took the screen, and nothing was approved. Tell the person so in one line of your conversation. Wait until the screen is free, take a new screenshot, bring your page back in front, then ask again.${this.planApproved ? " Your plan stays approved for one hour." : ""}`;
+    this.hasLostScreen = true;
+    this.unansweredMessage = message;
+    this.confirmations.endUnanswered(message);
+    this.settleAsk("unanswered", { message });
+    this.logStep("agent", "unanswered");
   }
 
   setController(controller, { note = "", takenBy = "noyau", isSeen = false } = {}) {
@@ -336,13 +356,14 @@ export class ScreenSession {
   noteLook() {
     this.isUnseen = false;
     this.mustLook = false;
+    this.hasLostScreen = false;
   }
 
   // Coordinates, plan and first page date from before the person acted.
   assertResumed() {
     const batch = this.currentBatch();
     if (batch && batch.turn !== this.turn) throw httpError(TAKEN_OVER, 409);
-    if (this.mustLook && this.controller === "agent") throw httpError(RESUME_FIRST, 409);
+    if (this.mustLook && this.controller === "agent") throw httpError(this.hasLostScreen ? SCREEN_LOST : RESUME_FIRST, 409);
   }
 
   noteFront(window) {
@@ -559,6 +580,7 @@ export class ScreenSession {
   // One action at a time, in order; "turn" makes a running one stop as soon as the screen changes hands.
   // recheck: the caller's own refusal, asked again once the 3 s of the announcement are over and after each Enter of a text.
   act(actor, action, { recheck = null } = {}) {
+    if (actor === "user") this.lastInputAtMs = this.now();
     if (actor === "agent" && this.task.isNext(action)) return this.task.run({ recheck });
     const running = { turn: null, isStarted: false };
     const run = this.queue.then(async () => {

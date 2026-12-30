@@ -99,3 +99,32 @@ test("on the real screen too, read masks the key a page shows and save-secret ta
   assert.deepEqual(saved, [key]);
   assert.ok(!JSON.stringify([reply, tab.state(), tab.screen.steps]).includes(key));
 });
+
+// Nobody answered for five minutes, then another agent took the screen: the screen is no longer this agent's to judge.
+for (const [what, arrange] of [
+  ["captcha", (driver) => { driver.page = { ...driver.page, controls: [{ tag: "input", type: "checkbox", label: "I'm not a robot", x: 100, y: 400, width: 24, height: 24 }] }; }],
+  ["password window", (driver) => { driver.windows = async () => [CHROME, PROMPT]; }],
+]) {
+  test(`a ${what} nobody answers, the screen gone to another agent: said so, never taken for solved`, async (t) => {
+    const { browser, driver, state, screenControl } = await setup(t);
+    driver.hearsPerson = true;
+    await browser.route({ sessionId: AGENT, profileId: "owner", body: { url: "https://shop.example/signup" } });
+    const tab = browser.get(AGENT);
+    arrange(driver);
+    const held = tab.act("agent", { type: "click", x: 120, y: 330 }).then((done) => ({ done }), (error) => ({ error }));
+    await until(() => tab.ask);
+    assert.equal(state.asked.length, 1);
+    const asked = tab.ask;
+    asked.atMs -= 5 * 60_000;
+    // What the other agent then has in front: no check at all.
+    driver.page = { ...driver.page, controls: [] };
+    driver.windows = async () => [{ ...CHROME, isActive: true }];
+    await screenControl.acquire("noyau-agent-two");
+    const { done, error } = await held;
+    assert.equal(done, undefined);
+    assert.equal(error.statusCode, 409);
+    assert.match(error.message, /another agent took the screen.*ask again/s);
+    assert.equal((await tab.waitForAsk(asked.id, 1)).status, "unanswered");
+    assert.equal(screenControl.get("noyau-agent-two").controller, "agent");
+  });
+}
