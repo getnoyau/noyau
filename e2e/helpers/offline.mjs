@@ -18,7 +18,9 @@ export async function enterOfflineGroup() {
   if (group === null || process.env.TEST_WORKER_INDEX !== undefined || process.getegid() === group) return;
   const quoted = (word) => `'${word.replaceAll("'", "'\\''")}'`;
   const command = [process.execPath, ...process.execArgv, ...process.argv.slice(1)].map(quoted).join(" ");
-  const child = spawn("sg", [GROUP, "-c", `exec ${command}`], { stdio: "inherit" });
+  // sg is setuid, so Linux takes TMPDIR away from it: without this, temporary files leave the run's own folder and are never removed.
+  const tmp = process.env.TMPDIR ? `env ${quoted(`TMPDIR=${process.env.TMPDIR}`)} ` : "";
+  const child = spawn("sg", [GROUP, "-c", `exec ${tmp}${command}`], { stdio: "inherit" });
   for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) process.on(signal, () => child.kill(signal));
   process.exit(await new Promise((resolve) => { child.on("close", (code) => resolve(code ?? 1)); child.on("error", () => resolve(1)); }));
 }

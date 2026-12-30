@@ -129,12 +129,21 @@ const hasOfflineGroup = process.platform === "linux" && spawnSync("sg", ["noyau-
 
 test("what a browser test leaves behind is found although its group hides it", { skip: !hasOfflineGroup && "no noyau-offline group on this machine" }, async (t) => {
   const dir = createRunTmpDir(GATE_TMP_PREFIX, tmpRoot(t));
-  const start = (cwd, env = {}) => spawn("sg", ["noyau-offline", "-c", "echo $$; exec sleep 60"], { cwd, env: { ...process.env, ...env }, detached: true, stdio: ["ignore", "pipe", "ignore"] });
-  const children = [start(dir), start("/", { TMPDIR: dir }), start("/")];
+  const start = (cwd, tmp = "/") => spawn("sg", ["noyau-offline", "-c", `echo $$; exec env 'TMPDIR=${tmp}' sleep 60`], { cwd, detached: true, stdio: ["ignore", "pipe", "ignore"] });
+  const children = [start(dir), start("/", dir), start("/")];
   const pids = await Promise.all(children.map((child) => new Promise((resolve) => child.stdout.once("data", (text) => resolve(Number(text))))));
   t.after(() => { for (const pid of pids) try { process.kill(pid, "SIGKILL"); } catch { /* already gone */ } });
   assert.throws(() => fs.readlinkSync(`/proc/${pids[0]}/cwd`), { code: "EACCES" });
   assert.deepEqual(processesIn([dir]).filter((pid) => pids.includes(pid)), [pids[0]]);
   assert.equal(removeRunTmpDir(dir), null);
   assert.deepEqual(pids.map(isAlive), [false, false, true], "a process of another folder is left alone");
+});
+
+test("a browser run keeps the temporary folder of its run inside its network group", { skip: !hasOfflineGroup && "no noyau-offline group on this machine" }, (t) => {
+  const dir = tmpRoot(t);
+  const script = path.join(dir, "run.mjs");
+  fs.writeFileSync(script, `import { enterOfflineGroup } from ${JSON.stringify(new URL("../e2e/helpers/offline.mjs", import.meta.url).href)};\nawait enterOfflineGroup();\nconsole.log(process.env.TMPDIR);\n`);
+  const env = { ...process.env, TMPDIR: dir };
+  delete env.TEST_WORKER_INDEX;
+  assert.equal(spawnSync(process.execPath, [script], { encoding: "utf8", env }).stdout.trim(), dir);
 });
