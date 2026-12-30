@@ -72,7 +72,7 @@ export class ObsidianSync {
     const found = [];
     for (const [profileId, state] of this.profiles()) {
       for (const link of state.links || []) {
-        if (link.mode === "server" && link.auto && this.isAdmin(profileId) && !folderAccess.isHeld(link.path)) found.push([profileId, link]);
+        if (link.mode === "server" && link.auto && this.isAdmin(profileId)) found.push([profileId, link]);
       }
     }
     return found;
@@ -250,6 +250,8 @@ export class ObsidianSync {
           throw fail("Server vaults are restricted to administrators.", 403);
         }
         const current = this.link(profileId, id);
+        // Said on the vault itself: a skipped pass must not look like a quiet one.
+        if (await folderAccess.confirmHeld(current.path)) throw fail("macOS has not allowed Noyau to read this folder. See Settings, macOS permissions.", 409);
         const root = await this.resolveVault(current.path);
         const vault = new LocalVault(root);
         const manifest = { entries: await vault.entries(), read: (file) => vault.read(file), attachmentFolder: await vault.attachmentFolder() };

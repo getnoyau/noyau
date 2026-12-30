@@ -23,7 +23,7 @@ export function createMacPermissions({ dataDir, paths, access = folderAccess, pl
       const before = (await readJsonFile(file, {}, { onUnreadable: "fallback" })).granted || [];
       const items = FOLDER_IDS.map((id) => {
         const state = access.state(id);
-        return { id, state, isNeeded: used.some((item) => access.areaOf(item) === id), isLost: state !== "granted" && before.includes(id) };
+        return { id, state, isNeeded: used.some((item) => access.areaOf(item) === id), isLost: (state === "denied" || state === "not-asked") && before.includes(id) };
       });
       const granted = [...new Set([...before, ...items.filter((item) => item.state === "granted").map((item) => item.id)])];
       if (granted.length !== before.length) await writeJsonAtomic(file, { granted });

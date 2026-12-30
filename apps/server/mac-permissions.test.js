@@ -10,6 +10,7 @@ import { pathSize } from "./disk-usage.js";
 import { collect } from "./backup/run.js";
 import { ProjectLogoService } from "./project-logo.js";
 import { ProjectSetupService } from "./project-setup.js";
+import { ObsidianSync } from "./obsidian-sync.js";
 import { diskScanCommand } from "./platform/darwin.js";
 
 const PROTECTED = ["Desktop", "Documents", "Downloads", "Library/Containers", "Library/Group Containers"];
@@ -30,7 +31,7 @@ async function house(t) {
 test("only the folders macOS guards are held, until it allows them", async (t) => {
   const home = await house(t);
   const access = mac(home, ["SystemPolicyDocumentsFolder"]);
-  assert.equal(access.isHeld(path.join(home, "Desktop")), true, "no answer yet is not an approval");
+  assert.equal(access.isHeld(path.join(home, "Desktop")), false, "nothing is held before macOS was asked");
   await access.refresh();
   assert.equal(access.isHeld(path.join(home, "documents/work")), false, "allowed, whatever the case of the name");
   assert.equal(access.isHeld(path.join(home, "Desktop/work")), true);
@@ -44,13 +45,16 @@ test("only the folders macOS guards are held, until it allows them", async (t) =
   assert.equal(linux.isHeld(path.join(home, "Desktop")), false);
   const broken = createFolderAccess({ platform: "darwin", home, probe: async () => { throw new Error("no osascript"); } });
   await broken.refresh();
-  assert.equal(broken.isHeld(path.join(home, "Downloads")), true);
+  assert.equal(broken.state("downloads"), "unknown");
+  assert.equal(broken.isHeld(path.join(home, "Downloads")), false, "a state that cannot be read changes nothing");
+  assert.deepEqual(broken.heldNames(), []);
 });
 
 test("Noyau's own scans do not enter Desktop, Documents, Downloads or other apps' data without access", async (t) => {
   const home = await house(t);
   const real = { ...folderAccess };
   Object.assign(folderAccess, mac(home));
+  await folderAccess.refresh();
   const entered = [];
   const readdir = fs.readdir;
   t.mock.method(fs, "readdir", (folder, ...rest) => { entered.push(String(folder)); return readdir(folder, ...rest); });
@@ -65,10 +69,39 @@ test("Noyau's own scans do not enter Desktop, Documents, Downloads or other apps
   const setup = new ProjectSetupService({ projects: { all: () => Object.fromEntries(projects.map((project) => [project.id, { rootPath: project.root }])) }, featureStore: { get: () => null }, scripts: null });
   setup.load = async () => assert.fail("a project in a held folder was read");
   assert.deepEqual(await setup.autoPullTargets(), []);
-  assert.deepEqual(diskScanCommand(folderAccess.heldNames())[1].filter((value, index, list) => list[index - 1] === "-I"), ["Desktop", "Documents", "Downloads", "Volumes", "Containers", "Group Containers", "Mobile Documents"]);
+  assert.deepEqual(diskScanCommand(folderAccess.heldNames())[1].filter((value, index, list) => list[index - 1] === "-I"), ["Desktop", "Documents", "Downloads", "Volumes", "Containers", "Group Containers"]);
 
   const guarded = PROTECTED.map((folder) => path.join(home, folder));
   assert.deepEqual(entered.filter((folder) => guarded.some((root) => folder === root || folder.startsWith(`${root}/`))), []);
+});
+
+test("a backup keeps a folder whose permission cannot be read, and takes one up as soon as it is allowed", async (t) => {
+  const home = await house(t);
+  const real = { ...folderAccess };
+  t.after(() => Object.assign(folderAccess, real));
+  const projects = [{ id: "p", root: path.join(home, "Documents/work") }];
+  const reasons = async () => (await collect({ dataDir: path.join(home, "data"), home: path.join(home, "elsewhere"), projects })).errors.map((error) => error.reason);
+  Object.assign(folderAccess, createFolderAccess({ platform: "darwin", home, probe: async () => { throw new Error("timed out"); } }));
+  await folderAccess.refresh();
+  assert.deepEqual(await reasons(), []);
+  const granted = [];
+  Object.assign(folderAccess, mac(home, granted));
+  await folderAccess.refresh();
+  assert.deepEqual(await reasons(), ["folderNotAllowed"]);
+  granted.push("SystemPolicyDocumentsFolder");
+  assert.deepEqual(await reasons(), [], "allowed since the last look, without a restart");
+});
+
+test("a vault that cannot be read says so on the vault", async (t) => {
+  const home = await house(t);
+  const real = { ...folderAccess };
+  t.after(() => Object.assign(folderAccess, real));
+  Object.assign(folderAccess, mac(home));
+  await folderAccess.refresh();
+  const patches = [];
+  const vaults = Object.assign(Object.create(ObsidianSync.prototype), { link: () => ({ mode: "server", path: path.join(home, "Documents/work") }), isAdmin: () => true, exclusive: (_id, work) => work(), patchLink: async (_profile, _id, patch) => { patches.push(patch); }, now: () => 5 });
+  await assert.rejects(vaults.sync("owner", "v"), /has not allowed Noyau/);
+  assert.match(patches[0].lastError, /has not allowed Noyau/);
 });
 
 test("the page says what each folder is for, asks on a click only, and remembers what was taken away", async (t) => {

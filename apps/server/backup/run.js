@@ -46,7 +46,7 @@ export async function collect({ dataDir, home = os.homedir(), projects = [], upl
     const root = path.resolve(project.root);
     if (seen.has(root)) continue;
     if (root === path.parse(root).root || inside(home, root) || inside(dataDir, root)) { errors.push({ path: root, reason: "projectFolderTooWide" }); continue; }
-    if (folderAccess.isHeld(root)) { errors.push({ path: root, reason: "folderNotAllowed" }); continue; }
+    if (await folderAccess.confirmHeld(root)) { errors.push({ path: root, reason: "folderNotAllowed" }); continue; }
     if (!(await fs.stat(root).catch(() => null))) continue;
     const repos = await findRepositories(root);
     for (const [index, repo] of repos.entries()) if (![...repositories].some((other) => other.root === repo)) repositories.push({ projectId: project.id, key: `git:${project.id}:${index}`, root: repo });

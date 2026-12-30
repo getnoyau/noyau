@@ -46,8 +46,12 @@ export function createFolderAccess({ platform = process.platform, home = os.home
   const stateOfArea = (area) => {
     if (answers.get(ALL_FILES) === "granted") return "granted";
     const states = area.services.map((service) => answers.get(service) || "unknown");
-    return states.includes("granted") ? "granted" : states[0] || "unknown";
+    if (states.includes("granted")) return "granted";
+    return !states.length || states.includes("unknown") ? "unknown" : states[0];
   };
+  // Only a known refusal, or a question macOS has yet to put, holds a folder. An answer that cannot be read changes
+  // nothing: a backup must never leave a folder out on a guess.
+  const isRefused = (area) => ["denied", "not-asked"].includes(stateOfArea(area));
   return {
     async refresh() {
       if (platform !== "darwin") return;
@@ -55,7 +59,6 @@ export function createFolderAccess({ platform = process.platform, home = os.home
         const states = await probe(services);
         answers = new Map(services.map((service, index) => [service, states[index]]));
       } catch {
-        // No answer is not an approval: what was not known stays left alone.
         answers = new Map();
       }
     },
@@ -65,12 +68,18 @@ export function createFolderAccess({ platform = process.platform, home = os.home
     isHeld(file) {
       if (platform !== "darwin" || !file) return false;
       const area = areaOf(file);
-      return Boolean(area) && stateOfArea(area) !== "granted";
+      return Boolean(area) && isRefused(area);
+    },
+    // Before leaving something out for good: asked again, the person may have answered a moment ago.
+    async confirmHeld(file) {
+      if (!this.isHeld(file)) return false;
+      await this.refresh();
+      return this.isHeld(file);
     },
     // Names a whole-disk walk skips. By name, so a little more than needed: better than a window.
     heldNames() {
       if (platform !== "darwin") return [];
-      return areas.filter((area) => stateOfArea(area) !== "granted").flatMap((area) => area.at(home).map((root) => path.basename(root)));
+      return areas.filter(isRefused).flatMap((area) => area.at(home).map((root) => path.basename(root)));
     },
   };
 }
