@@ -58,7 +58,8 @@ import { ensureInstanceId, phoneChoices, phoneUrl as exposurePhoneUrl, vpnAddres
 import { WifiPairing } from "./wifi-pairing.js";
 import { isPrivateLanAddress, registerWifiPairingPublicRoutes, registerWifiPairingRoutes } from "./wifi-pairing-routes.js";
 import { WifiDiscovery } from "./wifi-discovery.js";
-import { easyAddressServer } from "./easy-address/index.js";
+import { easyAddressServer, systemFor } from "./easy-address/index.js";
+import { easyAddressRoutes } from "./easy-address/routes.js";
 import { LocalName } from "./easy-address/macos.js";
 import { EasyNameResponder } from "./easy-address/mdns.js";
 import { EasyPorts } from "./easy-address/ports.js";
@@ -2605,7 +2606,7 @@ app.use("/api/auth/biometric", biometricSessionRoutes({ service: biometricAuth, 
 app.use("/api/auth/oidc", oidcPublicRoutes({ service: oidcAuth, secret: signingSecret, audit: adminAudit, throttle: createLoginThrottle(), openSession: openDeviceSession, secureCookie: (request) => Boolean(request.secure || request.protocol === "https") }));
 
 app.use(authRoutes({ adminAudit, authSettings, authenticated, clearSetupCode: async () => { setupCode = null; await fs.rm(setupCodeFile, { force: true }).catch(() => {}); }, createSessionToken, ensureProfileRuntime, identifierThrottle, identifierThrottleKey, invitations, issueSession, loginAttempts, loginSessions, loginThrottle, oidcStatus: () => oidcAuth.publicStatus(), primaryProfileId, profileService, rememberKnownDevice, requestAddress, sendAvatar, setupCodeMatches, signOutEverywhere, signingSecret, signupThrottle, throttled, tokenMatches }));
-app.use(publicAssetRoutes({ appVersion, backgroundAlerts, buildGrantSecret, clientVersion, clientVersionEntry: () => clientVersionCache.entry, fileAccess, grantedBuild, httpsOrigin, primaryProfileId, profileService, projectFilesService, projectImages, projectLogos, root, store }));
+app.use(publicAssetRoutes({ appVersion, backgroundAlerts, buildGrantSecret, clientVersion, clientVersionEntry: () => clientVersionCache.entry, easyAuthority: async () => easyAddress.authority(), fileAccess, grantedBuild, httpsOrigin, primaryProfileId, profileService, projectFilesService, projectImages, projectLogos, root, store }));
 
 registerExposureProbe(app, { instanceId });
 // Wi-Fi pairing (docs/audits/wifi-pairing.md): the admin switches live with the other sign-in settings.
@@ -3723,6 +3724,10 @@ async function applyGrantChange(profileId, before, after) {
 // Check for updates at startup and every six hours, and show them only to the administrator.
 const updateChecker = new UpdateChecker({ file: path.join(dataDir, "update", "check.json"), currentVersion: appVersion, log: (line) => console.warn(line) });
 if (!process.env.NOYAU_UPDATE_RUNNER) updateChecker.start();
+app.use("/api/easy-address", easyAddressRoutes({
+  dataDir, instanceId, config: serverConfig, system: systemFor({ isWsl: platform.isWsl() }), profiles: profileService, audit: adminAudit,
+  identity: createIdentityCheck({ name: "easy-address", profiles: profileService, passkeys: passkeyAuth, secret: accessToken, throttle: createLoginThrottle({ limit: 5 }), rp: relyingParty }),
+}));
 app.use("/api/admin/update", updateRoutes({
   checker: updateChecker, profiles: profileService, passkeys: passkeyAuth, secret: accessToken, throttle: createLoginThrottle({ limit: 5 }),
   audit: adminAudit, appDir: root, dataDir, implementation: platform, port, host, rp: relyingParty,

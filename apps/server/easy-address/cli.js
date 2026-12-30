@@ -4,7 +4,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { listensOnLan } from "../server-config.js";
-import { disable, easyState, enable, prepare, stateAfterEnable, systemFor } from "./index.js";
+import { changesOf, disable, easyState, enable, prepare, stateAfterEnable, systemFor } from "./index.js";
 import { removeEasyFiles, readJournal } from "./journal.js";
 
 const LABELS = { active: "active", partial: "partly active", off: "off" };
@@ -33,9 +33,7 @@ export async function easyAddressCommand({ action, dataDir, config, isWsl, name,
   const prepared = await prepare({ dataDir, system, config, name });
   const { plan, certificate, journal } = prepared;
   log(`Noyau will answer at https://${certificate.name} on this computer. This will change:`);
-  for (const file of [...plan.files, ...plan.userFiles]) if (file.before !== file.after) log(`- ${file.path}`);
-  for (const item of plan.packages) log(`- package ${item.name}, which adds the certificate to your browsers`);
-  log(`- the browsers of this account trust a new certificate, valid for ${certificate.name} only`);
+  for (const change of changesOf(prepared)) log(`- ${change}`);
   for (const warning of plan.warnings) log(`Note: ${warning}`);
   for (const note of plan.notes || []) log(`- ${note}`);
   log("Undo at any time: noyau easy-address disable");

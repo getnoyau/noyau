@@ -38,6 +38,7 @@ const PeerPanel = React.lazy(() => import("./peer-panel.jsx"));
 const PluginManager = React.lazy(() => import("../plugins/manager.jsx"));
 const GatewaySettings = React.lazy(() => import("../gateway-settings.jsx"));
 const ExposurePanel = React.lazy(() => import("../exposure-panel.jsx"));
+const EasyAddressPanel = React.lazy(() => import("./easy-address-panel.jsx"));
 const NoyauHomePanel = React.lazy(() => import("../noyau-home-panel.jsx"));
 const NoyauConnectCard = React.lazy(() => import("../noyau-home-panel.jsx").then((module) => ({ default: module.NoyauConnectCard })));
 const ServerSettings = React.lazy(() => import("../server-settings.jsx"));
@@ -398,6 +399,7 @@ export default function AdminPanel({ api: rawApi, profile, profileId, onProfiles
     <SettingsSection id="exterieur" group={group.system} title={tr("admin.remoteAccess")} description={tr("admin.noyauConnectRecommendedOtherMethods")} bare>
       <div className="nyadm">
         {lazy(<NoyauConnectCard api={api} onOpen={() => openAdminSection("connect")} />, "rows", 1)}
+        {lazy(<EasyAddressPanel api={api} />, "rows", 1)}
         <details className="nyadm-advanced" data-testid="xp-advanced">
           <summary><strong>{tr("admin.otherMethodsAdvanced")}</strong><small>{tr("admin.localNetworkVpnTunnelDirect")}</small><span className="nyadm-advanced-chevron"><AppIcon name="chevron-down" size={16} /></span></summary>
           <div className="nyadm-advanced-body">

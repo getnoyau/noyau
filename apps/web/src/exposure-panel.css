@@ -75,6 +75,7 @@
 .xp-primary { min-height: 36px; padding: 0 16px; border: 1px solid var(--ny-accent); border-radius: var(--ny-radius-lg); background: var(--ny-accent); color: var(--ny-accent-contrast); font: inherit; font-weight: var(--ny-weight-medium); cursor: pointer; }
 .xp-secondary { cursor: pointer; }
 @media (max-width: 759px) {
+  .xp-copy button { min-height: var(--ny-control-touch); }
   .xp-cards, .xp-cards-skeleton .nysk-cards { grid-template-columns: minmax(0, 1fr); grid-auto-rows: auto; }
   .xp-card { min-height: 0; grid-template-rows: auto auto auto; }
   .xp-detail, .xp-security, .xp-hosts, .xp-check, .xp-phone { padding: 14px; }

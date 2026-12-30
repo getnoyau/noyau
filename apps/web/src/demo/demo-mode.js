@@ -5,6 +5,7 @@ import { messageKeyOf } from "../i18n.js";
 import { STATIC_DEMO, demoEmpty, demoHeavy, demoRequested, demoTheme } from "./demo-flags.js";
 export { STATIC_DEMO, demoEmpty, demoHeavy, demoRequested, demoTheme };
 import { createFilesDemo, demoFileResponse } from "./files-demo.js";
+import { createEasyAddressDemo } from "./easy-address-demo.js";
 import { createExposureDemo } from "./exposure-demo.js";
 import { createSetupAccountsDemo } from "./setup-accounts-demo.js";
 import { createGitDemo } from "./git-demo.js";
@@ -214,6 +215,7 @@ export function createDemoRouter(data = demoData(), now = () => Date.now()) {
     wireguard: { installed: true, interfaceUp: false }, cloudflare: { installed: false, running: false },
     admins: [{ name: data.profile?.name || "Admin", passkeys: 1 }],
   });
+  const easyAddress = createEasyAddressDemo({}, { now });
   const setupAccounts = createSetupAccountsDemo();
   // Settings > Accounts and engines: automatic switching and subscriptions, without a real account.
   // Built-in order first (codex > claude > antigravity); a saved order is kept in state.subscriptionOrder.
@@ -248,6 +250,8 @@ export function createDemoRouter(data = demoData(), now = () => Date.now()) {
     if (mapReply !== undefined) return mapReply;
     const exposureReply = exposure(method, url, parsed);
     if (exposureReply !== undefined) return exposureReply;
+    const easyReply = easyAddress(method, url, parsed);
+    if (easyReply !== undefined) return easyReply;
     const accountsReply = setupAccounts(method, url, parsed);
     if (accountsReply !== undefined) return accountsReply;
     // Voice: dictation targets one agent; the browser mic feeds the level meter, nothing is transcribed.

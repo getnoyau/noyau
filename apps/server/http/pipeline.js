@@ -47,7 +47,7 @@ export function securityHeaders(request, response, next) {
  */
 export function httpsRedirect({ behindProxy, loopbackRequest, redirectTarget }) {
   return (request, response, next) => {
-    if (request.secure || behindProxy() || !process.env.NOYAU_TLS_CERT || request.path === "/noyau-ca.cer" || request.path.startsWith("/api/hooks/") || request.path.startsWith("/api/webhooks/")) return next();
+    if (request.secure || behindProxy() || !process.env.NOYAU_TLS_CERT || ["/noyau-ca.cer", "/noyau-easy.cer"].includes(request.path) || request.path.startsWith("/api/hooks/") || request.path.startsWith("/api/webhooks/")) return next();
     // Noyau for Chrome on this computer: Chrome does not trust Noyau's own certificate for an extension's calls,
     // and its bearer key never leaves this machine.
     if (request.path.startsWith("/api/") && /^Bearer\s/i.test(request.headers.authorization || "") && loopbackRequest(request)) return next();

@@ -20,6 +20,9 @@ import { LocalName, macosSystem, portTaken } from "./macos.js";
 import { EasyNameResponder, freeName } from "./mdns.js";
 import { EasyPorts } from "./ports.js";
 import { rootScript } from "./root-script.js";
+import { noDesktopReason } from "./desktop.js";
+import { easyAddressRoutes } from "./routes.js";
+import express from "express";
 
 const CONFIG = { port: 4242, httpsPort: 4243, host: "127.0.0.1", behindProxy: false };
 const HOSTS = "127.0.0.1\tlocalhost\n::1 ip6-localhost\n";
@@ -320,4 +323,90 @@ test("the extra port serves this computer, and closes when it is switched off", 
   ports.sync([]);
   await new Promise((resolve) => setTimeout(resolve, 50));
   assert.equal(await portTaken(free), false);
+});
+
+/** The panel's routes on a pretend computer; each header plays one kind of caller. */
+async function panel(t, { env, isHere = () => true, whyNoDesktop = async () => null, asRoot = env.asRoot }) {
+  const audit = [];
+  const app = express().use(express.json(), (request, _response, next) => {
+    request.profile = { id: request.get("x-who") || "admin" };
+    if (request.get("x-agent")) request.agentSessionId = "s1";
+    if (request.get("x-token")) request.apiTokenId = "t1";
+    next();
+  }).use("/", easyAddressRoutes({
+    dataDir: env.dataDir, instanceId: "me", config: { ...CONFIG, host: "0.0.0.0" }, system: env.system, asRoot, isHere, whyNoDesktop, findName: async () => "noyau.local",
+    profiles: { isAdmin: (id) => id === "admin" }, audit: { record: async (entry) => audit.push(entry) },
+    identity: { methods: () => ({ password: true, passkeys: 0 }), passkeyOptions: async () => ({}), confirm: async (request) => { if (request.body?.password !== "right") throw Object.assign(new Error("Confirmation refused"), { statusCode: 401, confirmRequired: true }); } },
+    state: async () => { const journal = await readJournal(env.dataDir); return journal ? { state: "active", name: journal.name } : { state: "off" }; }, stateAfter: async () => ({}),
+  }));
+  const server = app.listen(0, "127.0.0.1");
+  await new Promise((resolve) => server.once("listening", resolve));
+  t.after(() => server.close());
+  const ask = async (method, url, body, headers = {}) => {
+    const response = await fetch(`http://127.0.0.1:${server.address().port}${url}`, { method, headers: { "content-type": "application/json", ...headers }, body: body && JSON.stringify(body) });
+    return { status: response.status, body: await response.json() };
+  };
+  const settled = async () => { for (;;) { const { body } = await ask("GET", "/"); if (!body.job?.isRunning) return body; await new Promise((resolve) => setTimeout(resolve, 20)); } };
+  return { ask, settled, audit };
+}
+
+test("the panel shows the changes, asks who you are, switches it on and off", async (t) => {
+  const env = await computer(t), before = await env.tree(), { ask, settled, audit } = await panel(t, { env });
+  const preview = await ask("POST", "/preview");
+  assert.equal(preview.body.name, "noyau.local");
+  assert.ok(preview.body.changes.includes("/etc/hosts"));
+  assert.equal(await env.tree(), before, "reading the changes makes none");
+  assert.equal(await readJournal(env.dataDir), null);
+  assert.equal((await ask("GET", "/device")).body.url, null);
+
+  assert.equal((await ask("POST", "/enable", { password: "wrong" })).status, 401);
+  assert.equal(await env.tree(), before);
+  const started = await ask("POST", "/enable", { password: "right", name: "noyau.local" });
+  assert.equal(started.body.job.isRunning, true);
+  assert.equal((await ask("POST", "/disable", { password: "right" })).status, 409, "one change at a time");
+  assert.equal((await settled()).state, "active");
+  const device = (await ask("GET", "/device", null, { "x-who": "member" })).body;
+  assert.equal(device.url, "https://noyau.local");
+  assert.equal(device.fingerprint, (await describe(env.dataDir, "noyau.local")).fingerprint);
+
+  await ask("POST", "/disable", { password: "right" });
+  assert.equal((await settled()).state, "off");
+  assert.equal(await env.tree(), before);
+  assert.deepEqual(audit.map((entry) => entry.action), ["easy-address.enable", "easy-address.disable"]);
+});
+
+test("the panel refuses members, agents, tokens, other computers, and a computer without a desktop", async (t) => {
+  const env = await computer(t), before = await env.tree();
+  const { ask } = await panel(t, { env });
+  for (const headers of [{ "x-who": "member" }, { "x-agent": "1" }, { "x-token": "1" }]) for (const [method, url] of [["GET", "/"], ["POST", "/preview"], ["POST", "/enable"], ["POST", "/disable"]]) {
+    assert.equal((await ask(method, url, method === "POST" ? { password: "right" } : undefined, headers)).status, 403, `${JSON.stringify(headers)} ${url}`);
+  }
+  const away = await panel(t, { env, isHere: () => false });
+  assert.equal((await away.ask("POST", "/enable", { password: "right" })).status, 403);
+  const bare = await panel(t, { env, whyNoDesktop: async () => "no window" });
+  assert.equal((await bare.ask("POST", "/enable", { password: "right" })).status, 409);
+  const { canAsk, command } = (await bare.ask("GET", "/")).body;
+  assert.deepEqual([canAsk, command], [false, "noyau easy-address enable"]);
+  assert.equal(await env.tree(), before);
+});
+
+test("a password window that is closed leaves nothing, and the panel says why", async (t) => {
+  const env = await computer(t), before = await env.tree();
+  const { ask, settled } = await panel(t, { env, asRoot: async () => { throw new Error("closed"); } });
+  await ask("POST", "/enable", { password: "right" });
+  const view = await settled();
+  assert.deepEqual([view.state, view.job.error], ["off", "closed"]);
+  assert.equal(await env.tree(), before);
+  await assert.rejects(fs.access(path.join(env.dataDir, "easy-address")));
+});
+
+test("the password window is only offered in an open desktop session", async () => {
+  const linux = (facts, { session = "3", isInstalled = true } = {}) => noDesktopReason({ platform: "linux", uid: 1000, exists: async () => isInstalled, run: async (_command, args) => (args[0] === "show-user" ? `${session}\n` : facts) });
+  assert.equal(await linux("Remote=no\nType=wayland\nActive=yes\n"), null);
+  for (const facts of ["Remote=no\nType=tty\nActive=yes\n", "Remote=yes\nType=x11\nActive=yes\n", "Remote=no\nType=x11\nActive=no\n", ""]) assert.ok(await linux(facts), facts);
+  assert.ok(await linux("Remote=no\nType=x11\nActive=yes\n", { session: "" }));
+  assert.ok(await linux("Remote=no\nType=x11\nActive=yes\n", { isInstalled: false }));
+  const mac = (name) => noDesktopReason({ platform: "darwin", run: async () => `${name}\n` });
+  assert.equal(await mac("Aqua"), null);
+  assert.ok(await mac("Background"));
 });

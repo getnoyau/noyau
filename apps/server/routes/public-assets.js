@@ -32,6 +32,7 @@ export function publicAssetRoutes({
   buildGrantSecret,
   clientVersion,
   clientVersionEntry,
+  easyAuthority = async () => null,
   fileAccess,
   grantedBuild,
   httpsOrigin,
@@ -59,6 +60,20 @@ export function publicAssetRoutes({
       response.type("application/x-x509-ca-cert");
       response.setHeader("Content-Disposition", "attachment; filename=noyau-local-ca.cer");
       response.send(await fs.readFile(process.env.NOYAU_CA_CERT));
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // The authority of the easy address, for the person's other devices; 404 while it is off.
+  router.get("/noyau-easy.cer", async (_request, response, next) => {
+    try {
+      const authority = await easyAuthority();
+      if (!authority) return response.status(404).end();
+      response.type("application/x-x509-ca-cert");
+      response.setHeader("Cache-Control", "no-store");
+      response.setHeader("Content-Disposition", "attachment; filename=noyau-easy-address.cer");
+      response.send(authority);
     } catch (error) {
       next(error);
     }

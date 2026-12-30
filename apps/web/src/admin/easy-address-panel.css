@@ -1,0 +1,13 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* Administration > Remote access: the easy address. */
+.nyez-body { display: grid; gap: var(--ny-space-3); padding: var(--ny-space-4) var(--ny-space-5); font-size: var(--ny-text-sm); line-height: 1.5; }
+.nyez-body p { margin: 0; color: var(--ny-text-muted); max-width: 68ch; }
+.nyez-body p.nyez-strong { color: var(--ny-text); }
+.nyez-list { display: grid; gap: var(--ny-space-1); margin: 0; padding-left: var(--ny-space-5); color: var(--ny-text); overflow-wrap: anywhere; }
+.nyez-form { display: grid; gap: var(--ny-space-3); }
+.nyez-form .nyp-field { max-width: 360px; }
+.nyez-actions { display: flex; flex-wrap: wrap; gap: var(--ny-space-2); }
+.nyez-title { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--ny-space-2); }
+@container (max-width: 560px) {
+  .nyez-body { padding: var(--ny-space-4); }
+}

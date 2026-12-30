@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import React, { useEffect, useState } from "react";
 import { AppIcon } from "./app-icon.jsx";
-import { tr } from "./i18n.js";
+import { tr, trKey } from "./i18n.js";
 import { askVersion } from "./server-link.js";
 import "./trust-certificate.css";
 
@@ -14,6 +14,8 @@ const STEPS = {
   mac: ["trust.download", "trust.macOpen", "trust.macTrust", "trust.reopen"],
   windows: ["trust.download", "trust.windowsInstall", "trust.windowsStore", "trust.reopen"],
 };
+
+const EASY_STEPS = { "trust.iosEnable": trKey("easyTrust.iosEnable"), "trust.macOpen": trKey("easyTrust.macOpen"), "trust.macTrust": trKey("easyTrust.macTrust"), "trust.reopen": trKey("easyTrust.reopen") };
 
 export function systemOf({ userAgent = "", maxTouchPoints = 0 } = {}) {
   if (/iPhone|iPad|iPod/.test(userAgent) || (/Macintosh/.test(userAgent) && maxTouchPoints > 1)) return "ios";
@@ -33,7 +35,14 @@ export default function TrustCertificate() {
   const [isOpen, setIsOpen] = useState(false);
   const [system, setSystem] = useState(() => systemOf(navigator));
   const [result, setResult] = useState("");
+  // While the easy address is on, its own certificate is the one to trust: it vouches for that single address.
+  const [easy, setEasy] = useState(null);
 
+  useEffect(() => {
+    let gone = false;
+    fetch("/api/easy-address/device", { cache: "no-store" }).then((response) => (response.ok ? response.json() : null)).then((data) => { if (!gone && data?.url) setEasy(data); }).catch(() => {});
+    return () => { gone = true; };
+  }, []);
   // Only where Noyau issued the certificate itself: otherwise there is nothing to install.
   useEffect(() => {
     let gone = false;
@@ -43,23 +52,28 @@ export default function TrustCertificate() {
     return () => { gone = true; };
   }, []);
 
-  if (!isLocal) return null;
+  if (!isLocal && !easy) return null;
   const check = async () => { setResult("checking"); setResult(await checkTrust()); };
+  const certificate = easy ? "/noyau-easy.cer" : "/noyau-ca.cer";
+  const isOnEasy = Boolean(easy) && globalThis.location?.origin === easy.url;
   return <>
     <article className="nycp-head nytc-head" data-testid="trust-certificate">
       <span className="setting-symbol" aria-hidden="true"><AppIcon name="lock" /></span>
-      <div><strong>{tr("trust.title")}</strong><small>{tr("trust.lead")}</small></div>
+      <div><strong>{easy ? tr("easyTrust.title", easy.url) : tr("trust.title")}</strong><small>{tr(easy ? "easyTrust.lead" : "trust.lead")}</small></div>
       <span className="nycp-buttons"><button type="button" className="ghost" aria-expanded={isOpen} onClick={() => setIsOpen((value) => !value)}>{isOpen ? tr("trust.hide") : tr("trust.show")}</button></span>
     </article>
     {isOpen && <article className="nycp-row nytc">
-      <p className="nycp-note">{tr("trust.where")}</p>
+      <p className="nycp-note">{tr(easy ? "easyTrust.where" : "trust.where")}</p>
       <select className="nycp-address" aria-label={tr("trust.system")} value={system} onChange={(event) => { setSystem(event.target.value); setResult(""); }}>
         {Object.entries(SYSTEMS).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
       </select>
-      <ol className="nytc-steps">{STEPS[system].map((key) => <li key={key}>{tr(key)}</li>)}</ol>
+      <ol className="nytc-steps">{STEPS[system].map((key) => <li key={key}>{easy && EASY_STEPS[key] ? tr(EASY_STEPS[key], key === "trust.reopen" ? easy.url : easy.label) : tr(key)}</li>)}
+        {easy && <li>{tr("easyTrust.localNetwork")}</li>}
+      </ol>
+      {easy && <><p className="nycp-note">{tr("easyTrust.only", easy.url)}</p><code className="nytc-print">{easy.fingerprint}</code></>}
       <div className="nytc-actions">
-        <a className="button primary" href="/noyau-ca.cer">{tr("trust.getCertificate")}</a>
-        <button type="button" className="ghost" disabled={result === "checking"} onClick={check}>{tr("trust.check")}</button>
+        <a className="button primary" href={certificate}>{tr("trust.getCertificate")}</a>
+        {(!easy || isOnEasy) && <button type="button" className="ghost" disabled={result === "checking"} onClick={check}>{tr("trust.check")}</button>}
       </div>
       {result && result !== "checking" && <p className={`nytc-result nytc-${result}`} role="status">{tr(`trust.result.${result}`)}</p>}
     </article>}

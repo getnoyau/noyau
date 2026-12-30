@@ -2,6 +2,7 @@
 // @ts-check
 // The easy address, https://noyau.local: switched on and off by the CLI with the person's consent, served by the server.
 import { spawn } from "node:child_process";
+import crypto from "node:crypto";
 import dns from "node:dns/promises";
 import { unwatchFile, watchFile } from "node:fs";
 import fs from "node:fs/promises";
@@ -28,10 +29,11 @@ export function systemFor({ platform = process.platform, isWsl = false, home = o
   return { unsupported: async () => "The easy address is only available on Linux and macOS for now." };
 }
 
-/** Runs a script with administrator rights: at most one password, asked by sudo itself. */
-export function runAsRoot(script, { spawnImpl = spawn, uid = process.getuid?.() } = {}) {
+/** Runs a script with administrator rights: at most one password, asked by sudo itself or by the desktop's own window. */
+export function runAsRoot(script, { spawnImpl = spawn, uid = process.getuid?.(), command = ["sudo", "-p", "Password of this computer: ", "bash", "-s"] } = {}) {
   return new Promise((resolve, reject) => {
-    const child = uid === 0 ? spawnImpl("bash", ["-s"], { stdio: ["pipe", "inherit", "inherit"] }) : spawnImpl("sudo", ["-p", "Password of this computer: ", "bash", "-s"], { stdio: ["pipe", "inherit", "inherit"] });
+    const [file, ...args] = uid === 0 ? ["bash", "-s"] : command;
+    const child = spawnImpl(file, args, { stdio: ["pipe", "inherit", "inherit"] });
     child.once("error", reject);
     child.once("close", (code) => (code === 0 ? resolve(undefined) : reject(Object.assign(new Error("The administrator step did not finish. This computer was left as it was."), { code: "root_failed" }))));
     child.stdin.on("error", () => {});
@@ -58,6 +60,15 @@ export async function prepare({ dataDir, system, config, name = "", findName = f
   const certificate = await ensureEasyCertificate(dataDir, chosen);
   if (!certificate) throw new Error("The certificate of the easy address could not be created.");
   return { journal, certificate, plan: await system.plan({ name: chosen, ca: certificate.ca, port: config.port, httpsPort: config.httpsPort, isOn: Boolean(journal) }) };
+}
+
+/** What a prepared plan changes, in words. */
+export function changesOf({ plan, certificate }) {
+  return [
+    ...[...plan.files, ...plan.userFiles].filter((file) => file.before !== file.after).map((file) => file.path),
+    ...plan.packages.map((item) => `package ${item.name}, which adds the certificate to your browsers`),
+    `the browsers of this account trust a new certificate, valid for ${certificate.name} only`,
+  ];
 }
 
 /** Applies a prepared plan. Running it again repairs or updates: the journal keeps what was there the first time. */
@@ -140,12 +151,13 @@ export const stateAfterEnable = (options) => easyState({ ...options, attempts: C
 
 /** What the running server needs: the name to accept and its certificate, read again when the CLI changes them. */
 export function easyAddressServer({ dataDir }) {
-  let name = "", context = null, servedCertificate = "", ports = [];
+  let name = "", context = null, servedCertificate = "", ports = [], authority = /** @type {Buffer | null} */ (null);
   const refresh = async () => {
     const journal = await readJournal(dataDir).catch(() => null);
     const certificate = journal && await ensureEasyCertificate(dataDir, journal.name).catch(() => describe(dataDir, journal.name));
     name = certificate ? journal.name : "";
     ports = certificate ? journal.ports : [];
+    authority = certificate ? new crypto.X509Certificate(certificate.ca).raw : null;
     if (!certificate) { context = null; servedCertificate = ""; }
     else if (certificate.cert !== servedCertificate) { context = tls.createSecureContext({ cert: certificate.cert, key: certificate.key, minVersion: "TLSv1.2" }); servedCertificate = certificate.cert; }
     return name;
@@ -154,6 +166,8 @@ export function easyAddressServer({ dataDir }) {
     refresh,
     names: () => (name ? [name] : []),
     ports: () => ports,
+    /** Its authority, in the format phones install; null while it is off. */
+    authority: () => authority,
     /** Calls back when the CLI switches the address on or off. */
     onChange: (callback) => { const file = journalFile(dataDir); watchFile(file, { interval: WATCH_MS, persistent: false }, callback); return () => unwatchFile(file, callback); },
     /** The TLS context for a requested name; null leaves the choice to the usual certificates. */
