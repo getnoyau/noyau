@@ -33,8 +33,9 @@ export function macosSystem({ home, run = runCommand, isTaken = portTaken }) {
   return {
     unsupported: async () => null,
 
-    async plan({ isOn = false }) {
-      const [isHttpsTaken, isHttpTaken] = isOn ? [false, false] : await Promise.all([443, 80].map((port) => isTaken(port)));
+    /** `held`: ports Noyau already has; the others may belong to another program, also when it is only repaired. */
+    async plan({ held = [] }) {
+      const [isHttpsTaken, isHttpTaken] = await Promise.all([443, 80].map((port) => !held.includes(port) && isTaken(port)));
       if (isHttpsTaken) throw Object.assign(new Error("Another program already uses port 443 on this computer. Nothing was changed; the address with a port keeps working."), { code: "port_taken" });
       return { files: [], userFiles: [], packages: [], prepare: [], start: [], stop: [], ports: isHttpTaken ? [443] : [443, 80],
         warnings: isHttpTaken ? ["Another program uses port 80: type https:// in front of the address."] : [],

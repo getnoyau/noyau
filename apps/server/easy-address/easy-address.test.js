@@ -20,6 +20,7 @@ import { LocalName, macosSystem, portTaken } from "./macos.js";
 import { EasyNameResponder, freeName } from "./mdns.js";
 import { EasyPorts } from "./ports.js";
 import { rootScript } from "./root-script.js";
+import { disableScript, elevated, enableScript, windowsSystem } from "./windows.js";
 import { noDesktopReason } from "./desktop.js";
 import { easyAddressRoutes } from "./routes.js";
 import express from "express";
@@ -416,4 +417,74 @@ test("the password window is only offered in an open desktop session", async () 
   const mac = (name) => noDesktopReason({ platform: "darwin", run: async () => `${name}\n` });
   assert.equal(await mac("Aqua"), null);
   assert.ok(await mac("Background"));
+});
+
+/** Windows seen from WSL: answers each question, and gives `code` when the administrator window is answered. */
+function windowsComputer({ ports = "", code = 0, taken = [], curl = { code: 0, stdout: '{"instance":"me"}' }, isTrusted = "False" } = {}) {
+  const decode = (text) => Buffer.from(text, "base64").toString("utf16le"), scripts = [];
+  const run = async (command, args, { input = "" } = {}) => {
+    if (command.endsWith("curl.exe")) return curl;
+    if (input) { scripts.push(decode(input)); return { code, stdout: "" }; }
+    const script = decode(args.at(-1));
+    if (script.includes("Get-NetTCPConnection")) return { code: 0, stdout: `ports:${ports}\r\n` };
+    if (script.includes("GetHostAddresses")) return { code: 0, stdout: taken.some((name) => script.includes(`'${name}'`)) ? "taken\r\n" : "free\r\n" };
+    return { code: 0, stdout: `${isTrusted}\r\n` };
+  };
+  return { scripts, system: windowsSystem({ windows: { isOn: true, system32: "/sys", powershell: "/sys/powershell.exe" }, run }) };
+}
+
+test("on Windows one administrator window does everything, and undoes it", async (t) => {
+  const dataDir = await tmpFolder(t), { system, scripts } = windowsComputer({ taken: ["noyau.local"] });
+  const prepared = await prepare({ dataDir, system, config: CONFIG });
+  assert.equal(prepared.certificate.name, "noyau-2.local", "a name another computer has is left to it");
+  await enable({ dataDir, system, prepared, asRoot: () => assert.fail("nothing to change inside Linux") });
+  assert.equal(scripts.length, 1);
+  for (const part of ["'443 4243'", "'80 4242'", "noyau-2.local", "exit 3"]) assert.ok(scripts[0].includes(part), part);
+  assert.equal((await easyState({ dataDir, instanceId: "me", system })).state, "active");
+  await disable({ dataDir, system });
+  assert.equal(scripts.length, 2);
+  for (const part of ["'127.0.0.1/4243'", "'127.0.0.1/4242'", prepared.certificate.ca && new crypto.X509Certificate(prepared.certificate.ca).fingerprint.replaceAll(":", "")]) assert.ok(scripts[1].includes(part), part);
+  assert.equal(await readJournal(dataDir), null);
+});
+
+test("on Windows a taken port, a refused window and an unreachable name are said", async (t) => {
+  const dataDir = await tmpFolder(t);
+  await assert.rejects(prepare({ dataDir, system: windowsComputer({ ports: "80,443" }).system, config: CONFIG }), { code: "port_taken" });
+  assert.deepEqual((await prepare({ dataDir, system: windowsComputer({ ports: "80" }).system, config: CONFIG })).plan.ports, [443]);
+  for (const [code, reason] of [[5, "trust_refused"], [3, "port_taken"], [4, "name_taken"]]) {
+    const { system } = windowsComputer({ code });
+    await assert.rejects(enable({ dataDir, system, prepared: await prepare({ dataDir, system, config: CONFIG }) }), { code: reason });
+    assert.equal(await readJournal(dataDir), null);
+  }
+  const { system } = windowsComputer();
+  await enable({ dataDir, system, prepared: await prepare({ dataDir, system, config: CONFIG }) });
+  for (const [curl, words] of [[{ code: 6, stdout: "" }, /does not know the name/], [{ code: 7, stdout: "" }, /Nothing answers on port 443/], [{ code: 60, stdout: "" }, /not trusted/]]) assert.match((await easyState({ dataDir, instanceId: "me", system: windowsComputer({ curl }).system })).reasons[0], words);
+  await assert.rejects(disable({ dataDir, system: windowsComputer({ code: 5 }).system }), { code: "trust_refused" });
+  assert.ok(await readJournal(dataDir), "still on: the journal stays");
+});
+
+test("what Windows runs as administrator is the script it was given, and nothing from the journal", async (t) => {
+  const { ca } = await ensureEasyCertificate(await tmpFolder(t), "noyau.local");
+  assert.throws(() => enableScript({ name: "x'; evil", ca, targets: [[443, 4243]], held: [] }));
+  assert.throws(() => disableScript({ thumbprint: "'; evil", targets: [] }));
+  assert.ok(!disableScript({ thumbprint: "", targets: [[443, "1'; evil"], [22, 4242]] }).match(/evil|4242/));
+  const { args, input } = elevated("exit 0");
+  const outer = Buffer.from(args.at(-1), "base64").toString("utf16le"), inner = Buffer.from(outer.match(/FromBase64String\('([^']+)'\)/)[1], "base64").toString("utf16le");
+  assert.ok(inner.includes(crypto.createHash("sha256").update(input).digest("hex")));
+  assert.ok(args.join(" ").length < 8000, "Windows limits the length of a command");
+});
+
+test("switching it on again never takes a port another program holds", async (t) => {
+  const config = CONFIG;
+  const onWindows = windowsComputer({ ports: "80,443" }).system, windowsPlan = await onWindows.plan({ name: "noyau.local", ...config, held: [443] });
+  assert.deepEqual(windowsPlan.ports, [443]);
+  assert.equal(windowsPlan.warnings.length, 1);
+  assert.deepEqual((await onWindows.plan({ name: "noyau.local", ...config, held: [443, 80] })).ports, [443, 80]);
+  const onMac = macosSystem({ home: "/none", isTaken: async () => true });
+  assert.deepEqual((await onMac.plan({ held: [443] })).ports, [443]);
+  const env = await computer(t, { listening: [80] });
+  await enable({ dataDir: env.dataDir, system: env.system, asRoot: env.asRoot, prepared: await prepare({ dataDir: env.dataDir, system: env.system, config, name: "noyau.local" }) });
+  const active = linuxSystem({ root: env.root, home: env.home, searchPath: "/usr/bin", run: async (_command, args) => (args[0] === "is-active" ? "active\n" : "") });
+  const { plan } = await prepare({ dataDir: env.dataDir, system: active, config });
+  assert.deepEqual(plan.ports, [443]);
 });

@@ -26,7 +26,7 @@ noyau expose check                           # vérification réelle depuis l'UR
 
 Par défaut. Noyau sert le HTTPS avec sa propre autorité locale ; chaque appareil installe une fois `/noyau-ca.cer` (ou accepte l'avertissement du navigateur). Rien n'est joignable hors de la maison.
 
-### Adresse simple : https://noyau.local (Linux et macOS)
+### Adresse simple : https://noyau.local
 
 ```bash
 noyau easy-address enable      # dit ce qui va changer, demande une confirmation et un mot de passe au plus
@@ -36,6 +36,7 @@ noyau easy-address disable     # remet l'ordinateur comme avant
 
 - La même chose depuis Administration > Accès à distance, sur l'ordinateur qui fait tourner Noyau : un administrateur confirme son identité, puis l'ordinateur demande son mot de passe dans sa propre fenêtre. Depuis un autre appareil, ou sans session de bureau, la page donne la commande.
 - Téléphones et autres ordinateurs : Réglages > Connecter un téléphone donne le certificat, son empreinte et les étapes. Noyau doit écouter sur le réseau.
+- Sur Windows, Noyau tourne dans WSL : une seule fenêtre d'administrateur ajoute le nom au fichier hosts de Windows, le certificat à son magasin et le renvoi des ports 443 et 80. Seul cet ordinateur peut ouvrir l'adresse pour l'instant.
 - Sur macOS, réponds « Autoriser » quand Chrome ou Firefox demande l'accès au réseau local, sinon la page ne répond pas.
 - Les navigateurs de l'ordinateur font confiance à une autorité propre à cette installation, valable pour ce seul nom ([ADR 0012](adr/0012-easy-address-one-name-authority.md)). Redémarre-les une fois.
 - L'adresse avec un port continue de marcher. Si le port 443 est déjà pris, rien n'est changé.

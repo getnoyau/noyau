@@ -22,8 +22,9 @@ const asDesktopRoot = (script) => runAsRoot(script, { command: DESKTOP_ROOT }).c
  *   isHere?: (request: any) => boolean, state?: typeof easyState, stateAfter?: typeof stateAfterEnable, findName?: () => Promise<string>,
  * }} deps
  */
-export function easyAddressRoutes({ dataDir, instanceId, config, system, profiles, identity, audit, asRoot = asDesktopRoot, whyNoDesktop = noDesktopReason, isHere = fromThisComputer, state = easyState, stateAfter = stateAfterEnable, findName }) {
+export function easyAddressRoutes({ dataDir, instanceId, config, system, profiles, identity, audit, asRoot = asDesktopRoot, whyNoDesktop = system.whyNoDesktop || noDesktopReason, isHere = fromThisComputer, state = easyState, stateAfter = stateAfterEnable, findName }) {
   const router = express.Router();
+  const isOpenToNetwork = () => listensOnLan(config.host) && !system.isLocalOnly;
   // One change at a time. The page asks how it goes: the person may take minutes to answer the system window.
   /** @type {{ action: string, isRunning: boolean, error?: string, notes?: string[] } | null} */
   let job = null;
@@ -38,9 +39,9 @@ export function easyAddressRoutes({ dataDir, instanceId, config, system, profile
   const adminOnly = (request, response, next) => (profiles.isAdmin(request.profile?.id) && !request.apiTokenId && !request.agentSessionId ? next() : response.status(403).json({ error: "Administrators only." }));
 
   const view = async (request) => {
-    const [current, unsupported, noDesktop] = await Promise.all([state({ dataDir, instanceId }), config.behindProxy ? "Noyau is behind a proxy, which already gives it an address." : system.unsupported(), whyNoDesktop()]);
+    const [current, unsupported, noDesktop] = await Promise.all([state({ dataDir, instanceId, system }), config.behindProxy ? "Noyau is behind a proxy, which already gives it an address." : system.unsupported(), whyNoDesktop()]);
     const here = isHere(request);
-    return { ...current, unsupported, isHere: here, canAsk: here && !noDesktop, isOpenToNetwork: listensOnLan(config.host), command: `noyau easy-address ${current.state === "off" ? "enable" : "disable"}`, repairCommand: "noyau easy-address enable", confirm: identity.methods(request.profile.id), job };
+    return { ...current, unsupported, isHere: here, canAsk: here && !noDesktop, isOpenToNetwork: isOpenToNetwork(), isLocalOnly: Boolean(system.isLocalOnly), command: `noyau easy-address ${current.state === "off" ? "enable" : "disable"}`, repairCommand: "noyau easy-address enable", confirm: identity.methods(request.profile.id), job };
   };
 
   /** Runs in the background; `job` tells the page. */
@@ -62,7 +63,7 @@ export function easyAddressRoutes({ dataDir, instanceId, config, system, profile
   // Any account: what its other devices need to trust.
   router.get("/device", handle(async () => {
     const journal = await readJournal(dataDir);
-    const certificate = journal && listensOnLan(config.host) ? await describe(dataDir, journal.name) : null;
+    const certificate = journal && isOpenToNetwork() ? await describe(dataDir, journal.name) : null;
     return certificate ? { url: `https://${certificate.name}`, label: certificate.label, fingerprint: certificate.fingerprint } : { url: null };
   }));
 
@@ -90,7 +91,7 @@ export function easyAddressRoutes({ dataDir, instanceId, config, system, profile
       try {
         const prepared = await prepare({ dataDir, system, config, name, findName });
         await enable({ dataDir, system, prepared, asRoot });
-        await stateAfter({ dataDir, instanceId });
+        await stateAfter({ dataDir, instanceId, system });
         return prepared.plan.after || [];
       } catch (error) {
         if (!(await readJournal(dataDir))) await removeEasyFiles(dataDir);

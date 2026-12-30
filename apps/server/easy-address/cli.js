@@ -17,7 +17,7 @@ function report(state, log) {
 export async function easyAddressCommand({ action, dataDir, config, isWsl, name, isAccepted, isJson, confirm, log, system = systemFor({ isWsl }) }) {
   const instanceId = (await fs.readFile(path.join(dataDir, "instance-id"), "utf8").catch(() => "")).trim();
   if (action === "status") {
-    const state = await easyState({ dataDir, instanceId });
+    const state = await easyState({ dataDir, instanceId, system });
     if (isJson) log(JSON.stringify(state, null, 2)); else report(state, log);
     return 0;
   }
@@ -46,10 +46,11 @@ export async function easyAddressCommand({ action, dataDir, config, isWsl, name,
     if (!(await readJournal(dataDir))) await removeEasyFiles(dataDir);
     throw error;
   }
-  const state = await stateAfterEnable({ dataDir, instanceId });
+  const state = await stateAfterEnable({ dataDir, instanceId, system });
   report(state, log);
   log("Restart your browsers once. You will need to sign in again at this address.");
   for (const note of plan.after || []) log(note);
-  if (!listensOnLan(config.host)) log("Only this computer can open it: Noyau does not listen on the network (noyau config set host 0.0.0.0).");
+  if (system.isLocalOnly) log("On Windows, only this computer can open it for now.");
+  else if (!listensOnLan(config.host)) log("Only this computer can open it: Noyau does not listen on the network (noyau config set host 0.0.0.0).");
   return state.state === "active" ? 0 : 2;
 }

@@ -10125,6 +10125,7 @@
   "easy.failed": "The easy address was not changed",
   "easy.restartBrowsers": "Restart your browsers once, then sign in again at the new address.",
   "easy.onlyThisComputer": "Only this computer can open it: Noyau does not listen on the network.",
+  "easy.windowsOnly": "On Windows, only this computer can open it for now.",
   "easy.otherDevices": "To use it on a phone or another computer, open Settings > Connect a phone and trust the certificate once.",
   "easy.useCommand": "Run this command in a terminal on the computer that runs Noyau:",
   "easy.notHere": "You are on another device. Open this page on the computer that runs Noyau, or run this command there:",

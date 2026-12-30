@@ -56,10 +56,9 @@ export function linuxSystem({ root = "", home, run = runCommand, searchPath = pr
     return null;
   }
 
-  /** Ports among 80 and 443 that another program holds. */
-  async function takenPorts() {
+  /** Ports among 80 and 443 that another program holds. `held`: those Noyau took when it was switched on. */
+  async function takenPorts(held = []) {
     const ours = await readOrNull(at(SOCKET)) !== null && (await run("systemctl", ["is-active", "noyau-easy-address.socket"]).catch(() => "")).trim() === "active";
-    if (ours) return [];
     const listening = new Set();
     for (const table of ["/proc/net/tcp", "/proc/net/tcp6"]) {
       for (const line of (await readOrNull(at(table)) || "").split("\n").slice(1)) {
@@ -67,7 +66,7 @@ export function linuxSystem({ root = "", home, run = runCommand, searchPath = pr
         if (fields[3] === "0A") listening.add(Number.parseInt(fields[1].split(":").at(-1) || "", 16));
       }
     }
-    return [80, 443].filter((port) => listening.has(port));
+    return [80, 443].filter((port) => listening.has(port) && !(ours && held.includes(port)));
   }
 
   async function browsers() {
@@ -107,8 +106,8 @@ export function linuxSystem({ root = "", home, run = runCommand, searchPath = pr
   }
 
   /** Files and commands that switch it on. `userFiles` need no administrator rights. */
-  async function plan({ name, ca, port, httpsPort }) {
-    const taken = await takenPorts();
+  async function plan({ name, ca, port, httpsPort, held = [] }) {
+    const taken = await takenPorts(held);
     if (taken.includes(443)) throw Object.assign(new Error("Another program already uses port 443 on this computer. Nothing was changed; the address with a port keeps working."), { code: "port_taken" });
     const warnings = [], ports = [[443, httpsPort], ...(taken.includes(80) ? [] : [[80, port]])];
     if (taken.includes(80)) warnings.push("Another program uses port 80: type https:// in front of the address.");

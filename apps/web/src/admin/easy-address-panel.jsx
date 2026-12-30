@@ -107,7 +107,7 @@ export default function EasyAddressPanel({ api }) {
     {(view.reasons || []).map((reason) => <Banner key={reason} tone="warning">{reason}</Banner>)}
     {!job?.error && (job?.notes || []).map((note) => <Banner key={note}>{note}</Banner>)}
     {!isOff && job?.action === "enable" && !job.error && <p>{tr("easy.restartBrowsers")}</p>}
-    {!isOff && <p>{view.isOpenToNetwork ? tr("easy.otherDevices") : tr("easy.onlyThisComputer")}</p>}
+    {!isOff && <p>{tr(view.isLocalOnly ? "easy.windowsOnly" : view.isOpenToNetwork ? "easy.otherDevices" : "easy.onlyThisComputer")}</p>}
     {!view.unsupported && !view.canAsk && <><p>{view.isHere ? tr("easy.useCommand") : tr("easy.notHere")}</p><Copy>{command}</Copy></>}
   </>;
   // Off and ready: the header says it all.

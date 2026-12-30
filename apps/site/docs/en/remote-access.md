@@ -28,7 +28,7 @@ The default. Noyau serves HTTPS with its own local authority; each device instal
 
 ### Easy address: https://noyau.local
 
-On Linux and macOS, Noyau can open at `https://noyau.local` on the computer that runs it, without a port or a browser warning. Turn it on in **Administration > Remote access**, from that computer, or in a terminal:
+Noyau can open at `https://noyau.local` on the computer that runs it, without a port or a browser warning. Turn it on in **Administration > Remote access**, from that computer, or in a terminal:
 
 ```bash
 noyau easy-address enable      # lists what will change, asks once, needs one password at most
@@ -40,6 +40,7 @@ noyau easy-address disable     # puts the computer back as it was
 - The address with a port keeps working. If another program uses port 443, nothing is changed.
 - A second Noyau on the same network gets `noyau-2.local`.
 - It is a new address for your browser, so you sign in again.
+- On Windows, one administrator window adds the name, the certificate and the two ports. Only that computer can open the address for now.
 - On macOS, answer **Allow** when Chrome or Firefox asks to find devices on local networks: otherwise the page never answers.
 - For phones and other computers, open **Settings > Connect a phone**: it gives the certificate, its fingerprint and the steps. Noyau must listen on the local network.
 

@@ -2640,7 +2640,7 @@ const localName = process.platform === "darwin" ? new LocalName() : null;
 let easyPorts = null;
 const syncEasyName = async () => {
   const name = await easyAddress.refresh();
-  easyName.sync(wifiOnLan() ? name : "");
+  easyName.sync(wifiOnLan() && !platform.isWsl() ? name : "");
   localName?.sync(name);
   easyPorts?.sync(easyAddress.ports());
 };

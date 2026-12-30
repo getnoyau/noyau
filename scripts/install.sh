@@ -478,10 +478,10 @@ if [ "$DRY_RUN" = 0 ] && { [ "$WITH_SERVICE" = 1 ] || [ "${DETACHED:-0}" = 1 ]; 
 fi
 
 # Opt-in: it adds a certificate to the browsers. The command lists every change, then asks before the first one.
-if [ "$UP" = 1 ] && [ "$WITH_SERVICE" = 1 ] && [ "$WSL" != 1 ] && [ "$BEHIND_PROXY" != true ] && [ "$EASY_ADDRESS" != no ] && tty_ok \
+if [ "$UP" = 1 ] && [ "$WITH_SERVICE" = 1 ] && [ "$BEHIND_PROXY" != true ] && [ "$EASY_ADDRESS" != no ] && tty_ok \
   && [[ "$(noyau_cli easy-address status 2>/dev/null || true)" == *": off"* ]]; then
   if [ "$EASY_ADDRESS" = ask ]; then
-    case "$(ask "Open Noyau at https://noyau.local on this computer, without a port or a browser warning? It asks for this computer's password. y/n" n)" in y*|Y*) EASY_ADDRESS=yes ;; *) EASY_ADDRESS=no ;; esac
+    case "$(ask "Open Noyau at https://noyau.local on this computer, without a port or a browser warning? It needs this computer's password or an administrator's agreement. y/n" n)" in y*|Y*) EASY_ADDRESS=yes ;; *) EASY_ADDRESS=no ;; esac
   fi
   if [ "$EASY_ADDRESS" = yes ]; then
     noyau_cli easy-address enable </dev/tty || warn "easy address not fully on; try again later: noyau easy-address enable"
