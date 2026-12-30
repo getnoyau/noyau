@@ -6,7 +6,7 @@ import express from "express";
 import { fromThisComputer } from "../routes/presence.js";
 import { listensOnLan } from "../server-config.js";
 import { DESKTOP_ROOT, noDesktopReason } from "./desktop.js";
-import { changesOf, disable, easyState, enable, prepare, runAsRoot, stateAfterEnable } from "./index.js";
+import { changesOf, disable, easyState, enable, prepare, runAsRoot, stateAfterEnable, whyUnavailable } from "./index.js";
 import { describe } from "./certificate.js";
 import { readJournal, removeEasyFiles } from "./journal.js";
 
@@ -39,9 +39,9 @@ export function easyAddressRoutes({ dataDir, instanceId, config, system, profile
   const adminOnly = (request, response, next) => (profiles.isAdmin(request.profile?.id) && !request.apiTokenId && !request.agentSessionId ? next() : response.status(403).json({ error: "Administrators only." }));
 
   const view = async (request) => {
-    const [current, unsupported, noDesktop] = await Promise.all([state({ dataDir, instanceId, system }), config.behindProxy ? "Noyau is behind a proxy, which already gives it an address." : system.unsupported(), whyNoDesktop()]);
+    const [current, unsupported, noDesktop] = await Promise.all([state({ dataDir, instanceId, system }), whyUnavailable({ system, config }), whyNoDesktop()]);
     const here = isHere(request);
-    return { ...current, unsupported, isHere: here, canAsk: here && !noDesktop, isOpenToNetwork: isOpenToNetwork(), isLocalOnly: Boolean(system.isLocalOnly), command: `noyau easy-address ${current.state === "off" ? "enable" : "disable"}`, repairCommand: "noyau easy-address enable", confirm: identity.methods(request.profile.id), job };
+    return { ...current, unsupported, isOffered: system.isOffered !== false, isHere: here, canAsk: here && !noDesktop, isOpenToNetwork: isOpenToNetwork(), isLocalOnly: Boolean(system.isLocalOnly), command: `noyau easy-address ${current.state === "off" ? "enable" : "disable"}`, repairCommand: "noyau easy-address enable", confirm: identity.methods(request.profile.id), job };
   };
 
   /** Runs in the background; `job` tells the page. */

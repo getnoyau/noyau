@@ -4,7 +4,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { listensOnLan } from "../server-config.js";
-import { changesOf, disable, easyState, enable, prepare, stateAfterEnable, systemFor } from "./index.js";
+import { changesOf, disable, easyState, enable, prepare, stateAfterEnable, systemFor, whyUnavailable } from "./index.js";
 import { removeEasyFiles, readJournal } from "./journal.js";
 
 const LABELS = { active: "active", partial: "partly active", off: "off" };
@@ -18,7 +18,11 @@ export async function easyAddressCommand({ action, dataDir, config, isWsl, name,
   const instanceId = (await fs.readFile(path.join(dataDir, "instance-id"), "utf8").catch(() => "")).trim();
   if (action === "status") {
     const state = await easyState({ dataDir, instanceId, system });
-    if (isJson) log(JSON.stringify(state, null, 2)); else report(state, log);
+    const unsupported = state.state === "off" ? await whyUnavailable({ system, config }) : null;
+    if (isJson) log(JSON.stringify({ ...state, unsupported }, null, 2));
+    // The installer reads this line: it only offers the address when it is "off".
+    else if (unsupported) log(`Easy address: not available · ${unsupported}`);
+    else report(state, log);
     return 0;
   }
   if (action === "disable") {

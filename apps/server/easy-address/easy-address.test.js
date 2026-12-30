@@ -12,7 +12,8 @@ import { createRequire } from "node:module";
 import tls from "node:tls";
 import { createLocalTlsServer, ensureLocalTls } from "../local-tls.js";
 import { describe, ensureEasyCertificate } from "./certificate.js";
-import { disable, easyAddressServer, easyState, enable, prepare } from "./index.js";
+import { easyAddressCommand } from "./cli.js";
+import { disable, easyAddressServer, easyState, enable, prepare, systemFor } from "./index.js";
 import { withAuthority, withoutAuthority } from "./firefox-policy.js";
 import { readJournal, writeJournal } from "./journal.js";
 import { linuxSystem, packageRemovals, redirectRules, withHost } from "./linux.js";
@@ -20,7 +21,7 @@ import { LocalName, macosSystem, portTaken } from "./macos.js";
 import { EasyNameResponder, freeName } from "./mdns.js";
 import { EasyPorts } from "./ports.js";
 import { rootScript } from "./root-script.js";
-import { disableScript, elevated, enableScript, windowsSystem } from "./windows.js";
+import { IS_WINDOWS_OFFERED, NOT_ON_WINDOWS, disableScript, elevated, enableScript, windowsSystem } from "./windows.js";
 import { noDesktopReason } from "./desktop.js";
 import { easyAddressRoutes } from "./routes.js";
 import express from "express";
@@ -420,7 +421,7 @@ test("the password window is only offered in an open desktop session", async () 
 });
 
 /** Windows seen from WSL: answers each question, and gives `code` when the administrator window is answered. */
-function windowsComputer({ ports = "", code = 0, taken = [], curl = { code: 0, stdout: '{"instance":"me"}' }, isTrusted = "False" } = {}) {
+function windowsComputer({ ports = "", code = 0, taken = [], isOffered = true, curl = { code: 0, stdout: '{"instance":"me"}' }, isTrusted = "False" } = {}) {
   const decode = (text) => Buffer.from(text, "base64").toString("utf16le"), scripts = [];
   const run = async (command, args, { input = "" } = {}) => {
     if (command.endsWith("curl.exe")) return curl;
@@ -430,7 +431,7 @@ function windowsComputer({ ports = "", code = 0, taken = [], curl = { code: 0, s
     if (script.includes("GetHostAddresses")) return { code: 0, stdout: taken.some((name) => script.includes(`'${name}'`)) ? "taken\r\n" : "free\r\n" };
     return { code: 0, stdout: `${isTrusted}\r\n` };
   };
-  return { scripts, system: windowsSystem({ windows: { isOn: true, system32: "/sys", powershell: "/sys/powershell.exe" }, run }) };
+  return { scripts, system: windowsSystem({ windows: { isOn: true, system32: "/sys", powershell: "/sys/powershell.exe" }, run, isOffered }) };
 }
 
 test("on Windows one administrator window does everything, and undoes it", async (t) => {
@@ -461,6 +462,32 @@ test("on Windows a taken port, a refused window and an unreachable name are said
   for (const [curl, words] of [[{ code: 6, stdout: "" }, /does not know the name/], [{ code: 7, stdout: "" }, /Nothing answers on port 443/], [{ code: 60, stdout: "" }, /not trusted/]]) assert.match((await easyState({ dataDir, instanceId: "me", system: windowsComputer({ curl }).system })).reasons[0], words);
   await assert.rejects(disable({ dataDir, system: windowsComputer({ code: 5 }).system }), { code: "trust_refused" });
   assert.ok(await readJournal(dataDir), "still on: the journal stays");
+});
+
+test("Windows is not offered yet: the command, the panel and the installer's question stay away, and switching off still works", async (t) => {
+  assert.equal(IS_WINDOWS_OFFERED, false);
+  assert.equal(await systemFor({ platform: "linux", isWsl: true }).unsupported(), NOT_ON_WINDOWS);
+  const dataDir = await tmpFolder(t), { system, scripts } = windowsComputer({ isOffered: false }), lines = [];
+  const command = (action, isJson = false) => easyAddressCommand({ action, dataDir, config: CONFIG, isWsl: true, name: "", isAccepted: true, isJson, confirm: async () => true, log: (line) => lines.push(line), system });
+  await assert.rejects(command("enable"), { code: "unsupported", message: NOT_ON_WINDOWS });
+  await command("status");
+  assert.deepEqual(lines.splice(0), [`Easy address: not available · ${NOT_ON_WINDOWS}`]);
+  await command("status", true);
+  assert.equal(JSON.parse(lines.pop()).unsupported, NOT_ON_WINDOWS);
+  assert.deepEqual(await fs.readdir(dataDir), []);
+
+  const { ask, settled } = await panel(t, { env: { dataDir, system }, whyNoDesktop: async () => null });
+  const view = (await ask("GET", "/")).body;
+  assert.deepEqual([view.isOffered, view.unsupported], [false, NOT_ON_WINDOWS]);
+  assert.equal((await ask("POST", "/preview")).body.blocked, NOT_ON_WINDOWS);
+  await ask("POST", "/enable", { password: "right", name: "noyau.local" });
+  assert.equal((await settled()).job.error, NOT_ON_WINDOWS);
+  assert.deepEqual([scripts.length, await readJournal(dataDir)], [0, null]);
+
+  const earlier = windowsComputer().system;
+  await enable({ dataDir, system: earlier, prepared: await prepare({ dataDir, system: earlier, config: CONFIG }) });
+  await command("disable");
+  assert.deepEqual([scripts.length, await readJournal(dataDir)], [1, null]);
 });
 
 test("what Windows runs as administrator is the script it was given, and nothing from the journal", async (t) => {

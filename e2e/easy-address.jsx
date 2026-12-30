@@ -20,6 +20,7 @@ const CASES = {
   active: { view: { state: "active", name: "noyau.local", url: "https://noyau.local", isOpenToNetwork: false } },
   away: { view: { isHere: false, canAsk: false } },
   bare: { view: { canAsk: false } },
+  notOffered: { view: { isOffered: false, unsupported: "The easy address is not available on Windows yet." } },
   unsupported: { view: { unsupported: "Noyau runs in a container here. Set the address up on the computer that runs it." } },
 };
 const route = createEasyAddressDemo(CASES[new URLSearchParams(location.search).get("case")] || {});

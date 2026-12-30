@@ -12,7 +12,7 @@ On Linux, ports 80 and 443 are redirected by the kernel, never proxied: behind a
 
 On macOS, Noyau listens on both ports itself, which needs no administrator right on every address at once, and turns other computers away when it is limited to this one. The Mac learns the name from its own `dns-sd` service, because it does not hear the network answers of its own programs.
 
-On Windows, where Noyau runs inside WSL, Windows itself passes ports 443 and 80 of the computer's own loopback address on to Noyau. It would hide the address of any other caller, so other devices are left out. One administrator window makes every change or none, from a script checked against a digest.
+On Windows, where Noyau runs inside WSL, Windows itself passes ports 443 and 80 of the computer's own loopback address on to Noyau. It would hide the address of any other caller, so other devices are left out. One administrator window makes every change or none, from a script checked against a digest. Windows is written but not offered yet: it was only tried on Windows Server, not on Windows 10 or 11, nor with a person in front of the administrator window.
 
 ## Consequences
 - Another name means another authority, trusted again on each device.

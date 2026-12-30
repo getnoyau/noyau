@@ -62,7 +62,7 @@ Usage: install.sh [options]
   --no-open          Do not open the browser
   --engines <list>   Engines to install: claude,codex (default: ask in an interactive terminal)
   --no-engines       Offer no engine
-  --easy-address     Open Noyau at https://noyau.local on this computer (default: ask in an interactive terminal)
+  --easy-address     Open Noyau at https://noyau.local on this computer (Linux and macOS; default: ask in an interactive terminal)
   --no-easy-address  Do not offer it
   --agent-user       Linux: agents under a separate Unix user, with no access to Noyau's data (sudo)
 EOF
@@ -478,8 +478,10 @@ if [ "$DRY_RUN" = 0 ] && { [ "$WITH_SERVICE" = 1 ] || [ "${DETACHED:-0}" = 1 ]; 
 fi
 
 # Opt-in: it adds a certificate to the browsers. The command lists every change, then asks before the first one.
-if [ "$UP" = 1 ] && [ "$WITH_SERVICE" = 1 ] && [ "$BEHIND_PROXY" != true ] && [ "$EASY_ADDRESS" != no ] && tty_ok \
-  && [[ "$(noyau_cli easy-address status 2>/dev/null || true)" == *": off"* ]]; then
+EASY_STATUS=""
+if [ "$UP" = 1 ] && [ "$WITH_SERVICE" = 1 ] && [ "$BEHIND_PROXY" != true ] && [ "$EASY_ADDRESS" != no ] && tty_ok; then EASY_STATUS="$(noyau_cli easy-address status 2>/dev/null || true)"; fi
+if [ "$EASY_ADDRESS" = yes ] && [[ "$EASY_STATUS" == *": not available"* ]]; then warn "$EASY_STATUS"; fi
+if [[ "$EASY_STATUS" == *": off"* ]]; then
   if [ "$EASY_ADDRESS" = ask ]; then
     case "$(ask "Open Noyau at https://noyau.local on this computer, without a port or a browser warning? It needs this computer's password or an administrator's agreement. y/n" n)" in y*|Y*) EASY_ADDRESS=yes ;; *) EASY_ADDRESS=no ;; esac
   fi

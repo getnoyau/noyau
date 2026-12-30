@@ -51,9 +51,12 @@ async function writeUserFiles(files) {
   }
 }
 
+/** Why this computer cannot have the easy address, or null. */
+export const whyUnavailable = async ({ system, config }) => (config.behindProxy ? "Noyau is behind a proxy, which already gives it an address." : system.unsupported());
+
 /** What enabling would do, without doing it. */
 export async function prepare({ dataDir, system, config, name = "", findName = system.findName || freeName }) {
-  const reason = config.behindProxy ? "Noyau is behind a proxy, which already gives it an address." : await system.unsupported();
+  const reason = await whyUnavailable({ system, config });
   if (reason) throw Object.assign(new Error(reason), { code: "unsupported" });
   const journal = await readJournal(dataDir);
   const chosen = name || journal?.name || await findName();

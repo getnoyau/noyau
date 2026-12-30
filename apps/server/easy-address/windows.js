@@ -111,17 +111,22 @@ exit 0`;
 
 const LISTENING = "$p=@(Get-NetTCPConnection -State Listen -ErrorAction SilentlyContinue | Where-Object { $_.LocalPort -in 80,443 } | ForEach-Object { $_.LocalPort } | Sort-Object -Unique); 'ports:' + ($p -join ',')";
 
-/** @param {{ windows?: any, run?: typeof runWindows }} options */
-export function windowsSystem({ windows = windowsSide(), run = runWindows } = {}) {
+/** The one switch: while false, the panel, the installer and the command do not offer it on Windows. Switching off still works. */
+export const IS_WINDOWS_OFFERED = false;
+export const NOT_ON_WINDOWS = "The easy address is not available on Windows yet.";
+
+/** @param {{ windows?: any, run?: typeof runWindows, isOffered?: boolean }} options */
+export function windowsSystem({ windows = windowsSide(), run = runWindows, isOffered = IS_WINDOWS_OFFERED } = {}) {
   const ask = async (script) => (await run(windows.powershell, ["-NoProfile", "-NonInteractive", "-EncodedCommand", encoded(script)])).stdout.replaceAll("\r", "").trim();
   const asAdministrator = async (script) => { const { args, input } = elevated(script); return (await run(windows.powershell, args, { input, timeout: WINDOW_TIMEOUT_MS })).code; };
   const isTrusted = async (thumbprint) => (await ask(`$s=New-Object Security.Cryptography.X509Certificates.X509Store('Root','LocalMachine'); $s.Open('ReadOnly'); [bool]($s.Certificates | Where-Object { $_.Thumbprint -eq '${thumbprint}' })`)) !== "False";
   const thumbprintOf = (ca) => new crypto.X509Certificate(ca).fingerprint.replaceAll(":", "");
   return {
     isLocalOnly: true,
+    isOffered,
     // Windows shows its own window, whatever session Noyau runs in.
     whyNoDesktop: async () => null,
-    unsupported: async () => (windows?.isOn ? null : "Noyau cannot start Windows programs from this Linux distribution (WSL interoperability is off)."),
+    unsupported: async () => (!isOffered ? NOT_ON_WINDOWS : windows?.isOn ? null : "Noyau cannot start Windows programs from this Linux distribution (WSL interoperability is off)."),
 
     async plan({ name, port, httpsPort, held = [] }) {
       const answer = await ask(LISTENING);

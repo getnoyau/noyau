@@ -32,7 +32,7 @@ const HELP = `Usage: noyau <command> [options]
   expose [status]            Show the remote access mode and the command to run (docs/remote-access.md)
   expose check [url]         Check the public URL: certificate, cookies, proxy headers, and WebSocket
   easy-address [status]      Show whether https://noyau.local works on this computer
-  easy-address enable        Open Noyau at https://noyau.local, without a port or a warning (--name noyau-2.local to choose the name)
+  easy-address enable        Open Noyau at https://noyau.local, without a port or a warning (Linux and macOS; --name noyau-2.local to choose the name)
   easy-address disable       Put this computer back as it was
   doctor                     Diagnose issues and show how to fix each one (--json)
   update                     Install the latest verified release and restart the service (--beta for prereleases,

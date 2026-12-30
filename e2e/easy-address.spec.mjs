@@ -54,6 +54,12 @@ for (const [name, words] of Object.entries(STATES)) for (const width of [1280, 3
   await card.screenshot({ path: shotPath(`easy-address-${name}-${width}.png`) });
 });
 
+test("Easy address: nothing is shown where it is not offered yet", async ({ page }) => {
+  await page.goto("/e2e/easy-address.html?case=notOffered");
+  await expect(page.locator(".nyadm")).toBeAttached();
+  await expect(page.locator(".nyadm")).toBeEmpty();
+});
+
 for (const [name, words] of [["taken", "Another program already uses port 443"], ["managed", "Firefox was left alone"], ["refused", "did not give its agreement"]]) for (const width of [1280, 390]) test(`Easy address: ${name} is said (${width}px)`, async ({ page }) => {
   const card = await open(page, name, width, "noyau");
   await card.getByRole("button", { name: "Set up" }).click();

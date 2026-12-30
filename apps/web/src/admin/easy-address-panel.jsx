@@ -70,6 +70,7 @@ export default function EasyAddressPanel({ api }) {
 
   const { state, job } = view;
   const isOff = state === "off";
+  if (isOff && view.isOffered === false) return null;
   const ask = async (action) => {
     setAsking(action); setPreview(null); setError("");
     if (action !== "enable") return;

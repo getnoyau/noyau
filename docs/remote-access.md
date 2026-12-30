@@ -36,7 +36,8 @@ noyau easy-address disable     # remet l'ordinateur comme avant
 
 - La même chose depuis Administration > Accès à distance, sur l'ordinateur qui fait tourner Noyau : un administrateur confirme son identité, puis l'ordinateur demande son mot de passe dans sa propre fenêtre. Depuis un autre appareil, ou sans session de bureau, la page donne la commande.
 - Téléphones et autres ordinateurs : Réglages > Connecter un téléphone donne le certificat, son empreinte et les étapes. Noyau doit écouter sur le réseau.
-- Sur Windows, Noyau tourne dans WSL : une seule fenêtre d'administrateur ajoute le nom au fichier hosts de Windows, le certificat à son magasin et le renvoi des ports 443 et 80. Seul cet ordinateur peut ouvrir l'adresse pour l'instant.
+- Essayée sur macOS 15 et 26 et sur Ubuntu 24.04. Fedora, Arch et openSUSE n'ont jamais été essayés.
+- Pas encore disponible sur Windows : ni la page, ni l'installeur, ni la commande ne la proposent. Le code est là, coupé par `IS_WINDOWS_OFFERED` dans `apps/server/easy-address/windows.js`.
 - Sur macOS, réponds « Autoriser » quand Chrome ou Firefox demande l'accès au réseau local, sinon la page ne répond pas.
 - Les navigateurs de l'ordinateur font confiance à une autorité propre à cette installation, valable pour ce seul nom ([ADR 0012](adr/0012-easy-address-one-name-authority.md)). Redémarre-les une fois.
 - L'adresse avec un port continue de marcher. Si le port 443 est déjà pris, rien n'est changé.
