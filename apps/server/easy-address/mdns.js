@@ -10,27 +10,36 @@ const TTL_SECONDS = 120;
 const PROBES = 3;
 const PROBE_INTERVAL_MS = 250;
 
+// One socket sends on one network only: a computer on Wi-Fi and Ethernet needs one for each.
+const open = (factory, address) => {
+  const mdns = factory({ reuseAddr: true, interface: address, bind: "0.0.0.0" });
+  mdns.on("warning", () => {});
+  return mdns;
+};
+const close = (mdns) => { try { mdns.destroy(); } catch { /* already closed */ } };
+
 const ownAddresses = () => new Set(Object.values(os.networkInterfaces()).flat().map((item) => item?.address));
 
 /** The first easy name no other computer answers to. */
-export async function freeName({ factory = createMdns, names = EASY_NAMES, own = ownAddresses, intervalMs = PROBE_INTERVAL_MS } = {}) {
-  const taken = new Set();
-  let mdns;
-  try { mdns = factory({ reuseAddr: true }); } catch { return names[0]; }
-  mdns.on("error", () => {});
-  mdns.on("warning", () => {});
-  mdns.on("response", (packet) => {
-    const mine = own();
-    for (const record of [...(packet.answers || []), ...(packet.additionals || [])]) {
-      if (record.type === "A" && record.ttl !== 0 && !mine.has(record.data)) taken.add(String(record.name).toLowerCase());
-    }
-  });
+export async function freeName({ factory = createMdns, names = EASY_NAMES, own = ownAddresses, addresses = lanIpv4, intervalMs = PROBE_INTERVAL_MS } = {}) {
+  const taken = new Set(), networks = [];
+  for (const address of addresses()) {
+    // A network without multicast has nobody to clash with.
+    try { networks.push(open(factory, address)); } catch { continue; }
+    networks.at(-1).on("error", () => {});
+    networks.at(-1).on("response", (packet) => {
+      const mine = own();
+      for (const record of [...(packet.answers || []), ...(packet.additionals || [])]) {
+        if (record.type === "A" && record.ttl !== 0 && !mine.has(record.data)) taken.add(String(record.name).toLowerCase());
+      }
+    });
+  }
   try {
-    for (let probe = 0; probe < PROBES; probe += 1) {
-      try { mdns.query({ questions: names.map((name) => ({ name, type: "A" })) }); } catch { /* no network: nobody to clash with */ }
+    for (let probe = 0; networks.length && probe < PROBES; probe += 1) {
+      for (const mdns of networks) try { mdns.query({ questions: names.map((name) => ({ name, type: "A" })) }); } catch { /* the network went away */ }
       await new Promise((resolve) => setTimeout(resolve, intervalMs));
     }
-  } finally { try { mdns.destroy(); } catch { /* already closed */ } }
+  } finally { networks.forEach(close); }
   const free = names.find((name) => !taken.has(name));
   if (!free) throw new Error("Every easy name is already used on this network.");
   return free;
@@ -40,40 +49,44 @@ export class EasyNameResponder {
   constructor({ factory = createMdns, addresses = lanIpv4 } = {}) {
     this.factory = factory;
     this.addresses = addresses;
-    /** @type {any} */
-    this.mdns = null;
+    /** @type {Map<string, any>} one announcer per address of this computer */
+    this.networks = new Map();
     this.name = "";
   }
 
-  /** Idempotent; an empty name stops it. */
+  /** Follows the name and the networks of this computer; an empty name stops it. */
   sync(name) {
-    if (name === this.name && (this.mdns || !name)) return;
-    this.stop();
-    if (!name) return;
-    try { this.mdns = this.factory({ reuseAddr: true }); } catch { return; }
+    const addresses = new Set(name ? this.addresses() : []);
+    for (const address of [...this.networks.keys()]) if (name !== this.name || !addresses.has(address)) this.#leave(address);
     this.name = name;
-    this.mdns.on("query", (query) => {
-      const types = (query.questions || []).filter((item) => String(item.name).toLowerCase() === name).map((item) => item.type);
-      if (types.length) this.#send(TTL_SECONDS);
+    for (const address of addresses) if (!this.networks.has(address)) this.#join(address);
+  }
+
+  stop() { this.sync(""); }
+
+  #join(address) {
+    let mdns;
+    try { mdns = open(this.factory, address); } catch { return; }
+    this.networks.set(address, mdns);
+    mdns.on("query", (query) => {
+      if ((query.questions || []).some((item) => String(item.name).toLowerCase() === this.name)) this.#send(mdns, address, TTL_SECONDS);
     });
     // No multicast right now: the next sync tries again.
-    this.mdns.on("error", () => this.stop());
-    this.mdns.on("warning", () => {});
-    this.#send(TTL_SECONDS);
+    mdns.on("error", () => { this.networks.delete(address); close(mdns); });
+    this.#send(mdns, address, TTL_SECONDS);
   }
 
-  #send(ttl, done = () => {}) {
-    const answers = this.addresses().map((data) => ({ name: this.name, type: "A", ttl, flush: true, data }));
+  #leave(address) {
+    const mdns = this.networks.get(address);
+    this.networks.delete(address);
+    this.#send(mdns, address, 0, () => close(mdns));
+  }
+
+  #send(mdns, address, ttl, done = () => {}) {
+    const name = this.name;
+    const answers = [{ name, type: "A", ttl, flush: true, data: address }];
     // Says there is no IPv6 address, so a phone does not wait for one.
-    const additionals = [{ name: this.name, type: "NSEC", ttl, flush: true, data: { nextDomain: this.name, rrtypes: ["A"] } }];
-    if (!answers.length || !this.mdns) return done();
-    try { this.mdns.respond({ answers, additionals }, () => done()); } catch { done(); }
-  }
-
-  stop() {
-    const mdns = this.mdns;
-    if (!mdns) { this.name = ""; return; }
-    this.#send(0, () => { try { mdns.destroy(); } catch { /* already closed */ } });
-    this.mdns = null; this.name = "";
+    const additionals = [{ name, type: "NSEC", ttl, flush: true, data: { nextDomain: name, rrtypes: ["A"] } }];
+    try { mdns.respond({ answers, additionals }, () => done()); } catch { done(); }
   }
 }

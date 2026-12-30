@@ -24,7 +24,7 @@ const CHROMIUM_FLATPAKS = ["com.google.Chrome", "org.chromium.Chromium", "com.mi
 // A policy file shipped next to Firefox by a distribution or an administrator is read instead of the one in /etc.
 const FIREFOX_DISTRIBUTIONS = ["/usr/lib/firefox", "/usr/lib64/firefox", "/usr/lib/firefox-esr", "/opt/firefox"].map((dir) => `${dir}/distribution/policies.json`);
 const CERTUTIL_PACKAGES = [
-  { manager: "apt-get", name: "libnss3-tools", install: "DEBIAN_FRONTEND=noninteractive apt-get install -y libnss3-tools >/dev/null", remove: "dpkg -r libnss3-tools" },
+  { manager: "apt-get", name: "libnss3-tools", install: "DEBIAN_FRONTEND=noninteractive NEEDRESTART_SUSPEND=1 apt-get install -y libnss3-tools >/dev/null", remove: "dpkg -r libnss3-tools" },
   { manager: "dnf", name: "nss-tools", install: "dnf install -y nss-tools >/dev/null", remove: "rpm -e nss-tools" },
   { manager: "zypper", name: "mozilla-nss-tools", install: "zypper --non-interactive install mozilla-nss-tools >/dev/null", remove: "rpm -e mozilla-nss-tools" },
   { manager: "pacman", name: "nss", install: "pacman -S --noconfirm --needed nss >/dev/null", remove: "pacman -R --noconfirm nss" },
@@ -95,6 +95,9 @@ export function linuxSystem({ root = "", home, run = runCommand, searchPath = pr
     const parents = [".mozilla/firefox", ".config/mozilla/firefox", "snap/firefox/common/.mozilla/firefox", ".var/app/org.mozilla.firefox/.mozilla/firefox", ".var/app/org.mozilla.firefox/config/mozilla/firefox"];
     const profiles = [];
     for (const parent of parents) {
+      // Profiles kept elsewhere are listed with their full path.
+      const listed = (await readOrNull(path.join(home, parent, "profiles.ini")) || "").matchAll(/^Path=(\/.+)$/gm);
+      for (const [, profile] of listed) if (await exists(path.join(profile.trim(), "cert9.db"))) profiles.push(profile.trim());
       for (const name of await fs.readdir(path.join(home, parent)).catch(() => [])) {
         const profile = path.join(home, parent, name);
         if (await exists(path.join(profile, "cert9.db"))) profiles.push(profile);

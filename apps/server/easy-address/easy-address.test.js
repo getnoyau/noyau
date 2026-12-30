@@ -52,7 +52,10 @@ async function computer(t, { hosts = HOSTS, policy = null, listening = [], tools
     const result = spawnSync("bash", ["-s"], { input: stubs + script.replaceAll("'/", `'${root}/`), encoding: "utf8" });
     if (result.status !== 0) throw new Error(`root step failed: ${result.stderr}`);
   };
-  const tree = () => execFileSync("bash", ["-c", "cd etc && find . -printf '%p %m ' -type f -exec sha256sum {} \\; -o -printf '\\n' | sort"], { cwd: root, encoding: "utf8" });
+  const tree = async () => (await fs.readdir(path.join(root, "etc"), { recursive: true, withFileTypes: true }).then((items) => Promise.all(items.map(async (item) => {
+    const file = path.join(item.parentPath, item.name);
+    return `${path.relative(root, file)} ${((await fs.stat(file)).mode & 0o777).toString(8)} ${item.isFile() ? await fs.readFile(file, "utf8") : ""}`;
+  })))).sort().join("\n");
   return { base, root, home, dataDir, system, asRoot, calls, tree, read: (file) => fs.readFile(path.join(root, file), "utf8") };
 }
 
@@ -83,7 +86,7 @@ test("the authority vouches for its one name, and for no other site or address",
 test("switching on then off leaves the system files exactly as they were", async (t) => {
   for (const policy of [null, POLICY]) {
     const pc = await computer(t, { policy });
-    const before = pc.tree();
+    const before = await pc.tree();
     const journal = await switchOn(pc);
     assert.match(await pc.read("etc/hosts"), /^127\.0\.0\.1\tnoyau\.local\t# noyau easy address$/m);
     assert.match(await pc.read("etc/noyau/easy-address.nft"), /tcp dport 443 redirect to :4243[\s\S]*tcp dport 80 redirect to :4242/);
@@ -94,7 +97,7 @@ test("switching on then off leaves the system files exactly as they were", async
     assert.deepEqual(journal.warnings, []);
     await switchOn(pc);
     await switchOff(pc);
-    assert.equal(pc.tree(), before);
+    assert.equal(await pc.tree(), before);
     assert.ok(pc.calls.some((call) => call.includes(`-D -n ${journal.label}`)));
     assert.ok(!pc.calls.some((call) => call.includes("-D -n Other")));
     assert.equal(await switchOff(pc), null, "already off");
@@ -116,9 +119,9 @@ test("lines and policies added since are kept when it is switched off", async (t
 
 test("a taken port 443 stops before any change; a taken port 80 is said", async (t) => {
   const busy = await computer(t, { listening: [443] });
-  const before = busy.tree();
+  const before = await busy.tree();
   await assert.rejects(ready(busy), { code: "port_taken" });
-  assert.equal(busy.tree(), before);
+  assert.equal(await busy.tree(), before);
   const pc = await computer(t, { listening: [80] });
   const journal = await switchOn(pc);
   assert.match(journal.warnings[0], /port 80/);
@@ -128,10 +131,10 @@ test("a taken port 443 stops before any change; a taken port 80 is said", async 
 
 test("a failure in the administrator step puts everything back", async (t) => {
   const pc = await computer(t, { policy: POLICY });
-  const before = pc.tree();
+  const before = await pc.tree();
   await fs.writeFile(path.join(pc.base, "fail"), "");
   await assert.rejects(switchOn(pc), /root step failed/);
-  assert.equal(pc.tree(), before);
+  assert.equal(await pc.tree(), before);
   assert.equal(await readJournal(pc.dataDir), null);
 });
 
@@ -139,9 +142,9 @@ test("a file changed between the question and the answer is not overwritten", as
   const pc = await computer(t);
   const prepared = await ready(pc);
   await fs.appendFile(path.join(pc.root, "etc/hosts"), "10.0.0.5 nas\n");
-  const before = pc.tree();
+  const before = await pc.tree();
   await assert.rejects(enable({ dataDir: pc.dataDir, system: pc.system, prepared, asRoot: pc.asRoot }), /changed meanwhile/);
-  assert.equal(pc.tree(), before);
+  assert.equal(await pc.tree(), before);
 });
 
 test("the policies of a managed computer are left alone and said", async (t) => {
@@ -234,21 +237,38 @@ function fakeMdns(answers = []) {
 
 test("the second Noyau of a network gets the next name", async () => {
   const taken = (name, data) => ({ name, type: "A", ttl: 120, data });
-  const find = (answers) => freeName({ factory: () => fakeMdns(answers), own: () => new Set(["192.168.1.5"]), intervalMs: 1 });
+  const find = (answers) => freeName({ factory: () => fakeMdns(answers), own: () => new Set(["192.168.1.5"]), addresses: () => ["192.168.1.5"], intervalMs: 1 });
   assert.equal(await find([]), "noyau.local");
   assert.equal(await find([taken("noyau.local", "192.168.1.5")]), "noyau.local", "this computer's own answer");
   assert.equal(await find([taken("Noyau.local", "192.168.1.9"), taken("noyau-2.local", "192.168.1.8")]), "noyau-3.local");
 });
 
-test("the name is answered on the network while it is on, and withdrawn after", () => {
-  const bus = fakeMdns(), responder = new EasyNameResponder({ factory: () => bus, addresses: () => ["192.168.1.5"] });
+test("the name is answered on every network while it is on, and withdrawn after", () => {
+  const buses = new Map();
+  let addresses = ["192.168.1.5", "10.0.0.5"];
+  const responder = new EasyNameResponder({ factory: (options) => { const bus = fakeMdns(); buses.set(options.interface, bus); return bus; }, addresses: () => addresses });
   responder.sync("noyau.local"); responder.sync("noyau.local");
-  assert.equal(bus.sent.length, 1);
-  bus.emit("query", { questions: [{ name: "Noyau.local", type: "A" }] });
-  bus.emit("query", { questions: [{ name: "other.local", type: "A" }] });
-  assert.equal(bus.sent.length, 2);
-  assert.deepEqual(bus.sent[1].answers.map((item) => item.data), ["192.168.1.5"]);
+  const wifi = buses.get("192.168.1.5"), cable = buses.get("10.0.0.5");
+  assert.equal(wifi.sent.length, 1);
+  wifi.emit("query", { questions: [{ name: "Noyau.local", type: "A" }] });
+  wifi.emit("query", { questions: [{ name: "other.local", type: "A" }] });
+  assert.equal(wifi.sent.length, 2);
+  assert.equal(cable.sent[0].answers[0].data, "10.0.0.5", "each network hears the address it can reach");
+  addresses = ["192.168.1.5"];
+  responder.sync("noyau.local");
+  assert.ok(cable.isClosed && !wifi.isClosed);
   responder.sync("");
-  assert.equal(bus.sent.at(-1).answers[0].ttl, 0);
-  assert.ok(bus.isClosed);
+  assert.deepEqual([wifi.sent.at(-1).answers[0].name, wifi.sent.at(-1).answers[0].ttl], ["noyau.local", 0]);
+  assert.ok(wifi.isClosed);
+});
+
+test("a Firefox profile kept in another folder is cleaned too", async (t) => {
+  const pc = await computer(t), profile = path.join(pc.base, "elsewhere");
+  await fs.mkdir(path.join(pc.home, ".mozilla/firefox"), { recursive: true });
+  await fs.mkdir(profile);
+  await fs.writeFile(path.join(profile, "cert9.db"), "");
+  await fs.writeFile(path.join(pc.home, ".mozilla/firefox/profiles.ini"), `[Profile0]\nName=x\nIsRelative=0\nPath=${profile}\n`);
+  await switchOn(pc);
+  await switchOff(pc);
+  assert.ok(pc.calls.some((call) => call.includes(`sql:${profile} -D`)));
 });
