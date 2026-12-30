@@ -220,7 +220,7 @@ test("map: only visible projects, writes need write access, messages only reach 
   };
   const tmux = { list: async () => [{ id: "a1" }], submit: async (id, text, options) => { submitted.push([id, text, options.byPerson]); } };
   const call = await serve(t, (app) => app.use(mapRoutes({
-    agentMap, tmux, scopedProjects: (profileId) => (profileId === "alex" ? { p1: {} } : {}),
+    agentMap, tmux, reviveAgent: async (id) => (id === "archived" ? "a1" : null), scopedProjects: (profileId) => (profileId === "alex" ? { p1: {} } : {}),
     projectWritable: (profileId, id) => profileId === "alex" && id === "p1", sessionVisible: (profileId, id) => profileId === "alex" && id !== "hidden",
     sessionWritable: (profileId, id) => id !== "readonly",
   })));
@@ -240,7 +240,8 @@ test("map: only visible projects, writes need write access, messages only reach 
   assert.equal((await call("POST", "/api/map/agents/readonly/message", { body: { message: "hi" } })).status, 403);
   assert.equal((await call("POST", "/api/map/agents/stopped/message", { body: { message: "hi" } })).status, 409);
   assert.deepEqual((await call("POST", "/api/map/agents/a1/message", { body: { message: " hi " } })).data, { success: true, held: false });
-  assert.deepEqual([submitted, invalidated], [[["a1", "hi", true]], 1]);
+  assert.deepEqual((await call("POST", "/api/map/agents/archived/message", { body: { message: "back" } })).data, { success: true, held: false });
+  assert.deepEqual([submitted, invalidated], [[["a1", "hi", true], ["a1", "back", true]], 2]);
 });
 
 test("map message: refused at once over a covered composer, held only behind the person's own draft", async (t) => {
@@ -256,7 +257,7 @@ test("map message: refused at once over a covered composer, held only behind the
     },
   };
   const call = await serve(t, (app) => app.use(mapRoutes({
-    agentMap: { invalidate: () => {} }, tmux, scopedProjects: () => ({}), projectWritable: () => true, sessionVisible: () => true, sessionWritable: () => true,
+    agentMap: { invalidate: () => {} }, tmux, reviveAgent: async () => null, scopedProjects: () => ({}), projectWritable: () => true, sessionVisible: () => true, sessionWritable: () => true,
   })));
   const covered = await call("POST", "/api/map/agents/a1/message", { body: { message: "hi" } });
   assert.deepEqual([covered.status, covered.data.error], [409, "Message not sent: a menu is open."]);

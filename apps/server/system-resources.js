@@ -52,7 +52,7 @@ async function sessionIdFromEnv(pid) {
 // Browser or graphical app opened from an agent: often the user's own window, so it is left alone.
 const GUI_APP = /^(firefox|chrome|chromium|chromium-browse|google-chrome|brave|msedge|opera|thunderbird|code|electron|slack|discord)$/i;
 
-async function isGuiApp(table, pid) {
+export async function isGuiApp(table, pid) {
   const name = table.get(pid)?.name || "";
   const command = await readCmdline(pid);
   if (/--headless|headless_shell/.test(command) || /headless/i.test(name)) return false;

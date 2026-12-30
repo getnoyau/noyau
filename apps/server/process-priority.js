@@ -91,7 +91,7 @@ export async function demoteAgents(roots, { heavyNice = 10, ...options } = {}) {
 }
 
 // The CLI itself and its permanent helpers (Codex binary, status line, MCP servers, environment probes) aren't work.
-const HELPER_COMMAND = /@openai\/codex|claude-statusline|__CLAUDE_CODE_|\bmcp\b|mcp-server|-mcp\b/i;
+export const HELPER_COMMAND = /@openai\/codex|claude-statusline|__CLAUDE_CODE_|\bmcp\b|mcp-server|-mcp\b/i;
 
 // Commands still running under the agent (background shell, tester, build): putting it to sleep would kill them.
 export async function backgroundCommands(rootPid, { proc = platform.procRoot, tree = null, implementation = platform } = {}) {

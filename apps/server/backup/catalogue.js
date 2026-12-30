@@ -24,7 +24,7 @@ const DATA = new Map([
     prompt-recaps.json reminders.json provider-state.json quota-links.json quota-stats recipe-import-jobs.json retired-profiles.json
     reviews.json server.json sessions.json skills skills-meta.json skills-trash storage-maintenance.json subscription-shares.json
     subscriptions.json task-reviews.json teams.json thread-pins.json thread-settings.json todo-boards.json todo-seen.json
-    tracking upload-names.json usage-prices.json voice-aliases.json workflows listen-host-fresh-install.json listen-host-migration.json`).map((name) => [name.replace("~", " "), "core"]),
+    tracking unsent-drafts.json upload-names.json usage-prices.json voice-aliases.json workflows listen-host-fresh-install.json listen-host-migration.json`).map((name) => [name.replace("~", " "), "core"]),
   ...names("acp conversation-history project-chats sandbox-homes sandbox-accounts opencode").map((name) => [name, "conversations"]),
   ["uploads", "attachments"],
   ...names("project-files project-files-trash").map((name) => [name, "projectFiles"]),

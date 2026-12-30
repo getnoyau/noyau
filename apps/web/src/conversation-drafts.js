@@ -5,6 +5,8 @@ export function createConversationDraftStore({ storage, server, profile }) {
   const memory = new Map();
   const prefix = server && profile ? `noyau:conversation-draft:${encodeURIComponent(server)}:${encodeURIComponent(profile)}:` : null;
   const key = (id) => prefix ? prefix + encodeURIComponent(id) : null;
+  const listeners = new Set();
+  const isHeld = (value) => Boolean(value && (value.draft || value.attachments?.length || value.queue?.length));
   return {
     get(id) {
       if (memory.has(id)) return memory.get(id);
@@ -31,7 +33,24 @@ export function createConversationDraftStore({ storage, server, profile }) {
       };
       memory.set(id, safe);
       try { const k = key(id); if (k) { if (!safe.draft && !safe.attachments.length && !queueItems.length) storage.removeItem(k); else storage.setItem(k, JSON.stringify(safe)); } } catch { /* in-memory fallback when storage is blocked or full */ }
+      for (const listener of listeners) listener();
       return this;
+    },
+    /** Ids of the agents holding an unsent text, files or queued messages here. */
+    heldIds() {
+      const ids = new Set();
+      try {
+        for (let index = 0; prefix && index < storage.length; index += 1) {
+          const name = storage.key(index);
+          if (name?.startsWith(prefix)) ids.add(decodeURIComponent(name.slice(prefix.length)));
+        }
+      } catch { /* storage blocked: memory still answers */ }
+      for (const [id, value] of memory) if (isHeld(value)) ids.add(id); else ids.delete(id);
+      return [...ids].sort();
+    },
+    subscribe(listener) {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
     },
   };
 }

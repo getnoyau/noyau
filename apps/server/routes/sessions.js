@@ -80,6 +80,7 @@ export function sessionRoutes({
   projectWritable,
   projects,
   refusal,
+  reviveAgent,
   scratchDirectory,
   sessionHandover,
   sessionOwned,
@@ -151,7 +152,9 @@ export function sessionRoutes({
   // Send without an open conversation (incoming shares or the crash screen).
   router.post("/api/sessions/:id/message", async (request, response, next) => {
     try {
-      const id = request.params.id;
+      let id = request.params.id;
+      // Archived for inactivity while its conversation was still on this screen: the message brings it back.
+      if (validSessionId(id)) id = await reviveAgent(id, request.profile.id) || id;
       if (!validSessionId(id) || !sessionVisible(request.profile.id, id)) {
         return response.status(404).json({ error: "Agent not found." });
       }
@@ -160,7 +163,7 @@ export function sessionRoutes({
       if (!text || text.length > 20_000) return response.status(400).json({ error: "Invalid message." });
       if (await signInScreen?.(id)) return response.status(409).json({ error: "Finish signing in to the agent before sending a message." });
       await tmux.submit(id, text, { force: true, byPerson: true, steer: request.body?.steer === true });
-      response.set("Cache-Control", "no-store").json({ ok: true });
+      response.set("Cache-Control", "no-store").json({ ok: true, ...(id === request.params.id ? {} : { sessionId: id }) });
     } catch (error) {
       next(error);
     }

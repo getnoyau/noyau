@@ -7,7 +7,7 @@ One Node.js server per machine runs the agent CLIs in tmux and serves a React ap
 | Module | Path | Role |
 |---|---|---|
 | Server | `apps/server/` | Express 5 + WebSocket. Wires everything in `index.js`; HTTP handlers in `routes/`, business logic in `<area>-service.js` or `<area>/`, OS access in `platform/` |
-| Agent runtime | `apps/server/tmux.js`, `sessions/`, `engine-registry.js` | Launches each engine's CLI in a tmux pane, reads its transcript, switches accounts and engines |
+| Agent runtime | `apps/server/tmux.js`, `sessions/`, `engine-registry.js` | Launches each engine's CLI in a tmux pane, reads its transcript, switches accounts and engines. `SessionReset.archive` is the only way an agent is closed with its conversation; `agent-auto-archive.js` calls it for finished agents, unless `agent-keep-reasons.js` finds one |
 | Runner | `apps/runner/` | Signed bundle run by the isolated agent user; executes commands for the server over a socket (`protocol.mjs`) |
 | Web app | `apps/web/src/` | React 19, built by Vite into `dist/`. Views in `views/`, shared UI in `ui/`, locales in `locales/` |
 | Shared | `packages/shared/` | Pure logic used by server and web (protocols, permission modes, parsing). No Node-only or DOM-only dependency at import time |

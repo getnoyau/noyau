@@ -26,6 +26,7 @@ async function startNoyau(t, { directory, sessions, agentEnv = {}, cwd = directo
   };
   const store = { get: (id) => sessions[id], all: () => sessions };
   const agentCommunication = new AgentCommunicationService({ tmux, store, projects: { get: (id) => PROJECTS[id], all: () => PROJECTS } });
+  agentCommunication.closeAgent = (id) => tmux.kill(id);
   const app = express();
   app.use(express.json());
   app.use((request, _response, next) => { request.profile = { id: "alex" }; request.agentSessionId = request.get("authorization")?.replace("Bearer ", "") || null; next(); });

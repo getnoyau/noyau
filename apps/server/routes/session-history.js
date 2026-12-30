@@ -18,7 +18,7 @@ function countLabel(count, one, many = `${one}s`) {
 }
 
 // An agent's conversation and lifetime: fresh context, rewind, clearing, archives and closing.
-export function sessionHistoryRoutes({ LLM_PROXY_URL, accessToken, activeProfileIds, agentArchiveService, agentMap, aiFetch, aiJobs, assertLaunchAllowed, assertSessionOwned, assertSessionWritable, handover, missionBrowsers, profileService, screenControl, sessionOwned, sessionReset, store, tmux }) {
+export function sessionHistoryRoutes({ LLM_PROXY_URL, accessToken, activeProfileIds, agentArchiveService, agentMap, aiFetch, aiJobs, assertLaunchAllowed, assertSessionOwned, assertSessionWritable, handover, missionBrowsers, profileService, screenControl, sessionOwned, sessionReset, store, tmux, unsentDrafts }) {
   const router = createRouter();
   const nextPrompts = new NextPromptService({ url: LLM_PROXY_URL, fetchImpl: aiFetch.suggestions });
   const archivesOf = async (profileId) => (await agentArchiveService.list({ profileId })).map(archiveView);
@@ -126,6 +126,16 @@ export function sessionHistoryRoutes({ LLM_PROXY_URL, accessToken, activeProfile
     }
   });
 
+  // Each open device says which agents hold a text it has not sent: those are not archived by themselves.
+  router.put("/api/agents/drafts", async (request, response, next) => {
+    try {
+      await unsentDrafts.report(request.profile.id, request.body?.device, request.body?.agents);
+      response.json({ ok: true });
+    } catch (error) {
+      next(error);
+    }
+  });
+
   router.post("/api/agents/archives/:id/restore", async (request, response, next) => {
     try {
       const profileId = request.profile.id;
@@ -151,9 +161,7 @@ export function sessionHistoryRoutes({ LLM_PROXY_URL, accessToken, activeProfile
   router.post("/api/sessions/:id/archive", async (request, response, next) => {
     try {
       assertSessionOwned(request.profile.id, request.params.id);
-      const current = store.get(request.params.id);
-      if (!current) throw new Error("Noyau session not found.");
-      const archived = await sessionReset.archive(request.params.id, current);
+      const archived = await sessionReset.archive(request.params.id);
       response.json({ archived, archives: await archivesOf(request.profile.id) });
     } catch (error) {
       next(error);
@@ -175,8 +183,7 @@ export function sessionHistoryRoutes({ LLM_PROXY_URL, accessToken, activeProfile
         return response.status(204).end();
       }
       // Closing by hand also goes through the archive: the conversation can always be reopened. No archive, no closing ("Quit completely" still works).
-      await agentArchiveService.archive(id, store.get(id) || {}, { reason: "closed" });
-      await tmux.kill(id);
+      await sessionReset.archive(id);
       response.status(204).end();
     } catch (error) {
       next(error);

@@ -60,6 +60,16 @@ export async function processEnv(pid, { run = execFileAsync } = {}) {
   return text ? text.trim().split(/\s+/).filter((token) => /^[A-Za-z_][A-Za-z0-9_]*=/.test(token)) : null;
 }
 
+const ALL_ENV_MAX_BYTES = 64 * 1024 * 1024;
+
+// pid -> value of one variable. One ps for every process: asking one by one would start hundreds. Throws when it cannot tell.
+export async function processesWithEnv(name, { run = execFileAsync } = {}) {
+  const pattern = new RegExp(`(?:^|\\s)${name}=(\\S+)`);
+  const { stdout } = await run("ps", ["-E", "-axww", "-o", "pid=,command="], { maxBuffer: ALL_ENV_MAX_BYTES });
+  const lines = parsePsArgs(stdout);
+  return new Map(lines.map(({ pid, args }) => [pid, pattern.exec(args)?.[1]]).filter(([, value]) => value));
+}
+
 // lsof -F n: one « n<path> » line per file.
 export const parseLsofNames = (stdout) => String(stdout).split("\n").filter((line) => line.startsWith("n")).map((line) => line.slice(1));
 

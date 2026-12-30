@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import crypto from "node:crypto";
+import { cleanAutoArchive } from "./sessions/agent-auto-archive.js";
 import { existsSync } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -577,6 +578,7 @@ export class ProfileService {
       quotaResetNotify: input.quotaResetNotify === undefined ? cleanQuotaResetNotify(current.quotaResetNotify) : cleanQuotaResetNotify(input.quotaResetNotify, current.quotaResetNotify),
       homeWidgets: input.homeWidgets === undefined ? cleanHomeWidgets(current.homeWidgets) : cleanHomeWidgets(input.homeWidgets, current.homeWidgets),
       privateNotifications: input.privateNotifications === undefined ? current.privateNotifications === true : input.privateNotifications === true,
+      agentAutoArchive: cleanAutoArchive(input.agentAutoArchive === undefined ? current.agentAutoArchive : input.agentAutoArchive),
       passwordHash,
       passwordSalt,
       passwordUpdatedAt,

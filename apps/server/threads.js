@@ -110,7 +110,7 @@ export class ThreadService {
   async send(profileId, id, { message, callerName = null, outside = false, full = false, byPerson = false } = {}) {
     const text = String(message || "").trim();
     if (!text) throw fail("Message required.");
-    const agent = await this.resolve(profileId, id);
+    const agent = await this.agents.resolveForMessage(id, { profileId });
     // resolve() only checks visibility: a read share watches the thread, it never types into it.
     const access = this.agents.access;
     if (profileId && access && !access.sessionWritable(profileId, agent.sessionId)) throw fail(`“${agent.name}” is shared with you as read-only. You cannot send it messages.`, 403);

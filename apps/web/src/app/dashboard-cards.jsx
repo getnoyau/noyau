@@ -114,6 +114,11 @@ export function DashboardAgentCard({ session, onOpen, onEdit, onFavorite, onArch
 
 const ARCHIVES_SHOWN = 50;
 
+function archiveReason(archive) {
+  if (archive.reason === "inactive") return archive.inactiveDays > 1 ? tr("app.archivedInactiveDays", archive.inactiveDays) : tr("app.archivedInactiveDay");
+  return archive.closedBy ? tr("app.archivedClosedBy", archive.closedBy) : "";
+}
+
 export function AgentArchives({ onOpen, compact = false }) {
   const [archives, setArchives] = useState([]);
   const [open, setOpen] = useState(false);
@@ -191,6 +196,7 @@ export function AgentArchives({ onOpen, compact = false }) {
                 {[assistantMeta[archive.assistant]?.label || archive.assistant, archive.cwd ? ` ${archive.cwd.split("/").filter(Boolean).pop()}` : null, formatCommentDate(archive.archivedAt)].filter(Boolean).join(" · ")}
                 {archive.reason === "reaped" ? tr("app.closedOwn") : ""}
               </small>
+              {archiveReason(archive) && <small className="agent-archive-reason">{archiveReason(archive)}</small>}
             </div>
             <div className="agent-archive-actions">
               <button className="agent-archive-restore" aria-label={`Restaurer ${archive.name}`} onClick={() => restore(archive)} disabled={busy === archive.id} title={tr("app.resumeAgentThread")}>

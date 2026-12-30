@@ -120,6 +120,7 @@ const SESSION_PATTERN = /^[a-zA-Z0-9_-]{1,80}$/;
 // window_activity moves with pane output (session_activity only with client input): it tells whether a pane can have changed.
 const FORMATS = ["#{session_name}", "#{session_activity}", "#{session_windows}", "#{pane_current_command}", "#{pane_current_path}", "#{pane_pid}", "#{window_activity}"].join("\t");
 const STILL_PANE_MAX_AGE = 30_000;
+const SESSION_GONE = "session-gone";
 const CLAUDE_DESIGN_PROMPT = "You are a dedicated Claude Design agent. Handle design/UI/UX requests forwarded by other agents in the same project. Produce concrete results directly in the repository code: pages, CSS and components stay in the repo, never in Noyau shared files. Use Noyau shared files (node scripts/noyau-file.mjs put) only for generated images/assets, because users cannot open a /tmp/ path. Do not change business logic unless required for design.";
 
 export function validSessionId(id) {
@@ -219,6 +220,8 @@ export class TmuxController {
     /** Why nothing may write to an agent, set by the server. @type {((by: { byPerson?: boolean }) => Promise<Error | null>) | undefined} */ this.refusal;
     /** @type {((target: string) => Promise<void>) | undefined} */ this.memoryGate;
     /** @type {((id: string) => void) | undefined} */ this.onStopped;
+    /** Set by the server: the live session of an archived agent, brought back. @type {((id: string) => Promise<string | null>) | undefined} */ this.revive;
+    /** @type {Map<string, Promise<boolean>> | undefined} */ this.starting;
     // Set by the server: the person has just stopped this agent (sessions/agent-stop.js).
     /** @type {((id: string) => boolean) | undefined} */ this.isHeld;
     /** @type {((id: string, startedAt: number) => boolean) | undefined} */ this.stoppedSince;
@@ -1242,7 +1245,17 @@ export class TmuxController {
   // Automatic sends to one agent go one after the other and wait for the end of the user's draft (inputGate) and for a
   // free composer. They wait outside the submit lock: a person's own send (force) never queues behind a held message.
   // byPerson: written by a person, who puts the agent back to work after a stop.
-  async submit(id, text, { force = false, steer = false, byPerson = false } = {}) {
+  async submit(id, text, options = {}) {
+    try { return await this.submitTo(id, text, options); }
+    catch (error) {
+      // Refused before anything was typed. An agent archived for inactivity comes back to read its message.
+      const backId = error.code === SESSION_GONE && await this.revive?.(id);
+      if (!backId || backId === id) throw error;
+      return this.submitTo(backId, text, options);
+    }
+  }
+
+  async submitTo(id, text, { force = false, steer = false, byPerson = false } = {}) {
     const data = String(text || "").trim().slice(0, 50_000);
     if (!data) throw new Error("Empty message.");
     if (byPerson) this.releaseHold?.(id);
@@ -1266,7 +1279,7 @@ export class TmuxController {
   }
 
   async assertExists(id) {
-    if (!await this.exists(id)) throw new Error("Session not found.");
+    if (!await this.exists(id)) throw Object.assign(new Error("Session not found."), { code: SESSION_GONE });
   }
 
   // Each attempt takes the lock only to check and type; while the composer is covered, the lock stays free in between.
@@ -1337,6 +1350,7 @@ export class TmuxController {
 
   // One wake-up per agent even when several messages arrive during the relaunch.
   async wakeIfAsleep(id) {
+    if (this.starting?.has(id)) await this.starting.get(id);
     if (!this.store?.get(id)?.hibernatedAt || !this.wake) return false;
     const refused = await this.refusal?.({ byPerson: true });
     if (refused) throw refused;
@@ -1350,6 +1364,13 @@ export class TmuxController {
     })().finally(() => this.waking.delete(id)));
     await this.waking.get(id);
     return true;
+  }
+
+  // An agent just brought back: messages wait until its CLI takes them.
+  markStarting(id) {
+    const ready = this.waitReady(id).catch(() => false).finally(() => this.starting.delete(id));
+    (this.starting ||= new Map()).set(id, ready);
+    return ready;
   }
 
   // Two screens opening the same agent start it once; a relaunch that fails leaves its note in place.
@@ -1507,7 +1528,11 @@ export class TmuxController {
     try {
       await this.run(["kill-session", "-t", `=${id}`]);
     } catch (error) {
-      if (!/can't find session|no server running|failed to connect|error connecting/i.test(error.stderr || error.message)) throw error;
+      if (!/can't find session|no server running|failed to connect|error connecting/i.test(error.stderr || error.message)) {
+        // Still running: it must come back after a reboot like any other agent.
+        if (current) await this.store.set(id, { ...this.store.get(id), autoRestore: current.autoRestore, stopRequestedAt: current.stopRequestedAt ?? null });
+        throw error;
+      }
     }
     await this.store.remove(id);
     this.onStopped?.(id);

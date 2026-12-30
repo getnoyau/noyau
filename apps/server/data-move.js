@@ -42,7 +42,7 @@ export const PATHLESS_STATE = Object.freeze([
   "plugins/updates.json", "power-state.json", "profile-activity.json", "project-order.json", "provider-state.json",
   "push-subscriptions.json", "recipe-import-jobs.json", "reminders.json", "retired-profiles.json", "server.json",
   "storage-maintenance.json", "subscription-shares.json", "subscriptions.json", "teams.json", "thread-pins.json",
-  "todo-boards.json", "todo-seen.json", "update/check.json", "update/status.json", "update/service-upgrade.json", "upload-names.json", "usage-prices.json",
+  "todo-boards.json", "todo-seen.json", "update/check.json", "update/status.json", "update/service-upgrade.json", "unsent-drafts.json", "upload-names.json", "usage-prices.json",
   "vapid.json",
 ]);
 

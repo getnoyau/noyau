@@ -5,9 +5,10 @@ import { readJsonFile, writeJsonAtomic } from "./json-file.js";
 import { logEvent, swallow } from "./observability.js";
 
 const ARCHIVED_SETTINGS = ["description", "model", "engineEffort", "autonomy", "restrictions", "claudeAccountId", "autoClaudeSwitch", "missionParent", "core", "corePersonal",
-  "customCommand", "codexAccountId", "engineAccountId", "conversationId", "isolationRequired", "permissionPreset", "pinnedMessages", "screenControl", "screenPaused", "creatorId"];
+  "customCommand", "codexAccountId", "engineAccountId", "conversationId", "isolationRequired", "permissionPreset", "pinnedMessages", "screenControl", "screenPaused", "creatorId",
+  "outsideInput", "sharing", "worktree", "team", "autoSettle"];
 // Settings tmux.create does not take: written back on the restored agent.
-const REAPPLIED_SETTINGS = ["engineEffort", "autoClaudeSwitch", "conversationId", "pinnedMessages"];
+const REAPPLIED_SETTINGS = ["engineEffort", "autoClaudeSwitch", "conversationId", "pinnedMessages", "outsideInput", "sharing", "worktree", "team", "autoSettle"];
 
 // Something to lose if the archive goes: a displayed copy of the history, or the way back to the engine's own conversation.
 export function hasConversation(item) {
@@ -88,7 +89,8 @@ export class AgentArchiveService {
     });
   }
 
-  async archive(id, entry = {}, { reason = "closed" } = {}) {
+  // inactiveDays, closedBy: shown with the reason in the archived list.
+  async archive(id, entry = {}, { reason = "closed", inactiveDays = null, closedBy = null } = {}) {
     if (!id || typeof entry !== "object") return null;
     return this.enqueue(async () => {
       const archives = await this.read();
@@ -118,6 +120,8 @@ export class AgentArchiveService {
         hasHistory: Boolean(await this.histories?.archiveHistory(id, entry)) || Boolean(archives.find((item) => item.id === id)?.hasHistory),
         archivedAt: new Date().toISOString(),
         reason,
+        ...(inactiveDays ? { inactiveDays } : {}),
+        ...(closedBy ? { closedBy } : {}),
       };
       const next = this.trim([archivedItem, ...filtered], archivedItem.profileId);
       await this.write(next);

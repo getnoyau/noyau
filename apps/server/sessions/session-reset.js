@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import { hasConversation } from "../agent-archive-service.js";
 import { clearConversationCache, readAgentConversation, storedHistory } from "../agent-conversation.js";
 import { paneAgentState } from "../agent-status.js";
 import { freshStartPrompt, replaceContext, withoutThread } from "../fresh-start.js";
@@ -197,16 +198,27 @@ export class SessionReset {
   }
 
   // Keeps the conversation thread before closing, or a restore would start from scratch.
-  async archive(id, current) {
+  // The only way an agent is closed with its conversation kept: no archive, no closing.
+  // needsConversation: null, and nothing closed, when no conversation could be found to keep.
+  async archive(id, { needsConversation = false, ...details } = {}) {
+    const current = this.store.get(id);
+    if (!current) throw new Error("Noyau session not found.");
     if (current.core) throw new Error("Noyau base agent: cannot be archived.");
-    await this.agentMemory.capture(id, current);
-    let threadId = current.threadId || null;
-    if (!threadId && current.assistant === "codex") {
-      const live = (await this.tmux.list()).find((item) => item.id === id);
-      threadId = live ? await this.usage.discoverCodexThread(live.panePid, current).catch(() => null) : null;
-    }
-    const archived = await this.agentArchiveService.archive(id, { ...current, threadId }, { reason: "closed" });
+    await this.agentMemory.capture(id, current).catch(swallow("archive.memory"));
+    const entry = { ...current, ...await this.conversationIds(id, current) };
+    if (needsConversation && !hasConversation({ ...entry, settings: entry, hasHistory: (await storedHistory(entry)).length > 0 })) return null;
+    const archived = await this.agentArchiveService.archive(id, entry, details);
     await this.tmux.kill(id);
     return archived;
+  }
+
+  // Codex and Antigravity do not say which conversation they opened: it is looked up while they still run.
+  async conversationIds(id, current) {
+    const key = { codex: "threadId", antigravity: "conversationId" }[current.assistant];
+    if (!key || current[key]) return {};
+    const live = (await this.tmux.list()).find((item) => item.id === id);
+    if (!live?.panePid) return {};
+    const found = await (key === "threadId" ? this.usage.discoverCodexThread(live.panePid, current) : this.usage.discoverAntigravityConversation(live.panePid, live.cwd)).catch(() => null);
+    return found ? { [key]: found } : {};
   }
 }

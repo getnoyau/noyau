@@ -22,6 +22,11 @@ export class ThreadPinStore {
     return { favorite: Boolean(entry.favorite), threadRank: entry.threadRank ?? null };
   }
 
+  // By its owner or by anyone it is shared with.
+  isPinnedByAnyone(sessionId, metadata = {}) {
+    return Boolean(metadata.favorite) || Object.values(this.value).some((own) => own[pinKey(sessionId, metadata)]?.favorite);
+  }
+
   async set(profileId, sessionId, metadata, changes) {
     const key = pinKey(sessionId, metadata);
     const next = { ...this.view(profileId, sessionId, metadata), ...Object.fromEntries(PIN_FIELDS.filter((field) => field in changes).map((field) => [field, changes[field]])) };

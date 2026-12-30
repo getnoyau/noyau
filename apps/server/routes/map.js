@@ -2,7 +2,7 @@
 import express from "express";
 
 // /api/map : the agent map of a project, its scans and overrides, and messages sent to an agent from it.
-export function mapRoutes({ agentMap, tmux, scopedProjects, projectWritable, sessionVisible, sessionWritable }) {
+export function mapRoutes({ agentMap, tmux, reviveAgent, scopedProjects, projectWritable, sessionVisible, sessionWritable }) {
   const router = express.Router();
 
   function mapRequest(request, project = request.query.project, { write = false } = {}) {
@@ -94,7 +94,8 @@ export function mapRoutes({ agentMap, tmux, scopedProjects, projectWritable, ses
 
   router.post("/api/map/agents/:id/message", async (request, response, next) => {
     try {
-      const id = String(request.params.id);
+      let id = String(request.params.id);
+      id = await reviveAgent(id, request.profile.id) || id;
       const text = String(request.body?.message || "").trim().slice(0, 20_000);
       if (!text) throw Object.assign(new Error("Message required."), { statusCode: 400 });
       if (!sessionVisible(request.profile.id, id)) throw Object.assign(new Error("Agent not found."), { statusCode: 404 });

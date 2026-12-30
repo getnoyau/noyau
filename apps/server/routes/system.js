@@ -122,7 +122,7 @@ export function systemRoutes({ adminOnly, agentCommunication, agentIsolation, ag
     if (!current) throw new Error("Noyau session not found.");
     if (current.core) throw new Error("Noyau base agent: cannot be archived.");
     const { kill, spared } = await sessionProcesses(await processTable(), sessionId, await listPanePids(tmux, sessionId));
-    const archived = await archiveSession(sessionId, current);
+    const archived = await archiveSession(sessionId);
     const result = await terminateProcesses(kill);
     return { archived: Boolean(archived), name: current.name, spared, ...result };
   };

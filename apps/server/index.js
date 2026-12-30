@@ -101,6 +101,12 @@ import { loadUiSigningKey, uiBundleRoutes } from "./ui-bundle-routes.js";
 import { HandoverService } from "./handover.js";
 import { SessionReaper } from "./session-reaper.js";
 import { AgentArchiveService } from "./agent-archive-service.js";
+import { AgentAutoArchive } from "./sessions/agent-auto-archive.js";
+import { createKeepReason } from "./sessions/agent-keep-reasons.js";
+import { AgentProcesses } from "./sessions/agent-processes.js";
+import { AgentRevival } from "./sessions/agent-revival.js";
+import { UnsentDrafts } from "./sessions/unsent-drafts.js";
+import { hasUnpushedWork } from "./sessions/unpushed-work.js";
 import { BoardService, TASK_MODES } from "./board-service.js";
 import { TaskLifecycle, gitTurnChanges, isOpen } from "./task-lifecycle.js";
 import { TrackingService, MAX_REPORT_BYTES } from "./tracking-service.js";
@@ -1721,6 +1727,13 @@ const { memoryGuard } = startAgentMemoryGuard({ localLlm, promptWatcher, relaunc
 const agentToolsStatus = { status: (id, pane, session, metadata) => agentStatus(session, metadata, promptWatcher.isWaiting(id), Date.now(), pane) };
 const threadPins = await new ThreadPinStore(path.join(dataDir, "thread-pins.json")).load();
 const agentCommunication = new AgentCommunicationService({ modelCatalog: (engine) => engineCatalog.options(engine), engineQuota: { probe: async (engine, context) => { const health = await engineHealth.check(engine); return health.ok ? quotaSwitchService.engineQuota(engine, context) : { exhausted: false, failed: health.error }; }, allowed: (engine) => installedAssistants[engine] !== false && !adminDisabledEngines().includes(engine), priority: (profileId) => quotaSwitchService.creationRows(profileId || primaryProfileId) }, tmux, store, projects, handover, agentStatus: agentToolsStatus, workspaceRoot: root, projectFiles: projectFilesService, memory: agentMemory, projectSetup, access: { pinned: (profileId, id, metadata) => threadPins.view(profileId, id, metadata).favorite, sessionVisible: (...args) => sessionVisible(...args), sessionWritable: (...args) => sessionWritable(...args), projectVisible: (...args) => projectVisible(...args), projectWritable: (...args) => projectWritable(...args), assertLimits: (profileId, assistant) => assertProfileLimits(profileId, assistant), assertDirectory: (profileId, directory) => assertDirectoryAllowed(profileId, directory), defaultDirectory: (profileId, name) => (profileService.isAdmin(profileId) ? null : scratchDirectory(dataDir, name || "agent", undefined, undefined, profileId)) } });
+const agentRevival = new AgentRevival({ archives: agentArchiveService, store, tmux, projectName: (id) => projects.get(id)?.name || null, authorize: (profileId, archived) => assertLaunchAllowed(profileId, { cwd: archived.cwd, projectId: archived.projectId }) });
+agentCommunication.revival = agentRevival;
+tmux.revive = (id) => agentRevival.revive(id);
+// For the routes a person writes through: the new id of an agent that is no longer live under this one.
+const reviveAgent = async (id, profileId) => (store.get(id) ? null : agentRevival.revive(id, { profileId }));
+const unsentDrafts = new UnsentDrafts({ file: path.join(dataDir, "unsent-drafts.json") });
+await unsentDrafts.load().catch(swallow("unsent-drafts.load"));
 const threadService = new ThreadService({
   agents: agentCommunication, store, tmux, agentStatus: agentToolsStatus,
   resolveProject: (profileId, raw) => agentCommunication.visibleProjectId(raw, profileId),
@@ -1729,6 +1742,8 @@ const automations = new AutomationService({ file: path.join(dataDir, "automation
   // playbooks is created further down, called at run time.
   outsideSource: (task, source) => (source === "webhook" ? "webhook" : playbooks.commentWork().automationIds.includes(task.id) ? "comments" : null),
   markOutside: async (threadId, outsideInput) => {
+    // Archived for inactivity: brought back now, so that it is marked before the text reaches it.
+    if (!sessionIdsOfAgent(threadId).length) await agentRevival.revive(threadId);
     const found = Object.entries(store.all()).find(([id, entry]) => [id, entry.agentId, ...(entry.agentAliases || [])].includes(threadId));
     if (!found) return;
     await store.set(found[0], { ...found[1], outsideInput });
@@ -2729,7 +2744,14 @@ app.use("/api/agent-tools/claude-design", grantGate("agentTools"));
 app.use("/api/agent-tools/agents", grantGate("agentTools", (request) => agentCaller(request) && !ownMemory(request)));
 app.use("/api/agent-tools/team", grantGate("agentTools", agentCaller));
 
-app.use(isolatedAgentGate({ sessions: store, resolve: (target, profileId) => agentCommunication.resolve(target, { profileId }) }));
+app.use(isolatedAgentGate({ sessions: store, resolve: async (target, profileId) => {
+  try { return await agentCommunication.resolve(target, { profileId }); }
+  catch (error) {
+    const archived = await agentRevival.find(target, { profileId });
+    if (!archived) throw error;
+    return { sessionId: archived.id, isIsolated: archived.isolated };
+  }
+} }));
 
 // Engine hooks are called by local agents with the access key, not by account sessions.
 // Account sessions could otherwise rewrite another agent's state or transcript.
@@ -3126,8 +3148,7 @@ registerCopilotRoutes(app, {
     if (!validSessionId(id)) throw new Error("Agent not found.");
     assertSessionOwned(profileId, id);
     if (store.get(id)?.core) throw new Error("Noyau base agent: cannot be deleted.");
-    await agentArchiveService.archive(id, store.get(id) || {}, { reason: "closed" });
-    await tmux.kill(id);
+    await sessionReset.archive(id);
   },
   localLlm,
   restartSession: async (profileId, id) => {
@@ -3301,7 +3322,7 @@ async function sendAvatar(request, response, profile) {
 
 app.use(profileRoutes({ profileService, profileAvatars, primaryProfileId, isAdminRequest, ensureProfileRuntime, adminAudit, signOutEverywhere, resetProfileTodo, removeProfileEverywhere, sendAvatar }));
 
-app.use(systemRoutes({ adminOnly: primaryProfileOnly, agentCommunication, agentIsolation, agentUser, ownIsolationStatus, setOwnIsolation, archiveSession: (id, current) => sessionReset.archive(id, current), assertSessionOwned, commandSandbox, hardwareService, heavyReads, isAdminRequest, loopbackRequest, powerService, projects, root, sessionOwned, sessionVisible, store, systemResources, tmux }));
+app.use(systemRoutes({ adminOnly: primaryProfileOnly, agentCommunication, agentIsolation, agentUser, ownIsolationStatus, setOwnIsolation, archiveSession: (id) => sessionReset.archive(id), assertSessionOwned, commandSandbox, hardwareService, heavyReads, isAdminRequest, loopbackRequest, powerService, projects, root, sessionOwned, sessionVisible, store, systemResources, tmux }));
 app.use(storageRoutes({ storageUsage, storageMaintenance, categories: STORAGE_CATEGORIES, isAdminRequest, adminAudit }));
 app.use(backupRoutes({ backup: backupService, isOwner: (request) => request.profile?.id === primaryProfileId, adminAudit, restart: restartForRestore }));
 app.use(peerRoutes({ source: peers.source, keeper: peers.keeper, discover: peers.discover, takeover: peers.takeover, group: peers, auto: peers.auto, restart: restartForRestore, isOwner: (request) => request.profile?.id === primaryProfileId, adminAudit,
@@ -3468,7 +3489,7 @@ const listModules = (profileId) => heavyReads.get(`modules|${profileId}`, async 
   return { ...result, modules: result.modules.map(moduleKnowledgePayload) };
 }, { fresh: MODULE_LIST_FRESH_MS, maxStale: MODULE_LIST_MAX_STALE_MS });
 
-app.use(mapRoutes({ agentMap, tmux, scopedProjects, projectWritable, sessionVisible, sessionWritable }));
+app.use(mapRoutes({ agentMap, tmux, reviveAgent, scopedProjects, projectWritable, sessionVisible, sessionWritable }));
 
 const moduleTrackers = new ModuleTrackerStore(path.join(dataDir, "module-trackers"));
 app.use(moduleRoutes({ assertModuleWritable, buildGrantSecret, httpsOrigin, knowledgeService, listModules, moduleKnowledgePayload, moduleOwned, moduleService, moduleTrackers, moduleWritable, writableProjects }));
@@ -3803,7 +3824,7 @@ function browserAskOf(id) {
 }
 const conversationService = new ConversationService({ browserAsk: browserAskOf, CONTEXT_TRANSITION_MAX_MS, agentMap, autonomousAgents, dataDir, handover, mcpSignInPending, personalClaude, projectVisible, projects, promptWatcher, providerState, recoverExpiredClaude: (id) => claudeSignInRecovery.recoverExpired(id), restartHelpsClaude: (id) => claudeSignInRecovery.restartHelps(id), store, subagentReader, tmux, usage });
 const buildSessionsResponse = createSessionsView({ adminDisabledEngines, engineUpdates, hostQuotas: (profileId, codexState) => quotaSwitchService.hostQuotas(profileId, codexState), installedAssistants, logoUrl, missionOf: async (profileId, session, metadata) => (projectVisible(profileId, session.projectId) ? trackingService.missionOf(session.projectId, [metadata.agentId, session.id]).catch(() => null) : null), primaryProfileId, profileService, projects, promptWatcher, providerState, screenControlEnabled, sessionVisible, sessionWritable, store, subagentReader, subscriptions, threadPins, tmux, usage });
-app.use(sessionRoutes({ FULL_ACCESS_REFUSAL, assertDirectoryAllowed, assertProfileLimits, assertSessionOwned, assertSessionWritable, buildSessionsResponse, conversationService, dataDir, engineEntry, heavyReads, installedAssistants, agentStop, localLlm, logoUrl, profileService, projectImages, projectLogos, projectSetup, projectVisible, projectWritable, projects, refusal, scratchDirectory, sessionHandover, sessionOwned, sessionVisible, signInScreen, store, taskLifecycle, ticketToStart, tmux, usage, workspaceRoot }));
+app.use(sessionRoutes({ reviveAgent, FULL_ACCESS_REFUSAL, assertDirectoryAllowed, assertProfileLimits, assertSessionOwned, assertSessionWritable, buildSessionsResponse, conversationService, dataDir, engineEntry, heavyReads, installedAssistants, agentStop, localLlm, logoUrl, profileService, projectImages, projectLogos, projectSetup, projectVisible, projectWritable, projects, refusal, scratchDirectory, sessionHandover, sessionOwned, sessionVisible, signInScreen, store, taskLifecycle, ticketToStart, tmux, usage, workspaceRoot }));
 
 // One person's "not a question" choices: the primary keeps the legacy file, others their profile folder.
 const notQuestionStores = new Map();
@@ -4312,7 +4333,38 @@ const historyFolders = createHistoryFolders({
   claudeAccountsRoot: claudeAccounts.root,
 });
 const sessionReset = new SessionReset({ agentArchiveService, agentMap, agentMemory, conversationResponses: conversationService.responses, handover, historyFolders, interruptSession, store, subagentReader, tmux, todosView, usage });
-app.use(sessionHistoryRoutes({ LLM_PROXY_URL, accessToken, activeProfileIds, agentArchiveService, agentMap, aiFetch, aiJobs, assertLaunchAllowed, assertSessionOwned, assertSessionWritable, handover, missionBrowsers, profileService, screenControl, sessionOwned, sessionReset, store, tmux }));
+agentCommunication.closeAgent = (id, details) => sessionReset.archive(id, details);
+const agentProcesses = new AgentProcesses({ allPanePids: async () => (await tmux.run(["list-panes", "-a", "-F", "#{pane_pid}"])).stdout.split("\n").map(Number).filter((pid) => pid > 1) });
+const agentAutoArchive = new AgentAutoArchive({
+  store, tmux, archives: agentArchiveService,
+  close: (id, options) => sessionReset.archive(id, options),
+  settingOf: (profileId) => profileService.get(profileId || primaryProfileId)?.agentAutoArchive,
+  isHeld: () => outgoing.held(),
+  keepReason: createKeepReason({
+    tmux,
+    isPinned: (id, entry) => threadPins.isPinnedByAnyone(id, entry),
+    isScheduled: (id) => Object.values(automations.store.all()).some((task) => task.enabled && agentNames(id).includes(task.boundThread?.id)) || agentNames(id).some((name) => playbooks.runOfAgent(name)) || isCreatingKey(id),
+    isBusy: (id, entry) => migrations.has(id) || agentBusyNow(id, entry),
+    statusOf: async (session, entry) => agentStatus(session, entry, promptWatcher.isWaiting(session.id), Date.now(), await tmux.captureVisible(session.id)),
+    // Something of its own is in front of the person: a review, a mission question, a request on the screen or in its browser.
+    isWaitedFor: async (id, entry) => {
+      const names = agentNames(id);
+      if (missionBrowsers.sessions.get(id)?.ask || screenControl.pendingRequests().some((request) => request.sessionId === id)) return true;
+      if (!entry.projectId) return false;
+      if (reviews.list(entry.projectId, { status: "pending" }).some((item) => names.includes(item.createdBy?.agentId))) return true;
+      return (await trackingService.progressOf(entry.projectId, names)).some((board) => board.features.some((feature) => feature.status === "blocked" && feature.question));
+    },
+    messagesOf: async (entry) => (await readAgentConversation(entry, { handover, agentMap })).messages,
+    ignoredQuestions: (entry) => notQuestionsFor(entry.profileId || primaryProfileId).ignored(),
+    hasUnsent: (id) => inputGate.hasDraft(id) || inputGate.pending(id) > 0 || unsentDrafts.has(agentNames(id)),
+    isOpen: (id) => Boolean(terminalClients.get(id)?.size),
+    hasBackgroundWork: (id, entry, session) => projectScripts.list(id).length > 0 || previews.items.has(id) || missionBrowsers.sessions.has(id) || screenControl.sessions.has(id) || agentProcesses.hasWork(id, entry, session),
+    hasUnpushedWork,
+  }),
+});
+const autoArchiveMs = process.env.NODE_ENV === "test" && Number(process.env.NOYAU_AUTO_ARCHIVE_MS) > 0 ? Number(process.env.NOYAU_AUTO_ARCHIVE_MS) : undefined;
+outgoing.start("auto-archive", () => agentAutoArchive.start({ firstMs: autoArchiveMs, everyMs: autoArchiveMs }));
+app.use(sessionHistoryRoutes({ LLM_PROXY_URL, accessToken, activeProfileIds, agentArchiveService, agentMap, aiFetch, aiJobs, assertLaunchAllowed, assertSessionOwned, assertSessionWritable, handover, missionBrowsers, profileService, screenControl, sessionOwned, sessionReset, store, tmux, unsentDrafts }));
 app.use(sessionContextRoutes({ agentSettingsFile, assertSessionWritable, contextAudit, recordContextMarker, sessionReset, store, tmux }));
 
 // Return a JSON 404 for unknown API routes so newer clients do not receive Express's HTML page.

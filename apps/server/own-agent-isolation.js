@@ -185,7 +185,7 @@ export function isolatedAgentGate({ sessions, resolve }) {
       const target = decodeURIComponent(match[1]);
       const own = target === request.agentSessionId || target === caller.agentId;
       const found = own ? null : await resolve(target, request.profile?.id);
-      if (!own && !sessions.get(found.sessionId)?.isolated) return refuse("An isolated agent can only reach other isolated agents.");
+      if (!own && !(found.isIsolated ?? sessions.get(found.sessionId)?.isolated)) return refuse("An isolated agent can only reach other isolated agents.");
       // Another project would give it other folders, or no isolation at all.
       if (/\/assign-project\/?$/.test(request.path)) return refuse("An isolated agent cannot move an agent to another project.");
       return next();

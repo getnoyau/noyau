@@ -15,6 +15,7 @@ function harness({ states = ["working", "available"], transcript = [[], [{ role:
   const agents = {
     list: async () => [agent],
     resolve: async (id) => { if (!["a1", "Worker", "noyau-1"].includes(id)) throw new Error("introuvable"); return agent; },
+    resolveForMessage: (id) => agents.resolve(id),
     context: async () => ({ agent, messages: transcript[Math.min(transcriptIndex, transcript.length - 1)] }),
     create: async (options) => { created.push(options); return { agent: { ...agent, id: "a2", sessionId: "noyau-2", yolo: options.yolo !== false, model: null } }; },
     stop: async () => ({ success: true, stopped: "a1", name: "Worker" }),

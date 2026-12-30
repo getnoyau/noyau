@@ -419,6 +419,16 @@ export function SettingsView({ projects = [], sessions = [], permission, notific
     }
   }
 
+  async function chooseAutoArchive(value) {
+    try {
+      await api(`/api/profiles/${encodeURIComponent(profileId || activeProfile?.id || primaryAssigneeId())}`, { method: "PATCH", body: JSON.stringify({ agentAutoArchive: value }) });
+      if (onProfilesChanged) await onProfilesChanged();
+      announceSettingsSaved();
+    } catch (error) {
+      noyauAlert(tr("settings.errorUpdatingSettings", error.message));
+    }
+  }
+
   async function togglePrivateNotifications(on) {
     try {
       await api(`/api/profiles/${encodeURIComponent(profileId || activeProfile?.id || primaryAssigneeId())}`, { method: "PATCH", body: JSON.stringify({ privateNotifications: on }) });
@@ -508,6 +518,7 @@ export function SettingsView({ projects = [], sessions = [], permission, notific
       </SettingsSection>
       <SettingsSection id="agents" badge={isComputerMissing ? tr("computerSetup.marker") : ""} isAlert={isComputerMissing} group={tr("common.agents")} title={tr("settings.agentBehaviour")} description={tr("settings.contextReplyStyleHistory")}>
         <CoreAgentSettings/><ContextCompactSettings/><MemoryLevelSetting api={api}/><TerseRepliesSettings/><ComputerControlSettings api={api}/><MacPermissionsSettings api={api}/>
+        <article className="setting-select-row"><span className="setting-symbol"><AppIcon name="archive"/></span><div><strong>{tr("settings.autoArchive")}</strong><small>{tr("settings.autoArchiveHint")}</small></div><MenuSelect className="setting-select" value={activeProfile?.agentAutoArchive || "auto"} onChange={chooseAutoArchive} label={tr("settings.autoArchive")} options={[{ value: "auto", label: tr("common.automatic") }, { value: "1", label: tr("common.after1Day") }, { value: "3", label: tr("common.afterDays", 3) }, { value: "7", label: tr("common.afterDays", 7) }, { value: "off", label: tr("common.off") }]}/></article>
         <article>
           <span className="setting-symbol"><AppIcon name="trash"/></span>
           <div>

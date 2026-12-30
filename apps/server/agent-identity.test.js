@@ -30,6 +30,7 @@ function fixture() {
   };
   const projects = { get: (id) => id === "p1" ? { name: "Atlas", profileId: "owner" } : id === "p2" ? { name: "Noyau" } : null };
   const service = new AgentCommunicationService({ store, tmux, projects });
+  service.closeAgent = (id) => tmux.kill(id);
   return { entries, events, store, tmux, service };
 }
 

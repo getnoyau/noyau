@@ -66,6 +66,16 @@ export async function processEnv(pid, { proc = procRoot } = {}) {
   return fs.readFile(path.join(proc, String(pid), "environ"), "utf8").then((text) => text.split("\0").filter(Boolean), () => null);
 }
 
+// pid -> value of one variable, among the processes this user may read.
+export async function processesWithEnv(name, { proc = procRoot } = {}) {
+  const found = new Map();
+  for (const pid of await pids(proc)) {
+    const entry = (await processEnv(Number(pid), { proc }))?.find((item) => item.startsWith(`${name}=`));
+    if (entry) found.set(Number(pid), entry.slice(name.length + 1));
+  }
+  return found;
+}
+
 export async function processCwd(pid, { proc = procRoot } = {}) {
   return fs.readlink(path.join(proc, String(pid), "cwd")).catch(() => null);
 }

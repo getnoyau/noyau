@@ -116,6 +116,7 @@ test("macOS: ps, vm_stat, sysctl and lsof outputs parsed", async () => {
     "ps -axo": PS_LIST,
     "ps -axww": "  501 /Applications/Google Chrome.app/Contents/MacOS/Google Chrome\n  610 /Applications/Google Chrome.app/Contents/Frameworks/Helper (Renderer).app/x --type=renderer\n",
     "ps -ww -o args= -p 502": "/usr/local/bin/node /opt/claude --chrome\n",
+    "ps -E -axww": "  502 /usr/local/bin/node /opt/server.js HOME=/Users/x NOYAU_SESSION_ID=abc TERM=xterm\n  503 /bin/zsh HOME=/Users/x\n",
     "ps -E": "/usr/local/bin/node /opt/claude NOYAU_SESSION_ID=abc HOME=/Users/x\n",
     "ps -o lstart=": "Thu Nov 26 10:00:00 2026\n",
     "lsof -a": "p502\nfcwd\nn/Users/x/projet\n",
@@ -129,6 +130,8 @@ test("macOS: ps, vm_stat, sysctl and lsof outputs parsed", async () => {
   assert.equal((await darwin.listCommands({ run })).length, 2);
   assert.deepEqual(await darwin.processArgs(502, { run }), ["/usr/local/bin/node", "/opt/claude", "--chrome"]);
   assert.deepEqual(await darwin.processEnv(502, { run }), ["NOYAU_SESSION_ID=abc", "HOME=/Users/x"]);
+  assert.deepEqual([...await darwin.processesWithEnv("NOYAU_SESSION_ID", { run })], [[502, "abc"]]);
+  await assert.rejects(darwin.processesWithEnv("NOYAU_SESSION_ID", { run: fakeRun({}) }));
   assert.equal(await darwin.processCwd(502, { run }), "/Users/x/projet");
   assert.deepEqual(await darwin.openFiles(502, { run }), ["/tmp/rollout-y.jsonl"]);
   assert.deepEqual(await darwin.childPids(501, { run }), [502]);

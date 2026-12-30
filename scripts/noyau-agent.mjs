@@ -505,7 +505,7 @@ try {
   Without --assistant, Noyau picks the first engine/account with quota (codex > claude > antigravity). With --assistant,
   an engine out of quota falls back to the next one with quota; add --engine-strict only when the founder named the engine.
 - assign <agent> <project>   : Assign an existing agent to a project by name or ID.
-- stop <agent>              : Stop and remove a Noyau agent.
+- stop <agent>              : Archive the agent's conversation, then close it (it can be restored from the archived agents). Close the agents you created once their work is merged or delivered.
 - restart <agent>           : Relaunch an idle agent on the same conversation (after a new sign-in, or when its CLI is stuck).
 - engine <agent> <claude|codex|antigravity> [--model <id>] [--effort <level>] [--account <id>]
                             : Move the agent to another engine; it keeps its ID, memory and conversation.

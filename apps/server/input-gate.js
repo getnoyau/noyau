@@ -26,6 +26,11 @@ export class InputGate {
     return age < this.settleMs;
   }
 
+  // Text typed in its terminal and not sent, however long ago.
+  hasDraft(id) {
+    return Boolean(this.drafts.get(id)?.draft);
+  }
+
   pending(id) {
     return this.waiting.get(id) || 0;
   }

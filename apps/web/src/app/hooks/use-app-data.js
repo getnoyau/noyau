@@ -20,6 +20,7 @@ import { projectFromAddress } from "../project-address.js";
 import { preloadProjectImage } from "../project-icons.jsx";
 import { applyInstallIdentity, applyTheme } from "../theme.js";
 import { cachedView, storeView } from "../view-cache.js";
+import { useDraftReport } from "./use-draft-report.js";
 
 const PRESENCE_PING_MS = 20_000;
 const PRESENCE_INPUT = ["pointerdown", "pointermove", "keydown", "wheel", "touchstart", "focus"];
@@ -82,6 +83,7 @@ export function useAppData({ auth, setAuth, offlineMode, profileId, setProfileId
     () => createConversationDraftStore({ storage: localStorage, server: draftServer, profile: profileId }),
     [profileId, draftServer],
   );
+  useDraftReport(conversationDrafts, profileId);
 
   const refresh = useCallback(async () => {
     const expectedProfile = activeProfileId();

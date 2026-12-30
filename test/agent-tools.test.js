@@ -119,6 +119,8 @@ test("AgentCommunicationService resolves project by name and assigns agent", asy
     store: mockStore,
     projects: mockProjects,
   });
+  const closed = [];
+  service.closeAgent = async (id) => { closed.push(id); };
 
   const assignRes = await service.assignProject("Traductions", "Atlas");
   assert.equal(assignRes.success, true);
@@ -127,5 +129,6 @@ test("AgentCommunicationService resolves project by name and assigns agent", asy
 
   const stopRes = await service.stop("Traductions");
   assert.equal(stopRes.success, true);
-  assert.equal(killed, "agent-123");
+  assert.equal(stopRes.archived, true);
+  assert.deepEqual([closed, killed], [["agent-123"], null], "the shared closing stops it, not the command");
 });

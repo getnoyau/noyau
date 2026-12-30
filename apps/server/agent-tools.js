@@ -59,6 +59,10 @@ export class AgentCommunicationService {
     this.tmux = tmux;
     /** @type {((sessionId: string) => string | null) | null} who outside the owner can write to that agent */
     this.outsideInputOf = null;
+    /** @type {((sessionId: string, details: any) => Promise<any>) | null} archives then stops (SessionReset.archive), set by the server */
+    this.closeAgent = null;
+    /** @type {import("./sessions/agent-revival.js").AgentRevival | null} */
+    this.revival = null;
     // modelCatalog(engine) -> { models }: the engine's real model list, so an agent cannot launch an invented model.
     this.modelCatalog = modelCatalog;
     // { probe(engine, { profileId }), allowed(engine) }: picks an engine with quota for new agents.
@@ -139,6 +143,17 @@ export class AgentCommunicationService {
     return resolveAgentTarget(agents, target, { callerProjectId: caller ? caller.projectId || null : undefined, project: cleanString(project, 120) || null });
   }
 
+  // For a message: an agent archived for inactivity comes back to read it.
+  async resolveForMessage(query, options = {}) {
+    try { return await this.resolve(query, options); }
+    catch (error) {
+      if (!this.revival || ![404, undefined].includes(error.statusCode)) throw error;
+      const archived = await this.revival.find(cleanString(query, 120), options);
+      const agent = await this.resolve(archived ? await this.revival.restore(archived) : query, options);
+      return { ...agent, isRevived: Boolean(archived) };
+    }
+  }
+
   assertIsolatedTarget(caller, { project, cwd }) {
     const refused = (message) => Object.assign(new Error(message), { statusCode: 403, code: "isolated-agent" });
     if ((project || null) !== (caller.projectId || null)) throw refused("An isolated agent can only start agents in its own project.");
@@ -212,7 +227,7 @@ export class AgentCommunicationService {
     const text = cleanString(message, 50000);
     if (!text) throw new Error("Message to send is required.");
 
-    const target = await this.resolve(query, { profileId, callerSessionId, project });
+    const target = await this.resolveForMessage(query, { profileId, callerSessionId, project });
     if (callerSessionId) {
       const callerStored = this.store ? this.store.get(callerSessionId) : null;
       const callerAgentId = agentIdentity(callerSessionId, callerStored || {}, this.store).agentId;
@@ -243,6 +258,7 @@ export class AgentCommunicationService {
     return {
       success: true,
       held,
+      ...(target.isRevived ? { revived: `"${target.name}" was archived for inactivity: it is back, under ID ${target.id}.` } : {}),
       target: {
         id: target.id,
         sessionId: target.sessionId,
@@ -596,17 +612,21 @@ export class AgentCommunicationService {
     return Object.entries(this.projects.all()).filter(([id]) => !profileId || !this.access || this.access.projectVisible(profileId, id)).map(([id, p]) => `"${p.name}" (${id})`).join(", ") || "none";
   }
 
-  async stop(query, { profileId = null } = {}) {
+  // Same closing as in the app: the conversation is archived first, and nothing stops when it cannot be.
+  async stop(query, { profileId = null, callerSessionId = null } = {}) {
     const agent = await this.resolve(query, { profileId });
     this.assertOwned(agent, profileId);
     if (this.store && this.store.get(agent.sessionId)?.core) {
       throw new Error("Noyau base agent: cannot be deleted.");
     }
-    await this.tmux.kill(agent.sessionId);
+    if (!this.closeAgent) throw new Error("Archiving is unavailable: the agent was not stopped.");
+    const closedBy = callerSessionId && callerSessionId !== agent.sessionId ? this.store?.get(callerSessionId)?.name || null : null;
+    await this.closeAgent(agent.sessionId, { closedBy });
     return {
       success: true,
       stopped: agent.id,
       name: agent.name,
+      archived: true,
     };
   }
 

@@ -16,6 +16,7 @@ export const listCommands = async () => [];
 export const processCommand = async () => "";
 export const processArgs = async () => [];
 export const processEnv = async () => null;
+export const processesWithEnv = async () => new Map();
 export const processCwd = async () => null;
 export const childPids = async () => [];
 export const openFiles = async () => [];

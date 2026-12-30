@@ -50,6 +50,8 @@ export class SessionReaper {
       this.seen.add(id);
       this.missingSince.delete(id);
     }
+    // No record any more: closed on purpose. Several agents archived in a row are not a lost server.
+    for (const id of [...this.seen]) if (!liveIds.has(id) && !this.store.get(id)) this.forget(id);
     const missing = [...this.seen].filter((id) => !liveIds.has(id));
     const vanished = missing.filter((id) => !this.missingSince.has(id));
     if (liveIds.size && !this.isServerKept) this.isServerKept = await Promise.resolve(this.tmux.keepServer?.()).then(Boolean, () => false);
@@ -66,10 +68,7 @@ export class SessionReaper {
     for (const id of [...this.seen]) {
       if (liveIds.has(id)) continue;
       const entry = this.store.get(id);
-      if (!entry) {
-        this.forget(id);
-        continue;
-      }
+      if (!entry) continue;
       // Permission switch or restart in progress: the session is coming back, touch nothing.
       if (this.isMigrating(id) || this.isProtected(entry)) continue;
       const since = this.missingSince.get(id);
