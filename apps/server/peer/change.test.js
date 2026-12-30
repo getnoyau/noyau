@@ -213,34 +213,59 @@ test("a copy asked for while the last one is being written down still runs", asy
 });
 
 /** A source whose runs answer what `answers` says, in turn: true, false (ran and failed) or null (refused to start). */
-function asked({ answers = [] } = {}) {
+function asked({ answers = [], ids = ["a"] } = {}) {
+  const destinations = ids.map((id) => ({ id, paused: false, lastFullAt: new Date().toISOString() }));
   const source = { runs: [], waiting: "", queued: new Set(), disk: false, short: false, tellRemoved: async () => {}, alerts: async () => {},
-    saved: async () => ({ destinations: [{ id: "a", lastFullAt: new Date().toISOString() }] }), busy: () => source.disk, update: async () => {},
+    saved: async () => ({ destinations }), busy: () => source.disk, update: async () => {},
     run: async (id, { complete }) => { source.runs.push({ id, complete: complete === true }); return answers.length ? answers.shift() : true; } };
   // Already copied, and nothing moved since: only what the owner asks for starts.
   const watch = { seq: 1, changedAt: 0, pass: async () => {}, take: () => {}, settling: () => false, unchangedSince: () => new Set() };
   const schedule = new PeerSchedule({ source, watch, battery: async () => false, short: async () => source.short });
-  schedule.copied.set("a", 1);
+  for (const id of ids) schedule.copied.set(id, 1);
   const tick = async () => { await schedule.tick(); await schedule.idle(); };
-  return { source, schedule, tick };
+  return { source, schedule, tick, destinations };
 }
 
-test("a copy asked for waits out short memory, shown as queued, and runs once", async () => {
+test("a copy asked for under short memory starts at once, and no scheduled one does", async () => {
+  const { source, schedule, tick, destinations } = asked({ ids: ["a", "b"] });
+  source.short = true;
+  // Due for the schedule: its full pass is old.
+  destinations[1].lastFullAt = "1970-01-01T00:00:00.000Z";
+  await tick();
+  assert.equal(source.runs.length, 0);
+  schedule.request("a");
+  await schedule.idle();
+  await tick();
+  assert.deepEqual(source.runs, [{ id: "a", complete: false }]);
+});
+
+test("a copy asked for during the disk backup runs once at the next pass, short memory or not", async () => {
   const { source, schedule, tick } = asked();
   source.disk = true;
   schedule.request("a", { complete: true });
+  schedule.request("a");
+  assert.deepEqual([...source.queued], ["a"]);
   source.disk = false;
   source.short = true;
   await tick();
+  await tick();
   assert.equal(source.waiting, "memory");
-  assert.deepEqual([...source.queued], ["a"]);
-  assert.equal(source.runs.length, 0);
-  schedule.request("a");
-  assert.equal(source.runs.length, 0, "short memory starts nothing");
-  source.short = false;
-  await tick();
-  await tick();
   assert.deepEqual(source.runs, [{ id: "a", complete: true }], "once, and still the complete check");
+});
+
+test("a copy still waiting for a computer paused meanwhile is dropped", async () => {
+  for (const short of [false, true]) {
+    const { source, schedule, tick, destinations } = asked({ ids: ["a", "b"] });
+    source.disk = true;
+    schedule.request("a");
+    destinations[0].paused = true;
+    source.short = short;
+    await tick();
+    assert.deepEqual([...source.queued], []);
+    source.disk = false;
+    await tick();
+    assert.equal(source.runs.length, 0, `never copied, short memory ${short}`);
+  }
 });
 
 test("a copy asked for that is refused its start runs later, not at once", async () => {

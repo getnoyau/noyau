@@ -62,9 +62,16 @@ export class PeerSchedule {
     // Short of memory: nothing heavy starts, and the screen says why.
     this.source.waiting = short ? "memory" : "";
     if (!short) return this.copy(active);
-    // What the pass would start is found again later; what the owner asked for is not, so it waits here.
-    this.queue = this.queue.filter((entry) => entry.complete !== undefined);
-    this.source.queued = new Set(this.queue.map((entry) => entry.id));
+    // What the pass would start is found again later. What the owner asked for is not, and short memory does not stop it.
+    this.queue = this.#asked(active);
+    this.pump();
+  }
+
+  /** What the owner asked for and still waits, for machines still active, each free to be tried again. */
+  #asked(active) {
+    const asked = this.queue.filter((entry) => entry.complete !== undefined && active.some((item) => item.id === entry.id));
+    for (const entry of asked) entry.held = false;
+    return asked;
   }
 
   async copy(active) {
@@ -75,10 +82,9 @@ export class PeerSchedule {
     const full = (item) => !this.copied.has(item.id) || this.now() - Date.parse(item.lastFullAt || "1970-01-01") >= DAY;
     const behind = (item) => this.copied.has(item.id) && this.watch.changedAt > this.copied.get(item.id) && !this.watch.settling(this.interval);
     // What the owner asked for stays in front; then healthy machines, the longest without a copy first.
-    const asked = this.queue.filter((entry) => entry.complete !== undefined);
+    const asked = this.#asked(active);
     const due = active.filter((item) => !waiting(item) && !this.active.has(item.id) && !asked.some((entry) => entry.id === item.id) && (full(item) || behind(item) || retry(item)))
       .sort((a, b) => Number(Boolean(a.lastError)) - Number(Boolean(b.lastError)) || String(a.lastGoodAt || "").localeCompare(String(b.lastGoodAt || "")));
-    for (const entry of asked) entry.held = false;
     this.queue = [...asked, ...due.map((item) => ({ id: item.id, whole: full(item), suspect: Boolean(item.lastError) }))];
     // The disk or NAS backup goes first: what changed stays noted until a copy can start.
     if (this.queue.length && !this.source.busy()) this.watch.take();
@@ -100,7 +106,7 @@ export class PeerSchedule {
    * has lasted long gives up its slot: never more than MAX_RUNNING, whatever hangs.
    */
   pump() {
-    if (!this.source.busy() && this.source.waiting !== "memory") {
+    if (!this.source.busy()) {
       const slots = this.onBatteryNow ? 1 : SLOTS;
       for (const entry of [...this.queue]) {
         if (this.active.size >= MAX_RUNNING) break;
