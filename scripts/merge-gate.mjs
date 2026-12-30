@@ -299,7 +299,7 @@ async function gate({ sha, base, isFailFast = false, only = null, onlySpecs = nu
   const isSiteChanged = changed.some((file) => SITE_SOURCES.test(file) && !VERSION_FILES.test(file));
   const siteSpecs = specs === "all" || isSiteChanged ? SITE_SPECS : SITE_SPECS.filter((file) => specs.includes(file));
   const appSpecs = specs === "all" ? [] : specs.filter((file) => !SITE_SPECS.includes(file));
-  await step("browsers", command(["npx", "playwright", "install", "chromium"]), { isFatal: true });
+  await step("browsers", command(["npx", "playwright", "install", "chromium", "webkit"]), { isFatal: true });
   const tested = readTested(sha, base, specs);
   const isReuseAllowed = canReuse && !fullReason;
   const proven = isReuseAllowed ? findProven(tested, ["e2e"], reuseProblem) : { problem: fullReason };

@@ -199,6 +199,8 @@ async function create() {
   const { sshKey } = readJson(process.env.NOYAU_SUITES_CONFIG || path.join(os.homedir(), ".config", "noyau", "suites.json"), {});
   if (!sshKey) throw new Error("no sshKey in suites.json (docs/auto-suites.md)");
   const key = execFileSync("ssh-keygen", ["-y", "-f", sshKey], { encoding: "utf8" }).trim();
+  // A new machine has a new host key: the old one would make ssh refuse it.
+  fs.rmSync(path.join(HOME, "known_hosts"), { force: true });
   const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   execFileSync("limactl", ["create", "--tty=false", `--name=${VM}`, "--set", `.param.Key = ${JSON.stringify(key)} | .param.Timezone = ${JSON.stringify(timezone)}`, path.join(FILES, "lima.yaml")], { env: ENV, stdio: "inherit" });
   console.log(`To reach it with ssh, git and rsync, add to ~/.ssh/config:\n${sshAlias()}`);

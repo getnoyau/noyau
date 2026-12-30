@@ -4,19 +4,25 @@
 set -euo pipefail
 NODE_VERSION=v22.23.5
 NODE_SHA256=2babb9eb5264860d540849f4b064a6fbdebcdc323657d9d382ce23d313fd5e09
-READY=/var/lib/noyau-tests-ready-1
+READY=/var/lib/noyau-tests-ready-2
 
 if [ ! -e "$READY" ]; then
   # Temporary files go to the disk: in memory they would take the browsers' share.
   systemctl mask --now tmp.mount || true
   timedatectl set-timezone "$PARAM_Timezone"
   export DEBIAN_FRONTEND=noninteractive
+  # Chrome and the Java compiler: without them, or without the dialog and window tools below, tests skip instead of failing.
+  curl -fsSL https://dl.google.com/linux/linux_signing_key.pub -o /etc/apt/keyrings/google-chrome.asc
+  echo "deb [arch=arm64 signed-by=/etc/apt/keyrings/google-chrome.asc] https://dl.google.com/linux/chrome/deb/ stable main" > /etc/apt/sources.list.d/google-chrome.list
   apt-get update -q
   apt-get install -qy --no-install-recommends build-essential git tmux zsh rsync curl ca-certificates jq zip unzip xz-utils gnupg python3 python3-gi \
-    nftables bubblewrap xvfb gnome-keyring libsecret-1-0 at-spi2-core language-pack-en \
+    nftables bubblewrap google-chrome-stable openjdk-21-jdk-headless xvfb x11-utils zenity gcr gir1.2-gtk-3.0 gir1.2-atspi-2.0 gnome-keyring libsecret-1-0 at-spi2-core language-pack-en \
     fonts-liberation fonts-liberation-sans-narrow fonts-dejavu-core fonts-dejavu-mono fonts-noto-core fonts-noto-cjk fonts-noto-color-emoji fonts-noto-mono \
     fonts-freefont-ttf fonts-inter fonts-jetbrains-mono fonts-ipafont-gothic fonts-tlwg-loma-otf fonts-unifont fonts-wqy-zenhei fonts-crosextra-caladea fonts-crosextra-carlito
   systemctl disable --now apt-daily.timer apt-daily-upgrade.timer unattended-upgrades 2>/dev/null || true
+  # Off by default outside a desktop: Chrome would then show nothing to the screen reader under test.
+  printf '[org.gnome.desktop.interface]\ntoolkit-accessibility=true\n' > /usr/share/glib-2.0/schemas/90_noyau-tests.gschema.override
+  glib-compile-schemas /usr/share/glib-2.0/schemas
   # No sudo, no extra group: this account runs the tests.
   id noyau >/dev/null 2>&1 || useradd --create-home --shell /bin/bash noyau
   loginctl enable-linger noyau
@@ -30,7 +36,7 @@ if [ ! -e "$READY" ]; then
   tar -xJf "$archive" -C /home/noyau/ci-node --strip-components=1 --no-same-owner
   chown -R noyau: /home/noyau/ci-node; rm -f "$archive"
   # The system libraries of the browsers; the browsers themselves are installed by the runs.
-  PATH="/home/noyau/ci-node/bin:$PATH" npx --yes playwright@1.65.1 install-deps chromium
+  PATH="/home/noyau/ci-node/bin:$PATH" npx --yes playwright@1.65.1 install-deps chromium firefox webkit
   touch "$READY"
 fi
 
