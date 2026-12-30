@@ -1,0 +1,10 @@
+;; What the process that carries the test machine's network may reach, enforced by macOS: root inside the machine cannot change it.
+;; Web only (names are resolved by macOS), and nothing on this Mac under any of its addresses, except the machine's own ssh port.
+;; One rule per line: grouped, or with a udp rule, macOS ignores some of them. test-vm.mjs checks both directions at each start.
+(version 1)
+(allow default)
+(deny network-outbound (remote ip "*:*"))
+(allow network-outbound (remote tcp "*:443"))
+(allow network-outbound (remote tcp "*:80"))
+(deny network-outbound (remote ip "localhost:*"))
+(allow network-outbound (remote tcp "localhost:45022"))

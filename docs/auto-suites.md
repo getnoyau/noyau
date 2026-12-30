@@ -26,7 +26,7 @@ The full suite runs on main each night at 02:00 (local time of the CI machine, a
 
 ## Setup
 
-The machine stays out of the repo (exported publicly): `~/.config/noyau/suites.json` on this server holds `host` (`user@address`), `name` (shown in summaries), `sshKey` and `integrator` (agent id). `NOYAU_SUITES_CONFIG` points elsewhere. The CI user needs node in `~/ci-node/bin`, lingering enabled and Playwright's system libraries.
+The machine stays out of the repo (exported publicly): `~/.config/noyau/suites.json` on this server holds `host` (`user@address`), `name` (shown in summaries), `sshKey` and `integrator` (agent id). `onDemand: true` is for a machine started for each run (`docs/test-vm.md`): the poll then leaves it alone, so there is no nightly run. `NOYAU_SUITES_CONFIG` points elsewhere. The CI user needs node in `~/ci-node/bin`, lingering enabled and Playwright's system libraries.
 
 ## Flow
 

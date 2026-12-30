@@ -1,0 +1,33 @@
+# Test machine on a Mac
+
+A Linux arm64 virtual machine that runs the heavy tests on the Mac that also runs the live server. It starts with the first connection, stops when nobody uses it, and never starts at boot. Needs Lima 2.3 (`brew install lima`).
+
+| Command | Effect |
+|---|---|
+| `node scripts/test-vm.mjs create` | Makes the machine, once, and prints the ssh alias to add. |
+| `node scripts/test-vm.mjs run -- '<command>'` | Starts it if needed, runs the command under the machine's lock, gives its exit code. |
+| `node scripts/test-vm.mjs start` or `stop` | By hand. A stop also starts again what was paused. |
+| `node scripts/test-vm.mjs status` | State and available memory, as JSON. |
+
+To make it the test machine of the queue, the suites and the skills: add the alias to `~/.ssh/config`, then set `"host": "noyau@noyau-tests"` and `"onDemand": true` in `~/.config/noyau/suites.json`. Nothing else holds an address.
+
+## Before and during a run
+
+- Not started under 12 GB of available memory: it waits up to 15 minutes, then refuses.
+- The machine runs at low priority (nice 10), with at most 10 processors and 8 GB (`scripts/test-vm/lima.yaml`).
+- Every 2 s a watcher reads memory, swap and the live server's response time. It stops the machine under 3.5 GB available (the live server puts idle agents to sleep under 2.5 GB), on new swap, or when an answer takes over five times its usual time for 30 s. Samples: `~/.lima-tests/samples.jsonl`; reasons: `~/.lima-tests/test-vm.log`.
+- It also stops the machine 2 minutes after the last connection, so a killed run leaves nothing. launchd starts the watcher again if it is killed. Work left running without a connection is stopped too.
+- `~/.config/noyau/test-vm.json`, optional: `pause` (launchd labels stopped during a run and always started again), `liveUrls` (what must stay fast).
+
+## Isolation
+
+The machine runs code from every branch, so it must not reach anything of the Mac.
+
+| Barrier | What it stops |
+|---|---|
+| No shared folder, no port forwarded, no ssh agent | the home folder, the secrets |
+| `hostLoopback: false` (Lima) | the ports of the Mac's own address, databases included |
+| `scripts/test-vm/host.sb`, a macOS sandbox on the process that carries the network | the Mac under its other addresses, and everything but web ports elsewhere; root inside the machine cannot lift it |
+| Firewall inside the machine, test account without sudo | the local network |
+
+Each start tests the sandbox in both directions and refuses to go on if the Mac can be reached, or the web cannot. Left open: root inside the machine can open web pages (ports 80 and 443) of the local network; the test account cannot.

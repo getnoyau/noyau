@@ -1,0 +1,21 @@
+# Test machine on a Mac (docs/test-vm.md). It runs code from every branch: no folder of the Mac, no port of the Mac, no Docker.
+# KEY and TIMEZONE are filled in by scripts/test-vm.mjs create.
+minimumLimaVersion: 2.3.0
+base: template:_images/ubuntu-26.04
+vmType: vz
+arch: aarch64
+cpus: 10
+memory: 8GiB
+disk: 60GiB
+plain: true
+mounts: []
+containerd: { system: false, user: false }
+user: { name: keeper }
+ssh: { localPort: 45022, loadDotSSHPubKeys: false, forwardAgent: false }
+# The Mac's own ports, databases included, are unreachable from the machine. host.sb covers the Mac's network address.
+networkOpts: { hostLoopback: false }
+propagateProxyEnv: false
+param: { Key: "", Timezone: "UTC" }
+provision:
+- mode: system
+  file: ./provision.sh

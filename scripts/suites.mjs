@@ -32,11 +32,12 @@ const USAGE = `Usage: node scripts/suites.mjs <command>
   poll                   One pass: send main's head for the nightly run, report finished runs.
   watch [--interval s]   Poll forever (the ${POLL_UNIT_NAME} user unit runs this).
   enqueue <branch> [sha] Queue a branch now (sha defaults to its head on origin), integrate/* included.
+  shell '<command>'      Run a command on ${HOST_NAME}, whatever its address; stdin and stdout go through.
   cancel <branch|all>    Drop a branch's queued job and stop it if it runs; all: every job.
   results [count]        Recent results as JSON.
   install [--local]      Install or update the runner on ${HOST_NAME}; --local also installs the poll unit here.`;
 
-const commands = { status, poll, watch, enqueue, cancel, results, install };
+const commands = { status, shell, poll, watch, enqueue, cancel, results, install };
 const [command, ...args] = process.argv.slice(2);
 if (!commands[command]) {
   console.error(USAGE);
@@ -53,6 +54,11 @@ await commands[command](...args);
 function status(flag) {
   const remote = JSON.parse(runner(["status"]));
   console.log(flag === "--json" ? JSON.stringify(remote, null, 2) : formatStatusLine(remote, { host: HOST_NAME }));
+}
+
+function shell(...words) {
+  if (!words.length) throw new Error("shell needs a command");
+  process.exitCode = spawnSync("ssh", [...SSH_OPTIONS, HOST, words.join(" ")], { stdio: "inherit" }).status ?? 1;
 }
 
 function results(count = "10") {
@@ -75,6 +81,8 @@ function cancel(target) {
 
 // Pushed branches are not queued: the merge gate tests them all in one run (docs/merge-queue.md).
 function poll() {
+  // A machine started for each run (docs/test-vm.md) must not be started every minute to be told that nothing changed.
+  if (CONFIG.onDemand) return;
   const state = readState();
   syncLiveRefs(state, parseLsRemote(git(["ls-remote", "origin", "refs/heads/*"])));
   reportResults(state);
