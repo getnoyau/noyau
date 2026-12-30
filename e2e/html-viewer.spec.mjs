@@ -140,7 +140,6 @@ test(".html project file opens live in the same viewer", async ({ browser }) => 
     await fetch(`/api/projects/${id}/files`, { method: "POST", body });
   }, { id: projectId, html: PAGE });
   await page.goto(`${noyau.url}/?view=projects&project=${projectId}`);
-  if (!await page.locator(".pw-tabs").isVisible().catch(() => false)) await page.locator(".content").getByText("Atlas").first().click();
   await page.locator(".pw-tabs button").filter({ hasText: "Files" }).first().click();
   await page.locator(".project-file-item").filter({ hasText: "report.html" }).locator(".project-file-name").click();
   const viewer = page.locator(".nyhv-viewer");
