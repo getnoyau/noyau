@@ -2,6 +2,7 @@
 import { test, expect, devices } from "@playwright/test";
 import { auditUi } from "./ui-audit.mjs";
 import { shotPath } from "./helpers/shots.mjs";
+import { waitForAnimations, waitForStableBox } from "./helpers/settle.mjs";
 
 // The layout follows the fake keyboard through script, not CSS animations.
 const KEYBOARD_SETTLE_MS = 250;
@@ -205,6 +206,9 @@ async function checkWindow(page, field, shotName) {
   await page.evaluate((px) => window.__keyboard(px), KEYBOARD);
   await expect(page.locator(".ny-modal-layer[data-kb]")).toHaveCount(1);
   await page.waitForTimeout(WINDOW_KEYBOARD_SETTLE_MS);
+  // On a busy machine the window still moves after that pause.
+  await waitForAnimations(page.locator(".ny-modal-layer[data-kb]"));
+  await waitForStableBox(page.locator(".ny-modal-layer[data-kb] .ny-modal"));
   const visible = 844 - KEYBOARD;
   const report = await page.evaluate((visible) => {
     const modal = document.querySelector(".ny-modal-layer[data-kb] .ny-modal");

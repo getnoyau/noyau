@@ -43,13 +43,24 @@ export const DEMO_NOW = new Date("2026-06-15T10:00:00Z");
 
 export const viewportFor = (width) => ({ width, height: width <= PHONE_MAX_WIDTH ? 844 : 900 });
 
+// Playwright keeps the contexts a test makes by hand until the worker ends: 36 pages for 6 workers, about 4 GB more.
+let opened = [];
+async function closeEarlierPages(info) {
+  const earlier = opened.filter((entry) => entry.info !== info);
+  opened = opened.filter((entry) => entry.info === info);
+  await Promise.all(earlier.map(({ context }) => context.close()));
+}
+
 /** New page whose device matches the width: phone widths get touch, so touch-only styles (44 px targets) apply. */
 export async function newDemoPage(browser, width) {
   const phone = width <= PHONE_MAX_WIDTH;
+  const info = test.info();
+  await closeEarlierPages(info);
   const context = await browser.newContext({
-    baseURL: test.info().project.use.baseURL, locale: "en-US", timezoneId: "Europe/Paris", serviceWorkers: "block",
+    baseURL: info.project.use.baseURL, locale: "en-US", timezoneId: "Europe/Paris", serviceWorkers: "block",
     viewport: viewportFor(width), hasTouch: phone, isMobile: phone,
   });
+  opened.push({ info, context });
   return context.newPage();
 }
 
