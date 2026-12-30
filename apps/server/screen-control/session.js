@@ -1308,7 +1308,7 @@ export class ScreenSession {
     this.giveBackIfTouched();
     if (confirmation.kind === "plan") {
       this.planApproved = isApproved;
-      this.planAnsweredAtMs = this.lastActiveAtMs = this.now();
+      this.planWaitsSinceMs = this.lastActiveAtMs = this.now();
       this.keepDisplayOn();
       this.broadcast("state", this.state());
     }

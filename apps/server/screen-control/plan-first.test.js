@@ -57,6 +57,7 @@ async function serve(t, { modes = {} } = {}) {
     act: (id, body = PRESS) => send("POST", `${base(id)}/action`, { agent: id, body }),
     look: (id) => send("GET", `${base(id)}/screenshot`, { agent: id }),
     plan: async (id) => (await send("POST", `${base(id)}/confirm`, { agent: id, body: { kind: "plan", summary: "1. Press Enter" } })).body,
+    pay: async (id) => (await send("POST", `${base(id)}/confirm`, { agent: id, body: { kind: "pay", summary: "Pay 12 euros" } })).body,
     waitFor: async (id, card) => (await send("GET", `${base(id)}/confirm/${card.id}?waitMs=1`, { agent: id })),
     answer: (id, card, approved) => send("POST", `${base(id)}/confirm/${card.id}/answer`, { body: { approved } }),
     done: (id) => send("DELETE", base(id), { agent: id }),
@@ -228,3 +229,31 @@ test("however often it retries, an agent has one hour after the approval to get 
   clock.ms += 90 * MINUTE_MS;
   assert.equal(manager.get(A).planApproved, true, "an agent already at work is not cut");
 });
+
+for (const workedMinutes of [5, 70]) {
+  test(`an agent that loses the screen with a payment card open, after ${workedMinutes} minutes of work, keeps its plan one hour from then`, async (t) => {
+    const { manager, clock, act, plan, pay, waitFor, answer, status } = await serve(t, { modes: { [B]: "autonomous" } });
+    await answer(A, await plan(A), true);
+    assert.equal((await act(A, { type: "wait", seconds: 0 })).status, 200);
+    clock.ms += workedMinutes * MINUTE_MS;
+    const card = await pay(A);
+    assert.match((await act(B)).body.error, /Another agent has the screen/, "with an approved plan, a card does not give the screen away");
+    // No agent can cause this today: whatever does later must not end the plan with it.
+    await manager.leaveScreen(manager.get(A));
+    assert.equal((await act(B)).status, 200);
+    assert.equal(manager.get(A), null);
+    manager.sweep();
+    assert.equal((await status(A)).planApproved, true);
+    assert.equal((await waitFor(A, card)).body.status, "pending");
+    for (let minutes = 10; minutes < 60; minutes += 10) {
+      clock.ms += 10 * MINUTE_MS;
+      await act(B);
+      assert.match((await act(A)).body.error, new RegExp(` for ${60 - minutes} more minutes`));
+      manager.sweep();
+    }
+    clock.ms += 10 * MINUTE_MS + 1000;
+    await act(B);
+    assert.match((await act(A)).body.error, /approval of your plan has ended/);
+    assert.equal((await status(A)).planApproved, false);
+  });
+}

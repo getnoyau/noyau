@@ -17,7 +17,8 @@ const HAND_BACK_KEPT_MS = 30 * 60_000;
 const SWEEP_INTERVAL_MS = 10_000;
 // How long an approved plan waits for a screen that another agent has; each try starts it again.
 const PLAN_KEPT_MS = 15 * 60_000;
-// Tries do not move this one: hours after their yes, the person no longer expects the agent to act.
+// Tries do not move this one, counted from the approval or from the loss of the screen: hours later, the person no longer
+// expects the agent to act.
 const PLAN_MAX_WAIT_MS = 60 * 60_000;
 const PLAN_ENDED = "The approval of your plan has ended: it waited too long for the screen.";
 // The driver of an agent whose plan is waiting: it reaches no screen.
@@ -358,7 +359,7 @@ export class ScreenControl {
     const session = this.planning.get(sessionId);
     if (!session?.planApproved) return;
     const nowMs = this.now();
-    if (nowMs - session.planAnsweredAtMs < PLAN_MAX_WAIT_MS && nowMs - session.lastActiveAtMs <= PLAN_KEPT_MS) return;
+    if (nowMs - session.planWaitsSinceMs < PLAN_MAX_WAIT_MS && nowMs - session.lastActiveAtMs <= PLAN_KEPT_MS) return;
     Object.assign(session, { planApproved: false, hasPlanEnded: true, lastActiveAtMs: nowMs });
   }
 
@@ -380,7 +381,8 @@ export class ScreenControl {
   park(sessionId) {
     const open = this.sessions.get(sessionId);
     const session = this.newSession(sessionId, NO_SCREEN);
-    if (open) Object.assign(session, open.carried());
+    // An approved plan waits from now: the time it was at work does not count.
+    if (open) Object.assign(session, open.carried(), { planWaitsSinceMs: this.now() });
     this.planning.set(sessionId, session);
     this.sessions.delete(sessionId);
     if (open) this.parking = Promise.all([this.parking, open.close()]);
@@ -413,7 +415,7 @@ export class ScreenControl {
     if (this.busyWith(sessionId) || (this.opening && this.opening.sessionId !== sessionId)) {
       const planned = this.planning.get(sessionId);
       if (planned) planned.lastActiveAtMs = this.now();
-      const minutes = planned?.planApproved ? Math.max(1, Math.ceil((planned.planAnsweredAtMs + PLAN_MAX_WAIT_MS - this.now()) / 60_000)) : 0;
+      const minutes = planned?.planApproved ? Math.max(1, Math.ceil((planned.planWaitsSinceMs + PLAN_MAX_WAIT_MS - this.now()) / 60_000)) : 0;
       throw httpError(`Another agent has the screen. Wait for it to finish, then try again.${minutes ? ` Your plan stays approved for ${minutes} more minute${minutes > 1 ? "s" : ""}, then you need a new one.` : ""}`, 409);
     }
     const chromeHolder = this.chromeHolder();
