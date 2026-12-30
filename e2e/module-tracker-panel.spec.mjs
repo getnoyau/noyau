@@ -23,6 +23,11 @@ const FIELDS = [
 const WITH_COVER = [...FIELDS, { id: "cover", label: "Cover", type: "image" }];
 const ITEM = { type: "Design", postedAt: "", networks: "TikTok", tiktok: "", format: "Vertical", sponsored: false, script: "", createdAt: "2026-11-01", updatedAt: "2026-11-01" };
 
+async function visit(page) {
+  await page.goto("/?view=projects");
+  await page.locator(".pw-card-open", { hasText: "Acme" }).click();
+  await page.locator(".pw-workspace").getByRole("button", { name: /^Modules/ }).first().click();
+}
 async function openTracker(page, { width, theme = "noyau", lang = "en", fields = WITH_COVER, archive = null, height = 900, tweak = (items) => items, serve = null, ready = ".module-tracker-item" }) {
   await page.setViewportSize({ width, height });
   await seedStorage(page, { lang, theme });
@@ -61,9 +66,7 @@ async function openTracker(page, { width, theme = "noyau", lang = "en", fields =
     }
     await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
   });
-  await page.goto("/?view=projects");
-  await page.locator(".pw-card-open", { hasText: "Acme" }).click();
-  await page.locator(".pw-workspace").getByRole("button", { name: /^Modules/ }).first().click();
+  await visit(page);
   const list = page.locator(".module-tracker");
   await expect(list.locator(ready).first()).toBeVisible();
   return { orders, list, panel: list.locator(".module-tracker-panel"), row: (id) => list.locator(`.module-tracker-item[data-id="${id}"]`), patches, errors };
@@ -283,8 +286,7 @@ test("tracker split: first item on arrival, then the chosen one, arrows, filter 
   await expect(search).toHaveValue("");
   await expect(current).toContainText("Idea 14");
   // The choice is found again on the next visit.
-  await page.reload();
-  await page.locator(".pw-workspace").getByRole("button", { name: /^Modules/ }).first().click();
+  await visit(page);
   await expect(current).toContainText("Idea 14");
   await expect(current).toBeInViewport({ ratio: 0.98 });
 });
