@@ -20,6 +20,7 @@ When it finishes, the installer shows how long the installation took, opens the 
 - Service: `systemd --user` on Linux (with `loginctl enable-linger`), LaunchAgent `dev.noyau.server` on macOS, scheduled task "Noyau (WSL)" on Windows. Without systemd (container), Noyau starts in the background and logs to `~/.noyau/data/noyau.log`.
 - Windows: installs WSL2 and Ubuntu if needed (a restart may be required, then run the command again), enables systemd in WSL, runs `install.sh` in Ubuntu, and adds the "Noyau" shortcut to the Start menu. A distribution still on WSL 1 is reported (`wsl --set-version Ubuntu 2`). To uninstall: `$env:NOYAU_UNINSTALL = "1"` then the same `irm … | iex` command (removes Noyau in WSL, the scheduled task and the shortcut; WSL and Ubuntu stay).
 - An existing service that Noyau did not create is never replaced without `--force`.
+- Installing again keeps what you added to the service file (variables, options, log paths) and the data folder it uses, and lists what was kept. A copy of the file as it was goes to `backups/service` in the data folder. `noyau service install --force` writes the whole file again, after the same copy.
 - Version: the latest release `vX.Y.Z`, whose tag must be signed by the Noyau release key (embedded in `install.sh`, also in `release-keys/allowed_signers`). The signature is checked with `ssh-keygen` before any code from the release runs. `--ref <branch|tag>` installs that ref without signature check. Node's `nvm` installer is checked against a pinned SHA-256.
 
 ### Check the installer before running it

@@ -20,7 +20,8 @@ const HELP = `Usage: noyau <command> [options]
   start                      Run the server in the foreground
   screen-helper install|status|remove
                              macOS: the application that holds the screen permissions
-  service install            Install and start the service (systemd --user, macOS LaunchAgent)
+  service install            Install and start the service (systemd --user, macOS LaunchAgent). What you added to its
+                             file stays, and a copy is kept; --force replaces the whole file
   service uninstall          Stop and remove the service
   service restart            Restart the service
   service status             Show the service status
@@ -56,8 +57,8 @@ export function parseArgs(argv) {
   for (let index = 0; index < argv.length; index += 1) {
     const arg = argv[index];
     if (["--force", "--setup", "--help", "-h", "--json", "--purge", "--yes", "-y", "--print", "--no-restart", "--main", "--beta"].includes(arg)) options[arg.replace(/^-+/, "")] = true;
-    else if (/^--(port|https-port|host|data|name)$/.test(arg)) options[arg.slice(2)] = argv[(index += 1)];
-    else if (/^--(port|https-port|host|data|name)=/.test(arg)) options[arg.slice(2, arg.indexOf("="))] = arg.slice(arg.indexOf("=") + 1);
+    else if (/^--(port|https-port|host|data|name|chosen)$/.test(arg)) options[arg.slice(2)] = argv[(index += 1)];
+    else if (/^--(port|https-port|host|data|name|chosen)=/.test(arg)) options[arg.slice(2, arg.indexOf("="))] = arg.slice(arg.indexOf("=") + 1);
     else options._.push(arg);
   }
   return options;
@@ -175,15 +176,25 @@ export async function main(argv = process.argv.slice(2), { log = console.log } =
   if (command === "service") {
     const service = platform.service;
     if (sub === "install") {
-      const { migrateListenHost, writeServerConfig } = await import("../server-config.js");
-      await migrateListenHost(dataOf(options), { log });
+      const { migrateListenHost, writeServerConfig, normalizeKey, variablesOf } = await import("../server-config.js");
+      const { serviceDataDir, serviceVariables } = await import("../platform/service-install.js");
+      // A reinstall stays on the data folder of the service, unless another one is asked for.
+      const dataDir = options.data || process.env.NOYAU_DATA_DIR ? dataOf(options) : await serviceDataDir(service) || dataOf(options);
+      await migrateListenHost(dataDir, { env: { ...process.env, ...await serviceVariables(service, dataDir) }, log });
       const changes = Object.fromEntries([["port", options.port], ["httpsPort", options["https-port"]], ["host", options.host]].filter(([, value]) => value !== undefined));
-      if (Object.keys(changes).length) await writeServerConfig(dataOf(options), changes);
-      const result = await service.install({ appDir, nodePath: process.execPath, dataDir: dataOf(options), force: options.force });
+      if (Object.keys(changes).length) await writeServerConfig(dataDir, changes);
+      // --chosen: the settings install.sh has just written to server.json, whose variables would win over them.
+      const replaced = [...Object.keys(changes), ...(options.chosen || "").split(",").filter(Boolean).map(normalizeKey)].flatMap(variablesOf);
+      const result = await service.install({ appDir, nodePath: process.execPath, dataDir, force: options.force, replaced });
       log(`Service ${result.kind} installed: ${result.file}`);
+      if (result.kept?.length) log(`Kept from your service file: ${result.kept.join(", ")}. (--force replaces the whole file.)`);
+      if (result.copy) log(`The file as it was: ${result.copy}`);
+      if (result.oldDataDir) log(`The data folder was ${result.oldDataDir}; it is now ${dataDir}.`);
       if (result.linger === false) log("Tip: run 'sudo loginctl enable-linger $USER' to keep Noyau running after logout.");
       return 0;
     }
+    // For install.sh: the data folder of the installed service, or nothing.
+    if (sub === "data-dir") { const { serviceDataDir } = await import("../platform/service-install.js"); const folder = await serviceDataDir(service); if (folder) log(folder); return 0; }
     if (sub === "uninstall") { const result = await service.uninstall({ force: options.force }); log(result.removed ? `Service removed: ${result.file}` : "No service to remove."); return 0; }
     if (sub === "restart") {
       const restart = service.restartCommand?.();

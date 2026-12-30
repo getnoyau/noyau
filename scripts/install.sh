@@ -26,6 +26,7 @@ REF="${NOYAU_REF:-}"
 RELEASE_SIGNER='noyau-release namespaces="git,file,noyau-runner" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIKSqXBlRvS1SpIJHlBggbRdTlGZ3vTLBBYMe2/O9SCtH'
 NVM_INSTALLER_SHA256=2d8359a64a3cb07c02389ad88ceecd43f2fa469c06104f92f98df5b6f315275f
 INSTALL_PREFIX="${NOYAU_HOME:-$HOME/.noyau}"
+PREFIX_GIVEN="${NOYAU_HOME:-}"
 # Empty = keep existing settings (<data>/server.json), otherwise 4242 / 4243 / 127.0.0.1 (an existing install keeps 0.0.0.0).
 PORT="${NOYAU_PORT:-}"
 HTTPS_PORT="${NOYAU_HTTPS_PORT:-}"
@@ -71,7 +72,7 @@ EOF
 while [ $# -gt 0 ]; do
   case "$1" in
     --dry-run) DRY_RUN=1 ;;
-    --prefix) INSTALL_PREFIX="$2"; shift ;;
+    --prefix) INSTALL_PREFIX="$2"; PREFIX_GIVEN="$2"; shift ;;
     --port) PORT="$2"; shift ;;
     --https-port) HTTPS_PORT="$2"; shift ;;
     --host) HOST_ADDR="$2"; shift ;;
@@ -388,7 +389,19 @@ port_used() { (exec 3<>"/dev/tcp/127.0.0.1/$1") 2>/dev/null; }
 # -L: a running Noyau answers plain HTTP with a 308 to HTTPS on the same port.
 port_is_noyau() { curl -fsSkL --max-time 3 "http://127.0.0.1:$1/api/auth/profiles" 2>/dev/null | grep -q '"profiles"\|setupNeeded'; }
 free_port() { local candidate=$(( $1 + 1 )); while [ "$candidate" -lt $(( $1 + 50 )) ]; do if [ "$candidate" != "$2" ] && ! port_used "$candidate"; then echo "$candidate"; return; fi; candidate=$(( candidate + 1 )); done; }
+# Settings chosen now: a variable for them in the service file would win over server.json, so "service install" removes it.
+CHOSEN=""
+choose() { # choose <setting> <value>: writes it, and notes it when it is not what Noyau already runs with
+  [ "$(noyau_cli config get "$1")" = "$2" ] || CHOSEN="$CHOSEN${CHOSEN:+,}$1"
+  noyau_cli config set "$1" "$2" --no-restart >/dev/null
+}
 if [ "$DRY_RUN" = 0 ]; then
+  # A reinstall stays on the data folder of the service, unless another place is asked for.
+  SERVICE_DATA="$("$NODE_BIN" "$APP/apps/server/bin/noyau.mjs" service data-dir)"
+  if [ -n "$SERVICE_DATA" ] && [ "$SERVICE_DATA" != "$DATA" ]; then
+    # Elsewhere, the ports are those of the new folder: this script waits for the server there.
+    if [ -n "$PREFIX_GIVEN" ]; then CHOSEN=port,https-port; else DATA="$SERVICE_DATA"; say "Data folder of the installed service: $DATA"; fi
+  fi
   [ -n "$PORT" ] || PORT="$(noyau_cli config get port)"
   [ -n "$HTTPS_PORT" ] || HTTPS_PORT="$(noyau_cli config get https-port)"
   HOST_GIVEN="$HOST_ADDR"
@@ -424,12 +437,12 @@ if [ "$DRY_RUN" = 0 ]; then
     fi
   done
   say "Network: port $PORT$([ "$BEHIND_PROXY" = true ] && echo " (behind a proxy${PUBLIC_URL:+, $PUBLIC_URL})" || echo ", dedicated HTTPS $HTTPS_PORT"), listening on $HOST_ADDR"
-  noyau_cli config set port "$PORT" --no-restart >/dev/null
-  noyau_cli config set https-port "$HTTPS_PORT" --no-restart >/dev/null
+  choose port "$PORT"
+  choose https-port "$HTTPS_PORT"
   # Written only when chosen: left at its default, Remote access can still open Noyau to the network by picking a mode.
-  if [ -n "$HOST_GIVEN" ] || [ "$ADVANCED" = 1 ]; then noyau_cli config set host "$HOST_ADDR" --no-restart >/dev/null; fi
-  noyau_cli config set behind-proxy "$BEHIND_PROXY" --no-restart >/dev/null
-  if [ -n "$PUBLIC_URL" ]; then noyau_cli config set public-url "$PUBLIC_URL" --no-restart >/dev/null; fi
+  if [ -n "$HOST_GIVEN" ] || [ "$ADVANCED" = 1 ]; then choose host "$HOST_ADDR"; fi
+  choose behind-proxy "$BEHIND_PROXY"
+  if [ -n "$PUBLIC_URL" ]; then choose public-url "$PUBLIC_URL"; fi
 fi
 PORT="${PORT:-4242}"
 
@@ -448,7 +461,7 @@ if [ "$WITH_SERVICE" = 1 ]; then
 fi
 if [ "$WITH_SERVICE" = 1 ]; then
   say "Service ($([ "$OS" = Darwin ] && echo 'LaunchAgent' || echo 'systemd --user'))"
-  run "$NODE_BIN" "$APP/apps/server/bin/noyau.mjs" service install --data "$DATA"
+  run "$NODE_BIN" "$APP/apps/server/bin/noyau.mjs" service install --data "$DATA" ${CHOSEN:+--chosen "$CHOSEN"}
   # Without "linger", systemd --user only starts Noyau when a session opens.
   if [ "$OS" = Linux ] && [ "$DRY_RUN" = 0 ] && [ "$(loginctl show-user "$USER" -p Linger --value 2>/dev/null)" != yes ]; then
     $SUDO loginctl enable-linger "$USER" || warn "linger not enabled: Noyau will start at your next login."

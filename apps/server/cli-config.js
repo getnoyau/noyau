@@ -1,26 +1,30 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // `noyau config`: reads and edits <data>/server.json, checks ports, then restarts the service if there is one.
 import fs from "node:fs/promises";
+import os from "node:os";
 import { migrateListenHost, readServerConfig, resolveServerConfig, writeServerConfig, normalizeKey, parseServerValue, portFree, suggestPort, variablesOf, SERVER_KEYS } from "./server-config.js";
 import { keepCopy, replaceFile } from "./platform/service-file.js";
+import { serviceVariables } from "./platform/service-install.js";
 
 const label = (key) => key.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`);
 const show = (value) => (value === "" ? "(vide)" : String(value));
 
-export async function runConfig({ args, dataDir, implementation, probe = async () => null, log = console.log, env = process.env, isFree = portFree, restart = null, noRestart = false }) {
+export async function runConfig({ args, dataDir, implementation, probe = async () => null, log = console.log, env = process.env, isFree = portFree, restart = null, noRestart = false, home = os.homedir() }) {
   const [action = "list", key, ...rest] = args;
   // stderr: install.sh reads `config get host` from stdout.
   await migrateListenHost(dataDir, { env, log: (line) => console.error(line) });
-  const effective = async () => resolveServerConfig({ file: await readServerConfig(dataDir), env });
+  const effective = async (variables = {}) => resolveServerConfig({ file: await readServerConfig(dataDir), env: { ...env, ...variables } });
+  // What the service runs with: a variable in its file wins over server.json, and install.sh asks for the port this way.
+  const inService = () => serviceVariables(implementation?.service, dataDir, { home });
 
   if (action === "list" || action === "show") {
-    const config = await effective();
+    const config = await effective(await inService());
     for (const name of SERVER_KEYS) log(`${label(name).padEnd(13)} ${show(config[name]).padEnd(28)} ${config.source[name] === "file" ? "server.json" : config.source[name] === "default" ? "default" : config.source[name].replace("env:", "variable ")}`);
     return 0;
   }
   if (action === "get") {
     if (!key) { log("Usage: noyau config get <setting>"); return 1; }
-    log(show((await effective())[normalizeKey(key)]));
+    log(show((await effective(await inService()))[normalizeKey(key)]));
     return 0;
   }
   if (action !== "set" && action !== "unset") { log("Usage: noyau config [list | get <setting> | set <setting> <value> | unset <setting>]"); return 1; }
