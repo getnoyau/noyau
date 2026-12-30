@@ -3,7 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { LIMITS, stopReason } from "./test-vm.mjs";
+import { LIMITS, stopReason } from "./suites-vm.mjs";
 
 const URL = "https://live/";
 const usual = { swapMb: 100, usualMs: { [URL]: 8 } };

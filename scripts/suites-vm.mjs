@@ -32,7 +32,7 @@ const TICK_MS = 2000;
 // The live Noyau puts idle agents to sleep under 2500 MB: a run ends before that.
 export const LIMITS = { stopFreeMb: 3500, startFreeMb: 12_000, swapGrowthMb: 16, slowFactor: 5, slowMs: 30_000, idleMs: 120_000, startWaitMs: 15 * 60_000 };
 
-const USAGE = `Usage: node scripts/test-vm.mjs <command>
+const USAGE = `Usage: node scripts/suites-vm.mjs <command>
   create            Make the machine (once). It never starts by itself.
   start | stop      Start it, with every check | stop it and start again what was paused.
   run -- <command>  Start it if needed and run a shell command there, under the machine's lock.
@@ -207,7 +207,7 @@ async function create() {
 }
 
 async function start() {
-  if (!isCreated()) throw new Error("no machine yet: node scripts/test-vm.mjs create");
+  if (!isCreated()) throw new Error("no machine yet: node scripts/suites-vm.mjs create");
   const release = await acquireLockAsync(path.join(HOME, "start.lock"), { waitMs: LIMITS.startWaitMs });
   if (!release) throw new Error("another start has held the lock for too long");
   try {
