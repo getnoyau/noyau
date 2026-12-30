@@ -21,7 +21,7 @@
 - Windows : installe WSL2 et Ubuntu si besoin (redémarrage possible, puis relancer la commande), active systemd dans WSL, lance `install.sh` dans Ubuntu, ajoute le raccourci « Noyau » au menu Démarrer. Une distribution restée en WSL 1 est signalée (`wsl --set-version Ubuntu 2`). Désinstaller : `$env:NOYAU_UNINSTALL = "1"` puis la même commande `irm … | iex` (retire Noyau dans WSL, la tâche planifiée et le raccourci ; WSL et Ubuntu restent).
 - Un service existant que Noyau n'a pas créé n'est jamais remplacé sans `--force`.
 
-Options de `install.sh` : `--dry-run`, `--prefix <dir>`, `--repo <url>`, `--ref <branche>`, `--source <dossier local>`, `--no-service`, `--no-open`, `--engines <liste>`, `--no-engines`, plus les options réseau ci-dessous. Variables : `NOYAU_REPO`, `NOYAU_REF`, `NOYAU_HOME`.
+Options de `install.sh` : `--dry-run`, `--prefix <dir>`, `--repo <url>`, `--ref <branche>`, `--source <dossier local>`, `--no-service`, `--no-open`, `--engines <liste>`, `--no-engines`, `--easy-address`, `--no-easy-address`, plus les options réseau ci-dessous. Variables : `NOYAU_REPO`, `NOYAU_REF`, `NOYAU_HOME`.
 
 ## Ports et adresse d'écoute
 

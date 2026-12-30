@@ -38,6 +38,7 @@ DRY_RUN=0
 WITH_SERVICE=1
 WITH_OPEN=1
 AGENT_USER=0
+EASY_ADDRESS=ask
 ENGINES="${NOYAU_ENGINES:-ask}"
 NODE_MIN_VERSION=22.13.0
 # Dedicated exit code: WSL must restart to enable systemd (install.ps1 then reruns the script).
@@ -61,6 +62,8 @@ Usage: install.sh [options]
   --no-open          Do not open the browser
   --engines <list>   Engines to install: claude,codex (default: ask in an interactive terminal)
   --no-engines       Offer no engine
+  --easy-address     Open Noyau at https://noyau.local on this computer (default: ask in an interactive terminal)
+  --no-easy-address  Do not offer it
   --agent-user       Linux: agents under a separate Unix user, with no access to Noyau's data (sudo)
 EOF
 }
@@ -82,6 +85,8 @@ while [ $# -gt 0 ]; do
     --no-open) WITH_OPEN=0 ;;
     --engines) ENGINES="$2"; shift ;;
     --no-engines) ENGINES=none ;;
+    --easy-address) EASY_ADDRESS=yes ;;
+    --no-easy-address) EASY_ADDRESS=no ;;
     --agent-user) AGENT_USER=1 ;;
     -h|--help) usage; exit 0 ;;
     *) echo "Unknown option: $1" >&2; usage >&2; exit 2 ;;
@@ -470,6 +475,17 @@ if [ "$DRY_RUN" = 0 ] && { [ "$WITH_SERVICE" = 1 ] || [ "${DETACHED:-0}" = 1 ]; 
     sleep 1
   done
   [ "$UP" = 1 ] || warn "Noyau is not answering yet: \"noyau doctor\" shows what to fix."
+fi
+
+# Opt-in: it adds a certificate to the browsers. The command lists every change, then asks before the first one.
+if [ "$UP" = 1 ] && [ "$WITH_SERVICE" = 1 ] && [ "$WSL" != 1 ] && [ "$BEHIND_PROXY" != true ] && [ "$EASY_ADDRESS" != no ] && tty_ok \
+  && [[ "$(noyau_cli easy-address status 2>/dev/null || true)" == *": off"* ]]; then
+  if [ "$EASY_ADDRESS" = ask ]; then
+    case "$(ask "Open Noyau at https://noyau.local on this computer, without a port or a browser warning? It asks for this computer's password. y/n" n)" in y*|Y*) EASY_ADDRESS=yes ;; *) EASY_ADDRESS=no ;; esac
+  fi
+  if [ "$EASY_ADDRESS" = yes ]; then
+    noyau_cli easy-address enable </dev/tty || warn "easy address not fully on; try again later: noyau easy-address enable"
+  fi
 fi
 
 ELAPSED=$(( $(date +%s) - STARTED_AT ))

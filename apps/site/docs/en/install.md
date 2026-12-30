@@ -34,7 +34,7 @@ ssh-keygen -Y verify -f allowed_signers -I noyau-release -n file -s install.sh.s
 
 Check that `grep -o 'ssh-ed25519 [^ ]*' allowed_signers | ssh-keygen -lf -` shows the release key fingerprint `SHA256:AHeYuMSl7xmHdPCulSeeUAm32c4sMTgSW22BVJyTS9Q` (also in `release-keys/README.md`). `scripts/install.sh.sha256` gives the same file's SHA-256.
 
-`install.sh` options: `--dry-run`, `--prefix <dir>`, `--repo <url>`, `--ref <branche>`, `--source <dossier local>`, `--no-service`, `--no-open`, `--engines <liste>`, `--no-engines`, plus the network options below. Variables: `NOYAU_REPO`, `NOYAU_REF`, `NOYAU_HOME`.
+`install.sh` options: `--dry-run`, `--prefix <dir>`, `--repo <url>`, `--ref <branche>`, `--source <dossier local>`, `--no-service`, `--no-open`, `--engines <liste>`, `--no-engines`, `--easy-address`, `--no-easy-address`, plus the network options below. Variables: `NOYAU_REPO`, `NOYAU_REF`, `NOYAU_HOME`.
 
 ## Ports and listen address
 

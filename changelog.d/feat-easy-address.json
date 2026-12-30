@@ -3,6 +3,7 @@
   "en": [
     "On Linux and macOS, the command noyau easy-address enable opens Noyau at https://noyau.local, without a port or a browser warning. It says what it changes, asks for one password at most, and noyau easy-address disable puts the computer back as it was.",
     "Administration > Remote access can turn this easy address on and off from the computer that runs Noyau: it lists the changes first, asks who you are, then the computer asks for its own password.",
-    "While the easy address is on, Settings > Connect a phone explains how to use it on your phones and other computers."
+    "While the easy address is on, Settings > Connect a phone explains how to use it on your phones and other computers.",
+    "At the end of an installation, the installer offers the easy address. The answer is no unless you say yes."
   ]
 }
