@@ -57,5 +57,8 @@
   .tracker-doc :is(.tracker-doc-short, .tracker-doc-form) :is(.tracker-tag.current, .nyp-input) { min-height: var(--ny-control-touch); }
 }
 @media (max-width: 759px) {
+  /* The title gets its own line: beside the buttons it would keep about 100 px. */
+  .tracker-doc-head { flex-wrap: wrap; justify-content: space-between; gap: var(--ny-space-1) var(--ny-space-3); }
+  .tracker-doc .tracker-doc-head > h3 { order: 1; flex: 1 0 100%; }
   .tracker-doc-form .tracker-tag-menu, .tracker-doc-short .tracker-tag-menu { right: var(--ny-space-3); left: var(--ny-space-3); }
 }

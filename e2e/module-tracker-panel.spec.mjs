@@ -201,9 +201,10 @@ test("tracker panel: French wording", async ({ page }) => {
 // Split view.
 const PARAGRAPH = "Open on the empty street at dawn, then cut to the workshop as the lights come on one by one.";
 const LONG = Array.from({ length: 40 }, (_, index) => `<p>${index + 1}. ${PARAGRAPH}</p>`).join("");
+const LONG_NAME = "Why the workshop opens before sunrise, and what the first visitors of the day always ask";
 const LINKS = { postedAt: "2026-12-01", networks: "TikTok", tiktok: "https://www.tiktok.com/@acme/video/1", script: LONG };
 async function openSplit(page, options) {
-  const opened = await openTracker(page, { fields: FIELDS, ready: ".tracker-side-row", ...options, tweak: options.tweak || ((items) => items.map((item) => item.id === "a" ? { ...item, ...LINKS } : item)) });
+  const opened = await openTracker(page, { fields: FIELDS, ready: ".tracker-side-row", ...options, tweak: options.tweak || ((items) => items.map((item) => item.id === "a" ? { ...item, ...LINKS } : item.id === "c4" ? { ...item, name: LONG_NAME } : item)) });
   const { list } = opened;
   const side = list.locator(".tracker-side"), doc = list.locator(".tracker-doc");
   return { ...opened, side, doc, line: (id) => side.locator(`[data-id="${id}"] .tracker-side-item`), script: doc.getByRole("textbox", { name: "Script" }), current: side.locator('[aria-current="true"]') };
@@ -413,6 +414,10 @@ test("tracker split: on a phone the item is a screen of its own, Back and Escape
   await page.goBack();
   await expect(doc).toHaveCount(0);
   await expect(line("a")).toBeVisible();
+  await line("c4").click();
+  await expect(doc.getByRole("heading")).toHaveText(LONG_NAME);
+  await page.screenshot({ path: shotPath("tracker-split-long-title-390.png") });
+  expect(await audit(page)).toEqual([]);
 });
 
 for (const width of [390, 1280]) test(`tracker split: loading, error and empty at ${width}px`, async ({ page }) => {
