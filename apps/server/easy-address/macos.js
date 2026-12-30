@@ -4,7 +4,10 @@
 // login keychain, which Safari, Chrome and Firefox all read, only needs the person's answer to one system window.
 import { execFile, spawn } from "node:child_process";
 import crypto from "node:crypto";
+import { once } from "node:events";
+import fs from "node:fs/promises";
 import net from "node:net";
+import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
 
@@ -12,7 +15,21 @@ const execute = promisify(execFile);
 // The person has to read the system window and type a password.
 const WINDOW_TIMEOUT_MS = 5 * 60_000;
 const PORT_CHECK_MS = 1000;
-const runCommand = (command, args) => execute(command, args, { encoding: "utf8", timeout: WINDOW_TIMEOUT_MS }).then(({ stdout }) => stdout);
+const INPUT = "/dev/fd/3";
+
+/** `input` reaches the command as the file INPUT, already deleted: no other program can swap it while the person reads the window. */
+async function runCommand(command, args, { input = "" } = {}) {
+  if (!input) return execute(command, args, { encoding: "utf8", timeout: WINDOW_TIMEOUT_MS }).then(({ stdout }) => stdout);
+  const tmpPath = path.join(os.tmpdir(), `noyau-${crypto.randomUUID()}`), handle = await fs.open(tmpPath, "wx+", 0o600);
+  try {
+    await fs.rm(tmpPath);
+    await handle.write(input, 0);
+    const child = spawn(command, args, { stdio: ["ignore", "ignore", "ignore", handle.fd], timeout: WINDOW_TIMEOUT_MS });
+    const [code] = await once(child, "exit");
+    if (code !== 0) throw new Error(`${path.basename(command)} stopped with code ${code}`);
+    return "";
+  } finally { await handle.close(); }
+}
 
 const connects = (port) => new Promise((resolve) => {
   const socket = net.connect({ host: "127.0.0.1", port, timeout: PORT_CHECK_MS });
@@ -43,28 +60,36 @@ export function macosSystem({ home, run = runCommand, isTaken = portTaken }) {
         after: ["The first time, macOS asks whether Chrome or Firefox may find devices on local networks. Answer Allow: otherwise that browser cannot open the address. To change the answer: System Settings, Privacy & Security, Local Network."] };
     },
 
-    async trust({ caFile }) {
-      try { await run("/usr/bin/security", ["add-trusted-cert", "-r", "trustRoot", "-p", "ssl", "-k", keychain, caFile]); } catch {
+    async trust({ ca }) {
+      try { await run("/usr/bin/security", ["add-trusted-cert", "-r", "trustRoot", "-p", "ssl", "-k", keychain, INPUT], { input: ca }); } catch {
         throw Object.assign(new Error("macOS did not get your agreement to trust the certificate. This computer was left as it was."), { code: "trust_refused" });
       }
       return { done: [keychain], failed: [] };
     },
 
-    async distrust({ ca, caFile }) {
+    async distrust({ ca }) {
+      // Without it, nothing says which certificate to take out: the person is told.
+      if (!ca) return [keychain];
       const fingerprint = new crypto.X509Certificate(ca).fingerprint.replaceAll(":", "");
-      await run("/usr/bin/security", ["remove-trusted-cert", caFile]).catch(() => {});
+      await run("/usr/bin/security", ["remove-trusted-cert", INPUT], { input: ca }).catch(() => {});
       await run("/usr/bin/security", ["delete-certificate", "-Z", fingerprint, keychain]).catch(() => {});
       const left = await run("/usr/bin/security", ["find-certificate", "-a", "-Z", keychain]).catch(() => "");
       return left.includes(fingerprint) ? [keychain] : [];
     },
 
-    undoFile: async () => null,
+    undo: async () => ({ files: [], left: [] }),
     missingDirs: async () => [],
+    ownDirs: () => [],
     stop: [],
   };
 }
 
+/** The name this Mac already answers to on its networks, such as "studio.local". */
+export const ownName = (run = runCommand) => run("/usr/sbin/scutil", ["--get", "LocalHostName"]).then((text) => `${text.trim().toLowerCase()}.local`, () => "");
+
 const LOOPBACKS = ["127.0.0.1", "::1"];
+// The registration ends with Noyau, also when Noyau is killed: its end of the pipe closes, and the shell stops the command.
+const WITH_PARENT = 'exec 3<&0; "$@" 3<&- </dev/null & helper=$!; (cat <&3 >/dev/null; kill "$helper" 2>/dev/null) & watch=$!; exec 3<&-; wait "$helper"; kill "$watch" 2>/dev/null';
 
 /**
  * This Mac does not hear the network answers of its own programs: it gets its easy name from the system's own service, for
@@ -72,8 +97,9 @@ const LOOPBACKS = ["127.0.0.1", "::1"];
  * five seconds for one at every visit.
  */
 export class LocalName {
-  constructor({ spawnImpl = spawn } = {}) {
+  constructor({ spawnImpl = spawn, command = "/usr/bin/dns-sd" } = {}) {
     this.spawnImpl = spawnImpl;
+    this.command = command;
     /** @type {Map<string, import("node:child_process").ChildProcess>} */
     this.children = new Map();
     this.name = "";
@@ -88,7 +114,8 @@ export class LocalName {
 
   #register(address) {
     const service = address === "::1" ? "Noyau easy address (IPv6)" : "Noyau easy address";
-    const child = this.spawnImpl("/usr/bin/dns-sd", ["-lo", "-P", service, "_https._tcp", "local", "443", this.name, address], { stdio: "ignore" });
+    const child = this.spawnImpl("/bin/sh", ["-c", WITH_PARENT, "noyau-easy-name", this.command, "-lo", "-P", service, "_https._tcp", "local", "443", this.name, address], { stdio: ["pipe", "ignore", "ignore"] });
+    child.stdin?.on("error", () => {});
     this.children.set(address, child);
     // Gone for any reason: the next sync registers it again.
     const forget = () => { if (this.children.get(address) === child) this.children.delete(address); };
@@ -97,7 +124,7 @@ export class LocalName {
   }
 
   stop() {
-    for (const child of this.children.values()) child.kill();
+    for (const child of this.children.values()) child.stdin?.destroy();
     this.children.clear();
     this.name = "";
   }

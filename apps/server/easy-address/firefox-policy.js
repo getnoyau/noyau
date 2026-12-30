@@ -26,7 +26,10 @@ export function withAuthority(text, caPath) {
   return print(policy);
 }
 
-/** Takes only our entry out of a file somebody edited since. */
+/** Nothing left in it but the shell `withAuthority` makes. */
+export const isEmptyPolicy = (text) => text === print({ policies: {} });
+
+/** Takes only our entry out of the file. */
 export function withoutAuthority(text, caPath) {
   const policy = parse(text);
   const certificates = policy.policies.Certificates;

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // @ts-check
-// What switching the easy address on changed, with the content before: switching off replays it backwards.
+// What switching the easy address on added, for switching it off. Any program of the account can rewrite it: it never
+// decides what the administrator step writes or runs.
 import fs from "node:fs/promises";
 import path from "node:path";
 import { easyDir } from "./certificate.js";
@@ -20,4 +21,5 @@ export async function writeJournal(dataDir, journal) {
   await fs.rename(tmpPath, file);
 }
 
+export const removeJournal = (dataDir) => fs.rm(journalFile(dataDir), { force: true });
 export const removeEasyFiles = (dataDir) => fs.rm(easyDir(dataDir), { recursive: true, force: true });

@@ -18,6 +18,7 @@ On Windows, where Noyau runs inside WSL, Windows itself passes ports 443 and 80 
 - Another name means another authority, trusted again on each device.
 - The easy address is a new site for browsers: people sign in again, and passkeys belong to it.
 - Noyau never sends a lasting HSTS there, or the name would be unusable once switched off.
-- Every change is recorded with the content before it; `noyau easy-address disable` and `noyau uninstall` put it back.
+- `noyau easy-address disable` and `noyau uninstall` take Noyau's part out of the files as they are then. Two details are not put back: the spacing of a Firefox policy file that existed, and a missing line end at the end of `/etc/hosts`.
+- Agents can write in Noyau's folder, so the administrator step writes and runs nothing found there: its programs come from the system's folders, and its files from the current system files and an authority checked against the limits above. An authority with other limits is refused.
 - The authority stays out of backups and takeovers.
 - If installing the authority on phones proves to be where people give up, a public certificate is worth another look.

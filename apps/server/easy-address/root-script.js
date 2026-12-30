@@ -4,6 +4,9 @@
 // checked against what the plan read before the first write, and a failure puts everything back.
 import crypto from "node:crypto";
 
+/** Reads the script from its input. `-p`: ignores what the caller's environment would have it load. */
+export const ROOT_SHELL = ["/bin/bash", "-p", "-s"];
+
 const quote = (text) => `'${String(text).replaceAll("'", `'\\''`)}'`;
 const base64 = (text) => Buffer.from(text, "utf8").toString("base64");
 const digest = (text) => (text === null ? "absent" : crypto.createHash("sha256").update(text).digest("hex"));
@@ -18,7 +21,9 @@ const write = ({ path, content }) => (content === null ? `rm -f ${quote(path)}` 
 /** @param {Change} change `dirs` are the folders this change creates, or removes when it deletes their files. */
 export function rootScript({ files, dirs = [], prepare = [], stop = [], start = [], isRemoval = false }) {
   const emptyDirs = dirs.map((dir) => `rmdir ${quote(dir)} 2>/dev/null || true`);
-  return `set -euo pipefail
+  return `PATH=/usr/sbin:/usr/bin:/sbin:/bin
+export PATH
+set -euo pipefail
 umask 022
 digest() { if [ -e "$1" ]; then sha256sum < "$1" | cut -d' ' -f1; else echo absent; fi; }
 expect() { if [ -L "$1" ] || [ "$(digest "$1")" != "$2" ]; then echo "$1 changed meanwhile: nothing was done. Try again." >&2; exit 3; fi; }

@@ -60,7 +60,7 @@ import { isPrivateLanAddress, registerWifiPairingPublicRoutes, registerWifiPairi
 import { WifiDiscovery } from "./wifi-discovery.js";
 import { easyAddressServer, systemFor } from "./easy-address/index.js";
 import { easyAddressRoutes } from "./easy-address/routes.js";
-import { LocalName } from "./easy-address/macos.js";
+import { LocalName, ownName } from "./easy-address/macos.js";
 import { EasyNameResponder } from "./easy-address/mdns.js";
 import { EasyPorts } from "./easy-address/ports.js";
 import { CredentialMirror } from "./credential-mirror.js";
@@ -2640,8 +2640,10 @@ const localName = process.platform === "darwin" ? new LocalName() : null;
 let easyPorts = null;
 const syncEasyName = async () => {
   const name = await easyAddress.refresh();
-  easyName.sync(wifiOnLan() && !platform.isWsl() ? name : "");
-  localName?.sync(name);
+  // A Mac already called "noyau" answers to noyau.local by itself: announcing it too could make macOS rename the Mac.
+  const isOwn = Boolean(name && localName) && await ownName() === name;
+  easyName.sync(wifiOnLan() && !platform.isWsl() && !isOwn ? name : "");
+  localName?.sync(isOwn ? "" : name);
   easyPorts?.sync(easyAddress.ports());
 };
 setInterval(() => void syncEasyName(), 60_000).unref();

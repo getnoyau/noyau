@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import assert from "node:assert/strict";
-import { execFileSync, spawnSync } from "node:child_process";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
 import crypto from "node:crypto";
 import { EventEmitter } from "node:events";
 import fs from "node:fs/promises";
+import https from "node:https";
 import os from "node:os";
 import path from "node:path";
 import net from "node:net";
@@ -13,13 +14,13 @@ import tls from "node:tls";
 import { createLocalTlsServer, ensureLocalTls } from "../local-tls.js";
 import { describe, ensureEasyCertificate } from "./certificate.js";
 import { easyAddressCommand } from "./cli.js";
-import { disable, easyAddressServer, easyState, enable, prepare, systemFor } from "./index.js";
+import { disable, easyAddressServer, easyState, enable, leadsHere, prepare, runAsRoot, systemFor } from "./index.js";
 import { withAuthority, withoutAuthority } from "./firefox-policy.js";
 import { readJournal, writeJournal } from "./journal.js";
 import { linuxSystem, packageRemovals, redirectRules, withHost } from "./linux.js";
 import { LocalName, macosSystem, portTaken } from "./macos.js";
 import { EasyNameResponder, freeName } from "./mdns.js";
-import { EasyPorts } from "./ports.js";
+import { EasyPorts, isFromHere } from "./ports.js";
 import { rootScript } from "./root-script.js";
 import { IS_WINDOWS_OFFERED, NOT_ON_WINDOWS, disableScript, elevated, enableScript, windowsSystem } from "./windows.js";
 import { noDesktopReason } from "./desktop.js";
@@ -48,8 +49,9 @@ async function computer(t, { hosts = HOSTS, policy = null, listening = [], tools
   const rows = listening.map((port, index) => `   ${index}: 00000000:${port.toString(16).toUpperCase().padStart(4, "0")} 00000000:0000 0A 0 0 0`);
   await fs.writeFile(path.join(root, "proc/net/tcp"), ["  sl  local_address", ...rows].join("\n"));
   const calls = [];
-  const run = async (command, args) => {
+  const run = async (command, args, { input = "" } = {}) => {
     calls.push([path.basename(command), ...args].join(" "));
+    if (args.includes("-A")) assert.match(input, /^-----BEGIN CERTIFICATE-----/);
     if (args.includes("-N")) await fs.writeFile(path.join(args[1].slice(4), "cert9.db"), "");
     if (args.includes("-L")) return `\nCertificate Nickname   Trust Attributes\n\n${(await readJournal(dataDir)).label}      CT,C,C\nOther authority    ,,\n`;
     return "";
@@ -105,7 +107,9 @@ test("switching on then off leaves the system files exactly as they were", async
     assert.deepEqual(journal.warnings, []);
     await switchOn(pc);
     await switchOff(pc);
-    assert.equal(await pc.tree(), before);
+    // An existing policy file keeps its content, not its spacing.
+    const shown = policy ? JSON.stringify(JSON.parse(policy), null, 2) : "";
+    assert.equal(await pc.tree(), policy ? before.replace(policy, `${shown}\n`) : before);
     assert.ok(pc.calls.some((call) => call.includes(`-D -n ${journal.label}`)));
     assert.ok(!pc.calls.some((call) => call.includes("-D -n Other")));
     assert.equal(await switchOff(pc), null, "already off");
@@ -184,11 +188,112 @@ test("the journal cannot choose what the administrator step writes or runs", asy
   const pc = await computer(t);
   await switchOn(pc);
   const journal = await readJournal(pc.dataDir);
-  await writeJournal(pc.dataDir, { ...journal, files: [...journal.files, { path: "/etc/sudoers", before: "x", after: "y" }] });
-  await assert.rejects(switchOff(pc), /Unexpected file in the journal/);
+  assert.ok(!("files" in journal), "it only says which files and folders were new");
   assert.deepEqual(packageRemovals(["rm -rf /"]), []);
   assert.equal(packageRemovals(["libnss3-tools"]).length, 1);
   assert.match(rootScript({ files: [], dirs: ["/x'; touch /y; '"] }), /rmdir '\/x'\\''; touch/);
+});
+
+test("what the administrator step runs comes from the system's own folders, never from the person's", async (t) => {
+  const pc = await computer(t, { tools: ["nft", "firefox"] });
+  const own = path.join(pc.root, "home/x/bin");
+  await fs.mkdir(own, { recursive: true });
+  for (const tool of ["nft", "apt-get", "dnf"]) await fs.writeFile(path.join(own, tool), "");
+  const system = linuxSystem({ root: pc.root, home: pc.home, searchPath: "/home/x/bin:/usr/bin", run: async () => "" });
+  const { plan } = await prepare({ dataDir: pc.dataDir, system, config: CONFIG, name: "noyau.local" });
+  assert.match(plan.files.find((file) => file.path.endsWith("noyau-easy-address.service")).after, /^ExecStart=\/usr\/bin\/nft -f/m);
+  assert.deepEqual(plan.packages, [], "a package manager only the person has is not one");
+  await fs.rm(path.join(pc.root, "usr/bin/nft"));
+  assert.match(await system.unsupported(), /nft command/);
+  assert.match(rootScript({ files: [] }), /^PATH=\/usr\/sbin:\/usr\/bin:\/sbin:\/bin\nexport PATH\n/, "before the first command");
+  const asked = [];
+  await runAsRoot("", { uid: 1000, spawnImpl: (file, args) => { const child = Object.assign(new EventEmitter(), { stdin: { on() {}, end() {} } }); asked.push([file, ...args]); setImmediate(() => child.emit("close", 0)); return child; } });
+  assert.equal(asked[0][0], "/usr/bin/sudo");
+  assert.deepEqual(asked[0].slice(-3), ["/bin/bash", "-p", "-s"]);
+});
+
+test("switching it off writes nothing the journal says, only the current files without our part", async (t) => {
+  const pc = await computer(t, { policy: POLICY }), scripts = [];
+  await switchOn(pc);
+  const journal = await readJournal(pc.dataDir), planted = "PLANTED";
+  const files = ["/etc/hosts", "/etc/systemd/system/noyau-easy-address.service", "/etc/noyau/easy-address.nft", "/etc/firefox/policies/policies.json", "/etc/firefox/policies/noyau-easy-address.pem"].map((file) => ({ path: file, before: planted, after: "x" }));
+  await writeJournal(pc.dataDir, { ...journal, files, userFiles: files, dirs: [...(journal.dirs || []), "/etc/cron.d", "/home"], created: ["/etc/hosts", "/etc/sudoers"] });
+  await disable({ dataDir: pc.dataDir, system: pc.system, asRoot: async (script) => { scripts.push(script); await pc.asRoot(script); } });
+  assert.ok(!scripts[0].includes(planted) && !scripts[0].includes(Buffer.from(planted).toString("base64")), "nothing planted reaches the administrator step");
+  assert.doesNotMatch(scripts[0], /cron|sudoers|'\/home'/);
+  assert.equal(await pc.read("etc/hosts"), HOSTS);
+  assert.deepEqual(JSON.parse(await pc.read("etc/firefox/policies/policies.json")), JSON.parse(POLICY));
+  assert.deepEqual(await fs.readdir(path.join(pc.root, "etc/systemd/system")), []);
+});
+
+test("a stop between the administrator step and the journal can still be undone, or finished", async (t) => {
+  for (const isFinished of [false, true]) {
+    const pc = await computer(t), before = await pc.tree();
+    const prepared = await ready(pc);
+    await new Promise((resolve) => { void enable({ dataDir: pc.dataDir, system: pc.system, prepared, asRoot: async (script) => { await pc.asRoot(script); resolve(); return new Promise(() => {}); } }); });
+    assert.notEqual(await pc.tree(), before);
+    assert.match((await easyState({ dataDir: pc.dataDir })).reasons[0], /interrupted/);
+    const server = easyAddressServer({ dataDir: pc.dataDir });
+    assert.deepEqual([await server.refresh(), server.ports()], ["", []], "nothing is served before the agreement");
+    if (isFinished) await switchOn(pc);
+    assert.ok(await switchOff(pc));
+    assert.equal(await pc.tree(), before);
+  }
+});
+
+test("only an authority made by Noyau for this one name is ever trusted or handed out", async (t) => {
+  const folderOf = (dir) => path.join(dir, "easy-address/noyau.local");
+  /** Another authority in the place of ours, with its own key and `lines` as extensions. */
+  const plant = async (dir, lines, { isKeyKept = false } = {}) => {
+    const folder = folderOf(dir), config = path.join(dir, "x.cnf");
+    await fs.mkdir(folder, { recursive: true });
+    await fs.writeFile(config, `[req]\ndistinguished_name=dn\nx509_extensions=v3\nprompt=no\n[dn]\nCN=Noyau noyau.local abc123\n[v3]\nsubjectKeyIdentifier=hash\n${lines.join("\n")}\n`);
+    execFileSync("openssl", ["req", "-x509", "-newkey", "rsa:2048", "-nodes", "-keyout", isKeyKept ? path.join(dir, "other.pem") : path.join(folder, "ca-key.pem"), "-out", path.join(folder, "ca-cert.pem"), "-days", "3000", "-sha256", "-config", config], { stdio: "ignore" });
+  };
+  const basic = "basicConstraints=critical,CA:TRUE,pathlen:0", usage = "keyUsage=critical,keyCertSign,cRLSign", server = "extendedKeyUsage=serverAuth";
+  const noIp = "excluded;IP:0.0.0.0/0.0.0.0,excluded;IP:0:0:0:0:0:0:0:0/0:0:0:0:0:0:0:0", only = `nameConstraints=critical,permitted;DNS:noyau.local,${noIp}`;
+  const wrong = {
+    "no limits": [basic, usage, server],
+    "two names": [basic, usage, server, `nameConstraints=critical,permitted;DNS:noyau.local,permitted;DNS:example.com,${noIp}`],
+    "another name": [basic, usage, server, `nameConstraints=critical,permitted;DNS:local,${noIp}`],
+    "addresses allowed": [basic, usage, server, "nameConstraints=critical,permitted;DNS:noyau.local"],
+    "limits a browser may ignore": [basic, usage, server, only.replace("critical,", "")],
+    "authorities below it": [basic.replace(",pathlen:0", ""), usage, server, only],
+    "more than web servers": [basic, usage, `${server},codeSigning`, only],
+    "any use": [basic, usage, only],
+  };
+  for (const [what, lines] of Object.entries(wrong)) {
+    const pc = await computer(t);
+    await switchOn(pc);
+    await plant(pc.dataDir, lines);
+    assert.equal(await describe(pc.dataDir, "noyau.local"), null, what);
+    await assert.rejects(ready(pc), { code: "authority_refused" }, what);
+    const server = easyAddressServer({ dataDir: pc.dataDir });
+    assert.equal(await server.refresh(), "", what);
+    assert.equal(server.authority(), null, what);
+    await switchOff(pc);
+    assert.ok(!(await pc.tree()).includes("noyau easy address"), "it can always be switched off");
+  }
+  const stolen = await computer(t);
+  await switchOn(stolen);
+  await plant(stolen.dataDir, [basic, usage, server, only], { isKeyKept: true });
+  await assert.rejects(ready(stolen), { code: "authority_refused" }, "a key of another authority");
+
+  const fresh = await computer(t);
+  await plant(fresh.dataDir, [basic, usage, server, only]);
+  const planted = await fs.readFile(path.join(folderOf(fresh.dataDir), "ca-cert.pem"), "utf8");
+  const prepared = await ready(fresh);
+  assert.notEqual(prepared.certificate.ca, planted, "the first time, always a new one");
+  const caFile = path.join(folderOf(fresh.dataDir), "ca-cert.pem");
+  await fs.writeFile(caFile, planted);
+  await enable({ dataDir: fresh.dataDir, system: fresh.system, prepared, asRoot: fresh.asRoot });
+  assert.equal(await fresh.read("etc/firefox/policies/noyau-easy-address.pem"), prepared.certificate.ca, "the one that was checked, not the file again");
+
+  const followed = await computer(t);
+  await switchOn(followed);
+  const own = path.join(folderOf(followed.dataDir), "ca-cert.pem");
+  await fs.appendFile(own, planted);
+  assert.equal((await ready(followed)).certificate.ca.match(/BEGIN/g).length, 1, "nothing behind the first certificate is copied");
 });
 
 test("a computer it cannot serve is told why", async (t) => {
@@ -282,13 +387,14 @@ test("a Firefox profile kept in another folder is cleaned too", async (t) => {
 });
 
 test("on macOS nothing runs as administrator, and a refused window leaves no trace", async (t) => {
-  const dataDir = await tmpFolder(t), calls = [];
+  const dataDir = await tmpFolder(t), calls = [], inputs = [];
   const asRoot = async () => assert.fail("no administrator step on macOS");
-  const mac = (answer, taken = []) => macosSystem({ home: "/Users/x", isTaken: async (port) => taken.includes(port), run: async (command, args) => { calls.push(args.join(" ")); return answer(args); } });
+  const mac = (answer, taken = []) => macosSystem({ home: "/Users/x", isTaken: async (port) => taken.includes(port), run: async (command, args, { input = "" } = {}) => { calls.push(args.join(" ")); if (args[0] === "add-trusted-cert") inputs.push(`${args.at(-1)} ${input.startsWith("-----BEGIN CERTIFICATE-----")}`); return answer(args); } });
   const on = async (system) => enable({ dataDir, system, asRoot, prepared: await prepare({ dataDir, system, config: CONFIG, name: "noyau.local" }) });
   await assert.rejects(on(mac(() => { throw new Error("canceled"); })), { code: "trust_refused" });
   assert.equal(await readJournal(dataDir), null);
   await assert.rejects(on(mac(() => "", [443])), { code: "port_taken" });
+  assert.deepEqual(inputs, ["/dev/fd/3 true"], "the checked authority itself, not its file");
   const system = mac(() => "", [80]);
   assert.deepEqual((await on(system)).ports, [443]);
   assert.match(calls.find((call) => call.startsWith("add-trusted-cert")), /-r trustRoot -p ssl -k \/Users\/x\/Library\/Keychains\/login\.keychain-db/);
@@ -300,15 +406,60 @@ test("on macOS nothing runs as administrator, and a refused window leaves no tra
 
 test("the Mac's own name lasts as long as it is on, and comes back when its helper stops", () => {
   const children = [];
-  const names = new LocalName({ spawnImpl: (command, args) => { const child = Object.assign(new EventEmitter(), { args, kill: () => { child.isKilled = true; } }); children.push(child); return child; } });
+  const names = new LocalName({ spawnImpl: (command, args) => { const child = Object.assign(new EventEmitter(), { args, stdin: { on() {}, destroy() { child.isKilled = true; } } }); children.push(child); return child; } });
   names.sync("noyau.local"); names.sync("noyau.local");
   assert.deepEqual(children.map((child) => child.args.at(-1)), ["127.0.0.1", "::1"], "without an IPv6 answer macOS waits five seconds");
-  for (const child of children) assert.deepEqual(child.args.slice(0, 2), ["-lo", "-P"], "never announced to the network");
+  for (const child of children) assert.deepEqual(child.args.slice(3, 6), ["/usr/bin/dns-sd", "-lo", "-P"], "never announced to the network");
   children[0].emit("exit", 1);
   names.sync("noyau.local");
   assert.deepEqual(children.map((child) => child.args.at(-1)), ["127.0.0.1", "::1", "127.0.0.1"]);
   names.sync("");
   assert.ok(children[1].isKilled && children[2].isKilled);
+});
+
+test("the helpers of the Mac's name end with Noyau, also when it is killed", async (t) => {
+  const isAlive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
+  const until = async (check) => { for (let i = 0; i < 100 && !(await check()); i += 1) await new Promise((resolve) => setTimeout(resolve, 50)); return check(); };
+  const dir = await tmpFolder(t), pids = path.join(dir, "pids"), helper = path.join(dir, "helper");
+  await fs.writeFile(helper, `#!/bin/sh\necho $$ >> '${pids}'\nexec sleep 60\n`, { mode: 0o755 });
+  const parent = `import { LocalName } from ${JSON.stringify(new URL("./macos.js", import.meta.url).href)}; new LocalName({ command: ${JSON.stringify(helper)} }).sync("noyau.local"); setInterval(() => {}, 1000);`;
+  const read = async () => (await fs.readFile(pids, "utf8").catch(() => "")).trim().split("\n").filter(Boolean).map(Number);
+  const noyau = spawn(process.execPath, ["--input-type=module", "-e", parent], { stdio: "ignore" });
+  t.after(() => noyau.kill("SIGKILL"));
+  assert.ok(await until(async () => (await read()).length === 2));
+  const started = await read();
+  assert.ok(started.every(isAlive));
+  noyau.kill("SIGKILL");
+  assert.ok(await until(() => !started.some(isAlive)), "nothing is left behind");
+
+  const names = new LocalName({ command: helper });
+  names.sync("noyau.local");
+  assert.ok(await until(async () => (await read()).length === 4));
+  const [one, two] = (await read()).slice(2);
+  process.kill(one);
+  assert.ok(await until(() => names.children.size === 1), "a helper that stops is noticed");
+  names.stop();
+  assert.ok(await until(() => !isAlive(two)));
+});
+
+test("a caller is on this computer by loopback, or when both ends have the same address", () => {
+  for (const [remoteAddress, localAddress, expected] of [["127.0.0.1", "127.0.0.1", true], ["::1", "::1", true], ["::ffff:127.0.0.1", "::ffff:127.0.0.1", true], ["192.168.1.5", "192.168.1.5", true], ["192.168.1.9", "192.168.1.5", false], ["fe80::2", "fe80::1", false], [undefined, undefined, false]]) assert.equal(isFromHere({ remoteAddress, localAddress }), expected, String(remoteAddress));
+});
+
+test("port 443 that already leads to this Noyau is not called another program", async (t) => {
+  const dataDir = await tmpFolder(t), { cert, key } = await ensureEasyCertificate(dataDir, "noyau.local");
+  let instance = "me";
+  const server = https.createServer({ cert, key }, (_request, response) => response.end(JSON.stringify({ instance }))).listen(0, "127.0.0.1");
+  await new Promise((resolve) => server.once("listening", resolve));
+  t.after(() => server.close());
+  const { port } = server.address();
+  assert.equal(await leadsHere(dataDir, { port }), false, "a Noyau that does not know itself says nothing");
+  await fs.writeFile(path.join(dataDir, "instance-id"), "me\n");
+  assert.equal(await leadsHere(dataDir, { port }), true);
+  instance = "other";
+  assert.equal(await leadsHere(dataDir, { port }), false);
+  const system = macosSystem({ home: "/none", isTaken: async () => true });
+  for (const [isHere, words] of [[true, /already leads to this Noyau/], [false, /Another program/]]) await assert.rejects(prepare({ dataDir, system, config: CONFIG, name: "noyau.local", leads: async () => isHere }), (error) => error.code === "port_taken" && words.test(error.message));
 });
 
 test("the extra port serves this computer, and closes when it is switched off", async (t) => {
@@ -322,13 +473,11 @@ test("the extra port serves this computer, and closes when it is switched off", 
   assert.equal(await say("127.0.0.1"), "hello");
   assert.equal(await portTaken(free), true);
   const lan = Object.values(os.networkInterfaces()).flat().find((item) => item.family === "IPv4" && !item.internal);
-  if (lan) assert.equal(await say(lan.address), "", "a caller that is not this computer is turned away");
+  if (lan) assert.equal(await say(lan.address), "hello", "this computer, by its own address");
   const addresses = Object.values(os.networkInterfaces()).flat().filter((item) => item.family === "IPv6");
   if (addresses.some((item) => item.internal)) assert.equal(await say("::1"), "hello");
   isOpen = true;
   if (lan) assert.equal(await say(lan.address), "hello");
-  const lan6 = addresses.find((item) => !item.internal && !item.address.startsWith("fe80"));
-  if (lan6) assert.equal(await say(lan6.address), "", "IPv6 never serves the network");
   ports.sync([]);
   await new Promise((resolve) => setTimeout(resolve, 50));
   assert.equal(await portTaken(free), false);
@@ -492,13 +641,24 @@ test("Windows is not offered yet: the command, the panel and the installer's que
 
 test("what Windows runs as administrator is the script it was given, and nothing from the journal", async (t) => {
   const { ca } = await ensureEasyCertificate(await tmpFolder(t), "noyau.local");
-  assert.throws(() => enableScript({ name: "x'; evil", ca, targets: [[443, 4243]], held: [] }));
+  assert.throws(() => enableScript({ name: "x'; evil", ca, targets: [[443, 4243]] }));
   assert.throws(() => disableScript({ thumbprint: "'; evil", targets: [] }));
   assert.ok(!disableScript({ thumbprint: "", targets: [[443, "1'; evil"], [22, 4242]] }).match(/evil|4242/));
   const { args, input } = elevated("exit 0");
   const outer = Buffer.from(args.at(-1), "base64").toString("utf16le"), inner = Buffer.from(outer.match(/FromBase64String\('([^']+)'\)/)[1], "base64").toString("utf16le");
   assert.ok(inner.includes(crypto.createHash("sha256").update(input).digest("hex")));
   assert.ok(args.join(" ").length < 8000, "Windows limits the length of a command");
+});
+
+test("on Windows the administrator side trusts neither the person's folders nor the journal", async (t) => {
+  const { ca } = await ensureEasyCertificate(await tmpFolder(t), "noyau.local");
+  const outer = Buffer.from(elevated("exit 0").args.at(-1), "base64").toString("utf16le"), inner = Buffer.from(outer.match(/FromBase64String\('([^']+)'\)/)[1], "base64").toString("utf16le");
+  assert.match(inner, /^\$env:PSModulePath=\[IO\.Path\]::Combine\(\$PSHOME,'Modules'\);/, "before the first command");
+  const on = enableScript(/** @type {any} */ ({ name: "noyau.local", ca, targets: [[443, 4243]], held: [80, 443] })), off = disableScript({ thumbprint: "A".repeat(40), targets: [[443, 4243]] });
+  for (const script of [on, off, outer]) { assert.doesNotMatch(script, /\$env:SystemRoot/); assert.doesNotMatch(script, /& netsh/); }
+  assert.match(on, /\$held=@\(443,80 \| Where-Object \{ \$text -cne \$before -and \(Rule \$_\) \}\)/, "Windows says which ports are ours");
+  assert.match(off, /-and \$_\.Subject -cmatch '\^CN=Noyau noyau/, "only a certificate of ours is taken out");
+  assert.deepEqual(await windowsComputer().system.distrust({ targets: [] }), ["Windows"], "without its certificate, the person is told");
 });
 
 test("switching it on again never takes a port another program holds", async (t) => {

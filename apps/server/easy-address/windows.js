@@ -40,7 +40,8 @@ const sha256 = (text) => crypto.createHash("sha256").update(text).digest("hex");
  */
 export function elevated(script) {
   const body = encoded(script);
-  const inner = `$t=[IO.File]::ReadAllText('@FILE@').Trim();$h=([BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash([Text.Encoding]::ASCII.GetBytes($t)))).Replace('-','').ToLower();if($h -ne '${sha256(body)}'){exit 1};Invoke-Expression ([Text.Encoding]::Unicode.GetString([Convert]::FromBase64String($t)))`;
+  // Modules and programs come from Windows itself: the person's own folders are searched too otherwise.
+  const inner = `$env:PSModulePath=[IO.Path]::Combine($PSHOME,'Modules');$t=[IO.File]::ReadAllText('@FILE@').Trim();$h=([BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash([Text.Encoding]::ASCII.GetBytes($t)))).Replace('-','').ToLower();if($h -ne '${sha256(body)}'){exit 1};Invoke-Expression ([Text.Encoding]::Unicode.GetString([Convert]::FromBase64String($t)))`;
   const outer = `$ErrorActionPreference='Stop'
 $body=[Console]::In.ReadToEnd().Trim()
 $file=[IO.Path]::GetTempFileName()
@@ -48,7 +49,7 @@ try {
   [IO.File]::WriteAllText($file,$body,[Text.Encoding]::ASCII)
   $inner=[Text.Encoding]::Unicode.GetString([Convert]::FromBase64String('${encoded(inner)}')).Replace('@FILE@',$file.Replace("'","''"))
   $command=[Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($inner))
-  $p=Start-Process -FilePath "$env:SystemRoot\\System32\\WindowsPowerShell\\v1.0\\powershell.exe" -Verb RunAs -WindowStyle Hidden -Wait -PassThru -ArgumentList @('-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-EncodedCommand',$command)
+  $p=Start-Process -FilePath ([Environment]::GetFolderPath('System')+'\\WindowsPowerShell\\v1.0\\powershell.exe') -Verb RunAs -WindowStyle Hidden -Wait -PassThru -ArgumentList @('-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-EncodedCommand',$command)
   $code=$p.ExitCode
 } catch { $code=${REFUSED} } finally { Remove-Item -Force $file -ErrorAction SilentlyContinue }
 exit $code`;
@@ -57,35 +58,37 @@ exit $code`;
 
 // Shared by both administrator scripts. The hosts file is read byte for byte: its encoding is anybody's guess.
 const COMMON = `$ErrorActionPreference='Stop'
-$hostsFile="$env:SystemRoot\\System32\\drivers\\etc\\hosts"
+$system=[Environment]::GetFolderPath('System')
+$hostsFile="$system\\drivers\\etc\\hosts"
+$netsh="$system\\netsh.exe"
 $latin=[Text.Encoding]::GetEncoding(28591)
 $rules='HKLM:\\SYSTEM\\CurrentControlSet\\Services\\PortProxy\\v4tov4\\tcp'
 function ReadHosts { if (Test-Path $hostsFile) { $latin.GetString([IO.File]::ReadAllBytes($hostsFile)) } else { '' } }
 function WriteHosts($text) { [IO.File]::WriteAllBytes($hostsFile,$latin.GetBytes($text)) }
 function Without($text) { [regex]::Replace([regex]::Replace($text,'\\r\\n[^\\r\\n]*${MARK} \\(end\\)\\r\\n',''),'[^\\r\\n]*${MARK}\\r\\n','') }
 function Rule($port) { if (Test-Path $rules) { (Get-ItemProperty $rules)."127.0.0.1/$port" } }
-function Unproxy($port) { & netsh interface portproxy delete v4tov4 listenaddress=127.0.0.1 listenport=$port | Out-Null }
+function Unproxy($port) { & $netsh interface portproxy delete v4tov4 listenaddress=127.0.0.1 listenport=$port | Out-Null }
 $store=New-Object Security.Cryptography.X509Certificates.X509Store('Root','LocalMachine')
 $store.Open('ReadWrite')
 `;
 
 const numbers = (targets) => targets.map(([from, to]) => [Number(from), Number(to)]).filter(([from, to]) => [80, 443].includes(from) && Number.isInteger(to) && to > 0 && to < 65536);
 
-/** @param {{ name: string, ca: string, targets: [number, number][], held: number[] }} change `held`: ports Noyau already has, on a repair. */
-export function enableScript({ name, ca, targets, held }) {
+/** @param {{ name: string, ca: string, targets: [number, number][] }} change Windows itself says which ports are already ours. */
+export function enableScript({ name, ca, targets }) {
   if (!EASY_NAME.test(name)) throw new Error(`Not an easy address: ${name}`);
   const der = new crypto.X509Certificate(ca).raw.toString("base64");
   return `${COMMON}$cert=New-Object Security.Cryptography.X509Certificates.X509Certificate2(,[Convert]::FromBase64String('${der}'))
-$held=@(${held.map(Number).join(",")})
 $targets=@(${numbers(targets).map(([from, to]) => `'${from} ${to}'`).join(",")})
 $before=ReadHosts
 $text=Without $before
+$held=@(443,80 | Where-Object { $text -cne $before -and (Rule $_) })
 foreach ($line in $text -split "\\r?\\n") { if ((($line -replace '#.*','').Trim() -split '\\s+' | Select-Object -Skip 1) -contains '${name}') { exit 4 } }
 foreach ($pair in $targets) { $from,$to=$pair -split ' '; if ($held -notcontains $from -and (Get-NetTCPConnection -State Listen -LocalPort $from -ErrorAction SilentlyContinue)) { exit 3 } }
 $hadCert=$store.Certificates.Contains($cert)
 try {
   $store.Add($cert)
-  foreach ($pair in $targets) { $from,$to=$pair -split ' '; & netsh interface portproxy add v4tov4 listenaddress=127.0.0.1 listenport=$from connectaddress=127.0.0.1 connectport=$to | Out-Null; if ($LASTEXITCODE -ne 0) { throw 'portproxy' } }
+  foreach ($pair in $targets) { $from,$to=$pair -split ' '; & $netsh interface portproxy add v4tov4 listenaddress=127.0.0.1 listenport=$from connectaddress=127.0.0.1 connectport=$to | Out-Null; if ($LASTEXITCODE -ne 0) { throw 'portproxy' } }
   foreach ($pair in $targets) { $from,$to=$pair -split ' '; $ok=$false; for ($i=0; $i -lt 20 -and -not $ok; $i++) { $ok=[bool](Get-NetTCPConnection -State Listen -LocalPort $from -ErrorAction SilentlyContinue); if (-not $ok) { Start-Sleep -Milliseconds 250 } }; if (-not $ok) { throw 'not listening' } }
   $line="127.0.0.1\`t${name}\`t${MARK}"
   if ($text -and -not $text.EndsWith("\`n")) { WriteHosts ($text+"\`r\`n"+$line+" (end)\`r\`n") } else { WriteHosts ($text+$line+"\`r\`n") }
@@ -105,7 +108,7 @@ export function disableScript({ thumbprint, targets }) {
 $without=Without $text
 if ($without -cne $text) { WriteHosts $without }
 ${numbers(targets).map(([from, to]) => `if ((Rule ${from}) -eq '127.0.0.1/${to}') { Unproxy ${from} }`).join("\n")}
-foreach ($cert in @($store.Certificates | Where-Object { $_.Thumbprint -eq '${thumbprint}' })) { $store.Remove($cert) }
+foreach ($cert in @($store.Certificates | Where-Object { $_.Thumbprint -eq '${thumbprint}' -and $_.Subject -cmatch '^CN=Noyau noyau(-[2-9])?\\.local [0-9a-f]{6}$' })) { $store.Remove($cert) }
 exit 0`;
 }
 
@@ -137,14 +140,14 @@ export function windowsSystem({ windows = windowsSide(), run = runWindows, isOff
       const isHttpTaken = taken.includes(80);
       /** @type {[number, number][]} */
       const targets = [[443, httpsPort], ...(isHttpTaken ? [] : /** @type {[number, number][]} */ ([[80, port]]))];
-      return { files: [], userFiles: [], packages: [], prepare: [], start: [], stop: [], ports: targets.map(([from]) => from), targets, held,
+      return { files: [], userFiles: [], packages: [], prepare: [], start: [], stop: [], ports: targets.map(([from]) => from), targets,
         warnings: isHttpTaken ? ["Another program uses port 80: type https:// in front of the address."] : [],
         changes: [`the Windows hosts file gets a line for ${name}`, `Windows passes ports ${targets.map(([from]) => from).join(" and ")} of this computer on to Noyau`],
         notes: ["Windows will ask once for an administrator's agreement."] };
     },
 
     async trust({ name, ca }, plan) {
-      const code = await asAdministrator(enableScript({ name, ca, targets: plan.targets, held: plan.held }));
+      const code = await asAdministrator(enableScript({ name, ca, targets: plan.targets }));
       if (code) { const [reason, words] = EXIT_WORDS[code] || EXIT_DEFAULT; throw Object.assign(new Error(words), { code: reason }); }
       return { done: ["Windows"], failed: [] };
     },
@@ -152,7 +155,7 @@ export function windowsSystem({ windows = windowsSide(), run = runWindows, isOff
     async distrust({ ca, targets = [] }) {
       const thumbprint = ca ? thumbprintOf(ca) : "";
       if (await asAdministrator(disableScript({ thumbprint, targets }))) throw Object.assign(new Error("Windows did not get your agreement: the easy address is still on."), { code: "trust_refused" });
-      return thumbprint && await isTrusted(thumbprint) ? ["Windows"] : [];
+      return !thumbprint || await isTrusted(thumbprint) ? ["Windows"] : [];
     },
 
     /** The first name nobody answers to, as Windows sees the network: from inside WSL it is out of sight. */
@@ -169,8 +172,9 @@ export function windowsSystem({ windows = windowsSide(), run = runWindows, isOff
       try { return { instance: JSON.parse(stdout).instance }; } catch { return { error: "not_noyau" }; }
     },
 
-    undoFile: async () => null,
+    undo: async () => ({ files: [], left: [] }),
     missingDirs: async () => [],
+    ownDirs: () => [],
     stop: [],
   };
 }

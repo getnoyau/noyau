@@ -5,7 +5,8 @@
 // network over it, and home routers do not hide those addresses from the Internet.
 import net from "node:net";
 
-const isLoopback = (address = "") => /^(::ffff:)?127\.|^::1$/.test(address);
+/** A caller on this computer: by loopback, or by one of its own addresses, then the same at both ends. */
+export const isFromHere = ({ remoteAddress = "", localAddress = "" }) => /^(::ffff:)?127\.|^::1$/.test(remoteAddress) || (remoteAddress !== "" && remoteAddress === localAddress);
 
 const LOCAL_IPV6 = "::";
 
@@ -27,7 +28,7 @@ export class EasyPorts {
     const self = /** @type {any} */ (this);
     const isIpv6 = host === LOCAL_IPV6, key = `${host} ${port}`;
     const server = net.createServer((socket) => {
-      if ((isIpv6 || !self.isOpenToNetwork()) && !isLoopback(socket.remoteAddress)) return void socket.destroy();
+      if ((isIpv6 || !self.isOpenToNetwork()) && !isFromHere(socket)) return void socket.destroy();
       self.onConnection(socket);
     });
     this.servers.set(key, { port, server });

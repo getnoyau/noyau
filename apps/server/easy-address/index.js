@@ -12,11 +12,11 @@ import path from "node:path";
 import tls from "node:tls";
 import { PROBE_PATH } from "../../../packages/shared/exposure-logic.js";
 import { EASY_NAME, describe, ensureEasyCertificate } from "./certificate.js";
-import { journalFile, readJournal, removeEasyFiles, writeJournal } from "./journal.js";
+import { journalFile, readJournal, removeEasyFiles, removeJournal, writeJournal } from "./journal.js";
 import { linuxSystem, packageRemovals } from "./linux.js";
 import { macosSystem } from "./macos.js";
 import { freeName } from "./mdns.js";
-import { rootScript } from "./root-script.js";
+import { ROOT_SHELL, rootScript } from "./root-script.js";
 import { windowsSystem } from "./windows.js";
 
 const CHECK_TIMEOUT_MS = 4000;
@@ -32,9 +32,9 @@ export function systemFor({ platform = process.platform, isWsl = false, home = o
 }
 
 /** Runs a script with administrator rights: at most one password, asked by sudo itself or by the desktop's own window. */
-export function runAsRoot(script, { spawnImpl = spawn, uid = process.getuid?.(), command = ["sudo", "-p", "Password of this computer: ", "bash", "-s"] } = {}) {
+export function runAsRoot(script, { spawnImpl = spawn, uid = process.getuid?.(), command = ["/usr/bin/sudo", "-p", "Password of this computer: ", ...ROOT_SHELL] } = {}) {
   return new Promise((resolve, reject) => {
-    const [file, ...args] = uid === 0 ? ["bash", "-s"] : command;
+    const [file, ...args] = uid === 0 ? ROOT_SHELL : command;
     const child = spawnImpl(file, args, { stdio: ["pipe", "inherit", "inherit"] });
     child.once("error", reject);
     child.once("close", (code) => (code === 0 ? resolve(undefined) : reject(Object.assign(new Error("The administrator step did not finish. This computer was left as it was."), { code: "root_failed" }))));
@@ -55,16 +55,28 @@ async function writeUserFiles(files) {
 export const whyUnavailable = async ({ system, config }) => (config.behindProxy ? "Noyau is behind a proxy, which already gives it an address." : system.unsupported());
 
 /** What enabling would do, without doing it. */
-export async function prepare({ dataDir, system, config, name = "", findName = system.findName || freeName }) {
+export async function prepare({ dataDir, system, config, name = "", findName = system.findName || freeName, leads = leadsHere }) {
   const reason = await whyUnavailable({ system, config });
   if (reason) throw Object.assign(new Error(reason), { code: "unsupported" });
   const journal = await readJournal(dataDir);
   const chosen = name || journal?.name || await findName();
   if (!EASY_NAME.test(chosen)) throw new Error("The name must be noyau.local, or noyau-2.local to noyau-9.local.");
   if (journal && journal.name !== chosen) throw new Error(`The easy address is already ${journal.name}. Switch it off first to change its name.`);
-  const certificate = await ensureEasyCertificate(dataDir, chosen);
+  const certificate = await ensureEasyCertificate(dataDir, chosen, { isNew: !journal });
   if (!certificate) throw new Error("The certificate of the easy address could not be created.");
-  return { journal, certificate, plan: await system.plan({ name: chosen, ca: certificate.ca, port: config.port, httpsPort: config.httpsPort, held: journal?.ports || [] }) };
+  try {
+    return { journal, certificate, plan: await system.plan({ name: chosen, ca: certificate.ca, port: config.port, httpsPort: config.httpsPort, held: journal?.ports || [] }) };
+  } catch (error) {
+    // Not another program: a redirect or a proxy set up by hand already brings the port here.
+    if (error.code === "port_taken" && await leads(dataDir)) error.message = "Port 443 already leads to this Noyau, through something set up outside the easy address. Nothing was changed. Remove it first, then try again.";
+    throw error;
+  }
+}
+
+/** Whether port 443 of this computer already reaches this same Noyau. Only an identifier is compared: no trust needed. */
+export async function leadsHere(dataDir, { port = 443 } = {}) {
+  const instanceId = (await fs.readFile(path.join(dataDir, "instance-id"), "utf8").catch(() => "")).trim();
+  return Boolean(instanceId) && (await askNoyau({ name: "localhost", address: "127.0.0.1", port, rejectUnauthorized: false })).instance === instanceId;
 }
 
 /** What a prepared plan changes, in words. */
@@ -77,28 +89,34 @@ export function changesOf({ plan, certificate }) {
   ];
 }
 
-/** Applies a prepared plan. Running it again repairs or updates: the journal keeps what was there the first time. */
+/** Applies a prepared plan. Running it again repairs or updates. */
 export async function enable({ dataDir, system, prepared, asRoot = runAsRoot }) {
   const { journal, certificate, plan } = prepared;
-  const first = (list, known = []) => [
-    ...list.map((file) => ({ ...file, before: (known.find((item) => item.path === file.path) || file).before })),
-    ...known.filter((item) => !list.some((file) => file.path === item.path)),
-  ];
+  const both = (known = [], added = []) => [...new Set([...known, ...added])];
   const next = {
     name: certificate.name, label: certificate.label,
-    files: first(plan.files, journal?.files), userFiles: first(plan.userFiles, journal?.userFiles),
-    dirs: [...new Set([...(journal?.dirs || []), ...await system.missingDirs(plan.files)])],
-    userDirs: [...new Set([...(journal?.userDirs || []), ...await system.missingDirs(plan.userFiles.map((file) => ({ ...file, isUser: true })))])],
-    packages: [...new Set([...(journal?.packages || []), ...plan.packages.map((item) => item.name)])],
-    stores: journal?.stores || [], warnings: plan.warnings, ports: plan.ports, targets: plan.targets,
+    // Files that did not exist: only these may be removed once emptied.
+    created: both(journal?.created, [...plan.files, ...plan.userFiles].filter((file) => file.before === null).map((file) => file.path)),
+    dirs: system.ownDirs(both(journal?.dirs, await system.missingDirs(plan.files))),
+    userDirs: both(journal?.userDirs, await system.missingDirs(plan.userFiles.map((file) => ({ ...file, isUser: true })))),
+    packages: both(journal?.packages, plan.packages.map((item) => item.name)),
+    stores: journal?.stores || [], warnings: plan.warnings, ports: plan.ports, targets: plan.targets, needsRoot: plan.files.length > 0,
   };
-  if (plan.files.length) await asRoot(rootScript({ files: plan.files, dirs: next.dirs, prepare: plan.prepare, start: plan.start, stop: journal ? [] : plan.stop }));
-  // Trust that needs the person's agreement comes before anything is recorded as on.
-  const agreed = plan.files.length ? null : await system.trust(certificate, plan);
+  // Written before anything changes: a stop half-way can still be undone. The server waits for the final one.
+  if (!journal) await writeJournal(dataDir, { ...next, isPending: true });
+  let agreed = null;
+  try {
+    if (plan.files.length) await asRoot(rootScript({ files: plan.files, dirs: next.dirs, prepare: plan.prepare, start: plan.start, stop: journal ? [] : plan.stop }));
+    // Trust that needs the person's agreement comes before anything is recorded as on.
+    else agreed = await system.trust(certificate, plan);
+  } catch (error) {
+    if (!journal) await removeJournal(dataDir);
+    throw error;
+  }
   await writeJournal(dataDir, next);
   await writeUserFiles(plan.userFiles);
   const { done, failed } = agreed || await system.trust(certificate, plan);
-  next.stores = [...new Set([...next.stores, ...done])];
+  next.stores = both(next.stores, done);
   if (failed.length) next.warnings = [...next.warnings, `The certificate could not be added for these browsers: ${failed.join(", ")}`];
   await writeJournal(dataDir, next);
   return next;
@@ -108,21 +126,21 @@ export async function enable({ dataDir, system, prepared, asRoot = runAsRoot }) 
 export async function disable({ dataDir, system, asRoot = runAsRoot }) {
   const journal = await readJournal(dataDir);
   if (!journal) return null;
-  const undo = async (files, isUser) => (await Promise.all(files.map((file) => system.undoFile(file, { isUser })))).filter(Boolean);
-  const files = await undo(journal.files, false), userFiles = await undo(journal.userFiles, true);
+  const inSystem = await system.undo({ created: journal.created }), inUser = await system.undo({ created: journal.created, isUser: true });
   // Before the administrator step, which may take certutil away again.
   const certificate = await describe(dataDir, journal.name);
-  const left = await system.distrust({ label: journal.label, stores: journal.stores, targets: journal.targets, ca: certificate?.ca, caFile: certificate?.caFile });
-  if (journal.files.length) await asRoot(rootScript({ files, dirs: journal.dirs, stop: system.stop, start: ["systemctl daemon-reload", ...packageRemovals(journal.packages)], isRemoval: true }));
-  await writeUserFiles(userFiles);
+  const left = await system.distrust({ label: journal.label, stores: journal.stores, targets: journal.targets, ca: certificate?.ca });
+  if (journal.needsRoot || inSystem.files.length) await asRoot(rootScript({ files: inSystem.files, dirs: system.ownDirs(journal.dirs), stop: system.stop, start: ["systemctl daemon-reload", ...packageRemovals(journal.packages)], isRemoval: true }));
+  await writeUserFiles(inUser.files);
   for (const dir of journal.userDirs) await fs.rmdir(dir).catch(() => {});
   await removeEasyFiles(dataDir);
-  return { name: journal.name, left };
+  return { name: journal.name, left: [...left, ...inSystem.left, ...inUser.left] };
 }
 
-function askNoyau({ name, ca, address, port = 443 }) {
+/** @returns {Promise<{ instance?: string, error?: string }>} */
+function askNoyau({ name, ca = undefined, address, port = 443, rejectUnauthorized = true }) {
   return new Promise((resolve) => {
-    const request = https.get({ host: address, port, servername: name, ca, path: PROBE_PATH, headers: { Host: name }, timeout: CHECK_TIMEOUT_MS, agent: false }, (response) => {
+    const request = https.get({ host: address, port, servername: name, ca, rejectUnauthorized, path: PROBE_PATH, headers: { Host: name }, timeout: CHECK_TIMEOUT_MS, agent: false }, (response) => {
       let text = "";
       response.setEncoding("utf8").on("data", (part) => { if (text.length < 4096) text += part; }).on("end", () => { try { resolve({ instance: JSON.parse(text).instance }); } catch { resolve({ error: "not_noyau" }); } });
     });
@@ -138,7 +156,8 @@ export async function easyState({ dataDir, instanceId, system = /** @type {any} 
   const certificate = await describe(dataDir, journal.name);
   const base = { name: journal.name, url: `https://${journal.name}`, warnings: journal.warnings };
   const partial = (reason) => ({ ...base, state: "partial", reasons: [reason, ...journal.warnings] });
-  if (!certificate) return partial("Its certificate is missing: enable the easy address again.");
+  if (journal.isPending) return partial("Turning it on was interrupted: enable the easy address again, or disable it.");
+  if (!certificate) return partial("Its certificate is missing, or is not the one Noyau made: disable the easy address, then enable it again.");
   const address = (await lookup(journal.name, { family: 4 }).catch(() => null))?.address;
   const unknownName = `This computer does not know the name ${journal.name}: enable the easy address again.`;
   if (!address) return partial(unknownName);
@@ -161,7 +180,7 @@ export const stateAfterEnable = (options) => easyState({ ...options, attempts: C
 export function easyAddressServer({ dataDir }) {
   let name = "", context = null, servedCertificate = "", ports = [], authority = /** @type {Buffer | null} */ (null);
   const refresh = async () => {
-    const journal = await readJournal(dataDir).catch(() => null);
+    const journal = await readJournal(dataDir).then((found) => (found?.isPending ? null : found), () => null);
     const certificate = journal && await ensureEasyCertificate(dataDir, journal.name).catch(() => describe(dataDir, journal.name));
     name = certificate ? journal.name : "";
     ports = certificate ? journal.ports : [];

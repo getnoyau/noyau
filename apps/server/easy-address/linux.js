@@ -6,11 +6,18 @@ import { execFile } from "node:child_process";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { promisify } from "node:util";
-import { withAuthority, withoutAuthority } from "./firefox-policy.js";
+import { isEmptyPolicy, withAuthority, withoutAuthority } from "./firefox-policy.js";
 
 const execute = promisify(execFile);
-export const runCommand = (command, args) => execute(command, args, { encoding: "utf8", timeout: 30_000 }).then(({ stdout }) => stdout);
+/** @param {string} command @param {string[]} args @param {{ input?: string }} [options] */
+export const runCommand = (command, args, { input = "" } = {}) => {
+  const running = execute(command, args, { encoding: "utf8", timeout: 30_000 });
+  running.child.stdin?.on("error", () => {}).end(input);
+  return running.then(({ stdout }) => stdout);
+};
 
+// What the administrator step runs is only looked for here: the search path belongs to the person.
+const SYSTEM_FOLDERS = ["/usr/sbin", "/sbin", "/usr/bin", "/bin"];
 const HOSTS = "/etc/hosts";
 const HOSTS_MARK = "# noyau easy address";
 const RULES = "/etc/noyau/easy-address.nft";
@@ -30,8 +37,15 @@ const CERTUTIL_PACKAGES = [
   { manager: "pacman", name: "nss", install: "pacman -S --noconfirm --needed nss >/dev/null", remove: "pacman -R --noconfirm nss" },
 ];
 
-const policyFiles = (dir) => [`${dir}/policies.json`, `${dir}/noyau-easy-address.pem`];
+const CA_FILE = "noyau-easy-address.pem";
+const policyFiles = (dir) => [`${dir}/policies.json`, `${dir}/${CA_FILE}`];
 const SYSTEM_FILES = [HOSTS, RULES, SOCKET, HOLDER, REDIRECT, ...policyFiles(FIREFOX_ETC)];
+const FLATPAK_SYSTEM = "/var/lib/flatpak";
+const FLATPAK_SYSTEM_FILES = policyFiles(path.join(FLATPAK_SYSTEM, FLATPAK_CONFIG));
+const SHARED_DIRS = ["/", "/etc", "/etc/systemd/system", FLATPAK_SYSTEM];
+const OWN_DIRS = new Set([...SYSTEM_FILES, ...FLATPAK_SYSTEM_FILES].flatMap((file) => { const dirs = []; for (let dir = path.dirname(file); !SHARED_DIRS.includes(dir); dir = path.dirname(dir)) dirs.push(dir); return dirs; }));
+/** Among these folders, those made for our files alone. */
+const ownDirs = (dirs) => dirs.filter((dir) => OWN_DIRS.has(dir));
 
 /** Removal commands of the packages Noyau installed; each one refuses when something else needs the package by now. */
 export const packageRemovals = (names) => CERTUTIL_PACKAGES.filter((item) => names.includes(item.name)).map((item) => `${item.remove} >/dev/null 2>&1 || true`);
@@ -43,22 +57,24 @@ export function linuxSystem({ root = "", home, run = runCommand, searchPath = pr
   const at = (file) => path.join(root || "/", file);
   const exists = (file) => fs.access(file).then(() => true, () => false);
   const folders = [...searchPath.split(":"), "/usr/sbin", "/sbin", "/snap/bin"].filter(Boolean);
-  const command = async (name) => { for (const folder of folders) if (await exists(at(path.join(folder, name)))) return path.join(folder, name); return null; };
-  const flatpakRoots = [{ dir: "/var/lib/flatpak", isSystem: true }, { dir: path.join(home, ".local/share/flatpak"), isSystem: false }];
+  const command = async (name, among = folders) => { for (const folder of among) if (await exists(at(path.join(folder, name)))) return path.join(folder, name); return null; };
+  const systemCommand = (name) => command(name, SYSTEM_FOLDERS);
+  const flatpakRoots = [{ dir: FLATPAK_SYSTEM, isSystem: true }, { dir: path.join(home, ".local/share/flatpak"), isSystem: false }];
   const flatpaks = async (app) => { const found = []; for (const item of flatpakRoots) if (await exists(item.isSystem ? at(path.join(item.dir, "app", app)) : path.join(item.dir, "app", app))) found.push(item); return found; };
 
   /** Why this computer cannot have it, or null. */
   async function unsupported() {
     if (await exists(at("/.dockerenv"))) return "Noyau runs in a container here. Set the address up on the computer that runs it.";
     if (!(await exists(at("/run/systemd/system")))) return "This needs systemd, which this computer does not use.";
-    if (!(await command("nft"))) return "This needs the nft command (package nftables).";
+    if (!(await systemCommand("nft"))) return "This needs the nft command (package nftables).";
     if ((await fs.lstat(at(HOSTS)).catch(() => null))?.isSymbolicLink()) return "The system manages /etc/hosts itself here, so Noyau cannot add its name.";
     return null;
   }
 
-  /** Ports among 80 and 443 that another program holds. `held`: those Noyau took when it was switched on. */
-  async function takenPorts(held = []) {
-    const ours = await readOrNull(at(SOCKET)) !== null && (await run("systemctl", ["is-active", "noyau-easy-address.socket"]).catch(() => "")).trim() === "active";
+  /** Ports among 80 and 443 that another program holds: our own socket says which ones are ours. */
+  async function takenPorts() {
+    const held = (await readOrNull(at(SOCKET)) || "").match(/(?<=^ListenStream=\S*:)\d+$/gm)?.map(Number) || [];
+    const ours = held.length > 0 && (await run("systemctl", ["is-active", "noyau-easy-address.socket"]).catch(() => "")).trim() === "active";
     const listening = new Set();
     for (const table of ["/proc/net/tcp", "/proc/net/tcp6"]) {
       for (const line of (await readOrNull(at(table)) || "").split("\n").slice(1)) {
@@ -106,12 +122,12 @@ export function linuxSystem({ root = "", home, run = runCommand, searchPath = pr
   }
 
   /** Files and commands that switch it on. `userFiles` need no administrator rights. */
-  async function plan({ name, ca, port, httpsPort, held = [] }) {
-    const taken = await takenPorts(held);
+  async function plan({ name, ca, port, httpsPort }) {
+    const taken = await takenPorts();
     if (taken.includes(443)) throw Object.assign(new Error("Another program already uses port 443 on this computer. Nothing was changed; the address with a port keeps working."), { code: "port_taken" });
     const warnings = [], ports = [[443, httpsPort], ...(taken.includes(80) ? [] : [[80, port]])];
     if (taken.includes(80)) warnings.push("Another program uses port 80: type https:// in front of the address.");
-    const nft = await command("nft");
+    const nft = await systemCommand("nft");
     const files = [], userFiles = [], packages = [];
     const change = async (file, after, list = files) => { const before = await readOrNull(list === files ? at(file) : file); list.push({ path: file, before, after: typeof after === "function" ? after(before) : after }); };
     await change(HOSTS, (text) => withHost(text || "", name));
@@ -122,9 +138,9 @@ export function linuxSystem({ root = "", home, run = runCommand, searchPath = pr
 
     const { chromium, hasFirefox, firefoxFlatpaks } = await browsers();
     const addPolicy = async (dir, seenAs, list) => {
-      const caPath = path.join(seenAs, "noyau-easy-address.pem");
+      const caPath = path.join(seenAs, CA_FILE);
       await change(path.join(dir, "policies.json"), (text) => withAuthority(text, caPath), list);
-      await change(path.join(dir, "noyau-easy-address.pem"), ca, list);
+      await change(path.join(dir, CA_FILE), ca, list);
     };
     try {
       for (const file of hasFirefox ? FIREFOX_DISTRIBUTIONS : []) if (await exists(at(file))) throw Object.assign(new Error(`This computer already gives Firefox its own policies (${file}).`), { code: "firefox_managed" });
@@ -135,20 +151,20 @@ export function linuxSystem({ root = "", home, run = runCommand, searchPath = pr
       warnings.push(`${error.message} Firefox was left alone and will keep warning.`);
     }
     if ((chromium.length || hasFirefox || firefoxFlatpaks.length) && !(await command("certutil"))) {
-      for (const item of CERTUTIL_PACKAGES) if (!packages.length && await command(item.manager)) packages.push(item);
+      for (const item of CERTUTIL_PACKAGES) if (!packages.length && await systemCommand(item.manager)) packages.push(item);
       if (!packages.length) warnings.push("The certutil command is missing: Chrome and similar browsers will keep warning.");
     }
     return { files, userFiles, warnings, packages, ports: ports.map(([from]) => from), prepare: packages.map((item) => item.install), start: START, stop: STOP };
   }
 
-  const certutil = async (args) => { const file = await command("certutil"); if (!file) throw new Error("certutil is missing"); return run(file, args); };
+  const certutil = async (args, options = {}) => { const file = await command("certutil"); if (!file) throw new Error("certutil is missing"); return run(file, args, options); };
 
-  async function trust({ caFile, label }) {
+  async function trust({ ca, label }) {
     const done = [], failed = [];
     for (const store of await chromiumStores()) {
       try {
         if (!(await exists(path.join(store, "cert9.db")))) { await fs.mkdir(store, { recursive: true, mode: 0o700 }); await certutil(["-d", `sql:${store}`, "-N", "--empty-password"]); }
-        await certutil(["-d", `sql:${store}`, "-A", "-t", "C,,", "-n", label, "-i", caFile]);
+        await certutil(["-d", `sql:${store}`, "-A", "-t", "C,,", "-n", label], { input: ca });
         done.push(store);
       } catch { failed.push(store); }
     }
@@ -156,7 +172,7 @@ export function linuxSystem({ root = "", home, run = runCommand, searchPath = pr
   }
 
   // Takes the authority out of every store and Firefox profile that has it; returns those that still do.
-  /** @param {{ label: string, stores?: string[], ca?: string, caFile?: string }} authority */
+  /** @param {{ label: string, stores?: string[], ca?: string }} authority */
   async function distrust({ label, stores = [] }) {
     const left = [];
     for (const store of new Set([...stores, ...await firefoxProfiles()])) {
@@ -169,22 +185,26 @@ export function linuxSystem({ root = "", home, run = runCommand, searchPath = pr
     return left;
   }
 
-  /** What puts one journal entry back: the content before, or our part taken out when somebody edited the file since. */
-  async function undoFile({ path: file, before, after }, { isUser = false } = {}) {
-    // The journal is in the user's folder: it must not choose what the administrator step writes.
-    const known = isUser ? policyFiles(path.join(flatpakRoots[1].dir, FLATPAK_CONFIG)) : [...SYSTEM_FILES, ...policyFiles(path.join(flatpakRoots[0].dir, FLATPAK_CONFIG))];
-    if (!known.includes(file)) throw new Error(`Unexpected file in the journal: ${file}`);
-    const current = await readOrNull(isUser ? file : at(file));
-    if (current === null || current === before) return null;
-    let content = before;
-    if (current !== after) {
-      if (file === HOSTS) content = withoutHost(current);
+  /**
+   * What takes our part out of the files, worked out from what they hold now. `created`: files that did not exist before.
+   * The journal is in the person's folder: it chooses neither the files nor a word of what goes in them.
+   */
+  async function undo({ isUser = false, created = [] } = {}) {
+    const files = [], left = [];
+    for (const file of isUser ? policyFiles(path.join(flatpakRoots[1].dir, FLATPAK_CONFIG)) : [...SYSTEM_FILES, ...FLATPAK_SYSTEM_FILES]) {
+      const before = await readOrNull(isUser ? file : at(file));
+      if (before === null) continue;
+      let after = null;
+      if (file === HOSTS) after = withoutHost(before);
       else if (file.endsWith("/policies.json")) {
-        const seenAs = file.startsWith(FIREFOX_ETC) ? FIREFOX_ETC : "/app/etc/firefox/policies";
-        content = withoutAuthority(current, path.join(seenAs, "noyau-easy-address.pem"));
+        const caPath = path.join(file.startsWith(FIREFOX_ETC) ? FIREFOX_ETC : "/app/etc/firefox/policies", CA_FILE);
+        if (!before.includes(caPath)) continue;
+        try { after = withoutAuthority(before, caPath); } catch { left.push(file); continue; }
+        if (created.includes(file) && isEmptyPolicy(after)) after = null;
       }
+      if (after !== before) files.push({ path: file, before, after });
     }
-    return { path: file, before: current, after: content };
+    return { files, left };
   }
 
   const missingDirs = async (files) => {
@@ -193,7 +213,7 @@ export function linuxSystem({ root = "", home, run = runCommand, searchPath = pr
     return [...found].sort((a, b) => b.length - a.length);
   };
 
-  return { unsupported, takenPorts, browsers, plan, trust, distrust, undoFile, missingDirs, stop: STOP };
+  return { unsupported, takenPorts, browsers, plan, trust, distrust, undo, missingDirs, ownDirs, stop: STOP };
 }
 
 const hostLine = (name) => `127.0.0.1\t${name}\t${HOSTS_MARK}`;

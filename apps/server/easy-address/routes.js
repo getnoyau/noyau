@@ -78,7 +78,7 @@ export function easyAddressRoutes({ dataDir, instanceId, config, system, profile
       return { name: prepared.certificate.name, changes: changesOf(prepared), warnings: prepared.plan.warnings };
     } catch (error) {
       // A reason to read (port taken, name taken), not a failure of the page.
-      if (["unsupported", "port_taken", "name_taken"].includes(error.code)) return { blocked: error.message };
+      if (["unsupported", "port_taken", "name_taken", "authority_refused"].includes(error.code)) return { blocked: error.message };
       throw error;
     }
   }));
