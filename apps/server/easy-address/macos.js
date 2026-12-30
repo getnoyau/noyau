@@ -47,6 +47,9 @@ export const portTaken = async (port) => await connects(port) || refusesToListen
 /** @param {{ home: string, run?: typeof runCommand, isTaken?: typeof portTaken }} options */
 export function macosSystem({ home, run = runCommand, isTaken = portTaken }) {
   const keychain = path.join(home, "Library/Keychains/login.keychain-db");
+  const fingerprintOf = (ca) => new crypto.X509Certificate(ca).fingerprint.replaceAll(":", "");
+  const isInKeychain = async (fingerprint) => (await run("/usr/bin/security", ["find-certificate", "-a", "-Z", keychain]).catch(() => "")).includes(fingerprint);
+  const remove = (fingerprint) => run("/usr/bin/security", ["delete-certificate", "-Z", fingerprint, keychain]).catch(() => {});
   return {
     unsupported: async () => null,
 
@@ -61,7 +64,10 @@ export function macosSystem({ home, run = runCommand, isTaken = portTaken }) {
     },
 
     async trust({ ca }) {
+      const fingerprint = fingerprintOf(ca), wasThere = await isInKeychain(fingerprint);
       try { await run("/usr/bin/security", ["add-trusted-cert", "-r", "trustRoot", "-p", "ssl", "-k", keychain, INPUT], { input: ca }); } catch {
+        // macOS adds the certificate before it asks whether to trust it.
+        if (!wasThere) await remove(fingerprint);
         throw Object.assign(new Error("macOS did not get your agreement to trust the certificate. This computer was left as it was."), { code: "trust_refused" });
       }
       return { done: [keychain], failed: [] };
@@ -70,11 +76,10 @@ export function macosSystem({ home, run = runCommand, isTaken = portTaken }) {
     async distrust({ ca }) {
       // Without it, nothing says which certificate to take out: the person is told.
       if (!ca) return [keychain];
-      const fingerprint = new crypto.X509Certificate(ca).fingerprint.replaceAll(":", "");
+      const fingerprint = fingerprintOf(ca);
       await run("/usr/bin/security", ["remove-trusted-cert", INPUT], { input: ca }).catch(() => {});
-      await run("/usr/bin/security", ["delete-certificate", "-Z", fingerprint, keychain]).catch(() => {});
-      const left = await run("/usr/bin/security", ["find-certificate", "-a", "-Z", keychain]).catch(() => "");
-      return left.includes(fingerprint) ? [keychain] : [];
+      await remove(fingerprint);
+      return await isInKeychain(fingerprint) ? [keychain] : [];
     },
 
     undo: async () => ({ files: [], left: [] }),

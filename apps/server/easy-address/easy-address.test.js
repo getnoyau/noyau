@@ -404,6 +404,20 @@ test("on macOS nothing runs as administrator, and a refused window leaves no tra
   assert.ok(calls.some((call) => call.startsWith(`delete-certificate -Z ${fingerprint}`)), "only this certificate, by its fingerprint");
 });
 
+test("on macOS a refused window takes back the certificate it added, and never one that was already there", async (t) => {
+  for (const wasThere of [false, true]) {
+    const dataDir = await tmpFolder(t), { ca, label } = await ensureEasyCertificate(dataDir, "noyau.local"), fingerprint = new crypto.X509Certificate(ca).fingerprint.replaceAll(":", "");
+    const kept = new Set(wasThere ? [fingerprint] : []);
+    const system = macosSystem({ home: "/Users/x", isTaken: async () => false, run: async (_command, args) => {
+      if (args[0] === "add-trusted-cert") { kept.add(fingerprint); throw new Error("canceled"); }
+      if (args[0] === "delete-certificate") kept.delete(args[args.indexOf("-Z") + 1]);
+      return args[0] === "find-certificate" ? [...kept].map((item) => `SHA-1 hash: ${item}\n`).join("") : "";
+    } });
+    await assert.rejects(system.trust({ ca, label }), { code: "trust_refused" });
+    assert.equal(kept.has(fingerprint), wasThere);
+  }
+});
+
 test("the Mac's own name lasts as long as it is on, and comes back when its helper stops", () => {
   const children = [];
   const names = new LocalName({ spawnImpl: (command, args) => { const child = Object.assign(new EventEmitter(), { args, stdin: { on() {}, destroy() { child.isKilled = true; } } }); children.push(child); return child; } });
