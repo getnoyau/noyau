@@ -37,6 +37,7 @@ export async function easyAddressCommand({ action, dataDir, config, isWsl, name,
   for (const item of plan.packages) log(`- package ${item.name}, which adds the certificate to your browsers`);
   log(`- the browsers of this account trust a new certificate, valid for ${certificate.name} only`);
   for (const warning of plan.warnings) log(`Note: ${warning}`);
+  for (const note of plan.notes || []) log(`- ${note}`);
   log("Undo at any time: noyau easy-address disable");
   if (!isAccepted && !(await confirm("Continue?"))) {
     if (!journal) await removeEasyFiles(dataDir);

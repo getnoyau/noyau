@@ -5,7 +5,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { easyDir } from "./certificate.js";
 
-const journalFile = (dataDir) => path.join(easyDir(dataDir), "journal.json");
+export const journalFile = (dataDir) => path.join(easyDir(dataDir), "journal.json");
 
 /** @returns {Promise<any>} the journal, or null when the easy address is off */
 export async function readJournal(dataDir) {

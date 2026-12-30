@@ -156,7 +156,8 @@ export function linuxSystem({ root = "", home, run = runCommand, searchPath = pr
     return { done, failed };
   }
 
-  /** Takes the authority out of every store and Firefox profile that has it; returns those that still do. */
+  // Takes the authority out of every store and Firefox profile that has it; returns those that still do.
+  /** @param {{ label: string, stores?: string[], ca?: string, caFile?: string }} authority */
   async function distrust({ label, stores = [] }) {
     const left = [];
     for (const store of new Set([...stores, ...await firefoxProfiles()])) {

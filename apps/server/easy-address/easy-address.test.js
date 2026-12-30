@@ -6,6 +6,7 @@ import { EventEmitter } from "node:events";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import net from "node:net";
 import test from "node:test";
 import { createRequire } from "node:module";
 import tls from "node:tls";
@@ -15,7 +16,9 @@ import { disable, easyAddressServer, easyState, enable, prepare } from "./index.
 import { withAuthority, withoutAuthority } from "./firefox-policy.js";
 import { readJournal, writeJournal } from "./journal.js";
 import { linuxSystem, packageRemovals, redirectRules, withHost } from "./linux.js";
+import { LocalName, macosSystem, portTaken } from "./macos.js";
 import { EasyNameResponder, freeName } from "./mdns.js";
+import { EasyPorts } from "./ports.js";
 import { rootScript } from "./root-script.js";
 
 const CONFIG = { port: 4242, httpsPort: 4243, host: "127.0.0.1", behindProxy: false };
@@ -271,4 +274,50 @@ test("a Firefox profile kept in another folder is cleaned too", async (t) => {
   await switchOn(pc);
   await switchOff(pc);
   assert.ok(pc.calls.some((call) => call.includes(`sql:${profile} -D`)));
+});
+
+test("on macOS nothing runs as administrator, and a refused window leaves no trace", async (t) => {
+  const dataDir = await tmpFolder(t), calls = [];
+  const asRoot = async () => assert.fail("no administrator step on macOS");
+  const mac = (answer, taken = []) => macosSystem({ home: "/Users/x", isTaken: async (port) => taken.includes(port), run: async (command, args) => { calls.push(args.join(" ")); return answer(args); } });
+  const on = async (system) => enable({ dataDir, system, asRoot, prepared: await prepare({ dataDir, system, config: CONFIG, name: "noyau.local" }) });
+  await assert.rejects(on(mac(() => { throw new Error("canceled"); })), { code: "trust_refused" });
+  assert.equal(await readJournal(dataDir), null);
+  await assert.rejects(on(mac(() => "", [443])), { code: "port_taken" });
+  const system = mac(() => "", [80]);
+  assert.deepEqual((await on(system)).ports, [443]);
+  assert.match(calls.find((call) => call.startsWith("add-trusted-cert")), /-r trustRoot -p ssl -k \/Users\/x\/Library\/Keychains\/login\.keychain-db/);
+  await on(system);
+  const { ca } = await describe(dataDir, "noyau.local"), fingerprint = new crypto.X509Certificate(ca).fingerprint.replaceAll(":", "");
+  assert.deepEqual((await disable({ dataDir, system, asRoot })).left, []);
+  assert.ok(calls.some((call) => call.startsWith(`delete-certificate -Z ${fingerprint}`)), "only this certificate, by its fingerprint");
+});
+
+test("the Mac's own name lasts as long as it is on, and comes back when its helper stops", () => {
+  const children = [];
+  const names = new LocalName({ spawnImpl: (command, args) => { const child = Object.assign(new EventEmitter(), { args, kill: () => { child.isKilled = true; } }); children.push(child); return child; } });
+  names.sync("noyau.local"); names.sync("noyau.local");
+  assert.equal(children.length, 1);
+  assert.deepEqual(children[0].args.slice(0, 2), ["-lo", "-P"], "never announced to the network");
+  children[0].emit("exit", 1);
+  names.sync("noyau.local");
+  assert.equal(children.length, 2);
+  names.sync("");
+  assert.ok(children[1].isKilled);
+});
+
+test("the extra port serves this computer, and closes when it is switched off", async (t) => {
+  const free = await new Promise((resolve) => { const probe = net.createServer().listen(0, () => { const { port } = probe.address(); probe.close(() => resolve(port)); }); });
+  const ports = new EasyPorts({ onConnection: (socket) => socket.on("error", () => {}).end("hello"), isOpenToNetwork: () => false });
+  t.after(() => ports.sync([]));
+  const say = (host) => new Promise((resolve) => { let text = ""; net.connect(free, host).on("data", (part) => { text += part; }).on("close", () => resolve(text)).on("error", () => {}); });
+  ports.sync([free]);
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  assert.equal(await say("127.0.0.1"), "hello");
+  assert.equal(await portTaken(free), true);
+  const lan = Object.values(os.networkInterfaces()).flat().find((item) => item.family === "IPv4" && !item.internal);
+  if (lan) assert.equal(await say(lan.address), "", "a caller that is not this computer is turned away");
+  ports.sync([]);
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  assert.equal(await portTaken(free), false);
 });

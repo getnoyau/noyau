@@ -26,7 +26,7 @@ noyau expose check                           # vérification réelle depuis l'UR
 
 Par défaut. Noyau sert le HTTPS avec sa propre autorité locale ; chaque appareil installe une fois `/noyau-ca.cer` (ou accepte l'avertissement du navigateur). Rien n'est joignable hors de la maison.
 
-### Adresse simple : https://noyau.local (Linux)
+### Adresse simple : https://noyau.local (Linux et macOS)
 
 ```bash
 noyau easy-address enable      # dit ce qui va changer, demande une confirmation et un mot de passe au plus

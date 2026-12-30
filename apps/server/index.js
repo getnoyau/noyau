@@ -48,7 +48,7 @@ import { PluginService } from "./plugins/service.js";
 import { legacyPluginRoutes, pluginDeviceRoutes, pluginFrameRoute, pluginReturnRoutes, pluginRoutes } from "./plugins/routes.js";
 import { agentsStatus, engineSignedIn, remoteStatus, reachableLanAddresses, systemStatus, findBinary } from "./setup-status.js";
 import { engineInstallCommands, registerEngineInstallRoutes } from "./engine-install.js";
-import { migrateListenHost, readServerConfig, resolveServerConfig } from "./server-config.js";
+import { listensOnLan, migrateListenHost, readServerConfig, resolveServerConfig } from "./server-config.js";
 import { registerServerConfigRoutes } from "./server-config-routes.js";
 import { createHostPolicy, hostName, loopbackPort, refuseHttp, gateHosts, startHostGate } from "./host-guard.js";
 import { listenState, registerExposureProbe, registerExposureRoutes } from "./exposure-routes.js";
@@ -59,7 +59,9 @@ import { WifiPairing } from "./wifi-pairing.js";
 import { isPrivateLanAddress, registerWifiPairingPublicRoutes, registerWifiPairingRoutes } from "./wifi-pairing-routes.js";
 import { WifiDiscovery } from "./wifi-discovery.js";
 import { easyAddressServer } from "./easy-address/index.js";
+import { LocalName } from "./easy-address/macos.js";
 import { EasyNameResponder } from "./easy-address/mdns.js";
+import { EasyPorts } from "./easy-address/ports.js";
 import { CredentialMirror } from "./credential-mirror.js";
 import { BrokerKeyStore, CredentialBroker } from "./credential-broker.js";
 import { accessOverrides, instanceAccess, memberAccess, migrateMemberAccess, setMemberAccess, subscriptionShared } from "./member-engine-access.js";
@@ -2630,11 +2632,19 @@ const wifiDiscovery = new WifiDiscovery({ instanceId });
 const syncWifiDiscovery = () => (wifiSettings().visible && wifiOnLan() ? wifiDiscovery.start({ port: httpsPort }) : wifiDiscovery.stop());
 // A Wi-Fi joined after startup starts the announce; a quiet failure (no multicast) is retried at the same pace.
 setInterval(syncWifiDiscovery, 60_000).unref();
-// The easy name answers on the network only while Noyau itself does; switched on or off by the CLI, seen here within a minute.
+// The easy name answers on the network only while Noyau itself does; the minute timer follows networks that come and go.
 const easyName = new EasyNameResponder();
-const syncEasyName = async () => { const name = await easyAddress.refresh(); easyName.sync(wifiOnLan() ? name : ""); };
+const localName = process.platform === "darwin" ? new LocalName() : null;
+/** @type {EasyPorts | null} made once the front door exists, on macOS only: Linux redirects the ports in the kernel */
+let easyPorts = null;
+const syncEasyName = async () => {
+  const name = await easyAddress.refresh();
+  easyName.sync(wifiOnLan() ? name : "");
+  localName?.sync(name);
+  easyPorts?.sync(easyAddress.ports());
+};
 setInterval(() => void syncEasyName(), 60_000).unref();
-for (const signal of ["SIGTERM", "SIGINT"]) process.prependOnceListener(signal, () => { wifiDiscovery.stop(); easyName.stop(); });
+for (const signal of ["SIGTERM", "SIGINT"]) process.prependOnceListener(signal, () => { wifiDiscovery.stop(); easyName.stop(); localName?.stop(); });
 registerWifiPairingPublicRoutes(app, { pairing: wifiPairing, address: requestAddress, available: () => Boolean(secureServer) && !serverConfig.behindProxy, allowLoopback: process.env.NOYAU_TEST_PAIRING_LOOPBACK === "1" });
 // Pairing with another Noyau (docs/backup-design.md section 8). Its public side takes a pairing token or nothing.
 const peers = createPeers({
@@ -4435,8 +4445,8 @@ process.on("unhandledRejection", (reason) => logEvent("error", "unhandled_reject
 
 // Serve both protocols on one port: the first byte 0x16 indicates a TLS handshake.
 // Forward everything else to HTTP so clients do not need to choose a port by protocol.
-const frontDoor = secureServer
-  ? net.createServer((socket) => {
+const onFrontDoor = secureServer
+  ? (socket) => {
       socket.setTimeout(15_000);
       socket.once("timeout", () => socket.destroy());
       socket.once("error", () => socket.destroy());
@@ -4448,8 +4458,10 @@ const frontDoor = secureServer
         socket.unshift(first);
         (first[0] === 0x16 ? secureServer : server).emit("connection", socket);
       });
-    })
-  : server;
+    }
+  : null;
+const frontDoor = onFrontDoor ? net.createServer(onFrontDoor) : server;
+if (onFrontDoor && process.platform === "darwin") easyPorts = new EasyPorts({ onConnection: onFrontDoor, isOpenToNetwork: () => listensOnLan(host), onError: (error) => logEvent("warn", "easy_address_port", { message: error.message }) });
 
 // apps/server/start.js waits on this promise when another process starts the server.
 export const ready = new Promise((resolve, reject) => {
@@ -4498,6 +4510,7 @@ frontDoor.listen(port, host, () => {
   for (const address of addresses) console.log(`Network/VPN: ${secureServer ? "https" : "http"}://${address}:${port}`);
   syncWifiDiscovery();
   void syncEasyName();
+  easyAddress.onChange(() => void syncEasyName());
   // macOS: a service made before the screen helper gets the option it asks for, once, after an update has settled.
   if (process.platform === "darwin") setTimeout(() => { void upgradeOwnService({ dataDir, port: serverConfig.port, host: serverConfig.host, version: appVersion, isBusy: async () => (await readUpdateStatus(dataDir))?.state === "running" }).catch((error) => console.warn(`Service update: ${error.message}`)); }, SERVICE_UPGRADE_DELAY_MS).unref();
   // Former modules that left the core come back from the signed catalogue, in the background; a failure shows the admin banner.

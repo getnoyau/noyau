@@ -10,6 +10,8 @@ A public certificate per installation was refused for now: it needs a service wh
 
 On Linux, ports 80 and 443 are redirected by the kernel, never proxied: behind a proxy every caller looks local, and Noyau gives local callers more rights. A socket holds the ports, so a web server installed later gets a normal "address already in use".
 
+On macOS, Noyau listens on both ports itself, which needs no administrator right on every address at once, and turns other computers away when it is limited to this one. The Mac learns the name from its own `dns-sd` service, because it does not hear the network answers of its own programs.
+
 ## Consequences
 - Another name means another authority, trusted again on each device.
 - The easy address is a new site for browsers: people sign in again, and passkeys belong to it.

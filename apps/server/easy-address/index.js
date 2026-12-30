@@ -3,6 +3,7 @@
 // The easy address, https://noyau.local: switched on and off by the CLI with the person's consent, served by the server.
 import { spawn } from "node:child_process";
 import dns from "node:dns/promises";
+import { unwatchFile, watchFile } from "node:fs";
 import fs from "node:fs/promises";
 import https from "node:https";
 import os from "node:os";
@@ -10,18 +11,21 @@ import path from "node:path";
 import tls from "node:tls";
 import { PROBE_PATH } from "../../../packages/shared/exposure-logic.js";
 import { EASY_NAME, describe, ensureEasyCertificate } from "./certificate.js";
-import { readJournal, removeEasyFiles, writeJournal } from "./journal.js";
+import { journalFile, readJournal, removeEasyFiles, writeJournal } from "./journal.js";
 import { linuxSystem, packageRemovals } from "./linux.js";
+import { macosSystem } from "./macos.js";
 import { freeName } from "./mdns.js";
 import { rootScript } from "./root-script.js";
 
 const CHECK_TIMEOUT_MS = 4000;
-const CHECK_ATTEMPTS = 5;
+const WATCH_MS = 2000;
+const CHECK_ATTEMPTS = 10;
 
 /** The system part for this computer, or the reason there is none yet. */
 export function systemFor({ platform = process.platform, isWsl = false, home = os.homedir() } = {}) {
   if (platform === "linux" && !isWsl) return linuxSystem({ home });
-  return { unsupported: async () => "The easy address is only available on Linux for now." };
+  if (platform === "darwin") return macosSystem({ home });
+  return { unsupported: async () => "The easy address is only available on Linux and macOS for now." };
 }
 
 /** Runs a script with administrator rights: at most one password, asked by sudo itself. */
@@ -53,7 +57,7 @@ export async function prepare({ dataDir, system, config, name = "", findName = f
   if (journal && journal.name !== chosen) throw new Error(`The easy address is already ${journal.name}. Switch it off first to change its name.`);
   const certificate = await ensureEasyCertificate(dataDir, chosen);
   if (!certificate) throw new Error("The certificate of the easy address could not be created.");
-  return { journal, certificate, plan: await system.plan({ name: chosen, ca: certificate.ca, port: config.port, httpsPort: config.httpsPort }) };
+  return { journal, certificate, plan: await system.plan({ name: chosen, ca: certificate.ca, port: config.port, httpsPort: config.httpsPort, isOn: Boolean(journal) }) };
 }
 
 /** Applies a prepared plan. Running it again repairs or updates: the journal keeps what was there the first time. */
@@ -71,10 +75,12 @@ export async function enable({ dataDir, system, prepared, asRoot = runAsRoot }) 
     packages: [...new Set([...(journal?.packages || []), ...plan.packages.map((item) => item.name)])],
     stores: journal?.stores || [], warnings: plan.warnings, ports: plan.ports,
   };
-  await asRoot(rootScript({ files: plan.files, dirs: next.dirs, prepare: plan.prepare, start: plan.start, stop: journal ? [] : plan.stop }));
+  if (plan.files.length) await asRoot(rootScript({ files: plan.files, dirs: next.dirs, prepare: plan.prepare, start: plan.start, stop: journal ? [] : plan.stop }));
+  // Trust that needs the person's agreement comes before anything is recorded as on.
+  const agreed = plan.files.length ? null : await system.trust(certificate);
   await writeJournal(dataDir, next);
   await writeUserFiles(plan.userFiles);
-  const { done, failed } = await system.trust(certificate);
+  const { done, failed } = agreed || await system.trust(certificate);
   next.stores = [...new Set([...next.stores, ...done])];
   if (failed.length) next.warnings = [...next.warnings, `The certificate could not be added for these browsers: ${failed.join(", ")}`];
   await writeJournal(dataDir, next);
@@ -88,8 +94,9 @@ export async function disable({ dataDir, system, asRoot = runAsRoot }) {
   const undo = async (files, isUser) => (await Promise.all(files.map((file) => system.undoFile(file, { isUser })))).filter(Boolean);
   const files = await undo(journal.files, false), userFiles = await undo(journal.userFiles, true);
   // Before the administrator step, which may take certutil away again.
-  const left = await system.distrust({ label: journal.label, stores: journal.stores });
-  await asRoot(rootScript({ files, dirs: journal.dirs, stop: system.stop, start: ["systemctl daemon-reload", ...packageRemovals(journal.packages)], isRemoval: true }));
+  const certificate = await describe(dataDir, journal.name);
+  const left = await system.distrust({ label: journal.label, stores: journal.stores, ca: certificate?.ca, caFile: certificate?.caFile });
+  if (journal.files.length) await asRoot(rootScript({ files, dirs: journal.dirs, stop: system.stop, start: ["systemctl daemon-reload", ...packageRemovals(journal.packages)], isRemoval: true }));
   await writeUserFiles(userFiles);
   for (const dir of journal.userDirs) await fs.rmdir(dir).catch(() => {});
   await removeEasyFiles(dataDir);
@@ -133,11 +140,12 @@ export const stateAfterEnable = (options) => easyState({ ...options, attempts: C
 
 /** What the running server needs: the name to accept and its certificate, read again when the CLI changes them. */
 export function easyAddressServer({ dataDir }) {
-  let name = "", context = null, servedCertificate = "";
+  let name = "", context = null, servedCertificate = "", ports = [];
   const refresh = async () => {
     const journal = await readJournal(dataDir).catch(() => null);
     const certificate = journal && await ensureEasyCertificate(dataDir, journal.name).catch(() => describe(dataDir, journal.name));
     name = certificate ? journal.name : "";
+    ports = certificate ? journal.ports : [];
     if (!certificate) { context = null; servedCertificate = ""; }
     else if (certificate.cert !== servedCertificate) { context = tls.createSecureContext({ cert: certificate.cert, key: certificate.key, minVersion: "TLSv1.2" }); servedCertificate = certificate.cert; }
     return name;
@@ -145,6 +153,9 @@ export function easyAddressServer({ dataDir }) {
   return {
     refresh,
     names: () => (name ? [name] : []),
+    ports: () => ports,
+    /** Calls back when the CLI switches the address on or off. */
+    onChange: (callback) => { const file = journalFile(dataDir); watchFile(file, { interval: WATCH_MS, persistent: false }, callback); return () => unwatchFile(file, callback); },
     /** The TLS context for a requested name; null leaves the choice to the usual certificates. */
     contextFor: async (servername) => {
       const asked = String(servername).toLowerCase();
