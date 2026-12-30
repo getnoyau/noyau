@@ -1,8 +1,0 @@
-{
-  "kind": "minor",
-  "en": [
-    "Agents that have finished now leave the list by themselves: after 1 day without activity when another agent created them, after 7 days when you did. Their conversation is kept, the archived list says why each one left, and a message brings an agent back. Choose the delay, or turn it off, in Settings > Agent behaviour.",
-    "An agent is never archived while it works, waits for you, holds an unsent message, has a background task or unpushed work, or is a favourite, pinned or scheduled.",
-    "Agents that close the agents they created now archive the conversation first, as the app does."
-  ]
-}

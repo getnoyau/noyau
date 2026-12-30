@@ -5,7 +5,7 @@
 // package.json's version (test/changelog.test.js). A release translates it, then takes its notes from it (scripts/release-notes.mjs).
 export const CHANGELOG = [
   {
-    from: "0.387.1", to: "0.388.0", start: "2026-12-30", end: "2026-12-30",
+    from: "0.387.1", to: "0.389.0", start: "2026-12-30", end: "2026-12-30",
     en: { title: "Latest improvements", items: [
       "Updated two build tools to versions with security fixes.",
       "\"Copy now\" between paired computers is no longer lost when memory is short or another backup is running: it runs as soon as it can start.",
@@ -16,6 +16,16 @@ export const CHANGELOG = [
       "A Control this computer button opens RustDesk already aimed at the computer that runs Noyau, for its owner only.",
       "A project module that lists written content, such as video scripts, now shows a narrow list on the left and the selected item always open on the right, with its text at full height and a readable width. The posted date, networks and links take one small line, and links open by their short name. The list has a search field and follows the up and down arrow keys; on a phone, an item opens on its own screen with Back. Text that could not be saved is kept, marked as not saved, and sent again on Retry.",
       "macOS: scripts/macos-smb-mount.sh keeps the network share of a task list mounted, and mounts it again after a restart or a network cut.",
+      "Agents that have finished now leave the list by themselves: after 1 day without activity when another agent created them, after 7 days when you did. Their conversation is kept, the archived list says why each one left, and a message brings an agent back. Choose the delay, or turn it off, in Settings > Agent behaviour.",
+      "An agent is never archived while it works, waits for you, holds an unsent message, has a background task or unpushed work, or is a favourite, pinned or scheduled.",
+      "Agents that close the agents they created now archive the conversation first, as the app does.",
+      "Computer control has a third mode, Full autonomy (unsafe): for 1 hour, 8 hours or until you turn it off, one agent deletes, publishes, signs in and changes system settings without asking you. You turn it on yourself for each agent, after a window that says what will no longer be asked. Payments still ask unless you choose otherwise, and passwords, codes and captchas stay yours.",
+      "When an agent in Full autonomy lets the screen go, its conversation says how many actions it did without asking, and the log lists each one.",
+      "Computer control: for a short task in a panel of the system settings, an agent can show its steps, five at most, and you approve them once. It then does exactly those steps, within two minutes. Anything unexpected, such as a new window, dialog or text, ends the approval, and it has to ask again.",
+      "The Remember me box on the sign-in screen is centred on its text.",
+      "Noyau Connect addresses open again: they are now one level shorter, so the secure connection works in every browser.",
+      "The local model can now be installed on a Mac, and a model copied from another kind of computer says to install it again instead of stopping with code 126.",
+      "On a Mac, a new settings page shows what macOS allows Noyau to read and do, and Noyau no longer opens permission windows by scanning your folders on its own.",
     ] },
   },
   {

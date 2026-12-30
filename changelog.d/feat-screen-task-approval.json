@@ -1,6 +1,0 @@
-{
-  "kind": "minor",
-  "en": [
-    "Computer control: for a short task in a panel of the system settings, an agent can show its steps, five at most, and you approve them once. It then does exactly those steps, within two minutes. Anything unexpected, such as a new window, dialog or text, ends the approval, and it has to ask again."
-  ]
-}

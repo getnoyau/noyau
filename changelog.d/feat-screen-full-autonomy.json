@@ -1,7 +1,0 @@
-{
-  "kind": "minor",
-  "en": [
-    "Computer control has a third mode, Full autonomy (unsafe): for 1 hour, 8 hours or until you turn it off, one agent deletes, publishes, signs in and changes system settings without asking you. You turn it on yourself for each agent, after a window that says what will no longer be asked. Payments still ask unless you choose otherwise, and passwords, codes and captchas stay yours.",
-    "When an agent in Full autonomy lets the screen go, its conversation says how many actions it did without asking, and the log lists each one."
-  ]
-}
