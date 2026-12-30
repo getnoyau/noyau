@@ -1,0 +1,6 @@
+{
+  "kind": "patch",
+  "en": [
+    "\"Copy now\" between paired computers is no longer lost when memory is short or another backup is running: it waits and then runs."
+  ]
+}

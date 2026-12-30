@@ -45,7 +45,8 @@ export class PeerSchedule {
     this.onBatteryNow = false;
     /** Copies the schedule started. @type {Map<string, { suspect: boolean, slow: boolean, ran: boolean, done: Promise<void> }>} */
     this.active = new Map();
-    /** Waiting for a slot, in turn. @type {{ id: string, whole: boolean, suspect: boolean, complete?: boolean }[]} */
+    /** Waiting for a slot, in turn. `complete` set: the owner asked. `held`: refused to start, not tried again at once.
+     * @type {{ id: string, whole: boolean, suspect: boolean, complete?: boolean, held?: boolean }[]} */
     this.queue = [];
     this.timer = null;
     this.alertTimer = null;
@@ -61,8 +62,9 @@ export class PeerSchedule {
     // Short of memory: nothing heavy starts, and the screen says why.
     this.source.waiting = short ? "memory" : "";
     if (!short) return this.copy(active);
-    this.queue = [];
-    this.source.queued = new Set();
+    // What the pass would start is found again later; what the owner asked for is not, so it waits here.
+    this.queue = this.queue.filter((entry) => entry.complete !== undefined);
+    this.source.queued = new Set(this.queue.map((entry) => entry.id));
   }
 
   async copy(active) {
@@ -76,6 +78,7 @@ export class PeerSchedule {
     const asked = this.queue.filter((entry) => entry.complete !== undefined);
     const due = active.filter((item) => !waiting(item) && !this.active.has(item.id) && !asked.some((entry) => entry.id === item.id) && (full(item) || behind(item) || retry(item)))
       .sort((a, b) => Number(Boolean(a.lastError)) - Number(Boolean(b.lastError)) || String(a.lastGoodAt || "").localeCompare(String(b.lastGoodAt || "")));
+    for (const entry of asked) entry.held = false;
     this.queue = [...asked, ...due.map((item) => ({ id: item.id, whole: full(item), suspect: Boolean(item.lastError) }))];
     // The disk or NAS backup goes first: what changed stays noted until a copy can start.
     if (this.queue.length && !this.source.busy()) this.watch.take();
@@ -86,7 +89,9 @@ export class PeerSchedule {
   request(id, { complete = false } = {}) {
     // While it copies, that copy answers. Once over, and only being written down, the request waits for it.
     if (this.active.get(id)?.ran === false) return;
-    this.queue = [{ id, whole: false, suspect: false, complete }, ...this.queue.filter((entry) => entry.id !== id)];
+    // A complete check already waiting is not turned into a plain copy by a second request.
+    const full = complete || this.queue.some((entry) => entry.id === id && entry.complete);
+    this.queue = [{ id, whole: false, suspect: false, complete: full }, ...this.queue.filter((entry) => entry.id !== id)];
     this.pump();
   }
 
@@ -95,12 +100,12 @@ export class PeerSchedule {
    * has lasted long gives up its slot: never more than MAX_RUNNING, whatever hangs.
    */
   pump() {
-    if (!this.source.busy()) {
+    if (!this.source.busy() && this.source.waiting !== "memory") {
       const slots = this.onBatteryNow ? 1 : SLOTS;
       for (const entry of [...this.queue]) {
         if (this.active.size >= MAX_RUNNING) break;
         // Never two of the same: it starts when the one before is written down.
-        if (this.active.has(entry.id)) continue;
+        if (entry.held || this.active.has(entry.id)) continue;
         const running = [...this.active.values()];
         if (entry.complete === undefined) {
           if (entry.suspect ? running.some((item) => item.suspect) : running.filter((item) => !item.suspect && !item.slow).length >= slots) continue;
@@ -112,21 +117,30 @@ export class PeerSchedule {
     this.source.queued = new Set(this.queue.map((entry) => entry.id));
   }
 
-  /** @param {{ id: string, whole: boolean, suspect: boolean, complete?: boolean }} entry */
+  /** @param {{ id: string, whole: boolean, suspect: boolean, complete?: boolean }} item */
   #start({ id, whole, suspect, complete }) {
     const since = this.watch.seq;
     // The timer itself gives up the slot: comparing clocks would miss it when the timer fires a millisecond early.
     const entry = { suspect, slow: false, ran: false, done: Promise.resolve() };
     const later = setTimeout(() => { entry.slow = true; this.pump(); }, this.slowMs);
     later.unref?.();
+    let refused = false;
     entry.done = (async () => {
       const unchanged = whole || !this.copied.has(id) ? new Set() : this.watch.unchangedSince(this.copied.get(id));
       const ok = await this.source.run(id, { unchanged, ...(complete ? { complete } : {}) });
       entry.ran = true;
+      refused = ok === null;
       if (!ok) return;
       this.copied.set(id, since);
       if (whole) await this.source.update(id, { lastFullAt: new Date(this.now()).toISOString() });
-    })().catch((error) => this.log(`paired copy: ${error.message}`)).finally(() => { clearTimeout(later); this.active.delete(id); this.pump(); });
+    })().catch((error) => this.log(`paired copy: ${error.message}`)).finally(() => {
+      clearTimeout(later);
+      this.active.delete(id);
+      // A run that took place may have freed what another was refused for.
+      if (!refused) for (const item of this.queue) item.held = false;
+      else if (complete !== undefined && !this.queue.some((item) => item.id === id)) this.queue.unshift({ id, whole, suspect, complete, held: true });
+      this.pump();
+    });
     this.active.set(id, entry);
   }
 

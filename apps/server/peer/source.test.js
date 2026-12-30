@@ -125,7 +125,7 @@ test("paired copy: only what changed travels, and it restores elsewhere item by 
   await w.pair();
   const running = w.source.run(w.id);
   assert.ok((await w.destination()).progress, "seen at once");
-  assert.equal(await w.source.run(w.id), false, "never two at a time");
+  assert.equal(await w.source.run(w.id), null, "never two at a time");
   assert.equal(await running, true);
   let destination = await w.destination();
   assert.equal(destination.lastError, null);

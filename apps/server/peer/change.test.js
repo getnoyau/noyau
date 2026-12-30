@@ -211,3 +211,56 @@ test("a copy asked for while the last one is being written down still runs", asy
   await schedule.idle();
   assert.equal(runs, 2);
 });
+
+/** A source whose runs answer what `answers` says, in turn: true, false (ran and failed) or null (refused to start). */
+function asked({ answers = [] } = {}) {
+  const source = { runs: [], waiting: "", queued: new Set(), disk: false, short: false, tellRemoved: async () => {}, alerts: async () => {},
+    saved: async () => ({ destinations: [{ id: "a", lastFullAt: new Date().toISOString() }] }), busy: () => source.disk, update: async () => {},
+    run: async (id, { complete }) => { source.runs.push({ id, complete: complete === true }); return answers.length ? answers.shift() : true; } };
+  // Already copied, and nothing moved since: only what the owner asks for starts.
+  const watch = { seq: 1, changedAt: 0, pass: async () => {}, take: () => {}, settling: () => false, unchangedSince: () => new Set() };
+  const schedule = new PeerSchedule({ source, watch, battery: async () => false, short: async () => source.short });
+  schedule.copied.set("a", 1);
+  const tick = async () => { await schedule.tick(); await schedule.idle(); };
+  return { source, schedule, tick };
+}
+
+test("a copy asked for waits out short memory, shown as queued, and runs once", async () => {
+  const { source, schedule, tick } = asked();
+  source.disk = true;
+  schedule.request("a", { complete: true });
+  source.disk = false;
+  source.short = true;
+  await tick();
+  assert.equal(source.waiting, "memory");
+  assert.deepEqual([...source.queued], ["a"]);
+  assert.equal(source.runs.length, 0);
+  schedule.request("a");
+  assert.equal(source.runs.length, 0, "short memory starts nothing");
+  source.short = false;
+  await tick();
+  await tick();
+  assert.deepEqual(source.runs, [{ id: "a", complete: true }], "once, and still the complete check");
+});
+
+test("a copy asked for that is refused its start runs later, not at once", async () => {
+  const { source, schedule, tick } = asked({ answers: [null] });
+  schedule.request("a", { complete: true });
+  await schedule.idle();
+  assert.equal(source.runs.length, 1, "not tried again at once");
+  assert.deepEqual([...source.queued], ["a"]);
+  await tick();
+  await tick();
+  assert.deepEqual(source.runs, [{ id: "a", complete: true }, { id: "a", complete: true }]);
+  assert.equal(source.queued.size, 0);
+});
+
+test("a copy asked for that runs and fails is left to the usual retry", async () => {
+  const { source, schedule } = asked({ answers: [null, false] });
+  schedule.request("a");
+  await schedule.idle();
+  await schedule.tick();
+  await schedule.idle();
+  assert.equal(source.runs.length, 2);
+  assert.equal(schedule.queue.length, 0);
+});

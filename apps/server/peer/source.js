@@ -263,7 +263,8 @@ export class PeerSource {
    * @param {string} id @param {{ unchanged?: Set<string>, complete?: boolean }} [options]
    */
   async run(id, { unchanged = new Set(), complete = false } = {}) {
-    if (this.busy() || this.running.has(id) || this.running.size >= MAX_RUNNING) return false;
+    // Null: nothing was tried. False: the copy ran and failed.
+    if (this.busy() || this.running.has(id) || this.running.size >= MAX_RUNNING) return null;
     // Set before the first await: whoever asked for this run reads it at once, and no second one starts.
     this.running.set(id, { done: 0, total: 0 });
     try { return await this.copy(await this.destination(id), { unchanged, complete }); }
