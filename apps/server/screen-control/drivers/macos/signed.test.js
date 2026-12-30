@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import test from "node:test";
 import assert from "node:assert/strict";
+import crypto from "node:crypto";
 import { execFile } from "node:child_process";
 import fsSync from "node:fs";
 import fs from "node:fs/promises";
@@ -145,4 +146,12 @@ test("apps signed ad hoc are refused by the real check, with the right bundle id
   // The requirement itself is well formed, so the refusal below is about the signature.
   await execFileAsync("/usr/bin/csreq", [`-r=${requirement({ teamId: TEAM, bundleId: SIGNED_BUNDLE_ID })}`, "-t"]);
   await assert.rejects(checkSignature(app, { teamId: TEAM }, execFileAsync), /satisfy|requirement/);
+});
+
+test("a download signed from the public tree, licence line in the file, is taken by a checkout without it", async (t) => {
+  const line = "// SPDX-License-Identifier: AGPL-3.0-only\n";
+  const source = fsSync.readFileSync(new URL("./helper.swift", import.meta.url), "utf8");
+  const hash = crypto.createHash("sha256").update(source.startsWith(line) ? source : line + source).digest("hex").slice(0, 12);
+  const { home, release } = await setup(t);
+  assert.deepEqual(await install({ home, release, run: runner({ hash }), build: noBuild }), { isRebuilt: true, isSigned: true });
 });

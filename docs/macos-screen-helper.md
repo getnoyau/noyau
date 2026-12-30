@@ -30,8 +30,8 @@ started by launchd as its own program. Neither the server nor tmux ever holds th
 A release may carry `noyau-screen-helper-macos.zip` as a download: the helper signed with Noyau's Developer ID and
 notarized. It is never a file of the repository, and no fingerprint of it is either. `drivers/macos/signed.js` downloads
 the one of its own version and takes it only when macOS says Apple notarized it for Noyau's team and
-`app.noyau.screen-helper`, and its `NoyauSourceHash` is that of this version's `helper.swift`. Anything else is refused and
-nothing changes. Without it (no such download, no network) the helper is built on the Mac, as before; once a signed one is
+`app.noyau.screen-helper`, and its `NoyauSourceHash` is that of this version's `helper.swift` (`helperHash` in `app.js`: the
+licence line the public export adds does not count). Anything else is refused and nothing changes. Without it (no such download, no network) the helper is built on the Mac, as before; once a signed one is
 installed it is never replaced by a local build.
 
 With the signed build the permissions follow the team and the bundle id across updates (Apple's rule, not verified here).

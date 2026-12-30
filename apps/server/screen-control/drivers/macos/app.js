@@ -46,7 +46,16 @@ export function appPaths({ home = os.userInfo().homedir, isTest = false } = {}) 
   return { id, app, executable: path.join(app, "Contents/MacOS", EXECUTABLE), infoPlist: path.join(app, "Contents/Info.plist"), plist: path.join(home, "Library/LaunchAgents", `${id}.plist`), directory, socket: path.join(directory, "helper.sock"), state: path.join(directory, "state.json") };
 }
 
-export const sourceHash = () => crypto.createHash("sha256").update(fsSync.readFileSync(path.join(SOURCE_DIRECTORY, "helper.swift"))).digest("hex").slice(0, 12);
+// The public export puts this line above the source. It is hashed whether the file holds it or not, so both trees name the
+// same helper, by the value the builds released from the public tree already carry.
+const LICENCE_LINE = Buffer.from("// SPDX-License-Identifier: AGPL-3.0-only\n");
+export function helperHash(source) {
+  const bytes = Buffer.from(source);
+  const published = bytes.subarray(0, LICENCE_LINE.length).equals(LICENCE_LINE) ? bytes : Buffer.concat([LICENCE_LINE, bytes]);
+  return crypto.createHash("sha256").update(published).digest("hex").slice(0, 12);
+}
+
+export const sourceHash = () => helperHash(fsSync.readFileSync(path.join(SOURCE_DIRECTORY, "helper.swift")));
 
 export const isInstalled = (options) => { const paths = appPaths(options); return fsSync.existsSync(paths.executable) && fsSync.existsSync(paths.plist); };
 

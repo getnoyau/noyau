@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import test from "node:test";
 import assert from "node:assert/strict";
+import crypto from "node:crypto";
+import fsSync from "node:fs";
 import fs from "node:fs/promises";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
-import { agentPlist, appPaths, connectHelper, infoPlist, install, installedBuild, isInstalled, openPane, remove, requestPermissions, reveal, sourceHash, status } from "./app.js";
+import { agentPlist, appPaths, connectHelper, helperHash, infoPlist, install, installedBuild, isInstalled, openPane, remove, requestPermissions, reveal, sourceHash, status } from "./app.js";
 
 const temporaryHome = () => fs.mkdtemp(path.join(os.tmpdir(), "nsh-"));
 function recorder() {
@@ -34,6 +36,32 @@ test("install puts the app and its launchd agent in place, and keeps an app buil
   // Building again would lose the grants of an ad hoc app.
   assert.deepEqual(await install({ home, run, build: () => assert.fail("must not build") }), { isRebuilt: false });
   assert.deepEqual((await fs.readdir(path.join(home, "Applications"))), ["Noyau Screen Helper.app"]);
+});
+
+const LINE = "// SPDX-License-Identifier: AGPL-3.0-only\n";
+const plain = (text) => crypto.createHash("sha256").update(text).digest("hex").slice(0, 12);
+const helperSource = () => fsSync.readFileSync(new URL("./helper.swift", import.meta.url), "utf8");
+
+test("the licence line of the public export does not change what the helper is named, any other change does", () => {
+  const source = "// A helper.\nimport AppKit\n";
+  // The public file's plain hash: what the builds already released carry.
+  assert.equal(helperHash(source), plain(LINE + source));
+  assert.equal(helperHash(LINE + source), plain(LINE + source));
+  const others = [`${source} `, source.replace("AppKit", "Appkit"), `\n${LINE}${source}`, `// A helper.\n${LINE}import AppKit\n`, LINE + LINE + source,
+    LINE.replace("AGPL-3.0-only", "MIT") + source, LINE.replace("\n", " \n") + source, LINE.replace("\n", "\r\n") + source, ` ${LINE}${source}`];
+  assert.equal(new Set([source, ...others].map(helperHash)).size, others.length + 1);
+});
+
+test("this checkout names its helper as the public export of it would, and builds it under that name", async () => {
+  const source = helperSource();
+  const unlicensed = source.startsWith(LINE) ? source.slice(LINE.length) : source;
+  assert.equal(sourceHash(), plain(LINE + unlicensed));
+  // The export itself, where this tree has it (the public one does not).
+  const script = new URL("../../../../../scripts/publish-public.mjs", import.meta.url);
+  if (fsSync.existsSync(script)) assert.equal(plain((await import(script.href)).withSpdx("apps/server/screen-control/drivers/macos/helper.swift", unlicensed)), sourceHash());
+  const home = await temporaryHome();
+  await install({ home, run: recorder().run });
+  assert.equal(installedBuild({ home }), plain(LINE + unlicensed));
 });
 
 test("an app from an older source is replaced; a failed build leaves the installed one", async () => {

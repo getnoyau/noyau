@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import test from "node:test";
 import assert from "node:assert/strict";
+import crypto from "node:crypto";
+import fsSync from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { infoPlist, sourceHash } from "../apps/server/screen-control/drivers/macos/app.js";
@@ -51,6 +53,11 @@ test("checking a zip for a release refuses another helper's build and one withou
     return { stdout: "" };
   };
   await check({ zip: "a.zip", run: zip(sourceHash(), true), log: () => {} });
+  // A zip signed from the public tree, where the licence line is part of the file.
+  const line = "// SPDX-License-Identifier: AGPL-3.0-only\n";
+  const source = fsSync.readFileSync(new URL("../apps/server/screen-control/drivers/macos/helper.swift", import.meta.url), "utf8");
+  const published = crypto.createHash("sha256").update(source.startsWith(line) ? source : line + source).digest("hex").slice(0, 12);
+  await check({ zip: "a.zip", run: zip(published, true), log: () => {} });
   await assert.rejects(check({ zip: "a.zip", run: zip("older", true), log: () => {} }), /another version of the helper/);
   await assert.rejects(check({ zip: "a.zip", run: zip(sourceHash(), false), log: () => {} }), /no Noyau icon/);
 });
