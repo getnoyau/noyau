@@ -64,12 +64,16 @@ test("two real servers: pair, copy, change, copy again, restore elsewhere and co
   await source("POST", "/pair/activate", { confirmation: pairing.recoveryKey.split("-")[pairing.askGroup - 1] });
 
   const settled = async (after = "") => {
+    // Told on failure: progress set means a copy hangs, queued that it never started, neither that the request was lost.
+    let seen = null;
     for (const deadline = Date.now() + 90_000; Date.now() < deadline; await new Promise((done) => setTimeout(done, 200))) {
       const status = await source("GET", "");
       const [destination] = status.destinations;
       if (!status.progress && destination.lastRunAt > after) return destination;
+      const { progress, queued, lastRunAt, lastError, paused, stopped } = destination;
+      seen = { after, waiting: status.waiting, progress, queued, lastRunAt, lastError, paused, stopped };
     }
-    throw new Error("the copy did not finish");
+    throw new Error(`the copy did not finish: ${JSON.stringify(seen)}`);
   };
   const first = await settled();
   assert.equal(first.lastError, null);
