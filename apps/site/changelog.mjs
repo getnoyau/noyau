@@ -5,7 +5,7 @@
 // package.json's version (test/changelog.test.js). A release translates it, then takes its notes from it (scripts/release-notes.mjs).
 export const CHANGELOG = [
   {
-    from: "0.387.1", to: "0.389.0", start: "2026-12-30", end: "2026-12-30",
+    from: "0.387.1", to: "0.389.1", start: "2026-12-30", end: "2026-12-30",
     en: { title: "Latest improvements", items: [
       "Updated two build tools to versions with security fixes.",
       "\"Copy now\" between paired computers is no longer lost when memory is short or another backup is running: it runs as soon as it can start.",
@@ -26,6 +26,10 @@ export const CHANGELOG = [
       "Noyau Connect addresses open again: they are now one level shorter, so the secure connection works in every browser.",
       "The local model can now be installed on a Mac, and a model copied from another kind of computer says to install it again instead of stopping with code 126.",
       "On a Mac, a new settings page shows what macOS allows Noyau to read and do, and Noyau no longer opens permission windows by scanning your folders on its own.",
+      "The full test suite can run in an isolated virtual machine on the same Mac as Noyau, and stops by itself before it slows Noyau down.",
+      "Screen control on Linux opens pages in your own Chrome profile again when Chrome is installed under its new application name.",
+      "On a Mac, an agent that controls the screen now wakes a display that has gone to sleep instead of asking you to unlock it, and the display stays on while the agent works. A screen locked with a password is still left to you.",
+      "On a Mac, the dashboard shows the processor temperature, and the memory really in use instead of an almost full machine. Phones find Noyau on the Wi-Fi more reliably when the computer is connected by cable: it now also answers the phone directly.",
     ] },
   },
   {

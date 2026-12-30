@@ -1,6 +1,0 @@
-{
-  "kind": "patch",
-  "en": [
-    "On a Mac, an agent that controls the screen now wakes a display that has gone to sleep instead of asking you to unlock it, and the display stays on while the agent works. A screen locked with a password is still left to you."
-  ]
-}
