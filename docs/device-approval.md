@@ -60,4 +60,4 @@ noyau devices refuse ABC DEF
 
 ## What visitors can read
 
-Someone from the Internet who is not signed in gets no exact version (`/version.json`, the page, `/ui-manifest.json`), no local certificate (`/noyau-ca.cer`) and no instance identity from `/api/exposure/probe`. `/version.json` keeps the build, its entry file and the oldest accepted app, which installed apps need to update. Noyau is open source: comparing the page's files with public releases can still tell the version.
+Someone from the Internet who is not signed in gets no exact version (`/version.json`, the page, `/ui-manifest.json`), no local certificate (`/noyau-ca.cer`, `/noyau-easy.cer`), over HTTPS or plain HTTP, and no instance identity from `/api/exposure/probe`. `/version.json` keeps the build, its entry file and the oldest accepted app, which installed apps need to update. Noyau is open source: comparing the page's files with public releases can still tell the version.

@@ -18,6 +18,7 @@ import { engineRoutes } from "./engines.js";
 import { notificationRoutes } from "./notifications.js";
 import { subscriptionRoutes } from "./subscriptions.js";
 import { profileRoutes } from "./profiles.js";
+import { publicAssetRoutes } from "./public-assets.js";
 import { shareRoutes } from "./shares.js";
 import { uploadRoutes } from "./uploads.js";
 import { inboxRoutes } from "./inbox.js";
@@ -541,4 +542,13 @@ test("inbox: only visible non-shell agents, waiting agents first, search needs r
   assert.deepEqual(inbox.data.items.map((item) => [item.sessionId, item.kind, item.canEdit]), [["a1", "prompt", true]]);
   assert.equal((await call("GET", "/api/inbox", { headers: { "x-profile": "sam" } })).data.items[0].canEdit, false);
   assert.deepEqual((await call("GET", "/api/search/conversations?q=a")).data, { hits: [] });
+});
+
+test("the certificate of the easy address is for home: 404 to a stranger from the Internet, on or off", async (t) => {
+  let authority = "test certificate";
+  const call = await serve(t, (app) => app.use(publicAssetRoutes({ isStranger: (request) => request.headers["x-stranger"] === "1", easyAuthority: async () => authority })));
+  const statuses = async () => [(await call("GET", "/noyau-easy.cer")).status, (await call("GET", "/noyau-easy.cer", { headers: { "x-stranger": "1" } })).status];
+  assert.deepEqual(await statuses(), [200, 404]);
+  authority = null;
+  assert.deepEqual(await statuses(), [404, 404]);
 });
