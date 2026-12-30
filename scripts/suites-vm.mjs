@@ -30,7 +30,7 @@ const MB = 1024;
 const TICK_MS = 2000;
 
 // The live Noyau puts idle agents to sleep under 2500 MB: a run ends before that.
-export const LIMITS = { stopFreeMb: 3500, startFreeMb: 12_000, swapGrowthMb: 16, slowFactor: 5, slowMs: 30_000, idleMs: 120_000, startWaitMs: 15 * 60_000 };
+export const LIMITS = { stopFreeMb: 3500, startFreeMb: 14_000, swapGrowthMb: 16, slowFactor: 5, slowMs: 30_000, idleMs: 120_000, startWaitMs: 15 * 60_000 };
 
 const USAGE = `Usage: node scripts/suites-vm.mjs <command>
   create            Make the machine (once). It never starts by itself.

@@ -5,7 +5,7 @@ base: template:_images/ubuntu-26.04
 vmType: vz
 arch: aarch64
 cpus: 10
-memory: 8GiB
+memory: 10GiB
 disk: 60GiB
 plain: true
 mounts: []

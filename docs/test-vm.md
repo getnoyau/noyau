@@ -15,14 +15,25 @@ This machine has no job queue: `suites.mjs status`, `enqueue`, `cancel`, `result
 
 ## Before and during a run
 
-- Not started under 12 GB of available memory: it waits up to 15 minutes, then refuses.
-- The machine runs at low priority (nice 10), with at most 10 processors and 8 GB (`scripts/test-vm/lima.yaml`).
-- What it can take is written in the machine, in `/etc/environment`: 6 e2e workers, and the gate's full e2e in 4 parts with new browsers each (`NOYAU_SUITES_WORKERS`, `NOYAU_SUITES_PARTS`). A selection of specs gets one part per 90 files.
+- Not started under 14 GB of available memory: it waits up to 15 minutes, then refuses.
+- The machine runs at low priority (nice 10), with at most 10 processors and 10 GB (`scripts/test-vm/lima.yaml`).
+- What it can take is written in the machine, in `/etc/environment`: 8 e2e workers, and the gate's full e2e in 4 parts with new browsers each (`NOYAU_SUITES_WORKERS`, `NOYAU_SUITES_PARTS`). A selection of specs gets one part per 90 files.
 - Each gate, proof and `suites-vm.mjs run` ends with the lowest memory the machine had left and its highest swap (`memory` in `verdict.json`): a pass also shows its margin.
 - With `onDemand`, the queue and the deploy wait up to 20 minutes for it to start.
 - Every 2 s a watcher reads memory, swap and the live server's response time. It stops the machine under 3.5 GB available (the live server puts idle agents to sleep under 2.5 GB), on new swap, or when an answer takes over five times its usual time for 30 s. Samples: `~/.lima-tests/samples.jsonl`; reasons: `~/.lima-tests/test-vm.log`.
 - It also stops the machine 2 minutes after the last connection, so a killed run leaves nothing. launchd starts the watcher again if it is killed. Work left running without a connection is stopped too.
 - `~/.config/noyau/test-vm.json`, optional: `pause` (launchd labels stopped during a run and always started again), `liveUrls` (what must stay fast).
+
+## Workers
+
+Every app spec in 4 parts, about 2,777 tests, 30/12/2026, machine of 10 GB. The live server answered 95 % of requests within 7 ms in both.
+
+| Workers | Time | Lowest memory left in the machine |
+|---|---|---|
+| 8 (kept) | 21 min 32 s | 1,780 MB |
+| 10 | 19 min 21 s | 888 MB, too close to the end: there is no swap |
+
+`npm test` and its run on the export wait for each other (`scripts/run-tests.mjs`), so starting them together gains nothing.
 
 ## Isolation
 
