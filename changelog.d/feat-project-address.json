@@ -1,6 +1,0 @@
-{
-  "kind": "minor",
-  "en": [
-    "Projects: a link to /?view=projects&project=<id> opens that project's page directly, also after signing in. An unknown project shows the list."
-  ]
-}

@@ -1,6 +1,0 @@
-{
-  "kind": "minor",
-  "en": [
-    "A project module that lists written content, such as video scripts, now shows a narrow list on the left and the selected item always open on the right, with its text at full height and a readable width. The posted date, networks and links take one small line, and links open by their short name. The list has a search field and follows the up and down arrow keys; on a phone, an item opens on its own screen with Back. Text that could not be saved is kept, marked as not saved, and sent again on Retry."
-  ]
-}

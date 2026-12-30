@@ -5,13 +5,17 @@
 // package.json's version (test/changelog.test.js). A release translates it, then takes its notes from it (scripts/release-notes.mjs).
 export const CHANGELOG = [
   {
-    from: "0.387.1", to: "0.387.2", start: "2026-12-30", end: "2026-12-30",
+    from: "0.387.1", to: "0.388.0", start: "2026-12-30", end: "2026-12-30",
     en: { title: "Latest improvements", items: [
       "Updated two build tools to versions with security fixes.",
       "\"Copy now\" between paired computers is no longer lost when memory is short or another backup is running: it runs as soon as it can start.",
       "A test of copies between two computers now says why a copy did not finish.",
       "The website's plugin list shows Social 0.11.0.",
       "A Mac running Noyau from a source tree without the licence lines of the public copy now accepts the signed screen helper, so its permissions are kept.",
+      "Projects: a link to /?view=projects&project=<id> opens that project's page directly, also after signing in. An unknown project shows the list.",
+      "A Control this computer button opens RustDesk already aimed at the computer that runs Noyau, for its owner only.",
+      "A project module that lists written content, such as video scripts, now shows a narrow list on the left and the selected item always open on the right, with its text at full height and a readable width. The posted date, networks and links take one small line, and links open by their short name. The list has a search field and follows the up and down arrow keys; on a phone, an item opens on its own screen with Back. Text that could not be saved is kept, marked as not saved, and sent again on Retry.",
+      "macOS: scripts/macos-smb-mount.sh keeps the network share of a task list mounted, and mounts it again after a restart or a network cut.",
     ] },
   },
   {
