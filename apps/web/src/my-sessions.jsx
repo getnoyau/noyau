@@ -33,7 +33,7 @@ export function MySessions({ api }) {
     {sessions.map((session) => <li key={session.id}>
       <span><strong>{deviceLabel(session.device, tr)}{session.current && <em>{tr("common.device")}</em>}</strong><small>{[session.address, tr("common.active2", ago(session.lastSeenAt)), session.remember ? tr("common.remembered30Days") : tr("common.12Hours")].filter(Boolean).join(" · ")}</small></span>
       {!session.current && session.deviceId && <button type="button" className={`ghost${armed === `not-me:${session.id}` ? " danger" : ""}`} onBlur={() => setArmed("")} onClick={() => notMe(session)}>{armed === `not-me:${session.id}` ? tr("deviceApproval.notMeConfirm") : tr("deviceApproval.notMe")}</button>}
-      {!session.current && <button type="button" className={`ghost${armed === session.id ? " danger" : ""}`} onBlur={() => setArmed("")} onClick={() => act(session.id, () => confirmed((proof) => api(`/api/auth/sessions/${encodeURIComponent(session.id)}`, { method: "DELETE", body: JSON.stringify(proof) })))}>{armed === session.id ? tr("common.close2") : tr("common.close")}</button>}
+      {!session.current && <button type="button" className={`ghost${armed === session.id ? " danger" : ""}`} onBlur={() => setArmed("")} onClick={() => act(session.id, () => confirmed((proof) => api(`/api/auth/sessions/${encodeURIComponent(session.id)}`, { method: "DELETE", body: JSON.stringify(proof) })))}>{armed === session.id ? tr("deviceApproval.notMeConfirm") : tr("common.signOut")}</button>}
     </li>)}
   </ul>;
   return <>

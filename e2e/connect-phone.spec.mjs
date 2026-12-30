@@ -73,11 +73,17 @@ for (const [width, theme] of [[1280, "noyau"], [1280, "light"], [390, "noyau"], 
   expect(await auditUi(page, { scope: ".settings-list" })).toEqual([]);
 });
 
-test("Settings › Connect a phone: a member is sent to an administrator", async ({ page }) => {
+for (const width of [1280, 390]) test(`Settings › Connect a phone: a member is sent to an administrator (${width}px)`, async ({ page }) => {
+  await page.setViewportSize({ width, height: 820 });
   await page.goto("/e2e/connect-phone.html?offlan=member");
   const notice = page.getByTestId("connect-phone-offlan");
   await expect(notice).toContainText("Demande à un administrateur d'ouvrir Noyau au réseau local.");
   await expect(notice.getByRole("button")).toHaveCount(0);
+  const [first, second] = await notice.locator(".nycp-note").evaluateAll((notes) => notes.map((note) => { const { left, top, bottom } = note.getBoundingClientRect(); return { left, top, bottom, size: getComputedStyle(note).fontSize, color: getComputedStyle(note).color }; }));
+  expect([second.size, second.color, second.left]).toEqual([first.size, first.color, first.left]);
+  expect(second.top).toBeGreaterThanOrEqual(first.bottom);
+  expect(await auditUi(page, { scope: ".settings-list" })).toEqual([]);
+  await page.screenshot({ path: shotPath(`connect-phone-member-${width}.png`) });
 });
 
 for (const [width, theme] of [[1280, "noyau"], [1280, "light"], [390, "noyau"], [390, "light"]]) test(`Settings guide each device to trust the certificate once (${width}px, ${theme})`, async ({ page }) => {

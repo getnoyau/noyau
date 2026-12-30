@@ -151,7 +151,7 @@ test("a new device must give the password to remove an older one, and cannot rem
   const row = (pattern) => phone.locator(".nymy-list li").filter({ hasText: pattern });
   // The session the test server opened for Sam is older than both devices and has no browser name.
   const older = row("Unknown"), allowing = row(/Chrome.*127\.0\.0\.x/s);
-  const close = async (item) => { for (const name of ["Close", "Close?"]) await item.getByRole("button", { name, exact: true }).click(); };
+  const close = async (item) => { for (const name of ["Sign out", "Sign it out?"]) await item.getByRole("button", { name, exact: true }).click(); };
   await phone.goto(`${base}/?view=settings&section=compte`);
   await close(allowing);
   await expect(phone.getByRole("alert").filter({ hasText: "cannot sign out the device that allowed it" })).toBeVisible();

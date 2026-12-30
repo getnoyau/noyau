@@ -89,7 +89,7 @@ export default function ConnectPhone({ api }) {
       <p className="nycp-note">{status.listen.nextLan ? <>{tr("common.savedRestartNoyauApply")} <code>{status.listen.restartCommand}</code></> : tr("connect.noyauOnlyListensComputerPhone")}</p>
       {!status.listen.nextLan && (status.admin && !status.listen.lockedByEnv
         ? <button type="button" className="primary" disabled={busy} onClick={openLan}>{tr("common.openLocalNetwork")}</button>
-        : <small className="nycp-note">{status.admin ? tr("common.setEnvironmentVariableChangeChange") : tr("connect.askAdministratorOpenNoyauLocal")}</small>)}
+        : <p className="nycp-note nycp-next">{status.admin ? tr("common.setEnvironmentVariableChangeChange") : tr("connect.askAdministratorOpenNoyauLocal")}</p>)}
     </article>}
     {(showQr || error) && <article className="nycp-row">
       {showQr && link && <div className="nycp-qr-block">
