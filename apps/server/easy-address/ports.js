@@ -18,10 +18,15 @@ export class EasyPorts {
     this.servers = new Map();
   }
 
-  /** Listens on exactly these ports; one that is refused is tried again at the next sync. */
-  sync(ports) {
-    for (const [key, { port, server }] of this.servers) if (!ports.includes(port)) { server.close(); this.servers.delete(key); }
-    for (const port of ports) for (const host of [/** @type {any} */ (this).address, LOCAL_IPV6]) if (!this.servers.has(`${host} ${port}`)) this.#listen(host, port);
+  /**
+   * Listens on exactly these ports; one that is refused is tried again at the next sync. `isIpv6` is false when others may
+   * be given an IPv6 address for the name: a connection accepted then cut could stop a phone from trying IPv4.
+   */
+  sync(ports, { isIpv6 = true } = {}) {
+    const hosts = [/** @type {any} */ (this).address, ...(isIpv6 ? [LOCAL_IPV6] : [])];
+    const wanted = new Map(ports.flatMap((port) => hosts.map((host) => [`${host} ${port}`, { host, port }])));
+    for (const [key, { server }] of this.servers) if (!wanted.has(key)) { server.close(); this.servers.delete(key); }
+    for (const [key, { host, port }] of wanted) if (!this.servers.has(key)) this.#listen(host, port);
   }
 
   #listen(host, port) {

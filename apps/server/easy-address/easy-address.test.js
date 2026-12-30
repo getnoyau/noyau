@@ -456,6 +456,20 @@ test("the helpers of the Mac's name end with Noyau, also when it is killed", asy
   assert.ok(await until(() => !isAlive(two)));
 });
 
+test("nothing listens over IPv6 while macOS itself gives the name, and that follows a change of name", async (t) => {
+  const free = await new Promise((resolve) => { const probe = net.createServer().listen(0, () => { const { port } = probe.address(); probe.close(() => resolve(port)); }); });
+  const ports = new EasyPorts({ onConnection: (socket) => socket.on("error", () => {}).end("hello"), isOpenToNetwork: () => true });
+  t.after(() => ports.sync([]));
+  const say = (host) => new Promise((resolve) => { let text = ""; net.connect(free, host).on("data", (part) => { text += part; }).on("close", () => resolve(text)).on("error", (error) => resolve(error.code)); });
+  const hasIpv6 = Object.values(os.networkInterfaces()).flat().some((item) => item.address === "::1");
+  for (const isIpv6 of [false, true, false]) {
+    ports.sync([free], { isIpv6 });
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    assert.equal(await say("127.0.0.1"), "hello");
+    if (hasIpv6) assert.equal(await say("::1"), isIpv6 ? "hello" : "ECONNREFUSED");
+  }
+});
+
 test("a caller is on this computer by loopback, or when both ends have the same address", () => {
   for (const [remoteAddress, localAddress, expected] of [["127.0.0.1", "127.0.0.1", true], ["::1", "::1", true], ["::ffff:127.0.0.1", "::ffff:127.0.0.1", true], ["192.168.1.5", "192.168.1.5", true], ["192.168.1.9", "192.168.1.5", false], ["fe80::2", "fe80::1", false], [undefined, undefined, false]]) assert.equal(isFromHere({ remoteAddress, localAddress }), expected, String(remoteAddress));
 });

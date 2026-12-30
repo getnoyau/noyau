@@ -2644,7 +2644,8 @@ const syncEasyName = async () => {
   const isOwn = Boolean(name && localName) && await ownName() === name;
   easyName.sync(wifiOnLan() && !platform.isWsl() && !isOwn ? name : "");
   localName?.sync(isOwn ? "" : name);
-  easyPorts?.sync(easyAddress.ports());
+  // macOS then gives the other devices its IPv6 addresses too, which Noyau does not serve.
+  easyPorts?.sync(easyAddress.ports(), { isIpv6: !isOwn });
 };
 setInterval(() => void syncEasyName(), 60_000).unref();
 for (const signal of ["SIGTERM", "SIGINT"]) process.prependOnceListener(signal, () => { wifiDiscovery.stop(); easyName.stop(); localName?.stop(); });
