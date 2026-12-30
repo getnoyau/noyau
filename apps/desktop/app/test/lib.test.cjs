@@ -92,3 +92,9 @@ test("hidden in the tray, the page is told so: background throttling is never sw
   const main = require("node:fs").readFileSync(require("node:path").join(__dirname, "..", "main.cjs"), "utf8");
   assert.doesNotMatch(main, /backgroundThrottling:\s*false/);
 });
+
+test("only a plain RustDesk connection link is handed to the system", () => {
+  const { isRemoteControlLink } = require("../lib.cjs");
+  for (const url of ["rustdesk://connection/new/123456789", "rustdesk://connection/new/192.168.1.20:21118"]) assert.equal(isRemoteControlLink(url), true, url);
+  for (const url of ["rustdesk://password/abc", "rustdesk://config/abc", "rustdesk://connection/new/123456789?password=x", "rustdesk://connection/new/a/r@host", "file:///etc/passwd"]) assert.equal(isRemoteControlLink(url), false, url);
+});

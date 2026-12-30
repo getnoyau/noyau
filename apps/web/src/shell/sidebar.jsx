@@ -8,6 +8,7 @@ import { moduleEnabled } from "../app-modules.js";
 import { useComputer } from "../screen-control/setup-store.js";
 import { tr, trCount } from "../i18n.js";
 import { HelpButton } from "../guide/help-center.jsx";
+import { openRemoteControl } from "../remote-control/open.js";
 import { useUpdateAvailability } from "../admin/update-store.js";
 import { PluginGlyph, usePluginNav, usePluginNavKnown } from "../plugins/views.jsx";
 import { Skeleton } from "../ui/skeleton.jsx";
@@ -28,7 +29,7 @@ const NEW_MENU_WIDTH = 260;
 
 // Desktop sidebar: actions at the top, views, agent navigator (agent-navigator.jsx), profile at the bottom.
 // Legacy classes (.main-nav, .sidebar-agent-group, .sidebar-team...) stay: themes and tests hook onto them.
-export function ShellSidebar({ missionQuestions = 0, playbookLeft = 0, sessions, projects = [], activeId, view, onOpen, onView, onOpenMap, onNew, open, onClose, storageKey = "noyau:agents-collapsed-projects", todoUnread = 0, shareCount = 0, profileCount = 1, sortMode = "recent", onCycleSort, sortLabel, lastInteractedMap = {}, brand, profileSlot, askedId, statusSlot, footerSlot, isAdmin = false, renderAgentIcon, renderProjectIcon, renderTeamGroups, agentLabel, folded = false, onToggleFold }) {
+export function ShellSidebar({ missionQuestions = 0, playbookLeft = 0, sessions, projects = [], activeId, view, onOpen, onView, onOpenMap, onNew, open, onClose, storageKey = "noyau:agents-collapsed-projects", todoUnread = 0, shareCount = 0, profileCount = 1, sortMode = "recent", onCycleSort, sortLabel, lastInteractedMap = {}, brand, profileSlot, askedId, statusSlot, footerSlot, isAdmin = false, isOwner = false, renderAgentIcon, renderProjectIcon, renderTeamGroups, agentLabel, folded = false, onToggleFold }) {
   const [newMenu, setNewMenu] = useState(false);
   const newRef = useRef(null);
   const newMenuRef = useRef(null);
@@ -176,6 +177,7 @@ export function ShellSidebar({ missionQuestions = 0, playbookLeft = 0, sessions,
         <div className="ny-foot-row">
           {profileSlot}
           <HelpButton className="ny-foot-help" />
+          {isOwner && <button type="button" className="ny-foot-settings ny-foot-remote" aria-label={tr("remoteControl.title")} title={tr("remoteControl.title")} onClick={() => { openRemoteControl(); onClose?.(); }}><AppIcon name="screen" size={17}/></button>}
           {isAdmin && <AdminFootButton active={!activeId && view === "admin"} onClick={() => go("admin")} />}
           <SettingsFootButton active={!activeId && view === "settings"} onClick={() => go("settings")} />
         </div>

@@ -11,8 +11,9 @@ import { requestThreadFind } from "./thread-find.jsx";
 import { useSpeechDictation } from "./use-speech-dictation.js";
 import { AGENT_ASKS } from "./inbox-model.js";
 import { fold, itemKey, clearRecentSearches, readRecentSearches, saveRecentSearch, dismissInboxItem, useInbox, isCopilotEnabled, setCopilotEnabled, isCopilotAutoDictate, setCopilotAutoDictate } from "./command-palette.jsx";
+import { openRemoteControl } from "./remote-control/open.js";
 
-export default function CommandPalettePanel({ open, setOpen, aiMode, setAiMode, api, activeSessionId = null, sessions = [], projects = [], renderProjectIcon, onOpenAgent, onOpenProject, onView, onCreate, isAdmin = false }) {
+export default function CommandPalettePanel({ open, setOpen, aiMode, setAiMode, api, activeSessionId = null, sessions = [], projects = [], renderProjectIcon, onOpenAgent, onOpenProject, onView, onCreate, isAdmin = false, isOwner = false }) {
   const [newMode, setNewMode] = useState(false);
   const [query, setQuery] = useState("");
   const [recentSearches, setRecentSearches] = useState(() => readRecentSearches());
@@ -111,6 +112,7 @@ export default function CommandPalettePanel({ open, setOpen, aiMode, setAiMode, 
       [tr("command.new"), "plus", () => { setNewMode(true); setQuery(""); setCursor(0); }, { keep: true, detail: tr("command.agentTeamPlaybookAutomationSkill") }],
       [tr("command.launchTeam"), "people", () => window.dispatchEvent(new CustomEvent("noyau:team-launch"))],
       [tr("common.durableWorkflows"), "code", () => window.dispatchEvent(new CustomEvent("noyau:open-workflows"))],
+      ...(isOwner ? [[tr("remoteControl.title"), "screen", openRemoteControl]] : []),
       ...(document.fullscreenEnabled ? [[document.fullscreenElement ? tr("common.exitFullscreen") : tr("common.fullScreen"), "external", toggleFullscreen]] : []),
     ];
     // Help mode: offered when searching ("aide", "visite", "installation"), not in the default list.
@@ -155,7 +157,7 @@ export default function CommandPalettePanel({ open, setOpen, aiMode, setAiMode, 
       out.push(...actions.map(actionRow), ...recent.map((session) => agentRow(session, tr("common.recent"))), ...views.map(viewRow));
     }
     return out;
-  }, [text, inbox, sessions, projects, hits, scriptCatalog, api, onOpenAgent, onOpenProject, onView, onCreate, isAdmin, pluginNav, newMode]);
+  }, [text, inbox, sessions, projects, hits, scriptCatalog, api, onOpenAgent, onOpenProject, onView, onCreate, isAdmin, isOwner, pluginNav, newMode]);
 
   useEffect(() => { setCursor(0); }, [text]);
   useEffect(() => { list.current?.querySelector(".palette-row.active")?.scrollIntoView({ block: "nearest" }); }, [cursor]);

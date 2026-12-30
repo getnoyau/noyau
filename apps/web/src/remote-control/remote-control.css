@@ -1,0 +1,17 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+.ny-remote { display: flex; flex-direction: column; gap: var(--ny-space-3); }
+.ny-remote h3, .ny-remote p { margin: 0; }
+.ny-remote h3 { font-size: var(--ny-text-sm); font-weight: var(--ny-weight-medium); color: var(--ny-text); }
+.ny-remote p { font-size: var(--ny-text-sm); color: var(--ny-text-muted); }
+.ny-remote-open { text-decoration: none; justify-content: center; }
+.ny-remote-address, .ny-remote-form > div { display: flex; gap: var(--ny-space-2); align-items: stretch; }
+.ny-remote-address .ny-btn, .ny-remote-form .ny-btn { flex: none; height: var(--ny-control-lg); }
+.ny-remote-address code, .ny-remote-form input { flex: 1; min-width: 0; min-height: var(--ny-control-lg); box-sizing: border-box; padding: 0 var(--ny-space-3); border: 1px solid var(--ny-border); border-radius: var(--ny-radius-md); font-size: var(--ny-text-sm); color: var(--ny-text); background: var(--ny-surface); }
+.ny-remote-address code { display: flex; align-items: center; overflow-wrap: anywhere; }
+.ny-remote .ny-remote-note { font-size: var(--ny-text-xs); }
+.ny-remote-form { display: flex; flex-direction: column; gap: var(--ny-space-1); }
+.ny-remote-form label { font-size: var(--ny-text-xs); color: var(--ny-text-muted); }
+.ny-remote-links { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--ny-space-2); }
+.ny-remote-links a, .ny-remote-links button { display: inline-flex; align-items: center; min-height: var(--ny-control-lg); padding: 0; border: 0; background: none; font: inherit; color: var(--ny-accent); cursor: pointer; text-decoration: none; }
+.ny-remote-error { margin: var(--ny-space-2) 0 0; font-size: var(--ny-text-sm); color: var(--red); }
+@media (pointer: coarse) { .ny-remote-address code, .ny-remote-form input, .ny-remote-address .ny-btn, .ny-remote-form .ny-btn { height: 2.75rem; min-height: var(--ny-control-touch); } .ny-remote-links a, .ny-remote-links button { min-height: var(--ny-control-touch); } }

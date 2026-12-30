@@ -112,7 +112,7 @@ function contextMenu(params, win = mainWindow) {
 }
 
 function openExternal(url) {
-  if (/^(https?|mailto):/i.test(url)) shell.openExternal(url);
+  if (/^(https?|mailto):/i.test(url) || lib.isRemoteControlLink(url)) shell.openExternal(url);
 }
 
 function showWindow() {

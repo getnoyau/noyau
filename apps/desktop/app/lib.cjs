@@ -127,4 +127,7 @@ function rememberServer(settings, server) {
   return { ...settings, server, recent: [server, ...settings.recent.filter((item) => item !== server)].slice(0, 6) };
 }
 
-module.exports = { isConnectPage, localNetworkBlocked, DEFAULT_PORT, normalizeServer, isLocalHost, sameOrigin, staysInApp, permissionAllowed, certificateDecision, parseDeepLink, candidates, probe, discover, cleanSettings, parseSettings, rememberServer };
+// The one link of another app Noyau opens: a RustDesk connection, with no password or other parameter.
+const isRemoteControlLink = (url) => /^rustdesk:\/\/connection\/new\/[A-Za-z0-9._-]{3,63}(:[0-9]{1,5})?$/.test(url);
+
+module.exports = { isRemoteControlLink, isConnectPage, localNetworkBlocked, DEFAULT_PORT, normalizeServer, isLocalHost, sameOrigin, staysInApp, permissionAllowed, certificateDecision, parseDeepLink, candidates, probe, discover, cleanSettings, parseSettings, rememberServer };

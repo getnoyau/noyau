@@ -26,6 +26,7 @@ import { peakQuotaUsed, readLateTiles, readPins, togglePin, visiblePins, writeLa
 import { requestProjectSection } from "./mobile/project-section.js";
 import { openAdminSection, openSettingsSection } from "./shell/settings-sections.jsx";
 import "./threads/threads.css";
+import { openRemoteControl } from "./remote-control/open.js";
 
 function useKeyboardOpen() {
   const [open, setOpen] = useState(false);
@@ -35,7 +36,7 @@ function useKeyboardOpen() {
 
 const SCREENS = ["threads", "space"];
 
-export function WorkspaceNavigation({ missionQuestions = 0, playbookLeft = 0, api, isAdmin = false, interactions = {}, projects = [], sessions = [], activeId, lastAgentId, view, projectId, onCloseProject, onAgent, onView, onProject, onNewAgent, onLogout, onCloseThread, onUsage, projectIcon, agentIcon, quotas = null, todoUnread = 0, shareCount = 0, profileCount = 1, profileId = "", onWarmSettings }) {
+export function WorkspaceNavigation({ missionQuestions = 0, playbookLeft = 0, api, isAdmin = false, isOwner = false, interactions = {}, projects = [], sessions = [], activeId, lastAgentId, view, projectId, onCloseProject, onAgent, onView, onProject, onNewAgent, onLogout, onCloseThread, onUsage, projectIcon, agentIcon, quotas = null, todoUnread = 0, shareCount = 0, profileCount = 1, profileId = "", onWarmSettings }) {
   const isComputerMissing = Boolean(useComputer()?.need);
   const modules = useModules();
   const pluginNav = usePluginNav("more");
@@ -203,6 +204,7 @@ export function WorkspaceNavigation({ missionQuestions = 0, playbookLeft = 0, ap
     late("plugins", pluginNav.length > 0 || isAdmin) && { id: "plugins", label: tr("common.plugins"), count: pluginNav.length || null, onOpen: () => { setSheet("plugins"); } },
     (profileCount > 1 || shareCount > 0) && { id: "shared", label: tr("common.shares"), count: shareCount || null, view: "shared", onOpen: () => goView("shared") },
     onUsage && { id: "quotas", label: tr("common.quotas"), count: quotaPeak == null ? null : `${quotaPeak} %`, onOpen: () => { setSheet(""); onUsage(); } },
+    isOwner && { id: "remote-control", label: tr("remoteControl.tile"), keywords: [tr("remoteControl.title")], glyph: <AppIcon name="screen" size={20} />, onOpen: () => { setScreen(""); openRemoteControl(); } },
     late("admin", isAdmin) && { id: "admin", label: tr("common.administration"), view: "admin", dot: updateDot, onOpen: () => goView("admin") },
   ].filter(Boolean);
   const entries = [

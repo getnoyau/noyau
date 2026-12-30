@@ -9982,5 +9982,18 @@
   "peer.auto.unreached.body": "They learn it when they can be reached. Until then they could still replace this computer.",
   "peer.take.superseded": "Another computer took over first",
   "peer.take.superseded.body": "The copy was restored here, but this computer does not lead. Nothing goes out from it on its own.",
-  "peer.take.done.automatic": "The active computer stopped answering and the others chose this one. It restored the copy of {0}. Automations are off, agents wait for a message and computer control is off."
+  "peer.take.done.automatic": "The active computer stopped answering and the others chose this one. It restored the copy of {0}. Automations are off, agents wait for a message and computer control is off.",
+  "remoteControl.title": "Control this computer",
+  "remoteControl.tile": "Remote control",
+  "remoteControl.rustDesk": "With RustDesk",
+  "remoteControl.rustDeskHint": "RustDesk opens on this computer. You only type its permanent password.",
+  "remoteControl.open": "Open RustDesk",
+  "remoteControl.copy": "Copy",
+  "remoteControl.copied": "Copied",
+  "remoteControl.localOnly": "This address works on the same network or over your VPN. To reach the computer from anywhere, use its RustDesk ID.",
+  "remoteControl.notFound": "No RustDesk address was found for this computer. Install RustDesk on it and allow direct IP access, or type its RustDesk ID below.",
+  "remoteControl.addressLabel": "RustDesk ID or address of this computer",
+  "remoteControl.save": "Save",
+  "remoteControl.install": "Nothing opened? Install RustDesk",
+  "remoteControl.change": "Change address"
 }

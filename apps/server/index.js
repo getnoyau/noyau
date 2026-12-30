@@ -274,6 +274,8 @@ import { MissionBrowsers } from "./mission-browser/manager.js";
 import { missionBrowserUrl } from "./mission-browser/session.js";
 import { maskForAgent } from "./mission-browser/secret-mask.js";
 import { screenControlRoutes } from "./routes/screen-control.js";
+import { createRemoteControl } from "./remote-control.js";
+import { remoteControlRoutes } from "./routes/remote-control.js";
 import { screenHelperApp } from "./screen-control/drivers/macos/app.js";
 import { upgradeOwnService } from "./platform/service-upgrade.js";
 import { ScreenControl } from "./screen-control/manager.js";
@@ -4151,6 +4153,7 @@ setInterval(async () => {
 }, 60_000).unref();
 for (const signal of ["SIGTERM", "SIGINT"]) process.prependOnceListener(signal, () => screenControl.closeAll());
 app.use(computerTaskRoutes({ tasks: computerTasks, primaryProfileId }));
+app.use(remoteControlRoutes({ remoteControl: createRemoteControl({ dataDirectory: dataDir }), primaryProfileId }));
 app.use(screenControlRoutes({
   helperApp: macScreenHelper,
   notifySetup: (sessionId) => waitingAlerts.setup(sessionId),
