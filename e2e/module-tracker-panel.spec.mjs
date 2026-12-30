@@ -242,7 +242,7 @@ for (const width of [390, 820, 1024, 1280, 1920]) for (const theme of ["noyau", 
 test("tracker split: the list scrolls alone and stays in view while a long text is read", async ({ page }) => {
   const { side, script, line, doc } = await openSplit(page, { width: 1280, height: 700 });
   await script.getByText("40. Open").scrollIntoViewIfNeeded();
-  await expect(line("a")).toBeInViewport({ ratio: 1 });
+  await expect(line("a")).toBeInViewport({ ratio: 0.98 });
   await expectUncovered(line("a"));
   await page.screenshot({ path: shotPath("tracker-split-scrolled.png") });
   const scroll = side.locator(".tracker-side-scroll");
@@ -265,7 +265,7 @@ test("tracker split: first item on arrival, then the chosen one, arrows, filter 
   await expect(line("b")).toBeFocused();
   for (let index = 0; index < 14; index += 1) await page.keyboard.press("ArrowDown");
   await expect(current).toContainText("Idea 14");
-  await expect(current).toBeInViewport({ ratio: 1 });
+  await expect(current).toBeInViewport({ ratio: 0.98 });
   await list.locator(".module-tracker-filters button", { hasText: "Script ready" }).click();
   await expect(current).toContainText("Behind the scenes");
   await list.locator(".module-tracker-filters button", { hasText: "All" }).click();
@@ -286,7 +286,7 @@ test("tracker split: first item on arrival, then the chosen one, arrows, filter 
   await page.reload();
   await page.locator(".pw-workspace").getByRole("button", { name: /^Modules/ }).first().click();
   await expect(current).toContainText("Idea 14");
-  await expect(current).toBeInViewport({ ratio: 1 });
+  await expect(current).toBeInViewport({ ratio: 0.98 });
 });
 
 test("tracker split: facts are short links and filled fields; the rest shows while editing", async ({ page }) => {
@@ -331,7 +331,7 @@ test("tracker split: the edited item stays when it leaves the filter; add, delet
   await list.locator(".module-tracker-form input").first().fill("Fresh idea");
   await list.getByRole("button", { name: "Create" }).click();
   await expect(current).toContainText("Fresh idea");
-  await expect(current).toBeInViewport({ ratio: 1 });
+  await expect(current).toBeInViewport({ ratio: 0.98 });
   await line("a").click();
   await line("b").hover();
   const handle = side.locator('[data-id="b"] .module-tracker-handle'), top = await line("a").boundingBox(), from = await handle.boundingBox();

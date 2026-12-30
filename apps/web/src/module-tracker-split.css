@@ -54,7 +54,7 @@
 @media (max-width: 1023px) {
   .tracker-doc { position: fixed; inset: 0; z-index: 200; overflow-y: auto; overscroll-behavior: contain; padding: 0 var(--ny-space-4) calc(var(--ny-space-4) + var(--ny-safe-bottom)); background: var(--ny-surface); }
   .tracker-doc-head { position: sticky; top: 0; z-index: 3; padding: calc(var(--ny-space-3) + var(--ny-safe-top)) 0 var(--ny-space-3); background: var(--ny-surface); }
-  .tracker-doc-short :is(.tracker-tag.current, .nyp-input) { min-height: var(--ny-control-touch); }
+  .tracker-doc :is(.tracker-doc-short, .tracker-doc-form) :is(.tracker-tag.current, .nyp-input) { min-height: var(--ny-control-touch); }
 }
 @media (max-width: 759px) {
   .tracker-doc-form .tracker-tag-menu, .tracker-doc-short .tracker-tag-menu { right: var(--ny-space-3); left: var(--ny-space-3); }
