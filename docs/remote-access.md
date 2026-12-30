@@ -26,6 +26,19 @@ noyau expose check                           # vérification réelle depuis l'UR
 
 Par défaut. Noyau sert le HTTPS avec sa propre autorité locale ; chaque appareil installe une fois `/noyau-ca.cer` (ou accepte l'avertissement du navigateur). Rien n'est joignable hors de la maison.
 
+### Adresse simple : https://noyau.local (Linux)
+
+```bash
+noyau easy-address enable      # dit ce qui va changer, demande une confirmation et un mot de passe au plus
+noyau easy-address status      # active, en partie active (avec la raison) ou coupée
+noyau easy-address disable     # remet l'ordinateur comme avant
+```
+
+- Les navigateurs de l'ordinateur font confiance à une autorité propre à cette installation, valable pour ce seul nom ([ADR 0012](adr/0012-easy-address-one-name-authority.md)). Redémarre-les une fois.
+- L'adresse avec un port continue de marcher. Si le port 443 est déjà pris, rien n'est changé.
+- Un deuxième Noyau sur le même réseau prend `noyau-2.local`.
+- C'est une nouvelle adresse pour le navigateur : il faut s'y connecter de nouveau.
+
 ## 2. VPN
 
 **Tailscale** (le plus simple, aucun port ouvert) :

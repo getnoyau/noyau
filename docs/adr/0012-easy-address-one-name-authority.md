@@ -1,0 +1,19 @@
+# 0012 Easy address through a local authority limited to one name
+
+## Context
+Browsers warn on Noyau's address, which also carries a port or an IP. Phones, passkeys and notifications need a trusted HTTPS address. Installations have no domain, may be offline, and often share the computer with other services and with agents running under the same account.
+
+## Decision
+Each installation creates a second local authority, used only for `https://noyau.local`, and asks the browsers of the computer to trust it after one consent. Name constraints limit it to that name and exclude every IP address, and it may only sign server certificates: agents can read its key, so the constraint is the real protection. The first authority keeps serving IP addresses and paired phones.
+
+A public certificate per installation was refused for now: it needs a service whose failure stops every address at renewal, puts names in public logs, and does not work offline or behind DNS rebinding protection.
+
+On Linux, ports 80 and 443 are redirected by the kernel, never proxied: behind a proxy every caller looks local, and Noyau gives local callers more rights. A socket holds the ports, so a web server installed later gets a normal "address already in use".
+
+## Consequences
+- Another name means another authority, trusted again on each device.
+- The easy address is a new site for browsers: people sign in again, and passkeys belong to it.
+- Noyau never sends a lasting HSTS there, or the name would be unusable once switched off.
+- Every change is recorded with the content before it; `noyau easy-address disable` and `noyau uninstall` put it back.
+- The authority stays out of backups and takeovers.
+- If installing the authority on phones proves to be where people give up, a public certificate is worth another look.

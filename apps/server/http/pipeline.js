@@ -2,6 +2,8 @@
 // @ts-check
 // Request pipeline middleware that runs before any route: cache invalidation, security headers, HTTPS redirect, activity.
 
+const EASY_HOST = /^noyau(-[2-9])?\.local(:\d+)?$/i;
+
 /** @typedef {import("express").RequestHandler} RequestHandler */
 
 /**
@@ -33,7 +35,8 @@ export function securityHeaders(request, response, next) {
     "Content-Security-Policy",
     "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:; connect-src 'self'; font-src 'self'; frame-ancestors 'none'",
   );
-  if (request.secure) response.setHeader("Strict-Transport-Security", "max-age=31536000");
+  // The easy address can be switched off: a browser told to insist on HTTPS would then keep the name unusable for a year.
+  if (request.secure) response.setHeader("Strict-Transport-Security", EASY_HOST.test(request.headers?.host || "") ? "max-age=0" : "max-age=31536000");
   next();
 }
 

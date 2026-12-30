@@ -31,6 +31,9 @@ const HELP = `Usage: noyau <command> [options]
   qr                         Show a QR code to open Noyau on a phone (local network, VPN, or public URL)
   expose [status]            Show the remote access mode and the command to run (docs/remote-access.md)
   expose check [url]         Check the public URL: certificate, cookies, proxy headers, and WebSocket
+  easy-address [status]      Show whether https://noyau.local works on this computer
+  easy-address enable        Open Noyau at https://noyau.local, without a port or a warning (--name noyau-2.local to choose the name)
+  easy-address disable       Put this computer back as it was
   doctor                     Diagnose issues and show how to fix each one (--json)
   update                     Install the latest verified release and restart the service (--beta for prereleases,
                              --main to follow the main branch, --no-restart to skip restarting)
@@ -49,8 +52,8 @@ export function parseArgs(argv) {
   for (let index = 0; index < argv.length; index += 1) {
     const arg = argv[index];
     if (["--force", "--setup", "--help", "-h", "--json", "--purge", "--yes", "-y", "--print", "--no-restart", "--main", "--beta"].includes(arg)) options[arg.replace(/^-+/, "")] = true;
-    else if (/^--(port|https-port|host|data)$/.test(arg)) options[arg.slice(2)] = argv[(index += 1)];
-    else if (/^--(port|https-port|host|data)=/.test(arg)) options[arg.slice(2, arg.indexOf("="))] = arg.slice(arg.indexOf("=") + 1);
+    else if (/^--(port|https-port|host|data|name)$/.test(arg)) options[arg.slice(2)] = argv[(index += 1)];
+    else if (/^--(port|https-port|host|data|name)=/.test(arg)) options[arg.slice(2, arg.indexOf("="))] = arg.slice(arg.indexOf("=") + 1);
     else options._.push(arg);
   }
   return options;
@@ -302,6 +305,10 @@ export async function main(argv = process.argv.slice(2), { log = console.log } =
     for (const r of (data.runs || []).slice(0, 15)) log(`- ${r.id} · ${r.workflow} · ${r.status}`);
     return 0;
   }
+  if (command === "easy-address") {
+    const { easyAddressCommand } = await import("../easy-address/cli.js");
+    return easyAddressCommand({ action: sub || "status", dataDir: dataOf(options), config: configOf(options), isWsl: platform.isWsl(), name: options.name, isAccepted: options.yes, isJson: options.json, confirm, log });
+  }
   if (command === "doctor") {
     const { runDoctor, formatDoctor } = await import("../cli-doctor.js");
     const checks = await runDoctor({ appDir, dataDir: dataOf(options), port: portOf(options), probe, config: configOf(options) });
@@ -325,7 +332,7 @@ export async function main(argv = process.argv.slice(2), { log = console.log } =
   if (command === "uninstall") {
     const { uninstall } = await import("../cli-maintenance.js");
     if (!options.yes && !(await confirm(options.purge ? "Uninstall Noyau AND delete all its data?" : "Uninstall Noyau and keep its data?"))) { log("Canceled. Use --yes when running without an interactive terminal."); return 1; }
-    const result = await uninstall({ appDir, implementation: platform, purge: options.purge, force: options.force, log });
+    const result = await uninstall({ appDir, implementation: platform, purge: options.purge, force: options.force, log, dataDir: dataOf(options) });
     log(result.removed.length ? `Removed: ${result.removed.join(", ")}` : "Nothing to remove.");
     return 0;
   }

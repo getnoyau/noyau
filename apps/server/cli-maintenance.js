@@ -6,11 +6,14 @@ import os from "node:os";
 import path from "node:path";
 import { execFile } from "node:child_process";
 import { applyRelease, capture, installKind, spawnRun } from "./release-update.js";
+import { disable, systemFor } from "./easy-address/index.js";
 import { compareSemver, fetchLatestRelease, updateRepo } from "./update-check.js";
 
 export const defaultPrefix = (home = os.homedir(), env = process.env) => env.NOYAU_HOME || path.join(home, ".noyau");
 
 export { spawnRun };
+
+const disableEasyAddress = (dataDir) => disable({ dataDir, system: systemFor() });
 
 const isInside = (child, parent) => { const relative = path.relative(parent, child); return relative && !relative.startsWith("..") && !path.isAbsolute(relative); };
 
@@ -99,9 +102,12 @@ async function installerLink(link, appDir) {
  * Uninstalls: service, `noyau` command, application. Data stays unless purged.
  * A folder outside the installer prefix (development repo) is never deleted.
  */
-export async function uninstall({ appDir, implementation, home = os.homedir(), env = process.env, purge = false, force = false, log = console.log, processes = listProcesses, kill = process.kill }) {
+export async function uninstall({ appDir, implementation, home = os.homedir(), env = process.env, purge = false, force = false, log = console.log, processes = listProcesses, kill = process.kill, dataDir = path.join(defaultPrefix(home, env), "data"), switchOff = disableEasyAddress }) {
   const prefix = defaultPrefix(home, env);
   const done = [];
+  const easy = await switchOff(dataDir).catch((error) => ({ error }));
+  if (easy?.error) log(`Easy address left in place: ${easy.error.message} Run “noyau easy-address disable” before uninstalling to remove it.`);
+  else if (easy) done.push(`easy address ${easy.name}`);
   if (implementation.service.kind) {
     const result = await implementation.service.uninstall({ force }).catch((error) => ({ error }));
     if (result.error) log(`Service left in place: ${result.error.message}`);

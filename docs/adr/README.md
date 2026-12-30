@@ -15,3 +15,4 @@ Short records of decisions already in force. Format: context, decision, conseque
 | [0009](0009-strict-sandbox-per-project.md) | Strict sandbox per project: no network but allowed hosts, through a gate in the server | 2026-12 |
 | [0010](0010-agents-manage-catalogue-plugins.md) | Agents manage signed catalogue plugins if their owner allows it, and connect a service after an approval card | 2026-12 |
 | [0011](0011-dictation-stays-on-parakeet.md) | Dictation stays on Parakeet: Whisper large-v3-turbo measured, about one point better, ten times slower, twice the memory | 2026-12 |
+| [0012](0012-easy-address-one-name-authority.md) | `https://noyau.local` through a local authority limited to that one name, not a public certificate | 2026-12 |

@@ -25,6 +25,7 @@ const RUNS_WHILE_PAUSED = {
   "threads.sweep": "local thread states",
   "refreshLocalTls": "local certificate",
   "syncWifiDiscovery": "lets this machine be found, like Noyau Connect",
+  "syncEasyName": "lets this machine be found by its local name",
   "powerService.tick": "keeps the machine awake",
   "backupService.start": "the backup itself",
   "promptWatcher.start": "notifications, muted while paused",

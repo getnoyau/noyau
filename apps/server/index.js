@@ -58,6 +58,8 @@ import { ensureInstanceId, phoneChoices, phoneUrl as exposurePhoneUrl, vpnAddres
 import { WifiPairing } from "./wifi-pairing.js";
 import { isPrivateLanAddress, registerWifiPairingPublicRoutes, registerWifiPairingRoutes } from "./wifi-pairing-routes.js";
 import { WifiDiscovery } from "./wifi-discovery.js";
+import { easyAddressServer } from "./easy-address/index.js";
+import { EasyNameResponder } from "./easy-address/mdns.js";
 import { CredentialMirror } from "./credential-mirror.js";
 import { BrokerKeyStore, CredentialBroker } from "./credential-broker.js";
 import { accessOverrides, instanceAccess, memberAccess, migrateMemberAccess, setMemberAccess, subscriptionShared } from "./member-engine-access.js";
@@ -510,7 +512,9 @@ async function reloadAllowedHosts() {
   extraHosts = [...saved.allowedHosts, ...(publicName ? [publicName] : [])];
 }
 await reloadAllowedHosts();
-const hostAllowed = createHostPolicy({ publicUrl: serverConfig.publicUrl, extra: () => extraHosts });
+const easyAddress = easyAddressServer({ dataDir });
+await easyAddress.refresh();
+const hostAllowed = createHostPolicy({ publicUrl: serverConfig.publicUrl, extra: () => [...extraHosts, ...easyAddress.names()] });
 // Project previews and scripts use a loopback dev server; the public port uses the same access check.
 const devServerGate = { gate: ({ port: publicPort, target }) => startHostGate({ port: publicPort, target, host: gateHosts(serverConfig.host), allowed: hostAllowed }), innerPort: loopbackPort };
 const refusedHosts = new Set();
@@ -2626,7 +2630,11 @@ const wifiDiscovery = new WifiDiscovery({ instanceId });
 const syncWifiDiscovery = () => (wifiSettings().visible && wifiOnLan() ? wifiDiscovery.start({ port: httpsPort }) : wifiDiscovery.stop());
 // A Wi-Fi joined after startup starts the announce; a quiet failure (no multicast) is retried at the same pace.
 setInterval(syncWifiDiscovery, 60_000).unref();
-for (const signal of ["SIGTERM", "SIGINT"]) process.prependOnceListener(signal, () => wifiDiscovery.stop());
+// The easy name answers on the network only while Noyau itself does; switched on or off by the CLI, seen here within a minute.
+const easyName = new EasyNameResponder();
+const syncEasyName = async () => { const name = await easyAddress.refresh(); easyName.sync(wifiOnLan() ? name : ""); };
+setInterval(() => void syncEasyName(), 60_000).unref();
+for (const signal of ["SIGTERM", "SIGINT"]) process.prependOnceListener(signal, () => { wifiDiscovery.stop(); easyName.stop(); });
 registerWifiPairingPublicRoutes(app, { pairing: wifiPairing, address: requestAddress, available: () => Boolean(secureServer) && !serverConfig.behindProxy, allowLoopback: process.env.NOYAU_TEST_PAIRING_LOOPBACK === "1" });
 // Pairing with another Noyau (docs/backup-design.md section 8). Its public side takes a pairing token or nothing.
 const peers = createPeers({
@@ -4400,7 +4408,7 @@ if (process.env.NODE_ENV === "production") {
 
 const server = http.createServer(app);
 const localTls = !serverConfig.behindProxy && process.env.NOYAU_TLS_CERT && process.env.NOYAU_TLS_KEY
-  ? await createLocalTlsServer(app, dataDir)
+  ? await createLocalTlsServer(app, dataDir, process.env, { contextFor: easyAddress.contextFor })
   : null;
 const secureServer = localTls?.server || null;
 if (process.env.NOYAU_TLS_CERT) runnerPinValue = certificatePin(await fs.readFile(process.env.NOYAU_TLS_CERT, "utf8").catch(() => ""));
@@ -4489,6 +4497,7 @@ frontDoor.listen(port, host, () => {
   console.log(`Noyau actif: ${secureServer ? "https" : "http"}://localhost:${port}`);
   for (const address of addresses) console.log(`Network/VPN: ${secureServer ? "https" : "http"}://${address}:${port}`);
   syncWifiDiscovery();
+  void syncEasyName();
   // macOS: a service made before the screen helper gets the option it asks for, once, after an update has settled.
   if (process.platform === "darwin") setTimeout(() => { void upgradeOwnService({ dataDir, port: serverConfig.port, host: serverConfig.host, version: appVersion, isBusy: async () => (await readUpdateStatus(dataDir))?.state === "running" }).catch((error) => console.warn(`Service update: ${error.message}`)); }, SERVICE_UPGRADE_DELAY_MS).unref();
   // Former modules that left the core come back from the signed catalogue, in the background; a failure shows the admin banner.

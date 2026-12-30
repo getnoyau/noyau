@@ -20,7 +20,7 @@ export const machineName = (hostname = os.hostname()) => String(hostname || "").
 const VIRTUAL = /^(docker|br-|veth|virbr|vmnet|vboxnet|wg|tun|tap|utun|tailscale|zt|lo)/i;
 const PHYSICAL = /^(wl|wlan|wifi|en|eth|Wi-Fi|Ethernet)/i;
 const PRIVATE_V4 = /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/;
-function lanIpv4(interfaces = os.networkInterfaces()) {
+export function lanIpv4(interfaces = os.networkInterfaces()) {
   return Object.entries(interfaces)
     .filter(([name]) => !VIRTUAL.test(name))
     .sort(([a], [b]) => Number(PHYSICAL.test(b)) - Number(PHYSICAL.test(a)))

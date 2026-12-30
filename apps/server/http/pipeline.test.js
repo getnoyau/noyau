@@ -46,6 +46,14 @@ test("securityHeaders adds HSTS only on secure requests", () => {
   assert.equal(secure.headers["Strict-Transport-Security"], "max-age=31536000");
 });
 
+test("the easy address never gets a lasting HSTS: switched off, its name must stay usable", () => {
+  for (const [host, expected] of [["noyau.local", "max-age=0"], ["noyau-2.local:4243", "max-age=0"], ["noyau.local.example.com", "max-age=31536000"]]) {
+    const headers = {};
+    securityHeaders({ secure: true, headers: { host } }, { setHeader: (name, value) => { headers[name] = value; } }, () => {});
+    assert.equal(headers["Strict-Transport-Security"], expected);
+  }
+});
+
 test("httpsRedirect redirects plain HTTP and refuses the remote gateway", (t) => {
   const previous = process.env.NOYAU_TLS_CERT;
   process.env.NOYAU_TLS_CERT = "/cert.pem";

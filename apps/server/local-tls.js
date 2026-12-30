@@ -146,9 +146,10 @@ export async function refreshLocalTls(dataDir, env = process.env, { network, now
 
 /**
  * The HTTPS server. With Noyau's own certificate, each connection gets the one its client may already have accepted;
- * an administrator's certificate is served as it is. `reload` reads the certificates again.
+ * an administrator's certificate is served as it is. `reload` reads the certificates again. `contextFor` may answer first
+ * for a name with a certificate of its own.
  */
-export async function createLocalTlsServer(app, dataDir, env = process.env) {
+export async function createLocalTlsServer(app, dataDir, env = process.env, { contextFor = async () => null } = {}) {
   let certificates = [], contexts = new Map(), key, served;
   const context = ({ pem }) => contexts.get(pem) || contexts.set(pem, tls.createSecureContext({ cert: pem, key, minVersion: "TLSv1.2" })).get(pem);
   const read = async () => {
@@ -160,8 +161,8 @@ export async function createLocalTlsServer(app, dataDir, env = process.env) {
   const server = https.createServer({
     ...(await read()),
     SNICallback: (servername, done) => {
-      const match = certificateFor(certificates, { servername });
-      done(null, match && context(match));
+      const usual = () => { const match = certificateFor(certificates, { servername }); return match && context(match); };
+      contextFor(servername).then((own) => done(null, own || usual()), () => done(null, usual()));
     },
   }, app);
   // Runs before Node's own listener, which takes the certificate in place at this instant.

@@ -1,0 +1,6 @@
+{
+  "kind": "minor",
+  "en": [
+    "On Linux, the command noyau easy-address enable opens Noyau at https://noyau.local, without a port or a browser warning. It says what it changes, asks for one password at most, and noyau easy-address disable puts the computer back as it was."
+  ]
+}

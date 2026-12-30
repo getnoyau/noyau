@@ -20,7 +20,7 @@ import { forgetWin, readVote } from "./votes.js";
 
 /** What belongs to this machine and not to the Noyau it carries: its certificate, how it listens and which one it is. */
 // The listen markers go with server.json: they say what this machine chose, or was, never the one it takes over from.
-export const MACHINE_ENTRIES = ["tls", "server.json", "instance-id", "listen-host-fresh-install.json", "listen-host-migration.json"];
+export const MACHINE_ENTRIES = ["tls", "easy-address", "server.json", "instance-id", "listen-host-fresh-install.json", "listen-host-migration.json"];
 const takeoverFile = (dataDir) => path.join(dataDir, "peers", "takeover.json");
 const resultFile = (dataDir) => path.join(dataDir, "peers", "takeover-result.json");
 
