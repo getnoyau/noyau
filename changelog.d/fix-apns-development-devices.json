@@ -1,6 +1,0 @@
-{
-  "kind": "patch",
-  "en": [
-    "An iPhone with a development build of the app now receives its notifications too, and a refused iPhone notification is logged with the reason Apple gives."
-  ]
-}

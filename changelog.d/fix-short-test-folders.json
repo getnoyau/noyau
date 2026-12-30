@@ -1,6 +1,0 @@
-{
-  "kind": "patch",
-  "en": [
-    "The project's own tests that start agents also pass on a Mac."
-  ]
-}

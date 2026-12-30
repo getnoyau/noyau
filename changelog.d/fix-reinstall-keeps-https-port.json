@@ -1,6 +1,0 @@
-{
-  "kind": "patch",
-  "en": [
-    "Installing Noyau again with a new port no longer moves its HTTPS port as well: the ports of the running Noyau are recognised as its own, and a port that another program uses is still avoided."
-  ]
-}

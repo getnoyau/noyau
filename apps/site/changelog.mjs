@@ -5,7 +5,7 @@
 // package.json's version (test/changelog.test.js). A release translates it, then takes its notes from it (scripts/release-notes.mjs).
 export const CHANGELOG = [
   {
-    from: "0.387.1", to: "0.390.0", start: "2026-12-30", end: "2026-12-30",
+    from: "0.387.1", to: "0.390.1", start: "2026-12-30", end: "2026-12-30",
     en: { title: "Latest improvements", items: [
       "Updated two build tools to versions with security fixes.",
       "\"Copy now\" between paired computers is no longer lost when memory is short or another backup is running: it runs as soon as it can start.",
@@ -37,6 +37,15 @@ export const CHANGELOG = [
       "Signing in from the Internet on a new device now waits for your approval on a device you already use, with the same code on both screens. A new device always sends an alert, and \"It was not me\" signs it out. The access key no longer opens Noyau from the Internet, and visitors who are not signed in no longer see the exact version.",
       "The commands that queue test runs say plainly when the test machine has no queue, and its ssh alias keeps working after a Node.js update.",
       "Two automatic tests no longer fail now and then on a busy machine.",
+      "Each test run on the Mac test machine reports how much memory it had left, and large selections of browser tests run in parts.",
+      "In My account and in Administration, the button that signs a device out now says \"Sign out\", and the two hints under \"Connect a phone\" are aligned.",
+      "An iPhone with a development build of the app now receives its notifications too, and a refused iPhone notification is logged with the reason Apple gives.",
+      "Changing a setting with noyau config no longer rebuilds the service file: what you added to it stays, on macOS and Linux. Only the variable that would win over the new setting is removed, a copy of the file is kept, and the command says that it restarts Noyau before doing it.",
+      "Installing Noyau again, or running noyau service install, no longer erases what you added to the service file either: your variables, options and data folder stay, a copy of the file is kept, and the command lists what it kept. Add --force to replace the whole file.",
+      "Installing Noyau again with a new port no longer moves its HTTPS port as well: the ports of the running Noyau are recognised as its own, and a port that another program uses is still avoided.",
+      "The project's own tests that start agents also pass on a Mac.",
+      "An agent that waits for your answer no longer keeps the computer's screen from your other agents for ever. After 5 minutes without an answer, and without you using the computer, another agent that needs the screen gets it. The request then ends, nothing is approved, and the first agent asks you again later.",
+      "In Supervised mode, an agent whose plan is not approved no longer takes the screen, keeps it from your other agents or keeps the display on. While a plan waits for your answer, other agents can use the screen; once approved, the agent has up to an hour to take the screen when it is free, then it needs a new plan.",
     ] },
   },
   {
