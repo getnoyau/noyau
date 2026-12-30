@@ -16,6 +16,7 @@ import { NOT_A_PASSWORD_FIELD } from "../mission-browser/secrets.js";
 import { CANCEL_POWER, focusToCancel, isCancel, isPowerChord, isPowerDialog } from "./power-choices.js";
 import { POWER_STILL_OPEN, PowerGuard } from "./power-guard.js";
 import { StopWindow } from "./stop-window.js";
+import { TaskApproval } from "./task-approval.js";
 import { UNATTENDED, bannerName, isWaived } from "./unattended.js";
 import { AGENT_MAX_WIDTH_PX, scaledSize, toScreenPoint, toScreenRegion, toViewBox, windowAt } from "./scale.js";
 import { httpError } from "../http-error.js";
@@ -143,6 +144,7 @@ export class ScreenSession {
     this.subscribers = new Map();
     this.asks = new BrowserAsks({ now });
     this.confirmations = new Confirmations({ now });
+    this.task = new TaskApproval(this);
     this.powerGuard = new PowerGuard({
       driver, now, isAgentTurn: () => this.controller === "agent",
       run: (work) => { const run = this.queue.then(work); this.queue = run.catch(() => {}); return run; },
@@ -274,6 +276,7 @@ export class ScreenSession {
     this.lastActiveAtMs = this.now();
     this.motion = { count: 0, sinceMs: 0 };
     if (isChange) {
+      this.task.end("taken");
       this.turn += 1;
       this.isUnseen = false;
       if (controller === "user") this.leftTitle ??= this.frontTitle;
@@ -453,21 +456,24 @@ export class ScreenSession {
     // Nothing on the screen needs it yet, so it is for the Enter of this text: used up when that Enter goes out, not before.
     const isForEnter = declared === "system" && !kinds.size && action.type === "type" && String(action.text ?? "").includes("\n");
     if (declared) kinds.add(declared);
-    const unapproved = [...kinds].filter((kind) => !this.confirmations.isApproved(kind));
+    // A step of an approved list; never a choice to shut down.
+    const isTasked = !isOffered && !isPowerChord(action) && this.task.permits(action);
+    const isCovered = (kind) => kind === "system" && isTasked;
+    const unapproved = [...kinds].filter((kind) => !isCovered(kind) && !this.confirmations.isApproved(kind));
     const missing = unapproved.find((kind) => !isWaived(grant, kind));
     if (missing) {
       this.logStep("agent", "confirm-needed", { kind: missing });
       const exitable = missing === "system" && !isOffered ? this.confirmations.exitOf(shown) : null;
       const leave = exitable && { ...exitable, chord: this.shortcut("closeWindow") };
-      throw httpError(`${confirmNeeded(missing, { leave })}${isOffered ? CANCEL_POWER : ""}`, 403);
+      throw httpError(`${confirmNeeded(missing, { leave })}${missing === "system" ? this.task.why() : ""}${isOffered ? CANCEL_POWER : ""}`, 403);
     }
     if (isRehearsal || !action) return { isForEnter };
     // The checks above can take a second on a page that loads: the key must not reach what came in front meanwhile.
     if (isLeaving && (await this.driver.windows().catch(unreadable)).find((window) => window.isActive)?.id !== front.id) throw httpError(LEFT_ALREADY, 409);
     if (isForEnter) kinds.clear();
     this.unaskedNow = unapproved.filter((kind) => kinds.has(kind));
-    for (const kind of kinds) this.confirmations.consume(kind);
-    this.isSystemApproved = kinds.has("system");
+    for (const kind of kinds) if (!isCovered(kind)) this.confirmations.consume(kind);
+    this.isSystemApproved = kinds.has("system") && !isTasked;
     if (isLeaving) this.logStep("agent", "leave", { key: chord });
     if (this.confirmations.canPress(action)) this.lastExit = isLeaving ? exit : null;
     return { isForEnter };
@@ -534,6 +540,7 @@ export class ScreenSession {
   // One action at a time, in order; "turn" makes a running one stop as soon as the screen changes hands.
   // recheck: the caller's own refusal, asked again once the 3 s of the announcement are over and after each Enter of a text.
   act(actor, action, { recheck = null } = {}) {
+    if (actor === "agent" && this.task.isNext(action)) return this.task.run({ recheck });
     const running = { turn: null, isStarted: false };
     const run = this.queue.then(async () => {
       this.assertCanAct(actor);
@@ -546,6 +553,7 @@ export class ScreenSession {
       let isRefused = false;
       this.unaskedNow = [];
       if (actor === "agent") {
+        this.task.noteAction(action);
         const type = String(action?.type || "");
         // Trying to look is enough, even when it is then refused or fails: the agent must still be able to ask for help.
         if (type === "read" || type === "windows") { if (action.isInternal) this.isUnseen = false; else this.noteLook(); }
@@ -572,7 +580,7 @@ export class ScreenSession {
         const effect = actor === "agent" && NO_EFFECT[action?.type] && !action.skipsEffect ? await this.effectOf(action.type, check) : null;
         check();
         if (detail.silent) return { done: true };
-        const step = this.logStep(actor, detail.action, detail.fields);
+        const step = this.logStep(actor, detail.action, { ...detail.fields, ...(this.task.permits(action) ? { approval: this.task.approvalId } : {}) });
         const handBack = actor === "agent" && ["read", "windows"].includes(action?.type) && !action.isInternal ? this.takeHandBack() : null;
         return { ...step, ...detail.result, ...effect, ...(handBack ? { handBack } : {}) };
       } catch (error) {
@@ -602,6 +610,7 @@ export class ScreenSession {
   clickNamed(name, { intent, button, count, recheck } = {}) {
     const label = String(name || "").trim();
     if (!label) throw httpError("Say which text the control shows.");
+    if (this.task.isNext({ type: "click", label, intent, button, count })) return this.task.run({ recheck });
     return this.batch(`click "${label}"`, async () => {
       let page;
       let found = [];
@@ -890,6 +899,7 @@ export class ScreenSession {
 
   async focusTitled(title) {
     this.assertCanAct("agent");
+    this.task.end("action");
     const windows = await this.driver.windows();
     const match = windows.find((window) => window.title === title) || windows.find((window) => title && window.title.startsWith(title.slice(0, 40)));
     if (!match || !await this.driver.focusWindow(match.id)) return false;
@@ -942,6 +952,7 @@ export class ScreenSession {
   // id: a window Noyau opened, known by nothing else than its id.
   async closeWindow(id) {
     this.assertCanAct("agent");
+    this.task.end("action");
     this.logStep("agent", "close-window", {});
     return this.driver.closeWindow(id);
   }
@@ -961,6 +972,7 @@ export class ScreenSession {
     const run = this.queue.then(async () => {
       this.assertCanAct("agent");
       this.assertResumed();
+      this.task.end("action");
       const turn = this.turn;
       this.screen = await this.driver.size();
       await this.superviseThenGuard("fill-secret", (options) => this.assertNotDenied({ type: "fill-secret" }, point ? [toScreenPoint(point, this.screen, scaledSize(this.screen))] : [], options));
@@ -1147,12 +1159,30 @@ export class ScreenSession {
     return confirmation;
   }
 
+  // One card for the few steps of a small task in a system panel (task-approval.js).
+  async requestTask(kind, summary, lines) {
+    if (kind !== "system") throw httpError("Steps are only for confirm system: any other kind is approved one action at a time.");
+    if (isWaived(this.grant(), kind)) return this.requestConfirm(kind, summary);
+    if (this.confirmations.view()) throw httpError("Another request is waiting for an answer: wait for it, or let it time out.", 409);
+    this.assertResumed();
+    if (this.mode === "supervised" && !this.planApproved) throw httpError(PLAN_NEEDED, 409);
+    const { steps, seen } = await this.task.prepare(lines);
+    this.assertCanAct("agent");
+    // An approval left from before would mix with this one.
+    this.task.end("action");
+    const confirmation = this.confirmations.request(kind, summary, "", { steps });
+    this.taskSeen = { id: confirmation.id, seen };
+    this.logStep("agent", "confirm", { kind, note: confirmation.summary, approval: confirmation.id });
+    return confirmation;
+  }
+
   noteUnasked(kind, summary) {
     if (kind !== "plan") this.unaskedNotes.set(kind, { summary: String(summary || "").trim().slice(0, MAX_LOGGED_CHARS), atMs: this.now() });
   }
 
   setMode(mode) {
     if (!MODES.includes(mode)) throw httpError(`Mode is one of: ${MODES.join(", ")}.`);
+    this.task.end("mode");
     this.mode = mode;
     this.planApproved = false;
     this.onMode(mode);
@@ -1165,6 +1195,7 @@ export class ScreenSession {
   // The owner's default changed, or "Full autonomy" was given or has ended: not this agent's own choice, so nothing is kept for it.
   followMode(mode, { isEnded = false } = {}) {
     if (mode === this.mode) return;
+    this.task.end("mode");
     this.mode = mode;
     this.planApproved = false;
     const card = mode === UNATTENDED ? this.confirmations.view() : null;
@@ -1260,7 +1291,9 @@ export class ScreenSession {
       this.planApproved = isApproved;
       this.broadcast("state", this.state());
     }
-    this.logStep("user", isApproved ? "approve" : "decline", { kind: confirmation.kind });
+    if (isApproved && confirmation.steps && this.taskSeen?.id === id) this.task.begin({ id, steps: confirmation.steps, seen: this.taskSeen.seen });
+    this.taskSeen = null;
+    this.logStep("user", isApproved ? "approve" : "decline", { kind: confirmation.kind, ...(confirmation.steps ? { approval: id } : {}) });
     return confirmation;
   }
 
@@ -1319,6 +1352,7 @@ export class ScreenSession {
 
   async close() {
     if (this.isClosed) return;
+    this.task.end("closed");
     if (this.unaskedCount) this.logStep("agent", "unasked-summary", { count: this.unaskedCount });
     this.isClosed = true;
     this.driver.banner?.(null);

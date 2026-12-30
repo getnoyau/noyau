@@ -348,7 +348,8 @@ export function screenControlRoutes({ isCreatingKey = () => false, sendGuard = n
   // One-tap confirmation of an irreversible action (pay, delete, publish, sign-in): the agent asks and waits, the owner answers.
   router.post("/api/sessions/:id/screen/confirm", handle("agent", async ({ request, sessionId }) => {
     const session = await screenControl.acquire(sessionId);
-    const confirmation = session.requestConfirm(String(request.body?.kind || ""), request.body?.summary, request.body?.short);
+    const { kind, summary, short, steps } = request.body || {};
+    const confirmation = steps === undefined ? session.requestConfirm(String(kind || ""), summary, short) : await session.requestTask(String(kind || ""), summary, steps);
     return { ...confirmation, ...(confirmation.isWaived ? {} : await unreached(notifyConfirm(sessionId, confirmation))) };
   }));
   router.get("/api/sessions/:id/screen/confirm/:confirmId", handle("agent", ({ request, sessionId }) => openSession(sessionId).confirmations.wait(String(request.params.confirmId), Number(request.query.waitMs) || undefined)));

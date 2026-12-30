@@ -54,6 +54,9 @@
 .nyds-confirm-title { overflow-wrap: anywhere; font-weight: var(--ny-weight-strong); }
 .nyds-confirm-text { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; color: var(--ny-text-muted); overflow-wrap: anywhere; white-space: pre-line; }
 .nyds-confirm > .nyds-confirm-text.is-expanded { display: block; flex: 0 1 auto; min-height: 0; overflow-y: auto; color: var(--ny-text); }
+.nyds-confirm > .nyds-task-body { flex: 0 1 auto; min-height: 0; overflow-y: auto; overflow-wrap: anywhere; }
+.nyds-task-body > p { margin: 0; }
+.nyds-task-body > ol { display: flex; flex-direction: column; gap: var(--ny-space-1); margin: var(--ny-space-2) 0 0; padding-inline-start: var(--ny-space-5); }
 .nyds-confirm-hint, .nyds-confirm-more small { color: var(--ny-text-muted); font-size: var(--ny-text-xs); }
 .nyds-confirm-hint.is-error { color: var(--ny-state-error); }
 .nyds-confirm-foot, .nyds-confirm-more, .nyds-confirm-actions { display: flex; align-items: center; gap: var(--ny-space-2); }
@@ -85,6 +88,7 @@
 .nyds-supervision-line { flex: 1 1 auto; min-width: 0; display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; color: var(--ny-text-muted); overflow-wrap: anywhere; }
 .nyds-supervision-line.is-next { color: var(--ny-text); }
 .mission-browser-live > .nyds-banner.nyds-confirm { position: static; z-index: auto; flex: none; width: auto; max-width: none; max-height: 45dvh; transform: none; border-width: 0 0 1px; border-radius: 0; box-shadow: none; }
+.mission-browser-live > .nyds-banner.nyds-task { max-height: 75dvh; }
 
 /* The captcha card: a stage tall enough to read the check. */
 .nyds-captcha-view .mission-browser-stage { min-height: 20rem; }

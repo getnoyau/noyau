@@ -230,6 +230,22 @@ for (const viewport of VIEWPORTS) {
       await shoot("autonomous");
     });
 
+    test(`screen control ${viewport.name} ${theme}: the live view shows the steps of a small task whole`, async ({ page, context }) => {
+      await page.setViewportSize({ width: viewport.width, height: viewport.height });
+      const path = "/usr/local/Cellar/node@24/24.11.1/libexec/lib/node_modules/corepack/shims/nodewin/very-long-folder-name-without-any-space/bin/node";
+      const steps = [
+        { do: "click", name: "Add", opensFiles: true, role: "button", place: "bottomLeft" }, { do: "press", key: "Meta+Shift+g" }, { do: "type", text: path }, { do: "press", key: "Enter" }, { do: "click", name: "Open", isInFiles: true },
+      ];
+      await mockServer(page, context, { enabled: true, open: true, mode: "autonomous", confirm: { id: "confirm-1", kind: "system", summary: "Let Node.js read the shop's backup disk, so that the nightly copy works again", steps } });
+      await page.goto(`/e2e/screen-control.html?theme=${theme}`);
+      const task = page.getByTestId("screen-control-live").getByTestId("screen-control-task");
+      await expect(task.getByRole("listitem")).toHaveCount(5);
+      expect(await task.evaluate((node) => [node.scrollHeight - node.clientHeight, node.scrollWidth - node.clientWidth])).toEqual([0, 0]);
+      for (const id of ["approve", "decline"]) await expect(page.getByTestId(`screen-control-confirm-${id}`)).toBeInViewport({ ratio: 1 });
+      expect(await auditUi(page, { scope: "[data-testid=screen-control-live]" })).toEqual([]);
+      await page.screenshot({ path: shotPath(`screen-task-live-${viewport.name}-${theme}.png`) });
+    });
+
     test(`screen control ${viewport.name} ${theme}: the banner shows an action as soon as it is announced, not at the next poll`, async ({ page }) => {
       await page.setViewportSize({ width: viewport.width, height: viewport.height });
       const { origin, session, driver, close } = await startScreenServer();

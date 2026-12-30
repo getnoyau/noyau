@@ -190,6 +190,30 @@ for (const viewport of VIEWPORTS) {
   });
 
   for (const theme of ["noyau", "light"]) {
+    test(`computer control ${viewport.name} ${theme}: the steps of a small task are shown whole, with a long path`, async ({ page }) => {
+      await page.setViewportSize({ width: viewport.width, height: viewport.height });
+      const path = "/usr/local/Cellar/node@24/24.11.1/libexec/lib/node_modules/corepack/shims/nodewin/very-long-folder-name-without-any-space/bin/node";
+      const steps = [
+        { do: "click", name: "Add", opensFiles: true, role: "button", place: "bottomLeft" }, { do: "press", key: "Meta+Shift+g" }, { do: "type", text: path }, { do: "press", key: "Enter" }, { do: "click", name: "Open", isInFiles: true },
+      ];
+      const server = await mockServer(page, { confirm: { id: "confirm-1", kind: "system", summary: "Let Node.js read the shop's backup disk, so that the nightly copy works again", steps } });
+      await page.goto(`/e2e/computer-control.html?theme=${theme}`);
+      const card = page.getByTestId("screen-control-confirm");
+      const task = card.getByTestId("screen-control-task");
+      await expect(task.getByRole("listitem")).toHaveText([
+        "Click the “Add” button, at the bottom left of the window, which opens a file window", "Press Meta+Shift+g, to enter a path", `Type “${path}”`, "Press Enter", "In the file window, click “Open”",
+      ]);
+      await expect(card).toContainText("Approves only these steps");
+      await expect(card.getByTestId("screen-control-confirm-more")).toHaveCount(0);
+      expect(await task.evaluate((node) => [node.scrollHeight - node.clientHeight, node.scrollWidth - node.clientWidth]), "nothing is cut or has to be scrolled").toEqual([0, 0]);
+      for (const id of ["approve", "decline"]) await expect(card.getByTestId(`screen-control-confirm-${id}`)).toBeInViewport({ ratio: 1 });
+      expect(await auditUi(page, { scope: ".nyds-request" })).toEqual([]);
+      await page.screenshot({ path: shotPath(`screen-task-${viewport.name}-${theme}.png`) });
+      await card.getByTestId("screen-control-confirm-approve").click();
+      await expect(card).toHaveCount(0);
+      expect(server.answers).toEqual([["/api/sessions/atlas-agent/screen/confirm/confirm-1/answer", { approved: true }]]);
+    });
+
     test(`computer control ${viewport.name} ${theme}: a long plan stays compact, opens in place and never hides Approve`, async ({ page }) => {
       await page.setViewportSize({ width: viewport.width, height: viewport.height });
       const steps = Array.from({ length: 60 }, (_, index) => `${index + 1}. Open the profile page of the shop's account number ${index + 1} and`);

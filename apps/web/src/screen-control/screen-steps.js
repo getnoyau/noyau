@@ -28,6 +28,7 @@ export function screenStepLabel(step) {
     case "ask": return tr("screenControl.stepAsk", step.note || "");
     case "confirm": return tr(step.kind === "plan" ? "screenControl.stepPlan" : "screenControl.stepConfirm", step.note || "");
     case "approve": return tr(step.kind === "plan" ? "screenControl.stepApprovePlan" : "screenControl.stepApprove");
+    case "task-ended": return [tr("screenControl.task.ended"), tr(`screenControl.task.why.${step.reason}`), step.note].filter(Boolean).join(" · ");
     case "decline": return tr(step.kind === "plan" ? "screenControl.stepDeclinePlan" : "screenControl.stepDecline");
     case "unasked": return [tr(`screenControl.stepUnasked.${kindKey(step.kind)}`), step.note].filter(Boolean).join(": ");
     case "unasked-summary": return trCount(step.count, "screenControl.unasked.one", "screenControl.unasked.many");

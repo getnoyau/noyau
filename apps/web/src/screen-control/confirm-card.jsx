@@ -6,19 +6,22 @@ import { tr, trCount } from "../i18n.js";
 import { Button } from "../ui/button.jsx";
 import { planStepCount } from "./plan-steps.js";
 import { stopKeyName } from "./stop-keys.js";
+import { taskStepLabel } from "./task-steps.js";
 
 // Render it with key={confirm.id}: a new card starts collapsed. Without onWatch the screen is already in view.
 export function ConfirmCard({ confirm, name, error, isBusy, onAnswer, onWatch }) {
   const textId = useId();
   const text = useRef(null);
-  const [isExpanded, setIsExpanded] = useState(false);
+  // The steps of a small task are always whole: that list is what is approved.
+  const task = confirm.steps || null;
+  const [isExpanded, setIsExpanded] = useState(Boolean(task));
   const [isClamped, setIsClamped] = useState(false);
   const isPlan = confirm.kind === "plan";
   // Only a plan may lead with the agent's own words, labelled; an irreversible action always shows its real text.
   const agentSummary = isPlan && confirm.short ? confirm.short : "";
   const preview = agentSummary || confirm.summary;
   const steps = isPlan ? planStepCount(confirm.summary) : 0;
-  const canExpand = isClamped || Boolean(agentSummary);
+  const canExpand = !task && (isClamped || Boolean(agentSummary));
 
   useLayoutEffect(() => {
     if (isExpanded) return undefined;
@@ -30,11 +33,17 @@ export function ConfirmCard({ confirm, name, error, isBusy, onAnswer, onWatch })
   }, [isExpanded, preview]);
 
   return (
-    <aside className="nyds-banner nyds-request nyds-confirm" role="alertdialog" aria-label={tr("screenControl.confirmTitle")} data-testid="screen-control-confirm">
+    <aside className={`nyds-banner nyds-request nyds-confirm${task ? " nyds-task" : ""}`} role="alertdialog" aria-label={tr("screenControl.confirmTitle")} data-testid="screen-control-confirm">
       <strong className="nyds-confirm-title">{tr(`screenControl.confirm.${confirm.kind === "sign-in" ? "signIn" : confirm.kind}`, name)}</strong>
       {agentSummary && !isExpanded && <small className="nyds-confirm-hint" data-testid="screen-control-confirm-agent-summary">{tr("screenControl.confirmAgentSummary")}</small>}
-      <p ref={text} id={textId} className={`nyds-confirm-text${isExpanded ? " is-expanded" : ""}`} tabIndex={isExpanded ? 0 : undefined} data-testid="screen-control-confirm-text">{isExpanded ? confirm.summary : preview}</p>
-      {(!isPlan || isExpanded || !canExpand) && <small className="nyds-confirm-hint" data-testid="screen-control-confirm-hint">{tr(isPlan ? "screenControl.confirmPlanHint" : "screenControl.confirmHint", stopKeyName())}</small>}
+      {task && (
+        <div className="nyds-task-body" role="group" aria-label={tr("screenControl.task.steps")} tabIndex={0} data-testid="screen-control-task">
+          <p>{confirm.summary}</p>
+          <ol>{task.map((step, index) => <li key={index}>{taskStepLabel(step)}</li>)}</ol>
+        </div>
+      )}
+      {!task && <p ref={text} id={textId} className={`nyds-confirm-text${isExpanded ? " is-expanded" : ""}`} tabIndex={isExpanded ? 0 : undefined} data-testid="screen-control-confirm-text">{isExpanded ? confirm.summary : preview}</p>}
+      {(!isPlan || isExpanded || !canExpand) && <small className="nyds-confirm-hint" data-testid="screen-control-confirm-hint">{tr(task ? "screenControl.task.hint" : isPlan ? "screenControl.confirmPlanHint" : "screenControl.confirmHint", stopKeyName())}</small>}
       {error && <small className="nyds-confirm-hint is-error" role="alert">{error}</small>}
       <div className="nyds-confirm-foot">
         {(steps > 0 || canExpand) && (

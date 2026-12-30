@@ -36,6 +36,12 @@ const USAGE = `Usage: node scripts/noyau-screen.mjs <command>
                            before a payment, a deletion, a public post or signing in to an existing account: the user
                            approves on a card; exit 0 approved, 3 declined, 2 timed out. Then repeat the action (click, drag,
                            key) with --intent <kind>: without the approval it is refused
+  confirm system "<what will happen>" --steps "<step>" ...
+                           one card for a short task in a panel of the system settings that is open in front: at most 5 steps,
+                           done in that order, once each, within 2 minutes. A step is "click <name>", "open-files <name>" (a button
+                           that opens a file window), "type <text>" or "press <Enter|Escape|Tab|Meta+Shift+g|Control+l>"; a name is
+                           the exact one that read gives, or [button] / [field] for the only one without a name. Then do each step:
+                           click "<name>", type, press. Anything else, or anything new on the screen, ends the approval: ask again
   plan "<1. step>" "<2. step>" ... [--summary "<one line>"] [--timeout <minutes>]
                            Supervised mode: the founder approves the steps once, then each action shows for 3 s.
                            --summary: the goal in one short line, shown first on the card as your summary; the full
@@ -141,8 +147,10 @@ async function main([command, ...rest]) {
     }
     case "confirm": {
       const minutes = Number(option("--timeout")) || DEFAULT_ASK_MINUTES;
+      const stepsAt = rest.indexOf("--steps");
+      const steps = stepsAt < 0 ? null : rest.splice(stepsAt).slice(1);
       const [kind, ...summary] = rest;
-      const outcome = await screen.confirm(kind, summary.join(" "), minutes * MS_PER_MINUTE, () => process.stderr.write("Waiting for the user to approve (notified)...\n"));
+      const outcome = await screen.confirm(kind, summary.join(" "), minutes * MS_PER_MINUTE, () => process.stderr.write("Waiting for the user to approve (notified)...\n"), "", steps);
       print(outcome);
       process.exitCode = { approved: 0, timeout: 2 }[outcome.status] ?? 3;
       return undefined;

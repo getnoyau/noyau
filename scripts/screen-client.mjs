@@ -82,8 +82,8 @@ export function screenClient(env = process.env, fetchImpl = fetch) {
       return { id: asked.id, status: "timeout" };
     },
     // The founder's one-tap approval of an irreversible action; the next action of that kind is then allowed.
-    async confirm(kind, summary, timeoutMs, onWaiting = () => {}, short = "") {
-      const asked = await call("/confirm", { method: "POST", body: { kind, summary, ...(short ? { short } : {}) } });
+    async confirm(kind, summary, timeoutMs, onWaiting = () => {}, short = "", steps = null) {
+      const asked = await call("/confirm", { method: "POST", body: { kind, summary, ...(short ? { short } : {}), ...(steps ? { steps } : {}) } });
       if (asked.isWaived) return asked;
       warn(asked);
       onWaiting();

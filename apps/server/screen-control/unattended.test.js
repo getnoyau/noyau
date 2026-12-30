@@ -297,6 +297,17 @@ test("the summary shows once the screen is closed, adds up, survives a restart a
   assert.deepEqual(await shown(), []);
 });
 
+test("steps asked over the API: refused outside a settings panel, answered at once in this mode", async (t) => {
+  const { allow, asAgent, manager } = await setup(t);
+  const asked = { kind: "system", summary: "Add an application", steps: ["click Add"] };
+  assert.equal((await asAgent("POST", "/confirm", { ...asked, kind: "delete" })).status, 400);
+  const refused = await asAgent("POST", "/confirm", asked);
+  assert.equal(refused.status, 400);
+  assert.equal(manager.get(OWN).confirmations.view(), null);
+  await allow();
+  assert.equal((await asAgent("POST", "/confirm", asked)).body.isWaived, true);
+});
+
 test("a restored machine starts without it; the banner keeps the mode whatever the agent's name", () => {
   const restored = JSON.parse(JSON.stringify(quietState("sessions.json", { [OWN]: { name: "Own", screenUnattended: { sessionId: OWN, untilMs: null } } })));
   assert.equal(restored[OWN].screenUnattended, undefined);
