@@ -56,6 +56,7 @@ const CARRIED = [
 const NOTHING_STORED = [
   "accessToken: createHttpAuthService",
   "accessToken: createIdentityCheck < authDeviceRoutes", // checks a password or a passkey, writes nothing
+  "accessToken: createIdentityCheck < easyAddressRoutes", // the same
   "accessToken: if",
   "accessToken: loadSigningSecret",
   "accessToken: passkeyManageRoutes",
