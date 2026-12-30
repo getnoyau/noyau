@@ -168,13 +168,15 @@ test("encrypted channel: a record tampered by the relay closes the channel", asy
 test("a request its visitor aborts keeps the tunnel's mark: new connection, kept connection, WebSocket, encrypted channel", async () => {
   const { state } = relay;
   const head = (url) => ({ method: "POST", path: url, headers: [["content-type", "text/plain"]], ip: "198.51.100.7", host: PUBLIC_HOST });
-  const abort = (url) => { const id = state.next++; state.send(FRAME.REQ_HEAD, id, head(url)); state.send(FRAME.REQ_BODY, id, new TextEncoder().encode("guess")); state.send(FRAME.REQ_END, id); setImmediate(() => state.send(FRAME.RESET, id)); };
+  // From at once to a few milliseconds later: depending on the machine, only some of them reach the server.
+  const later = (round, work) => (round % 6 < 2 ? setImmediate(work) : setTimeout(work, round % 6));
+  const abort = (url, round) => { const id = state.next++; state.send(FRAME.REQ_HEAD, id, head(url)); state.send(FRAME.REQ_BODY, id, new TextEncoder().encode("guess")); state.send(FRAME.REQ_END, id); later(round, () => state.send(FRAME.RESET, id)); };
   for (let round = 0; round < 60; round += 1) {
     if (round % 2) await state.plainRequest("/api/plain"); // leaves a connection open for the next one
-    abort(`/api/aborted/plain-${round}`);
+    abort(`/api/aborted/plain-${round}`, round);
     const socket = state.next++;
     state.send(FRAME.WS_OPEN, socket, { path: `/ws/aborted/${round}`, headers: [], ip: "198.51.100.7", host: PUBLIC_HOST });
-    setImmediate(() => state.send(FRAME.RESET, socket));
+    later(round, () => state.send(FRAME.RESET, socket));
     await new Promise((resolve) => setTimeout(resolve, 5));
   }
   const { client } = newClient();
@@ -188,7 +190,7 @@ test("a request its visitor aborts keeps the tunnel's mark: new connection, kept
   for (let round = 0; round < 60; round += 1) await new Promise((resolve) => {
     const request = http.request({ host: "127.0.0.1", port: home.localPort, method: "POST", path: `/api/aborted/closed-${round}`, headers: home.localHeaders(head("/")), agent: home.tunnelAgent });
     request.on("error", () => {}); request.on("close", resolve);
-    request.end("guess", () => request.destroy());
+    request.end("guess", () => (round % 6 < 2 ? request.destroy() : later(round, () => request.destroy())));
   });
   await new Promise((resolve) => setTimeout(resolve, 200));
   client.close();

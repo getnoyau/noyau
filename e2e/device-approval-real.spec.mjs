@@ -88,6 +88,11 @@ test("both screens show the same code; Allow signs the phone in; It was not me s
   const row = computer.locator(".nymy-list li", { hasText: "203.0.113.x" });
   await expect(row).toHaveCount(1);
   await look(computer, "devices", ".nymy-list", openAccount);
+  await computer.setViewportSize({ width: 390, height: 844 });
+  await openAccount();
+  expect(await computer.locator(".nymy-list small").evaluateAll((items) => items.filter((item) => item.scrollWidth > item.clientWidth).length), "address and activity are not cut on a phone").toBe(0);
+  await computer.setViewportSize({ width: 1280, height: 800 });
+  await openAccount();
   await row.getByRole("button", { name: "It was not me" }).click();
   await row.getByRole("button", { name: "Sign it out?" }).click();
   await expect(computer.getByText("This device is signed out and must be allowed again.")).toBeVisible();
