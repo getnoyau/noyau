@@ -101,8 +101,11 @@ test("admin centre: approve a sign-up, reset link, limits, sessions and sign-in 
   const sessions = page.locator(".nyadm-sessions");
   await expect(sessions.locator("li")).toHaveCount(2);
   await expect(sessions.locator("li", { hasText: "Firefox" })).toContainText("Cette session");
-  await sessions.locator("li", { hasText: "Safari" }).getByRole("button", { name: "Fermer" }).click();
-  await sessions.locator("li", { hasText: "Safari" }).getByRole("button", { name: "Fermer ?" }).click();
+  const signOut = sessions.locator("li", { hasText: "Safari" }).getByRole("button");
+  await expect(signOut).toHaveText("Se déconnecter");
+  await signOut.click();
+  await expect(signOut).not.toHaveText("Se déconnecter");
+  await signOut.click();
   await expect(sessions.locator("li")).toHaveCount(1);
 
   await page.getByRole("switch", { name: "Choix du profil à la connexion" }).click();

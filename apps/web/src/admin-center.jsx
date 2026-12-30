@@ -332,7 +332,7 @@ export function SessionsPanel({ sessions, api, onChanged }) {
           <strong>{session.name}<span className="nyadm-device">{deviceLabel(session.device, tr)}</span></strong>
           <small>{[session.address, tr("common.active2", ago(session.lastSeenAt)), session.remember ? tr("common.remembered30Days") : tr("common.12Hours")].filter(Boolean).join(" · ")}</small>
         </span>
-        {session.current ? <span className="nyadm-chip accent">{tr("admin.session")}</span> : <ConfirmButton variant="secondary" label={tr("common.close")} confirmLabel={tr("common.close2")} onConfirm={() => revoke(session)} />}
+        {session.current ? <span className="nyadm-chip accent">{tr("admin.session")}</span> : <ConfirmButton variant="secondary" label={tr("common.signOut")} confirmLabel={tr("deviceApproval.notMeConfirm")} onConfirm={() => revoke(session)} />}
       </li>)}
     </ol>}
   </Card>;
