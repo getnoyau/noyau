@@ -9,6 +9,7 @@ import { promisify } from "node:util";
 import { TmuxController } from "../apps/server/tmux.js";
 import { hasTmux } from "../apps/server/test-support/real-server.js";
 import { SessionReaper } from "../apps/server/session-reaper.js";
+import { shortTmpDir } from "../apps/server/test-support/short-tmp.js";
 
 function harness({ entries, live, migrating = () => false }) {
   const state = new Map(Object.entries(entries));
@@ -157,7 +158,7 @@ test("every way tmux reports a lost server counts as a crash, other errors do no
 });
 
 test("a lone agent is restored after a tmux crash, and removed when it quits by itself", { skip: !hasTmux }, async (t) => {
-  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-reaper-"));
+  const dir = await shortTmpDir("noyau-reaper-");
   const socket = path.join(dir, "tmux.sock"), id = "noyau-claude-1", { TMUX: _outer, ...env } = process.env;
   // Always this test's own socket: never the machine's tmux.
   const run = (args) => promisify(execFile)("tmux", ["-S", socket, ...args], { env });

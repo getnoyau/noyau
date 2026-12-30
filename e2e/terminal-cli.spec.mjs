@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { test, expect } from "@playwright/test";
 import fs from "node:fs/promises";
-import os from "node:os";
 import path from "node:path";
 import net from "node:net";
 import https from "node:https";
@@ -9,6 +8,7 @@ import { spawn, execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { PHONE } from "./helpers/devices.mjs";
 import { seedStorage } from "./helpers/storage.mjs";
+import { shortTmpDir } from "../apps/server/test-support/short-tmp.js";
 
 const exec = promisify(execFile);
 // A terminal remount right after the tap must not steal the focus during this window.
@@ -31,7 +31,7 @@ async function ready(portNumber) {
 test("agent terminal accepts typing after switching views on desktop and touch", async ({ browser }) => {
   // Dedicated server + two browsers: ~45 s alone, more when the full suite loads the machine.
   test.setTimeout(150_000);
-  const directory = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-terminal-e2e-"));
+  const directory = await shortTmpDir("noyau-terminal-e2e-");
   const binary = path.join(directory, "fake-claude");
   await fs.writeFile(binary, '#!/bin/sh\nprintf "READY\\n"\nexec cat\n', { mode: 0o700 });
   const codexBinary = path.join(directory, "fake-codex");

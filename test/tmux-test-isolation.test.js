@@ -13,3 +13,14 @@ test("tests put TmuxController on a test socket only through isolateTmux", () =>
   const manual = files.filter((file) => /\.run = \(args\) => run\("tmux", \["-S"/.test(fs.readFileSync(file, "utf8")));
   assert.deepEqual(manual, []);
 });
+
+test("tests with a tmux of their own keep its socket in a short folder", () => {
+  const files = ["apps/server", "test", "e2e"].flatMap((root) => fs.readdirSync(root, { recursive: true })
+    .filter((name) => /\.(js|mjs)$/.test(name) && !name.includes("node_modules")).map((name) => path.join(root, name)));
+  const ownsSocket = /isolateTmux\(t|TMUX_TMPDIR: (directory|path\.join\(dir,)|"-S", socket|-S '\$\{dir\}/;
+  const long = files.filter((file) => file !== path.join("test", "tmux-test-isolation.test.js")).filter((file) => {
+    const text = fs.readFileSync(file, "utf8");
+    return ownsSocket.test(text) && /mkdtemp/.test(text) && !text.includes("shortTmpDir(");
+  });
+  assert.deepEqual(long, [], "take the folder from apps/server/test-support/short-tmp.js");
+});

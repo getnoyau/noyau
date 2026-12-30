@@ -11,6 +11,7 @@ import { isolateTmux } from "./test-support/isolated-tmux.js";
 import { hasTmux, startServer } from "./test-support/real-server.js";
 import { AgentStop } from "./sessions/agent-stop.js";
 import { TmuxController } from "./tmux.js";
+import { shortTmpDir } from "./test-support/short-tmp.js";
 
 const FAKE_CODEX = fileURLToPath(new URL("./test-support/fake-codex.mjs", import.meta.url));
 const ID = "noyau-agent-menuaaaa-0001";
@@ -26,7 +27,7 @@ async function until(check, label, timeoutMs = 20_000) {
 const menuKeys = (log) => log.filter((line) => !/^(?:composer|sent) /.test(line)).map((line) => JSON.parse(line.slice(line.indexOf(" ") + 1)));
 
 async function openPane(t, screens) {
-  const directory = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-codex-menu-"));
+  const directory = await shortTmpDir("noyau-codex-menu-");
   const logFile = path.join(directory, "keys.log");
   const controller = isolateTmux(t, new TmuxController({ store: { get: () => ({ assistant: "codex" }), set: async () => {} }, workspaceRoot: directory }), path.join(directory, "sock"), directory);
   await controller.run(["-f", "/dev/null", "new-session", "-d", "-s", ID, "-x", "110", "-y", "36", "-e", `FAKE_CODEX_LOG=${logFile}`, "-e", `FAKE_CODEX_SCREENS=${screens}`, process.execPath, FAKE_CODEX]);
@@ -106,7 +107,7 @@ test("held automatic message: a person's send on a free composer goes first", { 
 });
 
 test("thread and phone keys on a live agent: Left, resend, send, send now, close button", { skip: !hasTmux && "tmux absent", timeout: 60_000 }, async (t) => {
-  const directory = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-codex-menu-"));
+  const directory = await shortTmpDir("noyau-codex-menu-");
   t.after(() => fs.rm(directory, { recursive: true, force: true }));
   const logFile = path.join(directory, "keys.log");
   const codex = path.join(directory, "codex");

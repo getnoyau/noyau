@@ -4,16 +4,14 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import fs from "node:fs/promises";
-import os from "node:os";
 import path from "node:path";
 import { TmuxController } from "../apps/server/tmux.js";
+import { shortTmpDir } from "../apps/server/test-support/short-tmp.js";
 
 const hasTmux = (() => { try { execFileSync("tmux", ["-V"]); return true; } catch { return false; } })();
 
 async function controller(t) {
-  // A Unix socket path is capped near 108 bytes: fall back to /tmp when the test TMPDIR is deep.
-  const base = os.tmpdir().length > 60 ? "/tmp" : os.tmpdir();
-  const dir = await fs.mkdtemp(path.join(base, "noyau-tmux-sep-"));
+  const dir = await shortTmpDir("noyau-tmux-sep-");
   const wrapper = path.join(dir, "tmux.sh");
   // Dedicated socket, outside any tmux the test runner lives in.
   await fs.writeFile(wrapper, `#!/bin/sh\nexec env -u TMUX tmux -f /dev/null -S '${dir}/sock' "$@"\n`, { mode: 0o700 });

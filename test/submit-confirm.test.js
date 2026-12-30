@@ -2,13 +2,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";
-import os from "node:os";
 import path from "node:path";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { TERMINAL_WRITE_TYPES, confirmSubmitted, inputRegion, stillInInput } from "../apps/server/submit-confirm.js";
 import { isolateTmux } from "../apps/server/test-support/isolated-tmux.js";
 import { TmuxController } from "../apps/server/tmux.js";
+import { shortTmpDir } from "../apps/server/test-support/short-tmp.js";
 
 const run = promisify(execFile);
 
@@ -51,7 +51,7 @@ test("confirmSubmitted resends Enter while the text stays in the input, never ot
 // Reproduction: a CLI that swallows an Enter arriving less than a second after the text (paste still being absorbed).
 test("real tmux: a swallowed Enter is resent and the message goes out", async (t) => {
   try { await run("tmux", ["-V"]); } catch { t.skip("tmux indisponible"); return; }
-  const directory = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-submit-test-"));
+  const directory = await shortTmpDir("noyau-submit-test-");
   const socket = path.join(directory, "tmux.sock");
   const cli = path.join(directory, "slow-cli.mjs");
   await fs.writeFile(cli, `let buffer = "", last = 0;

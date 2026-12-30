@@ -2,12 +2,12 @@
 // Real isolated Noyau server (temporary folder, tmux, token and fake CLIs) for the terminal e2e.
 // Requires a built dist/ in the repo: the server runs with NODE_ENV=production.
 import fs from "node:fs/promises";
-import os from "node:os";
 import path from "node:path";
 import net from "node:net";
 import https from "node:https";
 import { spawn, execFile } from "node:child_process";
 import { promisify } from "node:util";
+import { shortTmpDir } from "../apps/server/test-support/short-tmp.js";
 
 const exec = promisify(execFile);
 export const TOKEN = "isolated-test-only";
@@ -49,7 +49,7 @@ async function linkAppTree(directory, dist) {
 // isolateNode : the server runs on a hard link of node in the temporary folder, because engine detection also looks next to node (the machine's npm -g tools).
 // folderPrefix: one that starts with a dot puts the data under a hidden folder, like the .data of a real install.
 export async function startIsolatedNoyau({ claudeScript, files = {}, env: extraEnv = {}, dist = null, isolateNode = false, folderPrefix = "noyau-term-" }) {
-  const directory = await fs.mkdtemp(path.join(os.tmpdir(), folderPrefix));
+  const directory = await shortTmpDir(folderPrefix);
   const binary = path.join(directory, "fake-claude");
   await fs.writeFile(binary, claudeScript, { mode: 0o700 });
   for (const [name, content] of Object.entries(files)) await fs.writeFile(path.join(directory, name), content, { mode: 0o700 });

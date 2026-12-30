@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { test, expect, request as playwrightRequest } from "@playwright/test";
 import fs from "node:fs/promises";
-import os from "node:os";
 import path from "node:path";
 import net from "node:net";
 import https from "node:https";
 import { spawn } from "node:child_process";
+import { shortTmpDir } from "../apps/server/test-support/short-tmp.js";
 
 async function freePort() {
   const server = net.createServer();
@@ -23,7 +23,7 @@ async function ready(port) {
 
 test("budget API preserves unrelated fields and rejects an invalid edit", async () => {
   test.setTimeout(90_000);
-  const directory = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-budget-e2e-"));
+  const directory = await shortTmpDir("noyau-budget-e2e-");
   await fs.writeFile(path.join(directory, "profiles.json"), JSON.stringify({ admin: { name: "Test", primary: true, theme: "noyau", setupPending: false } }));
   // PATH reduced to node: otherwise the server launches the real agy/claude/codex, which write to HOME after it exits.
   const bin = path.join(directory, "bin");

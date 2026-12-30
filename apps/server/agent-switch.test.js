@@ -2,7 +2,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import fs from "node:fs/promises";
-import os from "node:os";
 import path from "node:path";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
@@ -11,12 +10,13 @@ import { TmuxController } from "./tmux.js";
 import { SessionStore } from "./session-store.js";
 import { AgentCommunicationService } from "./agent-tools.js";
 import { AgentMemoryService } from "./agent-memory.js";
+import { shortTmpDir } from "./test-support/short-tmp.js";
 
 const run = promisify(execFile);
 
 test("real tmux switches providers in place on an isolated socket", async (t) => {
   try { await run("tmux", ["-V"]); } catch { t.skip("tmux unavailable"); return; }
-  const directory = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-switch-test-"));
+  const directory = await shortTmpDir("noyau-switch-test-");
   const socket = path.join(directory, "tmux.sock");
   // Stand-in providers accept all CLI arguments without running a real AI or using credentials.
   const provider = path.join(directory, "provider.sh");

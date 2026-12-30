@@ -4,10 +4,10 @@ import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs/promises";
 import https from "node:https";
 import net from "node:net";
-import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { stopChild } from "./teardown.js";
+import { shortTmpDir } from "./short-tmp.js";
 
 export const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
 export const ATLAS = "project-atlas-aaaaaa";
@@ -46,7 +46,7 @@ export function request(port, token, method, url, { json, form, headers: extra =
 }
 
 export async function startServer(t, { prepare, env: extraEnv = {} } = {}) {
-  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-access-routes-"));
+  const dir = await shortTmpDir("noyau-access-routes-");
   const data = path.join(dir, "data");
   await fs.mkdir(path.join(dir, "home"), { recursive: true });
   await fs.mkdir(path.join(dir, "tmux"), { recursive: true });

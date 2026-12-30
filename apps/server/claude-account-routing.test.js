@@ -11,6 +11,7 @@ import { TmuxController } from "./tmux.js";
 import { SessionStore } from "./session-store.js";
 import { HandoverService } from "./handover.js";
 import { UsageService } from "./usage.js";
+import { shortTmpDir } from "./test-support/short-tmp.js";
 
 const run = promisify(execFile);
 
@@ -37,7 +38,7 @@ test("transcript discovery stays inside the selected Claude account", async (t) 
 
 test("real tmux uses account configuration only in the target Claude process", async (t) => {
   try { await run("tmux", ["-V"]); } catch { t.skip("tmux unavailable"); return; }
-  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-claude-env-"));
+  const dir = await shortTmpDir("noyau-claude-env-");
   const socket = path.join(dir, "tmux.sock"), provider = path.join(dir, "provider.sh"), output = path.join(dir, "seen");
   await fs.writeFile(provider, '#!/bin/sh\nprintf "%s\\n" "$@" > "$PWD/args"\nprintf "%s" "${CLAUDE_CONFIG_DIR:-}" > "$PWD/seen"\nexec sleep 30\n', { mode: 0o700 });
   const store = new SessionStore(path.join(dir, "sessions.json"));

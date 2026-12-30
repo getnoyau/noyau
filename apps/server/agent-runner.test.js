@@ -6,10 +6,11 @@ import path from "node:path";
 import test from "node:test";
 import { childEnv, ensureTmux, parseArgs, shareOwnFiles, startRunner, validRequest } from "./agent-runner.mjs";
 import { projectExecFile, runnerCall, runnerEnv, runnerExecFile, runnerSpawn } from "./project-exec.js";
+import { shortTmpDir } from "./test-support/short-tmp.js";
 
 // The runner runs as the current user here: the protocol, environment filtering and kills are what is under test.
 async function runner(t) {
-  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-runner-"));
+  const dir = await shortTmpDir("noyau-runner-");
   const socket = path.join(dir, "r.sock");
   const server = startRunner({ socket, tmuxSocket: path.join(dir, "t.sock"), noyauUser: os.userInfo().username, checkMs: 0 }, { log: () => {} });
   await new Promise((resolve) => server.once("listening", resolve));

@@ -4,7 +4,6 @@
 import { chromium } from "@playwright/test";
 import { onPageError } from "./helpers/page-errors.mjs";
 import fs from "node:fs/promises";
-import os from "node:os";
 import path from "node:path";
 import https from "node:https";
 import { spawn, execFile } from "node:child_process";
@@ -13,6 +12,7 @@ import { auditLayout, scrollAllToBottom } from "./mobile-audit.lib.mjs";
 import { openProjectFiles } from "./helpers/open-project-files.mjs";
 import { seedStorage } from "./helpers/storage.mjs";
 import { waitForAnimations } from "./helpers/settle.mjs";
+import { shortTmpDir } from "../apps/server/test-support/short-tmp.js";
 
 const exec = promisify(execFile);
 const OUT = path.resolve(process.argv[2] || "finition-shots");
@@ -109,7 +109,7 @@ function ready(port) {
 
 // Isolated server: temporary HOME, tmux, data and fake CLIs; never touches the noyau service.
 async function startServer() {
-  const directory = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-finition-"));
+  const directory = await shortTmpDir("noyau-finition-");
   const binary = path.join(directory, "fake-claude");
   await fs.writeFile(binary, '#!/bin/sh\nprintf "Claude Code (faux CLI de test)\\n> "\nwhile IFS= read -r line; do for w in Je regarde le projet Atlas puis je reponds point par point. Fini.; do printf "%s " "$w"; sleep 0.15; done; printf "\\n> "; done\n', { mode: 0o700 });
   await fs.writeFile(path.join(directory, "access-token"), TOKEN);

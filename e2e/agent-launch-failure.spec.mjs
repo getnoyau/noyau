@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { test, expect } from "@playwright/test";
 import fs from "node:fs/promises";
-import os from "node:os";
 import path from "node:path";
 import net from "node:net";
 import https from "node:https";
 import { spawn, execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { auditUi } from "./ui-audit.mjs";
+import { shortTmpDir } from "../apps/server/test-support/short-tmp.js";
 
 // A Codex install broken like on 2026-12-09: new agents must not vanish, they fall back or stay with the error.
 const exec = promisify(execFile);
@@ -31,7 +31,7 @@ async function ready(portNumber) {
 
 test("a CLI that dies at launch: fallback reported, strict agent kept with its error, CLI waits", async ({ browser }) => {
   test.setTimeout(300_000);
-  const directory = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-launch-e2e-"));
+  const directory = await shortTmpDir("noyau-launch-e2e-");
   const claude = path.join(directory, "fake-claude");
   await fs.writeFile(claude, '#!/bin/sh\n[ "$1" = "--version" ] && { echo "9.9.9 (fake)"; exit 0; }\nprintf "? for shortcuts\\n"\nexec cat\n', { mode: 0o700 });
   // First version check passes (the engine looks fine), then every start fails like the broken install.

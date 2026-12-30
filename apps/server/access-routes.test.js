@@ -3,10 +3,10 @@
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs/promises";
-import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { ATLAS, ORBIT, freePort, hasTmux, request, root, startServer } from "./test-support/real-server.js";
+import { shortTmpDir } from "./test-support/short-tmp.js";
 
 test("every route family refuses what a profile may not reach", { skip: !hasTmux && "tmux missing", timeout: 180_000 }, async (t) => {
   const { alex, sam, kim, anyone } = await startServer(t);
@@ -240,7 +240,7 @@ test("every route family refuses what a profile may not reach", { skip: !hasTmux
 });
 
 test("first run: a one-time setup code, separate from the access key, creates the admin and disappears", { timeout: 180_000 }, async (t) => {
-  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-setup-code-"));
+  const dir = await shortTmpDir("noyau-setup-code-");
   const data = path.join(dir, "data");
   for (const sub of ["home", "tmux", "data"]) await fs.mkdir(path.join(dir, sub), { recursive: true });
   const port = await freePort();

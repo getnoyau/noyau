@@ -6,6 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { freePort, root, startServer } from "./test-support/real-server.js";
+import { shortTmpDir } from "./test-support/short-tmp.js";
 
 // Fake docker, xset and gdbus that only log their calls: a test server must never reach the host's tools.
 async function fakeTools() {
@@ -36,7 +37,7 @@ test("a server started like access-routes never pauses containers or turns the s
 });
 
 test("a test server exits when the test process that started it is killed", { timeout: 120_000 }, async (t) => {
-  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-orphan-"));
+  const dir = await shortTmpDir("noyau-orphan-");
   const data = path.join(dir, "data");
   await Promise.all(["home", "tmux", "data"].map((name) => fs.mkdir(path.join(dir, name), { recursive: true })));
   const env = { PATH: process.env.PATH, HOME: path.join(dir, "home"), TMUX_TMPDIR: path.join(dir, "tmux"), NOYAU_POWER: "off", NOYAU_DATA_DIR: data, PORT: String(await freePort()), NOYAU_HTTPS_PORT: String(await freePort()), HOST: "127.0.0.1", NOYAU_PERSONAL_CORE_AGENTS: "0" };
