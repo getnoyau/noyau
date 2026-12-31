@@ -1,6 +1,0 @@
-{
-  "kind": "patch",
-  "en": [
-    "A long message sent to an agent whose window is narrow is delivered once, instead of being typed again and again into its input."
-  ]
-}

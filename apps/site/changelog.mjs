@@ -5,7 +5,7 @@
 // package.json's version (test/changelog.test.js). A release translates it, then takes its notes from it (scripts/release-notes.mjs).
 export const CHANGELOG = [
   {
-    from: "0.387.1", to: "0.393.0", start: "2026-12-30", end: "2026-12-31",
+    from: "0.387.1", to: "0.394.0", start: "2026-12-30", end: "2026-12-31",
     en: { title: "Latest improvements", items: [
       "Updated two build tools to versions with security fixes.",
       "\"Copy now\" between paired computers is no longer lost when memory is short or another backup is running: it runs as soon as it can start.",
@@ -82,6 +82,8 @@ export const CHANGELOG = [
       "Test machine: copying files or reading a log no longer waits behind a running test, and a command shows what runs and what waits.",
       "Test machine: short browser checks now run beside a long one instead of waiting behind it, and the check of a release always goes first.",
       "A message sent to a sleeping agent is no longer lost when the agent wakes up on a question of its own, such as an offer to install a plugin. Every message is now kept on disk until the agent's conversation holds it, and sent again when it was lost, even if you close the app or Noyau restarts. It is never sent again when it may already have arrived: your inbox then asks you to check, and it also tells you when a message could not be delivered.",
+      "A long message sent to an agent whose window is narrow is delivered once, instead of being typed again and again into its input.",
+      "Test machine: a browser test run stopped before its end no longer leaves its web server running.",
     ] },
   },
   {

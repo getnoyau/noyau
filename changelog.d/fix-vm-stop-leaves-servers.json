@@ -1,6 +1,0 @@
-{
-  "kind": "patch",
-  "en": [
-    "Test machine: a browser test run stopped before its end no longer leaves its web server running."
-  ]
-}
