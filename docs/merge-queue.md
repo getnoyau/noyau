@@ -51,7 +51,7 @@ The review stays manual (diff and commit bodies go public), and so do the public
 
 ### Order of the specs
 
-The tests of a spec go to several workers (`splitByTest` in `e2e/ordered-specs.mjs`): a run of two or three specs then uses all its workers. A spec whose tests share a server, a variable or an order is in `ORDERED_SPECS` and keeps one worker. The lint rule `e2e/no-shared-state` refuses a spec that shares state without being in the list, and `test/e2e-ordered-specs.test.js` refuses an entry that no longer needs to be there. `HEAVY_SPECS`, in the same file, also keep one worker: their pages take up to 500 MB each, too much for eight at once.
+A run that names 12 spec files or fewer gives the tests of each spec to several workers (`splitByTest` in `e2e/ordered-specs.mjs`): 37 s became 20 s with 3 files, 48 s became 35 s with 12. From 24 files, and in a run in parts, whole files are as fast or faster (228 files: 518 s whole, 552 s split), so they stay whole. A spec whose tests share a server, a variable or an order is in `ORDERED_SPECS` and keeps one worker. The lint rule `e2e/no-shared-state` refuses a spec that shares state without being in the list, and `test/e2e-ordered-specs.test.js` refuses an entry that no longer needs to be there. `HEAVY_SPECS`, in the same file, also keep one worker: their pages take up to 500 MB each, too much for eight at once.
 
 Playwright starts the files in alphabetical order, so a long file started last leaves the others idle. `e2e/long-specs.mjs` lists the files over 50 s; `playwright.config.mjs` runs them first, in the project `long`. Add a file there when a gate ends on it alone. Do not split files into parallel tests to go faster: each test then loads its own pages and servers.
 

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Playwright splits the tests of every spec between its workers (playwright.config.mjs), except these: their tests share something
+// A run of a few specs splits their tests between its workers (playwright.config.mjs), except these: their tests share something
 // (a server, a variable, an order), so each file keeps one worker and its order. The lint rule below refuses any other spec that shares
 // state, and test/e2e-ordered-specs.test.js an entry that no longer needs to be here.
 export const ORDERED_SPECS = [
@@ -18,6 +18,16 @@ export const ORDERED_SPECS = [
 
 // These share nothing, but a page of theirs takes up to 500 MB: eight at once left the test machine 750 MB. One worker each.
 export const HEAVY_SPECS = ["access-create-dry-run", "admin-anatomy"].map((name) => `${name}.spec.mjs`);
+
+// Measured with 8 workers: 3 files 37 -> 20 s, 12 files 48 -> 35 s, 24 and 48 files 3 % slower, 228 files 6 % slower. Whole files fill the
+// workers of a long run by themselves.
+const MAX_SPLIT_FILES = 12;
+
+/** Whether a Playwright command names few enough spec files for its tests to be split between the workers. */
+export function isSmallRun(argv) {
+  const files = argv.filter((arg) => /\.spec\.mjs(:\d+)*$/.test(arg)).map((arg) => arg.replace(/(:\d+)*$/, ""));
+  return files.length > 0 && new Set(files).size <= MAX_SPLIT_FILES && !argv.some((arg) => arg.startsWith("--shard"));
+}
 
 /** Playwright runs its projects in order. Each project is split by test, and its ordered specs go to a project of their own, with the same options. */
 export function splitByTest(projects, orderedSpecs = [...ORDERED_SPECS, ...HEAVY_SPECS]) {

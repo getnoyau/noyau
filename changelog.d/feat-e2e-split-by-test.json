@@ -1,6 +1,6 @@
 {
   "kind": "patch",
   "en": [
-    "Tests in the browser finish sooner: the tests of one file now run side by side when they share nothing."
+    "Browser tests of a small change finish sooner: the tests of one file now run side by side when they share nothing."
   ]
 }

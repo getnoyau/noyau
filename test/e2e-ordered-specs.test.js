@@ -5,7 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { Linter } from "eslint";
 import { longSpecsFirst } from "../e2e/long-specs.mjs";
-import { HEAVY_SPECS, ORDERED_SPECS, sharedStateRule, splitByTest } from "../e2e/ordered-specs.mjs";
+import { HEAVY_SPECS, isSmallRun, ORDERED_SPECS, sharedStateRule, splitByTest } from "../e2e/ordered-specs.mjs";
 import { quarantineProjects } from "../e2e/quarantine.mjs";
 
 const E2E = path.resolve(import.meta.dirname, "../e2e");
@@ -15,6 +15,12 @@ const shared = (source) => new Linter().verify(source, { plugins: { e2e: { rules
 test("ordered specs: every spec that shares state is listed, and no other", () => {
   const specs = fs.readdirSync(E2E).filter((name) => name.endsWith(".spec.mjs"));
   assert.deepEqual(specs.filter((name) => shared(fs.readFileSync(path.join(E2E, name), "utf8")).length), [...ORDERED_SPECS].sort());
+});
+
+test("small run: up to 12 spec files named; everything, a part or a search is not one", () => {
+  const files = (count) => Array.from({ length: count }, (_, index) => `e2e/s${index}.spec.mjs`);
+  for (const argv of [files(1), files(12), ["e2e/a.spec.mjs:4", "e2e/a.spec.mjs:9:2", ...files(11)]]) assert.equal(isSmallRun(["node", "playwright", "test", ...argv, "--workers=8"]), true, argv.join(" "));
+  for (const argv of [[], files(13), ["-g", "todo"], ["e2e/"], [...files(2), "--shard=1/4"]]) assert.equal(isSmallRun(["node", "playwright", "test", ...argv]), false, argv.join(" "));
 });
 
 test("heavy specs: each one exists, shares nothing, and keeps one worker", () => {
