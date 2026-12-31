@@ -4,7 +4,7 @@ import test from "node:test";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { agentsForBranch, enqueueJob, failureKeys, formatStatusLine, formatSummary, isQuarantined, jobId, loadQuarantine, nextJob, parseLsRemote, parsePlaywrightReport, parseTap, parseWorktreeList, runStatus, splitQuarantined, takeNextJob, staleReason, dropStaleJobs, cancelJobs, findStackingBranch, countLockWaiters, isFullSuiteJob, parseAffectedSpecs, nightlyDue, isStackedBySubjects, CHECKS, checksScript, parseListeners, pickPorts, takenPortsMessage, RUNNER_PORT_RANGE, AGENT_PORT_RANGE, PORT_IN_USE, judgePlaywrightStep, mergeParsedReports, parseFinishedSpecs, restoreState, specPattern, withFailures } from "./suites-queue.mjs";
+import { agentsForBranch, enqueueJob, failureKeys, formatStatusLine, formatSummary, isQuarantined, jobId, loadQuarantine, onlyFailed, nextJob, parseLsRemote, parsePlaywrightReport, parseTap, parseWorktreeList, runStatus, splitQuarantined, takeNextJob, staleReason, dropStaleJobs, cancelJobs, findStackingBranch, countLockWaiters, isFullSuiteJob, parseAffectedSpecs, nightlyDue, isStackedBySubjects, CHECKS, checksScript, parseListeners, pickPorts, takenPortsMessage, RUNNER_PORT_RANGE, AGENT_PORT_RANGE, PORT_IN_USE, judgePlaywrightStep, mergeParsedReports, parseFinishedSpecs, restoreState, specPattern, withFailures } from "./suites-queue.mjs";
 import FinishedSpecsReporter from "./suites-reporter.mjs";
 
 const SHA_A = "a".repeat(40);
@@ -97,6 +97,20 @@ test("Playwright JSON reports give counts and failing tests by file and line", (
   assert.deepEqual(parsed.counts, { passed: 10, failed: 2, flaky: 1, skipped: 3 });
   assert.deepEqual(parsed.failures.map((failure) => failure.id), ["e2e/agent-toasts.spec.mjs:88", "e2e/site.spec.mjs:40"]);
   assert.deepEqual(parsed.flaky.map((failure) => failure.id), ["e2e/plans.spec.mjs:46"]);
+});
+
+test("tests written in a loop on one line are told apart, and a rerun selects the failed one alone", () => {
+  const titles = ["own answers, youtube: allowed (once)", "own answers, instagram: allowed (once)", "own answers, tiktok: allowed (once)"];
+  const failed = [0, 1].map((index) => ({ file: "own.spec.mjs", line: 46, title: titles[index], tests: [{ status: "unexpected" }] }));
+  const { failures } = parsePlaywrightReport({ suites: [{ specs: failed }] });
+  assert.deepEqual(failures.map(({ title }) => title), titles.slice(0, 2), "neither failure hides the other");
+
+  const [file, option, pattern, ...rest] = onlyFailed(failures);
+  assert.deepEqual([file, option, rest], ["e2e/own.spec.mjs:46", "--grep", []]);
+  const selected = (title) => new RegExp(pattern, "gi").test(`main own.spec.mjs ${title}`);
+  assert.deepEqual(titles.map(selected), [true, true, false]);
+  assert.equal(selected(`${titles[0]} @slow`), true, "a tag follows the title");
+  assert.equal(selected(`${titles[0]} twice`), false);
 });
 
 test("TAP output gives the innermost failing tests, not their failing parents", () => {

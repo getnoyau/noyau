@@ -219,8 +219,8 @@ export function parsePlaywrightReport(report) {
   const errors = (report?.errors || []).map((error) => String(error.message || error).split("\n")[0]);
   return {
     counts: { passed: stats.expected || 0, failed: stats.unexpected || 0, flaky: stats.flaky || 0, skipped: stats.skipped || 0 },
-    failures: dedupeById(failures),
-    flaky: dedupeById(flaky),
+    failures: dedupeTests(failures),
+    flaky: dedupeTests(flaky),
     errors,
   };
 }
@@ -245,6 +245,13 @@ export function parseFinishedSpecs(text) {
   };
 }
 
+/** Playwright arguments for these failed tests alone: by line, and by title for the tests a loop writes on one line. */
+export function onlyFailed(failures) {
+  const titles = [...new Set(failures.map(({ title }) => title.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&")))];
+  // Playwright matches a title followed by its tags.
+  return [...new Set(failures.map(({ id }) => id)), "--grep", `(?:^| )(?:${titles.join("|")})(?: @\\S+)*$`];
+}
+
 // Playwright's file arguments are patterns: this one matches that spec file only.
 export function specPattern(file) {
   return `/e2e/${file.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`;
@@ -253,7 +260,7 @@ export function specPattern(file) {
 export function mergeParsedReports(first, second) {
   const counts = Object.fromEntries(Object.keys(first.counts).map((name) => [name, first.counts[name] + second.counts[name]]));
   const join = (name) => [...first[name], ...second[name]];
-  return { counts, failures: dedupeById(join("failures")), flaky: dedupeById(join("flaky")), errors: join("errors") };
+  return { counts, failures: dedupeTests(join("failures")), flaky: dedupeTests(join("flaky")), errors: join("errors") };
 }
 
 // Result of a Playwright step: before holds the finished spec files of its earlier parts, report the JSON report of the
@@ -286,7 +293,7 @@ export function parseTap(text) {
     lastIndent = indent;
   }
   const count = (name) => Number(String(text).match(new RegExp(`^# ${name} (\\d+)$`, "m"))?.[1] || 0);
-  return { counts: { passed: count("pass"), failed: count("fail"), skipped: count("skipped") }, failures: dedupeById(failures) };
+  return { counts: { passed: count("pass"), failed: count("fail"), skipped: count("skipped") }, failures: dedupeTests(failures) };
 }
 
 // e2e/quarantine.json: an array, or { tests: [...] }; each entry names a test by "file:line", a file, or a title.
@@ -446,7 +453,9 @@ function normalizeTestKey(value) {
   return String(value).trim().replace(/^e2e\//, "").replace(/\.mjs(?=:|$)/, "");
 }
 
-function dedupeById(items) {
+// Tests written in a loop share their line: only the title tells them apart.
+function dedupeTests(items) {
   const seen = new Set();
-  return items.filter((item) => (seen.has(item.id) ? false : seen.add(item.id)));
+  const key = (item) => `${item.id}\n${item.title}`;
+  return items.filter((item) => (seen.has(key(item)) ? false : seen.add(key(item))));
 }

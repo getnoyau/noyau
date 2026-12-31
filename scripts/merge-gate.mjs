@@ -10,7 +10,7 @@ import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { buildProof, pinReleases, PROOF_STEPS, PROOFS_FOLDER, readEnvironment, RELEASES_FILE, reuseProblem, siteReuseProblem, treeProofFile, writeProof } from "./branch-proof.mjs";
-import { loadQuarantine, parsePlaywrightReport, parseTap, splitQuarantined } from "./suites-queue.mjs";
+import { loadQuarantine, onlyFailed, parsePlaywrightReport, parseTap, splitQuarantined } from "./suites-queue.mjs";
 import { checkTmpSpace, createRunTmpDir, GATE_TMP_PREFIX, processesIn, removeDeadRunTmpDirs, removeRunTmpDir } from "./suites-tmp.mjs";
 import { isMainScript } from "./main-script.mjs";
 
@@ -209,9 +209,11 @@ async function runSpecs({ name, specs, env = {}, runDir, quarantine, shard = [],
   const { blocking, quarantined } = splitQuarantined(parsed.failures, quarantine, "chromium");
   const outcome = { counts: parsed.counts, quarantined, flaky: parsed.flaky };
   if (code === 0 || (parsed.failures.length && !blocking.length && !parsed.errors.length)) return { ...outcome, ok: true, failures: [] };
-  if (!isRerun && blocking.length && blocking.length <= MAX_RERUN_TESTS && !parsed.errors.length) {
-    const again = await runSpecs({ name, specs: blocking.map((failure) => failure.id), env, runDir, quarantine, isRerun: true });
-    if (again.ok) return { ...outcome, ok: true, failures: [], flaky: [...parsed.flaky, ...blocking] };
+  if (!isRerun && blocking.length && new Set(blocking.map(({ id }) => id)).size <= MAX_RERUN_TESTS && !parsed.errors.length) {
+    const again = await runSpecs({ name, specs: onlyFailed(blocking), env, runDir, quarantine, isRerun: true });
+    // A test the rerun did not find has not passed.
+    const passed = again.counts ? again.counts.passed + again.counts.flaky : 0;
+    if (again.ok && passed >= blocking.length) return { ...outcome, ok: true, failures: [], flaky: [...parsed.flaky, ...blocking] };
     return { ...outcome, ok: false, failures: again.failures.length ? again.failures : blocking, isConfirmed: again.failures.length > 0 };
   }
   return { ...outcome, ok: false, failures: blocking };
