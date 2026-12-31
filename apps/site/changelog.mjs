@@ -5,7 +5,7 @@
 // package.json's version (test/changelog.test.js). A release translates it, then takes its notes from it (scripts/release-notes.mjs).
 export const CHANGELOG = [
   {
-    from: "0.387.1", to: "0.390.2", start: "2026-12-30", end: "2026-12-31",
+    from: "0.387.1", to: "0.391.0", start: "2026-12-30", end: "2026-12-31",
     en: { title: "Latest improvements", items: [
       "Updated two build tools to versions with security fixes.",
       "\"Copy now\" between paired computers is no longer lost when memory is short or another backup is running: it runs as soon as it can start.",
@@ -50,6 +50,10 @@ export const CHANGELOG = [
       "Instagram and Facebook keys that start with EAB are accepted like those that start with EAA, and hidden from agents in the same way.",
       "Test runs on the Mac test machine also stop the programs and remove the temporary files that browser tests leave behind.",
       "The project's browser tests of dialogs finish sooner, with the same checks.",
+      "When a browser test fails before a release, only that test runs again, not its neighbours.",
+      "The guide that creates an Instagram key follows the pages Meta shows today.",
+      "A playbook now says when a key is saved and waits for you to unlock the vault, offers the networks your project already has an account on, and describes each step for you instead of showing the instructions written for the agent.",
+      "Computer control: a long scroll no longer stops short when the page is busy.",
     ] },
   },
   {
