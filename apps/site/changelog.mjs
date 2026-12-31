@@ -5,7 +5,7 @@
 // package.json's version (test/changelog.test.js). A release translates it, then takes its notes from it (scripts/release-notes.mjs).
 export const CHANGELOG = [
   {
-    from: "0.387.1", to: "0.392.0", start: "2026-12-30", end: "2026-12-31",
+    from: "0.387.1", to: "0.392.1", start: "2026-12-30", end: "2026-12-31",
     en: { title: "Latest improvements", items: [
       "Updated two build tools to versions with security fixes.",
       "\"Copy now\" between paired computers is no longer lost when memory is short or another backup is running: it runs as soon as it can start.",
@@ -63,6 +63,14 @@ export const CHANGELOG = [
       "A short account name is no longer cut at the bottom of the sidebar.",
       "Reading another agent now shows the messages it received while it was working.",
       "A Facebook key whose right to post names no Page is no longer refused for posting: Noyau says posting is not confirmed.",
+      "The store release checklist now builds the iOS app on the Mac that runs Noyau, with Xcode 27.",
+      "The Comments page now says, network by network, what the last round did and why nothing is waiting. It warns when the next round will need you, explains when a YouTube key can only read figures, and scheduled tasks no longer point to the folders of a previous computer.",
+      "On an iPhone, the home page no longer jumps up when the Resources card receives its figures while you are at the bottom of the page.",
+      "On a Mac, the memory shown for each application, agent and virtual machine is now the figure Activity Monitor gives. The detailed table also names virtual machines instead of showing a system identifier.",
+      "Reddit comments are no longer published automatically, which Reddit does not allow from an unregistered account: you post them yourself, and a project set that way is switched back and told why.",
+      "A check of which pages answer without signing in no longer fails at random.",
+      "Vault: an agent can only have a login typed on the site written in the vault entry, in every browser. An entry without a URL is refused, and Noyau asks you for it once with a notification that opens the entry; an agent can no longer change the URL of an entry that already holds values.",
+      "Test machine: a full test run, a build or browser tests started by an agent now wait for their turn instead of running in the middle of another run, and each check of a release records when memory was lowest and what else was running.",
     ] },
   },
   {

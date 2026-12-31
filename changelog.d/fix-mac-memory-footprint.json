@@ -1,6 +1,0 @@
-{
-  "kind": "patch",
-  "en": [
-    "On a Mac, the memory shown for each application, agent and virtual machine is now the figure Activity Monitor gives. The detailed table also names virtual machines instead of showing a system identifier."
-  ]
-}
