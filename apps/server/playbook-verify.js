@@ -170,8 +170,10 @@ const VERIFIERS = {
     // tasks are not given is "not known"; read directly, a Page only says whether the right was ticked for it.
     const hasRight = scopes.includes("pages_manage_posts");
     const canPost = hasRight ? found.filter((page) => page.tasks?.includes("CREATE_CONTENT")).map((page) => page.name) : [];
-    const targets = isDirect ? tickedPageIds(granular, ["pages_manage_posts"]) : [];
-    const isUnknown = hasRight && !canPost.length && found.some((page) => (isDirect ? targets.includes(page.id) : !page.tasks));
+    // A right listed without its Pages says nothing about this one: not known.
+    const isNamed = (Array.isArray(granular) ? granular : []).some((entry) => entry?.scope === "pages_manage_posts" && Array.isArray(entry.target_ids));
+    const targets = tickedPageIds(granular, ["pages_manage_posts"]);
+    const isUnknown = hasRight && !canPost.length && found.some((page) => (isDirect ? !isNamed || targets.includes(page.id) : !page.tasks));
     const publishes = canPost.length ? true : isUnknown ? null : false;
     if (publish && !hasRight) return refuse("This token cannot publish: tick pages_manage_posts, then make a new token.");
     if (publish && publishes === false) return refuse(isDirect ? "This token may not post on this Page: tick the Page when Facebook asks about posting, then make a new token." : "This account may not create content on any of these Pages: ask a Page admin for that access.");

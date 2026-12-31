@@ -211,6 +211,10 @@ test("facebook-token: an empty Page list falls back on the Pages the token names
   const figures = await check(elsewhere, read("11", "Atlas"));
   assert.deepEqual([figures.publishes, figures.label], [false, "Facebook · Atlas · figures only · no end date"]);
 
+  for (const granular of [ticked("11"), [...ticked("11"), { scope: "pages_manage_posts" }]]) {
+    assert.deepEqual(await check(granular, read("11", "Atlas"), true), granted, "a right that names no Page is not known");
+  }
+
   const locked = await check(ticked("11"), read("11", "Atlas", {}));
   assert.match(locked.error, /sees Atlas, but Facebook does not give it access/);
   assert.equal(locked.refused, true);
