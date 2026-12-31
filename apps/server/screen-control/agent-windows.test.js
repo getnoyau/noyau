@@ -4,7 +4,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
-import { AgentWindows, canSweep, FORGOTTEN_AFTER_MS, isForgotten, keepReason, PERSON_IDLE_MS } from "./agent-windows.js";
+import { AgentWindows, canSweep, FORGOTTEN_AFTER_MS, isForgotten, keepReason, leftOpenNote, PERSON_IDLE_MS } from "./agent-windows.js";
 
 const PAGE = "https://example.com/a";
 const entry = (extra) => ({ agentId: "a1", browser: "firefox", windowId: 7, tabs: [{ url: PAGE }], hasTyped: false, isKept: false, usedAt: 0, ...extra });
@@ -52,6 +52,30 @@ test("a window is forgotten when its agent is gone or idle for an hour, never a 
   assert.equal(isForgotten(entry(), facts({ now: FORGOTTEN_AFTER_MS })), true);
   assert.equal(isForgotten(entry(), facts({ isAgentGone: () => true })), true);
   assert.equal(isForgotten(entry({ isKept: true }), facts({ isAgentGone: () => true })), false);
+});
+
+test("a window where the person was asked to act waits for the answer", async (t) => {
+  const windows = await ledger(t);
+  await windows.opened({ agentId: "a1", browser: "firefox", windowId: 7, url: PAGE });
+  await windows.asked(7);
+  const [waiting] = await windows.of("a1");
+  assert.equal(keepReason(waiting, seen()), "asked");
+  assert.equal(isForgotten(waiting, { isAgentGone: () => true, lastActiveAt: () => 0, now: FORGOTTEN_AFTER_MS }), false);
+  await windows.answered(7);
+  assert.equal(keepReason((await windows.of("a1"))[0], seen()), null);
+});
+
+test("a page that asked to stay keeps its window", async (t) => {
+  const windows = await ledger(t);
+  await windows.opened({ agentId: "a1", browser: "firefox", windowId: 7, url: PAGE });
+  await windows.heldByPage(7);
+  assert.equal(keepReason((await windows.of("a1"))[0], seen()), "leavePage");
+});
+
+test("done says in one sentence what stays open by doubt, not what was kept on purpose", () => {
+  assert.equal(leftOpenNote([null, "kept", "asked"]), "");
+  assert.match(leftOpenNote(["typed", "kept"]), /^One browser window stays open/);
+  assert.match(leftOpenNote(["typed", "tabs"]), /^2 browser windows stay open/);
 });
 
 test("tidying waits for a free screen and an idle person", () => {

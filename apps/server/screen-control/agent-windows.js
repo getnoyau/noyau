@@ -13,6 +13,8 @@ const originOf = (address) => { try { const url = new URL(address); return /^htt
 export function keepReason(entry, seen) {
   if (!entry) return "unknown";
   if (entry.isKept) return "kept";
+  if (entry.isAsked) return "asked";
+  if (entry.isHeldByPage) return "leavePage";
   if (entry.hasTyped) return "typed";
   if (!seen) return "unread";
   // A browser that hides the bar of a single tab gives no count: unknown is never one.
@@ -24,8 +26,15 @@ export function keepReason(entry, seen) {
 }
 
 export function isForgotten(entry, { isAgentGone, lastActiveAt, now }) {
-  if (entry.isKept) return false;
+  if (entry.isKept || entry.isAsked) return false;
   return isAgentGone(entry.agentId) || now - (lastActiveAt(entry.agentId) ?? entry.usedAt) >= FORGOTTEN_AFTER_MS;
+}
+
+// What `done` tells the agent about the windows left open; "" when none was left by doubt.
+export function leftOpenNote(reasons) {
+  const count = reasons.filter((reason) => reason && !["kept", "asked"].includes(reason)).length;
+  if (!count) return "";
+  return count === 1 ? "One browser window stays open: Noyau could not be sure that closing it loses nothing." : `${count} browser windows stay open: Noyau could not be sure that closing them loses nothing.`;
 }
 
 // Tidying never takes the screen from an agent at work or from the person.
@@ -74,6 +83,11 @@ export class AgentWindows {
   moved(windowId, from, to) { return this.update(windowId, (entry) => { const tab = entry.tabs.find((one) => one.url === from); if (tab) tab.url = to; }); }
   typed(windowId) { return this.update(windowId, (entry) => { entry.hasTyped = true; }); }
   keep(windowId) { return this.update(windowId, (entry) => { entry.isKept = true; }); }
+  // The person was asked to act there (sign-in, code, password): the window waits for the answer.
+  asked(windowId) { return this.update(windowId, (entry) => { entry.isAsked = true; }); }
+  answered(windowId) { return this.update(windowId, (entry) => { entry.isAsked = false; }); }
+  // The site asked "leave the page?": Noyau answered to stay, and never tries to close it again.
+  heldByPage(windowId) { return this.update(windowId, (entry) => { entry.isHeldByPage = true; }); }
   forget(windowId) { return this.change((entries) => { this.entries = entries.filter((entry) => entry.windowId !== windowId); }); }
 
   async of(agentId) { return (await this.load()).filter((entry) => entry.agentId === agentId); }
