@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Steps of a conversation on a real server and a real link: they end on screen when they end, and a lost link is said.
-import { test, expect } from "@playwright/test";
+import { test, expect, request } from "@playwright/test";
 import fs from "node:fs/promises";
+import { randomUUID } from "node:crypto";
 import os from "node:os";
 import path from "node:path";
-import { startIsolatedNoyau } from "./isolated-noyau.mjs";
+import { startIsolatedNoyau, TOKEN } from "./isolated-noyau.mjs";
 import { flakyLink } from "./helpers/flaky-link.mjs";
 import { shotPath } from "./helpers/shots.mjs";
 import { auditUi } from "./ui-audit.mjs";
@@ -14,8 +15,6 @@ const ENDS_WITHIN_MS = 2_000;
 const CLI = `#!${process.execPath}
 const fs = require("fs"), path = require("path"), argv = process.argv.slice(2);
 if (argv.includes("--version")) { console.log("2.1.358 (Claude Code)"); process.exit(0); }
-const sid = argv[argv.indexOf("--session-id") + 1];
-fs.writeFileSync(path.join(process.cwd(), "session-id"), sid);
 const rule = "─".repeat(50);
 const MENU = ["Bash command", "  npm run migrate", "Do you want to proceed?", "❯ 1. Yes", "  2. No, and tell Claude what to do differently (esc)", "", "Esc to cancel"];
 const draw = () => { let state = ""; try { state = fs.readFileSync(path.join(process.cwd(), "state"), "utf8"); } catch {} const idle = state === "idle"; if (state === "menu") return process.stdout.write("\\x1b[2J\\x1b[H" + MENU.join("\\n")); process.stdout.write("\\x1b[2J\\x1b[H" + ["Ready", idle ? "" : "✻ Working… (6s · ↓ 48 tokens)", rule, "❯ ", rule, idle ? "  ? for shortcuts" : "  esc to interrupt"].filter(Boolean).join("\\n")); };
@@ -36,8 +35,7 @@ async function openAgent(browser, width) {
   await context.addInitScript(() => { localStorage.setItem("noyau:lang", "en"); localStorage.setItem("noyau:onboarding-dismissed", "1"); });
   const cwd = await fs.realpath(await fs.mkdtemp(path.join(noyau.directory, "work-")));
   const id = await noyau.createSession(context, `Atlas ${path.basename(cwd).slice(-6)}`, null, cwd);
-  let sid = "";
-  await expect.poll(async () => { sid = await fs.readFile(path.join(cwd, "session-id"), "utf8").catch(() => ""); return sid; }, { timeout: 20_000 }).not.toBe("");
+  const sid = randomUUID();
   const slug = cwd.replace(/[^a-zA-Z0-9]/g, "-");
   const folder = path.join(noyau.directory, ".claude", "projects", slug);
   const root = path.join(process.platform === "darwin" ? "/private/tmp" : "/tmp", `claude-${os.userInfo().uid}`, slug);
@@ -55,6 +53,11 @@ async function openAgent(browser, width) {
     become: (state) => fs.writeFile(path.join(cwd, "state"), state),
   };
   await agent.ask("Check the shop before the release");
+  // Claude Code names its conversation through this hook.
+  const hooks = await request.newContext({ baseURL: noyau.url, ignoreHTTPSErrors: true, extraHTTPHeaders: { Authorization: `Bearer ${TOKEN}` } });
+  const named = await hooks.post("/api/hooks/notify", { data: { source: "claude", sessionId: id, event: { hook_event_name: "SessionStart", source: "startup", session_id: sid, transcript_path: path.join(folder, `${sid}.jsonl`) } } });
+  expect(named.ok()).toBe(true);
+  await hooks.dispose();
   const page = await context.newPage();
   const cdp = await context.newCDPSession(page);
   await page.goto(`https://127.0.0.1:${link.port}/?session=${id}`);
@@ -62,7 +65,8 @@ async function openAgent(browser, width) {
   await expect(thread).toContainText("Check the shop before the release", { timeout: 30_000 });
   const row = (title) => thread.locator(".tool-row", { hasText: title });
   const spinning = (title) => row(title).locator(".tool-status.running");
-  const endsAfter = async (title, sinceMs, within = 20_000) => { await expect(spinning(title)).toHaveCount(0, { timeout: within }); return Date.now() - sinceMs; };
+  // Really ended: a lost link hides the spinner too.
+  const endsAfter = async (title, sinceMs, within = 20_000) => { await expect(row(title).locator(".tool-status.ok")).toHaveCount(1, { timeout: within }); return Date.now() - sinceMs; };
   const close = async () => { await context.close(); link.close(); await fs.rm(root, { recursive: true, force: true }); };
   return { agent, page, cdp, link, row, spinning, endsAfter, close };
 }
@@ -81,6 +85,8 @@ for (const width of [1280, 390]) {
         await page.waitForTimeout(2_000 + turn * 700);
         if (turn === 1) {
           await expect(row(command).locator(".tool-run-line")).toHaveText(/Run the shop tests.*Running part 1 of 5/);
+          const left = (selector) => row(command).locator(selector).evaluate((node) => node.getBoundingClientRect().left);
+          expect(Math.abs(await left(".tool-run-line") - await left(".tool-title"))).toBeLessThanOrEqual(1);
           await expect(row(command).locator(".tool-clock")).toHaveText(/^00:0\d$/);
           expect(await auditUi(page, { scope: ".tool-group" })).toEqual([]);
           await page.screenshot({ path: shotPath(`steps-running-${width}.png`) });
@@ -110,6 +116,7 @@ for (const width of [1280, 390]) {
       console.log(`link ${width}: said lost after ${Date.now() - cutAtMs} ms`);
       await expect(spinning("npm run build")).toHaveCount(0);
       expect((await row("npm run build").boundingBox()).height).toBe(heightBefore);
+      await expect(row("npm run build").locator(".tool-status.lost svg > *")).not.toHaveCount(0);
       expect(await auditUi(page, { scope: ".tool-group" })).toEqual([]);
       await page.screenshot({ path: shotPath(`steps-lost-${width}.png`) });
       await agent.result("call-cut", "built in 9 s");
@@ -173,7 +180,7 @@ for (const width of [1280, 390]) {
       let asked = 0;
       await show("hidden");
       await page.waitForTimeout(1_500);
-      page.on("request", (request) => { if (request.url().includes("/running-tools")) asked += 1; });
+      page.on("request", (sent) => { if (sent.url().includes("/running-tools")) asked += 1; });
       await agent.result("call-hide", "clean");
       await page.waitForTimeout(6_000);
       expect(asked).toBe(0);

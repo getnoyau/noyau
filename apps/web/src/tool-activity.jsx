@@ -57,7 +57,7 @@ const isActive = (call) => call.status === "running" || call.status === "backgro
 
 // Link lost: nothing turns and no clock runs, since nobody knows whether the call still does.
 function StatusMark({ call, lostSinceMs }) {
-  if (isActive(call) && lostSinceMs) return <span className="tool-status lost"><AppIcon name="wifi-off" size={12}/><span className="tool-sr">{tr("tool.linkLost")}</span></span>;
+  if (isActive(call) && lostSinceMs) return <span className="tool-status lost"><AppIcon name="cloud-off" size={12}/><span className="tool-sr">{tr("tool.linkLost")}</span></span>;
   if (call.status === "running") return <span className="tool-status running" title={tr("common.progress")}><RunClock since={call.at}/><i aria-hidden="true"/><span className="tool-sr">{tr("common.progress")}</span></span>;
   if (call.status === "background") return <span className="tool-status background">{!call.isQuiet && <RunClock since={call.at}/>}{tr("tool.background")}</span>;
   if (call.status === "interrupted") return <span className="tool-status error">{tr("tool.interrupted")}</span>;
@@ -70,7 +70,7 @@ function StatusMark({ call, lostSinceMs }) {
 function RunLine({ call, lostSinceMs }) {
   if (isActive(call) && lostSinceMs) return <p className="tool-run-line is-lost" role="status">{tr("tool.linkLostSince", messageTime(lostSinceMs, LOCALE))}</p>;
   const said = isActive(call) ? call.line : call.preview || call.line;
-  const news = call.isQuiet ? tr("tool.noNews") : said || (isActive(call) ? tr(call.status === "background" ? "tool.waitingBackground" : "tool.noOutputYet") : tr("tool.ended"));
+  const news = call.isQuiet ? tr("tool.noNews") : said || (isActive(call) ? tr(call.status === "background" ? "tool.waitingBackground" : "tool.noOutputYet") : tr("tool.noOutput"));
   return <p className="tool-run-line" title={[call.detail, news].filter(Boolean).join("\n")}>{call.detail && <span className="tool-run-purpose">{call.detail}</span>}<span className={said && !call.isQuiet ? "tool-run-said" : "tool-run-none"}>{news}</span></p>;
 }
 
@@ -171,7 +171,7 @@ export function toolChips(calls, technical) {
 }
 
 function ChipMark({ chip, isLost }) {
-  if (isLost && (chip.running || chip.background)) return <AppIcon name="wifi-off" size={11} />;
+  if (isLost && (chip.running || chip.background)) return <AppIcon name="cloud-off" size={11} />;
   if (chip.background && !chip.running) return <AppIcon name="clock" size={11} />;
   if (chip.running) return <i className="tool-chip-spin" aria-hidden="true" />;
   return <AppIcon name={chip.failed ? "close" : "check"} size={11} />;

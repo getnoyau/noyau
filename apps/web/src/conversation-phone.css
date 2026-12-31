@@ -19,6 +19,8 @@
   .agent-chat-feed .tool-title code { color: var(--ny-text); font-size: var(--ny-text-sm, 13px); }
   .agent-chat-feed .tool-diff-btn { min-height: 40px; padding: 0 10px; border-radius: var(--ny-radius-pill); }
   .agent-chat-feed :is(.tool-steps, .tool-detail) { margin-left: 6px; }
+  /* Under the command itself, whatever the icon and gaps before it. */
+  .agent-chat-feed .tool-run-line { margin-left: 1.8125rem; font-size: 12px; }
   .agent-chat-feed .tool-live { margin: 4px 0 6px; padding: 10px 12px; border-radius: var(--ny-radius-md, 10px); background: var(--ny-canvas); box-shadow: none; font-size: 12px; line-height: 1.6; }
 
   /* Status line: the timer lives in the header, stop in the composer; Terminal becomes a labelled pill. */

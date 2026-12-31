@@ -8372,7 +8372,6 @@
   "tool.background": "in background",
   "tool.backgroundMany": "{0} in background",
   "tool.backgroundOne": "{0} in background",
-  "tool.ended": "Ended",
   "tool.linkLost": "Connection lost",
   "tool.linkLostSince": "Connection lost. Last known state at {0}.",
   "tool.noNews": "No output for more than two hours",
