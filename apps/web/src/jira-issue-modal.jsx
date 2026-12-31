@@ -140,7 +140,7 @@ export function JiraIssueModal({ issueKey, fallbackUrl = "", onClose }) {
               {issue.isServiceDesk && <span className="jira-issue-tag is-jsm">Service Management</span>}
               {externalUrl && (
                 <a className="jira-issue-ext" href={externalUrl} target="_blank" rel="noreferrer">
-                  {tr("common.open")} <AppIcon name="external-link" size={12} />
+                  {tr("common.open")} <AppIcon name="external" size={12} />
                 </a>
               )}
             </div>
