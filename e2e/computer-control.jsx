@@ -3,6 +3,7 @@ import React from "react";
 import { createRoot } from "react-dom/client";
 import { ComputerControlSettings } from "../apps/web/src/screen-control/computer-control-settings.jsx";
 import { ScreenControlBanner } from "../apps/web/src/screen-control/screen-control-banner.jsx";
+import { ScreenPillSlot } from "../apps/web/src/screen-control/pill-slot.jsx";
 import { ComputerSetupCard } from "../apps/web/src/screen-control/setup-card.jsx";
 import "../apps/web/src/styles.css";
 import "../apps/web/src/ui/modal.css";
@@ -22,8 +23,12 @@ async function api(path, options = {}) {
   return body;
 }
 
+// ?slot=1: the row the phone headers keep for the pill.
+const hasSlot = new URLSearchParams(location.search).get("slot") === "1";
+
 createRoot(document.getElementById("root")).render(
   <div className="settings-page" style={{ padding: 16 }}>
+    {hasSlot && <ScreenPillSlot />}
     <div className="settings-list"><ComputerControlSettings api={api} /></div>
     <ComputerSetupCard name="Atlas checkout" />
     <ScreenControlBanner api={api} isEnabled onOpen={() => {}} />

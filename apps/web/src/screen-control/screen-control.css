@@ -15,9 +15,9 @@
 /* Wide enough to read the next action beside its Stop and the other controls. */
 @media (min-width: 641px) {
   .nyds-banner[data-controller] { max-width: min(860px, calc(100vw - 24px)); }
-  .nyds-banner[data-controller] .nyds-banner-text { min-width: 260px; }
+  .nyds-banner[data-controller]:not(.nyds-strip) .nyds-banner-text { min-width: 260px; }
 }
-@media (min-width: 641px) and (max-width: 900px) { .nyds-banner[data-controller] { flex-wrap: wrap; } .nyds-banner[data-controller] .nyds-banner-text { flex-basis: calc(100% - 32px); } }
+@media (min-width: 641px) and (max-width: 900px) { .nyds-banner[data-controller]:not(.nyds-strip) { flex-wrap: wrap; } .nyds-banner[data-controller]:not(.nyds-strip) .nyds-banner-text { flex-basis: calc(100% - 32px); } }
 /* A comment in Chrome while an agent has the screen: at the other end of the page, so no banner hides a Stop. */
 .nyds-banner ~ .nyds-banner--comment { top: auto; bottom: calc(var(--ny-safe-bottom, 0px) + 88px); }
 .nyds-banner.is-agent { border-color: var(--ny-accent); }
@@ -37,11 +37,35 @@
 .nyds-pill.is-agent { border-color: var(--ny-accent); }
 .nyds-pill.is-agent .nyds-banner-dot { background: var(--ny-accent); animation: nyds-pulse 1.4s ease-in-out infinite; }
 .nyds-pill-open { display: flex; align-items: center; gap: var(--ny-space-2); min-width: 0; height: 2rem; min-height: 2rem; padding: 0 var(--ny-space-2); border: 0; background: transparent; color: inherit; font: inherit; }
+.nyds-pill-open > svg { flex: none; }
 .nyds-pill-name { overflow: hidden; max-width: 14ch; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--ny-weight-strong); }
 .nyds-pill .ny-btn { flex: none; height: 2rem; min-height: 2rem; border-radius: 3rem; padding-inline: var(--ny-space-3); }
 .nyds-pill .nyds-pill-icon { width: 2rem; padding: 0; justify-content: center; }
 .nyds-pill .nyds-pill-hide { border: 0; background: transparent; }
 @media (max-width: 1023px) { .nyds-pill .ny-btn, .nyds-pill-open { height: 2.25rem; min-height: 2.25rem; } .nyds-pill .nyds-pill-icon { width: 2.25rem; } }
+@media (max-width: 640px) { .nyds-pill { padding-block: 0; } .nyds-pill .ny-btn, .nyds-pill-open { height: 2.75rem; min-height: 2.75rem; } .nyds-pill .nyds-pill-icon { width: 2.75rem; } }
+/* A 44 px target that looks like a 32 px button. */
+@media (max-width: 640px) { .nyds-pill .nyds-pill-icon.ny-btn--danger, .nyds-banner.nyds-strip .nyds-strip-stop { padding: .3125rem; background-clip: content-box; } }
+/* Opened: one quiet line. The chevron keeps the pill's place for its own, at the start. */
+.nyds-banner.nyds-strip { flex-wrap: nowrap; gap: var(--ny-space-1); padding: var(--ny-space-1); }
+.nyds-banner.nyds-strip[data-controller] { max-width: min(960px, calc(100vw - 24px)); }
+.nyds-strip .nyds-fold { flex: none; }
+.nyds-strip .nyds-banner-text { flex-flow: row nowrap; align-items: baseline; gap: var(--ny-space-2); min-width: 0; margin-inline: var(--ny-space-1) var(--ny-space-2); }
+.nyds-strip .nyds-banner-text strong { flex: 0 1 auto; min-width: 8ch; white-space: nowrap; }
+.nyds-strip .nyds-banner-text small { display: block; flex: 0 4 auto; min-width: 0; text-overflow: ellipsis; white-space: nowrap; }
+.nyds-strip .nyds-banner-text.is-next small { flex: 0 1 auto; color: var(--ny-text); }
+.nyds-strip > .nyp-icon, .nyds-strip-more { flex: none; }
+.nyds-strip .nyds-mode { flex: none; field-sizing: content; border-color: transparent; background: transparent; color: var(--ny-text-muted); }
+.nyds-strip .nyds-mode:hover:not(:disabled) { background: var(--ny-surface-hover); }
+.nyds-strip .nyds-strip-stop { width: 2rem; padding: 0; }
+.nyds-strip-menu { position: fixed; z-index: 97; display: flex; flex-direction: column; gap: var(--ny-space-2); box-sizing: border-box; width: min(280px, calc(100vw - 24px)); padding: var(--ny-space-3); border: 1px solid var(--ny-border); border-radius: var(--ny-radius-lg); background: var(--ny-surface-raised); color: var(--ny-text); box-shadow: var(--ny-shadow-pop); font: var(--ny-text-sm)/1.4 var(--ny-font-sans); }
+.nyds-strip-menu p { margin: 0; color: var(--ny-text-muted); font-size: var(--ny-text-xs); overflow-wrap: anywhere; }
+.nyds-strip-menu .ny-btn, .nyds-strip-menu .nyds-mode { width: 100%; height: 2.75rem; }
+@media (max-width: 900px) {
+  .nyds-banner.nyds-strip { padding: 0; }
+  .nyds-banner.nyds-strip .nyds-strip-stop { border-radius: var(--ny-radius-xl); }
+  .nyds-banner.nyds-strip .nyp-icon, .nyds-banner.nyds-strip .nyds-strip-stop { flex: none; width: 2.75rem; height: 2.75rem; min-height: 2.75rem; }
+}
 .ny-row-screen { display: inline-flex; flex: none; color: var(--ny-accent); }
 .nyds-request { z-index: 96; }
 /* Under the conversation's tab strip, so the header and the tabs stay visible. */
@@ -73,7 +97,9 @@
   .mission-browser-live .mission-browser-drivebar select { flex: 0 1 auto; min-width: 0; padding-inline: var(--ny-space-2); }
   .nyds-banner { left: 12px; right: 12px; width: auto; max-width: none; transform: none; flex-wrap: wrap; padding: var(--ny-space-3); }
   .nyds-banner-text { flex: 1 1 calc(100% - 24px); margin-right: 0; }
+  .nyds-fold ~ .nyds-banner-text { flex-basis: calc(100% - 80px); }
   .nyds-banner-text strong { white-space: normal; }
+  .nyds-strip .nyds-banner-text { flex: 1 1 0; }
   .nyds-banner .ny-btn { flex: 1 1 0; height: 40px; justify-content: center; }
   .nyds-banner.nyds-confirm { width: auto; padding: var(--ny-space-3); }
   .nyds-confirm-foot { flex-direction: column; align-items: stretch; }

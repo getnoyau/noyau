@@ -6,6 +6,8 @@ import { shotPath } from "./helpers/shots.mjs";
 test.use({ serviceWorkers: "block", locale: "en-US" });
 
 const VIEWPORTS = [{ name: "desktop", width: 1280, height: 800 }, { name: "phone", width: 390, height: 844 }];
+// On a phone the mode and the hand-over are in the menu of the one-line banner.
+const showControls = async (page) => { const more = page.getByTestId("screen-control-banner-more"); if (await more.count() && await more.getAttribute("aria-expanded") === "false") await more.click(); };
 
 // The server side of the option: off by default, one pending request, then enabled or denied.
 async function mockServer(page, { available = true, confirm = null, active = null, plans = [] } = {}) {
@@ -234,12 +236,14 @@ for (const viewport of VIEWPORTS) {
     const server = await mockServer(page, { active });
     await page.goto("/e2e/computer-control.html");
     await page.getByTestId("screen-control-pill-open").click();
-    await expect(page.getByTestId("screen-control-next")).toContainText("Next: click Save");
+    await expect(page.getByTestId("screen-control-next")).toContainText("click Save");
+    await showControls(page);
     await expect(page.getByTestId("screen-control-mode")).toHaveValue("supervised");
     expect(await auditUi(page, { scope: ".nyds-banner" })).toEqual([]);
     await page.screenshot({ path: shotPath(`computer-control-mode-${viewport.name}.png`) });
     await page.getByTestId("screen-control-stop-action").click();
     await expect.poll(() => server.stopped).toBe(1);
+    await showControls(page);
     await page.getByTestId("screen-control-mode").selectOption("autonomous");
     await expect.poll(() => server.modes).toEqual(["autonomous"]);
   });
@@ -379,7 +383,9 @@ for (const viewport of VIEWPORTS) {
     await page.screenshot({ path: shotPath(`screen-pill-${viewport.name}.png`) });
 
     await page.getByTestId("screen-control-pill-open").click();
+    await showControls(page);
     await expect(page.getByTestId("screen-control-mode")).toBeVisible();
+    if (viewport.name === "phone") await page.keyboard.press("Escape");
     expect(await auditUi(page, { scope: ".nyds-banner" })).toEqual([]);
     await page.getByTestId("screen-control-banner-fold").click();
     await page.getByTestId("screen-control-pill-hide").click();
@@ -497,5 +503,67 @@ for (const viewport of VIEWPORTS) {
     await card.getByRole("button", { name: "Remove the helper" }).click();
     await expect(card).toContainText("needs a small helper application");
     expect(calls).toEqual(["POST", "permissions:screen", "reveal", "POST", "DELETE"]);
+  });
+}
+
+for (const [width, height] of [[1280, 800], [390, 844], [360, 740]]) for (const theme of ["noyau", "light"]) {
+  test(`computer control ${width} px ${theme}: the opened banner is one line, and once folded it stays folded`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    const active = { sessionId: "atlas-agent", since: 1, name: "Atlas, in charge of creating every YouTube brand account", controller: "agent", ask: null, confirm: null, mode: "supervised", planApproved: true, pendingStop: null };
+    const server = await mockServer(page, { active });
+    await page.goto(`/e2e/computer-control.html?theme=${theme}${width === 390 ? "&slot=1" : ""}`);
+    const pill = page.getByTestId("screen-control-pill");
+    const banner = page.getByTestId("screen-control-banner");
+    const stop = page.getByTestId("screen-control-banner-stop");
+    const isPhone = width < 640;
+    const shoot = (name) => page.screenshot({ path: shotPath(`banner-line-${name}-${width}-${theme}.png`) });
+    const isOnOneLine = async () => {
+      const box = await banner.boundingBox();
+      expect(box.height).toBeLessThan(48);
+      expect(box.x).toBeGreaterThanOrEqual(0);
+      expect(box.x + box.width).toBeLessThanOrEqual(width);
+      await expect(stop).toBeInViewport({ ratio: 0.99 });
+      if (isPhone) { const target = await stop.boundingBox(); expect(Math.min(target.width, target.height)).toBeGreaterThanOrEqual(44); }
+      expect(await auditUi(page, { scope: ".nyds-banner" })).toEqual([]);
+    };
+    await expect(pill).toBeVisible();
+    if (isPhone) { const target = await stop.boundingBox(); expect(Math.min(target.width, target.height)).toBeGreaterThanOrEqual(44); }
+    expect(await auditUi(page, { scope: ".nyds-pill" })).toEqual([]);
+    await shoot("folded");
+    await page.getByTestId("screen-control-pill-open").click();
+    await isOnOneLine();
+    await shoot("open");
+    const fold = page.getByRole("button", { name: "Fold", exact: true });
+    await expect(fold).toHaveAttribute("title", "Fold");
+    server.active = { ...active, pendingStop: { label: "click “Create the account” in Google Chrome", untilMs: Date.now() + 3000 } };
+    await expect(banner.getByTestId("screen-control-next")).toContainText("click “Create", { timeout: 10_000 });
+    await isOnOneLine();
+    await shoot("next");
+    if (isPhone) {
+      await showControls(page);
+      expect(await auditUi(page, { scope: ".nyds-strip-menu" })).toEqual([]);
+      await expect(page.getByTestId("screen-control-banner-control")).toBeInViewport({ ratio: 0.99 });
+      await shoot("menu");
+      await page.keyboard.press("Escape");
+      await expect(page.getByTestId("screen-control-banner-menu")).toHaveCount(0);
+    }
+    await fold.click();
+    await expect(pill).toBeVisible();
+
+    // Another action, a change of mode, then the agent's next turn on the screen: still the pill.
+    // Coming back to the tab reads the state at once: no wait for the next poll.
+    const readNow = async () => { const reply = page.waitForResponse("**/api/screen-control"); await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange"))); await reply; };
+    const refreshed = async (next) => { server.active = next; await readNow(); await readNow(); await expect(pill).toBeVisible(); await expect(banner).toHaveCount(0); };
+    await refreshed({ ...active, pendingStop: { label: "type the name", untilMs: Date.now() + 3000 } });
+    await refreshed({ ...active, mode: "autonomous", planApproved: false });
+    await refreshed({ ...active, since: 2 });
+    // What needs the person still shows in full, with no way to fold it, and leaves the pill behind it.
+    server.active = { ...active, since: 2, controller: "user", ask: { id: "ask-1", reason: "Solve the captcha of the sign-up page" } };
+    await expect(banner).toContainText("Solve the captcha", { timeout: 10_000 });
+    await expect(fold).toHaveCount(0);
+    await expect(banner.getByTestId("screen-control-banner-open")).toHaveText("Watch");
+    expect(await auditUi(page, { scope: ".nyds-banner" })).toEqual([]);
+    await shoot("needed");
+    await refreshed({ ...active, since: 2 });
   });
 }

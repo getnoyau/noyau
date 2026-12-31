@@ -4929,6 +4929,7 @@
   "screenControl.noPlanNeeded": "Acts on its own: only sensitive actions ask you first.",
   "screenControl.hide": "Hide until the next screen session",
   "screenControl.fold": "Fold",
+  "screenControl.more": "Mode and control",
   "screenControl.bannerKept": "{name} is waiting: give the screen back",
   "screenControl.alertsTitle": "Notification on this computer",
   "screenControl.alertsHint": "Sent when an agent waits for you, even with no browser permission.",

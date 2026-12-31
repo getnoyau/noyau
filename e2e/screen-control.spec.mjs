@@ -13,6 +13,8 @@ import { shotPath } from "./helpers/shots.mjs";
 test.use({ serviceWorkers: "block", locale: "en-US" });
 
 const VIEWPORTS = [{ name: "desktop", width: 1280, height: 800 }, { name: "phone", width: 390, height: 844 }];
+// On a phone the mode and the hand-over are in the menu of the one-line banner.
+const showControls = async (page) => { const more = page.getByTestId("screen-control-banner-more"); if (await more.count() && await more.getAttribute("aria-expanded") === "false") await more.click(); };
 const BASE = "/api/sessions/atlas-agent/screen";
 const SCREEN = { widthPx: 1920, heightPx: 1080 };
 const DESKTOP_HTML = `<body style="margin:0;height:100vh;font:20px system-ui;background:#26343a;color:#eee"><div style="height:40px;background:#111;text-align:center;line-height:40px">09:41</div>
@@ -175,17 +177,21 @@ for (const viewport of VIEWPORTS) {
       await page.goto(`/e2e/screen-control.html?theme=${theme}&pane=0`);
       const banner = page.getByTestId("screen-control-banner");
       await page.getByTestId("screen-control-pill-open").click();
-      await expect(banner).toContainText("Atlas checkout is controlling this computer's screen");
+      await expect(banner).toHaveAccessibleName("Atlas checkout is controlling this computer's screen");
+      await expect(banner).toContainText("Atlas checkout");
+      expect((await banner.boundingBox()).height).toBeLessThan(48);
       expect(await auditUi(page, { scope: ".nyds-banner" })).toEqual([]);
       await page.screenshot({ path: shotPath(`screen-banner-${viewport.name}-${theme}.png`) });
-      await banner.getByTestId("screen-control-banner-control").click();
-      await expect(banner).toContainText("You took the screen back");
+      await showControls(page);
+      await page.getByTestId("screen-control-banner-control").click();
+      await expect(banner).toHaveAccessibleName(/^You took the screen back/);
       expect(server.controls).toEqual([{ controller: "user" }]);
       await page.mouse.move(5, viewport.height - 5);
       // The button fades from one colour to the other: the last state counts.
       await expect.poll(() => auditUi(page, { scope: ".nyds-banner" })).toEqual([]);
       await page.screenshot({ path: shotPath(`screen-taken-${viewport.name}-${theme}.png`) });
-      await banner.getByTestId("screen-control-banner-control").click();
+      await showControls(page);
+      await page.getByTestId("screen-control-banner-control").click();
       await expect(banner).toHaveAttribute("data-controller", "agent");
       server.open = false;
       await expect(banner).toHaveCount(0, { timeout: 10_000 });
@@ -260,14 +266,18 @@ for (const viewport of VIEWPORTS) {
         session.answerConfirm(session.requestConfirm("plan", "1. Click Save").id, true);
         await page.goto(`/e2e/screen-control.html?theme=${theme}&pane=0`);
         const banner = page.getByTestId("screen-control-banner");
+        const isPhone = viewport.name === "phone";
+        const status = isPhone ? page.getByTestId("screen-control-banner-menu") : banner.getByTestId("screen-control-next");
         await page.getByTestId("screen-control-pill-open").click();
-        await expect(banner.getByTestId("screen-control-next")).toContainText("Plan approved");
+        await showControls(page);
+        await expect(status).toContainText("Plan approved");
         const click = session.act("agent", { type: "click", x: 5, y: 5 }).then(() => "clicked", (error) => error.message);
-        await expect(banner.getByTestId("screen-control-next")).toHaveText("Next: click", { timeout: 1500 });
+        await expect(banner.getByTestId("screen-control-next")).toHaveText(isPhone ? "click" : "Next: click", { timeout: 1500 });
         await banner.getByTestId("screen-control-stop-action").click();
         expect(await click).toContain("The founder stopped this action");
         expect(driver.clicks).toBe(0);
-        await expect(banner.getByTestId("screen-control-next")).toContainText("No approved plan");
+        await showControls(page);
+        await expect(status).toContainText("No approved plan");
 
         // One left to run: the look of the banner while it waits.
         session.answerConfirm(session.requestConfirm("plan", "1. Click Save").id, true);
@@ -336,14 +346,16 @@ for (const viewport of VIEWPORTS) {
       await page.getByTestId("screen-control-pill-open").click();
       const banner = page.getByTestId("screen-control-banner");
       await expect(banner).toHaveClass(/is-unattended/);
-      await expect(banner.getByTestId("screen-control-next")).toContainText("Full autonomy until turned off");
+      await showControls(page);
+      await expect(viewport.name === "phone" ? page.getByTestId("screen-control-banner-menu") : banner).toContainText("Full autonomy until turned off");
       expect(await auditUi(page, { scope: ".nyds-banner" })).toEqual([]);
       await shoot("banner");
       // The window outlives the banner it was opened from.
-      await banner.getByTestId("screen-control-mode").selectOption("supervised");
+      await page.getByTestId("screen-control-mode").selectOption("supervised");
       await expect(banner).not.toHaveClass(/is-unattended/);
       expect(server.modes).toEqual(["supervised"]);
-      await banner.getByTestId("screen-control-mode").selectOption("unattended");
+      await showControls(page);
+      await page.getByTestId("screen-control-mode").selectOption("unattended");
       await expect(dialog).toBeVisible();
       server.open = false;
       await expect(banner).toHaveCount(0, { timeout: 10_000 });

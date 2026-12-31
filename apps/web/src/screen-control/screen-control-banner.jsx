@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { AppIcon } from "../app-icon.jsx";
 import { tr } from "../i18n.js";
+import { BannerStrip, FoldButton } from "./banner-strip.jsx";
 import { ConfirmCard } from "./confirm-card.jsx";
 import { ModeSelect, StopActionButton, supervisionLine } from "./supervision.jsx";
 import { UnattendedHost } from "./unattended.jsx";
@@ -169,6 +170,7 @@ function BannerOfNow({ api, isEnabled, onOpen }) {
   // In full only when the person is needed; else the pill, which they may put away for this turn.
   const isNeeded = isTurnNeeded || Boolean(error && !isPlanShown);
   const turn = turnOf(active);
+  const fold = () => { setOpenTurn(""); setError(""); };
   const isOpen = isNeeded || (openTurn === turn && !isPlanShown);
   const stopButton = <button type="button" className="ny-btn ny-btn--danger" disabled={isBusy} title={tr("screenControl.stopHint", stopKeyName())} onClick={stop} data-testid="screen-control-banner-stop">{tr("screenControl.stop")}</button>;
   if (!isOpen) {
@@ -180,6 +182,7 @@ function BannerOfNow({ api, isEnabled, onOpen }) {
         <PlacedPill>
           <aside className={`nyds-pill${isAgentDriving ? " is-agent" : ""}${active.unattended ? " is-unattended" : ""}`} role="status" data-testid="screen-control-pill" data-controller={active.controller} {...swipeAway(() => setScreenSignHidden(true))}>
             <button type="button" className="nyds-pill-open" aria-expanded="false" aria-label={title} title={title} onClick={() => setOpenTurn(turn)} data-testid="screen-control-pill-open">
+              <AppIcon name="chevron-down" size={16} />
               <span className="nyds-banner-dot" aria-hidden="true" />
               <span className="nyds-pill-name">{name}</span>
               {active.unattended && <span className="nyds-pill-mode">{tr("screenControl.unattended.short")}</span>}
@@ -192,10 +195,13 @@ function BannerOfNow({ api, isEnabled, onOpen }) {
       </>
     );
   }
+  const giveOrTake = () => setController(isAgentDriving ? "user" : "agent");
+  if (!isNeeded) return <>{card}<BannerStrip active={active} name={name} title={title} isBusy={isBusy} onFold={fold} onWatch={() => onOpen(active.sessionId)} onStop={stop} onStopAction={stopAction} onMode={setMode} onControl={giveOrTake} onUnattended={reload} /></>;
   return (
     <>
     {card}
     <aside className={`nyds-banner${isAgentDriving ? " is-agent" : ""}${active.unattended ? " is-unattended" : ""}`} role="status" data-testid="screen-control-banner" data-controller={active.controller}>
+      {!isTurnNeeded && <FoldButton onFold={fold} />}
       <span className="nyds-banner-dot" aria-hidden="true" />
       <span className="nyds-banner-text">
         <strong>{title}</strong>
@@ -206,8 +212,7 @@ function BannerOfNow({ api, isEnabled, onOpen }) {
       <ModeSelect mode={active.mode} agent={{ sessionId: active.sessionId, name: active.name, onDone: reload }} isBusy={isBusy} onChange={setMode} />
       <button type="button" className={`ny-btn${active.ask ? " ny-btn--primary" : ""}`} onClick={() => onOpen(active.sessionId)} data-testid="screen-control-banner-open"><AppIcon name="eye" size={14} /><span>{tr("screenControl.watch")}</span></button>
       {stopButton}
-      {!active.ask && <button type="button" className={`ny-btn${isAgentDriving ? " ny-btn--primary" : ""}`} disabled={isBusy} aria-busy={isBusy} onClick={() => setController(isAgentDriving ? "user" : "agent")} data-testid="screen-control-banner-control">{tr(isAgentDriving ? "screenControl.takeBack" : "screenControl.giveBack")}</button>}
-      {!isNeeded && <button type="button" className="ny-btn" onClick={() => setOpenTurn("")} data-testid="screen-control-banner-fold">{tr("screenControl.fold")}</button>}
+      {!active.ask && <button type="button" className={`ny-btn${isAgentDriving ? " ny-btn--primary" : ""}`} disabled={isBusy} aria-busy={isBusy} onClick={giveOrTake} data-testid="screen-control-banner-control">{tr(isAgentDriving ? "screenControl.takeBack" : "screenControl.giveBack")}</button>}
     </aside>
     </>
   );
