@@ -302,3 +302,19 @@ test("connect for one project: unknown, hidden, ambiguous or no longer visible p
   const decided = await connections.decide("alex", id, true);
   assert.deepEqual([decided.status, decided.error], ["failed", "Project not found. Give its id or its exact name."]);
 });
+
+test("a waiting card closes once its service is connected for its project by another path", async (t) => {
+  const { access, connections, plugins, ask } = await bench(t);
+  await access.install("alex", AGENT, "mailer");
+  const card = await ask();
+  plugins.onConnection = async ({ plugin, connection, projectId, profileId }) => connections.connected({ profileId, plugin, service: connection.id, projectId });
+  const state = () => connections.list("alex").find((item) => item.id === card.id).status;
+  const linkFor = async (projectId) => { await plugins.offerSecret("mailer", "mailer", SECRET, { profileId: "alex", admin: true, projectId }); await new Promise((resolve) => setImmediate(resolve)); };
+
+  await linkFor("beacon");
+  assert.equal(state(), "pending", "another project's connection");
+  connections.connected({ profileId: "sam", plugin: "mailer", service: "mailer", projectId: "atlas" });
+  assert.equal(state(), "pending", "another account's");
+  await linkFor("atlas");
+  assert.equal(state(), "done");
+});

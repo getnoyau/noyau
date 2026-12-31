@@ -2868,7 +2868,7 @@ const pluginUpdates = await new PluginUpdates({
 }).load();
 pluginUpdates.start();
 const pluginConnections = new ConnectRequests({
-  ...pluginAgentDeps, vault, onConnected: (connection) => playbooks.keyConnected(connection), canUseVault: (profileId) => profileService.can(profileId, "vault"),
+  ...pluginAgentDeps, vault, canUseVault: (profileId) => profileService.can(profileId, "vault"),
   agentProject: (profileId, agentId) => {
     const meta = store.get(agentId);
     const project = ownerAccess.callerProject({ profile: { id: profileId } }, meta, "This agent is not attached to a project of its owner: each project has its own Vault.");
@@ -2876,6 +2876,12 @@ const pluginConnections = new ConnectRequests({
   },
   visibleProjects: (profileId) => Object.entries(projects.all()).filter(([id]) => projectVisible(profileId, id)).map(([id, { name }]) => ({ id, name: name || id })),
 });
+// What waits for a service hears of it however it was connected.
+plugins.onConnection = async ({ plugin, connection, projectId, profileId }) => {
+  if (!projectId || !projectVisible(profileId, projectId)) return;
+  pluginConnections.connected({ profileId, plugin, service: connection.id, projectId });
+  if (connection.create) await playbooks.keyConnected({ projectId, plugin, service: connection.create });
+};
 app.use(agentPluginRoutes({ access: agentPlugins, updates: pluginUpdates, connections: pluginConnections, store }));
 
 // Playbooks: the founder drives runs from the interface; agents only read their project's runs and move their own steps.

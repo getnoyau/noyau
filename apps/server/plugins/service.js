@@ -394,11 +394,22 @@ export class PluginService {
     const plugin = { id, version: manifest.version, codeDir: dir, entry: path.join(dir, manifest.server) };
     try {
       const result = await this.runtime.invoke(plugin, kind, name, input, { pluginId: id, profileId, admin: admin === true, interactive: interactive === true && kind === "route" && !device, settings: this.settingValues(id), ...(device ? { device } : {}) });
+      if (kind === "route") this.announceConnection(manifest, input, result, profileId);
       return kind === "view" || kind === "widget" ? sanitizeBlocks(result) : result;
     } catch (error) {
       const status = { "plugin-timeout": 504, "plugin-backoff": 503, "plugin-disabled": 503, "plugin-exit": 502 }[error.code] || 500;
       throw fail(error.message, status, error.code);
     }
+  }
+
+  // A service connected by any path (the plugin's page, an agent's card, a key Noyau delivers) is told to who waits for it.
+  announceConnection({ id, contributes }, { method, path, body }, reply, profileId) {
+    if (reply?.status >= 300) return;
+    const connection = (contributes.connections || []).find((item) => item.route === `${method} ${path}`);
+    if (!connection || !body?.[connection.field]) return;
+    const project = connection.field === "project" ? body.project || body[connection.field] : body.project;
+    // Not awaited: the route's own caller may hold what the listener needs.
+    void Promise.resolve(this.onConnection?.({ plugin: id, connection, projectId: typeof project === "string" ? project : null, profileId })).catch(() => {});
   }
 
   // What the voice assistant may do with plugins: the deep links and read-only queries a plugin declares in contributes.voice,

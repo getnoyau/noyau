@@ -12,10 +12,9 @@ const fail = (message, statusCode, code) => Object.assign(new Error(message), { 
 export class ConnectRequests extends ApprovalQueue {
   // agentProject(profileId, agentId) -> { id, name, scope, isProtected } of a project this account owns, or throws.
   // visibleProjects(profileId) -> [{ id, name }] this account, and so its agents, can see.
-  // onConnected({ projectId, plugin, service }): a service key now serves that project (a playbook run may wait for it).
-  constructor({ plugins, vault, agentProject, visibleProjects, canUseVault, isAdmin, onConnected = async () => {}, audit = async () => {}, notify = async () => {}, now }) {
+  constructor({ plugins, vault, agentProject, visibleProjects, canUseVault, isAdmin, audit = async () => {}, notify = async () => {}, now }) {
     super({ prefix: "pcon", now });
-    Object.assign(this, { plugins, vault, agentProject, visibleProjects, canUseVault, isAdmin, onConnected, audit, notify });
+    Object.assign(this, { plugins, vault, agentProject, visibleProjects, canUseVault, isAdmin, audit, notify });
   }
 
   // `project`: the one project the plugin should keep this connection for, by id or exact name. Without it, the plugin decides.
@@ -83,10 +82,8 @@ export class ConnectRequests extends ApprovalQueue {
   async perform(approval) {
     const { args, profileId, agent, plugin, service } = approval;
     let isAccepted = false;
-    let creates = null;
     try {
       const { project, version, connection } = this.target(profileId, agent.id, plugin.id, service.id);
-      creates = connection.create || null;
       if (project.scope !== args.scope) throw fail("The agent changed project since it asked.", 409);
       if (version !== args.version || connection.route !== args.route || connection.field !== args.field) throw fail("The plugin changed since the agent asked.", 409);
       if (args.forProject) this.projectFor(profileId, args.forProject, connection);
@@ -101,8 +98,16 @@ export class ConnectRequests extends ApprovalQueue {
     await this.audit(profileId, "plugin.connect", plugin.id, { ...this.auditDetails(approval), outcome: isAccepted ? "connected" : "failed" });
     // The plugin's own message could quote the value, so nobody gets it here.
     if (!isAccepted) throw fail(`${plugin.name} did not accept this value. Check it in the vault, or connect ${service.title} in the plugin.`, 409);
-    if (creates && args.forProject) await Promise.resolve(this.onConnected({ projectId: args.forProject, plugin: plugin.id, service: creates })).catch(() => {});
     return {};
+  }
+
+  // The service is now connected for that project: a card still asking for it has nothing left to ask.
+  connected({ profileId, plugin, service, projectId }) {
+    if (!projectId) return;
+    this.prune();
+    for (const item of this.approvals.values()) {
+      if (item.status === "pending" && item.profileId === profileId && item.plugin.id === plugin && item.service.id === service && (item.forProject || item.project).id === projectId) this.settle(item, { status: "done", args: null });
+    }
   }
 
   async decide(profileId, id, approve) {
