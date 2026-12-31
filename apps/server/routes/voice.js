@@ -55,7 +55,7 @@ export function voiceRoutes({ voiceService, voiceHolder, broadcastVoice, voiceCl
       if (request.body?.microphone === "browser" && voiceHolder.hasLost(request.profile.id, client)) return response.json({ ...voiceHolder.view(request.profile.id, client), ...(await engines()), moved: true });
       voiceHolder.claim(request.profile.id, client);
       const language = typeof request.body?.language === "string" ? request.body.language : undefined;
-      const state = enabled ? await voiceService.startDictation(sessionId, { language }) : voiceService.stopDictation();
+      const state = enabled ? await voiceService.startDictation(sessionId, { language, browser: request.body?.microphone === "browser" }) : voiceService.stopDictation();
       if (isMine()) broadcastVoice({ type: "state", state });
       const installed = await engines();
       // Another window may have taken the voice meanwhile: this one must not show that dictation as its own.

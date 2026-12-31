@@ -25,15 +25,32 @@ vosk_sha256() {
 mkdir -p "$VOICE_DIR/voices"
 cd "$VOICE_DIR"
 
-if ! command -v arecord >/dev/null || ! command -v aplay >/dev/null; then
+# Linux: the computer's own microphone and speaker go through ALSA. macOS has none of it: a device's browser microphone only.
+OS="$(uname -s)"
+if [ "$OS" != Darwin ] && { ! command -v arecord >/dev/null || ! command -v aplay >/dev/null; }; then
   echo "arecord/aplay manquants: installer alsa-utils." >&2
   exit 1
 fi
 
-if [ ! -d "pylibs/vosk" ]; then
-  echo "→ Vosk (Python, isolé dans $VOICE_DIR/pylibs)"
-  pip3 install -q --break-system-packages --target "$VOICE_DIR/pylibs" vosk
+# The python3 Noyau runs, and its pip: a flag only newer versions know is added only where it exists.
+pip_install() {
+  local flags=""
+  if python3 -m pip install --help 2>/dev/null | grep -q -- --break-system-packages; then flags=--break-system-packages; fi
+  python3 -m pip install -q $flags --target "$VOICE_DIR/pylibs" "$@"
+}
+loads() { PYTHONPATH="$VOICE_DIR/pylibs" python3 -c "import $1" >/dev/null 2>&1; }
+
+# Libraries copied from another computer (another system or Python) do not load: all of them are replaced.
+if { [ -d pylibs/vosk ] && ! loads vosk; } || { [ -d pylibs/sherpa_onnx ] && ! loads sherpa_onnx; }; then
+  echo "→ The Python libraries in $VOICE_DIR/pylibs were built for another system: replacing them"
+  rm -rf "$VOICE_DIR/pylibs"
 fi
+
+if ! loads vosk; then
+  echo "→ Vosk (Python, isolé dans $VOICE_DIR/pylibs)"
+  pip_install vosk
+fi
+loads vosk || { echo "Vosk does not load with $(command -v python3): recognition is not installed." >&2; exit 1; }
 
 if [ ! -d "$MODEL" ]; then
   echo "→ Modèle de reconnaissance français (~66 Mo)"
@@ -62,11 +79,15 @@ done
 # memory while someone dictates. NOYAU_VOICE_PARAKEET=0 skips it (490 MB to download, 800 MB on disk); so does a machine under 4 GB.
 PARAKEET="sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8"
 PARAKEET_URL="https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models"
-MEMORY_KB="$(awk '/^MemTotal:/ { print $2 }' /proc/meminfo 2>/dev/null || true)"
+if [ "$OS" = Darwin ]; then
+  MEMORY_KB="$(( $(sysctl -n hw.memsize) / 1024 ))"
+else
+  MEMORY_KB="$(awk '/^MemTotal:/ { print $2 }' /proc/meminfo 2>/dev/null || true)"
+fi
 if [ "${NOYAU_VOICE_PARAKEET:-1}" != 0 ] && [ "${MEMORY_KB:-0}" -ge 3800000 ]; then
-  if [ ! -d "pylibs/sherpa_onnx" ]; then
+  if ! loads sherpa_onnx; then
     echo "→ sherpa-onnx (Python, in $VOICE_DIR/pylibs)"
-    pip3 install -q --break-system-packages --target "$VOICE_DIR/pylibs" sherpa-onnx==2.0.4 numpy
+    pip_install sherpa-onnx==2.0.4 numpy
   fi
   # No digest published for these two: these are the files served on 2026-12-19.
   [ -f silero_vad.onnx ] || verified_download silero_vad.onnx 9e2449e1087496d8d4caba907f23e0bd3f78d91fa552479bb9c23ac09cbb1fd6 "$PARAKEET_URL/silero_vad.onnx"
@@ -80,6 +101,13 @@ if [ "${NOYAU_VOICE_PARAKEET:-1}" != 0 ] && [ "${MEMORY_KB:-0}" -ge 3800000 ]; t
     mv "parakeet.unpack/$PARAKEET" "$PARAKEET"
     rm -rf parakeet.unpack parakeet.tar.bz2
   fi
+fi
+
+# Piper is published here for Linux only.
+if [ "$OS" = Darwin ]; then
+  echo
+  echo "Speech recognition is installed. Spoken answers are not available on macOS yet."
+  exit 0
 fi
 
 if [ ! -x "piper/piper" ]; then

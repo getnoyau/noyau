@@ -9,9 +9,13 @@ import { tr } from "../i18n.js";
 export const voiceClient = globalThis.crypto?.randomUUID?.() || `tab-${Math.random().toString(36).slice(2)}${Date.now().toString(36)}`;
 // The server gave the voice to another tab or device of the same person (realtime-sockets.js).
 const VOICE_MOVED_CLOSE_CODE = 4410;
+const OPEN_TIMEOUT_MS = 10_000;
 
 // In the native app the page origin is local (capacitor://, https://localhost): a relative EventSource never reaches Noyau.
 export const voiceEventsOverSocket = () => isNative || (typeof window !== "undefined" && window.__noyauVoiceOverSocket === true);
+
+// On a phone the words come from the phone: the computer's microphone never stands in for it.
+export const onPhone = () => isNative || Boolean(globalThis.matchMedia?.("(pointer: coarse)").matches);
 
 // Browser microphone: the controlling device sends its audio to Noyau, which transcribes it locally.
 // Otherwise, driving from another computer would listen to the host machine's microphone.
@@ -68,8 +72,13 @@ export const voiceCapture = (() => {
       for (const listener of eventListeners) listener(payload);
     });
     await new Promise((resolve, reject) => {
-      next.addEventListener("open", resolve, { once: true });
-      next.addEventListener("error", () => reject(new Error(tr("app.microphoneLinkRefused"))), { once: true });
+      // An app whose socket does not trust this computer's certificate may only close, or say nothing.
+      const refuse = () => { clearTimeout(timer); next.close(); reject(new Error(tr(isNative ? "app.phoneMicCannotReachNoyau" : "app.microphoneLinkRefused"))); };
+      const timer = setTimeout(refuse, OPEN_TIMEOUT_MS);
+      const opened = () => { clearTimeout(timer); next.removeEventListener("error", refuse); next.removeEventListener("close", refuse); resolve(); };
+      next.addEventListener("open", opened, { once: true });
+      next.addEventListener("error", refuse, { once: true });
+      next.addEventListener("close", refuse, { once: true });
     });
     // A dropped link (network switch, app in the background) is reopened: the mic itself stays on.
     next.addEventListener("close", (event) => {

@@ -943,6 +943,7 @@ const voiceService = new VoiceService({
   keepAudience: () => voiceHolder.keepAudience(),
   logUtterances: true,
   assistant: voiceAssistant,
+  onStopped: (state) => broadcastVoice({ type: "state", state }),
   root,
   dataDir,
   profileId: voiceOwner,

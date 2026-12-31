@@ -1,5 +1,6 @@
 {
   "app.checkAgainAcceptWarning": "Your device is online. If this computer changed network, your browser has to check Noyau again: tap Reconnect and accept its warning.",
+  "app.phoneMicCannotReachNoyau": "The phone's microphone cannot reach Noyau with this version of the app.",
   "app.serverSilent": "Noyau is not answering",
   "connect.allowRequests": "Allow requests",
   "connect.requestsPaused": "New phone requests are paused.",
@@ -1871,6 +1872,7 @@
   "api.thereNoAccessKeyData": "There is no access key in the data directory to replace.",
   "api.thereNoOpenQuestionTerminal": "There is no open question in the terminal. The agent may have already continued.",
   "api.thirdPartyPluginMustReinstalled": "A third-party plugin must be reinstalled from its source.",
+  "api.thisComputerHasNoMicrophone": "This computer has no microphone.",
   "api.threadActsWithoutAskingPermission": "This thread acts without asking for permission. A full-access token is required.",
   "api.threadNotFound": "thread not found",
   "api.timeHasAlreadyPassed": "That time has already passed.",
@@ -9531,6 +9533,7 @@
   "projects.optionalTabsHelp": "Reports, Budget and Modules only appear when the project uses them: show them here, or hide them.",
   "autonomy.externalActionsWaitGo": "Publishing, contacting or spending waits for your Go in the conversation. This is an instruction to the agent, not a technical block.",
   "api.invalidStartDate": "Invalid start date.",
+  "api.speechRecognitionCouldNotStart": "Speech recognition could not start on this computer. On it, run scripts/voice-install.sh.",
   "api.startDateAfterDueDate": "The start date is after the due date.",
   "api.tokenOutlivesSession": "A token keeps working after you sign out, so creating one asks who you are again. Changing your password revokes every token.",
   "todos.startDate": "Start date",

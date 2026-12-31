@@ -1,5 +1,6 @@
 {
   "app.checkAgainAcceptWarning": "Ton appareil est en ligne. Si cet ordinateur a changé de réseau, ton navigateur doit revérifier Noyau : touche Reconnecter et accepte son avertissement.",
+  "app.phoneMicCannotReachNoyau": "Le micro du téléphone ne peut pas joindre Noyau avec cette version de l'application.",
   "app.serverSilent": "Noyau ne répond pas",
   "connect.allowRequests": "Accepter les demandes",
   "connect.requestsPaused": "Les nouvelles demandes de téléphone sont en pause.",
@@ -1870,6 +1871,7 @@
   "api.thereNoAccessKeyData": "Aucune clé d'accès dans le dossier de données : rien à remplacer.",
   "api.thereNoOpenQuestionTerminal": "Plus de question ouverte dans le terminal : l'agent a peut-être déjà continué.",
   "api.thirdPartyPluginMustReinstalled": "Un plugin tiers se réinstalle depuis sa source.",
+  "api.thisComputerHasNoMicrophone": "Cet ordinateur n'a pas de micro.",
   "api.threadActsWithoutAskingPermission": "Ce fil agit sans demander d'autorisation : il faut un jeton d'accès complet.",
   "api.threadNotFound": "fil introuvable",
   "api.timeHasAlreadyPassed": "Ce moment est déjà passé.",
@@ -9322,6 +9324,7 @@
   "projects.optionalTabsHelp": "Rapports, Budget et Modules n'apparaissent que si le projet les utilise : affiche-les ici, ou masque-les.",
   "autonomy.externalActionsWaitGo": "Publier, contacter ou dépenser attend ton Go dans la conversation. C'est une consigne donnée à l'agent, pas un blocage technique.",
   "api.invalidStartDate": "Date de début invalide.",
+  "api.speechRecognitionCouldNotStart": "La reconnaissance vocale n'a pas pu démarrer sur cet ordinateur. Lancez-y scripts/voice-install.sh.",
   "api.startDateAfterDueDate": "La date de début est postérieure à la date limite.",
   "api.tokenOutlivesSession": "Un jeton reste valable après ta déconnexion : en créer un te redemande qui tu es. Changer de mot de passe révoque tous les jetons.",
   "todos.startDate": "Date de début",

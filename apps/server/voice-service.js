@@ -30,6 +30,11 @@ const OPEN_TAKEN_MS = 1500;
 const PARAKEET_FINISH_TIMEOUT_MS = 15_000;
 // Above this many words a dictated sentence cannot be a spoken command.
 const MAX_COMMAND_WORDS = 24;
+// The recogniser ended before saying "ready": missing or foreign libraries, damaged model, no python3.
+const NOT_STARTED = "Speech recognition could not start on this computer. On it, run scripts/voice-install.sh.";
+const NO_MICROPHONE = "This computer has no microphone.";
+// A recorder that has not sent one byte by then has no input to read.
+const RECORD_PROBE_MS = 1500;
 const LOG_DAYS = 30;
 
 // Noyau microphone mode: the microphone feeds a transcriber, heard sentences become actions. Everything stays local.
@@ -39,6 +44,8 @@ export class VoiceService {
     root,
     dataDir,
     onAction = () => {},
+    // The microphone stopped on its own: the device that is listening must hear of it.
+    onStopped = () => {},
     // Returns a runner that keeps sending to the window that holds the voice now (voice-holder.js).
     keepAudience = () => (run) => run(),
     onDictation = () => {},
@@ -71,6 +78,7 @@ export class VoiceService {
     this.voiceDir = path.join(path.resolve(dataDir), "voice");
     this.parakeet = parakeet || new ParakeetEngine({ root: this.root, voiceDir: this.voiceDir, pythonBinary, spawnFn: heavySpawnFn });
     this.listPages = listPages;
+    this.onStopped = onStopped;
     // Every action carries the id of the utterance that caused it, so a screen can say "not what I meant" about it.
     this.onAction = (action) => onAction({ ...action, ...(this.utteranceId ? { utteranceId: this.utteranceId } : {}) });
     this.onDictation = (entry) => onDictation({ ...entry, ...(this.utteranceId ? { utteranceId: this.utteranceId } : {}) });
@@ -199,14 +207,16 @@ export class VoiceService {
     this.engine = engine;
     this.language = language;
     this.buffer = "";
-    child.on("error", (error) => { if (this.transcriber === child) this.fail(`Transcription indisponible: ${error.message}`); });
+    child.on("error", (error) => { if (this.transcriber === child) this.fail(child.isReady ? `Transcription indisponible: ${error.message}` : NOT_STARTED); });
+    // Audio written to a recogniser that has just died must not take the server down.
+    child.stdin.on?.("error", () => {});
     child.stdout.on("data", (chunk) => { if (this.transcriber === child) this.consume(chunk); });
     // An undrained stderr pipe fills up and freezes the transcriber in the middle of a dictation.
     child.stderr?.on?.("data", () => {});
     child.on("exit", () => {
       if (this.transcriber !== child || !this.enabled || this.finishing) return;
       if (engine === "parakeet") void this.replaceParakeet(child);
-      else this.fail("Transcription stopped.");
+      else this.fail(child.isReady ? "Transcription stopped." : NOT_STARTED);
     });
     return child;
   }
@@ -329,6 +339,32 @@ export class VoiceService {
     });
   }
 
+  // Whether a device sends sound at all: false without a recorder (macOS) or without any input.
+  async records(device) {
+    return new Promise((resolve) => {
+      let child = null;
+      try {
+        child = this.spawnFn(this.recordBinary, ["-D", device, "-q", "-f", "S16_LE", "-c", "1", "-r", "16000", "-t", "raw"], { stdio: ["ignore", "pipe", "ignore"] });
+      } catch {
+        resolve(false);
+        return;
+      }
+      let heard = false;
+      let settled = false;
+      const timer = setTimeout(() => done(), RECORD_PROBE_MS);
+      const done = () => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        try { child.kill("SIGTERM"); } catch { /* already gone */ }
+        resolve(heard);
+      };
+      child.stdout?.on("data", () => { heard = true; done(); });
+      child.on("error", done);
+      child.on("exit", done);
+    });
+  }
+
   // Raw output of an ALSA utility, without failing the mic if the tool is missing.
   async mixerOutput(args) {
     return new Promise((resolve) => {
@@ -363,6 +399,8 @@ export class VoiceService {
   async pickDevice() {
     if (this.recordDevice && this.recordDevice !== "auto") return this.recordDevice;
     const devices = await this.captureDevices();
+    // No listed card can still be a sound server behind "default": only sound tells.
+    if (!devices.length && !(await this.records("default"))) return null;
     for (const card of new Set(devices.map((device) => device.split(":")[1].split(",")[0]))) {
       await this.enableCapture(card);
     }
@@ -391,6 +429,12 @@ export class VoiceService {
     this.source = "local";
     const recordArgs = ["-q", "-f", "S16_LE", "-c", "1", "-r", "16000", "-t", "raw"];
     const device = await this.pickDevice();
+    if (device === null) {
+      this.enabled = false;
+      this.source = null;
+      this.error = NO_MICROPHONE;
+      return this.state();
+    }
     if (device) recordArgs.unshift("-D", device);
     this.device = device;
     const choice = await this.resolveEngine(language, isDictating);
@@ -511,12 +555,14 @@ export class VoiceService {
     });
   }
 
-  async startDictation(sessionId, { language } = {}) {
+  // `browser`: the words come from a device's microphone, so a recogniser that just failed never turns the host's on.
+  async startDictation(sessionId, { language, browser = false } = {}) {
     const target = String(sessionId || "").trim();
     if (!target) throw new Error("Dictation agent missing.");
     if (this.finishing) await this.finishing;
     if (this.streamStarting) await this.streamStarting;
     const wasListening = Boolean(this.transcriber);
+    if (!wasListening && browser) return this.state();
     if (!wasListening) {
       const state = await this.start(language, { isDictating: true });
       if (!state.listening) return this.state();
@@ -567,7 +613,7 @@ export class VoiceService {
 
   fail(message) {
     this.error = message;
-    this.stop();
+    this.onStopped(this.stop());
   }
 
   stop() {
@@ -596,6 +642,7 @@ export class VoiceService {
       let payload = null;
       try { payload = JSON.parse(line); } catch { continue; }
       if (payload.type === "error") this.fail(payload.message);
+      if (payload.type === "ready" && this.transcriber) this.transcriber.isReady = true;
       if (payload.type === "partial") {
         this.partial = String(payload.text || "");
         this.onPartial({ text: this.partial, at: this.now().toISOString() });

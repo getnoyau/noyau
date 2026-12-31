@@ -733,3 +733,61 @@ test("a busy model is told as busy, not as a sentence that was not understood", 
     await fs.rm(dataDir, { recursive: true, force: true });
   }
 });
+
+// A recogniser that dies before "ready" (libraries built for another system) must be heard of, once.
+test("a recogniser that cannot start stops the mic, says why, and never turns on the host's", async (t) => {
+  const dataDir = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-voice-dead-"));
+  t.after(() => fs.rm(dataDir, { recursive: true, force: true }));
+  await fs.mkdir(path.join(dataDir, "voice", "vosk-model-small-fr-0.22"), { recursive: true });
+  const spawned = [];
+  const stopped = [];
+  const service = new VoiceService({ root: "/tmp/noyau", dataDir, onStopped: (state) => stopped.push(state), spawnFn: (command) => { const child = fakeChild(); spawned.push({ command, child }); return child; } });
+  assert.equal((await service.startStream("fr")).listening, true);
+  spawned[0].child.emit("exit", 1);
+  assert.equal(stopped.length, 1);
+  assert.equal(stopped[0].listening, false);
+  assert.match(stopped[0].error, /could not start/);
+  assert.equal((await service.startDictation("noyau-codex-1", { browser: true })).listening, false);
+  assert.deepEqual(spawned.map((item) => item.command), ["python3"]);
+});
+
+test("Parakeet then Vosk failing ends with one message and no third recogniser", async (t) => {
+  const dataDir = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-voice-both-"));
+  t.after(() => fs.rm(dataDir, { recursive: true, force: true }));
+  await fs.mkdir(path.join(dataDir, "voice", "vosk-model-small-fr-0.22"), { recursive: true });
+  const spawned = [];
+  const stopped = [];
+  let failed = false;
+  const first = fakeChild();
+  const parakeet = { available: async () => !failed, open: () => first };
+  const service = new VoiceService({ root: "/tmp/noyau", dataDir, parakeet, onStopped: (state) => stopped.push(state), spawnFn: () => { const child = fakeChild(); spawned.push(child); return child; } });
+  await service.startStream("fr", { isDictating: true });
+  failed = true;
+  first.emit("exit", 1);
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  assert.equal(spawned.length, 1);
+  spawned[0].emit("exit", 1);
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  assert.equal(spawned.length, 1);
+  assert.equal(stopped.length, 1);
+  assert.match(stopped[0].error, /could not start/);
+});
+
+test("a computer with no microphone says so instead of listening to nothing", async (t) => {
+  const dataDir = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-voice-nomic-"));
+  t.after(() => fs.rm(dataDir, { recursive: true, force: true }));
+  await fs.mkdir(path.join(dataDir, "voice", "vosk-model-small-fr-0.22"), { recursive: true });
+  for (const failure of ["no recorder", "no input"]) {
+    const spawned = [];
+    const service = new VoiceService({ root: "/tmp/noyau", dataDir, recordDevice: "auto", spawnFn: (command) => {
+      const child = fakeChild();
+      spawned.push(command);
+      setImmediate(() => child.emit(failure === "no recorder" ? "error" : "exit", failure === "no recorder" ? new Error("ENOENT") : 1));
+      return child;
+    } });
+    const state = await service.start();
+    assert.deepEqual([state.listening, state.enabled, state.source], [false, false, null], failure);
+    assert.match(state.error, /no microphone/, failure);
+    assert.equal(spawned.includes("python3"), false, failure);
+  }
+});

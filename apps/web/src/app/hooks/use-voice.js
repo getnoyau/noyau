@@ -6,7 +6,7 @@ import { setSoundMuted, soundMuted, sounds } from "../../agent-sounds.js";
 import { tr } from "../../i18n.js";
 import { dictationLanguages } from "../../dictation-language.js";
 import { api } from "../api.js";
-import { voiceClient, voiceEventsOverSocket, voiceCapture } from "../voice-capture.js";
+import { onPhone, voiceClient, voiceEventsOverSocket, voiceCapture } from "../voice-capture.js";
 import { readVoice, startVoice, stopVoice, voiceRequest } from "../voice-control.js";
 import { updateVoiceFeed } from "../voice-feed.js";
 import { describeVoiceAction } from "../voice-overlay.jsx";
@@ -54,6 +54,8 @@ export function useVoice({ auth, activeIdRef, followId, drafts, setActiveId, set
     if (!auth) return undefined;
     const handle = (payload) => {
       if (!payload || typeof payload !== "object") return;
+      // The server stopped on an error (the recogniser failed): this device stops too, and says why.
+      if (payload.type === "state" && payload.state?.error && !payload.state.listening && (voiceCapture.on || voiceRef.current.listening)) { voiceCapture.stop(); noyauAlert(tr(payload.state.error)); }
       if (payload.type === "hello" || payload.type === "state") { if (!payload.state?.listening) updateVoiceFeed((current) => (current.partial ? { ...current, partial: "" } : current)); setVoice((current) => ({ ...current, ...payload.state })); return; }
       if (payload.type === "partial") { updateVoiceFeed((current) => ({ ...current, partial: payload.partial?.text || "" })); return; }
       if (payload.type !== "action") return;
@@ -152,9 +154,13 @@ export function useVoice({ auth, activeIdRef, followId, drafts, setActiveId, set
       try {
         await voiceCapture.start();
         setVoice((current) => ({ ...current, enabled: true, listening: true, source: "browser" }));
-      } catch {
-        const state = await startVoice();
+      } catch (error) {
+        if (onPhone()) throw error;
+        // The computer's recorder can fail just after this answer (none on macOS): ask again before saying it listens.
+        const started = await startVoice();
+        const state = started.listening ? await readVoice().catch(() => started) : started;
         setVoice((current) => ({ ...current, ...state }));
+        if (!state.listening && state.error) noyauAlert(tr(state.error));
       }
     } catch (error) {
       noyauAlert(error.message);

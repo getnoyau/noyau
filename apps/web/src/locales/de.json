@@ -1,5 +1,6 @@
 {
   "app.checkAgainAcceptWarning": "Dein Gerät ist online. Wenn dieser Computer das Netz gewechselt hat, muss dein Browser Noyau erneut prüfen: Tippe auf Neu verbinden und akzeptiere seine Warnung.",
+  "app.phoneMicCannotReachNoyau": "Das Mikrofon des Telefons kann Noyau mit dieser Version der App nicht erreichen.",
   "app.serverSilent": "Noyau antwortet nicht",
   "connect.allowRequests": "Anfragen zulassen",
   "connect.requestsPaused": "Neue Telefonanfragen sind pausiert.",
@@ -1870,6 +1871,7 @@
   "api.thereNoAccessKeyData": "Im Datenverzeichnis gibt es keinen Zugriffsschlüssel, der ersetzt werden könnte.",
   "api.thereNoOpenQuestionTerminal": "Im Terminal ist keine Frage offen. Der Agent hat möglicherweise bereits weitergemacht.",
   "api.thirdPartyPluginMustReinstalled": "Ein Drittanbieter-Plugin muss aus seiner Quelle neu installiert werden.",
+  "api.thisComputerHasNoMicrophone": "Dieser Computer hat kein Mikrofon.",
   "api.threadActsWithoutAskingPermission": "Dieser Thread handelt ohne Rückfrage. Ein Token mit Vollzugriff ist erforderlich.",
   "api.threadNotFound": "Thread nicht gefunden",
   "api.timeHasAlreadyPassed": "Dieser Zeitpunkt ist bereits vorbei.",
@@ -9322,6 +9324,7 @@
   "projects.optionalTabsHelp": "Berichte, Budget und Module erscheinen nur, wenn das Projekt sie nutzt: Zeige sie hier an oder blende sie aus.",
   "autonomy.externalActionsWaitGo": "Veröffentlichen, Kontakt aufnehmen oder Geld ausgeben wartet auf dein Go in der Unterhaltung. Das ist eine Anweisung an den Agenten, keine technische Sperre.",
   "api.invalidStartDate": "Ungültiges Startdatum.",
+  "api.speechRecognitionCouldNotStart": "Die Spracherkennung konnte auf diesem Computer nicht starten. Führe dort scripts/voice-install.sh aus.",
   "api.startDateAfterDueDate": "Das Startdatum liegt nach der Frist.",
   "api.tokenOutlivesSession": "Ein Token funktioniert auch nach dem Abmelden weiter, deshalb wird beim Erstellen deine Identität erneut abgefragt. Ein Passwortwechsel widerruft alle Tokens.",
   "todos.startDate": "Startdatum",

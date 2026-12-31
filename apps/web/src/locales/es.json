@@ -1,5 +1,6 @@
 {
   "app.checkAgainAcceptWarning": "Tu dispositivo está en línea. Si este ordenador ha cambiado de red, tu navegador tiene que volver a comprobar Noyau: toca Reconectar y acepta su aviso.",
+  "app.phoneMicCannotReachNoyau": "El micrófono del teléfono no puede conectar con Noyau con esta versión de la aplicación.",
   "app.serverSilent": "Noyau no responde",
   "connect.allowRequests": "Aceptar solicitudes",
   "connect.requestsPaused": "Las nuevas solicitudes de teléfono están en pausa.",
@@ -1870,6 +1871,7 @@
   "api.thereNoAccessKeyData": "No hay ninguna clave de acceso que sustituir en la carpeta de datos.",
   "api.thereNoOpenQuestionTerminal": "No hay ninguna pregunta abierta en el terminal. Es posible que el agente ya haya continuado.",
   "api.thirdPartyPluginMustReinstalled": "Un plugin de terceros debe reinstalarse desde su fuente.",
+  "api.thisComputerHasNoMicrophone": "Este ordenador no tiene micrófono.",
   "api.threadActsWithoutAskingPermission": "Este hilo actúa sin pedir permiso. Se requiere un token de acceso completo.",
   "api.threadNotFound": "hilo no encontrado",
   "api.timeHasAlreadyPassed": "Ese momento ya ha pasado.",
@@ -9322,6 +9324,7 @@
   "projects.optionalTabsHelp": "Informes, Presupuesto y Módulos solo aparecen cuando el proyecto los usa: muéstralos aquí u ocúltalos.",
   "autonomy.externalActionsWaitGo": "Publicar, contactar o gastar espera tu Go en la conversación. Es una instrucción para el agente, no un bloqueo técnico.",
   "api.invalidStartDate": "Fecha de inicio no válida.",
+  "api.speechRecognitionCouldNotStart": "El reconocimiento de voz no ha podido arrancar en este ordenador. Ejecuta en él scripts/voice-install.sh.",
   "api.startDateAfterDueDate": "La fecha de inicio es posterior a la fecha límite.",
   "api.tokenOutlivesSession": "Un token sigue funcionando después de cerrar sesión, por eso al crear uno se vuelve a pedir tu identidad. Cambiar la contraseña revoca todos los tokens.",
   "todos.startDate": "Fecha de inicio",
