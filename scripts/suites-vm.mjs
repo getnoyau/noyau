@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // SPDX-License-Identifier: AGPL-3.0-only
 // Test machine on a Mac: a Linux virtual machine, started for a run and stopped after it (docs/test-vm.md).
-import { execFile, execFileSync, spawn, spawnSync } from "node:child_process";
+import { execFile, execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import http from "node:http";
 import https from "node:https";
@@ -14,6 +14,7 @@ import { lowerPriority, memoryInfo } from "../apps/server/platform/darwin.js";
 import { pidAlive } from "../apps/server/process-reaper.js";
 import { asHeavyRun, asLightRun } from "./machine-lock.mjs";
 import { isMainScript } from "./main-script.mjs";
+import { runTied } from "./tied-process.mjs";
 
 const run = promisify(execFile);
 const VM = "tests";
@@ -303,8 +304,7 @@ async function runCommand(...words) {
   if (!command) throw new Error("run needs a command");
   const quote = (text) => `'${text.replaceAll("'", "'\\''")}'`;
   const measured = WITH_MARGIN.replace("COMMAND", () => quote(command));
-  const child = spawn("ssh", [...sshArgs(), `export PATH="$HOME/ci-node/bin:$PATH"; ${isLight ? asLightRun(measured) : asHeavyRun(measured)}`], { stdio: "inherit" });
-  process.exitCode = await new Promise((resolve) => child.on("close", (code) => resolve(code ?? 1)));
+  process.exitCode = await runTied("ssh", [...sshArgs(), `export PATH="$HOME/ci-node/bin:$PATH"; ${isLight ? asLightRun(measured) : asHeavyRun(measured)}`]);
 }
 
 async function status() {

@@ -7,6 +7,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { asLightRun, withMachineLock } from "./machine-lock.mjs";
+import { runTied } from "./tied-process.mjs";
 import { agentsForBranch, connectSeconds, failureKeys, formatStatusLine, formatSummary, INTEGRATE_PREFIX, MAIN_BRANCH, parseLsRemote, parseWorktreeList } from "./suites-queue.mjs";
 
 const REPO_ROOT = path.resolve(import.meta.dirname, "..");
@@ -70,11 +71,11 @@ function status(flag) {
   console.log(flag === "--json" ? JSON.stringify(remote, null, 2) : formatStatusLine(remote, { host: HOST_NAME }));
 }
 
-function shell(...words) {
+async function shell(...words) {
   const isLight = words[0] === "--light";
   const script = (isLight ? words.slice(1) : words).join(" ");
   if (!script) throw new Error("shell needs a command");
-  process.exitCode = spawnSync("ssh", [...SSH_OPTIONS, HOST, isLight ? asLightRun(script) : withMachineLock(script)], { stdio: "inherit" }).status ?? 1;
+  process.exitCode = await runTied("ssh", [...SSH_OPTIONS, HOST, isLight ? asLightRun(script) : withMachineLock(script)]);
 }
 
 function results(count = "10") {

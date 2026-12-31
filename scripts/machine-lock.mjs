@@ -105,35 +105,53 @@ export function lightProblem(script) {
 const quoted = (text) => `'${text.replaceAll("'", "'\\''")}'`;
 const asBash = (script, ...args) => ["exec bash -c", quoted(script), ...(args.length ? ["run", ...args.map(quoted)] : [])].join(" ");
 
-// A wait can outlive its ssh connection, whose end changes the parent process: the command must not start then, nobody would read its result.
-const WAITING = `said=
+// The end of the ssh connection changes the parent process: what waits then leaves the line, what runs is stopped.
+// The command never inherits the locks (N>&-): a server it leaves behind must not keep them.
+const COMMON = `said=
+alive() { [ "$(ps -o ppid= -p $$ | tr -d ' ')" = "$PPID" ]; }
 waits() {
   [ -n "$said" ] || echo "test machine: $1" >&2
   said=1
-  [ "$(ps -o ppid= -p $$ | tr -d ' ')" = "$PPID" ] || exit 1
+  alive || exit 1
 }
 starts() { [ -z "$said" ] || { waits; echo "test machine: starting" >&2; }; }
+inline() {
+  flock "$@" &
+  local pid=$!
+  while kill -0 $pid 2>/dev/null; do alive || { kill $pid; exit 1; }; sleep 0.5; done
+  wait $pid
+}
+runs() {
+  set -m
+  "$@" <&0 6>&- 7>&- 9>&- &
+  local pid=$!
+  set +m
+  while kill -0 $pid 2>/dev/null; do
+    alive || { kill -TERM -- -$pid; sleep 5; kill -KILL -- -$pid 2>/dev/null; exit 1; }
+    sleep 0.5
+  done
+  wait $pid
+}
 noproof() { flock -s "$@" 6 && flock -u 6; }
 # A proof that came meanwhile is already waiting for the lock: it gets it.
 suite() { flock "$@" 9 && { noproof -n || { flock -u 9; false; }; }; }`;
 
-// The command never inherits the locks (N>&-): a server it leaves behind must not keep them.
-const heavyScript = (command) => `${WAITING}
+const heavyScript = (command) => `${COMMON}
 exec 6>>${PROOF} 7>>${TURN} 9>>${SUITE}
-flock -n 7 || { waits "another run holds the lock, this one waits for its turn"; flock 7; }
+flock -n 7 || { waits "another run holds the lock, this one waits for its turn"; inline 7; }
 if ! { noproof -n && suite -n; }; then
   waits "another run holds the lock, this one waits for its turn"
-  until noproof -w 5 && suite -w 5; do waits; done
+  until noproof -w 2 && suite -w 2; do waits; done
 fi
 starts
-exec 6>&- 7>&-
-bash -c ${quoted(command)} 9>&-`;
+exec 7>&-
+runs bash -c ${quoted(command)}`;
 
-const lightScript = (command) => `${WAITING}
+const lightScript = (command) => `${COMMON}
 exec 6>>${PROOF} 7>>${LIGHT_TURN}
 enough() { awk '/^MemAvailable/{found=1; if ($2 < ${LIGHT_FLOOR_MB} * 1024) low=1} END{exit found ? low : 0}' "\${NOYAU_MEMINFO:-/proc/meminfo}" 2>/dev/null; }
 slot() { ${Array.from({ length: LIGHT_SLOTS }, (_, i) => `{ exec 9>>${lightSlot(i + 1)}; flock -n 9; }`).join(" || ")}; }
-flock -n 7 || { waits "light run, waiting for a proof to end, a free place or memory"; flock 7; }
+flock -n 7 || { waits "light run, waiting for a proof to end, a free place or memory"; inline 7; }
 until flock -n -s 6 && enough && slot; do
   flock -u 6
   waits "light run, waiting for a proof to end, a free place or memory"
@@ -142,19 +160,21 @@ done
 starts
 sleep ${LIGHT_SPACING_SECONDS} 6>&- 9>&- </dev/null >/dev/null 2>&1 &
 exec 6>&- 7>&-
-timeout ${LIGHT_MAX_SECONDS} bash -c ${quoted(command)} 9>&-`;
+runs timeout ${LIGHT_MAX_SECONDS} bash -c ${quoted(command)}`;
 
-const proofScript = `exec 6>>${PROOF} 9>>${SUITE}
-flock 6
-flock 9
-${Array.from({ length: LIGHT_SLOTS }, (_, i) => `flock -w ${PROOF_DRAIN_SECONDS} ${lightSlot(i + 1)} true`).join("\n")}
-bash -c "$1" gate "$2" 6>&- 9>&-`;
+const proofScript = `${COMMON}
+exec 6>>${PROOF} 9>>${SUITE}
+inline 6
+inline 9
+${Array.from({ length: LIGHT_SLOTS }, (_, i) => `inline -w ${PROOF_DRAIN_SECONDS} ${lightSlot(i + 1)} true`).join("\n")}
+runs bash -c "$1" gate "$2"`;
 
-// A command written with its own flock joins the common line instead: directly on the lock, it would not let a proof pass.
+// A command written with its own flock joins the common line instead: directly on the lock it would not let a proof pass, and under
+// this one it would wait for itself.
 const OWN_LOCK = /\bflock\s+(?:(?:-[ox]|-w\s*\d+)\s+)*(?:~|\$HOME|\/home\/[\w-]+)\/\.suite\.lock\s+/g;
 
 /** Runs a command as a heavy one, whatever it is. */
-export const asHeavyRun = (script) => asBash(heavyScript(script));
+export const asHeavyRun = (script) => asBash(heavyScript(script.replace(OWN_LOCK, "")));
 
 /** Runs a command as a light one: throws when it is not. */
 export function asLightRun(script) {
@@ -171,5 +191,5 @@ export function withMachineLock(script) {
   const own = script.replace(OWN_LOCK, "");
   // Another use of the lock (flock -n, a file descriptor) is the author's own: a second lock around it would wait for ever.
   if (own.includes(".suite.lock")) return script;
-  return own !== script || isHeavy(script) ? asHeavyRun(own) : script;
+  return own !== script || isHeavy(script) ? asHeavyRun(script) : script;
 }

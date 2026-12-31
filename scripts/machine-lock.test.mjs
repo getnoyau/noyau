@@ -56,6 +56,7 @@ test("a light run has one or two Playwright workers and no npm test, build or in
 
 const hasFlock = spawnSync("flock", ["--version"]).status === 0;
 const SUITES = path.join(import.meta.dirname, "suites.mjs");
+const VM = path.join(import.meta.dirname, "suites-vm.mjs");
 
 function fakeMachine(t) {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), "noyau-machine-lock-"));
@@ -69,10 +70,11 @@ function fakeMachine(t) {
   const setFreeMb = (mb) => fs.writeFileSync(meminfo, `MemTotal: 10000000 kB\nMemAvailable:   ${mb * 1024} kB\n`);
   setFreeMb(8000);
   const config = path.join(home, "suites.json");
-  fs.writeFileSync(config, JSON.stringify({ host: "test", integrator: "nobody" }));
+  fs.writeFileSync(config, JSON.stringify({ host: "test", integrator: "nobody", sshKey: "none" }));
   const env = { ...process.env, HOME: home, PATH: `${bin}:${process.env.PATH}`, NOYAU_SUITES_CONFIG: config, NOYAU_MEMINFO: meminfo };
   const shell = (command, input = "") => follow(spawn(process.execPath, [SUITES, "shell", ...[command].flat()], { env, stdio: ["pipe", "pipe", "pipe"] }), input);
   const proof = (command) => follow(spawn("bash", ["-c", asProofRun(command, "{}")], { env, stdio: ["pipe", "pipe", "pipe"] }));
+  const run = (command) => follow(spawn(process.execPath, [VM, "run", "--", command], { env, stdio: ["pipe", "pipe", "pipe"] }));
   const follow = (child, input = "") => {
     const run = { child, out: "", err: "" };
     child.stdout.on("data", (chunk) => { run.out += chunk; });
@@ -88,7 +90,7 @@ function fakeMachine(t) {
     await new Promise((resolve) => holder.stdout.once("data", resolve));
     return () => holder.stdin.end();
   };
-  return { home, shell, proof, hold, setFreeMb };
+  return { home, shell, run, proof, hold, setFreeMb };
 }
 
 const until = async (isDone) => { while (!isDone()) await new Promise((resolve) => setTimeout(resolve, 20)); };
@@ -179,4 +181,40 @@ test("light runs go beside a heavy one, two at a time, with enough memory, and n
   end(home, "three");
   await Promise.all([two, three, gate].map((run) => run.done));
   assert.deepEqual(order(home), ["heavy", "one", "two", "proof", "three"]);
+});
+
+for (const [entry, isSkipped] of [["shell", false], ["run", process.platform !== "darwin" && "suites-vm.mjs runs on a Mac only"]]) {
+  for (const signal of ["SIGTERM", "SIGKILL"]) {
+    test(`${entry === "run" ? "suites-vm.mjs run" : "suites.mjs shell"} ended by ${signal} leaves nothing waiting or running on the machine`, { skip: !hasFlock || isSkipped, timeout: 60_000 }, async (t) => {
+      const machine = fakeMachine(t);
+      const { home } = machine;
+      const isFree = (name) => spawnSync("flock", ["-n", path.join(home, name), "true"]).status === 0;
+      const running = machine[entry](heavy(home, "running"));
+      await until(() => order(home).length === 1);
+      const next = machine[entry](heavy(home, "next"));
+      await until(() => next.err.includes("waits for its turn"));
+      const last = machine[entry](heavy(home, "last"));
+      await until(() => last.err.includes("waits for its turn"));
+      // The one behind first: were it still in line, it would take the place the other one leaves.
+      last.child.kill(signal);
+      next.child.kill(signal);
+      await until(() => isFree(".suite-turn.lock"));
+      assert.equal(isFree(".suite.lock"), false);
+      running.child.kill(signal);
+      await until(() => isFree(".suite.lock"));
+      const after = machine[entry]("flock ~/.suite.lock true");
+      assert.equal(await after.done, 0);
+      assert.deepEqual(order(home), ["running"]);
+    });
+  }
+}
+
+test("a proof whose queue is gone leaves the line", { skip: !hasFlock, timeout: 30_000 }, async (t) => {
+  const { home, proof, hold } = fakeMachine(t);
+  await hold();
+  const gate = proof(`exec bash -c '${job(home, "proof")}'`);
+  await until(() => spawnSync("flock", ["-n", path.join(home, ".suite-proof.lock"), "true"]).status !== 0);
+  gate.child.kill("SIGKILL");
+  await until(() => spawnSync("flock", ["-n", path.join(home, ".suite-proof.lock"), "true"]).status === 0);
+  assert.deepEqual(order(home), []);
 });

@@ -34,7 +34,7 @@ This machine has no job queue: `suites.mjs status`, `enqueue`, `cancel`, `result
 | Light: 1 or 2 Playwright workers or `smoke.mjs`, declared with `--light`, 10 minutes at most | Proofs, one of 2 places, and 4 GB of available memory in the machine | `suites.mjs shell --light`, `suites-vm.mjs run --light --` |
 | Reading files, copying screenshots | Nothing | `suites.mjs shell` |
 
-The places are kernel locks in the account's home (`scripts/machine-lock.mjs`): they go with their process, so a killed proof blocks nobody. A command that takes `~/.suite.lock` from a script file, or over its own ssh connection, does not let a proof pass.
+The places are kernel locks in the account's home (`scripts/machine-lock.mjs`): they go with their process, so a killed proof blocks nobody. Ending a command on this side (Ctrl+C, a closed terminal, a killed task) also ends it in the machine, waiting or running. A command that takes `~/.suite.lock` from a script file, or over its own ssh connection, does not let a proof pass.
 
 ## Workers
 
