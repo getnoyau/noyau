@@ -41,6 +41,8 @@ for (const item of CASES) {
     if (!phone) {
       const arrow = await page.locator(".profile-chip i svg").boundingBox();
       expect(Math.round(arrow.width), "the arrow of the account menu is readable").toBeGreaterThanOrEqual(16);
+      const name = page.locator(".profile-chip strong");
+      expect(await name.evaluate((node) => [node.textContent, node.scrollWidth > node.clientWidth]), "a short name is not cut").toEqual(["Alex", false]);
       expect(await auditUi(page, { scope: ".ny-sidebar-foot" })).toEqual([]);
       await page.locator(".ny-sidebar-foot").screenshot({ path: test.info().outputPath(`account-menu-${item.width}-${item.theme}.png`) });
     }
