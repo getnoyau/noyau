@@ -1,6 +1,0 @@
-{
-  "kind": "patch",
-  "en": [
-    "A service connected in a plugin's own page now updates the playbook that was waiting for it, and closes the request an agent had left open."
-  ]
-}

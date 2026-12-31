@@ -5,7 +5,7 @@
 // package.json's version (test/changelog.test.js). A release translates it, then takes its notes from it (scripts/release-notes.mjs).
 export const CHANGELOG = [
   {
-    from: "0.387.1", to: "0.391.0", start: "2026-12-30", end: "2026-12-31",
+    from: "0.387.1", to: "0.391.1", start: "2026-12-30", end: "2026-12-31",
     en: { title: "Latest improvements", items: [
       "Updated two build tools to versions with security fixes.",
       "\"Copy now\" between paired computers is no longer lost when memory is short or another backup is running: it runs as soon as it can start.",
@@ -54,6 +54,10 @@ export const CHANGELOG = [
       "The guide that creates an Instagram key follows the pages Meta shows today.",
       "A playbook now says when a key is saved and waits for you to unlock the vault, offers the networks your project already has an account on, and describes each step for you instead of showing the instructions written for the agent.",
       "Computer control: a long scroll no longer stops short when the page is busy.",
+      "A service connected in a plugin's own page now updates the playbook that was waiting for it, and closes the request an agent had left open.",
+      "A Facebook key is no longer refused as giving no Page when the Page belongs to a business portfolio: Noyau reads the Pages you ticked directly.",
+      "A key that Noyau checked but a plugin refused is no longer stuck: the playbook says it is not linked yet and offers to try again, without asking you to create a new key.",
+      "The arrow of the account menu, at the bottom of the sidebar, is a real icon you can see, and it turns when the menu is open. The arrows of tag lists and note details are larger too.",
     ] },
   },
   {
