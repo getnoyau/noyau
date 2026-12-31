@@ -176,13 +176,24 @@ inline() {
   while kill -0 $pid 2>/dev/null; do alive || { kill $pid; exit 1; }; sleep 0.5; done
   wait $pid
 }
+# What a run started, whatever process group it moved to: "timeout" and Playwright's vite each make their own, out of reach of a signal to the group.
+family() { ps -Ao pid=,ppid= | awk -v root="$1" '{kids[$2] = kids[$2] " " $1} END{q[n = 1] = root; for (i = 1; i <= n; i++) {print q[i]; m = split(kids[q[i]], k, " "); for (j = 1; j <= m; j++) q[++n] = k[j]}}'; }
+# SIGINT first: Playwright closes its vite on that signal only.
+stops() {
+  local signal i pids=
+  for signal in INT TERM KILL; do
+    pids="$(for i in $1 $pids; do family $i; done | sort -u)"
+    kill -$signal $pids 2>/dev/null
+    for i in 1 2 3 4 5 6 7 8 9 10; do kill -0 $pids 2>/dev/null || return 0; sleep 0.5; done
+  done
+}
 runs() {
   set -m
   "$@" <&0 6>&- 7>&- 9>&- &
   local pid=$!
   set +m
   while kill -0 $pid 2>/dev/null; do
-    alive || { kill -TERM -- -$pid; sleep 5; kill -KILL -- -$pid 2>/dev/null; exit 1; }
+    alive || { stops $pid; exit 1; }
     sleep 0.5
   done
   wait $pid

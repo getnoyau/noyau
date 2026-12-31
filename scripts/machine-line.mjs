@@ -18,7 +18,7 @@ function readScript([, , script, , ...args]) {
   return { kind, inner, command: inner };
 }
 
-/** The runs of the line, in order of arrival: { kind, isRunning, waitedSeconds, runningSeconds, folder, what }. processes: [{ pid, ppid, argv, seconds }], seconds since their start. */
+/** The runs of the line, in order of arrival: { kind, isRunning, waitedSeconds, runningSeconds, folder, what }. processes: [{ pid, ppid, group, argv, seconds }], seconds since their start. */
 export function readLine(processes) {
   const childrenOf = new Map();
   for (const process of processes) childrenOf.set(process.ppid, [...(childrenOf.get(process.ppid) || []), process]);
@@ -36,7 +36,9 @@ export function readLine(processes) {
       if (parent && parent.argv[2] === run.argv[2]) continue;
       let inner;
       ({ kind, inner, command } = readScript(run.argv));
-      started = (childrenOf.get(run.pid) || []).flatMap((child) => [child, ...(childrenOf.get(child.pid) || [])]).find(({ argv }) => argv[argv.indexOf("-c") + 1] === inner);
+      started = (childrenOf.get(run.pid) || []).flatMap((child) => [child, ...(childrenOf.get(child.pid) || [])])
+        // A run started is the head of a process group of its own; its text is gone once it starts with "exec".
+        .find(({ pid, ppid, group, argv }) => (group === pid && ppid === run.pid) || argv[argv.indexOf("-c") + 1] === inner);
     } else if (isOldLock(run)) {
       kind = "heavy";
       command = run.argv.slice(run.argv.findIndex((arg) => OLD_LOCK.test(arg)) + 1).join(" ");
@@ -75,7 +77,7 @@ function readProcesses() {
   return fs.readdirSync("/proc").filter((name) => /^\d+$/.test(name)).flatMap((name) => {
     try {
       const fields = fs.readFileSync(`/proc/${name}/stat`, "utf8").replace(/^.*\) /s, "").split(" ");
-      return [{ pid: Number(name), ppid: Number(fields[1]), seconds: uptime - Number(fields[19]) / TICKS_PER_SECOND, argv: fs.readFileSync(`/proc/${name}/cmdline`, "utf8").split("\0").slice(0, -1) }];
+      return [{ pid: Number(name), ppid: Number(fields[1]), group: Number(fields[2]), seconds: uptime - Number(fields[19]) / TICKS_PER_SECOND, argv: fs.readFileSync(`/proc/${name}/cmdline`, "utf8").split("\0").slice(0, -1) }];
     } catch { return []; /* ended meanwhile */ }
   });
 }

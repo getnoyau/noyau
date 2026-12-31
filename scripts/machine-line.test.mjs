@@ -24,13 +24,15 @@ test("line: the runs of every lane and of the older lock, who runs first, then b
     { pid: 31, ppid: 30, seconds: 1, argv: ["sleep", "0.5"] },
     { pid: 40, ppid: 1, seconds: 200, argv: ["flock", "/home/ci/.suite.lock", "bash", "-c", "cd ~/ci-d && npm ci"] },
     { pid: 50, ppid: 1, seconds: 5, argv: argvOf(asProofRun("exec node bin/merge-gate.mjs \"$1\"", '{"sha":"0123456789ab"}')) },
+    { pid: 55, ppid: 1, group: 55, seconds: 4, argv: argvOf(asProofRun("exec node bin/merge-gate.mjs \"$1\"", '{"sha":"ba9876543210"}')) },
+    { pid: 56, ppid: 55, group: 56, seconds: 3, argv: ["node", "bin/merge-gate.mjs", "{}"] },
     { pid: 60, ppid: 1, seconds: 5, argv: ["grep", "-E", "npm test|suite.lock"] },
   ];
   const runs = readLine(processes);
   assert.deepEqual(runs.map(({ kind, isRunning, waitedSeconds, runningSeconds, folder }) => [kind, isRunning, waitedSeconds, runningSeconds, folder]), [
-    ["heavy", true, 300, 100, "ci-a"], ["light", true, 60, 30, "ci-b"], ["heavy", false, 200, null, "ci-d"], ["heavy", false, 50, null, "ci-c"], ["proof", false, 5, null, ""],
+    ["heavy", true, 300, 100, "ci-a"], ["light", true, 60, 30, "ci-b"], ["proof", true, 1, 3, ""], ["heavy", false, 200, null, "ci-d"], ["heavy", false, 50, null, "ci-c"], ["proof", false, 5, null, ""],
   ]);
-  assert.equal(formatLine(runs, { idlePercent: 97, freeMb: 7000 }).split("\n")[0], "2 running, 3 waiting · processor 97 % idle · 7000 MB free");
+  assert.equal(formatLine(runs, { idlePercent: 97, freeMb: 7000 }).split("\n")[0], "3 running, 3 waiting · processor 97 % idle · 7000 MB free");
   assert.match(formatLine(runs, { idlePercent: 97, freeMb: 7000 }), /^runs {2}heavy 2 min \(waited 5 min\) +ci-a +npm run build, playwright x and 1 more x8$/m);
   assert.match(runs.at(-1).what, /proof or gate of 01234567/);
 });

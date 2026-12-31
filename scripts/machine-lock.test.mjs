@@ -236,6 +236,55 @@ for (const [entry, isSkipped] of [["shell", false], ["run", process.platform !==
   }
 }
 
+test("a run stopped before its end gets SIGINT first, then SIGTERM: Playwright closes its servers on SIGINT only", { skip: !hasFlock, timeout: 60_000 }, async (t) => {
+  const { home, shell } = fakeMachine(t);
+  const log = path.join(home, "signals");
+  const read = () => (fs.existsSync(log) ? fs.readFileSync(log, "utf8") : "");
+  fs.writeFileSync(path.join(home, "bin", "npm"), `#!${process.execPath}
+const { appendFileSync } = require("node:fs");
+const say = (text) => appendFileSync(${JSON.stringify(log)}, text + "\\n");
+process.on("SIGINT", () => { say("INT"); if (process.argv[2] === "ci") process.exit(130); });
+process.on("SIGTERM", () => { say("TERM"); process.exit(143); });
+setInterval(() => {}, 1000);
+say("up");
+`, { mode: 0o755 });
+  // "set -m" gives npm a process group of its own, as "timeout" does.
+  for (const [command, expected] of [["npm ci", "up\nINT\n"], ["npm test", "up\nINT\nTERM\n"], ["set -m; npm test & wait", "up\nINT\nTERM\n"]]) {
+    fs.rmSync(log, { force: true });
+    const run = shell(command);
+    await until(() => read() === "up\n");
+    run.child.kill("SIGTERM");
+    await until(() => spawnSync("flock", ["-n", path.join(home, ".suite.lock"), "true"]).status === 0);
+    assert.equal(read(), expected, command);
+  }
+});
+
+test("a run stopped before its end leaves nothing behind \"timeout\" or in a server with its own group, and touches nobody else's", { skip: !hasFlock, timeout: 60_000 }, async (t) => {
+  const { home, shell } = fakeMachine(t);
+  const servers = path.join(home, "servers");
+  const listed = () => (fs.existsSync(servers) ? fs.readFileSync(servers, "utf8").trim().split("\n").map(Number) : []);
+  const isAlive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
+  t.after(() => listed().filter(isAlive).forEach((pid) => process.kill(pid, "SIGKILL")));
+  // macOS has no timeout: this one makes a process group of its own too.
+  if (spawnSync("timeout", ["--version"]).status !== 0) fs.writeFileSync(path.join(home, "bin", "timeout"), "#!/bin/bash\nset -m\nshift\n\"$@\" &\nwait\n", { mode: 0o755 });
+  // Like Playwright with vite: the server is detached, and here its parent dies without closing it.
+  fs.writeFileSync(path.join(home, "bin", "npm"), `#!${process.execPath}
+const { spawn } = require("node:child_process");
+const server = spawn(process.execPath, ["-e", "require('node:http').createServer().listen(0, '127.0.0.1')"], { detached: true, stdio: "ignore" });
+require("node:fs").appendFileSync(${JSON.stringify(servers)}, server.pid + "\\n");
+process.on("SIGINT", () => process.exit(130));
+`, { mode: 0o755 });
+  const neighbour = shell(["--light", `${path.join(home, "bin", "npm")} start`]);
+  await until(() => listed().length === 1);
+  const run = shell("timeout 50 npm test");
+  await until(() => listed().length === 2);
+  run.child.kill("SIGTERM");
+  await until(() => !isAlive(listed()[1]));
+  assert.equal(isAlive(listed()[0]), true, "the server of another run is left alone");
+  neighbour.child.kill("SIGTERM");
+  await until(() => !isAlive(listed()[0]));
+});
+
 test("suites-vm.mjs run: a copy goes out while the machine is taken, with its stdin and exit code", { skip: !hasFlock || (process.platform !== "darwin" && "suites-vm.mjs runs on a Mac only"), timeout: 30_000 }, async (t) => {
   const { home, run, hold } = fakeMachine(t);
   fs.writeFileSync(path.join(home, "shot.txt"), "picture\n");
