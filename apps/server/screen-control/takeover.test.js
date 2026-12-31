@@ -57,6 +57,21 @@ test("a click on the reduced image presses the real pixel, and every action is l
   await session.close();
 });
 
+test("a long scroll turns the wheel step by step, so a busy page misses none, and stops halfway when the screen is taken back", async () => {
+  const { driver, session } = await openSession();
+  const turns = [];
+  driver.wheel = async () => { turns.push(performance.now()); };
+  await session.act("agent", { type: "scroll", deltaY: 500 });
+  assert.equal(turns.length, 5);
+  assert.ok(turns.slice(1).every((at, index) => at - turns[index] >= 15), `turns sent together: ${turns}`);
+
+  turns.length = 0;
+  driver.wheel = async () => { if (turns.push(0) === 3) session.setController("user"); };
+  await assert.rejects(session.act("agent", { type: "scroll", deltaY: 3000 }), /taken over/);
+  assert.equal(turns.length, 3);
+  await session.close();
+});
+
 test("Take back stops a running action at once and refuses the agent until it is given back", async () => {
   const { driver, session } = await openSession();
   const startedAtMs = Date.now();

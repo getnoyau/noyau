@@ -28,6 +28,8 @@ const MAX_WAIT_MS = 10_000;
 const MAX_CLICKS = 3;
 const NOTCH_PX = 100;
 const MAX_NOTCHES = 30;
+// A busy browser merges the wheel turns that arrive together, and moves by one screen at most for all of them.
+const NOTCH_GAP_MS = 25;
 const DRAG_STEPS = 20;
 const DRAG_STEP_MS = 12;
 // Toolkits need to see the pointer arrive before the button goes down.
@@ -784,6 +786,7 @@ export class ScreenSession {
       await this.rememberScreen(actor, action);
       const notches = Math.min(MAX_NOTCHES, Math.max(1, Math.round(Math.abs(deltaY) / NOTCH_PX)));
       for (let index = 0; index < notches; index += 1) {
+        if (index) await pause(NOTCH_GAP_MS);
         check();
         await this.driver.wheel(deltaY > 0 ? "down" : "up");
       }
