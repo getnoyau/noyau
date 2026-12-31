@@ -8127,7 +8127,6 @@
   "missionBrowser.vaultNeedsProject": "Vincula este agente a un proyecto para usar su bóveda.",
   "missionBrowser.vaultNotes": "Notas",
   "missionBrowser.vaultPassword": "Contraseña",
-  "missionBrowser.vaultPrivacy": "Guardado en la bóveda de este proyecto. El agente solo conoce el nombre de la entrada, nunca los valores.",
   "missionBrowser.vaultRecoveryCodes": "Códigos de recuperación",
   "missionBrowser.vaultTotp": "Clave de autenticación (TOTP)",
   "missionBrowser.vaultUrl": "Dirección",

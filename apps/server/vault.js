@@ -3,6 +3,7 @@
 import crypto from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
+import { siteOfEntry } from "./mission-browser/fill-site.js";
 import { projectExecFile } from "./project-exec.js";
 import { openConfined } from "./safe-file.js";
 import { writeJsonAtomic } from "./json-file.js";
@@ -72,6 +73,10 @@ export function upsertEnv(content, key, value) {
 function gitIgnored(dir, file) {
   return projectExecFile("git", ["-C", dir, "check-ignore", "-q", "--", file], { timeout: 5000 }).then(() => "ignored", (error) => (error.code === 1 ? "tracked" : "no-repo"));
 }
+
+// An agent gives an address to a new entry only: a value is typed on the entry's site alone (mission-browser/fill-site.js), so
+// changing the address of one that holds values would send them elsewhere.
+const depositedUrl = (existing, url) => (existing?.filled?.length || existing?.fileNames?.length ? undefined : url || undefined);
 
 export class VaultService {
   constructor({ dataDir, now = () => Date.now(), idleMs = VAULT_IDLE_MS, kdf = KDF }) {
@@ -294,7 +299,11 @@ export class VaultService {
   async names(profileId) {
     const vault = await this.read(profileId);
     if (!vault) return { initialized: false, entries: [] };
-    const entries = vault.entries.map((entry) => ({ id: entry.id, service: entry.service, secrets: entry.secretNames, missing: entry.secretNames.filter((name) => !(entry.filled || []).includes(name)), files: entry.fileNames || [] }));
+    const state = this.session(profileId);
+    // Known while the vault is open only: nothing of such an entry is typed in a page.
+    const key = state && opensVault(state.key, vault) ? state.key : null;
+    const lacksAddress = (entry) => { const data = key && entry.data ? readable(key, entry) : null; return Boolean(data) && !siteOfEntry(data.url); };
+    const entries = vault.entries.map((entry) => ({ id: entry.id, service: entry.service, secrets: entry.secretNames, missing: entry.secretNames.filter((name) => !(entry.filled || []).includes(name)), files: entry.fileNames || [], ...(lacksAddress(entry) ? { noAddress: true } : {}) }));
     // Saved while locked: listed (names only) as soon as it is written, merged into its entry at the next unlock.
     for (const pending of vault.pending || []) {
       const same = entries.find((entry) => entry.service.toLowerCase() === pending.service.toLowerCase());
@@ -305,7 +314,7 @@ export class VaultService {
         same.secrets = [...new Set([...same.secrets, ...pending.secretNames])]; same.missing = same.missing.filter((name) => !pending.secretNames.includes(name)); same.pending = true;
       } else entries.push({ id: pending.id, service: pending.service, secrets: pending.secretNames, missing: [], files: [], pending: true, waiting: pending.secretNames });
     }
-    return { initialized: true, unlocked: Boolean(this.session(profileId)), entries };
+    return { initialized: true, unlocked: Boolean(state), entries };
   }
 
   async entries(profileId, token) {
@@ -526,7 +535,7 @@ export class VaultService {
       if (state) {
         const existing = vault.entries.find((entry) => entry.service.toLowerCase() === service.toLowerCase());
         const stage = newStage();
-        const { entry, created } = this.applyInput(this.keyOf(profileId, vault, state), vault, { ...input, service: existing?.service || service, id: existing?.id }, { stage, actor: agent || "agent" });
+        const { entry, created } = this.applyInput(this.keyOf(profileId, vault, state), vault, { ...input, url: depositedUrl(existing, input.url), service: existing?.service || service, id: existing?.id }, { stage, actor: agent || "agent" });
         await this.persist(profileId, vault, stage);
         await this.log(profileId, { action: created ? "create" : "update", actor: agent || "agent", via, entryId: entry.id, service, changed: secretNames });
         return { id: entry.id, service, pending: false };
@@ -587,7 +596,7 @@ export class VaultService {
         const existing = vault.entries.find((entry) => entry.service.toLowerCase() === item.service.toLowerCase());
         // The entry it belongs to is unreadable: it waits, and the others still join theirs.
         if (existing && !readable(key, existing)) { kept.push(item); continue; }
-        const { entry } = this.applyInput(key, vault, { ...data, username: data.username || undefined, url: data.url || undefined, notes: data.notes || undefined, service: existing?.service || item.service, id: existing?.id }, { stage });
+        const { entry } = this.applyInput(key, vault, { ...data, username: data.username || undefined, url: depositedUrl(existing, data.url), notes: data.notes || undefined, service: existing?.service || item.service, id: existing?.id }, { stage });
         merged.push({ entryId: entry.id, service: item.service });
       }
       vault.pending = kept;
@@ -620,17 +629,20 @@ export class VaultService {
   }
 
   // Hands one value to a server-side consumer (the mission browser types it into a page): never returned to the caller.
-  async useValue(profileId, { entry: ref, name, agent = null, purpose = "browser" }, consume) {
+  // assertUsable({ id, service, url }): throws when this value may not go where it is about to; what it returns is the site, for the log.
+  async useValue(profileId, { entry: ref, name, agent = null, purpose = "browser", assertUsable = null }, consume) {
     const state = this.session(profileId);
     if (!state) throw locked();
     const vault = await this.read(profileId);
     const entries = vault?.entries || [];
     const entry = entries.find((item) => item.id === ref) || entries.find((item) => item.service.toLowerCase() === String(ref || "").toLowerCase());
     if (!entry) throw vaultError(`No entry "${ref}" in this project's vault.`, 404);
-    const value = openEntry(this.keyOf(profileId, vault, state), entry).values?.[name];
+    const data = openEntry(this.keyOf(profileId, vault, state), entry);
+    const value = data.values?.[name];
     if (value === undefined) throw vaultError(`"${name}" is not set for ${entry.service}: ask the founder to fill it in.`, 404);
+    const site = await assertUsable?.({ id: entry.id, service: entry.service, url: data.url || "" });
     await consume(value);
-    await this.log(profileId, { action: purpose, actor: agent || "agent", entryId: entry.id, service: entry.service, secret: name });
+    await this.log(profileId, { action: purpose, actor: agent || "agent", entryId: entry.id, service: entry.service, secret: name, ...(site ? { site } : {}) });
     return { service: entry.service, secret: name };
   }
 

@@ -625,9 +625,9 @@ export class ComputerTab extends LentTab {
 
   // The value goes from the vault to the keyboard only.
   // On the real screen the agent sees what is typed: a generated password, like a vault sign-in, goes into a password field only.
-  async typeSecret(actor, selector, value, { isPasswordOnly = false, isGenerated = false } = {}) {
+  async typeSecret(actor, selector, value, { isPasswordOnly = false, isGenerated = false, assertPlace = null, note = "" } = {}) {
     const session = await this.session({ isActing: true });
-    await session.fillSecretAt(selector ? (await this.target(selector, FIELD_TAGS)).point : null, value, { isPasswordOnly: isPasswordOnly || isGenerated });
+    await session.fillSecretAt(selector ? (await this.target(selector, FIELD_TAGS)).point : null, value, { isPasswordOnly: isPasswordOnly || isGenerated, ...(assertPlace ? { assertPlace } : {}), ...(note ? { note } : {}) });
   }
 
   async captureSecret(actor, { name, secret, selector, shape }, store) {

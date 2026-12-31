@@ -1012,7 +1012,9 @@ export class ScreenSession {
   // The agent's own `fill-secret`: the server types a vault value (or a generated password) into the field under `point`,
   // even a password field. The value never enters the log, a step or a reply. Same guards as any other action.
   // isPasswordOnly: nothing is typed unless the field that has the focus is a password field.
-  fillSecretAt(point, value, { isPasswordOnly = false } = {}) {
+  // assertPlace(address): throws when this page may not get the value; asked last, for the click or the wait can change the page.
+  // note: the entry and its site, for the log.
+  fillSecretAt(point, value, { isPasswordOnly = false, assertPlace = null, note = "" } = {}) {
     const run = this.queue.then(async () => {
       this.assertCanAct("agent");
       this.assertResumed();
@@ -1032,9 +1034,10 @@ export class ScreenSession {
           await pause(FOCUS_SETTLE_MS);
         }
         if (isPasswordOnly && !await this.driver.isPasswordFocused().catch(unreadable)) throw httpError(NOT_A_PASSWORD_FIELD, 403);
+        if (assertPlace) assertPlace((await this.driver.readPage?.().catch(() => null))?.url || "");
         check();
         await this.driver.type(String(value), async () => check());
-        this.logStep("agent", "fill-secret");
+        this.logStep("agent", "fill-secret", note ? { note } : {});
         this.logUnasked();
       } finally {
         await this.driver.releaseAll().catch(() => {});

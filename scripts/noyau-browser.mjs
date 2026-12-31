@@ -40,7 +40,9 @@ const USAGE = `Usage: node scripts/noyau-browser.mjs <command>
                            save a new strong password to the project vault, then type it into the field
                            (vault locked: kept sealed until the next unlock); you only get the entry name
   fill-secret --name <ENTRY> [--secret password] [--selector css]
-                           type a value from the project vault (unlocked) without seeing it
+                           type a value from the project vault (unlocked) without seeing it, only on the site
+                           written in the entry's URL; a password goes in a password field only. An entry with no URL
+                           is refused: ask the owner once to fill it in
   save-secret --name <ENTRY> --secret <NAME> [--selector <css>]
                            store the key the page shows (API key, client secret) in the project vault under ENTRY / NAME,
                            without seeing it: read masks keys. Without a selector, the only key in the page's text;

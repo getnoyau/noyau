@@ -359,6 +359,21 @@ test("the live view forgets the desktop once the screen locks, says so, and show
   assert.deepEqual(watch().seen, ["open"], "without an answer about the lock, no old picture either");
 });
 
+test("a page that changes between the check and the keyboard gets nothing", async (t) => {
+  const page = { url: "https://shop.example/login" };
+  const { session, seen } = await sessionOn(t, [shop], { readPage: async () => { if (page.url === null) throw new Error("no answer"); return page; } });
+  const fill = () => session.fillSecretAt({ x: 300, y: 300 }, "vault-value", { note: "SHOP · shop.example", assertPlace: (url) => { if (url !== "https://shop.example/login") throw new Error(`refused on ${url || "nothing"}`); } });
+  page.url = "https://evil.test/";
+  await assert.rejects(fill(), /refused on https:\/\/evil/);
+  page.url = null;
+  await assert.rejects(fill(), /refused on nothing/);
+  assert.ok(!seen.includes("type"));
+  page.url = "https://shop.example/login";
+  await fill();
+  assert.ok(seen.includes("type"));
+  assert.equal(session.steps.at(-1).note, "SHOP · shop.example");
+});
+
 test("a password held to password fields is typed only once such a field has the focus", async (t) => {
   let isPassword = false;
   const { session, seen } = await sessionOn(t, [shop], { isPasswordFocused: async () => { if (isPassword === null) throw new Error("no answer"); return isPassword; } });

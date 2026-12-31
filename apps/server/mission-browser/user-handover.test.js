@@ -24,6 +24,7 @@ function fakeSession({ sessionId = "own-agent", now = () => 1_700_000_000_000 } 
     url: () => "https://signup.example/register",
     keyboard: { type: async (text) => typed.push({ text }) },
     fill: async (selector, text) => typed.push({ selector, text }),
+    locator: (selector) => ({ first: () => ({ elementHandle: async () => ({ evaluate: async () => true, fill: async (text) => typed.push({ selector, text }) }) }) }),
     isClosed: () => false,
     evaluate: async () => ({ title: "Register", text: "Create your account", html: "" }),
     frames: () => [],

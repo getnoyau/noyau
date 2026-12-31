@@ -124,7 +124,7 @@ export function VaultSheet({ api, browser, session, canGenerate = true, onClose 
   return (
     <form className="mission-browser-sheet" role="dialog" aria-label={tr("missionBrowser.saveToVault")} onSubmit={save} data-testid="mission-browser-vault-sheet">
       {head}
-      <p className="mission-browser-muted">{tr("missionBrowser.vaultPrivacy")}</p>
+      <p className="mission-browser-muted">{tr("missionBrowser.vaultStored")}</p>
       <label className="mission-browser-field"><span>{tr("missionBrowser.vaultEntryName")}</span><input value={form.name} onChange={set("name")} placeholder="INSTAGRAM_NOYAU" autoCapitalize="characters" autoCorrect="off" spellCheck={false} required /></label>
       <div className="mission-browser-field-pair">
         <label className="mission-browser-field"><span>{tr("missionBrowser.vaultUsername")}</span><input value={form.username} onChange={set("username")} autoComplete="off" autoCapitalize="off" autoCorrect="off" spellCheck={false} /></label>

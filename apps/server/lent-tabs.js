@@ -443,9 +443,10 @@ export class LentTab {
     return saved ? { name: draft.name, filled: true, saved: true, pending: stored.pending } : { name: draft.name, filled: true, saved: false, reason: stored.error };
   }
 
-  async fillFromVault(actor, { entry, secret = "password", selector, isPasswordOnly = false }, useValue) {
+  // site.assertPlace(address), site.note(): see fillSecretAt (screen-control/session.js); the extension types in one step.
+  async fillFromVault(actor, { entry, secret = "password", selector, isPasswordOnly = false, site = null }, useValue) {
     this.assertAgentCanAct(actor);
-    const result = await useValue({ entry, name: secret }, (value) => this.typeSecret(actor, selector, value, { isPasswordOnly }));
+    const result = await useValue({ entry, name: secret }, (value) => this.typeSecret(actor, selector, value, { isPasswordOnly, ...(site ? { assertPlace: site.assertPlace, note: site.note() } : {}) }));
     this.logStep(actor, "fill-secret", { name: result.service, secrets: [result.secret], selector: selector ? String(selector) : undefined });
     this.changed();
     return { name: result.service, secret: result.secret, filled: true };

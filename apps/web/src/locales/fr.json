@@ -8127,7 +8127,6 @@
   "missionBrowser.vaultNeedsProject": "Rattache cet agent à un projet pour utiliser son coffre.",
   "missionBrowser.vaultNotes": "Notes",
   "missionBrowser.vaultPassword": "Mot de passe",
-  "missionBrowser.vaultPrivacy": "Stocké dans le coffre de ce projet. L'agent ne connaît que le nom de l'entrée, jamais les valeurs.",
   "missionBrowser.vaultRecoveryCodes": "Codes de récupération",
   "missionBrowser.vaultTotp": "Clé d'authentification (TOTP)",
   "missionBrowser.vaultUrl": "Adresse",

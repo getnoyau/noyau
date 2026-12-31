@@ -10,7 +10,7 @@ export function addressWithoutClosedProject(href, { view, projectId }) {
   const url = new URL(href);
   const named = projectFromAddress(url.search);
   if (!named || (view === "projects" && named === projectId)) return null;
-  url.searchParams.delete("project");
+  for (const name of ["project", "tab", "entry"]) url.searchParams.delete(name);
   return `${url.pathname}${url.search}${url.hash}`;
 }
 

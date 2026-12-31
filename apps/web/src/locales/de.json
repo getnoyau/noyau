@@ -8127,7 +8127,6 @@
   "missionBrowser.vaultNeedsProject": "Ordne diesen Agenten einem Projekt zu, um dessen Tresor zu nutzen.",
   "missionBrowser.vaultNotes": "Notizen",
   "missionBrowser.vaultPassword": "Passwort",
-  "missionBrowser.vaultPrivacy": "Im Tresor dieses Projekts gespeichert. Der Agent erfährt nur den Namen des Eintrags, nie die Werte.",
   "missionBrowser.vaultRecoveryCodes": "Wiederherstellungscodes",
   "missionBrowser.vaultTotp": "Authenticator-Schlüssel (TOTP)",
   "missionBrowser.vaultUrl": "Adresse",

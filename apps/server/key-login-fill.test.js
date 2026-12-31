@@ -100,10 +100,11 @@ test("the isolated browser types the password in a password input only, and need
   const session = new MissionBrowserSession({ sessionId: AGENT, browser: null, dir: "/nonexistent", now: Date.now });
   const typed = [];
   let isPassword = true;
+  let failure = null;
   session.page = {
     url: () => SITE, isClosed: () => false, frames: () => [], keyboard: { type: async (text) => typed.push(["focused", text]) },
     fill: async (selector, text) => { typed.push([selector, text]); },
-    locator: (selector) => ({ first: () => ({ elementHandle: async () => ({ evaluate: async () => isPassword, fill: async (text) => { typed.push([selector, text]); } }) }) }),
+    locator: (selector) => ({ first: () => ({ elementHandle: async () => ({ evaluate: async () => isPassword, fill: async (text) => { if (failure) throw new Error(failure(text)); typed.push([selector, text]); } }) }) }),
   };
   const { fill, used } = await serve(t, { isolated: session });
   assert.equal((await fill({ selector: undefined })).status, 400, "never what happens to have the focus");
@@ -116,7 +117,7 @@ test("the isolated browser types the password in a password input only, and need
   assert.deepEqual(used, ["password"]);
 
   // Playwright quotes the value in the error of a fill that fails.
-  session.page.fill = async (_selector, text) => { throw new Error(`Timeout 30000ms exceeded. Call log: fill("${text}")`); };
+  failure = (text) => `Timeout 30000ms exceeded. Call log: fill("${text}")`;
   const failed = await fill({ secret: "email", selector: "#email" });
   assert.equal(failed.status, 409, failed.text);
 });
@@ -128,7 +129,9 @@ test("the founder's Chrome through the screen: nothing typed unless the address 
   const screen = { controller: "agent", isPasswordAsked: async () => false, browserWindows: async () => null, act: async () => ({ page }), fillSecretAt: async (point, _value, options) => { fills.push([point, options]); } };
   const { fill } = await serve(t, { lent: tab });
   assert.equal((await fill({ selector: "@120,340" })).status, 200);
-  assert.deepEqual(fills, [[{ x: 120, y: 340 }, { isPasswordOnly: true }]]);
+  const [[point, { assertPlace, ...options }]] = fills;
+  assert.deepEqual([point, options], [{ x: 120, y: 340 }, { isPasswordOnly: true, note: "INSTAGRAM_ATLAS · www.instagram.com" }]);
+  assert.throws(() => assertPlace("https://evil.example/login"), /refused on evil\.example/);
   page = { note: "The accessibility service did not answer: use screenshots.", controls: [] };
   const unread = await fill({ selector: "@120,340" });
   assert.equal(unread.status, 409);

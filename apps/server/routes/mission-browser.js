@@ -12,6 +12,8 @@ import path from "node:path";
 import { createRouter } from "./router.js";
 import { validSessionId } from "../tmux.js";
 import { secretShape } from "../../../packages/shared/access-services.js";
+import { ADDRESS_LOST, NO_FIELD, TOTP_REFUSED, isPasswordName, isTotpName, siteOfEntry, siteRefusal } from "../mission-browser/fill-site.js";
+import { DENIED_SITE, deniedSite } from "../screen-control/deny.js";
 import { maskError, maskForAgent, plainAddress, setCreatesKey } from "../mission-browser/secret-mask.js";
 import { BAD_ENTRY_NAME, credentialEntry, validEntryName } from "../mission-browser/secrets.js";
 import { missionBrowserUrl } from "../mission-browser/session.js";
@@ -25,14 +27,16 @@ const MAX_UPLOAD_BYTES = 15 * 1024 * 1024;
 const SECRET_FIELD = /^[A-Za-z][\w.:/-]{0,63}$/;
 
 export const NO_PICTURES = "Pictures of the page are off for an agent that creates a key: use read, and ask the founder for what it does not show.";
-// fillRefusal(sessionId, { entry, secret, url }): why such an agent may not type that vault value on this page, or null.
+// fillRefusal(sessionId, { entry, secret, url }): why the agent of a key may not type that vault value on this page, or null. Any
+// other agent is held to the address of the entry (mission-browser/fill-site.js).
 // isCreatingKey(sessionId): this agent was started by "Create it for me" (access-setup.js), whether it is done or not.
 // vault and vaultProject are optional: without them "Save to vault" answers 503.
+// askForAddress({ profileId, projectId }, { id, service }): asks the owner once for the address a vault entry lacks; true when asked.
 // notifyAsk(sessionId, ask) pushes "Your turn in the browser" to the owner's devices.
 // prefersExtension(sessionId, url): this page is read line by line, which only Noyau for Chrome does, even when computer control is on.
 // claimPress: what the agent of an answer under our own post may click, type and press (comments/claim-press.js).
 // tellAgent(sessionId, url): the user handed the mission browser back after taking it over without an ask.
-export function missionBrowserRoutes({ missionBrowsers, lentTabs = null, computerBrowser = null, sendGuard = null, prefersExtension = () => false, claimPress = { act: (_sessionId, action, perform) => perform(action) }, primaryProfileId, profileUploadDir, sessionVisible, store, vault = null, vaultProject = () => null, isCreatingKey = () => false, fillRefusal = () => null, notifyAsk = async () => {}, notifyConfirm = async () => {}, tellAgent = () => {} }) {
+export function missionBrowserRoutes({ missionBrowsers, lentTabs = null, computerBrowser = null, sendGuard = null, prefersExtension = () => false, claimPress = { act: (_sessionId, action, perform) => perform(action) }, primaryProfileId, profileUploadDir, sessionVisible, store, vault = null, vaultProject = () => null, isCreatingKey = () => false, fillRefusal = () => null, askForAddress = async () => false, notifyAsk = async () => {}, notifyConfirm = async () => {}, tellAgent = () => {} }) {
   const router = createRouter();
   // The computer tab (the founder's Chrome through the screen) answers like a lent tab: one set of routes for both.
   const lentOf = (sessionId) => computerBrowser?.get(sessionId) || lentTabs?.get(sessionId) || null;
@@ -421,16 +425,36 @@ export function missionBrowserRoutes({ missionBrowsers, lentTabs = null, compute
     if (body.generate === false) {
       if (!vault) throw httpError("The vault is not available on this server.", 503);
       const scope = vaultScopeOf(request, sessionId);
-      // The agent picks the field: its password never goes in a text box, where the page could show or publish it.
-      let isPasswordOnly = false;
-      if (actor === "agent" && isCreatingKey(sessionId)) {
-        if (!String(body.selector || "").trim()) throw httpError("Name the field to fill: --selector <css>, or the label that read shows.", 400);
-        const refusal = fillRefusal(sessionId, { entry: body.name, secret: body.secret || "password", url: await session.addressNow() });
-        if (refusal) throw httpError(refusal, 403);
-        isPasswordOnly = (body.secret || "password") === "password";
-      }
+      const secret = body.secret || "password";
       const agent = store.get(sessionId)?.name || sessionId;
-      return session.fillFromVault(actor, { entry: body.name, secret: body.secret || "password", selector: body.selector, isPasswordOnly }, (ref, consume) => vault.useValue(scope, { ...ref, agent, purpose: "browser-fill" }, consume));
+      if (actor !== "agent") return session.fillFromVault(actor, { entry: body.name, secret, selector: body.selector }, (ref, consume) => vault.useValue(scope, { ...ref, agent, purpose: "browser-fill" }, consume));
+      if (isTotpName(secret)) throw httpError(TOTP_REFUSED, 403);
+      // The agent picks the field: its password never goes in a text box, where the page could show or publish it.
+      const isPasswordOnly = isPasswordName(secret);
+      const isForKey = isCreatingKey(sessionId);
+      // On the real screen the focus is seen, and a password goes in a password field only; elsewhere the field is named.
+      const selector = String(body.selector || "").trim() || (isPasswordOnly && !isForKey && browserKindOf(sessionId) !== "computer" ? "input[type='password']" : "");
+      if (!selector && (isForKey || !isPasswordOnly)) throw httpError(NO_FIELD, 400);
+      let used = null;
+      let isAsked = false;
+      const refusalOn = (url) => (isForKey ? (deniedSite(url) ? DENIED_SITE : fillRefusal(sessionId, { entry: body.name, secret, url })) : siteRefusal(used, url, { isAsked }));
+      const assertPlace = (url) => {
+        if (!url) throw httpError(ADDRESS_LOST, 409);
+        const refusal = refusalOn(url);
+        if (!refusal) return new URL(url).hostname;
+        throw httpError(refusal, 403);
+      };
+      // The logins of a key's agent are known by name: refused before the vault is opened.
+      let host = isForKey ? assertPlace(await session.addressNow()) : "";
+      const assertUsable = async (entry) => {
+        used = entry;
+        const url = await session.addressNow();
+        if (!isForKey && !siteOfEntry(entry.url) && !deniedSite(url)) isAsked = await Promise.resolve(askForAddress(store.get(sessionId) || {}, entry)).catch(() => false);
+        host = assertPlace(url);
+        return host;
+      };
+      const site = { assertPlace, note: () => `${used?.service || body.name} · ${host}` };
+      return session.fillFromVault(actor, { entry: body.name, secret, selector: selector || undefined, isPasswordOnly, site }, (ref, consume) => vault.useValue(scope, { ...ref, agent, purpose: "browser-fill", assertUsable }, consume));
     }
     // Saved to the project vault before it is typed (sealed until the next unlock when locked); the draft is only a fallback.
     const scope = vault && store.get(sessionId)?.projectId ? vaultScopeOf(request, sessionId) : null;

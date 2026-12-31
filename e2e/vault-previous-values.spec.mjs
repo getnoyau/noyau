@@ -21,7 +21,7 @@ let closing = [];
 test.afterEach(async () => { for (const close of closing.reverse()) await close(); closing = []; });
 
 /** The project's vault screen in front of the real vault routes, on a made-up vault: Stripe edited once, GitHub untouched. */
-async function openVault(page, { theme = "noyau", width = 1280, fill } = {}) {
+async function openVault(page, { theme = "noyau", width = 1280, fill, addressOf = null } = {}) {
   await page.setViewportSize({ width, height: 844 });
   const dataDir = await fs.mkdtemp(path.join(os.tmpdir(), "vault-e2e-"));
   const vault = new VaultService({ dataDir, kdf: { N: 2 ** 10, r: 8, p: 1 } });
@@ -34,7 +34,7 @@ async function openVault(page, { theme = "noyau", width = 1280, fill } = {}) {
   const { token } = await vault.setup(scope, PASSWORD);
   const { id } = await vault.save(scope, token, { service: "Stripe", username: "old@example.com", url: "https://stripe.example.com", notes: "Billing account", values: { "api key": OLD_KEY, webhook: "made-up-hook" }, files: [text("key.p8", "old file")] });
   await vault.save(scope, token, { id, service: "Stripe", username: "new@example.com", values: { "api key": "made-up-new-value" }, remove: ["webhook"], files: [text("key.p8", "new file")] });
-  await vault.save(scope, token, { service: "GitHub", username: "me@example.com", values: { password: "made-up-password" } });
+  const { id: gitHubId } = await vault.save(scope, token, { service: "GitHub", username: "me@example.com", values: { password: "made-up-password" } });
   await fill?.({ vault, scope, token });
 
   await mockApi(page, { profile: { id: "owner", name: "Alex", theme, primary: true, hasPassword: true }, projects: [{ id: "p1", name: "Atlas", cwd: "/test" }], respond: async (pathname, route, url) => {
@@ -45,9 +45,11 @@ async function openVault(page, { theme = "noyau", width = 1280, fill } = {}) {
     const answer = await fetch(`http://127.0.0.1:${server.address().port}${pathname}${url.search}`, { method: request.method(), headers, body: request.postData() ?? undefined });
     return reply(answer.status, await answer.json());
   } });
-  await page.goto("/?view=projects");
-  await page.locator(".pw-card-open", { hasText: "Atlas" }).click();
-  await page.getByRole("button", { name: "Vault", exact: true }).click();
+  await page.goto(addressOf ? addressOf(gitHubId) : "/?view=projects");
+  if (!addressOf) {
+    await page.locator(".pw-card-open", { hasText: "Atlas" }).click();
+    await page.getByRole("button", { name: "Vault", exact: true }).click();
+  }
   await page.locator(".vault-lock input").fill(PASSWORD);
   await page.locator(".vault-lock button").click();
   const card = (service) => page.locator(".vault-card", { hasText: service });
@@ -200,5 +202,21 @@ for (const theme of ["noyau", "light"]) for (const width of [1280, 390]) {
     await ask.getByRole("button", { name: "Delete permanently" }).click();
     await expect(lost).toHaveCount(0);
     expect((await values(opened)).entries.map((entry) => [entry.service, Boolean(entry.isExposed)]).sort()).toEqual([["GitHub", false], ["Mailer", false], ["Stripe", false]]);
+  });
+}
+
+for (const width of [1280, 390]) {
+  test(`the notification about a missing address opens that entry on its URL, once unlocked, ${width}`, async ({ page }) => {
+    const opened = await openVault(page, { width, addressOf: (entryId) => `/?view=projects&project=p1&tab=vault&entry=${entryId}` });
+    const url = page.locator(".vault-editor").getByLabel("URL");
+    await expect(url).toBeFocused();
+    await expect(page.locator(".vault-editor")).toContainText("Put the address of this account's own sign-in page");
+    await waitForAnimations(page);
+    await page.screenshot({ path: shotPath(`vault-address-asked-${width}.png`) });
+    expect(await auditUi(page, { scope: ".vault-view" })).toEqual([]);
+    await url.fill("https://github.example.com/login");
+    await page.locator(".vault-editor").getByRole("button", { name: "Save", exact: true }).click();
+    await expect(page.locator(".vault-editor")).toHaveCount(0);
+    await expect.poll(async () => (await values(opened)).entries.find((entry) => entry.service === "GitHub").url).toBe("https://github.example.com/login");
   });
 }

@@ -9,6 +9,7 @@ import { downloadBase64, fromBase64, toBase64 } from "./vault-bytes.js";
 import { VaultTransferPanel } from "./vault-transfer.jsx";
 import { BitwardenExportSheet } from "./vault-bitwarden-sheet.jsx";
 import { DeletedList, DeleteEntryDialog, ExposedNotice, PreviousValuesDialog, deletedEntries, withKeptRoom } from "./vault-kept.jsx";
+import { onVaultEntryAsked, takeVaultEntry } from "./vault-entry-target.js";
 import { TodoCardMenu } from "./todo-card-menu.jsx";
 
 // Vault session tokens, one per project: in memory only, lost on page reload.
@@ -105,7 +106,7 @@ function FileRow({ entry, file, call, onError }) {
   </div>;
 }
 
-function EntryEditor({ entry, call, onDone, refused }) {
+function EntryEditor({ entry, call, onDone, refused, asksUrl = false }) {
   const stillOpen = useStillOpen();
   const [form, setForm] = useState(() => ({ service: entry?.service || "", username: entry?.username || "", url: entry?.url || "", notes: entry?.notes || "" }));
   const [secrets, setSecrets] = useState(() => entry?.secrets.length ? entry.secrets.map((secret) => ({ name: secret.name, original: secret.name, filled: secret.filled, value: "" })) : [{ name: tr("vault.password"), value: "", filled: false }]);
@@ -170,7 +171,7 @@ function EntryEditor({ entry, call, onDone, refused }) {
     <div className="vault-grid">
       <label>{tr("common.service")}<input value={form.service} onChange={set("service")} placeholder="YouTube, Instagram, Google Cloud…" autoComplete="off" data-bwignore="true" data-1p-ignore="true" data-lpignore="true" autoFocus required /></label>
       <label>{tr("common.login")}<input value={form.username} onChange={set("username")} autoComplete="off" data-bwignore="true" data-1p-ignore="true" data-lpignore="true" placeholder={tr("vault.emailUsername")} /></label>
-      <label>{tr("common.url")}<input value={form.url} onChange={set("url")} autoComplete="off" data-bwignore="true" data-1p-ignore="true" data-lpignore="true" placeholder="https://" /></label>
+      <label>{tr("common.url")}<input value={form.url} onChange={set("url")} autoFocus={asksUrl} autoComplete="off" data-bwignore="true" data-1p-ignore="true" data-lpignore="true" placeholder="https://" />{asksUrl && <small>{tr("vault.urlAsked")}</small>}</label>
     </div>
     <label>{tr("common.notes")}<textarea rows={2} value={form.notes} onChange={set("notes")} /></label>
     <div className="vault-editor-secrets">
@@ -252,6 +253,14 @@ export default function VaultView({ api, project }) {
 
   useEffect(() => { if (status?.unlocked && tab === "log") call("/log").then((result) => setLog(result.events || [])).catch(() => {}); }, [tab, status?.unlocked, call]);
 
+  // A notification asked for the address of one entry: it opens as soon as the vault is unlocked.
+  const [urlAskedOf, setUrlAskedOf] = useState(null);
+  useEffect(() => {
+    const open = () => { const entry = takeVaultEntry(project.id, entries); if (entry) { setTab("entries"); setEditing(entry); setUrlAskedOf(entry.id); } };
+    open();
+    return onVaultEntryAsked(open);
+  }, [project.id, entries]);
+
   const readableEntries = entries.filter((entry) => !entry.isUnreadable);
   const visible = entries.filter((entry) => (!query || `${entry.service} ${entry.username} ${entry.url} ${entry.notes}`.toLowerCase().includes(query.toLowerCase())))
     .sort((a, b) => Number(Boolean(b.requestedBy)) - Number(Boolean(a.requestedBy)) || a.service.localeCompare(b.service));
@@ -301,7 +310,7 @@ export default function VaultView({ api, project }) {
     </div>
     <RefusedSaves saves={refused} />
     {error && <div className="vault-error" onClick={() => setError("")}>{error}</div>}
-    {editing && <EntryEditor key={editing.id || "new"} entry={editing.id ? editing : null} call={call} refused={refused} onDone={(saved) => { setEditing((current) => (current === editing ? null : current)); if (saved) load(); }} />}
+    {editing && <EntryEditor key={editing.id || "new"} entry={editing.id ? editing : null} call={call} refused={refused} asksUrl={Boolean(editing.id) && urlAskedOf === editing.id} onDone={(saved) => { setEditing((current) => (current === editing ? null : current)); if (saved) load(); }} />}
     {tab === "entries" && <>
       {!visible.length && !editing && <div className="vault-empty">{entries.length ? tr("vault.noMatchingEntry") : tr("vault.vaultEmptyAddFirstLogin")}</div>}
       <div className="vault-list">

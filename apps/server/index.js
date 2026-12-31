@@ -280,6 +280,7 @@ import { sessionChangeRoutes } from "./routes/session-changes.js";
 import { sessionClaudeAccountRoutes } from "./routes/session-claude-account.js";
 import { sessionEngineRoutes } from "./routes/session-engine.js";
 import { sessionPreviewRoutes } from "./routes/session-preview.js";
+import { createAddressNotice } from "./mission-browser/address-notice.js";
 import { missionBrowserRoutes } from "./routes/mission-browser.js";
 import { MissionBrowsers } from "./mission-browser/manager.js";
 import { missionBrowserUrl } from "./mission-browser/session.js";
@@ -4226,6 +4227,7 @@ setInterval(async () => {
 }, 60_000).unref();
 for (const signal of ["SIGTERM", "SIGINT"]) process.prependOnceListener(signal, () => { lentTabs.close(); return missionBrowsers.closeAll(); });
 app.use(missionBrowserRoutes({
+  askForAddress: createAddressNotice({ settings: featureStore, notify: inboxNotify }),
   isCreatingKey, fillRefusal: (sessionId, fill) => accessSetups.fillRefusal(agentNames(sessionId), fill),
   sendGuard: commentSendGuard,
   claimPress,

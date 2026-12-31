@@ -455,17 +455,23 @@ export class MissionBrowserSession {
   }
 
   // The element itself, not its selector: a page that changes meanwhile cannot put another field in its place.
+  fieldOf(selector) {
+    return this.page.locator(String(selector)).first().elementHandle({ timeout: 5000 }).catch(() => null);
+  }
+
   async passwordField(selector) {
-    const field = await this.page.locator(String(selector)).first().elementHandle({ timeout: 5000 }).catch(() => null);
+    const field = await this.fieldOf(selector);
     const isPassword = await field?.evaluate((node) => node.matches("input[type='password']") && globalThis === globalThis.top).catch(() => false);
     if (!isPassword) throw httpError(NOT_A_PASSWORD_FIELD, 403);
     return field;
   }
 
   // Types a value the vault hands over (fillFromVault never returns it): the agent gets the names back.
-  async fillFromVault(actor, { entry, secret = "password", selector, isPasswordOnly = false }, useValue) {
+  async fillFromVault(actor, { entry, secret = "password", selector, isPasswordOnly = false, site = null }, useValue) {
     this.assertCanAct(actor);
-    const field = isPasswordOnly ? await this.passwordField(selector) : null;
+    // Held before the address is checked: it goes away with its page.
+    const field = isPasswordOnly ? await this.passwordField(selector) : site ? await this.fieldOf(selector) : null;
+    if (site && !field) throw httpError("No such field on this page: read the page again and check the selector.", 404);
     const result = await useValue({ entry, name: secret }, (value) => this.typeSecret(selector, value, field));
     this.logStep(actor, "fill-secret", { name: result.service, secrets: [result.secret], selector: selector ? String(selector) : undefined });
     return { name: result.service, secret: result.secret, filled: true };

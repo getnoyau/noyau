@@ -1,0 +1,6 @@
+{
+  "kind": "patch",
+  "en": [
+    "Vault: an agent can only have a login typed on the site written in the vault entry, in every browser. An entry without a URL is refused, and Noyau asks you for it once with a notification that opens the entry; an agent can no longer change the URL of an entry that already holds values."
+  ]
+}

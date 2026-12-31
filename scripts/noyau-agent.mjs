@@ -529,9 +529,9 @@ ${MEMORY_HELP}
 - find "keywords"          : Find agents by name, project, or keyword.
 - files [projectId]         : List the project's shared files.
 - putfile <file> <projId>: Upload a local file to the project's shared space.
-- vault list                : List vault entries for your project (service and secret names, never values).
+- vault list                : List vault entries for your project (service and secret names, never values). noAddress: nothing of this entry is typed in a page before the owner fills in its URL.
 - vault request <service> <name...> [--note text] : Ask the founder for a missing credential in your project's vault (they enter the value in Noyau).
-- vault inject <service|id> <name> <VARIABLE> [--file .env] : Write the value to a Git-ignored .env file without displaying it.
+- vault inject <service|id> <name> <VARIABLE> [--file .env] : Write the value to a Git-ignored .env file without displaying it. Whoever can read that file can read the value: do not open it.
 - vault set <service|id> <name> (--stdin | --from-env VARIABLE) : Store a value you already hold (e.g. cv-secret get X | ... --stdin) without displaying it. Fills a missing value only; replacing one is the founder's.
 - plugins list              : List installed plugins and the signed Noyau catalogue (if your owner lets agents manage plugins).
 - plugins install <id> | update <id> | enable <id> | disable <id> : Manage a catalogue plugin. Other sources, new permissions and uninstalling stay with your owner.
