@@ -99,6 +99,7 @@ function accessPresent(item, secrets) {
 }
 
 const CATALOG_MARKS = new Set(["hidden", "done"]);
+const OPEN_REREAD_MS = 60_000;
 
 export class PlaybookService {
   // deps: project(id), vaultNames(projectId), agents(projectId), automations(profileId), createAutomation, setAutomationEnabled, removeAutomation,
@@ -334,8 +335,9 @@ export class PlaybookService {
     const book = this.book(run.playbookId);
     const vault = await Promise.resolve(this.deps.vaultNames?.(run.projectId)).catch(() => null);
     const secrets = new Set();
+    const usable = new Set();
     for (const entry of list(vault?.entries)) {
-      for (const name of list(entry.secrets)) if (!list(entry.missing).includes(name)) secrets.add(name);
+      for (const name of list(entry.secrets)) if (!list(entry.missing).includes(name)) { secrets.add(name); if (!list(entry.waiting).includes(name)) usable.add(name); }
       for (const name of list(entry.files)) secrets.add(name);
     }
     const files = new Set();
@@ -357,7 +359,8 @@ export class PlaybookService {
     const urls = await this.urlFacts(book);
     const plugins = new Set([...book.steps, ...list(book.prerequisites)].map((item) => item.detect?.plugin).filter((id) => id && this.deps.pluginReady?.(id, run.profileId)));
     const connected = plan(book, run.settings).access.filter((item) => item.create).every((item) => run.access[item.id]?.linked);
-    return { hasFolder: Boolean(project?.rootPath), secrets, files, agents, automations, cloudflare, credential, chrome: this.chromeReady(run), account, urls, plugins, connected, entries: list(vault?.entries), comments: this.deps.commentFacts?.(run.projectId) || null };
+    const waiting = new Set([...secrets].filter((name) => !usable.has(name)));
+    return { hasFolder: Boolean(project?.rootPath), secrets, waiting, files, agents, automations, cloudflare, credential, chrome: this.chromeReady(run), account, urls, plugins, connected, entries: list(vault?.entries), comments: this.deps.commentFacts?.(run.projectId) || null };
   }
 
   // The vault login an agent may type for a network: the one of its account playbook, else the only one with its name. Two are the founder's to tell apart.
@@ -376,6 +379,28 @@ export class PlaybookService {
   async accessLogins(projectId, runId, accessId) {
     const vault = await this.deps.vaultNames?.(projectId);
     return this.loginsFor(projectId, this.accessItem(projectId, runId, accessId).item, list(vault?.entries));
+  }
+
+  // Networks a question of this playbook offers and the project already has an account on: made by its account playbook, or its login saved.
+  readyNetworks(run, book, entries) {
+    const options = list(book.settings).filter((setting) => setting.type === "multi").flatMap((setting) => list(setting.options).map((option) => option.id));
+    if (!options.length) return [];
+    const made = (network) => this.runsOf(run.projectId).some((item) => this.books.get(item.playbookId)?.form?.network === network && (item.status === "done" || item.steps?.signup?.state === "done"));
+    return options.filter((network) => NETWORKS[network] && (made(network) || loginsNamed(entries, network).length > 0));
+  }
+
+  // A run being opened: what the vault and the other playbooks gained since it was last read shows without "Check again".
+  async show(projectId, runId) {
+    const run = this.owned(projectId, runId);
+    if (run.status !== "removed" && this.now() - (run.inventoryAt || 0) > OPEN_REREAD_MS) await this.serial(projectId, () => this.inventory(run));
+    return this.view(run);
+  }
+
+  // The vault changed (a deposit, an unlock): the open runs of the project read it again.
+  vaultChanged(projectId) {
+    return this.serial(projectId, async () => {
+      for (const run of this.runsOf(projectId).filter((item) => item.status !== "done")) await this.inventory(run);
+    });
   }
 
   // Playbooks to show first: this project has one of their accounts (made by a playbook, or its login in the vault) and none of their keys.
@@ -468,7 +493,9 @@ export class PlaybookService {
       const present = accessPresent(item, facts.secrets);
       const current = run.access[item.id] || {};
       // A token that just appeared is unchecked (null), not failed; a failed check stays failed until re-verified.
-      run.access[item.id] = { ...current, present, ok: present && current.present ? current.ok ?? null : null, ...(item.vaultLogin ? { logins: this.loginsFor(run.projectId, item, facts.entries).map((login) => login.entry) } : {}) };
+      // In the vault's inbox: saved, and unusable until the founder unlocks.
+      const pending = present && list(item.fields).some((field) => !field.optional && facts.waiting.has(field.name));
+      run.access[item.id] = { ...current, present, pending, ok: present && current.present ? current.ok ?? null : null, ...(item.vaultLogin ? { logins: this.loginsFor(run.projectId, item, facts.entries).map((login) => login.entry) } : {}) };
     }
     const isKeptElsewhere = run.credential?.source === "existing";
     for (const step of book.steps) {
@@ -479,10 +506,11 @@ export class PlaybookService {
         if (state.elsewhere) { Object.assign(state, { state: "todo", by: null, at: null }); delete state.elsewhere; }
       }
       if (state.state === "done" || state.state === "skipped") continue;
-      const accessDone = step.access ? run.access[step.access]?.present && run.access[step.access]?.ok !== false : false;
+      const accessDone = step.access ? run.access[step.access]?.present && !run.access[step.access].pending && run.access[step.access].ok !== false : false;
       if (accessDone || detectStep(step.detect, facts)) Object.assign(state, { state: "done", by: "inventory", at });
     }
     run.inventoryAt = at;
+    run.readyNetworks = this.readyNetworks(run, book, facts.entries);
     if (shaped.steps.every((step) => ["done", "skipped"].includes(run.steps[step.id].state)) && run.status === "active") run.status = "done";
     await this.save(run);
     return run;
@@ -970,7 +998,7 @@ export class PlaybookService {
       `Fini quand : ${pick(book.done)}`,
       "",
       "Steps to carry out (in phase order; same phase = in parallel):",
-      ...mine.map((step) => `- [${step.id}] phase ${step.phase + 1}${step.gate === "approve" ? " · validation du fondateur" : ""} : ${pick(step.title)}${step.detail ? ` — ${pick(step.detail)}` : ""}`),
+      ...mine.map((step) => `- [${step.id}] phase ${step.phase + 1}${step.gate === "approve" ? " · validation du fondateur" : ""} : ${pick(step.title)}${step.brief || step.detail ? ` — ${pick(step.brief || step.detail)}` : ""}`),
       "",
       ...(book.form ? [this.accountBrief(run, book)] : [
         ...(book.account ? [this.linkedAccountBrief(run, book)] : []),

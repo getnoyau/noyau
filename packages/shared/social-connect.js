@@ -33,7 +33,8 @@ export function socialConnect(network, lastStep) {
       { id: "zernio-key", kind: "access", stage: "connect", access: "zernio", when: WHEN, title: t("Zernio access", "Accès Zernio", "Acceso a Zernio", "Zernio-Zugang") },
       { id: "social-route", kind: "auto", check: "text", stage: "connect", lane: "social", needs: [lastStep], when: WHEN,
         title: t(`Choose the Social route for ${network}`, `Choisir la voie Social pour ${network}`, `Elegir la vía de Social para ${network}`, `Social-Weg für ${network} wählen`),
-        detail: t(
+        detail: t("The agent makes sure Social is installed and will use Zernio for this account.", "L'agent vérifie que Social est installé et utilisera Zernio pour ce compte.", "El agente comprueba que Social está instalado y usará Zernio para esta cuenta.", "Der Agent stellt sicher, dass Social installiert ist, und nutzt Zernio für dieses Konto."),
+        brief: t(
           `Check that the Social plugin is installed (node scripts/noyau-agent.mjs plugins list; install it if missing). Use Zernio, which Social supports for ${network}: the account you just created is the one to link. Do not ask the founder anything here.`,
           `Vérifie que le plugin Social est installé (node scripts/noyau-agent.mjs plugins list ; installe-le s'il manque). Utilise Zernio, que Social gère pour ${network} : le compte qui vient d'être créé est celui à relier. Ne demande rien au fondateur ici.`,
           `Comprueba que el plugin Social está instalado (node scripts/noyau-agent.mjs plugins list; instálalo si falta). Usa Zernio, que Social admite para ${network}: la cuenta recién creada es la que hay que enlazar. No pidas nada al fundador aquí.`,
@@ -47,7 +48,8 @@ export function socialConnect(network, lastStep) {
           `Zernio > Konten > Verbinden > ${network}: Melde dich beim Konto an und akzeptiere die Berechtigungen (Anmeldung und Codes bleiben bei dir). Sonst ist nichts zu kopieren.`) },
       { id: "social-link", kind: "auto", check: "text", stage: "connect", lane: "social", needs: ["zernio-account"], when: WHEN, access: "zernio",
         title: t("Link Zernio in Social for this project", "Relier Zernio dans Social pour ce projet", "Enlazar Zernio en Social para este proyecto", "Zernio in Social für dieses Projekt verknüpfen"),
-        detail: t(
+        detail: t("The agent gives the key to Social. You approve it on a card, and the agent never sees it.", "L'agent donne la clé à Social. Tu l'approuves sur une carte, et l'agent ne la voit jamais.", "El agente entrega la clave a Social. Tú lo apruebas en una tarjeta y el agente nunca la ve.", "Der Agent gibt den Schlüssel an Social. Du stimmst auf einer Karte zu, und der Agent sieht ihn nie."),
+        brief: t(
           "Run node scripts/noyau-agent.mjs plugins connect noyau-social zernio --vault <entry> ZERNIO_API_KEY --project <this project>: it goes through the connection request, so the owner approves on the card and the agent never sees the key. If the key is not in the vault, run vault request Zernio ZERNIO_API_KEY first: the founder types it in Noyau, never in chat.",
           "Lance node scripts/noyau-agent.mjs plugins connect noyau-social zernio --vault <entrée> ZERNIO_API_KEY --project <ce projet> : la demande de connexion passe par la carte d'accord du propriétaire, l'agent ne voit jamais la clé. Si la clé n'est pas dans le coffre-fort, lance d'abord vault request Zernio ZERNIO_API_KEY : le fondateur la saisit dans Noyau, jamais dans le chat.",
           "Ejecuta node scripts/noyau-agent.mjs plugins connect noyau-social zernio --vault <entrada> ZERNIO_API_KEY --project <este proyecto>: la solicitud de conexión pasa por la tarjeta de aprobación del propietario y el agente nunca ve la clave. Si la clave no está en la bóveda, ejecuta antes vault request Zernio ZERNIO_API_KEY: el fundador la escribe en Noyau, nunca en el chat.",

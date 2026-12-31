@@ -83,6 +83,8 @@ export class VaultService {
     this.failures = new Map();
     this.chains = new Map();
     this.kept = new KeptValues(this.dir);
+    /** @type {((scope: string) => void) | null} */
+    this.onWrite = null;
   }
 
   scopeName(profileId) { return String(profileId).replace(/[^\w-]/g, "_"); }
@@ -96,6 +98,8 @@ export class VaultService {
 
   async write(profileId, vault) {
     await writeJsonAtomic(this.file(profileId), vault, { newline: false, dirMode: 0o700 });
+    // Set by whoever shows vault names (playbooks): a deposit or an unlock must reach them.
+    this.onWrite?.(profileId);
   }
 
   // Writes of the same profile one after another.
@@ -294,8 +298,12 @@ export class VaultService {
     // Saved while locked: listed (names only) as soon as it is written, merged into its entry at the next unlock.
     for (const pending of vault.pending || []) {
       const same = entries.find((entry) => entry.service.toLowerCase() === pending.service.toLowerCase());
-      if (same) { same.secrets = [...new Set([...same.secrets, ...pending.secretNames])]; same.missing = same.missing.filter((name) => !pending.secretNames.includes(name)); same.pending = true; }
-      else entries.push({ id: pending.id, service: pending.service, secrets: pending.secretNames, missing: [], files: [], pending: true });
+      if (same) {
+        // waiting: names whose value is only in the inbox, unusable until the next unlock.
+        const absent = pending.secretNames.filter((name) => !same.secrets.includes(name) || same.missing.includes(name));
+        same.waiting = [...new Set([...(same.waiting || []), ...absent])];
+        same.secrets = [...new Set([...same.secrets, ...pending.secretNames])]; same.missing = same.missing.filter((name) => !pending.secretNames.includes(name)); same.pending = true;
+      } else entries.push({ id: pending.id, service: pending.service, secrets: pending.secretNames, missing: [], files: [], pending: true, waiting: pending.secretNames });
     }
     return { initialized: true, unlocked: Boolean(this.session(profileId)), entries };
   }

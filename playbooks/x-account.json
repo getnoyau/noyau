@@ -222,6 +222,12 @@
         "de": "Freie Handles prüfen"
       },
       "detail": {
+        "fr": "L'agent cherche un nom d'utilisateur libre parmi les propositions.",
+        "en": "The agent looks for a free username among the proposals.",
+        "es": "El agente busca un nombre de usuario libre entre las propuestas.",
+        "de": "Der Agent sucht unter den Vorschlägen einen freien Benutzernamen."
+      },
+      "brief": {
         "fr": "Essaie les identifiants candidats dans l'ordre (noyau-social.mjs plan les liste selon les règles de X). Vérifie avec noyau-social.mjs check-handle, ou avec le message du formulaire d'inscription. Note le premier libre dans l'étape.",
         "en": "Try the handle candidates in order (noyau-social.mjs plan lists them within X's rules). Check with noyau-social.mjs check-handle, or with the sign-up form's own message. Note the first free one in the step.",
         "es": "Prueba los nombres de usuario candidatos en orden (noyau-social.mjs plan los lista según las reglas de X). Comprueba con noyau-social.mjs check-handle o con el mensaje del propio formulario de registro. Anota el primero libre en el paso.",
@@ -243,6 +249,12 @@
         "de": "Bio schreiben"
       },
       "detail": {
+        "fr": "L'agent écrit le nom et la bio, puis te demande de les valider.",
+        "en": "The agent writes the name and the bio, then asks you to approve them.",
+        "es": "El agente escribe el nombre y la biografía y te pide que los apruebes.",
+        "de": "Der Agent schreibt Name und Bio und bittet dich dann um Freigabe."
+      },
+      "brief": {
         "fr": "Écris le nom affiché et la bio dans la langue et le ton choisis, dans la limite de X (noyau-social.mjs plan la donne). Soumets-les pour validation.",
         "en": "Write the display name and bio in the chosen language and tone, within X's limit (noyau-social.mjs plan gives it). Submit it for approval.",
         "es": "Escribe el nombre visible y la bio en el idioma y tono elegidos, dentro del límite de X (noyau-social.mjs plan lo indica). Envíalos para aprobación.",
@@ -263,6 +275,12 @@
         "de": "Avatar und Banner exportieren"
       },
       "detail": {
+        "fr": "L'agent dessine les images à partir de ton logo, aux bonnes tailles, et les vérifie.",
+        "en": "The agent draws the images from your logo at the right sizes and checks them.",
+        "es": "El agente dibuja las imágenes a partir de tu logotipo, en los tamaños correctos, y las revisa.",
+        "de": "Der Agent erstellt die Bilder aus deinem Logo in den richtigen Größen und prüft sie."
+      },
+      "brief": {
         "fr": "Lance noyau-social.mjs assets : il dessine l'avatar et la bannière aux tailles de X à partir du logo, dans le dossier .noyau/social du projet. Vérifie-les avant l'envoi. Si le fondateur a choisi dans le formulaire un avatar ou une bannière déjà faits (ou générés), assets les ajuste aux tailles de X sans les redessiner. Pour l'affiner : noyau-social.mjs avatar <run> --variant 1-3 [--seed n] (noyau-social.mjs spec donne la consigne de design).",
         "en": "Run noyau-social.mjs assets: it draws the avatar and the banner at X's sizes from the logo, in the project's .noyau/social folder. Check them before upload. If the founder picked a finished (or generated) avatar or banner in the form, assets fits it to X's sizes without redrawing it. To refine it: noyau-social.mjs avatar <run> --variant 1-3 [--seed n] (noyau-social.mjs spec gives the design brief).",
         "es": "Ejecuta noyau-social.mjs assets: dibuja el avatar y el banner a los tamaños de X a partir del logo, en la carpeta .noyau/social del proyecto. Revísalos antes de subirlos. Si el fundador eligió en el formulario un avatar o un banner ya hechos (o generados), assets los ajusta a los tamaños de X sin redibujarlos. Para afinarlo: noyau-social.mjs avatar <run> --variant 1-3 [--seed n] (noyau-social.mjs spec da las pautas de diseño).",
@@ -290,6 +308,12 @@
         "de": "Banner freigeben"
       },
       "detail": {
+        "fr": "Si tu n'as pas choisi de bannière, l'agent en propose une à valider.",
+        "en": "If you did not choose a cover, the agent proposes one for you to approve.",
+        "es": "Si no elegiste una portada, el agente te propone una para aprobar.",
+        "de": "Falls du kein Titelbild gewählt hast, schlägt der Agent eines zur Freigabe vor."
+      },
+      "brief": {
         "fr": "Si le fondateur n'a pas choisi de bannière dans le formulaire, affine celle qui est générée : noyau-social.mjs banner <run> --variant 1-3 [--seed n] [--tagline \"…\"] [--accent #hex] suit la consigne de design (noyau-social.mjs spec) et l'écrit aux tailles de X, texte dans la zone sûre. Regarde le PNG, puis soumets-le pour validation avec noyau-playbook.mjs review --kind image --file <png> --run <run> --step banner.",
         "en": "If the founder did not pick a banner in the form, refine the generated one: noyau-social.mjs banner <run> --variant 1-3 [--seed n] [--tagline \"…\"] [--accent #hex] follows the design brief (noyau-social.mjs spec) and writes it at X's sizes, text inside the safe area. Look at the PNG, then submit it for approval with noyau-playbook.mjs review --kind image --file <png> --run <run> --step banner.",
         "es": "Si el fundador no eligió un banner en el formulario, afina el generado: noyau-social.mjs banner <run> --variant 1-3 [--seed n] [--tagline \"…\"] [--accent #hex] sigue las pautas de diseño (noyau-social.mjs spec) y lo escribe a los tamaños de X, con el texto en la zona segura. Mira el PNG y envíalo para aprobación con noyau-playbook.mjs review --kind image --file <png> --run <run> --step banner.",
@@ -344,6 +368,12 @@
         "de": "Bei X registrieren"
       },
       "detail": {
+        "fr": "L'agent ouvre la page d'inscription et la remplit. La connexion, les codes et les conditions restent à toi.",
+        "en": "The agent opens the sign-up page and fills it in. Signing in, codes and terms stay yours.",
+        "es": "El agente abre la página de registro y la rellena. El inicio de sesión, los códigos y las condiciones siguen siendo tuyos.",
+        "de": "Der Agent öffnet die Anmeldeseite und füllt sie aus. Anmelden, Codes und Bedingungen bleiben bei dir."
+      },
+      "brief": {
         "fr": "Ouvre la page d'inscription avec noyau-browser open <url>, dans le navigateur que disent tes règles de navigateur (jamais le Chromium isolé, sauf si le fondateur l'a choisi pour ce lancement), puis lance noyau-social.mjs signup : il remplit l'e-mail, le nom et l'identifiant, saisit le mot de passe depuis le coffre-fort, répond au bandeau cookies (refuse les cookies optionnels quand un clic suffit), coche les conditions et envoie le formulaire, puis passe la page au fondateur (noyau-browser ask) seulement pour le captcha et les codes. Tout autre bandeau cookies ou écran de conditions est pour toi : accepte-le sans demander. Avec un Chrome connecté, un site pas encore autorisé ne demande le « Autoriser » du fondateur que s'il a activé « Demander avant qu'un agent ouvre un nouveau site » : demande-le alors. S'il manque un champ, termine à la main avec noyau-browser read / type / click. Preuve : l'URL publique du compte (--proof <url>) ; elle doit répondre.",
         "en": "Open the sign-up page with noyau-browser open <url>, in the browser your browser rules name (never the isolated Chromium unless the founder chose it for this run), then run noyau-social.mjs signup: it fills the e-mail, name and handle, types the password from the vault, answers the cookie banner (refusing optional cookies when one click does it), ticks the terms and sends the form, then hands the page to the founder (noyau-browser ask) only for the captcha and the codes. Any other cookie banner or terms screen is yours: accept it without asking. With a connected Chrome, a site not allowed yet needs the founder's Allow only if they turned on \"Ask before an agent opens a new site\": then ask for it. If a field is missing, finish by hand with noyau-browser read / type / click. Proof: the account's public URL (--proof <url>); it must answer.",
         "es": "Abre la página de registro con noyau-browser open <url>, en el navegador que indiquen tus reglas de navegador (nunca el Chromium aislado, salvo que el fundador lo haya elegido para esta ejecución) y luego ejecuta noyau-social.mjs signup: rellena el correo, el nombre y el nombre de usuario, escribe la contraseña desde la bóveda, responde al aviso de cookies (rechaza las opcionales cuando basta un clic), marca las condiciones y envía el formulario, y luego pasa la página al fundador (noyau-browser ask) solo para el captcha y los códigos. Cualquier otro aviso de cookies o pantalla de condiciones es tuyo: acéptalo sin preguntar. Con un Chrome conectado, un sitio aún no permitido solo necesita el «Permitir» del fundador si activó «Preguntar antes de que un agente abra un sitio nuevo»: entonces pídeselo. Si falta un campo, termina a mano con noyau-browser read / type / click. Prueba: la URL pública de la cuenta (--proof <url>); debe responder.",
@@ -366,6 +396,12 @@
         "de": "Zugangsdaten im Tresor gespeichert"
       },
       "detail": {
+        "fr": "L'identifiant est gardé dans le coffre de ton projet.",
+        "en": "The login is kept in your project's vault.",
+        "es": "El acceso se guarda en la caja fuerte de tu proyecto.",
+        "de": "Die Zugangsdaten werden im Tresor deines Projekts aufbewahrt."
+      },
+      "brief": {
         "fr": "Vérifie que l'entrée du coffre-fort existe avec le mot de passe : fill-secret --generate l'enregistre avant de le taper (coffre verrouillé : scellée, fusionnée au prochain déverrouillage). S'il a donné le mot de passe dans le formulaire, il y est déjà.",
         "en": "Make sure the vault entry exists with the password: fill-secret --generate saves it before typing it (vault locked: sealed, merged at the next unlock). If the founder gave the password in the form, it is already there.",
         "es": "Asegúrate de que la entrada de la bóveda existe con la contraseña: fill-secret --generate la guarda antes de escribirla (bóveda bloqueada: sellada, fusionada al próximo desbloqueo). Si el fundador dio la contraseña en el formulario, ya está ahí.",
@@ -393,6 +429,12 @@
         "de": "Profil einrichten"
       },
       "detail": {
+        "fr": "L'agent règle le profil : nom, bio, images et lien. Il te demande les codes.",
+        "en": "The agent sets up the profile: name, bio, images and link. It asks you for any code.",
+        "es": "El agente configura el perfil: nombre, biografía, imágenes y enlace. Te pide los códigos.",
+        "de": "Der Agent richtet das Profil ein: Name, Bio, Bilder und Link. Codes fragt er bei dir ab."
+      },
+      "brief": {
         "fr": "Une fois connecté, règle le nom, la bio, l'avatar, la bannière, le lien, la catégorie et la confidentialité. Choisis la catégorie professionnelle si elle est proposée ; garde les posts publics. Envoie les images de .noyau/social avec noyau-browser upload <champ fichier ou bouton photo> <png> (sur le vrai écran : clique sur le bouton d'envoi et choisis le fichier dans le sélecteur de fichiers du système). Tout ce qui demande un code ou un téléphone va au fondateur avec noyau-browser ask. Preuve : l'URL publique du compte (--proof <url>) ; elle doit répondre.",
         "en": "Signed in, set the name, bio, avatar, banner, link, category and privacy. Set the professional category if offered; keep posts public. Upload the images from .noyau/social with noyau-browser upload <file field or photo button> <png> (on the real screen: click the upload button and pick the file in the system file picker). Anything that asks for a code or a phone goes to the founder with noyau-browser ask. Proof: the account's public URL (--proof <url>); it must answer.",
         "es": "Con la sesión iniciada, configura el nombre, la bio, el avatar, el banner, el enlace, la categoría y la privacidad. Elige la categoría profesional si se ofrece; mantén las publicaciones públicas. Sube las imágenes de .noyau/social con noyau-browser upload <campo de archivo o botón de foto> <png> (en la pantalla real: pulsa el botón de subida y elige el archivo en el selector de archivos del sistema). Todo lo que pida un código o un teléfono va al fundador con noyau-browser ask. Prueba: la URL pública de la cuenta (--proof <url>); debe responder.",
@@ -460,6 +502,12 @@
         "de": "Social-Weg für X wählen"
       },
       "detail": {
+        "en": "The agent makes sure Social is installed and will use Zernio for this account.",
+        "fr": "L'agent vérifie que Social est installé et utilisera Zernio pour ce compte.",
+        "es": "El agente comprueba que Social está instalado y usará Zernio para esta cuenta.",
+        "de": "Der Agent stellt sicher, dass Social installiert ist, und nutzt Zernio für dieses Konto."
+      },
+      "brief": {
         "en": "Check that the Social plugin is installed (node scripts/noyau-agent.mjs plugins list; install it if missing). Use Zernio, which Social supports for X: the account you just created is the one to link. Do not ask the founder anything here.",
         "fr": "Vérifie que le plugin Social est installé (node scripts/noyau-agent.mjs plugins list ; installe-le s'il manque). Utilise Zernio, que Social gère pour X : le compte qui vient d'être créé est celui à relier. Ne demande rien au fondateur ici.",
         "es": "Comprueba que el plugin Social está instalado (node scripts/noyau-agent.mjs plugins list; instálalo si falta). Usa Zernio, que Social admite para X: la cuenta recién creada es la que hay que enlazar. No pidas nada al fundador aquí.",
@@ -516,6 +564,12 @@
         "de": "Zernio in Social für dieses Projekt verknüpfen"
       },
       "detail": {
+        "en": "The agent gives the key to Social. You approve it on a card, and the agent never sees it.",
+        "fr": "L'agent donne la clé à Social. Tu l'approuves sur une carte, et l'agent ne la voit jamais.",
+        "es": "El agente entrega la clave a Social. Tú lo apruebas en una tarjeta y el agente nunca la ve.",
+        "de": "Der Agent gibt den Schlüssel an Social. Du stimmst auf einer Karte zu, und der Agent sieht ihn nie."
+      },
+      "brief": {
         "en": "Run node scripts/noyau-agent.mjs plugins connect noyau-social zernio --vault <entry> ZERNIO_API_KEY --project <this project>: it goes through the connection request, so the owner approves on the card and the agent never sees the key. If the key is not in the vault, run vault request Zernio ZERNIO_API_KEY first: the founder types it in Noyau, never in chat.",
         "fr": "Lance node scripts/noyau-agent.mjs plugins connect noyau-social zernio --vault <entrée> ZERNIO_API_KEY --project <ce projet> : la demande de connexion passe par la carte d'accord du propriétaire, l'agent ne voit jamais la clé. Si la clé n'est pas dans le coffre-fort, lance d'abord vault request Zernio ZERNIO_API_KEY : le fondateur la saisit dans Noyau, jamais dans le chat.",
         "es": "Ejecuta node scripts/noyau-agent.mjs plugins connect noyau-social zernio --vault <entrada> ZERNIO_API_KEY --project <este proyecto>: la solicitud de conexión pasa por la tarjeta de aprobación del propietario y el agente nunca ve la clave. Si la clave no está en la bóveda, ejecuta antes vault request Zernio ZERNIO_API_KEY: el fundador la escribe en Noyau, nunca en el chat.",

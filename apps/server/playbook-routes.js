@@ -222,7 +222,7 @@ export function playbookRoutes({ playbooks, playbookEvals = null, vault, readPro
     response.status(result.resumed ? 200 : 201);
     return result;
   }));
-  router.get(`${P}/:run`, handle((request) => playbooks.view(playbooks.owned(readProject(request), request.params.run))));
+  router.get(`${P}/:run`, handle((request) => playbooks.show(readProject(request), request.params.run)));
   // The run's agents with a browser: the founder answers an ask from the run itself.
   router.get(`${P}/:run/browser`, handle(async (request) => {
     const view = playbooks.view(playbooks.owned(readProject(request), request.params.run));

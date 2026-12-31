@@ -2848,6 +2848,7 @@ app.use("/api/sessions/:id", (request, response, next) => {
 app.use("/api/sessions", toolActivityRoutes({ visible: (request, id) => validSessionId(id) && sessionVisible(request.profile.id, id), metadata: (id) => store.get(id), transcriptFile: (metadata) => agentTranscriptFile(metadata, handover), session: async (id) => (await tmux.list()).find((item) => item.id === id), claudeConfigDir: (accountId) => claudeAccounts.configFor(accountId), agentSkillsDir: (meta, id) => agentSkillsDirFor(meta?.agentId || id), files: new WorkspaceFiles(), models: () => mentionModels({ catalog: engineCatalog, providers: engineProviders }) }));
 
 const vault = new VaultService({ dataDir });
+vault.onWrite = (scope) => { if (scope.startsWith("project-")) void playbooks.vaultChanged(scope.slice("project-".length)).catch(swallow("playbooks.vault-change")); };
 const sweepVaults = () => vault.sweepKept().catch(swallow("vault.sweep-kept", { repeatMs: HOURLY }));
 setTimeout(sweepVaults, 6 * 60 * 1000).unref();
 setInterval(sweepVaults, 24 * 60 * 60 * 1000).unref();

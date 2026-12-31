@@ -240,6 +240,12 @@
         "de": "Themen finden, die verfolgt werden"
       },
       "detail": {
+        "en": "The agent suggests 5 to 10 subjects people really ask about. Those you chose stay.",
+        "fr": "L'agent propose 5 à 10 sujets sur lesquels les gens posent vraiment des questions. Ceux que tu as choisis restent.",
+        "es": "El agente propone de 5 a 10 temas sobre los que la gente pregunta de verdad. Los que elegiste se mantienen.",
+        "de": "Der Agent schlägt 5 bis 10 Themen vor, nach denen wirklich gefragt wird. Deine Auswahl bleibt."
+      },
+      "brief": {
         "en": "Read the project's own documents and site, then suggest 5 to 10 subjects people really ask about with noyau-comments.mjs topics. Subjects a person already chose stay as they are.",
         "fr": "Lis les documents et le site du projet, puis propose 5 à 10 sujets sur lesquels les gens posent vraiment des questions, avec noyau-comments.mjs topics. Les sujets qu’une personne a déjà choisis restent tels quels.",
         "es": "Lee los documentos y el sitio del propio proyecto, y después sugiere de 5 a 10 temas sobre los que la gente pregunta de verdad, con noyau-comments.mjs topics. Los temas que una persona ya eligió se quedan como están.",
@@ -264,6 +270,12 @@
         "de": "Erste Runde durchführen"
       },
       "detail": {
+        "en": "The agent does a first round and proposes the best comments.",
+        "fr": "L'agent fait un premier tour et propose les meilleurs commentaires.",
+        "es": "El agente hace una primera ronda y propone los mejores comentarios.",
+        "de": "Der Agent macht eine erste Runde und schlägt die besten Kommentare vor."
+      },
+      "brief": {
         "en": "Start a round, propose the best comments and end the round. If Reddit is on, ask for the rules of at most 3 fitting subreddits with noyau-comments.mjs community.",
         "fr": "Lance un passage, propose les meilleurs commentaires et termine le passage. Si Reddit est activé, demande les règles d’au plus 3 subreddits pertinents avec noyau-comments.mjs community.",
         "es": "Inicia una ronda, propón los mejores comentarios y termina la ronda. Si Reddit está activado, pide las normas de como máximo 3 subreddits adecuados con noyau-comments.mjs community.",

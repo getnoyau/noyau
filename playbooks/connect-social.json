@@ -733,6 +733,12 @@
         "de": "Jeden Schlüssel an Social geben"
       },
       "detail": {
+        "en": "The agent gives the key to Social. You approve it on a card, and the agent never sees it.",
+        "fr": "L'agent donne la clé à Social. Tu l'approuves sur une carte, et l'agent ne la voit jamais.",
+        "es": "El agente entrega la clave a Social. Tú lo apruebas en una tarjeta y el agente nunca la ve.",
+        "de": "Der Agent gibt den Schlüssel an Social. Du stimmst auf einer Karte zu, und der Agent sieht ihn nie."
+      },
+      "brief": {
         "en": "Run noyau-playbook connections with this run's id. For each key not yet given to Social, run the plugins connect command it prints, with this project: the founder approves on a card and you never see the key. If Social is missing, install it first with the command it prints. Never create a key or an account yourself.",
         "fr": "Lance noyau-playbook connections avec l'identifiant de ce run. Pour chaque clé pas encore donnée à Social, lance la commande plugins connect affichée, avec ce projet : le fondateur approuve sur une carte et tu ne vois jamais la clé. Si Social manque, installe-le d'abord avec la commande affichée. Ne crée jamais toi-même de clé ni de compte.",
         "es": "Ejecuta noyau-playbook connections con el identificador de esta ejecución. Por cada clave que Social aún no tenga, ejecuta el comando plugins connect que muestra, con este proyecto: el fundador aprueba en una tarjeta y tú nunca ves la clave. Si falta Social, instálalo antes con el comando que muestra. Nunca crees tú una clave ni una cuenta.",
@@ -778,6 +784,12 @@
         "de": "Prüfen, was Social liest"
       },
       "detail": {
+        "en": "The agent checks what Social reads and tells you, network by network.",
+        "fr": "L'agent vérifie ce que Social lit et te le dit, réseau par réseau.",
+        "es": "El agente comprueba lo que lee Social y te lo dice, red por red.",
+        "de": "Der Agent prüft, was Social liest, und sagt es dir Netzwerk für Netzwerk."
+      },
+      "brief": {
         "en": "Run noyau-playbook connections again (the first figures take about a minute) and report one line per ticked network, from what it prints only: figures read, with the number; connected without figures; or not connected, with the reason. LinkedIn connects the founder's own profile and never gives figures. X gives none until credits are bought. Both are connected, not failed: say so, and never write that figures are read when none is shown. Then mark the step done with these lines. For Instagram or Facebook with automatic posts, also say \"ready to publish\" only if Social shows that the account can publish AND the key's label does not say \"app not seen Live\"; otherwise name the exact missing step. Never post to try.",
         "fr": "Relance noyau-playbook connections (les premiers chiffres prennent environ une minute) et donne une ligne par réseau coché, seulement d'après ce qui s'affiche : chiffres lus, avec le nombre ; relié sans chiffres ; ou non relié, avec la raison. LinkedIn relie le propre profil du fondateur et ne donne jamais de chiffres. X n'en donne aucun tant que des crédits ne sont pas achetés. Les deux sont reliés, pas en échec : dis-le, et n'écris jamais que des chiffres sont lus quand aucun ne s'affiche. Termine ensuite l'étape avec ces lignes. Pour Instagram ou Facebook avec publications automatiques, dis aussi « prêt à publier » seulement si Social indique que le compte peut publier ET que le libellé de la clé ne dit pas « app not seen Live » ; sinon nomme l'étape exacte qui manque. Ne publie jamais pour essayer.",
         "es": "Ejecuta de nuevo noyau-playbook connections (las primeras cifras tardan alrededor de un minuto) y da una línea por red marcada, solo a partir de lo que muestra: cifras leídas, con el número; conectada sin cifras; o no conectada, con el motivo. LinkedIn conecta el propio perfil del fundador y nunca da cifras. X no da ninguna hasta que se compran créditos. Ambas están conectadas, no han fallado: dilo, y nunca escribas que se leen cifras si no aparece ninguna. Después marca el paso como hecho con esas líneas. Para Instagram o Facebook con publicaciones automáticas, di además «listo para publicar» solo si Social indica que la cuenta puede publicar Y la etiqueta de la clave no dice «app not seen Live»; si no, nombra el paso exacto que falta. Nunca publiques para probar.",

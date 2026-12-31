@@ -254,7 +254,7 @@ export function runView(book, run) {
     const done = steps.filter(finished).length;
     // optional while an agent sets it up: the launch does not wait for it, the founder's list does not show it.
     const accessView = shaped.access.map((item) => ({ ...publicAccess(item), ...run.access?.[item.id], ...(agentSetupPending(run, item) ? { optional: true, setupStep: item.setup } : {}) }));
-    const accessOk = (item) => (item.present && item.ok !== false) || Boolean(item.setupStep);
+    const accessOk = (item) => (item.present && !item.pending && item.ok !== false) || Boolean(item.setupStep);
     // Founder actions left: every token still to paste, every step that waits on the founder (approvals included).
     // An agent's question is the founder's to answer, like a step: newest first.
     const questions = list(run.questions).map((item) => ({ ...item })).sort((a, b) => Number(Boolean(a.answer)) - Number(Boolean(b.answer)) || (b.askedAt || 0) - (a.askedAt || 0));
@@ -281,6 +281,10 @@ export function runView(book, run) {
       hidden: book.steps.length - steps.length,
       playbook: { ...storeFields(book), title: book.title, summary: book.summary, goal: book.goal, done: book.done, stack: list(book.stack), warnings: list(book.warnings), settings: list(book.settings), form: formView(book), connects: book.connects ? { plugin: book.connects.plugin, name: book.connects.name } : null, agents: list(book.agents).map(({ role, title }) => ({ role, title })) },
       access: accessView,
+      // Accounts the project has and the answers leave out: proposed, never added by themselves.
+      ready: list(book.settings).filter((setting) => setting.type === "multi" && run.settings?.[setting.id])
+        .flatMap((setting) => list(run.readyNetworks).filter((id) => !list(run.settings[setting.id]).includes(id) && list(setting.options).some((option) => option.id === id))
+          .map((id) => ({ setting: setting.id, ...list(setting.options).find((option) => option.id === id) }))),
       questions,
       steps,
     };

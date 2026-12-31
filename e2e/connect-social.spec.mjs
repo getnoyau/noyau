@@ -21,7 +21,7 @@ const BOOKS = [load("app-store"), BOOK, load("seo")];
 
 async function mockServer(page, { suggested = ["connect-social"] } = {}) {
   const server = { settings: { networks: ["zernio"] }, quizAt: null, isStarted: false, access: { instagram: { logins: ["INSTAGRAM_SHOP"] } }, calls: [] };
-  const run = () => runView(BOOK, { id: "run-1", playbookId: BOOK.id, projectId: "shop", status: "active", settings: server.settings, gates: {}, steps: {}, access: server.access, created: [], agentIds: {}, prereqs: { "social-plugin": true }, startedAt: 1, updatedAt: 7, launchedAt: null, quizAt: server.quizAt });
+  const run = () => runView(BOOK, { id: "run-1", playbookId: BOOK.id, projectId: "shop", status: "active", settings: server.settings, gates: {}, steps: server.steps || {}, readyNetworks: server.ready || [], access: server.access, created: [], agentIds: {}, prereqs: { "social-plugin": true }, startedAt: 1, updatedAt: 7, launchedAt: null, quizAt: server.quizAt });
   await page.route("**/api/**", async (route) => {
     const { pathname } = new URL(route.request().url());
     const method = route.request().method();
@@ -32,9 +32,13 @@ async function mockServer(page, { suggested = ["connect-social"] } = {}) {
     if (pathname === "/api/projects/shop/playbooks" && method === "POST") { server.isStarted = true; return json({ run: run(), resumed: false }); }
     if (pathname === "/api/projects/shop/playbooks") return json({ runs: server.isStarted ? [run()] : [] });
     if (pathname === "/api/projects/shop/playbooks/run-1" && method === "PATCH") { Object.assign(server, { settings: route.request().postDataJSON().settings, quizAt: 3 }); return json(run()); }
-    if (pathname === "/api/projects/shop/playbooks/run-1") return json(run());
+    if (pathname === "/api/projects/shop/playbooks/run-1" || pathname === "/api/projects/shop/playbooks/run-1/inventory") return json(run());
     if (pathname === "/api/projects/shop/vault/status") return json({ initialized: true, unlocked: false });
-    if (pathname === "/api/projects/shop/vault/unlock") return json({ token: "vault-token" });
+    if (pathname === "/api/projects/shop/vault/unlock") {
+      // The server merges what waited, then reads the vault again: the key counts and its step ticks.
+      if (server.access.instagram?.pending) Object.assign(server, { access: { instagram: { present: true, pending: false, ok: null } }, steps: { "instagram-key": { state: "done", by: "inventory" } } });
+      return json({ token: "vault-token" });
+    }
     if (pathname === "/api/projects/shop/access-setups") return json({ services: Object.values(ACCESS_SERVICES).map(publicService), setups: [], browsers: { computer: true, chrome: false, missing: null } });
     if (pathname === "/api/projects/shop/todo-founder") return json({ items: [] });
     return json({});
@@ -113,6 +117,39 @@ for (const { tag, ...viewport } of [{ tag: "desktop", width: 1280, height: 860 }
     await page.locator(".pb-access-steps button").last().click();
     await expect(linked).toHaveText("The key works, but Social refused it: Too many keys.");
     await look(page, "refused");
+  });
+
+  test("a saved key waits for the vault, ticks at unlock, and ready accounts are added only by a tap", async ({ page }) => {
+    const server = await mockServer(page, { suggested: [] });
+    Object.assign(server, { isStarted: true, quizAt: 3, settings: { networks: ["youtube", "instagram"] }, ready: ["facebook", "x", "tiktok"], access: { instagram: { present: true, pending: true, ok: null } } });
+    await page.goto(`/e2e/playbook-run.html?theme=${theme}&run=run-1`);
+    await page.locator(".pb-tabs").getByRole("tab", { name: /^Steps/ }).click();
+    const row = page.locator('.pb-step[data-step="instagram-key"]');
+    await expect(row.getByTestId("playbook-step-locked")).toHaveText("Key saved. Unlock the vault to finish.");
+    await expect(row.getByRole("button", { name: "Give access" })).toHaveCount(0);
+    await expect(page.locator('.pb-step[data-step="social-link"]')).toContainText("The agent gives the key to Social.");
+    await expect(page.locator(".pb-view")).not.toContainText("noyau-playbook");
+    const ready = page.getByTestId("playbook-ready-accounts");
+    await expect(ready.locator("li")).toHaveText([/Facebook/, /X.*credits/, /TikTok.*Zernio or Buffer/]);
+    await look(page, "waiting");
+
+    await row.getByTestId("playbook-step-unlock").click();
+    const dialog = page.getByRole("dialog");
+    await dialog.locator("input[type=password]").first().fill("correct horse battery");
+    await waitForAnimations(page);
+    await page.screenshot({ path: shotPath(`connect-social-unlock-${tag}-${theme}.png`) });
+    expect(await auditUi(page, { scope: "[role=dialog]" })).toEqual([]);
+    await dialog.locator("button[type=submit]").click();
+    await expect(dialog).toHaveCount(0);
+    await expect(row).toHaveClass(/\bdone\b/);
+    await expect(row.getByTestId("playbook-step-locked")).toHaveCount(0);
+
+    expect(server.calls.filter((call) => call.method === "PATCH")).toEqual([]);
+    await page.getByTestId("playbook-ready-add-facebook").click();
+    await expect.poll(() => server.calls.filter((call) => call.method === "PATCH").at(-1)?.body).toEqual({ settings: { networks: ["youtube", "instagram", "facebook"] } });
+    await expect(ready.locator("li")).toHaveCount(2);
+    await expect(row, "progress is kept").toHaveClass(/\bdone\b/);
+    await look(page, "added");
   });
 });
 

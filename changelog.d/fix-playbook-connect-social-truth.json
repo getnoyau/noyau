@@ -1,0 +1,6 @@
+{
+  "kind": "minor",
+  "en": [
+    "A playbook now says when a key is saved and waits for you to unlock the vault, offers the networks your project already has an account on, and describes each step for you instead of showing the instructions written for the agent."
+  ]
+}

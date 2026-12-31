@@ -24,6 +24,7 @@ import { SearchField } from "./ui/search-field.jsx";
 import { Segmented } from "./ui/segmented.jsx";
 import { indexPlaybooks, searchPlaybooks } from "./playbook-search.js";
 import { AccessCreate, KeyAlsoUse } from "./access-create.jsx";
+import { ReadyAccounts, VaultUnlock, isGiven, isWaiting } from "./playbook-pending.jsx";
 import { CHROME_EXTENSION_GUIDE_URL, openChromeSettings } from "./chrome-agents.jsx";
 import { openComputerSetup } from "./screen-control/setup-store.js";
 import "./vault.css";
@@ -411,9 +412,9 @@ const toBase64 = async (file) => {
 };
 
 // Access session: values go from the form to the vault and the provider check, then the form is cleared. Nothing comes back.
-function AccessSession({ api, project, view, focus, onRun }) {
+function AccessSession({ api, project, view, focus, onRun, onUnlocked }) {
   const items = list(view.access);
-  const firstOpen = Math.max(0, items.findIndex((item) => !(item.present && item.ok !== false)));
+  const firstOpen = Math.max(0, items.findIndex((item) => !isGiven(item)));
   const [index, setIndex] = useState(() => { const focused = items.findIndex((item) => item.id === focus); return focused >= 0 ? focused : firstOpen; });
   const [vault, setVault] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -431,7 +432,7 @@ function AccessSession({ api, project, view, focus, onRun }) {
   useEffect(() => { setResult(null); form.current?.reset(); }, [index]);
   const item = items[index];
   const unlocked = vault?.unlocked && vaultSessions.get(project.id);
-  const verified = items.filter((entry) => entry.present && entry.ok !== false).length;
+  const verified = items.filter(isGiven).length;
   const submit = async (event) => {
     event.preventDefault();
     setBusy(true); setResult(null);
@@ -456,11 +457,11 @@ function AccessSession({ api, project, view, focus, onRun }) {
   if (!items.length) return <section className="pb-panel"><p className="pb-muted">{tr("playbooks.noAccessGiveTheseAnswers")}</p></section>;
   if (!vault) return <section className="pb-panel pb-skeleton" aria-busy="true" />;
   if (!unlocked) return <section className="pb-access-lock">
-    <p className="pb-muted">{tr("playbooks.tokensGoStraightIntoProject")}</p>
-    <div className="vault-view"><LockScreen initialized={vault.initialized} projectName={project.name} call={(path, options) => vaultCall(path, options)} onOpen={(reply) => { vaultSessions.set(project.id, reply.token); setVault({ ...vault, initialized: true, unlocked: true }); }} /></div>
+    <p className="pb-muted">{item.pending ? tr("playbooks.keySavedUnlock") : tr("playbooks.tokensGoStraightIntoProject")}</p>
+    <div className="vault-view"><LockScreen initialized={vault.initialized} projectName={project.name} call={(path, options) => vaultCall(path, options)} onOpen={(reply) => { vaultSessions.set(project.id, reply.token); setVault({ ...vault, initialized: true, unlocked: true }); onUnlocked?.(); }} /></div>
   </section>;
-  const state = item.present ? (item.ok === false ? "failed" : item.ok ? "ok" : "unchecked") : "missing";
-  const canCreate = Boolean(item.create) && !noCreation;
+  const state = item.pending ? "pending" : item.present ? (item.ok === false ? "failed" : item.ok ? "ok" : "unchecked") : "missing";
+  const canCreate = Boolean(item.create) && !noCreation && !item.pending;
   const way = canCreate ? ways[item.id] || (state === "ok" || state === "unchecked" ? "self" : "agent") : "self";
   // The key is in the vault and checked: the run says so.
   const created = (setup) => {
@@ -469,8 +470,8 @@ function AccessSession({ api, project, view, focus, onRun }) {
   };
   return <section className="pb-access">
     <nav className="pb-access-steps" aria-label={tr("common.tokens")}>
-      {items.map((entry, at) => <button key={entry.id} type="button" className={`${at === index ? "active" : ""} ${entry.present && entry.ok !== false ? "ok" : entry.ok === false ? "failed" : ""}`} onClick={() => setIndex(at)}>
-        <span className="pb-check">{entry.present && entry.ok !== false ? <AppIcon name="check" size={12} /> : at + 1}</span><span>{entry.service}</span>
+      {items.map((entry, at) => <button key={entry.id} type="button" className={`${at === index ? "active" : ""} ${isGiven(entry) ? "ok" : entry.ok === false ? "failed" : ""}`} onClick={() => setIndex(at)}>
+        <span className="pb-check">{isGiven(entry) ? <AppIcon name="check" size={12} /> : at + 1}</span><span>{entry.service}</span>
       </button>)}
       <small className="pb-muted">{tr("playbooks.checked", verified, items.length)}</small>
     </nav>
@@ -482,7 +483,8 @@ function AccessSession({ api, project, view, focus, onRun }) {
       </header>
       {canCreate && <Segmented className="pb-access-way" label={tr("accessCreate.way")} value={way} onChange={(value) => setWays({ ...ways, [item.id]: value })} options={[{ value: "agent", label: tr("accessCreate.create") }, { value: "self", label: tr("accessCreate.paste") }]} />}
       {canCreate && way === "agent" && <AccessCreate key={item.id} api={api} project={project} serviceId={item.create.id} logins={item.logins} given={item.linked && view.playbook.connects ? [view.playbook.connects.plugin] : []} origin={{ run: view.id, access: item.id }} onChange={(setup) => { if (setup) setWays((current) => ({ ...current, [item.id]: "agent" })); created(setup); }} onUnavailable={() => setNoCreation(true)} />}
-      {way === "self" && <>{item.scopes.length > 0 && <div className="pb-scopes"><b>{tr("playbooks.exactPermissionsTick")}</b><ul>{item.scopes.map((scope) => <li key={pick(scope)}>{pick(scope)}</li>)}</ul></div>}
+      {item.pending && <p className="pb-result" data-testid="playbook-access-pending">{tr("playbooks.keySavedUnlock")}</p>}
+      {way === "self" && !item.pending && <>{item.scopes.length > 0 && <div className="pb-scopes"><b>{tr("playbooks.exactPermissionsTick")}</b><ul>{item.scopes.map((scope) => <li key={pick(scope)}>{pick(scope)}</li>)}</ul></div>}
       <Tips text={item.tips} />
       <form ref={form} onSubmit={submit} autoComplete="off" className="pb-access-form">
         {item.fields.map((field) => <label key={field.name}>
@@ -530,10 +532,11 @@ function ManualSession({ view, onStep, onSkip, busy, reviewOf, onReview }) {
   </section>;
 }
 
-function StepRow({ step, view, stageAnswer = null, onStep, onSkip, onAnswers, onGate, onAccess, busy, reviewOf, onReview, browserAskOf, pausedOf, onAnswer, onUndoAnswer }) {
+function StepRow({ step, view, stageAnswer = null, onStep, onSkip, onAnswers, onGate, onAccess, onUnlock, busy, reviewOf, onReview, browserAskOf, pausedOf, onAnswer, onUndoAnswer }) {
   const questions = list(view.questions).filter((question) => question.stepId === step.id);
   const browserAsk = browserAskOf?.(step.id) || null;
   const isPaused = Boolean(pausedOf?.(step.id));
+  const isLocked = isWaiting(view, step);
   const who = step.kind === "access" || step.owner === "founder" ? tr("playbooks.youInformal") : step.gate === "approve" ? tr("playbooks.agentThen") : tr("common.agent");
   const waitingMe = step.state === "waiting" && step.gate === "approve";
   const answer = Object.keys(step.when || {})[0] || null;
@@ -545,6 +548,7 @@ function StepRow({ step, view, stageAnswer = null, onStep, onSkip, onAnswers, on
         <span className={`pb-who ${step.owner === "founder" || step.kind === "access" ? "mine" : ""}`}>{step.state === "skipped" ? STATE_LABEL.skipped : who}</span>
       </div>
       {pick(step.detail) && <p>{pick(step.detail)}</p>}
+      {isLocked && <p className="pb-step-locked" data-testid="playbook-step-locked"><AppIcon name="lock" size={14} /><span>{tr("playbooks.keySavedUnlock")}</span></p>}
       {!step.ready && !finished(step) && <small className="pb-muted">{tr("playbooks.after", list(step.needs).map((id) => pick(view.steps.find((item) => item.id === id)?.title) || id).join(", "))}</small>}
       {step.note && <small className="pb-note">{step.note}</small>}
       {step.state === "failed" && step.hint && <small className="pb-note" data-testid="playbook-step-hint">{step.hint}</small>}
@@ -557,7 +561,9 @@ function StepRow({ step, view, stageAnswer = null, onStep, onSkip, onAnswers, on
       {step.kind === "auto" && !finished(step) && <select aria-label={tr("playbooks.checkpoint")} value={step.gate} disabled={busy} onChange={(event) => onGate(step.id, event.target.value)}>
         {Object.entries(GATE_LABEL).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
       </select>}
-      {step.kind === "access" && !finished(step) && <button type="button" className="ghost" onClick={() => onAccess(step.access)}>{tr("playbooks.giveAccess")}</button>}
+      {step.kind === "access" && !finished(step) && (isLocked
+        ? <button type="button" className="primary" onClick={onUnlock} data-testid="playbook-step-unlock">{tr("playbooks.unlockVault")}</button>
+        : <button type="button" className="ghost" onClick={() => onAccess(step.access)}>{tr("playbooks.giveAccess")}</button>)}
       {waitingMe && (reviewOf?.(step.id)
         ? <button type="button" className="primary" onClick={() => onReview(reviewOf(step.id))}><AppIcon name="eye" size={14} />{tr("playbooks.reviewCheckAndApprove")}</button>
         : <button type="button" className="primary" disabled={busy} onClick={() => onStep(step.id, "done")}>{tr("common.approve")}</button>)}
@@ -714,6 +720,16 @@ function RunScreen({ api, project, runId, card, initial, focus, focusBrowser = f
   };
   const onGate = (stepId, gate) => patch({ gates: { [stepId]: gate } });
   const openAccess = (id) => { setAccessFocus(id); setTab("access"); };
+  const [unlocking, setUnlocking] = useState(false);
+  // After an unlock here: read at once what the vault now holds.
+  const reread = useCallback(() => api(`${base}/inventory`, { method: "POST" }).then((next) => { if (next?.id) accept(next); }).catch(() => {}), [api, base, accept]);
+  // A key waiting on the vault: it may be unlocked from another page.
+  const hasWaiting = list(view?.access).some((item) => item.pending);
+  useEffect(() => {
+    if (!hasWaiting) return undefined;
+    const timer = setInterval(() => { if (!document.hidden) api(base).then(setView).catch(() => {}); }, 5000);
+    return () => clearInterval(timer);
+  }, [api, base, hasWaiting]);
   useEffect(() => {
     if (!focus || !view) return;
     const step = view.steps.find((item) => item.id === focus);
@@ -734,7 +750,7 @@ function RunScreen({ api, project, runId, card, initial, focus, focusBrowser = f
   if (screen === "prereqs") sawPrereqs.current = true;
   // Refused answers: the reason shows beside the button that sends them, as the top of the page may be out of sight.
   const isQuizError = Boolean(error) && screen === "quiz" && cache.unsavedAnswers.get(runId)?.error === error;
-  const accessMissing = list(view.access).filter((item) => !item.optional && !(item.present && item.ok !== false));
+  const accessMissing = list(view.access).filter((item) => !item.optional && !isGiven(item));
   const noFolder = Boolean(view.folder && !view.folder.path);
   const manualLeft = view.steps.filter((step) => step.kind !== "access" && !finished(step) && (step.owner === "founder" || (step.state === "waiting" && step.gate === "approve"))).length;
   const goStep = (stepId) => {
@@ -783,15 +799,17 @@ function RunScreen({ api, project, runId, card, initial, focus, focusBrowser = f
     <RunQuestions view={view} onAnswer={onAnswer} onUndo={onUndoAnswer} busy={busy} />
     <RunBrowsers api={api} project={project} agents={browsers} focusBrowser={focusBrowser} onChanged={() => setBrowserTick((tick) => tick + 1)} onNudge={view.status === "active" ? nudge : null} nudging={nudging} />
     <StageBar view={view} onGo={goStep} waiting={waiting} idleAgent={idleAgent} onAllow={allowFromBanner} />
+    <ReadyAccounts view={view} busy={busy} onAdd={(entry) => patch({ settings: { [entry.setting]: [...list(view.settings[entry.setting]), entry.id] } })} />
     <nav className="pb-tabs" role="tablist">
       {tabs.map(([id, label, count]) => <button key={id} type="button" role="tab" aria-selected={screen === id} className={screen === id ? "active" : ""} onClick={() => setTab(id)}>{label}{count > 0 && <b className="pb-tab-badge" aria-label={tr("playbooks.toDoCount", count)}>{count}</b>}</button>)}
     </nav>
     {screen === "comments" && <CommentsPanel api={api} projectId={project.id} projectName={project.name} runStatus={view.status} onCount={setCommentCount} />}
     {screen === "quiz" && <Quiz key={`${view.quizAt || "first"}:${quizStart || ""}`} view={view} card={card} busy={busy} startAt={quizStart} unsaved={cache.unsavedAnswers.get(runId)?.settings} error={isQuizError ? error : ""} onSkip={() => { cache.unsavedAnswers.delete(runId); setQuizStart(null); setTab("plan"); }} onSave={onSaveAnswers} />}
     {screen === "prereqs" && <Prerequisites view={view} busy={busy} onBrowser={(browser) => patch({ browser })} onConfirm={(id) => patch({ prerequisites: { [id]: true } })} onStart={() => { try { localStorage.setItem(ackKey(view.id), "1"); } catch {} setTab(accessMissing.length ? "access" : "plan"); }} />}
-    {screen === "access" && <AccessSession api={api} project={project} view={view} focus={accessFocus} onRun={accept} />}
+    {screen === "access" && <AccessSession api={api} project={project} view={view} focus={accessFocus} onRun={accept} onUnlocked={reread} />}
     {screen === "manual" && <ManualSession view={view} busy={busy} onStep={onStep} onSkip={onSkip} reviewOf={reviewOf} onReview={onReview} />}
-    {screen === "plan" && <PlanList view={view} busy={busy} onStep={onStep} onSkip={onSkip} onAnswers={quizCount ? onAnswers : null} onGate={onGate} onAccess={openAccess} reviewOf={reviewOf} onReview={onReview} browserAskOf={browserAskOf} pausedOf={pausedOf} onAnswer={onAnswer} onUndoAnswer={onUndoAnswer} />}
+    {screen === "plan" && <PlanList view={view} busy={busy} onStep={onStep} onSkip={onSkip} onAnswers={quizCount ? onAnswers : null} onGate={onGate} onAccess={openAccess} onUnlock={() => setUnlocking(true)} reviewOf={reviewOf} onReview={onReview} browserAskOf={browserAskOf} pausedOf={pausedOf} onAnswer={onAnswer} onUndoAnswer={onUndoAnswer} />}
+    {unlocking && <VaultUnlock api={api} project={project} onClose={() => setUnlocking(false)} onUnlocked={() => { setUnlocking(false); reread(); }} />}
     {removing && <RemoveDialog view={view} busy={busy} onCancel={() => setRemoving(false)} onConfirm={async (choice) => {
       const done = await act(() => api(base, { method: "DELETE", headers: { "X-Noyau-Vault": vaultSessions.get(project.id) || "" }, body: JSON.stringify(choice) }));
       if (done) { setRemoving(false); onChanged?.(null); onBack(); }
