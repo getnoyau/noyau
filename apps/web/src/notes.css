@@ -297,7 +297,7 @@ body:has(.ny-dock:not(.in-thread)) .nyn-phone .nyn-editor { padding-bottom: calc
 /* Folded details: notebook, tags and folder under the title */
 .nyn-details-toggle { display: inline-flex; align-items: center; gap: var(--ny-space-1); max-width: 100%; min-height: 28px; margin: 2px 0 var(--ny-space-3); padding: 0 var(--ny-space-2) 0 0; border: 0; background: transparent; color: var(--ny-text-faint) !important; font-size: var(--ny-text-xs); cursor: pointer; }
 .nyn-details-toggle > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.nyn-details-toggle > i { font-style: normal; font-size: 10px; }
+.nyn-details-toggle > i { flex: none; display: grid; place-items: center; }
 .nyn-details-toggle:hover { color: var(--ny-text-muted) !important; }
 .nyn-details-toggle + .nyn-fields { margin-top: 0; }
 

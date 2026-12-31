@@ -703,7 +703,7 @@ export function NotesView({ api, cache = null, sessions = [], projects = [], onO
       <button type="button" className="nyn-details-toggle" aria-expanded={details} onClick={() => setDetails((value) => !value)}>
         <AppIcon name="tag" size={12}/>
         <span>{[notebook && notebookName(notebook), ...draft.tags.split(",").map((tag) => tag.trim()).filter(Boolean).map((tag) => `#${tag}`), draft.folder].filter(Boolean).join(" · ") || tr("common.details")}</span>
-        <i aria-hidden="true">{details ? "▴" : "▾"}</i>
+        <i aria-hidden="true"><AppIcon name={details ? "chevron-up" : "chevron-down"} size={14}/></i>
       </button>
       {details && <div className="nyn-fields">
         <label><AppIcon name="tag" size={13}/><input value={draft.tags} readOnly={readOnly} onChange={(event) => edit({ tags: event.target.value })} placeholder={tr("notes.tagsCommaSeparated")} aria-label={tr("notes.tags")}/></label>

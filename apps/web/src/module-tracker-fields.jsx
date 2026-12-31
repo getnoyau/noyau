@@ -44,7 +44,7 @@ function TagPicker({ field, value, tags, onTags, onChange }) {
   }
   return (
     <span className="tracker-tags" ref={box}>
-      <button type="button" style={value ? { "--tag": tagColor(value, all) } : undefined} className={`tracker-tag current ${value ? "" : "empty"}`} aria-expanded={open} onClick={() => setOpen(!open)} title={field.label}>{value || tr("module.pickTag")} <i aria-hidden="true">▾</i></button>
+      <button type="button" style={value ? { "--tag": tagColor(value, all) } : undefined} className={`tracker-tag current ${value ? "" : "empty"}`} aria-expanded={open} onClick={() => setOpen(!open)} title={field.label}>{value || tr("module.pickTag")} <i aria-hidden="true"><AppIcon name="chevron-down" size={14} /></i></button>
       {open && <div className="tracker-tag-menu" role="dialog" aria-label={field.label}>
         <div className="tracker-tag-list">
           {all.map((tag) => (

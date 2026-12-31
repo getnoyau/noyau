@@ -38,6 +38,12 @@ for (const item of CASES) {
     await expect(row.locator(".ny-avatar-preview img.ny-avatar-photo")).toBeVisible();
     await expect(page.locator(".my-account-row .setting-symbol img.ny-avatar-photo")).toBeVisible();
     if (!phone) await expect(page.locator(".profile-chip img.ny-avatar-photo")).toBeVisible();
+    if (!phone) {
+      const arrow = await page.locator(".profile-chip i svg").boundingBox();
+      expect(Math.round(arrow.width), "the arrow of the account menu is readable").toBeGreaterThanOrEqual(16);
+      expect(await auditUi(page, { scope: ".ny-sidebar-foot" })).toEqual([]);
+      await page.locator(".ny-sidebar-foot").screenshot({ path: test.info().outputPath(`account-menu-${item.width}-${item.theme}.png`) });
+    }
     // The camera button is for touch screens only.
     await expect(row.getByRole("button", { name: "Appareil photo" })).toBeVisible({ visible: phone });
     expect(await auditUi(page, { scope: ".ny-avatar-row", touchMin })).toEqual([]);

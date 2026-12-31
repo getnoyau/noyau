@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { refreshPluginUpdates, refreshUpdateAvailability, setPluginUpdateCount, setUpdateAvailability, useUpdateAvailability } from "../admin/update-store.js";
 import { ScreenPillSlot } from "../screen-control/pill-slot.jsx";
+import { AppIcon } from "../app-icon.jsx";
 import { AvatarFace } from "../user-avatar.jsx";
 import { useEffect, useRef, useState } from "react";
 import { ShellSidebar } from "../shell/sidebar.jsx";
@@ -80,7 +81,7 @@ function AccountMenu({ profile, onView, onLogout }) {
       <button className="profile-chip" onClick={() => setOpen((value) => !value)} aria-label={tr("app.sAccount", label)} aria-expanded={open}>
         <span><AvatarFace url={profile?.avatarUrl} name={label} size={64} /></span>
         <strong>{label}</strong>
-        <i aria-hidden="true">▾</i>
+        <i aria-hidden="true"><AppIcon name={open ? "chevron-up" : "chevron-down"} size={16} /></i>
       </button>
     </div>
   );
