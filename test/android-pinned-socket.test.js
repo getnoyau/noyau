@@ -50,4 +50,8 @@ test("Android pinned socket: right key, wrong key, no pin", { skip: !jars || !ex
   assert.deepEqual(await connect(url), ["refused"]);
   assert.deepEqual(await connect(url.replace("/ws/terminal/agent", "/api/anything"), origin, pin), ["refused"]);
   assert.equal(upgrades.length, 1, "a wrong key or no pin never reaches the server's socket");
+
+  // A failure faster than the call: reported, and the id is free again.
+  const fast = (await run("java", ["-Dmode=fast-failure", "-cp", [path.join(work, "classes"), classpath].join(path.delimiter), "com.getnoyau.app.Harness", url, origin, pin])).stdout.trim().split("\n");
+  assert.deepEqual(fast, ["close", "accepted", "close", "accepted"]);
 });

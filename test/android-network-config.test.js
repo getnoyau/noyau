@@ -21,3 +21,8 @@ test("shipped Android app trusts no user CA and shares files from its cache only
  const paths = await fs.readFile(new URL("../apps/mobile/android/app/src/main/res/xml/file_paths.xml", import.meta.url), "utf8");
  assert.deepEqual([...paths.matchAll(/<([a-z-]+-path)\b/g)].map((match) => match[1]), ["cache-path"]);
 });
+// Capacitor's WebChromeClient asks for both at once when a page wants the microphone: one missing refuses both.
+test("Android declares both permissions the WebView asks for with the microphone", async () => {
+ const manifest = await fs.readFile(new URL("../apps/mobile/android/app/src/main/AndroidManifest.xml", import.meta.url), "utf8");
+ for (const name of ["RECORD_AUDIO", "MODIFY_AUDIO_SETTINGS"]) assert.match(manifest, new RegExp(`<uses-permission android:name="android\\.permission\\.${name}"\\s*/>`));
+});

@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 package com.getnoyau.app;
 
-import java.security.MessageDigest;
 import java.security.cert.Certificate;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -28,13 +27,26 @@ public final class NoyauWebSocket {
         void close(String id);
     }
 
-    private final OkHttpClient client;
+    // Listed before the socket exists: a failure faster than newWebSocket returns is still reported and frees the id.
+    private static final class Slot {
+        volatile WebSocket socket;
+    }
+
+    private final WebSocket.Factory client;
     private final Events events;
-    private final Map<String, WebSocket> sockets = new ConcurrentHashMap<>();
+    private final Map<String, Slot> sockets = new ConcurrentHashMap<>();
+
+    NoyauWebSocket(WebSocket.Factory client, Events events) {
+        this.client = client;
+        this.events = events;
+    }
 
     // `trust` is NoyauPinnedTrust: the pinned key for a paired origin, the system authorities for any other.
     public NoyauWebSocket(X509TrustManager trust, Events events) throws Exception {
-        this.events = events;
+        this(client(trust), events);
+    }
+
+    private static OkHttpClient client(X509TrustManager trust) throws Exception {
         SSLContext context = SSLContext.getInstance("TLS");
         context.init(null, new TrustManager[] { trust }, null);
         // A pinned computer is known by its key, not by a name: its address changes with the network.
@@ -43,13 +55,13 @@ public final class NoyauWebSocket {
                 String expected = NoyauPins.pinned(NoyauPins.origin(host, session.getPeerPort()));
                 if (expected == null) return HttpsURLConnection.getDefaultHostnameVerifier().verify(host, session);
                 Certificate leaf = session.getPeerCertificates()[0];
-                byte[] key = MessageDigest.getInstance("SHA-256").digest(leaf.getPublicKey().getEncoded());
-                return expected.equals(java.util.Base64.getEncoder().encodeToString(key));
+                // Not java.util.Base64: Android 7 does not have it.
+                return expected.equals(NoyauPins.measure(leaf));
             } catch (Exception error) {
                 return false;
             }
         };
-        client = new OkHttpClient.Builder()
+        return new OkHttpClient.Builder()
             .sslSocketFactory(context.getSocketFactory(), trust)
             .hostnameVerifier(verifier)
             .connectTimeout(10, TimeUnit.SECONDS)
@@ -69,37 +81,44 @@ public final class NoyauWebSocket {
         return NoyauPins.pinned(NoyauPins.origin(url.host(), url.port())) != null;
     }
 
-    public boolean connect(String id, String url) {
+    public synchronized boolean connect(String id, String url) {
         if (id == null || id.length() > 80 || !allowed(url) || sockets.containsKey(id)) return false;
         Request request = new Request.Builder().url(url).header("Origin", "https://localhost").build();
-        sockets.put(id, client.newWebSocket(request, new WebSocketListener() {
-            @Override public void onOpen(WebSocket socket, Response response) { events.open(id); }
+        Slot slot = new Slot();
+        sockets.put(id, slot);
+        slot.socket = client.newWebSocket(request, new WebSocketListener() {
+            @Override public void onOpen(WebSocket socket, Response response) { slot.socket = socket; events.open(id); }
             @Override public void onMessage(WebSocket socket, String text) { events.message(id, text); }
             @Override public void onMessage(WebSocket socket, ByteString bytes) { events.message(id, bytes.utf8()); }
-            @Override public void onClosing(WebSocket socket, int code, String reason) { socket.close(1000, null); finish(id); }
-            @Override public void onClosed(WebSocket socket, int code, String reason) { finish(id); }
-            @Override public void onFailure(WebSocket socket, Throwable error, Response response) { finish(id); }
-        }));
+            @Override public void onClosing(WebSocket socket, int code, String reason) { socket.close(1000, null); finish(id, slot); }
+            @Override public void onClosed(WebSocket socket, int code, String reason) { finish(id, slot); }
+            @Override public void onFailure(WebSocket socket, Throwable error, Response response) { finish(id, slot); }
+        });
         return true;
     }
 
-    private void finish(String id) {
-        if (sockets.remove(id) != null) events.close(id);
+    private void finish(String id, Slot slot) {
+        if (sockets.remove(id, slot)) events.close(id);
+    }
+
+    private WebSocket socket(String id) {
+        Slot slot = sockets.get(id);
+        return slot == null ? null : slot.socket;
     }
 
     public boolean send(String id, String text) {
-        WebSocket socket = sockets.get(id);
+        WebSocket socket = socket(id);
         return socket != null && socket.send(text);
     }
 
     public boolean send(String id, byte[] bytes) {
-        WebSocket socket = sockets.get(id);
+        WebSocket socket = socket(id);
         return socket != null && socket.send(ByteString.of(bytes));
     }
 
-    public void close(String id) {
-        WebSocket socket = sockets.remove(id);
-        if (socket != null) socket.close(1000, null);
+    public synchronized void close(String id) {
+        Slot slot = sockets.remove(id);
+        if (slot != null && slot.socket != null) slot.socket.close(1000, null);
     }
 
     public void closeAll() {
