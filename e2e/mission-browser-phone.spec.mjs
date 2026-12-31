@@ -570,6 +570,20 @@ for (const theme of ["noyau", "light"]) {
       await expect.poll(() => server.handoverControls.length).toBe(1);
     });
 
+    test(`ask card ${label} ${theme}: one request for several things shows them all, one per line`, async ({ page, context }) => {
+      const list = "1. Type the SMS code\n2. Solve the captcha on the next page\n3. Take the photo that the site asks for";
+      await page.setViewportSize(viewport);
+      await mockServer(page, context, { reason: list });
+      await page.goto(`/e2e/mission-browser.html?theme=${theme}&ask=${encodeURIComponent(list)}&pane=0`);
+      const card = page.getByTestId("browser-ask-card");
+      const reason = card.getByTestId("clamped-text");
+      await expect(reason).toHaveText(list, { useInnerText: true });
+      const lineHeight = await reason.evaluate((node) => parseFloat(getComputedStyle(node).lineHeight));
+      expect((await reason.boundingBox()).height).toBeGreaterThan(lineHeight * 3 - 1);
+      expect(await auditUi(page, { scope: ".bench-card" })).toEqual([]);
+      await page.screenshot({ path: shotPath(`ask-card-list-${label}-${theme}.png`) });
+    });
+
     test(`ask banner ${label} ${theme}: one line of reason, the rest on tap`, async ({ page, context }) => {
       await page.setViewportSize(viewport);
       await mockServer(page, context, { reason: LONG_REASON });

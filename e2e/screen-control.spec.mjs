@@ -305,7 +305,7 @@ for (const viewport of VIEWPORTS) {
 
       // Choosing it changes nothing before the confirmation, which says what is no longer asked.
       await live.getByTestId("screen-control-mode").selectOption("unattended");
-      for (const text of ["Delete files", "Publish and send in your name", "Sign in to your existing accounts", "Change system settings", "can hide instructions", "Passwords, codes and captchas stay yours"]) await expect(dialog).toContainText(text);
+      for (const text of ["Delete files", "Publish and send in your name", "Sign in to your existing accounts", "Change system settings", "can hide instructions", "Accept terms, agreements and permission windows", "Captchas, codes and passwords that are not in the vault stay yours"]) await expect(dialog).toContainText(text);
       await expect(dialog.getByRole("radio", { name: "1 hour" })).toBeChecked();
       await expect(dialog.getByTestId("screen-unattended-pays")).toHaveAttribute("aria-checked", "false");
       expect(await auditUi(page, { scope: ".nyds-unattended" })).toEqual([]);

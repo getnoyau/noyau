@@ -66,6 +66,8 @@ test("noyau-browser ask waits for the hand-back and fill-secret returns only the
   assert.equal(JSON.parse(asked.stdout).status, "done");
   assert.deepEqual(calls[0].body, { reason: "Type the SMS code" });
   assert.equal(polls, 2);
+  await run(process.execPath, [script, "ask", "Type the SMS code", "Solve the captcha"], { env });
+  assert.equal(calls.filter((call) => call.url.endsWith("/browser/ask")).at(-1).body.reason, "1. Type the SMS code\n2. Solve the captcha", "one card for all that is left");
   const filled = await run(process.execPath, [script, "fill-secret", "--generate", "--name", "INSTAGRAM_NOYAU", "--email", "hi@example.com", "--selector", "#pw"], { env });
   assert.deepEqual(JSON.parse(filled.stdout), { name: "INSTAGRAM_NOYAU", filled: true });
   assert.deepEqual(calls.at(-1).body, { generate: true, name: "INSTAGRAM_NOYAU", email: "hi@example.com", selector: "#pw" });

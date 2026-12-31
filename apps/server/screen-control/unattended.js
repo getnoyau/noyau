@@ -13,7 +13,8 @@ const WAIVED_KINDS = new Set(["delete", "publish", "sign-in", "system"]);
 // Drivers cut the name on their banner at 60 characters: the mode must not be what is lost.
 const BANNER_NAME_CHARS = 30;
 
-export const isWaived = (grant, kind) => Boolean(grant) && (WAIVED_KINDS.has(kind) || (kind === "pay" && grant.pays === true));
+// accepts: given since the window says so. An older "until I turn it off" does not cover terms and permissions.
+export const isWaived = (grant, kind) => Boolean(grant) && (WAIVED_KINDS.has(kind) || (kind === "pay" && grant.pays === true) || (kind === "accept" && grant.accepts === true));
 
 export const bannerName = (name, mode) => (mode === UNATTENDED ? `${String(name || "An agent").slice(0, BANNER_NAME_CHARS)} · Full autonomy (unsafe)` : name);
 
@@ -21,7 +22,7 @@ export const bannerName = (name, mode) => (mode === UNATTENDED ? `${String(name 
 export function newGrant(sessionId, { duration = "1h", pays = false } = {}, now = Date.now()) {
   if (!Object.hasOwn(DURATIONS, duration)) throw httpError(`Duration is one of: ${Object.keys(DURATIONS).join(", ")}.`);
   const durationMs = DURATIONS[duration];
-  return { sessionId, atMs: now, untilMs: durationMs === null ? null : now + durationMs, pays: pays === true };
+  return { sessionId, atMs: now, untilMs: durationMs === null ? null : now + durationMs, pays: pays === true, accepts: true };
 }
 
 const isInTime = (grant, now) => grant.untilMs === null || now < grant.untilMs;

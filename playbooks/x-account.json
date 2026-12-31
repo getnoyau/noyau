@@ -81,6 +81,7 @@
     }
   ],
   "warnings": [
+    {"en": "The agent fills in the sign-up form in your browser. X can ask for more checks, or suspend an account that it believes was created by automation. If you do not accept that risk, create the account yourself and give its login to the vault."},
     {
       "fr": "Un compte X par marque. Pas de création en masse, pas de proxys, pas de solveurs de captcha.",
       "en": "One X account per brand. No mass creation, no proxies, no captcha solvers.",

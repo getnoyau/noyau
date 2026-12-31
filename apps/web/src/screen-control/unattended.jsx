@@ -15,7 +15,7 @@ import { errorKey } from "./setup-steps.js";
 import { publishComputer, useComputer } from "./setup-store.js";
 import "./screen-control.css";
 
-const WAIVED = ["screenControl.unattended.deletes", "screenControl.unattended.publishes", "screenControl.unattended.signsIn", "screenControl.unattended.system"];
+const WAIVED = ["screenControl.unattended.deletes", "screenControl.unattended.publishes", "screenControl.unattended.signsIn", "screenControl.unattended.accepts", "screenControl.unattended.system"];
 
 // Asked from the banner, the live view or the agent's settings. The window lives apart from them: the banner goes when the
 // agent asks something or lets the screen go, and the choice must not go with it.

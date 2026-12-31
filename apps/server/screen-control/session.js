@@ -3,7 +3,7 @@
 // The user takes it back from Noyau, or by simply touching the real mouse or keyboard.
 import { AsyncLocalStorage } from "node:async_hooks";
 import crypto from "node:crypto";
-import { Confirmations, confirmNeeded, wrongIntent } from "./confirm.js";
+import { ACCEPT_IS_YOURS, Confirmations, confirmNeeded, wrongIntent } from "./confirm.js";
 import { isSettingsApp } from "./settings-panels.js";
 import { DENIED_SITE, DENIED_WINDOW, LAUNCHER_WINDOW, deniedSite, deniedWindow, PASSWORD_ASKED, isPasswordPrompt, DENIED_APP } from "./deny.js";
 import { BrowserAsks, MAX_NOTE_CHARS } from "../mission-browser/ask.js";
@@ -1197,9 +1197,11 @@ export class ScreenSession {
   requestConfirm(kind, summary, short) {
     const grant = this.grant();
     if (grant && (kind === "plan" || isWaived(grant, kind))) {
+      if (kind === "accept" && !String(summary || "").trim()) throw httpError("Say what you accept, and on which site: the log keeps it.");
       this.noteUnasked(kind, summary);
       return this.confirmations.waive(kind);
     }
+    if (kind === "accept") throw httpError(ACCEPT_IS_YOURS, 403);
     const confirmation = this.confirmations.request(kind, summary, short);
     this.logStep("agent", "confirm", { kind, note: confirmation.summary });
     this.broadcast("state", this.state());

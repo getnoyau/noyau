@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // "Create it for me": an agent creates a service's API key in the founder's browser (this computer's screen first), save-secret puts it in the project vault,
 // Noyau checks it and hands it to whoever asked (a playbook run, a plugin). The agent only learns whether the key works.
+import { AUTONOMY_EXCEPTION } from "./screen-control/rules.js";
 import crypto from "node:crypto";
 import { accessService } from "../../packages/shared/access-services.js";
 import { SessionStore } from "./session-store.js";
@@ -12,7 +13,7 @@ const LIVE = ["working", "vault-locked"];
 const MAX_ERROR = 300;
 const MAX_FORMER_AGENTS = 50;
 // Unlike in a playbook, no terms here are the agent's: a key binds the founder to a developer agreement.
-const TERMS_RULE = "Cookie banners are yours: refuse the optional cookies when one click does it, otherwise accept. Terms are never yours: sign-up terms, developer agreements, API and product terms are read and accepted by the founder, so hand over with noyau-browser ask \"<what to accept>\" and wait. The same goes for captchas, SMS or e-mail codes, phone, face or ID checks and passwords. Never declare anything in the founder's name that they have not written or confirmed.";
+const TERMS_RULE = `Cookie banners are yours: refuse the optional cookies when one click does it, otherwise accept. Terms are never yours: sign-up terms, developer agreements, API and product terms are read and accepted by the founder, so hand over with noyau-browser ask "<what to accept>" and wait. The same goes for captchas, SMS or e-mail codes, phone, face or ID checks and passwords. Never declare anything in the founder's name that they have not written or confirmed. ${AUTONOMY_EXCEPTION}`;
 // The founder's login, when their vault has it and the playbook allows it: typed by name on its own site, never seen.
 const LOGIN_SECRETS = ["email", "password"];
 const loginRule = (logins, script) => `Sign-in from the vault, instead of handing the sign-in page over: ${logins.map(({ entry, hosts }) => `on ${hosts.join(" or ")}, ${script} fill-secret --name "${entry}" --selector "<the password field>" (and --secret email with the address field)`).join("; ")}. Noyau refuses these logins on any other site, and the password in any field that is not a password field. Then ${script} confirm sign-in "<which account>", and click Sign in only once the founder approved; where confirm is not available, ask the founder to click Sign in themself. You never see the values. If one is refused by the site or has no value, hand over with ask: never try twice.`;

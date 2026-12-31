@@ -81,6 +81,7 @@
     }
   ],
   "warnings": [
+    {"en": "The agent fills in the sign-up form in your browser. Instagram's terms forbid creating accounts in an automated way without its permission, so it can refuse, check or suspend the account. If you do not accept that risk, create the account yourself and give its login to the vault."},
     {
       "fr": "Un compte Instagram par marque. Pas de création en masse, pas de proxys, pas de solveurs de captcha.",
       "en": "One Instagram account per brand. No mass creation, no proxies, no captcha solvers.",

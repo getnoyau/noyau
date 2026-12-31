@@ -109,6 +109,28 @@ for (const kind of KINDS) {
   });
 }
 
+test("accept: never a card, refused without the mode, logged with it, and an older grant does not cover it", async (t) => {
+  const { allow, press, asAgent, notified, manager, store, call, base } = await setup(t);
+  const accept = (summary) => asAgent("POST", "/confirm", { kind: "accept", summary });
+  assert.match((await accept("The terms of shop.example")).body.error, /not on: hand over with ask/);
+  assert.equal((await press("accept")).status, 403);
+  await allow({ duration: "until-off" });
+  assert.match((await accept(" ")).body.error, /Say what you accept/);
+  assert.equal((await accept("The terms of shop.example")).body.status, "approved");
+  assert.equal((await press("accept")).status, 200);
+  const logged = manager.get(OWN).steps.filter((step) => step.action === "unasked").map((step) => [step.kind, step.note]);
+  assert.deepEqual(logged, [["accept", "The terms of shop.example"]]);
+  const { accepts, ...older } = store.get(OWN).screenUnattended;
+  assert.equal(accepts, true);
+  await store.setHeld(OWN, "screenUnattended", older);
+  assert.match((await accept("More terms")).body.error, /hand over with ask/, "its owner never read that line of the warning");
+  assert.equal((await press("accept")).status, 403);
+  await allow({ duration: "until-off" });
+  await call("DELETE", `${base(OWN)}/unattended`);
+  assert.equal((await press("accept")).status, 403);
+  assert.deepEqual(notified, []);
+});
+
 test("a window that needs an approval by itself: system and pay", async (t) => {
   const { allow, press, front, pressed } = await setup(t);
   await allow();

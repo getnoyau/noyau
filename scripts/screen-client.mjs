@@ -8,6 +8,13 @@ export const MS_PER_MINUTE = 60 * MS_PER_SECOND;
 
 export const NOT_ALERTED = "Nobody could be alerted: no notification of this computer, no push, and no Noyau screen open. Say it now in your conversation, with what you need from them.\n";
 
+/** ask "one thing" "another": one card with a numbered list. Words written without quotes are one sentence, as before. */
+export function askText(words) {
+  const things = words.map((word) => word.trim()).filter(Boolean);
+  if (things.length < 2 || things.some((thing) => !/\s/.test(thing))) return things.join(" ");
+  return things.map((thing, index) => `${index + 1}. ${thing}`).join("\n");
+}
+
 export function screenClient(env = process.env, fetchImpl = fetch) {
   const { NOYAU_AGENT_TOKEN: token, NOYAU_SESSION_ID: sessionId, NOYAU_API_URL: apiBase = "https://127.0.0.1:4242" } = env;
   if (!token || !sessionId) throw new Error("Run this from a Noyau agent (NOYAU_AGENT_TOKEN and NOYAU_SESSION_ID are missing).");

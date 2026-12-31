@@ -5,7 +5,7 @@
 import { print } from "./agent-cli.mjs";
 import fs from "node:fs/promises";
 import path from "node:path";
-import { MS_PER_MINUTE, MS_PER_SECOND, screenClient } from "./screen-client.mjs";
+import { MS_PER_MINUTE, MS_PER_SECOND, askText, screenClient } from "./screen-client.mjs";
 
 const USAGE = `Usage: node scripts/noyau-screen.mjs <command>
   status                   is screen control on for you, is this computer supported, who has the screen, and your mode (supervised: is your plan approved)
@@ -28,10 +28,13 @@ const USAGE = `Usage: node scripts/noyau-screen.mjs <command>
                            open a page in the person's default browser, already signed in to their accounts
                            (macOS: or in the one named)
   open-app <name>          macOS: open or bring up an application by its name or bundle id (off-limits ones are refused)
-  ask "<what to do>" [--timeout <minutes>]   (one short sentence: the user reads it on a phone)
+  ask "<what to do>" ["<second thing>" ...] [--timeout <minutes>]   (short sentences: the user reads them on a phone)
+                           do all you can first, then ask once for everything that is left
                            look at the result of your last action first, and say exactly what to do
                            hand the screen to the user (password, code, permission) and wait until they give it
                            back; exit 0 done, 2 timed out, 3 cancelled or closed
+  confirm accept "<what, on which site>"   Full autonomy only: terms, an agreement or a permission window the task needs;
+                           then click with --intent accept. In any other mode, hand it over with ask
   confirm <pay|delete|publish|sign-in|system> "<what will happen>" [--timeout <minutes>]
                            before a payment, a deletion, a public post or signing in to an existing account: the user
                            approves on a card; exit 0 approved, 3 declined, 2 timed out. Then repeat the action (click, drag,
@@ -81,7 +84,7 @@ async function read() {
 }
 
 async function ask(words, minutes) {
-  const reason = words.join(" ").trim();
+  const reason = askText(words);
   if (!reason) throw new Error('Say what the user should do: ask "Type your password, then give the screen back".');
   const outcome = await screen.ask(reason, minutes * MS_PER_MINUTE, () => process.stderr.write("Waiting for the user to act on the screen (notified)...\n"));
   print(outcome);

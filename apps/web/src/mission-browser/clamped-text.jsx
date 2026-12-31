@@ -6,7 +6,7 @@ import "./clamped-text.css";
 
 export function ClampedText({ text, className = "" }) {
   const ref = useRef(null);
-  const [isOpen, setIsOpen] = useState(false);
+  const [isOpen, setIsOpen] = useState(() => String(text || "").includes("\n"));
   const [isCut, setIsCut] = useState(false);
   useLayoutEffect(() => {
     const node = ref.current;

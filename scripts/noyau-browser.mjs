@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // The agent's browser: the user's own Chrome (open --chrome, through Noyau for Chrome) or the isolated mission Chromium
 // on the Noyau server; either way the user watches it live and can take over.
-import { NOT_ALERTED } from "./screen-client.mjs";
+import { NOT_ALERTED, askText } from "./screen-client.mjs";
 import { print } from "./agent-cli.mjs";
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -23,17 +23,18 @@ const USAGE = `Usage: node scripts/noyau-browser.mjs <command>
   press <key> [--intent <kind>]   Enter, Tab, Escape, ArrowDown, Control+a...
   select "<dropdown>" "<option>"   open a dropdown (native or custom), pick the option by its visible text and check the value
   wait-text "<text>" [--timeout <seconds>]   wait until the page shows that text
-  confirm <pay|delete|publish|sign-in|plan> "<what will happen>" [--timeout <minutes>]   (plan: Supervised mode, numbered steps, approved once; --summary "<one line>" shows your short version first)
+  confirm <pay|delete|publish|sign-in|accept|plan> "<what will happen>" [--timeout <minutes>]   (plan: Supervised mode, numbered steps, approved once; --summary "<one line>" shows your short version first)
                            when the page is the real screen (computer control): the founder approves on one card (exit 0
                            approved, 3 declined, 2 timed out). Signing in, paying, deleting or posting publicly is refused
-                           without it. Use it, not ask, for these; use ask only for a captcha, a code or a face/ID check
+                           without it. accept (terms, a permission window) is for Full autonomy only. Use confirm, not ask, for these; use ask only for a captcha, a code or a face/ID check
   upload <selector> <image>  put an image from your working folder in a file field (or the button that opens the picker)
   scroll <deltaY>          scroll by pixels (negative = up)
   back | forward | reload
   screenshot <file.png>    save what the page shows
   annotations              notes the user pinned on the page (selector, box, image path)
   record start [title] | record stop | recordings
-  ask "<what to do>" [--timeout <minutes>]   (one short sentence: the user reads it on a phone)
+  ask "<what to do>" ["<second thing>" ...] [--timeout <minutes>]   (short sentences: the user reads them on a phone)
+                           do all you can first, then ask once for everything that is left
                            hand the browser to the user (captcha, SMS or e-mail code, sign-in) and wait
                            until they hand it back; exit 0 done, 2 timed out, 3 cancelled or closed
   fill-secret --generate --name <ENTRY> [--username u] [--email e] [--url u] [--notes t] [--selector css] [--length n]
@@ -56,8 +57,8 @@ Rules:
   - A Chrome tab the user lent you: open answers "lent": true; screenshot and record are unavailable; never type into
     password or payment fields; a site refused as "not allowed yet" needs the user's Allow in the panel; close hands it back.
   - Cookie banners: refuse the optional cookies when one click does it, otherwise accept. Tick sign-up terms yourself.
-  - Only a person may solve a captcha, enter an SMS or e-mail code, pass a face or ID check or type a sign-in password:
-    use ask, never try yourself.
+  - Only a person may solve a captcha, enter an SMS or e-mail code or pass a face or ID check: use ask, never try yourself.
+    A sign-in password is typed by fill-secret from the vault, never by you; when it is not there, use ask.
   - A bot check (read or ask reports it; the user's click fails too): do not ask again in a loop; use the site's CLI or
     device web login (e.g. npm login --auth-type=web), or one ask the user can continue in their own Chrome.
   - Sign-up passwords: fill-secret --generate --name <ENTRY>; you only ever get the entry name.
@@ -94,7 +95,7 @@ function formatPage(page) {
 // Long-polls the ask until the user hands back; a timeout withdraws it so no stale card stays in the conversation.
 async function ask(rest, flag) {
   const minutes = Number(flag("--timeout")) || DEFAULT_ASK_MINUTES;
-  const reason = rest.join(" ").trim();
+  const reason = askText(rest);
   if (!reason) throw new Error('Say what the user should do: ask "Solve the captcha, then hand back".');
   const asked = await api("/ask", { method: "POST", body: { reason } });
   if (asked.notAlerted) process.stderr.write(NOT_ALERTED);

@@ -7,13 +7,15 @@ import { kindOfTitle } from "./title-kinds.js";
 // One-tap confirmations for what cannot be undone: a payment, a deletion, a public post, signing in to an existing
 // account. The agent asks (confirm), the founder answers on a card, and the answer unlocks exactly one action of that
 // kind. The server refuses the action without it, whatever the agent believes it is clicking.
+// "accept" (terms, an agreement, a permission window) has no card: the agent accepts under "Full autonomy" only, and says what.
 // "plan" is the supervised mode's one approval of the agent's numbered steps; the others are irreversible actions.
-export const KINDS = ["pay", "delete", "publish", "sign-in", "system", "plan"];
+export const KINDS = ["pay", "delete", "publish", "sign-in", "system", "accept", "plan"];
 const APPROVAL_TTL_MS = 5 * 60_000;
 // A card no agent waits for any more (its command was killed) expires, so it cannot hold the screen for ever.
 const ABANDONED_MS = 30 * 60_000;
 // What presses nothing. Any other action is judged, a new one included.
 const PRESSES_NOTHING = new Set(["move", "scroll", "read", "wait", "windows", "focus", "open", "release"]);
+export const ACCEPT_IS_YOURS = "Accepting on the founder's behalf is for Full autonomy only, and it is not on: hand over with ask \"<what to accept>\".";
 export const ENDED_UNANSWERED = "This request has ended: it had no answer for 5 minutes and another agent took the screen. Nothing was approved. The agent will ask again.";
 const POLL_MS = 250;
 const MAX_SUMMARY_CHARS = 300;

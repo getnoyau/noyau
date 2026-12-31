@@ -6,7 +6,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { SessionStore } from "./session-store.js";
 import { checkpointMethods, TIMINGS } from "./playbook-checkpoints.js";
-import { SCREEN_RULES } from "./screen-control/rules.js";
+import { AUTONOMY_EXCEPTION, SCREEN_RULES } from "./screen-control/rules.js";
 import { projectFacts } from "./social-prefill.js";
 import { accessService } from "../../packages/shared/access-services.js";
 import { accountPlan, NETWORKS, prefillAccount, validateAccountForm, vaultName } from "../../packages/shared/social-account.js";
@@ -15,7 +15,7 @@ import { BROWSER_CHOICES, browserUse, needsBrowser, NO_BROWSER, SCREEN_BROWSER_R
 import { httpError as fail } from "./http-error.js";
 
 // Founder decision (2026-12-10): agents answer cookie banners and accept sign-up terms on their own.
-export const CONSENT_RULE = "Cookie banners and sign-up terms are yours: refuse the optional cookies when one click does it (\"Reject all\", \"Only necessary\"), otherwise accept, and tick the sign-up terms yourself, without asking. Only captchas, SMS or e-mail codes, phone, face or ID checks and sign-in passwords are the founder's: hand over with noyau-browser ask \"<what to do>\" and wait."
+export const CONSENT_RULE = `Cookie banners and sign-up terms are yours: refuse the optional cookies when one click does it ("Reject all", "Only necessary"), otherwise accept, and tick the sign-up terms yourself, without asking. Only captchas, SMS or e-mail codes, phone, face or ID checks and sign-in passwords are the founder's: hand over with noyau-browser ask "<what to do>" and wait. ${AUTONOMY_EXCEPTION}`;
 
 export { applies, blockingCounts, catalogOrder, depths, plan, validatePlaybook } from "../../packages/shared/playbook-plan.js";
 
