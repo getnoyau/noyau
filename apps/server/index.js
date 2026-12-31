@@ -111,6 +111,7 @@ import { createKeepReason } from "./sessions/agent-keep-reasons.js";
 import { AgentProcesses } from "./sessions/agent-processes.js";
 import { AgentRevival } from "./sessions/agent-revival.js";
 import { UnsentDrafts } from "./sessions/unsent-drafts.js";
+import { MessageOutbox, holdsMessage } from "./sessions/message-outbox.js";
 import { hasUnpushedWork } from "./sessions/unpushed-work.js";
 import { BoardService, TASK_MODES } from "./board-service.js";
 import { TaskLifecycle, gitTurnChanges, isOpen } from "./task-lifecycle.js";
@@ -411,7 +412,7 @@ import { AiJobs } from "./ai-jobs.js";
 import { replaceContext } from "./fresh-start.js";
 import { boundSource, ContextAutoFresh } from "./context-autofresh.js";
 import { CONTEXT_COMPACT_DEFAULTS, ContextAutoCompact } from "./context-autocompact.js";
-import { readAgentConversation, setConversationHistoryReader, storedHistory, agentTranscriptFile } from "./agent-conversation.js";
+import { readAgentConversation, transcriptEntries, setConversationHistoryReader, storedHistory, agentTranscriptFile } from "./agent-conversation.js";
 import { toolActivityRoutes } from "./tool-activity-routes.js";
 import { WorkspaceFiles, mentionModels } from "./composer-mentions.js";
 import { appendContextEvent, contextMarker } from "../../packages/shared/context-markers.js";
@@ -441,7 +442,7 @@ import { GOOGLE_CALLBACK_PATH, GoogleConnect } from "./google/google-connect.js"
 import { GoogleTools } from "./google/google-tools.js";
 import { googleAdminRoutes, googleCallback, googleRoutes } from "./routes/google.js";
 import { mcpSignInPending } from "./mcp-oauth.js";
-import { OWN_LAUNCH_HANDLING, SendLedger, TERMINAL_WRITE_TYPES, blockedScreen } from "./submit-confirm.js";
+import { OWN_LAUNCH_HANDLING, SendLedger, TERMINAL_WRITE_TYPES, blockedScreen, hasInput, inputHolds, inputIsEmpty } from "./submit-confirm.js";
 import { engineSetupPending, signInBlocking } from "./engine-setup.js";
 import { repairSharedHookPaths } from "./claude-agent-settings.js";
 import { EngineProviders } from "./engine-providers.js";
@@ -979,7 +980,7 @@ const voiceService = new VoiceService({
     // Dispatch to the target agent without requiring the user to open its view.
     else if (action.action === "send-agent") {
       try {
-        await tmux.submit(action.id, action.text, { force: true, byPerson: true });
+        await tmux.submit(action.id, action.text, { force: true, byPerson: true, durable: true });
         promptTriage.trackComposerPrompt(action.id, store.get(action.id)?.profileId || null, action.text);
         await voiceService.say(`C'est passé à ${action.name}.`);
       } catch {
@@ -1046,7 +1047,7 @@ const moduleService = new ModuleService({
     }));
   },
   submitAgent: async (sessionId, message) => {
-    await tmux.submit(sessionId, message);
+    await tmux.submit(sessionId, message, { durable: true });
   },
   onActionComplete: async ({ module, action, result }) => {
     const profileId = projects.get(module.projectId)?.profileId || primaryProfileId;
@@ -3973,7 +3974,7 @@ agentCommunication.teams = teamBudget;
 app.use(agentMemoryRoutes({
   agentCommunication, facts: projectFacts, memory: agentMemory, projectVisible, projectWritable, sessionVisible, store,
   notifyRequest: ({ key, agent }) => reminders.notify(agent.metadata.profileId || primaryProfileId, { kind: "info", title: "Project fact to review", body: `${agent.metadata.name || "An agent"} asks to change ${key}. Approve or refuse it in the conversation.`, tag: `memory-request-${agent.sessionId}-${key}`, url: `/?session=${encodeURIComponent(agent.sessionId)}` }),
-  tellAgent: async (id, text) => { if (!tmux.isHeld?.(id)) await tmux.submit(id, text); },
+  tellAgent: async (id, text) => { if (!tmux.isHeld?.(id)) await tmux.submit(id, text, { durable: true }); },
 }));
 app.use(projectMemoryRoutes({
   facts: projectFacts, proposals: new FactProposals({ root: path.join(dataDir, "project-memory"), facts: projectFacts }), memory: agentMemory, projectVisible, projectWritable, sessionVisible, store,
@@ -4437,6 +4438,55 @@ const historyFolders = createHistoryFolders({
 });
 const sessionReset = new SessionReset({ agentArchiveService, agentMap, agentMemory, conversationResponses: conversationService.responses, handover, historyFolders, interruptSession, store, subagentReader, tmux, todosView, usage });
 agentCommunication.closeAgent = (id, details) => sessionReset.archive(id, details);
+// Every message for an agent stays here until its conversation holds it.
+const messageOutbox = tmux.outbox = new MessageOutbox({
+  file: path.join(dataDir, "message-outbox.json"),
+  isPaused: () => outgoing.held(),
+  currentId: (id) => (store.get(id) ? id : Object.keys(store.all()).find((other) => agentNames(other).includes(id)) || null),
+  incoming: async (id) => {
+    const entry = store.get(id);
+    const file = entry && await agentTranscriptFile(entry, handover).catch(() => null);
+    // Claude writes its file with the first message: none yet means that nothing arrived.
+    if (!file) return entry?.assistant === "claude" ? [] : null;
+    return (await transcriptEntries(file, entry.assistant, agentMap, { depth: 50 })).filter((message) => message.role === "user");
+  },
+  stateOf: async (id, text) => {
+    const entry = store.get(id);
+    if (agentStop.isHeld(id)) return "stopped";
+    if (inputGate.busy(id) || tmux.submitQueues?.has(id) || tmux.waking?.has(id) || sendLedger.inFlight(id, text)) return "busy";
+    if (entry.hibernatedAt) return "free";
+    tmux.invalidateReads(["capture-pane", "-t", id]);
+    const [screen, history, styled] = await Promise.all([tmux.captureVisible(id), tmux.capture(id, 500), tmux.captureStyled(id)]);
+    const { state } = agentStatus(entry, entry, promptWatcher.isWaiting(id), Date.now(), history);
+    if (parsePanePrompt(screen) || terminalOverlay(screen, entry.assistant)) return "menu";
+    // An agent that ended with a question takes a message; a menu does not.
+    if (!screen.trim() || !["available", "waiting"].includes(state)) return "busy";
+    if (inputHolds(screen, text)) return "typed";
+    if (holdsMessage(history, text)) return "shown";
+    // Someone else's text is in the input: ours would be glued to it. No input at all: a menu Noyau does not know.
+    if (!["claude", "codex", "antigravity"].includes(entry.assistant) || inputIsEmpty(styled)) return "free";
+    return hasInput(styled) ? "busy" : "menu";
+  },
+  send: async (id, text, isInInput) => {
+    sendLedger.start(id, text);
+    try {
+      if (isInInput) await tmux.withSubmitLock(id, () => tmux.confirmSubmit(id, text, { delayMs: 0 }));
+      else await tmux.submit(id, text, { force: true });
+    } finally { sendLedger.settle(id); }
+  },
+  ownerOf: (id) => store.get(id)?.profileId || null,
+  onBlocked: (item) => tellAuthor(item, "Message waiting for", "a menu or a question is open in its terminal. It goes out once that is closed, so do not send it again."),
+  onFailed: (item, reason) => tellAuthor(item, "Message not delivered to", `${reason}.`),
+});
+/** Its author hears about a message that does not go: the account that wrote it, and the agent if it was one. */
+async function tellAuthor({ sessionId, text, from }, title, why) {
+  const name = store.get(sessionId)?.name || "an agent";
+  // Never another account's inbox: without a known author, only the log tells.
+  if (from?.profileId) await inboxNotify(from.profileId, { kind: "agent", level: "alert", title: `${title} ${name}`, body: `${why} “${text.replace(/\s+/g, " ").slice(0, 160)}”`, group: `message-${sessionId}`, url: `/?session=${encodeURIComponent(sessionId)}` });
+  if (from?.sessionId && store.get(from.sessionId)) await tmux.submit(from.sessionId, `Noyau: ${title.toLowerCase()} ${name}: ${why}\n“${text.replace(/\s+/g, " ").slice(0, 160)}”`);
+}
+await messageOutbox.load().catch(swallow("message-outbox.load"));
+outgoing.start("message-outbox", () => messageOutbox.start());
 const agentProcesses = new AgentProcesses({ allPanePids: async () => (await tmux.run(["list-panes", "-a", "-F", "#{pane_pid}"])).stdout.split("\n").map(Number).filter((pid) => pid > 1) });
 const agentAutoArchive = new AgentAutoArchive({
   store, tmux, archives: agentArchiveService,
@@ -4459,7 +4509,7 @@ const agentAutoArchive = new AgentAutoArchive({
     },
     messagesOf: async (entry) => (await readAgentConversation(entry, { handover, agentMap })).messages,
     ignoredQuestions: (entry) => notQuestionsFor(entry.profileId || primaryProfileId).ignored(),
-    hasUnsent: (id) => inputGate.hasDraft(id) || inputGate.pending(id) > 0 || unsentDrafts.has(agentNames(id)),
+    hasUnsent: (id) => inputGate.hasDraft(id) || inputGate.pending(id) > 0 || messageOutbox.has(agentNames(id)) || unsentDrafts.has(agentNames(id)),
     isOpen: (id) => Boolean(terminalClients.get(id)?.size),
     hasBackgroundWork: (id, entry, session) => projectScripts.list(id).length > 0 || previews.items.has(id) || missionBrowsers.sessions.has(id) || Boolean(screenControl.cardsOf(id)) || agentProcesses.hasWork(id, entry, session),
     hasUnpushedWork,
@@ -4522,7 +4572,7 @@ const realtimeSockets = createRealtimeSockets({
   heavyReads, hostAllowed, inputGate, instanceId, isProbeAllowed, listModules, liveConnections, nativeWebSocketTickets, noteRefusedHost, noyauHome,
   primaryProfileId, profileService, profileUploadDir, projectOrderStore, promptTriage, promptWatcher,
   recordContextMarker, runnerHub, scopedProjects, sendLedger, serverConfig, sessionVisible, sessionWritable,
-  setAgentState, signInScreen, skillsManager, snapshotSessionTurn, store, terminalClients, terminalPtys,
+  messageOutbox, setAgentState, signInScreen, skillsManager, snapshotSessionTurn, store, terminalClients, terminalPtys,
   textOnScreen, tmux, uploadsDir, voiceEvents, voiceHolder, voiceService, workspaceRoot,
 });
 const { sockets, voiceSockets, sessionChangeSockets } = realtimeSockets;

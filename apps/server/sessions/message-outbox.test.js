@@ -1,0 +1,161 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+import assert from "node:assert/strict";
+import fs from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import test from "node:test";
+import { MessageOutbox, holdsMessage, leavesTrace } from "./message-outbox.js";
+
+const AGENT = "noyau-agent-a";
+const TEXT = "[Message inter-agent de « Lead (Projet Atlas) »]:\nPlease close the browser tabs you opened, then report.";
+
+async function setup(t, { arrives = () => false, state = "free", kept = undefined } = {}) {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-outbox-"));
+  t.after(() => fs.rm(dir, { recursive: true, force: true }));
+  const world = { now: 1_000_000, state, conversation: [], sent: [], failed: [], warned: [], alive: true };
+  const open = () => new MessageOutbox({
+    file: path.join(dir, "message-outbox.json"), now: () => world.now, wait: async (ms) => { world.now += ms; },
+    incoming: async () => (kept === null ? null : world.conversation), stateOf: async () => world.state,
+    currentId: (id) => (world.alive ? id : null), ownerOf: () => "alex", onBlocked: (item) => world.warned.push(item.from),
+    send: async (_id, text, isInInput) => { world.sent.push(isInInput ? "enter" : text); if (arrives(world.sent.length)) world.conversation.push({ text, at: world.now }); },
+    onFailed: (item, reason) => world.failed.push(reason),
+  });
+  const onDisk = async () => JSON.parse(await fs.readFile(path.join(dir, "message-outbox.json"), "utf8"));
+  const later = async (outbox, ms) => { world.now += ms; await outbox.tick(); await outbox.saved(); };
+  return { world, open, onDisk, later };
+}
+
+test("a message that never showed in the conversation is kept on disk and sent again after a restart, once", async (t) => {
+  const { world, open, onDisk, later } = await setup(t, { arrives: () => true });
+  const first = open();
+  const item = first.add(AGENT, TEXT);
+  first.typed(item);
+  assert.equal(await first.settle(item), false, "nobody is told that it arrived");
+  assert.equal((await onDisk()).length, 1);
+
+  const second = await open().load();
+  await later(second, 60_000);
+  assert.deepEqual(world.sent, [TEXT]);
+  assert.deepEqual(await onDisk(), []);
+  await later(second, 600_000);
+  assert.equal(world.sent.length, 1);
+});
+
+test("a message that arrived late is not sent a second time", async (t) => {
+  const { world, open, later } = await setup(t);
+  const outbox = open();
+  const item = outbox.add(AGENT, TEXT);
+  outbox.typed(item);
+  await outbox.settle(item);
+  world.conversation.push({ text: `<pasted_content id="a1">\n${TEXT.slice(0, 80)}</pasted_content id="a1">\n\n${TEXT.slice(80)}`, at: world.now });
+  await later(outbox, 60_000);
+  assert.deepEqual(world.sent, []);
+  assert.equal(outbox.has([AGENT]), false);
+});
+
+test("nothing is typed while the agent works, shows the message, or was stopped by its person", async (t) => {
+  for (const [state, left] of [["busy", true], ["shown", false], ["stopped", false]]) {
+    const { world, open, later } = await setup(t, { state });
+    const outbox = open();
+    outbox.typed(outbox.add(AGENT, TEXT));
+    await later(outbox, 120_000);
+    assert.deepEqual(world.sent, [], state);
+    assert.equal(outbox.has([AGENT]), left, state);
+  }
+});
+
+test("a text left in the input only needs Enter", async (t) => {
+  const { world, open, later } = await setup(t, { state: "typed" });
+  const outbox = open();
+  outbox.typed(outbox.add(AGENT, TEXT));
+  await later(outbox, 30_000);
+  assert.deepEqual(world.sent, ["enter"]);
+});
+
+test("messages to one agent keep their order, and two identical ones need two arrivals", async (t) => {
+  const { world, open, later } = await setup(t, { arrives: () => true });
+  const outbox = open();
+  for (const text of ["yes", "yes", "and now the second page, please"]) outbox.release(outbox.add(AGENT, text));
+  for (let pass = 0; pass < 4; pass += 1) await later(outbox, 1_000);
+  assert.deepEqual(world.sent, ["yes", "yes", "and now the second page, please"]);
+  assert.equal(outbox.has([AGENT]), false);
+});
+
+test("a message that cannot go is reported once, and an agent that is gone too", async (t) => {
+  const never = await setup(t);
+  const outbox = never.open();
+  outbox.release(outbox.add(AGENT, TEXT));
+  for (let pass = 0; pass < 12; pass += 1) await never.later(outbox, 20 * 60_000);
+  assert.equal(never.world.sent.length, 6);
+  assert.deepEqual(never.world.failed, ["the agent never took it"]);
+
+  const gone = await setup(t);
+  gone.world.alive = false;
+  const other = gone.open();
+  other.release(other.add(AGENT, TEXT));
+  await gone.later(other, 5_000);
+  assert.deepEqual([gone.world.sent, gone.world.failed], [[], ["the agent is gone"]]);
+});
+
+test("an engine whose conversation cannot be read is trusted once its input took the text", async (t) => {
+  const { world, open, later } = await setup(t, { kept: null });
+  const outbox = open();
+  const item = outbox.add(AGENT, TEXT);
+  outbox.typed(item);
+  assert.equal(await outbox.settle(item), true);
+  await later(outbox, 600_000);
+  assert.deepEqual(world.sent, []);
+});
+
+test("what counts as the same message", () => {
+  assert.equal(holdsMessage(TEXT.replace("tabs", "windows"), TEXT), false, "same sender, other text");
+  assert.equal(holdsMessage(`Before\n${TEXT}`, TEXT), true);
+  assert.equal(holdsMessage("yes, but later", "yes"), false);
+  assert.equal(holdsMessage(" yes\n", "yes"), true);
+  assert.deepEqual(["/compact", "!ls", " ", "fix it"].map(leavesTrace), [false, false, false, true]);
+});
+
+test("a text wanted twice goes twice: the arrival of the first never counts for the second, even after a restart", async (t) => {
+  const { world, open, later } = await setup(t, { arrives: () => true });
+  const outbox = open();
+  const [first, second] = [outbox.add(AGENT, "continue with the next page"), outbox.add(AGENT, "continue with the next page")];
+  outbox.typed(first);
+  world.now += 500;
+  world.conversation.push({ text: first.text, at: world.now });
+  assert.equal(await outbox.settle(first), true);
+  outbox.typed(second);
+  await outbox.saved();
+  const again = await open().load();
+  await later(again, 60_000);
+  assert.deepEqual(world.sent, ["continue with the next page"]);
+
+  // Written right after the arrival of the same text.
+  const third = again.add(AGENT, "continue with the next page");
+  again.typed(third);
+  world.now += 200;
+  await later(again, 60_000);
+  assert.equal(world.sent.length, 2);
+});
+
+test("a message held by a menu is never typed, and its author hears about it once", async (t) => {
+  const { world, open, later } = await setup(t, { state: "menu" });
+  const outbox = open();
+  outbox.release(outbox.add(AGENT, TEXT, { profileId: "sam", sessionId: "noyau-agent-lead" }));
+  await later(outbox, 60_000);
+  assert.deepEqual(world.warned, []);
+  for (let pass = 0; pass < 5; pass += 1) await later(outbox, 120_000);
+  assert.deepEqual([world.sent, world.warned], [[], [{ profileId: "sam", sessionId: "noyau-agent-lead" }]]);
+});
+
+test("the file is private to its owner and holds nothing once delivered", async (t) => {
+  const { world, open, onDisk } = await setup(t);
+  const outbox = open();
+  const item = outbox.add(AGENT, TEXT);
+  await outbox.saved();
+  assert.equal((await fs.stat(outbox.file)).mode & 0o777, 0o600);
+  assert.equal((await onDisk())[0].from.profileId, "alex");
+  world.conversation.push({ text: TEXT, at: world.now });
+  await outbox.settle(item);
+  await outbox.saved();
+  assert.doesNotMatch(await fs.readFile(outbox.file, "utf8"), /browser tabs/);
+});

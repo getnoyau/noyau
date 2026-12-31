@@ -23,6 +23,7 @@ const RUNS_WHILE_PAUSED = {
   "missionBrowsers.forget": "forgets browsers of agents that are gone",
   "screenControl.forget": "forgets screen grants of agents that are gone",
   "threads.sweep": "local thread states",
+  "sendLedger.start": "notes a message being typed again; the outbox that types it is started with outgoing.start",
   "refreshLocalTls": "local certificate",
   "syncWifiDiscovery": "lets this machine be found, like Noyau Connect",
   "syncEasyName": "lets this machine be found by its local name",

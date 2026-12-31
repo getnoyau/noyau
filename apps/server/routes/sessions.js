@@ -162,7 +162,7 @@ export function sessionRoutes({
       const text = typeof request.body?.text === "string" ? request.body.text.trim() : "";
       if (!text || text.length > 20_000) return response.status(400).json({ error: "Invalid message." });
       if (await signInScreen?.(id)) return response.status(409).json({ error: "Finish signing in to the agent before sending a message." });
-      await tmux.submit(id, text, { force: true, byPerson: true, steer: request.body?.steer === true });
+      await tmux.submit(id, text, { force: true, byPerson: true, durable: true, sender: { profileId: request.profile.id }, steer: request.body?.steer === true });
       response.set("Cache-Control", "no-store").json({ ok: true, ...(id === request.params.id ? {} : { sessionId: id }) });
     } catch (error) {
       next(error);

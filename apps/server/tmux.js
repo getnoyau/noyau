@@ -21,7 +21,8 @@ import { agentIdentity } from "./agent-identity.js";
 import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
 import { CLAUDE_ACCOUNT_PROVIDER_ENV } from "./claude-account-env.js";
-import { confirmSubmitted } from "./submit-confirm.js";
+import { confirmSubmitted, inputHolds, inputIsEmpty } from "./submit-confirm.js";
+import { parsePanePrompt } from "./pane-prompt.js";
 import { publicError } from "./http-error.js";
 import { returnToComposer } from "./terminal-overlay.js";
 import { engineEntry, genericLaunchArgs, isGenericEngine, normalizeCustomCommand } from "./engine-registry.js";
@@ -40,12 +41,22 @@ export { batchTmuxCommands, literalKeyCommands, submitTextCommands };
 // How long an automatic message waits for a menu to close, as long as it waits for a draft (InputGate.waitFree).
 const COMPOSER_WAIT_MS = 30 * 60_000;
 const COMPOSER_POLL_MS = 2000;
+// How long typed text may take to show in the input, and how many times a message is typed when it never does.
+const TAKEN_WAIT_MS = 2500;
+const TAKEN_POLL_MS = 150;
+const TYPE_ATTEMPTS = 3;
+const KNOWN_INPUTS = new Set(["claude", "claude-design", "codex", "antigravity"]);
+// A question that stays open while an agent wakes up needs its person: no need to wait the whole start.
+const QUESTION_WAIT_MS = 8000;
 // Outcome of an attempt that typed nothing: the message stays held.
 const HELD = Symbol("held");
 
-const composerCovered = (kind) => publicError("composer_covered", kind === "blank"
+const COMPOSER_COVERED = "composer_covered";
+const NOT_TAKEN = "message_not_taken";
+const composerCovered = (kind) => publicError(COMPOSER_COVERED, kind === "blank"
   ? "Message not sent: the agent's terminal shows nothing yet. Send again in a moment."
   : "Message not sent: a menu or a question is open in the agent's terminal. Close or answer it, then send again.", 409);
+const notTaken = () => publicError(NOT_TAKEN, "Message not sent: the agent's terminal did not take it. Send again in a moment.", 409);
 
 // Runs an agent's operations one after the other; a failed one does not stop the next.
 function inTurn(queues, id, operation) {
@@ -120,6 +131,7 @@ const SESSION_PATTERN = /^[a-zA-Z0-9_-]{1,80}$/;
 // window_activity moves with pane output (session_activity only with client input): it tells whether a pane can have changed.
 const FORMATS = ["#{session_name}", "#{session_activity}", "#{session_windows}", "#{pane_current_command}", "#{pane_current_path}", "#{pane_pid}", "#{window_activity}"].join("\t");
 const STILL_PANE_MAX_AGE = 30_000;
+const MAX_MESSAGE_CHARS = 50_000;
 const SESSION_GONE = "session-gone";
 const CLAUDE_DESIGN_PROMPT = "You are a dedicated Claude Design agent. Handle design/UI/UX requests forwarded by other agents in the same project. Produce concrete results directly in the repository code: pages, CSS and components stay in the repo, never in Noyau shared files. Use Noyau shared files (node scripts/noyau-file.mjs put) only for generated images/assets, because users cannot open a /tmp/ path. Do not change business logic unless required for design.";
 
@@ -237,6 +249,7 @@ export class TmuxController {
     /** @type {Map<string, Promise<any>> | undefined} */ this.submitQueues;
     /** @type {Map<string, Promise<any>> | undefined} */ this.automaticQueues;
     /** @type {Map<string, Promise<any>> | undefined} */ this.waking;
+    /** @type {import("./sessions/message-outbox.js").MessageOutbox | undefined} */ this.outbox;
     /** @type {Array<{ target: string, resolve: Function, reject: Function }> | undefined} */ this.captureQueue;
   }
 
@@ -1245,7 +1258,27 @@ export class TmuxController {
   // Automatic sends to one agent go one after the other and wait for the end of the user's draft (inputGate) and for a
   // free composer. They wait outside the submit lock: a person's own send (force) never queues behind a held message.
   // byPerson: written by a person, who puts the agent back to work after a stop.
-  async submit(id, text, options = {}) {
+  // durable: the message stays on disk until the conversation holds it (sessions/message-outbox.js). Answers whether it
+  // is there already; false means it is kept and will be typed again. An error means that it is not kept.
+  // isAnswered: the sender no longer waits, so an error would reach nobody: the message stays, or its loss is reported.
+  /** @param {string} id @param {unknown} text @param {{ durable?: boolean, isAnswered?: (() => boolean) | null, sender?: { profileId?: string | null, sessionId?: string | null } | null, force?: boolean, steer?: boolean, byPerson?: boolean }} [options] */
+  async submit(id, text, { durable = false, isAnswered = null, sender = null, ...options } = {}) {
+    const data = String(text || "").trim().slice(0, MAX_MESSAGE_CHARS);
+    const item = durable && this.outbox && this.store?.get(id)?.assistant !== "shell" ? this.outbox.add(id, data, sender) : null;
+    try {
+      const outcome = await this.submitAnywhere(id, data, options);
+      this.outbox?.typed(item);
+      return item ? { ...outcome, arrived: await this.outbox.settle(item, { isConfirmed: outcome?.confirmed !== false }) } : outcome;
+    } catch (error) {
+      if (item && isAnswered?.()) {
+        if ([COMPOSER_COVERED, NOT_TAKEN].includes(error.publicCode)) { this.outbox.release(item); return { arrived: false }; }
+        await this.outbox.giveUp(item, error.message);
+      } else this.outbox?.remove(item);
+      throw error;
+    }
+  }
+
+  async submitAnywhere(id, text, options) {
     try { return await this.submitTo(id, text, options); }
     catch (error) {
       // Refused before anything was typed. An agent archived for inactivity comes back to read its message.
@@ -1256,7 +1289,7 @@ export class TmuxController {
   }
 
   async submitTo(id, text, { force = false, steer = false, byPerson = false } = {}) {
-    const data = String(text || "").trim().slice(0, 50_000);
+    const data = String(text || "").trim().slice(0, MAX_MESSAGE_CHARS);
     if (!data) throw new Error("Empty message.");
     if (byPerson) this.releaseHold?.(id);
     // Nothing is awaited before the queue: two sends started together keep their order whatever tmux answers first.
@@ -1297,7 +1330,12 @@ export class TmuxController {
         // The person may have started a draft while this message queued for the lock.
         if (!isLastTry && this.inputGate?.busy(id)) return HELD;
         const composer = await this.returnToComposer(id);
-        if (composer.ok) return this.typeMessage(id, data, { steer });
+        if (composer.ok) {
+          return this.typeMessage(id, data, { steer }).catch((error) => {
+            if (isLastTry || error.publicCode !== NOT_TAKEN) throw error;
+            return HELD;
+          });
+        }
         if (isLastTry) throw composerCovered(composer.kind);
         return HELD;
       });
@@ -1310,8 +1348,14 @@ export class TmuxController {
   async typeMessage(id, data, { steer = false } = {}) {
     const assistant = this.store?.get(id)?.assistant;
     const startedAt = Date.now();
-    for (const args of batchTmuxCommands(submitTextCommands(id, assistant, data))) await this.run(args);
-    await wait(data.length > 200 ? 600 : 350);
+    for (let attempt = 1; ; attempt += 1) {
+      for (const args of batchTmuxCommands(submitTextCommands(id, assistant, data))) await this.run(args);
+      await wait(data.length > 200 ? 600 : 350);
+      const input = await this.readInput(id, data);
+      if (input === "taken") break;
+      // Typed again only into an input seen empty. Anything else is a menu, known or not: Enter would answer it.
+      if (input !== "empty" || attempt >= TYPE_ATTEMPTS || !(await this.returnToComposer(id)).ok) throw notTaken();
+    }
     await this.run(["send-keys", "-t", id, "C-m"]);
     const keys = steer && steerKeys(assistant);
     if (keys) {
@@ -1319,6 +1363,22 @@ export class TmuxController {
       await this.run(["send-keys", "-t", id, ...keys]);
     }
     return this.confirmSubmit(id, data, { startedAt });
+  }
+
+  /**
+   * What became of the text just typed. "unknown": neither the text nor an empty input shows, so no Enter is safe.
+   * Engines whose input Noyau does not know are trusted, as nothing on their screen can be told apart.
+   * @returns {Promise<"taken" | "empty" | "unknown">}
+   */
+  async readInput(id, data) {
+    const isKnown = KNOWN_INPUTS.has(this.store?.get(id)?.assistant);
+    for (let waited = 0; ; waited += TAKEN_POLL_MS) {
+      this.invalidateReads(["capture-pane", "-t", id]);
+      const styled = String(await this.captureStyled(id).catch(() => "") || "");
+      if (!isKnown || inputHolds(styled, data)) return "taken";
+      if (waited >= TAKEN_WAIT_MS) return inputIsEmpty(styled) ? "empty" : "unknown";
+      await wait(TAKEN_POLL_MS);
+    }
   }
 
   // Closes the menu an engine opened over its composer, reading a fresh screen after each key (see terminal-overlay.js).
@@ -1399,8 +1459,11 @@ export class TmuxController {
     while (Date.now() - started < timeoutMs) {
       if (this.store?.get(id)?.launchError) return false;
       const screen = await this.captureVisible(id).catch(() => "");
-      if (/^\s*[❯›>]\s/m.test(screen) && !/esc to interrupt|Resuming|Loading/i.test(screen)) return true;
-      await wait(800);
+      // The options of a menu ("❯ 1. Not now") carry the glyph of the composer.
+      const isAsked = Boolean(parsePanePrompt(screen) || resolveTrustPrompt(screen));
+      if (isAsked && Date.now() - started > QUESTION_WAIT_MS) return false;
+      if (!isAsked && /^\s*[❯›>]\s/m.test(screen) && !/esc to interrupt|Resuming|Loading/i.test(screen)) return true;
+      await wait(isAsked ? 300 : 800);
     }
     return false;
   }

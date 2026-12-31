@@ -136,6 +136,40 @@ export function stillInInput(screen, text) {
   return needle.length >= 2 && squash(region).includes(needle);
 }
 
+/** The input visibly holds this text. A long one shows only some of its lines. @param {string} screen @param {string} text */
+export function inputHolds(screen, text) {
+  if (stillInInput(screen, text)) return true;
+  const whole = squash(String(text || "").replace(/^\s*!/, ""));
+  const region = inputRegion(screen);
+  return Boolean(whole) && (squash(region) === whole || region.split("\n").map(squash).some((line) => line.length >= 12 && whole.includes(line)));
+}
+
+// Dimmed text is the engine's own suggestion in an empty input.
+const DIMMED = /\x1b\[2m[^\x1b]*/g;
+// Antigravity 1.6 starts with a tip in its empty input, in full colour.
+const EMPTY_INPUT = /^\s*[❯›>]\s*(?:Ask Codex to do anything|Auto mode: [^\n]*\(shift\+tab to cycle\))?\s*$/;
+
+// Lines between the two rules around the input, null when they are not drawn near the bottom.
+function inputBox(styled) {
+  const lines = String(styled || "").replace(DIMMED, "").replace(ANSI, "").replace(/\r/g, "").split("\n").map((line) => line.trimEnd());
+  const end = lastFilled(lines);
+  const rules = lines.flatMap((line, index) => (BORDER.test(line) ? [index] : []));
+  if (rules.length < 2 || rules.at(-1) < end - 6) return null;
+  return lines.slice(rules.at(-2) + 1, rules.at(-1)).filter((line) => line.trim());
+}
+
+/**
+ * The input is on screen and holds nothing: what was typed went elsewhere (a menu, a CLI still starting). Any doubt
+ * answers false: typing a message a second time would double it. styled: captured with its colours.
+ */
+export function inputIsEmpty(styled) {
+  const input = inputBox(styled);
+  return input?.length === 1 && EMPTY_INPUT.test(input[0]);
+}
+
+/** An input box is on screen, with someone's text or without. */
+export const hasInput = (styled) => /^\s*[❯›>!]/.test(inputBox(styled)?.[0] || "");
+
 // Sends Enter again while the message stays in the input; touches nothing otherwise (menu, empty input, CLI queue).
 export async function confirmSubmitted({ capture, pressEnter, text, assistant = "", attempts = 2, delayMs = 1200, wait = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); }) }) {
   for (let attempt = 0; attempt <= attempts; attempt += 1) {

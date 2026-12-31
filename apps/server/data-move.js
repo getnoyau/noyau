@@ -37,7 +37,7 @@ export const PATHLESS_STATE = Object.freeze([
   "finance-banks.json", "finance-categories.json", "folder-sharing.json", "groceries-prices.json", "groceries-region.json",
   "groceries.json", "handled-changes.json", "invitations.json", "knowledge-config.json", "last-crash.json",
   "known-devices.json", "linear-accounts.json", "listen-host-fresh-install.json", "listen-host-migration.json", "location.json", "login-sessions.json", "mac-permissions.json", "map-overrides.json",
-  "map-providers.json", "mcp-oauth-tokens.json", "native-push-devices.json", "not-questions.json", "ollama.json",
+  "map-providers.json", "message-outbox.json", "mcp-oauth-tokens.json", "native-push-devices.json", "not-questions.json", "ollama.json",
   "opencode/ollama.json", "passkeys.json", "peers/groups.json", "peers/identity.json", "peers/takeover.json", "peers/took.json", "peers/votes.json", "peers/restarts.json", "plans.json", "playbook-evals.json", "plugins/agent-access.json",
   "plugins/updates.json", "power-state.json", "profile-activity.json", "project-order.json", "provider-state.json",
   "push-subscriptions.json", "recipe-import-jobs.json", "reminders.json", "retired-profiles.json", "server.json",

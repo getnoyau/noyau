@@ -96,6 +96,7 @@ export function leftOpensMenu(screen, assistant) {
 // An approval or a question also replaces the composer; Escape would refuse it, so only the person closes it.
 const openQuestion = (screen) => composerLine(linesOf(screen)) < 0 && (Boolean(parsePanePrompt(screen)) || detectCodexApproval(screen));
 
+const MENU_ENGINES = new Set(["claude", "claude-design", "antigravity"]);
 const MAX_LAYERS = 5;
 const POLL_MS = 150;
 const LAYER_TIMEOUT_MS = 3000;
@@ -108,6 +109,8 @@ const BLANK_TIMEOUT_MS = 3000;
  * @returns {Promise<{ ok: boolean, kind: string | null, closed: boolean }>} kind: what still covers the composer, "blank" when nothing is drawn
  */
 export async function returnToComposer({ capture, press, assistant, wait = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); }) }) {
+  // Claude and Antigravity open no menu a key of ours should close, but their questions swallow a typed message too.
+  if (MENU_ENGINES.has(assistant)) return parsePanePrompt(await capture()) ? { ok: false, kind: "question", closed: false } : { ok: true, kind: null, closed: false };
   if (assistant !== "codex") return { ok: true, kind: null, closed: false };
   let screen = await capture();
   let closed = false;

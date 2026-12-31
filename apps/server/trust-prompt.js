@@ -42,8 +42,13 @@ const SECURITY_NOTES = /^\s*Security notes:[\s\S]{0,800}Press Enter to continue\
 const BYPASS_CONFIRM = /Bypass Permissions mode[\s\S]{0,800}\b1\.\s*No, exit\s*\n\s*[❯>]?\s*2\.\s*Yes, I accept\b[^\n]*(?:\n[^\n]*){0,3}$/i;
 const BYPASS_CONFIRM_UNNUMBERED = /Bypass Permissions mode[\s\S]{0,800}^\s*❯\s*No, exit\s*\n\s*Yes, I accept\b[^\n]*(?:\n[^\n]*){0,3}$/im;
 
+// Offered over the composer when a conversation opens or resumes, with "Not now" selected. What is typed there is lost,
+// and Enter answers it. Nothing is installed without the person.
+const PLUGIN_OFFER = /^\s*LSP plugin recommendation\s*$[\s\S]{0,900}^\s*❯\s*1\.\s*Not now\s*$[\s\S]{0,300}enter to confirm[^\n]*(?![\s\S])/im;
+
 export function resolveTrustPrompt(pane) {
   const bottom = String(pane || "").replace(/\s+$/, "");
+  if (PLUGIN_OFFER.test(bottom.split("\n").slice(-24).join("\n"))) return { keys: [{ key: "C-m" }], label: "Plugin offer" };
   if (BYPASS_CONFIRM.test(bottom)) return { keys: [{ literal: "2" }], label: "Bypass Permissions" };
   if (BYPASS_CONFIRM_UNNUMBERED.test(bottom)) return { keys: [{ key: "Down" }, { key: "C-m" }], label: "Bypass Permissions" };
   if (THEME_ONBOARDING.test(bottom)) return { keys: [{ key: "C-m" }], label: "Theme" };

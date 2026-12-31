@@ -247,13 +247,17 @@ export class AgentCommunicationService {
     // the caller does not wait.
     // Draft in progress or previous send queued: the caller never waits more than a few seconds.
     let held = Boolean(this.tmux.inputGate?.busy(target.sessionId) || this.tmux.submitQueues?.has(target.sessionId));
-    const delivery = this.tmux.submit(target.sessionId, formatted, { byPerson });
-    delivery.catch((error) => console.warn(`[agent-tools] deferred message to ${target.id} lost: ${error.message}`));
+    let isAnswered = false;
+    const delivery = this.tmux.submit(target.sessionId, formatted, { byPerson, durable: true, isAnswered: () => isAnswered, sender: { profileId, sessionId: callerSessionId } });
+    delivery.catch((error) => { if (isAnswered) console.warn(`[agent-tools] deferred message to ${target.id} not delivered: ${error.message}`); });
     if (!held) {
       let timer;
-      const outcome = await Promise.race([delivery.then(() => "sent"), new Promise((resolve) => { timer = setTimeout(() => resolve("held"), this.deliveryWaitMs ?? 5_000); })]).finally(() => clearTimeout(timer));
+      const outcome = await Promise.race([delivery.then((sent) => (sent?.arrived === false ? "held" : "sent")), new Promise((resolve) => { timer = setTimeout(() => resolve("held"), this.deliveryWaitMs ?? 5_000); })]).finally(() => clearTimeout(timer));
       held = outcome === "held";
     }
+    isAnswered = true;
+    // "held" is a promise to deliver: it is on disk before anyone is told so.
+    if (held) await this.tmux.outbox?.saved();
 
     return {
       success: true,

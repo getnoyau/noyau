@@ -118,10 +118,13 @@ export class ThreadService {
     const { messages } = await this.messages(profileId, agent.sessionId);
     const after = countOf(messages, "assistant");
     const body = outside ? labelOutsideMessage(text, callerName || "external client") : text;
-    const delivery = this.tmux.submit(agent.sessionId, body, { byPerson });
-    delivery.catch((error) => console.warn(`[threads] message vers ${agent.id} perdu: ${error.message}`));
+    let isAnswered = false;
+    const delivery = this.tmux.submit(agent.sessionId, body, { byPerson, durable: true, isAnswered: () => isAnswered, sender: { profileId } });
+    delivery.catch((error) => { if (isAnswered) console.warn(`[threads] message to ${agent.id} not delivered: ${error.message}`); });
     let timer;
-    const outcome = await Promise.race([delivery.then(() => "sent"), new Promise((resolve) => { timer = setTimeout(() => resolve("held"), 5_000); })]).finally(() => clearTimeout(timer));
+    const outcome = await Promise.race([delivery.then((sent) => (sent?.arrived === false ? "held" : "sent")), new Promise((resolve) => { timer = setTimeout(() => resolve("held"), 5_000); })]).finally(() => clearTimeout(timer));
+    isAnswered = true;
+    if (outcome === "held") await this.tmux.outbox?.saved();
     return { thread: { id: agent.id, sessionId: agent.sessionId, name: agent.name }, held: outcome === "held", after };
   }
 

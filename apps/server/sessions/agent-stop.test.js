@@ -197,6 +197,7 @@ function swallowingPane({ onFirstEnter = () => {}, assistant = "claude" } = {}) 
     exists: async () => true,
     capture: async () => screen(),
     captureVisible: async () => screen(),
+    captureStyled: async () => screen(),
     run: async (args) => {
       if (args.includes("-l")) input += args.at(-1);
       if (args.at(-1) !== "C-m") return;
