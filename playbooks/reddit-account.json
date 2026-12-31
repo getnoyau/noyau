@@ -1,0 +1,393 @@
+{
+  "id": "reddit-account",
+  "version": 1,
+  "icon": "share",
+  "level": "full",
+  "category": "grow",
+  "cover": "reddit-account.webp",
+  "duration": {
+    "en": "About 20 minutes, you create the account"
+  },
+  "services": [
+    "reddit"
+  ],
+  "author": "Noyau",
+  "license": "MIT",
+  "title": {
+    "en": "Reddit account for the brand"
+  },
+  "summary": {
+    "en": "Prepares the brand's Reddit account: username ideas, profile texts, avatar and the rules to respect. You create the account yourself, because Reddit does not allow an agent to do it."
+  },
+  "goal": {
+    "en": "One Reddit account that says openly which brand it speaks for."
+  },
+  "done": {
+    "en": "The account exists, its login is in your vault, the profile says who it is and you have its URL."
+  },
+  "warnings": [
+    {
+      "en": "Reddit lists \"creating accounts through automated or agentic means\" as a breach of its rules, so you create the account: the agent only prepares (support.reddithelp.com/hc/en-us/articles/360043512931, read 31 December 2026)."
+    },
+    {
+      "en": "A username can never be changed (support.reddithelp.com/hc/en-us/articles/204579479). Choose it with care."
+    },
+    {
+      "en": "Say which brand you speak for and never pose as an ordinary customer. Each community has its own rules on promotion; a common habit is that at most 1 post in 10 is about yourself (support.reddithelp.com/hc/en-us/articles/360043504051)."
+    },
+    {
+      "en": "No votes asked, bought or cast from other accounts, no mass messages, no hidden participation. An account that runs automations must be registered with Reddit and labelled as an app."
+    },
+    {
+      "en": "Comments from Noyau on Reddit are prepared for you to publish. Automated accounts need Reddit's approval, registration and an app label (support.reddithelp.com/hc/en-us/articles/42728983564564, read 31 December 2026)."
+    },
+    {
+      "en": "Nothing connects this account to Social today: Social does not post to Reddit, and access to Reddit's API needs Reddit's approval. This playbook promises no automatic posting and no figures."
+    }
+  ],
+  "settings": [
+    {
+      "id": "pro",
+      "type": "choice",
+      "recommend": "yes",
+      "question": {
+        "en": "Add Reddit Pro, the free tools for businesses?"
+      },
+      "why": {
+        "en": "It records the account as a business: name, website and category."
+      },
+      "options": [
+        {
+          "id": "yes",
+          "label": {
+            "en": "Yes, show me how"
+          }
+        },
+        {
+          "id": "no",
+          "label": {
+            "en": "No, a plain account"
+          }
+        }
+      ]
+    },
+    {
+      "id": "firstPost",
+      "type": "choice",
+      "recommend": "yes",
+      "question": {
+        "en": "Draft a first post?"
+      },
+      "why": {
+        "en": "A draft helps you start without sounding like an advert."
+      },
+      "options": [
+        {
+          "id": "yes",
+          "label": {
+            "en": "Yes, draft it for my approval"
+          }
+        },
+        {
+          "id": "no",
+          "label": {
+            "en": "No, profile only"
+          }
+        }
+      ]
+    },
+    {
+      "id": "comments",
+      "type": "choice",
+      "recommend": "yes",
+      "question": {
+        "en": "Comment with this account from Noyau's Comments tab?"
+      },
+      "why": {
+        "en": "Noyau finds posts where your brand has something useful to say and prepares the words."
+      },
+      "options": [
+        {
+          "id": "yes",
+          "label": {
+            "en": "Yes, show me how to turn it on"
+          }
+        },
+        {
+          "id": "no",
+          "label": {
+            "en": "No, not now"
+          }
+        }
+      ]
+    }
+  ],
+  "stages": [
+    {
+      "id": "prepare",
+      "title": {
+        "en": "Preparation"
+      }
+    },
+    {
+      "id": "signup",
+      "title": {
+        "en": "Sign-up"
+      }
+    },
+    {
+      "id": "profile",
+      "title": {
+        "en": "Profile"
+      }
+    },
+    {
+      "id": "comments",
+      "title": {
+        "en": "Comments"
+      }
+    }
+  ],
+  "steps": [
+    {
+      "id": "handles",
+      "stage": "prepare",
+      "kind": "auto",
+      "title": {
+        "en": "Propose usernames"
+      },
+      "detail": {
+        "en": "A short list to choose from. The name is permanent."
+      },
+      "brief": {
+        "en": "Propose five usernames made from the brand name (3 to 20 characters: letters, digits, hyphen, underscore), the first one closest to the brand. Do not visit or collect Reddit pages with a script to test them: the sign-up form says if one is taken. Note them in the step and remind the founder that the choice cannot be changed."
+      },
+      "lane": "a",
+      "gate": "approve",
+      "check": "text"
+    },
+    {
+      "id": "bio",
+      "stage": "prepare",
+      "kind": "auto",
+      "title": {
+        "en": "Write the profile texts"
+      },
+      "detail": {
+        "en": "Display name and description, saying openly which brand this is."
+      },
+      "brief": {
+        "en": "Write the display name (at most 30 characters) and the description (at most 200) in the chosen language and tone. The description says this is the brand's official account and links its site. Submit them for approval."
+      },
+      "lane": "b",
+      "gate": "approve",
+      "check": "text"
+    },
+    {
+      "id": "assets",
+      "stage": "prepare",
+      "kind": "auto",
+      "title": {
+        "en": "Prepare the avatar"
+      },
+      "detail": {
+        "en": "A square picture made from your logo."
+      },
+      "brief": {
+        "en": "Make a 256 by 256 PNG from the project's logo, readable inside a circle, at .noyau/social/reddit/reddit-avatar.png. If the project has no logo, ask the founder for one."
+      },
+      "lane": "c",
+      "detect": {
+        "files": [
+          ".noyau/social/reddit/reddit-avatar.png"
+        ]
+      }
+    },
+    {
+      "id": "communities",
+      "stage": "prepare",
+      "kind": "auto",
+      "title": {
+        "en": "Suggest where to take part"
+      },
+      "detail": {
+        "en": "A few communities where the subject fits, and what to check in each."
+      },
+      "brief": {
+        "en": "Suggest up to five communities related to the product, from public web search, not by collecting Reddit pages. For each, tell the founder to read its rules before posting: many forbid promotion. Never suggest votes, mass messages or posting as if you were a customer."
+      },
+      "lane": "b",
+      "check": "text"
+    },
+    {
+      "id": "post",
+      "stage": "prepare",
+      "kind": "auto",
+      "title": {
+        "en": "Draft the first post"
+      },
+      "detail": {
+        "en": "A useful post that says who is writing. You publish it."
+      },
+      "brief": {
+        "en": "Draft one post that is useful to its community on its own and states that the author speaks for the brand. Submit it for approval. Never publish it, comment or vote."
+      },
+      "lane": "b",
+      "needs": [
+        "communities"
+      ],
+      "when": {
+        "firstPost": [
+          "yes"
+        ]
+      },
+      "gate": "approve",
+      "check": "text"
+    },
+    {
+      "id": "signup",
+      "stage": "signup",
+      "kind": "founder",
+      "title": {
+        "en": "Create the Reddit account"
+      },
+      "detail": {
+        "en": "On reddit.com/register: your brand's e-mail, the 6-digit code sent to it, one of the approved usernames (permanent), then a password. Any captcha or check is yours."
+      },
+      "needs": [
+        "handles"
+      ],
+      "url": "https://www.reddit.com/register/",
+      "minutes": 5
+    },
+    {
+      "id": "credentials",
+      "stage": "signup",
+      "kind": "founder",
+      "title": {
+        "en": "Save the login in your vault"
+      },
+      "detail": {
+        "en": "Add the username, e-mail and password to this project's vault, under the name REDDIT and your username. Never send the password in chat."
+      },
+      "needs": [
+        "signup"
+      ],
+      "minutes": 2
+    },
+    {
+      "id": "profile",
+      "stage": "profile",
+      "kind": "founder",
+      "title": {
+        "en": "Fill in the profile"
+      },
+      "detail": {
+        "en": "In your Reddit profile settings, paste the approved display name and description, upload the avatar from .noyau/social/reddit and add your site."
+      },
+      "needs": [
+        "signup",
+        "bio",
+        "assets"
+      ],
+      "url": "https://www.reddit.com/settings/profile",
+      "minutes": 5
+    },
+    {
+      "id": "pro",
+      "stage": "profile",
+      "kind": "founder",
+      "title": {
+        "en": "Add Reddit Pro"
+      },
+      "detail": {
+        "en": "From the same account, with a verified e-mail: declare the business, its name, website and category."
+      },
+      "needs": [
+        "profile"
+      ],
+      "when": {
+        "pro": [
+          "yes"
+        ]
+      },
+      "url": "https://www.reddit.com/reddit-pro/",
+      "minutes": 5
+    },
+    {
+      "id": "first-post",
+      "stage": "profile",
+      "kind": "founder",
+      "title": {
+        "en": "Publish the first post"
+      },
+      "detail": {
+        "en": "Read the community's rules, then paste and publish the approved post yourself."
+      },
+      "needs": [
+        "profile",
+        "post"
+      ],
+      "when": {
+        "firstPost": [
+          "yes"
+        ]
+      },
+      "minutes": 5
+    },
+    {
+      "id": "report",
+      "stage": "profile",
+      "kind": "auto",
+      "title": {
+        "en": "Report what is ready"
+      },
+      "detail": {
+        "en": "The profile URL, what was done and what stays yours."
+      },
+      "brief": {
+        "en": "Ask the founder for the username if it is not noted, then report in one message: https://www.reddit.com/user/<username>, what is done, what stays theirs. Say plainly that nothing posts to Reddit from Noyau."
+      },
+      "lane": "a",
+      "needs": [
+        "profile"
+      ],
+      "check": "text"
+    },
+    {
+      "id": "comments",
+      "stage": "comments",
+      "kind": "founder",
+      "title": {
+        "en": "Turn on Reddit in Comments, you publish"
+      },
+      "detail": {
+        "en": "Open the Comments tab, turn Reddit on and choose to copy the answers: Noyau prepares them, you publish them. Do not turn on automatic posting for this account: Reddit allows automation only for approved uses, on accounts that are registered and labelled as apps, and Noyau's browser posting is neither."
+      },
+      "needs": [
+        "report"
+      ],
+      "when": {
+        "comments": [
+          "yes"
+        ]
+      },
+      "minutes": 3
+    }
+  ],
+  "agents": [
+    {
+      "role": "social",
+      "match": [
+        "social",
+        "community"
+      ],
+      "title": {
+        "en": "Reddit preparation"
+      },
+      "prompt": {
+        "en": "You prepare the brand's Reddit account. You never create it, post, comment, vote or message on Reddit: the founder does."
+      }
+    }
+  ]
+}

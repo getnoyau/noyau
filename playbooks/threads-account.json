@@ -1,0 +1,519 @@
+{
+  "id": "threads-account",
+  "version": 1,
+  "icon": "share",
+  "level": "full",
+  "category": "grow",
+  "cover": "threads-account.webp",
+  "duration": {
+    "en": "About 15 minutes, with you to sign in"
+  },
+  "services": [
+    "threads",
+    "instagram",
+    "zernio"
+  ],
+  "author": "Noyau",
+  "license": "MIT",
+  "title": {
+    "en": "Threads profile for the brand"
+  },
+  "summary": {
+    "en": "Opens the brand's Threads profile from the Instagram account this project already has: no second account. You sign in and join; the agent prepares the texts and sets the profile up after your approval."
+  },
+  "goal": {
+    "en": "One Threads profile for the brand, tied to its Instagram account."
+  },
+  "done": {
+    "en": "The profile is live, its texts are the ones you approved and you have its URL."
+  },
+  "account": "instagram-account",
+  "warnings": [
+    {
+      "en": "A Threads profile made with Instagram uses that account: one profile per Instagram account, and the same username. Your name, photo, bio and links can be carried over. Terms of Instagram and of Threads both apply (Meta's help, read 31 December 2026: help.threads.com/1747515265645443)."
+    },
+    {
+      "en": "Signing in, joining, codes and captchas are yours. Nothing is created or published without your yes. No mass following, no automated replies, no engagement bought or swapped."
+    },
+    {
+      "en": "Social does not connect to Threads directly. It can post there only through a Zernio or Buffer account where you have authorized Threads; this playbook uses Zernio."
+    }
+  ],
+  "prerequisites": [
+    {
+      "id": "account",
+      "title": {
+        "en": "The brand's Instagram account"
+      },
+      "detect": {
+        "account": true
+      }
+    },
+    {
+      "id": "chrome",
+      "title": {
+        "en": "Your browser, driven by Noyau",
+        "fr": "Ton navigateur, piloté par Noyau",
+        "es": "Tu navegador, manejado por Noyau",
+        "de": "Dein Browser, von Noyau gesteuert"
+      },
+      "detect": {
+        "chrome": true
+      },
+      "settings": "chrome"
+    }
+  ],
+  "settings": [
+    {
+      "id": "firstPost",
+      "type": "choice",
+      "recommend": "yes",
+      "question": {
+        "en": "Draft a first post?"
+      },
+      "why": {
+        "en": "A profile with one post explains the brand to the first visitors."
+      },
+      "options": [
+        {
+          "id": "yes",
+          "label": {
+            "en": "Yes, draft it for my approval"
+          }
+        },
+        {
+          "id": "no",
+          "label": {
+            "en": "No, profile only"
+          }
+        }
+      ]
+    },
+    {
+      "id": "connectSocial",
+      "type": "choice",
+      "recommend": "yes",
+      "question": {
+        "en": "Connect this profile to Social when it is ready?"
+      },
+      "why": {
+        "en": "Social can then plan posts for Threads through your Zernio account."
+      },
+      "options": [
+        {
+          "id": "yes",
+          "label": {
+            "en": "Yes, connect it through Zernio"
+          }
+        },
+        {
+          "id": "no",
+          "label": {
+            "en": "No, leave it unconnected"
+          }
+        }
+      ]
+    },
+    {
+      "id": "comments",
+      "type": "choice",
+      "recommend": "yes",
+      "question": {
+        "en": "Comment with this account from Noyau's Comments tab?"
+      },
+      "why": {
+        "en": "Noyau finds posts where your brand has something useful to say and prepares the words."
+      },
+      "options": [
+        {
+          "id": "yes",
+          "label": {
+            "en": "Yes, show me how to turn it on"
+          }
+        },
+        {
+          "id": "no",
+          "label": {
+            "en": "No, not now"
+          }
+        }
+      ]
+    }
+  ],
+  "stages": [
+    {
+      "id": "prepare",
+      "title": {
+        "en": "Preparation"
+      }
+    },
+    {
+      "id": "signup",
+      "title": {
+        "en": "Sign-up"
+      }
+    },
+    {
+      "id": "profile",
+      "title": {
+        "en": "Profile"
+      }
+    },
+    {
+      "id": "connect",
+      "title": {
+        "en": "Connect to Social"
+      }
+    },
+    {
+      "id": "comments",
+      "title": {
+        "en": "Comments"
+      }
+    }
+  ],
+  "access": [
+    {
+      "id": "zernio",
+      "service": "Zernio",
+      "verify": "zernio",
+      "create": "zernio",
+      "optional": true,
+      "when": {
+        "connectSocial": [
+          "yes"
+        ]
+      },
+      "url": "https://zernio.com/dashboard/api-keys",
+      "revokeUrl": "https://zernio.com/dashboard/api-keys",
+      "title": {
+        "en": "Zernio API key",
+        "fr": "Clé API Zernio",
+        "es": "Clave API de Zernio",
+        "de": "Zernio-API-Schlüssel"
+      },
+      "scopes": [
+        {
+          "en": "Sign up or sign in at zernio.com (free plan, no card)",
+          "fr": "Créer un compte ou te connecter sur zernio.com (offre gratuite, sans carte)",
+          "es": "Crear una cuenta o iniciar sesión en zernio.com (plan gratuito, sin tarjeta)",
+          "de": "Auf zernio.com ein Konto erstellen oder anmelden (kostenloser Plan, ohne Karte)"
+        },
+        {
+          "en": "Dashboard > API keys > Create API key (read and write), then paste it here: Zernio shows it once",
+          "fr": "Dashboard > API keys > Create API key (lecture et écriture), puis la coller ici : Zernio ne la montre qu'une fois",
+          "es": "Dashboard > API keys > Create API key (lectura y escritura) y pegarla aquí: Zernio la muestra una sola vez",
+          "de": "Dashboard > API keys > Create API key (Lesen und Schreiben) und hier einfügen: Zernio zeigt ihn nur einmal"
+        }
+      ],
+      "tips": {
+        "en": "Skipped when this project already has a Zernio key in its vault.",
+        "fr": "Ignoré si ce projet a déjà une clé Zernio dans son coffre-fort.",
+        "es": "Se omite si este proyecto ya tiene una clave de Zernio en su bóveda.",
+        "de": "Entfällt, wenn dieses Projekt bereits einen Zernio-Schlüssel im Tresor hat."
+      },
+      "fields": [
+        {
+          "name": "ZERNIO_API_KEY",
+          "label": {
+            "en": "API key",
+            "fr": "Clé API",
+            "es": "Clave API",
+            "de": "API-Schlüssel"
+          }
+        }
+      ]
+    }
+  ],
+  "steps": [
+    {
+      "id": "instagram",
+      "stage": "prepare",
+      "kind": "auto",
+      "title": {
+        "en": "Find the brand's Instagram account"
+      },
+      "detail": {
+        "en": "The agent names the Instagram account this profile will use. It never creates one."
+      },
+      "brief": {
+        "en": "Name the Instagram account this project already uses (the brand account in your brief, else the account Social shows for this project, else the vault login whose name starts with INSTAGRAM_). Never create an account and never ask for a password. If you cannot tell which one it is, or there is none, ask the founder; without an Instagram account, say that the \"instagram-account\" playbook comes first and stop. Note the handle in the step."
+      },
+      "lane": "a",
+      "check": "text"
+    },
+    {
+      "id": "bio",
+      "stage": "prepare",
+      "kind": "auto",
+      "title": {
+        "en": "Write the Threads bio"
+      },
+      "detail": {
+        "en": "The agent writes the bio and the link, then asks you to approve them."
+      },
+      "brief": {
+        "en": "Write a Threads bio in the chosen language and tone, at most 150 characters, and pick the link. Say what Threads would carry over from Instagram and what you would change. Submit it for approval."
+      },
+      "lane": "b",
+      "gate": "approve",
+      "check": "text"
+    },
+    {
+      "id": "post",
+      "stage": "prepare",
+      "kind": "auto",
+      "title": {
+        "en": "Draft the first post"
+      },
+      "detail": {
+        "en": "A first post in the brand's tone, for your approval. You publish it."
+      },
+      "brief": {
+        "en": "Draft a first Threads post (at most 500 characters) in the brand's tone, with an image only if the project has one. Submit it for approval. Never publish it yourself."
+      },
+      "lane": "b",
+      "needs": [
+        "bio"
+      ],
+      "when": {
+        "firstPost": [
+          "yes"
+        ]
+      },
+      "gate": "approve",
+      "check": "text"
+    },
+    {
+      "id": "signup",
+      "stage": "signup",
+      "kind": "founder",
+      "title": {
+        "en": "Create the profile with Instagram"
+      },
+      "detail": {
+        "en": "In the Threads app or on threads.com: Continue with Instagram, sign in to the brand's account (not your personal one), choose public or private, then Join Threads. Nothing else to fill in: the username comes from Instagram. If the profile already exists, just mark this step done."
+      },
+      "needs": [
+        "instagram",
+        "bio"
+      ],
+      "url": "https://www.threads.com/login",
+      "minutes": 5
+    },
+    {
+      "id": "profile",
+      "stage": "profile",
+      "kind": "auto",
+      "title": {
+        "en": "Set up the profile"
+      },
+      "detail": {
+        "en": "The agent puts the approved bio and link on the profile. It asks you for any code."
+      },
+      "brief": {
+        "en": "Check in your browser that the profile is the brand's (the handle noted in the first step) before touching anything. Put the approved bio and link; keep the photo unless the founder asks for another. Never sign in yourself: any sign-in, code or captcha goes to the founder with noyau-browser ask. Publish nothing. Close with the profile's URL."
+      },
+      "lane": "a",
+      "needs": [
+        "signup"
+      ],
+      "check": "text"
+    },
+    {
+      "id": "first-post",
+      "stage": "profile",
+      "kind": "founder",
+      "title": {
+        "en": "Publish the first post"
+      },
+      "detail": {
+        "en": "Paste the approved text in Threads and publish it yourself."
+      },
+      "needs": [
+        "profile",
+        "post"
+      ],
+      "when": {
+        "firstPost": [
+          "yes"
+        ]
+      },
+      "minutes": 2
+    },
+    {
+      "id": "report",
+      "stage": "profile",
+      "kind": "auto",
+      "title": {
+        "en": "Report with the profile URL"
+      },
+      "detail": {
+        "en": "The URL, what was set and what is left."
+      },
+      "brief": {
+        "en": "Report in one message: the profile URL, the handle, what was set, what is left to the founder. Do not say Social posts to Threads unless the Social steps of this run are done and Social shows the account."
+      },
+      "lane": "a",
+      "needs": [
+        "profile"
+      ],
+      "check": "text"
+    },
+    {
+      "id": "zernio-key",
+      "kind": "access",
+      "stage": "connect",
+      "access": "zernio",
+      "when": {
+        "connectSocial": [
+          "yes"
+        ]
+      },
+      "title": {
+        "en": "Zernio access"
+      }
+    },
+    {
+      "id": "social-route",
+      "stage": "connect",
+      "kind": "auto",
+      "title": {
+        "en": "Check that Social is ready"
+      },
+      "detail": {
+        "en": "The agent makes sure Social is installed and will use Zernio for Threads."
+      },
+      "brief": {
+        "en": "Check that the Social plugin is installed (node scripts/noyau-agent.mjs plugins list; install it if missing). Threads goes through Zernio. Do not ask the founder anything here."
+      },
+      "lane": "social",
+      "needs": [
+        "report"
+      ],
+      "when": {
+        "connectSocial": [
+          "yes"
+        ]
+      },
+      "check": "text"
+    },
+    {
+      "id": "zernio-account",
+      "stage": "connect",
+      "kind": "founder",
+      "title": {
+        "en": "Authorize the Threads profile in Zernio"
+      },
+      "detail": {
+        "en": "Zernio > Accounts > Connect > Threads: sign in and accept the permissions yourself."
+      },
+      "needs": [
+        "social-route",
+        "zernio-key"
+      ],
+      "when": {
+        "connectSocial": [
+          "yes"
+        ]
+      },
+      "url": "https://zernio.com",
+      "minutes": 2
+    },
+    {
+      "id": "social-link",
+      "stage": "connect",
+      "kind": "auto",
+      "title": {
+        "en": "Link Zernio in Social for this project"
+      },
+      "detail": {
+        "en": "The agent gives the key to Social. You approve it on a card, and the agent never sees it."
+      },
+      "brief": {
+        "en": "Run node scripts/noyau-agent.mjs plugins connect noyau-social zernio --vault <entry> ZERNIO_API_KEY --project <this project>: it goes through the connection request, so the owner approves on the card and the agent never sees the key. If the key is not in the vault, run vault request Zernio ZERNIO_API_KEY first: the founder types it in Noyau, never in chat."
+      },
+      "lane": "social",
+      "needs": [
+        "zernio-account"
+      ],
+      "when": {
+        "connectSocial": [
+          "yes"
+        ]
+      },
+      "access": "zernio",
+      "check": "text"
+    },
+    {
+      "id": "social-verify",
+      "stage": "connect",
+      "kind": "auto",
+      "title": {
+        "en": "Check that Social lists the Threads account"
+      },
+      "detail": {
+        "en": "One line on what Social really shows."
+      },
+      "brief": {
+        "en": "Open the project in Social and confirm the Threads account is listed. Report only what it shows; if it is missing, say why and retry the link once. Publish nothing."
+      },
+      "lane": "social",
+      "needs": [
+        "social-link"
+      ],
+      "when": {
+        "connectSocial": [
+          "yes"
+        ]
+      },
+      "check": "text"
+    },
+    {
+      "id": "comments",
+      "stage": "comments",
+      "kind": "founder",
+      "title": {
+        "en": "Turn on Threads in Comments"
+      },
+      "detail": {
+        "en": "Open the Comments tab, turn Threads on and enter this account. Nothing is posted on its own unless you choose it there and accept the warning that page shows: Meta forbids automated access without its permission and could restrict or close the account."
+      },
+      "needs": [
+        "report"
+      ],
+      "when": {
+        "comments": [
+          "yes"
+        ]
+      },
+      "minutes": 3
+    }
+  ],
+  "agents": [
+    {
+      "role": "social",
+      "match": [
+        "social",
+        "community"
+      ],
+      "title": {
+        "en": "Threads setup"
+      },
+      "prompt": {
+        "en": "You set up the brand's Threads profile from its existing Instagram account, with the founder in the loop for what only they may do."
+      }
+    }
+  ],
+  "stack": [
+    {
+      "label": "Web",
+      "why": {
+        "en": "The agent works in your own browser on this computer, whichever it is (computer control), or in your connected Chrome: you watch it live and take over from your phone for captchas and codes.",
+        "fr": "L'agent travaille dans ton propre navigateur sur cet ordinateur, quel qu'il soit (pilotage de l'ordinateur), ou dans ton Chrome connecté : tu le suis en direct et tu prends la main depuis ton téléphone pour les captchas et les codes.",
+        "es": "El agente trabaja en tu propio navegador en este ordenador, sea cual sea (control del ordenador), o en tu Chrome conectado: lo ves en directo y tomas el control desde tu móvil para captchas y códigos.",
+        "de": "Der Agent arbeitet in deinem eigenen Browser auf diesem Computer, egal welcher (Computersteuerung), oder in deinem verbundenen Chrome: Du siehst live zu und übernimmst vom Handy aus für Captchas und Codes."
+      }
+    }
+  ]
+}
