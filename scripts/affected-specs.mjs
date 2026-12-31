@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Which e2e specs a change can break: files changed since a base commit -> spec paths, one per line on stdout.
 // The single line "all" asks for the full suite. Reasons go to stderr. Used by the automatic suites on branches and
-// by the merge queue: node scripts/affected-specs.mjs --base <sha> [--head <ref>] [--no-smoke] [--explain]
+// by the merge queue: node scripts/affected-specs.mjs --base <sha> [--head <ref>] [--direct] [--no-smoke] [--explain]
+// --direct: what differs between the two commits themselves, not since they parted (two batches made from the same main).
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
@@ -326,8 +327,9 @@ function main(args) {
   const root = execFileSync("git", ["rev-parse", "--show-toplevel"], { encoding: "utf8" }).trim();
   const base = optionValue(args, "--base", "origin/main");
   const head = optionValue(args, "--head", "HEAD");
-  const mergeBase = execFileSync("git", ["-C", root, "merge-base", base, head], { encoding: "utf8" }).trim();
-  const changed = execFileSync("git", ["-C", root, "diff", "--name-only", "--no-renames", `${base}...${head}`], { encoding: "utf8" }).split("\n").filter(Boolean)
+  const isDirect = args.includes("--direct");
+  const mergeBase = isDirect ? base : execFileSync("git", ["-C", root, "merge-base", base, head], { encoding: "utf8" }).trim();
+  const changed = execFileSync("git", ["-C", root, "diff", "--name-only", "--no-renames", `${base}${isDirect ? ".." : "..."}${head}`], { encoding: "utf8" }).split("\n").filter(Boolean)
     .filter((file) => !PACKAGE_FILES.test(file) || !isVersionOnlyChange(showFile(root, mergeBase, file) ?? "", showFile(root, head, file) ?? ""));
   const packageChanges = changed.some((file) => PACKAGE_FILES.test(file))
     ? dependencyChanges(

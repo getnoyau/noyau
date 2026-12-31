@@ -4,7 +4,7 @@ import test from "node:test";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { agentsForBranch, enqueueJob, failureKeys, formatStatusLine, formatSummary, isQuarantined, jobId, loadQuarantine, onlyFailed, nextJob, parseLsRemote, parsePlaywrightReport, parseTap, parseWorktreeList, runStatus, splitQuarantined, takeNextJob, staleReason, dropStaleJobs, cancelJobs, findStackingBranch, countLockWaiters, isFullSuiteJob, parseAffectedSpecs, nightlyDue, isStackedBySubjects, CHECKS, checksScript, parseListeners, pickPorts, takenPortsMessage, RUNNER_PORT_RANGE, AGENT_PORT_RANGE, PORT_IN_USE, judgePlaywrightStep, mergeParsedReports, parseFinishedSpecs, restoreState, specPattern, withFailures } from "./suites-queue.mjs";
+import { AGENT_PORT_RANGE, agentsForBranch, cancelJobs, CHECKS, checksScript, countLockWaiters, dropStaleJobs, enqueueJob, failureKeys, findStackingBranch, formatStatusLine, formatSummary, isFullSuiteJob, isQuarantined, isStackedBySubjects, jobId, judgePlaywrightStep, loadQuarantine, mergeParsedReports, nextJob, nightlyDue, onlyFailed, parseAffectedSpecs, parseFinishedSpecs, parseListeners, parseLsRemote, parsePlaywrightReport, parseTap, parseWorktreeList, pickPorts, PORT_IN_USE, restoreState, resultsBySpec, RUNNER_PORT_RANGE, runStatus, specPattern, splitQuarantined, staleReason, takeNextJob, takenPortsMessage, withFailures } from "./suites-queue.mjs";
 import FinishedSpecsReporter from "./suites-reporter.mjs";
 
 const SHA_A = "a".repeat(40);
@@ -457,4 +457,15 @@ test("a Playwright step without a readable report is red whatever its exit code,
   assert.equal(judge(0, failedBefore, green, quarantine).ok, true);
   assert.equal(judge(1, failedBefore, green, quarantine).ok, false, "red without a failure of its own");
   assert.equal(judge(1, none, report(spec("a.spec.mjs", "unexpected")), quarantine).ok, true);
+});
+
+test("results by spec: nested suites and projects add up, a pass on a retry is not a clean pass", () => {
+  const spec = (file, ...statuses) => ({ file, line: 1, title: file, tests: statuses.map((status) => ({ status })) });
+  const report = { suites: [{ specs: [spec("a.spec.mjs", "expected", "skipped")], suites: [{ specs: [spec("a.spec.mjs", "expected"), spec("b.spec.mjs", "flaky")] }] }, { specs: [spec("c.spec.mjs", "unexpected")] }] };
+  assert.deepEqual(resultsBySpec(report), {
+    "e2e/a.spec.mjs": { passed: 2, skipped: 1, failed: 0 },
+    "e2e/b.spec.mjs": { passed: 0, skipped: 0, failed: 1 },
+    "e2e/c.spec.mjs": { passed: 0, skipped: 0, failed: 1 },
+  });
+  assert.deepEqual(resultsBySpec(null), {});
 });

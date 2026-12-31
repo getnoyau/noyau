@@ -279,12 +279,17 @@ test("replay: the repository's hooks run on every replayed commit", async (t) =>
 
 test("the e2e in parts gives one outcome: sums, every failure, and a confirmation only when all failed parts have one", () => {
   const part = (more) => ({ ok: true, counts: { passed: 2, failed: 0 }, failures: [], flaky: [], quarantined: [], ...more });
-  assert.deepEqual(joinParts([part(), part({ flaky: ["a"] })]), { ok: true, counts: { passed: 4, failed: 0 }, failures: [], flaky: ["a"], quarantined: [] });
+  assert.deepEqual(joinParts([part(), part({ flaky: ["a"] })]), { ok: true, counts: { passed: 4, failed: 0 }, failures: [], flaky: ["a"], quarantined: [], specResults: null });
   const red = part({ ok: false, failures: [{ id: "x" }], isConfirmed: true });
   assert.equal(joinParts([part(), red]).ok, false);
   assert.equal(joinParts([part(), red]).isConfirmed, true);
-  assert.deepEqual(joinParts([red, part({ ok: false, failures: [{ id: "y" }] })]), { ok: false, isConfirmed: false, counts: { passed: 4, failed: 0 }, failures: [{ id: "x" }, { id: "y" }], flaky: [], quarantined: [] });
+  assert.deepEqual(joinParts([red, part({ ok: false, failures: [{ id: "y" }] })]), { ok: false, isConfirmed: false, counts: { passed: 4, failed: 0 }, failures: [{ id: "x" }, { id: "y" }], flaky: [], quarantined: [], specResults: null });
   assert.equal(joinParts([part(), { ok: false, failures: [] }]).isConfirmed, false, "a part that gave no report is never a confirmed failure");
+  // A spec file can be split between two parts: both count. One missing report and none of it can be kept later.
+  const results = (over) => ({ passed: 0, skipped: 0, failed: 0, ...over });
+  const [one, two] = [{ a: results({ passed: 1 }), b: results({ passed: 2 }) }, { a: results({ failed: 1 }) }].map((specResults) => part({ specResults }));
+  assert.deepEqual(joinParts([one, two]).specResults, { a: results({ passed: 1, failed: 1 }), b: results({ passed: 2 }) });
+  assert.equal(joinParts([one, part({ ok: false, specResults: null })]).specResults, null);
 });
 
 test("a machine that starts on demand gets the time to start", () => {

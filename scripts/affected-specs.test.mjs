@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import test from "node:test";
 import { ALL, buildGraph, closure, dependencyChanges, isVersionOnlyChange, parseBareImports, parseImports, resolveImport, selectSpecs, specDependencies } from "./affected-specs.mjs";
 
@@ -145,4 +149,26 @@ test("the vite config runs the build, the checks and the smoke specs, not the fu
   const { specs, reasons } = select(["vite.config.js"]);
   assert.deepEqual(specs, ["e2e/a11y-smoke.spec.mjs"]);
   assert.match(reasons[0], /vite\.config\.js changed, build configuration/);
+});
+
+test("--direct compares the two commits themselves: what only the first one had counts too", (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "noyau-affected-"));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const git = (...args) => execFileSync("git", ["-c", "user.name=Ann", "-c", "user.email=ann@example.com", ...args], { cwd: root, encoding: "utf8" }).trim();
+  const write = (file, text) => { fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true }); fs.writeFileSync(path.join(root, file), text); };
+  const commit = (message) => { git("add", "-A"); git("commit", "-qm", message); return git("rev-parse", "HEAD"); };
+  const packageJson = (version) => write("package.json", JSON.stringify({ name: "x", version }));
+  const select = (...args) => execFileSync(process.execPath, [path.join(import.meta.dirname, "affected-specs.mjs"), "--no-smoke", ...args], { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).split("\n").filter(Boolean);
+  git("init", "-q", "-b", "main");
+  packageJson("1.0.0");
+  for (const name of ["a", "b"]) { write(`apps/${name}.js`, "export default 1;\n"); write(`e2e/${name}.spec.mjs`, `import "../apps/${name}.js";\n`); }
+  const main = commit("main");
+  write("apps/a.js", "export default 2;\n"); packageJson("1.0.1");
+  const proven = commit("a changes");
+  git("checkout", "-q", main);
+  write("apps/b.js", "export default 2;\n"); packageJson("1.0.2");
+  const head = commit("b changes, a left");
+  assert.deepEqual(select("--base", proven, "--head", head), ["e2e/b.spec.mjs"]);
+  assert.deepEqual(select("--direct", "--base", proven, "--head", head), ["e2e/a.spec.mjs", "e2e/b.spec.mjs"]);
+  assert.deepEqual(select("--direct", "--base", head, "--head", head), []);
 });

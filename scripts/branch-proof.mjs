@@ -36,10 +36,11 @@ function checksumOf(proof) {
  * branches: [{ branch, sha }] as their authors pushed them. tree, environment and specs: what the run itself read.
  * releases: hash of the release list the site was built with, null when the build had to look it up alone or did not run.
  * Tests that only passed when run again stay named, under flaky.
+ * specResults: { file: { passed, skipped, failed, at } }, at being when it really ran: a result kept from an earlier proof stays that old.
  */
-export function buildProof({ branches, main, tree, environment, specs, releases = null, verdict, at = new Date().toISOString() }) {
+export function buildProof({ branches, main, tree, environment, specs, releases = null, specResults = {}, verdict, at = new Date().toISOString() }) {
   const steps = verdict.steps.map(({ name, ok, counts, failures, flaky, durationMs }) => ({ name, ok, counts, failures, flaky: flaky || [], durationMs }));
-  const proof = { branches, sha: verdict.sha, main, tree, environment, specs, releases, status: verdict.status, steps, logDir: verdict.logDir, at };
+  const proof = { branches, sha: verdict.sha, main, tree, environment, specs, releases, specResults, status: verdict.status, steps, logDir: verdict.logDir, at };
   return { ...proof, checksum: checksumOf(proof) };
 }
 
@@ -89,10 +90,42 @@ export function reuseProblem(proof, { tree, main, environment, specs, now = Date
   return null;
 }
 
+/** Every proof of the folder, the newest first. Unreadable or damaged ones are left out. */
+export function readProofs(folder) {
+  const names = fs.existsSync(folder) ? fs.readdirSync(folder).filter((name) => /^tree-\w+\.json$/.test(name)) : [];
+  const proofs = names.flatMap((name) => { try { return [JSON.parse(fs.readFileSync(path.join(folder, name), "utf8"))]; } catch { return []; } });
+  return proofs.filter(isIntact).sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
+}
+
+/**
+ * The results of earlier proofs that still hold for a new tree: a spec that passed, and that nothing changed since can touch.
+ * affectedSince(sha): the specs that the difference between that proven commit and the new one selects, "all", or null when unknown.
+ * The newest proof that ran a spec decides for it: an older pass does not hide a later failure. Any doubt runs the spec again.
+ */
+export function keptResults(proofs, { environment, wanted, affectedSince, now = Date.now(), mostProofs = 5 }) {
+  const kept = {};
+  const open = new Set(environment ? wanted : []);
+  const isRecent = ({ at }) => now - Date.parse(at) >= 0 && now - Date.parse(at) < PROOF_MAX_AGE_MS;
+  const usable = proofs.filter((proof) => proof.specResults && JSON.stringify(proof.environment) === JSON.stringify(environment)).slice(0, mostProofs);
+  for (const proof of usable) {
+    const known = [...open].filter((spec) => Object.hasOwn(proof.specResults, spec));
+    if (!known.length) continue;
+    const affected = affectedSince(proof.sha);
+    for (const spec of known) {
+      const result = proof.specResults[spec];
+      open.delete(spec);
+      if (Array.isArray(affected) && !affected.includes(spec) && result.passed > 0 && !result.failed && isRecent(result)) kept[spec] = result;
+    }
+  }
+  return kept;
+}
+
 /** Why the gate must build and test the site, or null. Besides the tree, the site shows the published releases: the list must be the same. */
 export function siteReuseProblem(proof, tested) {
   const problem = reuseProblem(proof, tested, "site");
   if (problem) return problem;
+  // Only the tour of the app was selected: the published site is not read.
+  if (tested.isSiteBuilt === false) return null;
   if (!proof.steps.some((step) => step.name === "site-build")) return "the proof did not build the site";
   if (!proof.releases) return "the proof's release list was not pinned";
   if (!tested.releases) return "the release list cannot be read";

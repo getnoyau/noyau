@@ -7,8 +7,8 @@ import { once } from "node:events";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { admitBranch, branchProofFile, buildProof, describeSuspects, GATE_SCRIPTS, pinReleases, PROOF_MAX_AGE_MS, PROOF_STEPS, proofProblem, RELEASES_FILE, reuseProblem, siteReuseProblem, treeProofFile, writeProof } from "./branch-proof.mjs";
-import { VERDICT_PREFIX } from "./merge-gate.mjs";
+import { admitBranch, branchProofFile, buildProof, describeSuspects, GATE_SCRIPTS, keptResults, pinReleases, PROOF_MAX_AGE_MS, PROOF_STEPS, proofProblem, RELEASES_FILE, reuseProblem, siteReuseProblem, treeProofFile, writeProof } from "./branch-proof.mjs";
+import { isSiteInput, VERDICT_PREFIX } from "./merge-gate.mjs";
 import { describeSteps } from "./merge-queue-batch.mjs";
 import { git } from "./merge-queue-git.mjs";
 
@@ -101,6 +101,30 @@ test("red batch: each failed spec names the branches whose changes select it", (
   const selections = [{ branch: "feat/x", specs: ["e2e/skills-catalogue.spec.mjs"] }, { branch: "feat/y", specs: "all" }, { branch: "feat/z", specs: [] }];
   assert.equal(describeSuspects(steps, selections), "- e2e/skills-catalogue.spec.mjs is selected by feat/x, feat/y\n- e2e/other.spec.mjs is selected by feat/y");
   assert.equal(describeSuspects(steps, [selections[2]]).split("\n")[0], "- e2e/skills-catalogue.spec.mjs is selected by none of these branches");
+});
+
+test("kept results: only a spec that passed, that nothing since can touch, in the same environment, under 24 h old", () => {
+  const now = Date.parse("2026-12-31T12:00:00Z");
+  const result = (over = {}) => ({ passed: 2, skipped: 0, failed: 0, at: "2026-12-31T11:00:00Z", ...over });
+  const proof = (sha, specResults, environment = { node: "v22" }) => ({ sha, environment, specResults });
+  const keep = (proofs, affected, wanted = ["a", "b", "c"]) => Object.keys(keptResults(proofs, { environment: { node: "v22" }, wanted, affectedSince: (sha) => affected[sha], now }));
+  const all = { a: result(), b: result(), c: result() };
+  assert.deepEqual(keep([proof("one", all)], { one: ["b"] }), ["a", "c"]);
+  assert.deepEqual(keep([proof("one", all)], { one: ["b"] }, ["b", "c", "new"]), ["c"]);
+  for (const affected of ["all", null, undefined]) assert.deepEqual(keep([proof("one", all)], { one: affected }), []);
+  assert.deepEqual(keep([proof("one", all, { node: "v24" })], { one: [] }), []);
+  assert.deepEqual(keep([{ ...proof("one", all), specResults: undefined }], { one: [] }), []);
+  assert.deepEqual(keep([proof("one", { a: result({ failed: 1 }), b: result({ passed: 0, skipped: 2 }), c: result({ at: "2026-12-30T11:00:00Z" }) })], { one: [] }), []);
+  // The newest proof that ran a spec decides: its failure, or a change since, is not hidden by an older pass.
+  assert.deepEqual(keep([proof("two", { a: result({ failed: 1 }) }), proof("one", all)], { two: [], one: ["c"] }), ["b"]);
+  assert.deepEqual(keep([proof("two", { a: result() }), proof("one", all)], { two: ["a"], one: [] }), ["b", "c"]);
+  assert.deepEqual(keptResults([proof("one", all)], { environment: null, wanted: ["a"], affectedSince: () => [], now }), {});
+});
+
+test("site: built and tested for what it reads, not for a version, a decision record or a document it does not publish", () => {
+  const manifest = 'const en = (name) => ({ src: `docs/${name}.md` });\n[{ slug: "api", en: en("plugin-api") }]';
+  for (const file of ["apps/site/home-copy.mjs", "docs/plugin-api.md", "docs/store/privacy.md", "examples/plugins/x/noyau-plugin.json", "catalog/skills/index.json", "scripts/build-site.mjs", "scripts/install.sh", "apps/web/src/plugins/catalog-model.js", "e2e/site.spec.mjs"]) assert.equal(isSiteInput(file, manifest), true, file);
+  for (const file of ["apps/site/changelog.mjs", "docs/adr/0001-x.md", "docs/test-vm.md", "package.json", "apps/web/src/app/shell.jsx", "e2e/demo-tour.spec.mjs"]) assert.equal(isSiteInput(file, manifest), false, file);
 });
 
 test("proofs: old files go when a new one is written", (t) => {
@@ -247,6 +271,76 @@ test("gate: a proven tree is not tested twice, any difference runs the e2e again
   }
   fs.rmSync(file); fs.mkdirSync(file);
   assert.match((await land(batch)).verdict.notReused, /cannot be read/);
+});
+
+test("gate: a late branch runs only the specs it can touch, a failed or doubtful one always runs again", { skip: process.platform !== "linux" && "the gate reads /proc, like the CI machine it runs on" }, async (t) => {
+  const { root, run, write, commit, send, gate, work, red } = gateRoot(t);
+  const branches = [{ branch: "one", sha: SHA }];
+  // Each spec depends on the text file of its own name, with the options of the real script.
+  write("scripts/affected-specs.mjs", `import { execFileSync } from "node:child_process";
+const value = (name) => process.argv[process.argv.indexOf(name) + 1];
+const files = execFileSync("git", ["diff", "--name-only", value("--base") + (process.argv.includes("--direct") ? ".." : "...") + value("--head")], { encoding: "utf8" }).split("\\n");
+if (files.includes("shared.txt")) console.log("all"); else for (const name of ["a", "b", "c"]) if (files.includes(name + ".txt")) console.log("e2e/" + name + ".spec.mjs");
+`);
+  for (const name of ["a", "b", "c"]) write(`e2e/${name}.spec.mjs`, `// ${name}\n`);
+  const base = commit("three specs");
+  send(base);
+  const ranFile = path.join(root, "ran.txt");
+  fs.writeFileSync(path.join(work, "node_modules/.bin/playwright"), `#!/usr/bin/env node
+const fs = require("node:fs");
+if (process.argv[2] === "test") {
+  const named = process.argv.filter((arg) => /^e2e\\//.test(arg)).map((arg) => arg.replace(/^e2e\\/|:\\d+$/g, ""));
+  const files = named.length ? named : ["a.spec.mjs", "b.spec.mjs", "c.spec.mjs"];
+  fs.appendFileSync(${JSON.stringify(ranFile)}, files.map((file) => file[0]).sort().join("") + "\\n");
+  const isRed = (file) => file[0] === "b" && fs.existsSync(${JSON.stringify(red)});
+  const suites = [{ specs: files.map((file) => ({ file, line: 1, title: file, tests: [{ status: isRed(file) ? "unexpected" : "expected" }] })) }];
+  const unexpected = files.filter(isRed).length;
+  fs.writeFileSync(process.env.PLAYWRIGHT_JSON_OUTPUT_NAME, JSON.stringify({ suites, stats: { expected: files.length - unexpected, unexpected } }));
+  process.exit(unexpected ? 1 : 0);
+}
+`, { mode: 0o755 });
+  // A batch on a parent: a change per name, then the version commit.
+  const batchOf = (parent, texts) => {
+    run("checkout", "-q", "--detach", parent);
+    for (const [name, text] of Object.entries(texts)) write(`${name}.txt`, `${text}\n`);
+    commit("feat: changes");
+    write("version.txt", `${crypto.randomUUID()}\n`);
+    const sha = commit("chore: version");
+    send(sha);
+    return sha;
+  };
+  const gateOf = async (sha, over) => {
+    fs.rmSync(ranFile, { force: true });
+    const verdict = await gate({ sha, base, canKeep: true, ...over });
+    return { status: verdict.status, ran: fs.existsSync(ranFile) ? fs.readFileSync(ranFile, "utf8").trim().split("\n").join(" ") : "", e2e: verdict.steps.find((step) => step.name === "e2e") };
+  };
+  const prove = (sha, over = {}) => gateOf(sha, { proofBranches: branches, ...over });
+
+  const first = await prove(batchOf(base, { a: 1, b: 1 }));
+  assert.deepEqual([first.status, first.ran, first.e2e.kept], ["pass", "ab", undefined]);
+  // A third branch joins: the two others are as in the proof.
+  const joined = batchOf(base, { a: 1, b: 1, c: 1 });
+  const second = await prove(joined);
+  assert.deepEqual([second.status, second.ran, second.e2e.counts.passed, second.e2e.kept.specs, second.e2e.kept.of], ["pass", "c", 3, 2, 3]);
+  assert.equal((await gateOf(joined, { canReuse: true })).ran, "");
+  // Asked in full, or by a caller that does not keep: everything runs.
+  assert.equal((await prove(joined, { fullReason: "asked by the integrator" })).ran, "abc");
+  assert.equal((await gateOf(joined, { canKeep: false })).ran, "abc");
+  // A branch changes after its proof, then one leaves the batch: b is not as it was proven last.
+  assert.equal((await prove(batchOf(base, { a: 1, b: 2, c: 1 }))).ran, "b");
+  assert.equal((await prove(batchOf(base, { a: 1, c: 1 }))).ran, "");
+
+  // Red: the spec that failed runs again even when nothing touched it since, the others do not.
+  fs.writeFileSync(red, "");
+  const texts = { a: 1, b: 3, c: 1 };
+  const refused = await prove(batchOf(base, texts));
+  assert.deepEqual([refused.status, refused.ran], ["fail", "b b"]);
+  fs.rmSync(red);
+  const fixed = await prove(batchOf(base, texts));
+  assert.deepEqual([fixed.status, fixed.ran], ["pass", "b"]);
+  // A change that reaches everything keeps nothing.
+  const shared = await prove(batchOf(base, { ...texts, shared: 1 }));
+  assert.deepEqual([shared.ran, shared.e2e.kept], ["abc", undefined]);
 });
 
 test("gate: a proven site is not built and tested twice, a new release or any doubt does it again", { skip: process.platform !== "linux" && "the gate reads /proc, like the CI machine it runs on" }, async (t) => {

@@ -225,6 +225,20 @@ export function parsePlaywrightReport(report) {
   };
 }
 
+/** What each spec file did in a Playwright JSON report: { "e2e/a.spec.mjs": { passed, skipped, failed } }. A test that passed on a retry counts as failed. */
+export function resultsBySpec(report) {
+  const results = {};
+  const visit = (suite) => {
+    for (const spec of suite.specs || []) {
+      const result = (results[`e2e/${spec.file}`] ??= { passed: 0, skipped: 0, failed: 0 });
+      for (const { status } of spec.tests || []) result[{ expected: "passed", skipped: "skipped" }[status] || "failed"] += 1;
+    }
+    for (const child of suite.suites || []) visit(child);
+  };
+  for (const suite of report?.suites || []) visit(suite);
+  return results;
+}
+
 // Lines of scripts/suites-reporter.mjs, from the runs of a step stopped halfway → what is over and what is left to run.
 // remaining is null when nothing is known yet: the step then runs whole.
 export function parseFinishedSpecs(text) {

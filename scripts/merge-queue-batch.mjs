@@ -48,9 +48,9 @@ export async function landBatch(entries, ops) {
 
 /** One line per step, with counts, for the messages. */
 export function describeSteps(steps) {
-  return steps.map(({ name, ok, counts, flaky, provenAt, durationMs }) => {
+  return steps.map(({ name, ok, counts, flaky, kept, provenAt, durationMs }) => {
     const detail = counts ? ` ${counts.passed} passed${counts.failed && !ok ? `, ${counts.failed} failed` : ""}${flaky?.length ? `, ${flaky.length} passed on rerun` : ""}` : "";
-    return `${name} ${ok ? "ok" : "FAILED"}${detail} (${provenAt ? `reused from the proof of ${provenAt.slice(0, 16)}Z` : `${Math.round(durationMs / 1000)} s`})`;
+    return `${name} ${ok ? "ok" : "FAILED"}${detail} (${provenAt ? `reused from the proof of ${provenAt.slice(0, 16)}Z` : `${Math.round(durationMs / 1000)} s${kept ? `, ${kept.specs} of ${kept.of} specs kept from earlier proofs` : ""}`})`;
   }).join(" · ");
 }
 

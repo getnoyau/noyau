@@ -82,7 +82,7 @@ async function prove(...branches) {
     if (prepared.refused.length) throw new BranchError(prepared.refused.map(({ entry, reason }) => `${entry.branch}: ${reason}`).join("\n"));
     selections = selectionsOf(entries);
     // The clone is free again once the commit is sent: the machine may be busy for long.
-    verdict = await gateOn(prepared.tip, { base: prepared.main, only: PROOF_STEPS, proofBranches: entries }, { withExport: false, onSent: release });
+    verdict = await gateOn(prepared.tip, { base: prepared.main, only: PROOF_STEPS, proofBranches: entries, canKeep: true }, { withExport: false, onSent: release });
   } finally {
     release();
   }
@@ -255,7 +255,7 @@ function exportTree() {
 async function gate(prepared) {
   const exportProblem = exportTree();
   if (exportProblem) return { ok: false, reason: exportProblem, steps: [], isExportProblem: true };
-  const verdict = await gateOn(prepared.tip, { base: prepared.main, isFailFast: false, ...(options["full-e2e"] ? { fullReason: "asked by the integrator" } : { canReuse: true }) });
+  const verdict = await gateOn(prepared.tip, { base: prepared.main, isFailFast: false, ...(options["full-e2e"] ? { fullReason: "asked by the integrator" } : { canReuse: true, canKeep: true }) });
   if (verdict.ok || prepared.kept.length < 2) return verdict;
   return { ...verdict, reason: [verdict.reason, describeSuspects(verdict.steps, selectionsOf(prepared.kept))].filter(Boolean).join("\n") };
 }
