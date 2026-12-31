@@ -6,7 +6,7 @@ import { UnstickBar } from "./unstick-bar.jsx";
 import { DisplayLevelPicker, useDisplayLevel } from "./tool-activity.jsx";
 import { ThreadFind, takeThreadFind } from "./thread-find.jsx";
 import { ResyncIndicator } from "./resync-indicator.jsx";
-import { mergeToolGroups, visibleCalls, visibleMessages } from "../../../packages/shared/tool-feed.js";
+import { callAskedAbout, mergeToolGroups, visibleCalls, visibleMessages } from "../../../packages/shared/tool-feed.js";
 import { describePrompt } from "../../../packages/shared/approval-card.js";
 import { quoteReply } from "../../../packages/shared/conversation-timeline.js";
 import { oneLine, splitInterAgent } from "../../../packages/shared/inter-agent-thread.js";
@@ -119,7 +119,7 @@ function rememberDismissedSecret(id) {
 }
 const COMPOSER_PILLS = new Set(["engine", "permissions"]);
 
-export function AgentConversation({ session, connected, api, dictating = false, quotaAlternatives = [], onQuotaMigrate, engineCards = [], onSubmit, onForceSubmit, onAutoUnstick, onTerminal, onOpenChanges, agents = [], renderAgentIcon, onTagTodo, onCreateNote, onDictation, insertRequest, onInsertConsumed, draftStore, held = 0, queued = 0, onClear, gitRepo = false, onOpenTodoRef, workbenchSlots = EMPTY_ARRAY, branch = null, changeCount = 0, contextControl = null, variant = "page" }) {
+export function AgentConversation({ session, connected, onLinkLost, api, dictating = false, quotaAlternatives = [], onQuotaMigrate, engineCards = [], onSubmit, onForceSubmit, onAutoUnstick, onTerminal, onOpenChanges, agents = [], renderAgentIcon, onTagTodo, onCreateNote, onDictation, insertRequest, onInsertConsumed, draftStore, held = 0, queued = 0, onClear, gitRepo = false, onOpenTodoRef, workbenchSlots = EMPTY_ARRAY, branch = null, changeCount = 0, contextControl = null, variant = "page" }) {
   // "cell": one tile of the Multichat grid, without the side panel.
   const cell = variant === "cell";
   const [accountSwitch, setAccountSwitch] = useState({ busy: false, error: "" });
@@ -683,10 +683,17 @@ export function AgentConversation({ session, connected, api, dictating = false, 
     return () => { active = false; clearInterval(timer); };
   }, [quotaExhausted, session.id, session.assistant, api]);
 
+  // The header of the page says the same thing as the steps, from the same reading.
+  const isLinkLost = Boolean(feed.lostSinceMs);
+  useEffect(() => {
+    if (!isLinkLost || !onLinkLost) return undefined;
+    onLinkLost(true);
+    return () => onLinkLost(false);
+  }, [isLinkLost, onLinkLost]);
+
   const agentBusy = ["working", "limited"].includes(session.agentStatus?.state);
   const toolRunning = shownTools.some((call) => call.status === "running");
-  // The call a permission menu is about: the latest one still running when the menu shows.
-  const pendingTool = feed.panePrompt ? [...(feed.tools || [])].reverse().find((call) => call.status === "running") || null : null;
+  const pendingTool = callAskedAbout(feed.tools, feed.panePrompt);
   const streamingId = agentBusy ? feedMessages.findLast((message) => message.direction === "out" && typeof message.text === "string")?.stableId ?? null : null;
   const lastUserMsgIndex = feedMessages.map((m) => (m.queuedItem ? null : m.direction)).lastIndexOf("in");
   const isWorkingOnLastMsg = session.agentStatus?.state === "working" && lastUserMsgIndex !== -1 && lastUserMsgIndex > feedMessages.map((m) => (m.final === false ? "note" : m.direction)).lastIndexOf("out");
@@ -1043,6 +1050,7 @@ export function AgentConversation({ session, connected, api, dictating = false, 
       connected={connected}
       activity={feed.activity}
       lostSinceMs={feed.lostSinceMs}
+      waitingCallId={pendingTool?.id || null}
       findOpen={findOpen}
       isCurrentExecutingPrompt={isWorkingOnLastMsg && index === lastUserMsgIndex}
       skillsAfterHere={skillAnchorMap.get(index) || EMPTY_ARRAY}
@@ -1081,7 +1089,7 @@ export function AgentConversation({ session, connected, api, dictating = false, 
       onTogglePin={session.canEdit !== false ? stableActions.togglePin : null}
     />
   )), [
-    feedMessages, session, api, connected, agentBusy, feed.activity, feed.lostSinceMs, findOpen,
+    feedMessages, session, api, connected, agentBusy, feed.activity, feed.lostSinceMs, pendingTool?.id, findOpen,
     isWorkingOnLastMsg, lastUserMsgIndex, skillAnchorMap, streamingId, rewindCut,
     rewinding, side.focusedExchange, sidePane, timelineOpen, projectId, side.projectFiles,
     messageFiles, side.todoRefs, side.questionsByMessage, forcedIds, lastPendingId,

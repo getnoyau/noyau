@@ -132,6 +132,7 @@ export const ConversationFeedItem = React.memo(function ConversationFeedItem({
   agentBusy,
   activity,
   lostSinceMs = null,
+  waitingCallId = null,
   findOpen,
   isCurrentExecutingPrompt,
   skillsAfterHere,
@@ -203,7 +204,7 @@ export const ConversationFeedItem = React.memo(function ConversationFeedItem({
   if (message.toolGroup) {
     return (
       <>
-        <ToolGroup chatId={message.stableId} calls={message.toolGroup} expanded={findOpen || undefined} api={api} sessionId={session.id} live={session.agentStatus?.state === "working" ? activity : ""} lostSinceMs={lostSinceMs} />
+        <ToolGroup chatId={message.stableId} calls={message.toolGroup} expanded={findOpen || undefined} api={api} sessionId={session.id} live={session.agentStatus?.state === "working" ? activity : ""} lostSinceMs={lostSinceMs} waitingId={waitingCallId} />
         {skillCards}
       </>
     );

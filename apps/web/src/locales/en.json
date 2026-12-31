@@ -8373,6 +8373,7 @@
   "todos.zones": "zones",
   "tool.agentActivity": "Agent activity",
   "tool.background": "in background",
+  "tool.waitingYou": "waiting for you",
   "tool.backgroundMany": "{0} in background",
   "tool.backgroundOne": "{0} in background",
   "tool.linkLost": "Connection lost",

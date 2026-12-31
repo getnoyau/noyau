@@ -51,6 +51,20 @@ export function mergeToolGroups(feed, calls) {
   return out;
 }
 
+const compact = (text) => String(text || "").replace(/\s+/g, "");
+
+/** The call an open question is about: the one it names, else the only one running. Null when nothing says which. */
+export function callAskedAbout(calls, prompt) {
+  if (!prompt) return null;
+  const running = (calls || []).filter((call) => call.status === "running");
+  const question = compact(prompt.question);
+  const named = running
+    .map((call) => ({ call, title: compact(call.title).replace(/(…|\.\.\.)$/, "") }))
+    .filter(({ title }) => title.length > 1 && question.includes(title))
+    .sort((a, b) => b.title.length - a.title.length);
+  return named[0]?.call || (running.length === 1 ? running[0] : null);
+}
+
 const KIND_ORDER = ["command", "edit", "write", "read", "search", "web", "browser", "google", "agent", "mcp", "todo", "other"];
 
 // Group summary: number of calls per kind, distinct modified files, failures.

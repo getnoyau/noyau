@@ -56,8 +56,9 @@ function duration(call) {
 const isActive = (call) => call.status === "running" || call.status === "background";
 
 // Link lost: nothing turns and no clock runs, since nobody knows whether the call still does.
-function StatusMark({ call, lostSinceMs }) {
+function StatusMark({ call, lostSinceMs, isWaiting }) {
   if (isActive(call) && lostSinceMs) return <span className="tool-status lost"><AppIcon name="cloud-off" size={12}/><span className="tool-sr">{tr("tool.linkLost")}</span></span>;
+  if (isWaiting) return <span className="tool-status waiting">{tr("tool.waitingYou")}</span>;
   if (call.status === "running") return <span className="tool-status running" title={tr("common.progress")}><RunClock since={call.at}/><i aria-hidden="true"/><span className="tool-sr">{tr("common.progress")}</span></span>;
   if (call.status === "background") return <span className="tool-status background">{!call.isQuiet && <RunClock since={call.at}/>}{tr("tool.background")}</span>;
   if (call.status === "interrupted") return <span className="tool-status error">{tr("tool.interrupted")}</span>;
@@ -84,7 +85,7 @@ export function DiffView({ diffs, sessionId }) {
   </div>;
 }
 
-function ToolRow({ call, api, sessionId, live, lostSinceMs }) {
+function ToolRow({ call, api, sessionId, live, lostSinceMs, isWaiting }) {
   const hasRun = useRef(false);
   if (call.kind === "command" && isActive(call)) hasRun.current = true;
   const [open, setOpen] = useState(false);
@@ -110,7 +111,7 @@ function ToolRow({ call, api, sessionId, live, lostSinceMs }) {
         <AppIcon name={KIND_ICONS[call.kind] || "code"} size={13}/>
         <span className="tool-title">{call.kind === "command" ? <code>{call.title}</code> : call.title}</span>
         {changes.length > 0 && <span className="tool-changes">{changes.reduce((sum, item) => sum + item.added, 0) > 0 && <b className="add">+{changes.reduce((sum, item) => sum + item.added, 0)}</b>}{changes.reduce((sum, item) => sum + item.removed, 0) > 0 && <b className="del">−{changes.reduce((sum, item) => sum + item.removed, 0)}</b>}</span>}
-        <StatusMark call={call} lostSinceMs={lostSinceMs}/>
+        <StatusMark call={call} lostSinceMs={lostSinceMs} isWaiting={isWaiting}/>
       </button>
       {call.hasDiff && <button type="button" className={`tool-diff-btn${showDiff ? " on" : ""}`} onClick={toggleDiff}>{showDiff ? tr("tool.hideDiff") : tr("tool.viewDiff")}</button>}
       {changes.length > 0 && <button type="button" className="tool-diff-btn tool-open-git-btn" aria-label={tr("tool.openGitPanel")} title={tr("tool.openGitPanel")} onClick={(event) => { event.stopPropagation(); openDiff(sessionId, { path: changes[0].path }); }}><AppIcon name="external" size={12}/></button>}
@@ -156,14 +157,15 @@ export function chipLabel(call, technical) {
 }
 
 // One chip per tool, in first-use order: "Read ✓ ×3", "Edit ✓", "Bash ✕".
-export function toolChips(calls, technical) {
+export function toolChips(calls, technical, waitingId = null) {
   const chips = new Map();
   for (const call of calls) {
     const label = chipLabel(call, technical);
-    const chip = chips.get(label) || { label, kind: call.kind, count: 0, failed: 0, running: 0, background: 0 };
+    const chip = chips.get(label) || { label, kind: call.kind, count: 0, failed: 0, running: 0, background: 0, waiting: 0 };
     chip.count += 1;
     if (call.status === "error" || call.status === "interrupted") chip.failed += 1;
-    if (call.status === "running") chip.running += 1;
+    if (call.id === waitingId) chip.waiting += 1;
+    else if (call.status === "running") chip.running += 1;
     if (call.status === "background") chip.background += 1;
     chips.set(label, chip);
   }
@@ -171,35 +173,37 @@ export function toolChips(calls, technical) {
 }
 
 function ChipMark({ chip, isLost }) {
-  if (isLost && (chip.running || chip.background)) return <AppIcon name="cloud-off" size={11} />;
+  if (isLost && (chip.running || chip.background || chip.waiting)) return <AppIcon name="cloud-off" size={11} />;
+  if (chip.waiting) return <AppIcon name="bell" size={11} />;
   if (chip.background && !chip.running) return <AppIcon name="clock" size={11} />;
   if (chip.running) return <i className="tool-chip-spin" aria-hidden="true" />;
   return <AppIcon name={chip.failed ? "close" : "check"} size={11} />;
 }
 
 // Group of consecutive calls: one row of tool chips, expandable into the detailed rows.
-export function ToolGroup({ calls, api, sessionId, live, chatId, expanded, lostSinceMs = null }) {
+export function ToolGroup({ calls, api, sessionId, live, chatId, expanded, lostSinceMs = null, waitingId = null }) {
   const { technical } = usePersona();
   const summary = summarizeGroup(calls);
   const [openState, setOpen] = useState(() => summary.running > 0 || (summary.failed > 0 && calls.length <= 6));
   const open = expanded ?? openState;
   const last = calls[calls.length - 1];
   // Collapsed, the group still shows the running call.
-  const active = calls.filter((call) => call.status === "running").slice(-1)[0] || calls.filter((call) => call.status === "background").slice(-1)[0];
+  const waiting = calls.find((call) => call.id === waitingId && call.status === "running") || null;
+  const active = waiting || calls.filter((call) => call.status === "running").slice(-1)[0] || calls.filter((call) => call.status === "background").slice(-1)[0];
   // It keeps its place once ended, until another one runs: a row that vanishes would move the whole thread.
   const kept = useRef(null);
   if (active) kept.current = active.id;
   const shown = open ? calls : calls.filter((call) => call.id === kept.current);
-  const running = [...calls].reverse().find((call) => call.status === "running");
+  const running = [...calls].reverse().find((call) => call.status === "running" && call !== waiting);
   const added = calls.reduce((sum, call) => sum + (call.changes || []).reduce((total, item) => total + (item.added || 0), 0), 0);
   const removed = calls.reduce((sum, call) => sum + (call.changes || []).reduce((total, item) => total + (item.removed || 0), 0), 0);
-  const chips = toolChips(calls, technical);
+  const chips = toolChips(calls, technical, waiting?.id);
   const label = summaryParts(summary).join(" · ");
   return <section className={`tool-group${summary.failed ? " has-error" : ""}${summary.running ? " is-running" : ""}`} data-chat-id={chatId} aria-label={tr("tool.agentActivity")}>
     <button type="button" className="tool-group-head" aria-expanded={open} title={label} onClick={() => setOpen((value) => !value)}>
       <span className="tool-summary tool-sr">{label}{summary.failed > 0 ? ` · ${tr(summary.failed > 1 ? "{0} failures" : "{0} failure", summary.failed)}` : ""}</span>
       <span className="tool-chips" aria-hidden="true">
-        {chips.map((chip) => <span key={chip.label} className={`tool-chip${chip.failed ? " error" : chip.running ? " running" : " ok"}`}>
+        {chips.map((chip) => <span key={chip.label} className={`tool-chip${chip.waiting ? " waiting" : chip.failed ? " error" : chip.running ? " running" : " ok"}`}>
           <AppIcon name={KIND_ICONS[chip.kind] || "code"} size={12}/>
           <span className="tool-chip-label">{chip.label}</span>
           {chip.count > 1 && <small>×{chip.count}</small>}
@@ -212,6 +216,6 @@ export function ToolGroup({ calls, api, sessionId, live, chatId, expanded, lostS
       {!open && !summary.running && last?.title && technical && <span className="tool-last">{last.title}</span>}
       <span className="tool-group-chevron" aria-hidden="true"><AppIcon name={open ? "chevron-up" : "chevron-down"} size={14}/></span>
     </button>
-    {shown.length > 0 && <ul className="tool-rows">{shown.map((call) => <ToolRow key={call.id} call={call} api={api} sessionId={sessionId} live={call === last ? live : ""} lostSinceMs={lostSinceMs}/>)}</ul>}
+    {shown.length > 0 && <ul className="tool-rows">{shown.map((call) => <ToolRow key={call.id} call={call} api={api} sessionId={sessionId} live={call === last ? live : ""} lostSinceMs={lostSinceMs} isWaiting={call === waiting}/>)}</ul>}
   </section>;
 }

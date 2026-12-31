@@ -26,13 +26,23 @@ test.describe.configure({ mode: "parallel", timeout: 150_000 });
 test.beforeAll(async () => { noyau = await startIsolatedNoyau({ claudeScript: CLI }); });
 test.afterAll(async () => { await noyau?.stop(); });
 
-async function openAgent(browser, width) {
+// Neither wheel nor clock on a command that has not started: it waits for the reader.
+async function expectWaiting({ page, row, spinning }) {
+  await expect(row("npm run migrate").locator(".tool-status")).toHaveText("waiting for you", { timeout: 10_000 });
+  await expect(spinning("npm run migrate")).toHaveCount(0);
+  await expect(row("npm run migrate").locator(".tool-clock")).toHaveCount(0);
+  await expect(page.locator(".tool-chip.waiting > svg:last-child > *")).not.toHaveCount(0);
+}
+
+async function openAgent(browser, width, theme = "noyau") {
   const isPhone = width < 760;
   const link = await flakyLink(Number(new URL(noyau.url).port));
   const context = await browser.newContext({ ignoreHTTPSErrors: true, serviceWorkers: "block", viewport: { width, height: 844 }, hasTouch: isPhone, isMobile: isPhone });
   await noyau.login(context);
   await noyau.api(context, "PUT", "/api/setup", { completed: true });
-  await context.addInitScript(() => { localStorage.setItem("noyau:lang", "en"); localStorage.setItem("noyau:onboarding-dismissed", "1"); });
+  await context.addInitScript((value) => { localStorage.setItem("noyau:lang", "en"); localStorage.setItem("noyau:onboarding-dismissed", "1"); localStorage.setItem("noyau:theme", value); }, theme);
+  // The profile's theme wins over the browser's.
+  await noyau.api(context, "PATCH", "/api/profiles/admin", { theme });
   const cwd = await fs.realpath(await fs.mkdtemp(path.join(noyau.directory, "work-")));
   const id = await noyau.createSession(context, `Atlas ${path.basename(cwd).slice(-6)}`, null, cwd);
   const sid = randomUUID();
@@ -63,6 +73,7 @@ async function openAgent(browser, width) {
   await page.goto(`https://127.0.0.1:${link.port}/?session=${id}`);
   const thread = page.locator(".agent-chat-feed");
   await expect(thread).toContainText("Check the shop before the release", { timeout: 30_000 });
+  await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
   const row = (title) => thread.locator(".tool-row", { hasText: title });
   const spinning = (title) => row(title).locator(".tool-status.running");
   // Really ended: a lost link hides the spinner too.
@@ -70,6 +81,9 @@ async function openAgent(browser, width) {
   const close = async () => { await context.close(); link.close(); await fs.rm(root, { recursive: true, force: true }); };
   return { agent, page, cdp, link, row, spinning, endsAfter, close };
 }
+
+// The header names the link on a computer, and only its loss on a phone.
+const linkSaid = (page, width) => page.locator(width < 760 ? ".ny-m-thead-offline" : ".ny-sub-connection");
 
 for (const width of [1280, 390]) {
   test(`a step ends on screen within two seconds, and says what it does, ${width} px`, async ({ browser }) => {
@@ -114,6 +128,8 @@ for (const width of [1280, 390]) {
       link.cut();
       await expect(row("npm run build")).toContainText("Connection lost. Last known state at", { timeout: 9_000 });
       console.log(`link ${width}: said lost after ${Date.now() - cutAtMs} ms`);
+      // Same moment, same reading: the header does not say the opposite of the step.
+      await expect(linkSaid(page, width)).toHaveText(/Reconnecting…$/, { timeout: 500 });
       await expect(spinning("npm run build")).toHaveCount(0);
       expect((await row("npm run build").boundingBox()).height).toBe(heightBefore);
       await expect(row("npm run build").locator(".tool-status.lost svg > *")).not.toHaveCount(0);
@@ -125,6 +141,8 @@ for (const width of [1280, 390]) {
       link.restore();
       await expect(row("npm run build")).not.toContainText("Connection lost", { timeout: 6_000 });
       await expect(row("npm run build")).toContainText("built in 9 s");
+      if (width < 760) await expect(linkSaid(page, width)).toHaveCount(0, { timeout: 15_000 });
+      else await expect(linkSaid(page, width)).toHaveText(/Connected$/, { timeout: 15_000 });
       console.log(`link ${width}: right again after ${Date.now() - backAtMs} ms, step ended ${await endsAfter("npm run build", backAtMs)} ms`);
     } finally { await close(); }
   });
@@ -210,8 +228,45 @@ for (const width of [1280, 390]) {
       await asking.page.waitForTimeout(Math.max(0, 55_000 - (Date.now() - sinceMs)));
       await expect(asking.page.locator(".agent-conversation")).toContainText("npm run migrate");
       await expect(asking.row("npm run migrate").locator(".tool-status")).not.toContainText("interrupted");
-      await expect(asking.spinning("npm run migrate")).toHaveCount(1);
+      await expectWaiting(asking);
       await asking.page.screenshot({ path: shotPath(`steps-permission-${width}.png`) });
     } finally { await cut.close(); await asking.close(); }
+  });
+
+  test(`beside a running command, only the one that asks says it waits, then runs once allowed, ${width} px`, async ({ browser }) => {
+    const asking = await openAgent(browser, width, "light");
+    const { agent, page, row, spinning, endsAfter, close } = asking;
+    try {
+      await agent.run("call-ask", "npm run migrate", "Migrate the shop data");
+      // Started after it: the latest running command is not the one that asks.
+      await agent.run("call-other", "npm run images", "Resize the pictures");
+      await expect(spinning("npm run migrate")).toHaveCount(1, { timeout: 20_000 });
+      const heightBefore = (await row("npm run migrate").boundingBox()).height;
+      await agent.become("menu");
+      await expectWaiting(asking);
+      await expect(spinning("npm run images")).toHaveCount(1);
+      await expect(page.locator(".pane-prompt-context")).toHaveText("Migrate the shop data");
+      expect((await row("npm run migrate").boundingBox()).height).toBe(heightBefore);
+      expect(await auditUi(page, { scope: ".tool-group" })).toEqual([]);
+      await page.screenshot({ path: shotPath(`steps-permission-${width}-light.png`) });
+      await agent.become("");
+      await expect(spinning("npm run migrate")).toHaveCount(1, { timeout: 10_000 });
+      const endedAtMs = Date.now();
+      await agent.result("call-ask", "migrated");
+      expect(await endsAfter("npm run migrate", endedAtMs)).toBeLessThanOrEqual(ENDS_WITHIN_MS);
+    } finally { await close(); }
+  });
+
+  test(`a cut link reads well in the light theme, ${width} px`, async ({ browser }) => {
+    const { agent, page, link, row, spinning, close } = await openAgent(browser, width, "light");
+    try {
+      await agent.run("call-cut", "npm run build", "Build the shop");
+      await expect(spinning("npm run build")).toHaveCount(1, { timeout: 20_000 });
+      link.cut();
+      await expect(row("npm run build")).toContainText("Connection lost", { timeout: 9_000 });
+      await expect(linkSaid(page, width)).toHaveText(/Reconnecting…$/, { timeout: 500 });
+      expect(await auditUi(page, { scope: ".tool-group" })).toEqual([]);
+      await page.screenshot({ path: shotPath(`steps-lost-${width}-light.png`) });
+    } finally { await close(); }
   });
 }

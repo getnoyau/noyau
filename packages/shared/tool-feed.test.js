@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mergeToolGroups, visibleCalls, visibleMessages, summarizeGroup } from "./tool-feed.js";
+import { callAskedAbout, mergeToolGroups, visibleCalls, visibleMessages, summarizeGroup } from "./tool-feed.js";
 
 const msg = (id, at, extra = {}) => ({ stableId: id, at, direction: "out", ...extra });
 const call = (id, at, extra = {}) => ({ id, at, kind: "command", status: "ok", ...extra });
@@ -28,4 +28,15 @@ test("group summary", () => {
   const summary = summarizeGroup([call("a", 1), call("b", 2, { kind: "edit", changes: [{ path: "x" }, { path: "y" }] }), call("c", 3, { kind: "write", detail: "x" }), call("d", 4, { status: "error" })]);
   assert.deepEqual(summary.parts, [{ kind: "command", count: 2 }, { kind: "edit", count: 2 }]);
   assert.equal(summary.failed, 1);
+});
+
+test("a question is tied to the call it names, never to a guess between several", () => {
+  const call = (id, title, status = "running") => ({ id, title, status });
+  const prompt = { question: "Bash command\n  npm run migrate -- --target\n  staging\nDo you want to proceed?" };
+  const asked = call("b", "npm run migrate -- --target staging");
+  assert.equal(callAskedAbout([call("a", "npm run migrate"), asked, call("c", "npm run build")], prompt), asked);
+  assert.equal(callAskedAbout([call("a", "npm test"), call("c", "npm run build")], prompt), null);
+  assert.equal(callAskedAbout([call("a", "npm test")], prompt)?.id, "a");
+  assert.equal(callAskedAbout([call("b", asked.title, "ok"), call("d", asked.title, "background")], prompt), null);
+  assert.equal(callAskedAbout([asked], null), null);
 });

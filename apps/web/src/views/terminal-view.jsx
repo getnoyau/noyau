@@ -73,7 +73,10 @@ export function LoadedTerminalView({ session, sessions, projects = [], onOpenMap
   const [forking, setForking] = useState(false);
   const [conversationMode, setConversationMode] = useState(session.assistant !== "shell");
   const [connected, setConnected] = useState(false);
-  const [offline, setOffline] = useState(false);
+  const [isSocketDown, setSocketDown] = useState(false);
+  // A cut link leaves the socket "open" for a long time: the conversation notices first.
+  const [isLinkLost, setLinkLost] = useState(false);
+  const offline = isSocketDown || isLinkLost;
   const [queued, setQueued] = useState(0);
   const [scrollAway, setScrollAway] = useState(false);
   const [held, setHeld] = useState(0);
@@ -159,8 +162,8 @@ export function LoadedTerminalView({ session, sessions, projects = [], onOpenMap
 
   // Only show a real outage: the socket is still opening for a moment after each agent opens.
   useEffect(() => {
-    if (connected) { setOffline(false); return undefined; }
-    const timer = setTimeout(() => setOffline(true), OFFLINE_BANNER_DELAY_MS);
+    if (connected) { setSocketDown(false); return undefined; }
+    const timer = setTimeout(() => setSocketDown(true), OFFLINE_BANNER_DELAY_MS);
     return () => clearTimeout(timer);
   }, [connected, session.id]);
 
@@ -765,6 +768,7 @@ export function LoadedTerminalView({ session, sessions, projects = [], onOpenMap
             <AgentConversation
               session={session}
               connected={connected}
+              onLinkLost={setLinkLost}
               api={api}
               onOpenTodoRef={openTodoByRef}
               onOpenChanges={(options) => setChangesOpen({ tab: "changes", ...options })}
