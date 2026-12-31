@@ -1,6 +1,0 @@
-{
-  "kind": "patch",
-  "en": [
-    "Instagram and Facebook keys that start with EAB are accepted like those that start with EAA, and hidden from agents in the same way."
-  ]
-}
