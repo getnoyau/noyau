@@ -57,14 +57,15 @@ const KIND_ORDER = ["command", "edit", "write", "read", "search", "web", "browse
 export function summarizeGroup(calls) {
   const counts = {};
   const files = new Set();
-  let failed = 0; let running = 0;
+  let failed = 0; let running = 0; let background = 0;
   for (const call of calls) {
     if (call.kind === "edit" || call.kind === "write") for (const change of call.changes?.length ? call.changes : [{ path: call.detail || call.title }]) files.add(change.path);
     else counts[call.kind] = (counts[call.kind] || 0) + 1;
     if (call.status === "error" || call.status === "interrupted") failed += 1;
     if (call.status === "running") running += 1;
+    if (call.status === "background") background += 1;
   }
   const parts = KIND_ORDER.filter((kind) => counts[kind]).map((kind) => ({ kind, count: counts[kind] }));
   if (files.size) parts.splice(Math.min(1, parts.length), 0, { kind: "edit", count: files.size });
-  return { parts, failed, running, total: calls.length };
+  return { parts, failed, running, background, total: calls.length };
 }

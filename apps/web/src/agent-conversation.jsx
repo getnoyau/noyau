@@ -1042,6 +1042,7 @@ export function AgentConversation({ session, connected, api, dictating = false, 
       api={api}
       connected={connected}
       activity={feed.activity}
+      lostSinceMs={feed.lostSinceMs}
       findOpen={findOpen}
       isCurrentExecutingPrompt={isWorkingOnLastMsg && index === lastUserMsgIndex}
       skillsAfterHere={skillAnchorMap.get(index) || EMPTY_ARRAY}
@@ -1080,7 +1081,7 @@ export function AgentConversation({ session, connected, api, dictating = false, 
       onTogglePin={session.canEdit !== false ? stableActions.togglePin : null}
     />
   )), [
-    feedMessages, session, api, connected, agentBusy, feed.activity, findOpen,
+    feedMessages, session, api, connected, agentBusy, feed.activity, feed.lostSinceMs, findOpen,
     isWorkingOnLastMsg, lastUserMsgIndex, skillAnchorMap, streamingId, rewindCut,
     rewinding, side.focusedExchange, sidePane, timelineOpen, projectId, side.projectFiles,
     messageFiles, side.todoRefs, side.questionsByMessage, forcedIds, lastPendingId,

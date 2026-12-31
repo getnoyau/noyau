@@ -4,6 +4,7 @@ import { pendingAfterRefresh } from "../../../../packages/shared/pending-prompts
 import { newMessageCount } from "../../../../packages/shared/resync.js";
 import { countFreshChecks } from "../../../../packages/shared/submit-watch.js";
 import { tr } from "../i18n.js";
+import { activeIds, createRunningWatch, remember, withLatest } from "./running-watch.js";
 import {
   FEED_PAGE,
   FRESH_CACHE_MS,
@@ -22,6 +23,8 @@ import {
 const POLL_INTERVAL_MS = 3_500;
 const REQUEST_TIMEOUT_MS = 15_000;
 const FAILURES_BEFORE_ERROR = 3;
+// The server shares one answer for 1.5 s: asked at the very end of a turn, it may be the one from before.
+const SHARED_ANSWER_MS = 1_600;
 
 // Polls /api/sessions/:id/conversation, maintains local cache + resync pill + pagination + pane state.
 export function useConversationFeed({ session, api, scrollRef, stickRef, answeredPromptRef, setLocalTransition, setAddedSkills }) {
@@ -64,6 +67,10 @@ export function useConversationFeed({ session, api, scrollRef, stickRef, answere
   const [pinnedMessages, setPinnedMessages] = useState([]);
   const [fileDeliveries, setFileDeliveries] = useState([]);
   const [tools, setTools] = useState([]);
+  const [lostSinceMs, setLostSinceMs] = useState(null);
+  const toolsRef = useRef(tools);
+  toolsRef.current = tools;
+  const latestCalls = useRef(new Map());
 
   useEffect(() => {
     const cached = conversationMemory.get(session.id);
@@ -87,6 +94,8 @@ export function useConversationFeed({ session, api, scrollRef, stickRef, answere
     setPaneQuotaDetail(null);
     setMcpSignIn(false);
     setTools([]);
+    latestCalls.current = new Map();
+    setLostSinceMs(null);
     setContextEvents([]);
     setContextTransition(null);
   }, [session.id]);
@@ -99,7 +108,7 @@ export function useConversationFeed({ session, api, scrollRef, stickRef, answere
 
   useEffect(() => {
     let isAlive = true;
-    let isPending = false;
+    let pending = null;
     let runAgain = false;
     let failures = 0;
     let retry = null;
@@ -121,12 +130,15 @@ export function useConversationFeed({ session, api, scrollRef, stickRef, answere
     };
 
     async function refresh() {
-      if (isPending) { runAgain = true; return; }
-      isPending = true;
+      if (pending) { runAgain = true; return; }
+      const controller = new AbortController();
+      pending = controller;
+      const deadline = setTimeout(() => controller.abort(new DOMException("The request timed out", "TimeoutError")), REQUEST_TIMEOUT_MS);
       const limit = feedLimit.current;
       const startedAt = Date.now();
       try {
-        const result = await api(`/api/sessions/${encodeURIComponent(session.id)}/conversation?limit=${limit}`, { signal: AbortSignal.timeout?.(REQUEST_TIMEOUT_MS) });
+        const result = await api(`/api/sessions/${encodeURIComponent(session.id)}/conversation?limit=${limit}`, { signal: controller.signal });
+        if (pending !== controller) return;
         if (isAlive && limit !== feedLimit.current) runAgain = true;
         else if (isAlive) {
           const serverList = result.messages || [];
@@ -168,7 +180,7 @@ export function useConversationFeed({ session, api, scrollRef, stickRef, answere
           setPinnedMessages(keepIfSame(Array.isArray(result.pinnedMessages) ? result.pinnedMessages : []));
           setAddedSkills(keepIfSame(Array.isArray(result.addedSkills) ? result.addedSkills : []));
           setFileDeliveries(keepIfSame(Array.isArray(result.fileDeliveries) ? result.fileDeliveries : []));
-          setTools(keepIfSame(Array.isArray(result.tools) ? result.tools : []));
+          setTools(keepIfSame(withLatest(Array.isArray(result.tools) ? result.tools : [], latestCalls.current)));
           if (result.contextTransition) setLocalTransition(null);
           setError("");
           failures = 0;
@@ -177,6 +189,7 @@ export function useConversationFeed({ session, api, scrollRef, stickRef, answere
             : prev));
         }
       } catch (reason) {
+        if (pending !== controller) return;
         olderAnchor.current = null;
         failures += 1;
         const isTimeout = reason?.name === "TimeoutError" || reason?.name === "AbortError" || /timed out|aborted/i.test(reason?.message || "");
@@ -192,12 +205,38 @@ export function useConversationFeed({ session, api, scrollRef, stickRef, answere
           setResync(null);
         }
       } finally {
-        isPending = false;
-        if (runAgain && isAlive) { runAgain = false; void refresh(); }
+        clearTimeout(deadline);
+        if (pending === controller) {
+          pending = null;
+          if (runAgain && isAlive) { runAgain = false; void refresh(); }
+        }
       }
     }
 
     refreshNow.current = refresh;
+    // What was asked before the link was lost, or before the phone was locked, may never be answered.
+    const restart = () => {
+      const old = pending;
+      pending = null;
+      old?.abort();
+      runAgain = false;
+      void refresh();
+    };
+    const watch = createRunningWatch({
+      ids: () => activeIds(toolsRef.current),
+      isHidden: () => document.visibilityState === "hidden",
+      ask: (ids, signal) => api(`/api/sessions/${encodeURIComponent(session.id)}/running-tools?ids=${ids.map(encodeURIComponent).join(",")}`, { signal }),
+      onCalls: (calls) => {
+        if (!isAlive || !calls.length) return;
+        latestCalls.current = remember(latestCalls.current, calls);
+        const hasEnded = calls.some((call) => !["running", "background"].includes(call.status));
+        setTools((shown) => withLatest(shown, latestCalls.current));
+        // What the agent does next is in the conversation.
+        if (hasEnded) void refresh();
+      },
+      onLost: (sinceMs) => { if (isAlive) setLostSinceMs(sinceMs); },
+      onBack: () => { if (isAlive) restart(); },
+    });
     // Hidden tab: no polling. Idle agent: one poll in three is enough.
     let tick = 0;
     const poll = () => {
@@ -206,12 +245,14 @@ export function useConversationFeed({ session, api, scrollRef, stickRef, answere
       if (agentStateRef.current !== "working" && !awaitingRef.current && tick % 3 !== 0) return;
       void refresh();
     };
-    const onVisible = () => { if (document.visibilityState === "visible") void refresh(); };
+    const onVisible = () => { if (document.visibilityState === "visible") watch.wake(); };
     document.addEventListener("visibilitychange", onVisible);
     refresh();
     const timer = setInterval(poll, POLL_INTERVAL_MS);
     return () => {
       isAlive = false;
+      watch.stop();
+      pending?.abort();
       clearInterval(timer);
       clearTimeout(retry);
       clearTimeout(resyncTimer.current);
@@ -225,7 +266,10 @@ export function useConversationFeed({ session, api, scrollRef, stickRef, answere
     const key = `${session.id}|${session.agentStatus?.state}`;
     const changed = seenStateRef.current !== key && seenStateRef.current.startsWith(`${session.id}|`);
     seenStateRef.current = key;
-    if (changed) refreshNow.current?.();
+    if (!changed) return undefined;
+    refreshNow.current?.();
+    const again = setTimeout(() => refreshNow.current?.(), SHARED_ANSWER_MS);
+    return () => clearTimeout(again);
   }, [session.id, session.agentStatus?.state]);
 
   useEffect(() => {
@@ -305,6 +349,7 @@ export function useConversationFeed({ session, api, scrollRef, stickRef, answere
     setPanePrompt,
     fileDeliveries,
     tools,
+    lostSinceMs,
     olderMessages,
     showOlder,
     showManyOlder,

@@ -2,7 +2,7 @@
 import React from "react";
 import { formatElapsed } from "../../../packages/shared/elapsed.js";
 import { summarizeGroup } from "../../../packages/shared/tool-feed.js";
-import { currentLanguage, tr } from "./i18n.js";
+import { currentLanguage, tr, trCount } from "./i18n.js";
 import { summaryParts } from "./tool-activity.jsx";
 import "./turn-fold.css";
 
@@ -11,6 +11,7 @@ export function TurnFold({ fold, onToggle }) {
   const summary = summarizeGroup(fold.calls);
   const parts = summaryParts(summary);
   if (fold.notes) parts.push(tr(fold.notes > 1 ? "{0} notes" : "{0} note", fold.notes));
+  if (summary.background) parts.push(trCount(summary.background, "tool.backgroundOne", "tool.backgroundMany"));
   const seconds = Math.round(fold.durationMs / 1000);
   const head = seconds >= 1 ? tr("turn.worked", formatElapsed(fold.durationMs, currentLanguage())) : tr("turn.agentWork");
   return <div className={`ny-turn-fold${fold.open ? " open" : ""}`} data-chat-id={fold.id}>

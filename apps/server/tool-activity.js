@@ -196,10 +196,24 @@ function exitCodeOf(output) {
   return match ? Number(match[1]) : null;
 }
 
+// Claude Code's own sentence when a command goes on in the background, at once or past its time limit.
+const BACKGROUND_START = /^(?:Command running in background with ID: |Command (?:did not complete within|was moved to the background)[^\n]*?\(ID: )(\w+)/;
+const TASK_STATUS = { completed: "ok", failed: "error", killed: "interrupted", stopped: "interrupted" };
+
+// The end of a background command, queued by Claude Code itself: the same words inside a message or an output do not count.
+function taskEnd(entry, at) {
+  const text = entry.type === "queue-operation" && typeof entry.content === "string" ? entry.content : "";
+  if (!text.startsWith("<task-notification>")) return [];
+  const field = (name) => text.match(new RegExp(`<${name}>([^<]*)</${name}>`))?.[1] || "";
+  const status = TASK_STATUS[field("status")];
+  const exitCode = field("summary").match(/exit code (-?\d+)/)?.[1];
+  return status ? [{ type: "end", id: field("tool-use-id"), status, exitCode: exitCode === undefined ? null : Number(exitCode), at }] : [];
+}
+
 // One transcript line -> events { type: "call" | "result", … }.
 export function parseToolLine(line, assistant) {
   if (!line) return [];
-  if (assistant === "codex" ? !/_call|function_call/.test(line) : assistant === "antigravity" ? !/tool_calls|"GENERIC"|"ERROR_MESSAGE"/.test(line) : !/tool_use|tool_result/.test(line)) return [];
+  if (assistant === "codex" ? !/_call|function_call/.test(line) : assistant === "antigravity" ? !/tool_calls|"GENERIC"|"ERROR_MESSAGE"/.test(line) : !/tool_use|tool_result|<task-notification>/.test(line)) return [];
   let entry;
   try { entry = JSON.parse(line); } catch { return []; }
   const at = atOf(entry);
@@ -242,6 +256,8 @@ export function parseToolLine(line, assistant) {
     if (entry.type === "ERROR_MESSAGE") return [{ type: "error", text: String(entry.error || ""), at }];
     return [];
   }
+  const ends = taskEnd(entry, at);
+  if (ends.length) return ends;
   // Request copies (api-request-blob…) repeat calls already read, without a date.
   if (!["user", "assistant"].includes(entry.type) || entry.isSidechain || !Array.isArray(entry.message?.content)) return [];
   const events = [];
@@ -249,6 +265,8 @@ export function parseToolLine(line, assistant) {
     if (block?.type === "tool_use") events.push({ type: "call", id: block.id, name: block.name, input: block.input || {}, at });
     else if (block?.type === "tool_result") {
       const output = contentText(block.content);
+      const task = output.match(BACKGROUND_START)?.[1];
+      if (task) { events.push({ type: "result", id: block.tool_use_id, output: "", running: true, background: true, task, at }); continue; }
       const exitCode = exitCodeOf(output);
       events.push({ type: "result", id: block.tool_use_id, output: output.replace(/^Exit code -?\d+\n?/, ""), isError: block.is_error === true, exitCode: exitCode ?? (block.is_error ? null : 0), interrupted: entry.toolUseResult?.interrupted === true, at });
     }
@@ -260,6 +278,8 @@ function rememberAssociation(map, key, value) {
   map.set(key, value);
   if (map.size > MAX_CALLS) map.delete(map.keys().next().value);
 }
+
+const STOP_TOOLS = new Set(["taskstop", "killshell", "killbash"]);
 
 // Gathers a transcript's events into complete calls, in arrival order.
 export class ToolLog {
@@ -283,7 +303,8 @@ export class ToolLog {
         id: event.id, name: event.name, ...described,
         ...(described.command ? { command: clip(described.command, INPUT_MAX) } : {}),
         ...(planSteps ? { planSteps } : {}),
-        ...(task ? { task } : {}),
+        ...(task ? { taskEdit: task } : {}),
+        ...(STOP_TOOLS.has(lower) ? { stops: String(event.input?.task_id ?? event.input?.shell_id ?? "") } : {}),
         title: described.title || event.name, steps,
         input: clip(serializedInput, INPUT_MAX),
         diffs: diffs && diffs.length ? diffs : null,
@@ -298,6 +319,11 @@ export class ToolLog {
       }
       if (call.kind === "command" && !described.stdin) this.lastCommand = event.id;
       if (this.calls.size > MAX_CALLS) this.calls.delete(this.calls.keys().next().value);
+      return;
+    }
+    if (event.type === "end") {
+      const call = this.calls.get(event.id);
+      if (call?.status === "background") this.endTask(call, event.status, event.at, event.exitCode);
       return;
     }
     if (event.type === "result") {
@@ -322,18 +348,30 @@ export class ToolLog {
       call.exitCode = call.kind === "command" ? event.exitCode ?? null : null;
       call.status = event.background ? "background" : event.running ? "running" : event.interrupted ? "interrupted" : event.isError ? "error" : "ok";
       call.endedAt = event.running ? null : event.at;
+      call.hasAnswered = true;
+      if (event.task) call.task = event.task;
+      // Stopping a task by its number is not always followed by a notification.
+      if (call.stops && call.status === "ok") {
+        const stopped = this.list().find((item) => item.task === call.stops && item.status === "background");
+        if (stopped) this.endTask(stopped, "interrupted", event.at);
+      }
     }
   }
+
+  endTask(call, status, at, exitCode = null) { Object.assign(call, { status, exitCode, endedAt: at }); }
 
   list() { return [...this.calls.values()]; }
 }
 
-function summarizeCall(call) {
+export function summarizeCall(call) {
   const lastLine = String(call.output || "").split("\n").map((line) => line.trim()).filter(Boolean).pop() || "";
   return {
     id: call.id, kind: call.kind, name: call.name, title: redactSecrets(clip(call.title, 240)), detail: redactSecrets(clip(call.detail, 400)),
     status: call.status, exitCode: call.exitCode, at: call.at, endedAt: call.endedAt,
     preview: redactSecrets(clip(lastLine, PREVIEW_MAX)), hasDiff: !!call.diffs?.length,
+    ...(call.line ? { line: call.line } : {}), ...(call.isQuiet ? { isQuiet: true } : {}),
+    // Ended or not: a turn does not last as long as what it left running.
+    ...(call.task ? { wasBackground: true } : {}),
     ...(call.steps?.length ? { steps: call.steps.slice(0, 8).map((step) => ({ kind: step.kind, title: redactSecrets(clip(step.title, 200)) })) } : {}),
     ...(call.diffs?.length ? { changes: call.diffs.map((diff) => ({ path: diff.path, added: diff.lines.filter((line) => line.startsWith("+")).length, removed: diff.lines.filter((line) => line.startsWith("-")).length })) } : {}),
   };
@@ -498,7 +536,7 @@ function* planSnapshots(calls) {
   let created = 0;
   for (const call of calls) {
     if (call?.planSteps?.length) { yield { steps: call.planSteps, at: call.at }; continue; }
-    const edit = call?.task;
+    const edit = call?.taskEdit;
     if (!edit) continue;
     if (edit.op === "create") {
       created += 1;

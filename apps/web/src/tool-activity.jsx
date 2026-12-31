@@ -3,8 +3,9 @@ import React, { useEffect, useRef, useState } from "react";
 import { AnsiText } from "./ansi-text.jsx";
 import { AppIcon } from "./app-icon.jsx";
 import { openDiff } from "./open-diff.js";
-import { tr, trKey } from "./i18n.js";
+import { LOCALE, tr, trCount, trKey } from "./i18n.js";
 import { usePersona } from "./use-persona.js";
+import { messageTime } from "../../../packages/shared/message-time.js";
 import { DISPLAY_LEVELS, summarizeGroup } from "../../../packages/shared/tool-feed.js";
 import "./tool-activity.css";
 
@@ -52,12 +53,25 @@ function duration(call) {
   return seconds < 60 ? `${seconds} s` : `${Math.floor(seconds / 60)} min ${seconds % 60 ? `${seconds % 60} s` : ""}`.trim();
 }
 
-function StatusMark({ call }) {
-  if (call.status === "running") return <span className="tool-status running" title={tr("common.progress")}><i aria-hidden="true"/><span className="tool-sr">{tr("common.progress")}</span></span>;
-  if (call.status === "background") return <span className="tool-status background">{tr("tool.background")}</span>;
+const isActive = (call) => call.status === "running" || call.status === "background";
+
+// Link lost: nothing turns and no clock runs, since nobody knows whether the call still does.
+function StatusMark({ call, lostSinceMs }) {
+  if (isActive(call) && lostSinceMs) return <span className="tool-status lost"><AppIcon name="wifi-off" size={12}/><span className="tool-sr">{tr("tool.linkLost")}</span></span>;
+  if (call.status === "running") return <span className="tool-status running" title={tr("common.progress")}><RunClock since={call.at}/><i aria-hidden="true"/><span className="tool-sr">{tr("common.progress")}</span></span>;
+  if (call.status === "background") return <span className="tool-status background">{!call.isQuiet && <RunClock since={call.at}/>}{tr("tool.background")}</span>;
   if (call.status === "interrupted") return <span className="tool-status error">{tr("tool.interrupted")}</span>;
   if (call.status === "error") return <span className="tool-status error">{call.exitCode !== null && call.exitCode !== undefined ? tr("tool.failedCode", call.exitCode) : tr("common.failed")}</span>;
   return <span className="tool-status ok" title={call.exitCode !== null && call.exitCode !== undefined ? tr("tool.doneCode", call.exitCode) : tr("common.done")}>{duration(call)}</span>;
+}
+
+// One line under a command that lasts: what it is for, then the last thing it said. The line stays once the command has
+// ended, so the thread does not move under the reader.
+function RunLine({ call, lostSinceMs }) {
+  if (isActive(call) && lostSinceMs) return <p className="tool-run-line is-lost" role="status">{tr("tool.linkLostSince", messageTime(lostSinceMs, LOCALE))}</p>;
+  const said = isActive(call) ? call.line : call.preview || call.line;
+  const news = call.isQuiet ? tr("tool.noNews") : said || (isActive(call) ? tr(call.status === "background" ? "tool.waitingBackground" : "tool.noOutputYet") : tr("tool.ended"));
+  return <p className="tool-run-line" title={[call.detail, news].filter(Boolean).join("\n")}>{call.detail && <span className="tool-run-purpose">{call.detail}</span>}<span className={said && !call.isQuiet ? "tool-run-said" : "tool-run-none"}>{news}</span></p>;
 }
 
 export function DiffView({ diffs, sessionId }) {
@@ -70,7 +84,9 @@ export function DiffView({ diffs, sessionId }) {
   </div>;
 }
 
-function ToolRow({ call, api, sessionId, live }) {
+function ToolRow({ call, api, sessionId, live, lostSinceMs }) {
+  const hasRun = useRef(false);
+  if (call.kind === "command" && isActive(call)) hasRun.current = true;
   const [open, setOpen] = useState(false);
   const [showDiff, setShowDiff] = useState(false);
   const [detail, setDetail] = useState(null);
@@ -94,14 +110,15 @@ function ToolRow({ call, api, sessionId, live }) {
         <AppIcon name={KIND_ICONS[call.kind] || "code"} size={13}/>
         <span className="tool-title">{call.kind === "command" ? <code>{call.title}</code> : call.title}</span>
         {changes.length > 0 && <span className="tool-changes">{changes.reduce((sum, item) => sum + item.added, 0) > 0 && <b className="add">+{changes.reduce((sum, item) => sum + item.added, 0)}</b>}{changes.reduce((sum, item) => sum + item.removed, 0) > 0 && <b className="del">−{changes.reduce((sum, item) => sum + item.removed, 0)}</b>}</span>}
-        <StatusMark call={call}/>
+        <StatusMark call={call} lostSinceMs={lostSinceMs}/>
       </button>
       {call.hasDiff && <button type="button" className={`tool-diff-btn${showDiff ? " on" : ""}`} onClick={toggleDiff}>{showDiff ? tr("tool.hideDiff") : tr("tool.viewDiff")}</button>}
       {changes.length > 0 && <button type="button" className="tool-diff-btn tool-open-git-btn" aria-label={tr("tool.openGitPanel")} title={tr("tool.openGitPanel")} onClick={(event) => { event.stopPropagation(); openDiff(sessionId, { path: changes[0].path }); }}><AppIcon name="external" size={12}/></button>}
     </div>
     {call.steps?.length > 0 && <ul className="tool-steps">{call.steps.map((step, index) => <li key={index}><AppIcon name={KIND_ICONS[step.kind] || "code"} size={11}/><code>{step.title}</code></li>)}</ul>}
-    {call.status === "running" && live && <pre className="tool-live" aria-label={tr("tool.liveOutput")}><AnsiText text={live}/></pre>}
+    {hasRun.current && <RunLine call={call} lostSinceMs={lostSinceMs}/>}
     {open && <div className="tool-detail">
+      {call.status === "running" && live && !lostSinceMs && <pre className="tool-live" aria-label={tr("tool.liveOutput")}><AnsiText text={live}/></pre>}
       {failed && <p className="tool-error">{failed}</p>}
       {!detail && !failed && <p className="tool-muted">{tr("common.loading")}</p>}
       {detail && <>
@@ -123,7 +140,7 @@ function RunClock({ since }) {
   if (!start) return null;
   const total = Math.max(0, Math.floor((now - start) / 1000));
   const pad = (value) => String(value).padStart(2, "0");
-  return <span className="tool-group-clock" role="timer">{total >= 3600 ? `${Math.floor(total / 3600)}:${pad(Math.floor(total / 60) % 60)}:${pad(total % 60)}` : `${pad(Math.floor(total / 60))}:${pad(total % 60)}`}</span>;
+  return <span className="tool-clock" role="timer">{total >= 3600 ? `${Math.floor(total / 3600)}:${pad(Math.floor(total / 60) % 60)}:${pad(total % 60)}` : `${pad(Math.floor(total / 60))}:${pad(total % 60)}`}</span>;
 }
 
 // Raw engine tool names shown to developers, made readable (Codex and MCP names included).
@@ -143,29 +160,36 @@ export function toolChips(calls, technical) {
   const chips = new Map();
   for (const call of calls) {
     const label = chipLabel(call, technical);
-    const chip = chips.get(label) || { label, kind: call.kind, count: 0, failed: 0, running: 0 };
+    const chip = chips.get(label) || { label, kind: call.kind, count: 0, failed: 0, running: 0, background: 0 };
     chip.count += 1;
     if (call.status === "error" || call.status === "interrupted") chip.failed += 1;
     if (call.status === "running") chip.running += 1;
+    if (call.status === "background") chip.background += 1;
     chips.set(label, chip);
   }
   return [...chips.values()];
 }
 
-function ChipMark({ chip }) {
+function ChipMark({ chip, isLost }) {
+  if (isLost && (chip.running || chip.background)) return <AppIcon name="wifi-off" size={11} />;
+  if (chip.background && !chip.running) return <AppIcon name="clock" size={11} />;
   if (chip.running) return <i className="tool-chip-spin" aria-hidden="true" />;
   return <AppIcon name={chip.failed ? "close" : "check"} size={11} />;
 }
 
 // Group of consecutive calls: one row of tool chips, expandable into the detailed rows.
-export function ToolGroup({ calls, api, sessionId, live, chatId, expanded }) {
+export function ToolGroup({ calls, api, sessionId, live, chatId, expanded, lostSinceMs = null }) {
   const { technical } = usePersona();
   const summary = summarizeGroup(calls);
   const [openState, setOpen] = useState(() => summary.running > 0 || (summary.failed > 0 && calls.length <= 6));
   const open = expanded ?? openState;
   const last = calls[calls.length - 1];
   // Collapsed, the group still shows the running call.
-  const shown = open ? calls : calls.filter((call) => call.status === "running").slice(-1);
+  const active = calls.filter((call) => call.status === "running").slice(-1)[0] || calls.filter((call) => call.status === "background").slice(-1)[0];
+  // It keeps its place once ended, until another one runs: a row that vanishes would move the whole thread.
+  const kept = useRef(null);
+  if (active) kept.current = active.id;
+  const shown = open ? calls : calls.filter((call) => call.id === kept.current);
   const running = [...calls].reverse().find((call) => call.status === "running");
   const added = calls.reduce((sum, call) => sum + (call.changes || []).reduce((total, item) => total + (item.added || 0), 0), 0);
   const removed = calls.reduce((sum, call) => sum + (call.changes || []).reduce((total, item) => total + (item.removed || 0), 0), 0);
@@ -179,14 +203,15 @@ export function ToolGroup({ calls, api, sessionId, live, chatId, expanded }) {
           <AppIcon name={KIND_ICONS[chip.kind] || "code"} size={12}/>
           <span className="tool-chip-label">{chip.label}</span>
           {chip.count > 1 && <small>×{chip.count}</small>}
-          <ChipMark chip={chip}/>
+          <ChipMark chip={chip} isLost={Boolean(lostSinceMs)}/>
         </span>)}
         {(added > 0 || removed > 0) && <span className="tool-chip tool-group-delta">{added > 0 && <b className="add">+{added}</b>}{removed > 0 && <b className="del">−{removed}</b>}</span>}
-        {running && <span className="tool-chip"><RunClock since={running.at}/></span>}
+        {running && !lostSinceMs && <span className="tool-chip tool-group-clock"><RunClock since={running.at}/></span>}
+        {summary.background > 0 && <span className="tool-chip tool-group-background">{trCount(summary.background, "tool.backgroundOne", "tool.backgroundMany")}</span>}
       </span>
       {!open && !summary.running && last?.title && technical && <span className="tool-last">{last.title}</span>}
       <span className="tool-group-chevron" aria-hidden="true"><AppIcon name={open ? "chevron-up" : "chevron-down"} size={14}/></span>
     </button>
-    {shown.length > 0 && <ul className="tool-rows">{shown.map((call) => <ToolRow key={call.id} call={call} api={api} sessionId={sessionId} live={call === last ? live : ""}/>)}</ul>}
+    {shown.length > 0 && <ul className="tool-rows">{shown.map((call) => <ToolRow key={call.id} call={call} api={api} sessionId={sessionId} live={call === last ? live : ""} lostSinceMs={lostSinceMs}/>)}</ul>}
   </section>;
 }

@@ -180,11 +180,12 @@ export async function readAgentConversation(metadata, { handover, agentMap, tool
   const events = conversationEvents(entries, { working: false, notes: true });
   const current = displayedMessages(events.slice(-200), previous);
   const calls = toolsRead ? (await toolsRead)?.list() || [] : undefined;
+  const transcript = calls ? { file, writtenAtMs: (await fs.stat(file).catch(() => null))?.mtimeMs } : undefined;
   // "Older messages" banner only when something was really left out.
   const partial = Boolean(entries.partial) || events.length > 200 || previous.length + current.length > 200;
   // `more`: the transcript start was not read yet, a deeper read (larger depth) finds older messages.
   const more = !fts && Boolean(entries.partial) && events.length < 200;
-  return { available: true, partial, more, messages: [...previous, ...current].slice(-200), ...(calls ? { calls } : {}) };
+  return { available: true, partial, more, messages: [...previous, ...current].slice(-200), ...(calls ? { calls, transcript } : {}) };
 }
 
 // Visible terminal tail, never interpreted as a completed assistant message.

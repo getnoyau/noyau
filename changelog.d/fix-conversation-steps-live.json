@@ -1,0 +1,6 @@
+{
+  "kind": "patch",
+  "en": [
+    "In a conversation, a step now ends on screen within about two seconds of its real end. A long command shows what it is for, how long it has run and its last line of output, a background command stays marked as such until it really ends, and a lost connection is said instead of an endless spinner."
+  ]
+}

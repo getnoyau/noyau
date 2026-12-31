@@ -25,7 +25,7 @@ export function foldTurns(feed, { open = new Set(), disabled = false } = {}) {
     if (last || answerAt < 0 || !work.length || (!calls.length && work.length < 2)) { out.push(...segment); return; }
     const id = `turn-${segment[0].stableId || segment[0].at || start}`;
     const startAt = time(segment[0].at);
-    const endAt = Math.max(time(segment[answerAt].at), ...calls.map((call) => time(call.endedAt || call.at)));
+    const endAt = Math.max(time(segment[answerAt].at), ...calls.map((call) => time(call.wasBackground ? call.at : call.endedAt || call.at)));
     const fold = { turnFold: { id, open: open.has(id), calls, notes: work.filter((item) => !item.toolGroup).length, durationMs: startAt && endAt > startAt ? endAt - startAt : 0 }, stableId: id, at: segment[0].at };
     out.push(segment[0]);
     segment.slice(1, answerAt).forEach((item) => { if (!isWork(item)) out.push(item); });

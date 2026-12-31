@@ -9,6 +9,7 @@ import { parsePanePrompt } from "../pane-prompt.js";
 import { detectSecretRequest } from "../secret-request.js";
 import { followCodexThread } from "./codex-thread.js";
 import { liveSubagents } from "./agent-stop.js";
+import { IdleWatch, interruptRunning, withLastLine } from "../running-tools.js";
 import { latestPlanSteps, parsePanePlanSteps, toolsForWindow } from "../tool-activity.js";
 
 const CONVERSATION_PENDING_MAX_MS = 10_000;
@@ -77,6 +78,7 @@ export class ConversationService {
     this.responses = new Map();
     this.antigravityMemo = new Map();
     this.knownTmuxList = null;
+    this.idleWatch = new IdleWatch();
   }
 
   engineSetupView(setup, metadata) {
@@ -201,10 +203,16 @@ export class ConversationService {
       }),
     );
 
-    const [[pane, visiblePane, subagentList], state, { calls, ...result }] = await Promise.all([reads, statePromise, transcriptPromise]);
+    const [[pane, visiblePane, subagentList], state, { calls: readCalls, transcript, ...result }] = await Promise.all([reads, statePromise, transcriptPromise]);
     if (timer.total() > SLOW_CONVERSATION_MS) {
       console.warn(`[conversation lente] ${sessionId} ${slowSummary(timer.phases(), timer.total())}`);
     }
+
+    // An empty screen or an unlisted session is a doubt, not an idle agent.
+    const isIdle = Boolean(session) && state === "available" && Boolean(pane.trim()) && !subagentList.some((item) => item.running);
+    const isSettled = this.idleWatch.isSettled(sessionId, { isIdle, writtenAtMs: transcript?.writtenAtMs });
+    const calls = readCalls && isSettled ? interruptRunning(readCalls) : readCalls;
+    const isClaude = ["claude", "claude-design"].includes(metadata?.assistant);
 
     const paneTail = visiblePane || pane.split("\n").slice(-PANE_ERROR_TAIL_LINES).join("\n");
     const paneQuotaDetail = state !== "working" ? paneQuotaError(paneTail) : null;
@@ -248,7 +256,7 @@ export class ConversationService {
       ...result,
       messages,
       total,
-      tools: calls ? toolsForWindow(calls, messages) : [],
+      tools: calls ? toolsForWindow(isClaude ? await Promise.all(calls.map((call) => withLastLine(call, calls, { transcript: transcript?.file }))) : calls, messages) : [],
       planSteps: (calls ? latestPlanSteps(calls, messages, { working: state === "working" }) : null) || parsePanePlanSteps(visiblePane || pane),
       secretRequest: detectSecretRequest(messages, state === "working"),
       browserAsk: this.browserAsk(sessionId),
