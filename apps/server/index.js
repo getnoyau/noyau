@@ -1155,6 +1155,7 @@ const screenControl = new ScreenControl({
   setDefaultGrant: (defaultUnattended) => featureStore.set("computerControl", { ...featureStore.get("computerControl"), defaultUnattended: defaultUnattended || undefined }),
   // The owner's own agents that nobody outside can write to, even one allowed by its own setting or its project's.
   isCovered: (sessionId) => { const entry = store.get(sessionId); return Boolean(entry) && !entry.archived && !screenReach(sessionId, entry); },
+  forgetModes: (sessionIds) => { const gone = new Set(sessionIds.flatMap(agentNames)); return featureStore.set("computerControlModes", Object.fromEntries(Object.entries(featureStore.get("computerControlModes") || {}).filter(([id]) => !gone.has(id)))); },
   saveMode: (sessionId, mode) => featureStore.set("computerControlModes", { ...(featureStore.get("computerControlModes") || {}), [sessionId]: mode }),
   chromeHolder: () => chromeLock.status(null).holder,
   nameOf: (sessionId) => store.get(sessionId)?.name,

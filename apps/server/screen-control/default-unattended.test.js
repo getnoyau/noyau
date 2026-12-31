@@ -13,7 +13,7 @@ import { SessionStore } from "../session-store.js";
 import { ScreenControl } from "./manager.js";
 import { storePauses } from "./pause.js";
 import { screenPermission } from "./permission.js";
-import { storeGrants } from "./unattended.js";
+import { isWaived, newDefaultGrant, newGrant, storeGrants, validDefaultGrant } from "./unattended.js";
 
 const HOUR_MS = 3_600_000;
 const URL_ALL = "/api/screen-control/unattended";
@@ -41,7 +41,7 @@ async function setup(t) {
     dataDir, presenceCheckMs: 0, now: () => Date.now() + clock.aheadMs, isMasterOn: () => setting().enabled === true,
     isEnabled: (id) => Boolean(screenPermission(sessions.get(id), null, "owner", { allAgents: setting().allAgents, isOutside: () => Boolean(sessions.get(id)?.isOutside) })),
     pauses: storePauses(sessions), grants: storeGrants(sessions), nameOf: (id) => sessions.get(id)?.name, getMode: (id) => settings.get("computerControlModes")?.[id],
-    saveMode: (id, mode) => settings.set("computerControlModes", { ...settings.get("computerControlModes"), [id]: mode }), getDefaultMode: () => settings.get("computerControl")?.defaultMode,
+    saveMode: (id, mode) => settings.set("computerControlModes", { ...settings.get("computerControlModes"), [id]: mode }), forgetModes: (ids) => settings.set("computerControlModes", Object.fromEntries(Object.entries(settings.get("computerControlModes") || {}).filter(([id]) => !ids.includes(id)))), getDefaultMode: () => settings.get("computerControl")?.defaultMode,
     getDefaultGrant: () => settings.get("computerControl")?.defaultUnattended, setDefaultGrant: (defaultUnattended) => settings.set("computerControl", { ...settings.get("computerControl"), defaultUnattended: defaultUnattended || undefined }),
     isCovered: (id) => Boolean(sessions.get(id)) && !sessions.get(id).archived && !sessions.get(id).isOutside, pick: () => ({ driver, reason: null }),
   });
@@ -104,7 +104,7 @@ test("the owner's own agents, today's and tomorrow's; never a member's, one that
   await store.set("tomorrow", { name: "Tomorrow" });
   assert.equal(manager.modeOf("tomorrow"), "unattended");
   const view = await computer();
-  assert.deepEqual([view.defaultMode, view.defaultUnattended, view.defaultReach], ["unattended", { untilMs: null, pays: false }, { agents: 3, ownMode: 1 }]);
+  assert.deepEqual([view.defaultMode, view.defaultUnattended, view.defaultReach], ["unattended", { untilMs: null, pays: false }, { agents: 3, ownMode: 1, canJoin: 1 }]);
   // Looked up each time: an agent shared since is out of it at once.
   await store.set("tomorrow", { name: "Tomorrow", isOutside: true });
   assert.equal(manager.modeOf("tomorrow"), "supervised");
@@ -133,7 +133,32 @@ test("a mode of its own wins, chosen before or after", async (t) => {
   assert.equal((await call("PUT", "/api/sessions/child/screen/mode", { mode: "supervised" })).status, 200);
   assert.equal(manager.modeOf("child"), "supervised");
   assert.equal((await call("DELETE", "/api/sessions/plain/screen/unattended")).body.mode, "supervised", "ended for this one agent, it does not come back from the default");
-  assert.deepEqual((await computer()).defaultReach, { agents: 0, ownMode: 3 });
+  assert.deepEqual((await computer()).defaultReach, { agents: 0, ownMode: 3, canJoin: 3 });
+});
+
+test("\"Apply to them too\": the signed-in owner only, while it is on; a stopped agent stays stopped", async (t) => {
+  const { allow, call, press, manager, store, features, computer } = await setup(t);
+  const join = (who = "person", body = { confirmed: true }, headers) => call("POST", `${URL_ALL}/join`, body, who, headers);
+  assert.equal((await join()).status, 409, "not while the default is another mode");
+  assert.equal(manager.modeOf("strict"), "supervised");
+  await store.set("busy", { name: "Busy" });
+  await features.set("computerControlModes", { strict: "supervised", busy: "supervised", webhook: "supervised", foreign: "supervised", off: "supervised" });
+  await allow();
+  await press("busy");
+  await call("POST", "/api/sessions/busy/screen/stop");
+  await press("strict");
+  for (const who of ["plain", "strict", "api-token", "plugin", "chat", "master-key", "guest"]) assert.equal((await join(who)).status, 403, who);
+  assert.equal((await join("person", { confirmed: true }, { "x-noyau-caller": "strict" })).status, 403);
+  assert.equal((await join("person", {})).status, 400);
+  assert.deepEqual((await computer()).defaultReach, { agents: 2, ownMode: 2, canJoin: 1 });
+
+  assert.deepEqual((await join()).body.defaultReach, { agents: 3, ownMode: 1, canJoin: 0 });
+  assert.equal(manager.modeOf("strict"), "unattended");
+  assert.equal((await press("strict", "delete")).status, 200);
+  assert.deepEqual([manager.isPaused("busy"), manager.modeOf("busy")], [true, "supervised"]);
+  assert.deepEqual(features.get("computerControlModes"), { busy: "supervised", webhook: "supervised", foreign: "supervised", off: "supervised" });
+  await call("DELETE", URL_ALL);
+  assert.equal(manager.modeOf("strict"), "supervised", "then the ordinary default");
 });
 
 test("one tap ends it everywhere, for an agent at work and for those that had it one by one", async (t) => {
@@ -196,4 +221,13 @@ test("it ends at its time, in the middle of a task, and holds through a restart 
     await features.set("computerControl", { ...features.get("computerControl"), defaultUnattended: damaged });
     assert.equal(manager.modeOf("plain"), "supervised", JSON.stringify(damaged));
   }
+});
+
+test("the default gives every right of a grant to one agent, except the payment", () => {
+  const byName = newGrant("plain", { duration: "until-off", pays: true });
+  const byDefault = validDefaultGrant(newDefaultGrant({ duration: "until-off", pays: true }), Date.now());
+  for (const kind of ["delete", "publish", "sign-in", "system", "accept"]) assert.equal(isWaived(byDefault, kind), isWaived(byName, kind), kind);
+  assert.equal(isWaived(byName, "pay"), true);
+  assert.equal(isWaived(byDefault, "pay"), false);
+  assert.equal(isWaived(validDefaultGrant({ ...newDefaultGrant({ duration: "until-off" }), pays: true }, Date.now()), "pay"), false, "whatever is stored");
 });

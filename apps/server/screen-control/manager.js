@@ -42,8 +42,9 @@ export class ScreenControl {
   // isMasterOn(): the computer owner's global "Computer control" option (off by default); canRequest(sessionId): this
   // agent may ask for it (an agent the owner stopped may not).
   // getDefaultGrant, setDefaultGrant(grant): "Full autonomy" as the default mode; isCovered(sessionId): the default may reach this agent.
-  constructor({ dataDir, isEnabled, isMasterOn = () => true, canRequest = () => true, pauses = memoryPauses(), grants = memoryGrants(), onStopped = () => {}, chromeHolder = () => null, openPage = null, pick = pickDriver, nameOf = () => "", getMode = null, saveMode = () => {}, getDefaultMode = () => null, getDefaultGrant = () => null, setDefaultGrant = async () => {}, isCovered = () => false, setupNeed = null, onKept = null, onActionStopped = () => {}, now = () => Date.now(), presenceCheckMs = PRESENCE_CHECK_MS, probeTimeoutMs = PROBE_TIMEOUT_MS }) {
-    Object.assign(this, { root: path.join(dataDir, "screen-control"), isEnabled, isMasterOn, canRequest, pauses, grants, onStopped, chromeHolder, openPage, pick, nameOf, saveMode, getDefaultMode, getDefaultGrant, setDefaultGrant, isCovered, setupNeed, now, presenceCheckMs, probeTimeoutMs, onKept, onActionStopped });
+  // forgetModes(sessionIds): these agents have no mode of their own any more.
+  constructor({ dataDir, isEnabled, isMasterOn = () => true, canRequest = () => true, pauses = memoryPauses(), grants = memoryGrants(), onStopped = () => {}, chromeHolder = () => null, openPage = null, pick = pickDriver, nameOf = () => "", getMode = null, saveMode = () => {}, forgetModes = async () => {}, getDefaultMode = () => null, getDefaultGrant = () => null, setDefaultGrant = async () => {}, isCovered = () => false, setupNeed = null, onKept = null, onActionStopped = () => {}, now = () => Date.now(), presenceCheckMs = PRESENCE_CHECK_MS, probeTimeoutMs = PROBE_TIMEOUT_MS }) {
+    Object.assign(this, { root: path.join(dataDir, "screen-control"), isEnabled, isMasterOn, canRequest, pauses, grants, onStopped, chromeHolder, openPage, pick, nameOf, saveMode, forgetModes, getDefaultMode, getDefaultGrant, setDefaultGrant, isCovered, setupNeed, now, presenceCheckMs, probeTimeoutMs, onKept, onActionStopped });
     this.alerted = new Set();
     // Pauses the disk refused: they hold in memory, and the person is told until they are saved.
     this.unsaved = new Set();
@@ -106,6 +107,22 @@ export class ScreenControl {
     await this.setDefaultGrant(grant);
     this.followDefaultMode();
     return this.defaultGrant();
+  }
+
+  /** Those a mode of their own keeps out of the default, and that nobody stopped. */
+  canJoinDefault(sessionId) {
+    return Boolean(this.getMode(sessionId)) && this.isEnabled(sessionId) && this.isCovered(sessionId) && !this.isPaused(sessionId);
+  }
+
+  // The owner's click only: these agents lose their own mode and follow the default "Full autonomy".
+  async joinDefault(sessionIds) {
+    if (!this.isMasterOn() || !this.defaultGrant()) throw httpError("Full autonomy is not the default mode any more.", 409);
+    const joining = sessionIds.filter((id) => this.canJoinDefault(id));
+    for (const id of joining) this.modes.delete(id);
+    const saved = this.forgetModes(joining);
+    this.followDefaultMode();
+    await saved;
+    return joining;
   }
 
   async endDefaultUnattended() {

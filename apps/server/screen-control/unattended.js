@@ -29,11 +29,11 @@ export const isGrantValid = (grant, sessionId, now) => Boolean(grant) && grant.s
 
 // For every agent without a mode of its own (manager.js says which): a payment always asks, whatever is sent or stored.
 export function newDefaultGrant({ duration } = {}, now = Date.now()) {
-  const { atMs, untilMs } = newGrant(null, { duration }, now);
-  return { atMs, untilMs };
+  const { sessionId: _sessionId, pays: _pays, ...given } = newGrant(null, { duration }, now);
+  return given;
 }
 
-export const validDefaultGrant = (grant, now) => (grant && Number.isFinite(grant.atMs) && isInTime(grant, now) ? { untilMs: grant.untilMs, pays: false, isDefault: true } : null);
+export const validDefaultGrant = (grant, now) => (grant && Number.isFinite(grant.atMs) && isInTime(grant, now) ? { ...grant, pays: false, isDefault: true } : null);
 
 const addKind = (done, kind) => ({ count: (done?.count || 0) + 1, kinds: { ...done?.kinds, [kind]: (done?.kinds?.[kind] || 0) + 1 } });
 

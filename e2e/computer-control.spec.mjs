@@ -9,7 +9,7 @@ const VIEWPORTS = [{ name: "desktop", width: 1280, height: 800 }, { name: "phone
 
 // The server side of the option: off by default, one pending request, then enabled or denied.
 async function mockServer(page, { available = true, confirm = null, active = null, plans = [] } = {}) {
-  const server = { active, plans, modes: [], stopped: 0, enabled: false, allAgents: false, defaultMode: "supervised", defaultReach: { agents: 6, ownMode: 1 }, requests: confirm ? [] : [{ id: "enable-1", sessionId: "atlas-agent", name: "Atlas checkout" }], puts: [], denies: [], answers: [], confirm };
+  const server = { active, plans, modes: [], stopped: 0, enabled: false, allAgents: false, defaultMode: "supervised", defaultReach: { agents: 6, ownMode: 1, canJoin: 1 }, requests: confirm ? [] : [{ id: "enable-1", sessionId: "atlas-agent", name: "Atlas checkout" }], puts: [], denies: [], answers: [], confirm };
   await page.route("**/api/**", (route) => {
     const request = route.request();
     const { pathname } = new URL(request.url());
@@ -30,6 +30,11 @@ async function mockServer(page, { available = true, confirm = null, active = nul
       server.defaultUnattended = null;
       server.puts.push({ defaultMode: server.defaultMode });
       return json({ defaultMode: server.defaultMode });
+    }
+    if (pathname === "/api/screen-control/unattended/join") {
+      server.puts.push({ joined: request.postDataJSON() });
+      server.defaultReach = { agents: 7, ownMode: 0, canJoin: 0 };
+      return json({ defaultMode: server.defaultMode, defaultReach: server.defaultReach });
     }
     if (pathname === "/api/screen-control/unattended") {
       const body = request.method() === "PUT" ? request.postDataJSON() : null;
@@ -154,6 +159,18 @@ for (const viewport of VIEWPORTS) {
       expect(await auditUi(page, { scope: ".settings-list" })).toEqual([]);
       await row.scrollIntoViewIfNeeded();
       await shoot("on");
+
+      const join = page.getByTestId("screen-unattended-join");
+      await join.click();
+      await expect(dialog).toContainText("Give 1 more agent full autonomy (unsafe)?");
+      await expect(dialog).toContainText("An agent you stopped stays stopped.");
+      expect(await auditUi(page, { scope: ".nyds-unattended" })).toEqual([]);
+      await shoot("join");
+      await dialog.getByTestId("screen-unattended-confirm").click();
+      await expect(dialog).toHaveCount(0);
+      expect(server.puts.at(-1)).toEqual({ joined: { confirmed: true } });
+      await expect(join).toHaveCount(0);
+      await expect(page.getByTestId("screen-unattended-default")).toContainText("It applies to 7 agents now.");
 
       await page.getByTestId("screen-unattended-end-all").click();
       await expect(mode).toHaveValue("supervised");

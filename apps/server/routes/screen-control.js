@@ -83,10 +83,11 @@ export function screenControlRoutes({ isCreatingKey = () => false, sendGuard = n
     .map(([sessionId]) => ({ sessionId, ...screenControl.unaskedOf(sessionId) }));
 
   // Which agents the default "Full autonomy" reaches, and those a mode of their own keeps out of it.
+  const reachable = () => Object.entries(store.all?.() || {}).filter(([id, entry]) => (entry.profileId || primaryProfileId) === primaryProfileId && !entry.archived && screenControl.isEnabled(id) && screenControl.isCovered(id)).map(([id]) => id);
   const defaultReach = () => {
-    const agents = Object.entries(store.all?.() || {}).filter(([id, entry]) => (entry.profileId || primaryProfileId) === primaryProfileId && !entry.archived && screenControl.isEnabled(id) && screenControl.isCovered(id)).map(([id]) => id);
+    const agents = reachable();
     const ownMode = agents.filter((id) => screenControl.getMode(id)).length;
-    return { agents: agents.length - ownMode, ownMode };
+    return { agents: agents.length - ownMode, ownMode, canJoin: agents.filter((id) => screenControl.canJoinDefault(id)).length };
   };
   const defaultView = () => {
     const grant = screenControl.defaultGrant();
@@ -236,6 +237,18 @@ export function screenControlRoutes({ isCreatingKey = () => false, sendGuard = n
       if (isConfirmed !== true) throw httpError("Confirm what will no longer be asked.", 400);
       await screenControl.allowDefaultUnattended({ duration });
       audit("screen-control.unattended-default", { profileId: request.profile.id, duration: duration || "1h", ...defaultReach() });
+      response.set("Cache-Control", "no-store").json(defaultView());
+    } catch (error) {
+      next(error);
+    }
+  });
+  // "Apply to them too": the agents a mode of their own keeps out of it. One the owner stopped stays stopped, with its mode.
+  router.post("/api/screen-control/unattended/join", async (request, response, next) => {
+    try {
+      if (!isOwner(request) || !isSignedInPerson(request)) throw httpError("Only the computer owner, signed in to Noyau, turns on full autonomy.", 403);
+      if (request.body?.confirmed !== true) throw httpError("Confirm what will no longer be asked.", 400);
+      const joined = await screenControl.joinDefault(reachable());
+      audit("screen-control.unattended-join", { profileId: request.profile.id, agents: joined.length });
       response.set("Cache-Control", "no-store").json(defaultView());
     } catch (error) {
       next(error);

@@ -12,7 +12,7 @@ import { SetupDialog } from "./setup-dialog.jsx";
 import { errorKey, NEED_KEYS, needOfHelper, commandIn, unavailableKey } from "./setup-steps.js";
 import { SETUP_EVENT, takeSetupRequest, useComputer } from "./setup-store.js";
 import { ModeSelect, unattendedLine } from "./supervision.jsx";
-import { reachLine } from "./unattended.jsx";
+import { askUnattended, reachLine } from "./unattended.jsx";
 import "./screen-control.css";
 import { stopKeyName } from "./stop-keys.js";
 
@@ -115,6 +115,7 @@ export function ComputerControlSettings({ api }) {
         {computer.defaultUnattended && (
           <span className="nyds-default-unattended" data-testid="screen-unattended-default">
             <small>{unattendedLine(computer.defaultUnattended)} {reachLine(computer.defaultReach)}</small>
+            {computer.defaultReach.canJoin > 0 && <Button onClick={() => askUnattended({ reach: computer.defaultReach, isJoining: true, onDone: refresh })} data-testid="screen-unattended-join">{tr("screenControl.unattendedDefault.join")}</Button>}
             <Button variant="danger" onClick={endUnattended} data-testid="screen-unattended-end-all">{tr("screenControl.unattendedDefault.endAll")}</Button>
           </span>
         )}

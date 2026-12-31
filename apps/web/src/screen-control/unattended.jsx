@@ -25,7 +25,8 @@ const listeners = new Set();
 const publish = (next) => { asked = next; listeners.forEach((listener) => listener()); };
 const subscribe = (listener) => { listeners.add(listener); return () => listeners.delete(listener); };
 
-/** agent: { sessionId, name, onDone }, or { reach, onDone } for the default mode of all the agents; reach: { agents, ownMode }. */
+/** agent: { sessionId, name, onDone }, or { reach, onDone } for the default mode of all the agents, with
+ * isJoining for those that have a mode of their own; reach: { agents, ownMode, canJoin }. */
 export const askUnattended = (agent) => publish(agent);
 
 export function UnattendedHost({ api }) {
@@ -44,14 +45,16 @@ function UnattendedDialog({ api, agent, onClose }) {
   const [isPaying, setIsPaying] = useState(false);
   const [isBusy, setIsBusy] = useState(false);
   const [error, setError] = useState("");
-  const { reach } = agent;
+  const { reach, isJoining = false } = agent;
+  const count = reach?.canJoin || 0;
   const name = agent.name || tr("common.agent");
   async function confirm() {
     setIsBusy(true);
     setError("");
     try {
+      if (isJoining) await api("/api/screen-control/unattended/join", { method: "POST", body: JSON.stringify({ confirmed: true }) });
       const [path, choice] = reach ? ["/api/screen-control/unattended", {}] : [`/api/sessions/${encodeURIComponent(agent.sessionId)}/screen/unattended`, { pays: isPaying }];
-      await api(path, { method: "PUT", body: JSON.stringify({ confirmed: true, duration, ...choice }) });
+      if (!isJoining) await api(path, { method: "PUT", body: JSON.stringify({ confirmed: true, duration, ...choice }) });
       agent.onDone?.();
       onClose();
     } catch (failure) {
@@ -60,12 +63,12 @@ function UnattendedDialog({ api, agent, onClose }) {
     }
   }
   return (
-    <Modal role="alertdialog" size="md" onClose={onClose} dismissible={!isBusy} title={reach ? tr("screenControl.unattendedDefault.title") : tr("screenControl.unattended.title", name)} description={reach ? tr("screenControl.unattendedDefault.intro") : tr("screenControl.unattended.intro", name)} className="nyds-unattended" bodyClassName="nyds-unattended-body"
+    <Modal role="alertdialog" size="md" onClose={onClose} dismissible={!isBusy} title={isJoining ? trCount(count, "screenControl.unattendedDefault.joinTitleOne", "screenControl.unattendedDefault.joinTitleMany") : reach ? tr("screenControl.unattendedDefault.title") : tr("screenControl.unattended.title", name)} description={isJoining ? tr("screenControl.unattendedDefault.joinIntro") : reach ? tr("screenControl.unattendedDefault.intro") : tr("screenControl.unattended.intro", name)} className="nyds-unattended" bodyClassName="nyds-unattended-body"
       actions={[{ label: tr("common.cancel"), onClick: onClose, disabled: isBusy }, { label: tr("screenControl.unattended.confirm"), variant: "danger", onClick: confirm, busy: isBusy, disabled: isBusy, "data-testid": "screen-unattended-confirm" }]}>
       <ul className="nyds-unattended-list">{WAIVED.map((key) => <li key={key}>{tr(key)}</li>)}</ul>
       <Banner tone="warning" title={tr("screenControl.unattended.riskTitle")}>{tr(reach ? "screenControl.unattendedDefault.risk" : "screenControl.unattended.risk")}</Banner>
-      {reach && <p className="nyds-unattended-kept" data-testid="screen-unattended-reach">{reachLine(reach)}</p>}
-      <div className="nyds-unattended-choices">
+      {reach && !isJoining && <p className="nyds-unattended-kept" data-testid="screen-unattended-reach">{reachLine(reach)}</p>}
+      {!isJoining && <div className="nyds-unattended-choices">
         <SettingsRow label={tr("screenControl.unattended.duration")}>
           <Segmented label={tr("screenControl.unattended.duration")} value={duration} onChange={setDuration}
             options={[{ value: "1h", label: tr("screenControl.unattended.oneHour") }, { value: "8h", label: tr("screenControl.unattended.eightHours") }, { value: "until-off", label: tr("screenControl.unattended.untilOff") }]} />
@@ -73,8 +76,8 @@ function UnattendedDialog({ api, agent, onClose }) {
         {!reach && <SettingsRow label={tr("screenControl.unattended.pays")} hint={tr(isPaying ? "screenControl.unattended.paysHintOn" : "screenControl.unattended.paysHint")}>
           <Switch checked={isPaying} onChange={setIsPaying} label={tr("screenControl.unattended.pays")} data-testid="screen-unattended-pays" />
         </SettingsRow>}
-      </div>
-      <p className="nyds-unattended-kept">{tr(reach ? "screenControl.unattendedDefault.kept" : "screenControl.unattended.kept")}</p>
+      </div>}
+      <p className="nyds-unattended-kept">{tr(isJoining ? "screenControl.unattendedDefault.joinKept" : reach ? "screenControl.unattendedDefault.kept" : "screenControl.unattended.kept")}</p>
       {/* On a phone the choices fill the window: the reason must not stay under its edge. */}
       {error && <div ref={(node) => node?.scrollIntoView({ block: "nearest" })}><Banner tone="error">{error}</Banner></div>}
     </Modal>
