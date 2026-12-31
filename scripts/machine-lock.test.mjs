@@ -5,7 +5,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { isHeavy, withMachineLock } from "./machine-lock.mjs";
+import { asLightRun, asProofRun, isHeavy, lightProblem, withMachineLock } from "./machine-lock.mjs";
 
 const HEAVY = [
   "npm test",
@@ -39,8 +39,17 @@ test("npm test, builds, installs, Playwright and smoke.mjs are heavy however the
   for (const script of LIGHT) assert.equal(isHeavy(script), false, script);
 });
 
-test("a light command and one that already takes the lock are sent as they are", () => {
-  for (const script of [...LIGHT, "flock ~/.suite.lock npm test", "cd ~/ci-x && flock -w 3600 /home/ci/.suite.lock npx playwright test"]) assert.equal(withMachineLock(script), script);
+test("a command that is not heavy, or uses the lock in its own way, is sent as it is; a plain flock joins the common line", () => {
+  for (const script of [...LIGHT, "flock -n ~/.suite.lock echo free", "exec 9>~/.suite.lock; flock 9; npm test"]) assert.equal(withMachineLock(script), script);
+  for (const script of ["flock ~/.suite.lock npm test", "flock -o -w 3600 /home/ci/.suite.lock npm test", "flock $HOME/.suite.lock npm test"]) assert.equal(withMachineLock(script), withMachineLock("npm test"));
+});
+
+test("a light run has one or two Playwright workers and no npm test, build or install", () => {
+  for (const script of ["npx playwright test e2e/a.spec.mjs --workers=2", "cd ~/ci-x && PW_PORT=4500 npx playwright test -j 1", "npx playwright test --workers 1 | tail -3", "node .claude/skills/verify/scripts/smoke.mjs", "ls"]) assert.equal(lightProblem(script), null, script);
+  for (const script of ["npx playwright test e2e/a.spec.mjs", "npx playwright test --workers=8", "npx playwright test --workers=50%", "npm run build && npx playwright test --workers=1", "npm ci", "npm test -- a.test.js", "npx playwright test --workers=1; npx playwright test --workers=4"]) {
+    assert.notEqual(lightProblem(script), null, script);
+    assert.throws(() => asLightRun(script), /not a light run/);
+  }
 });
 
 // --- With a real lock: `suites.mjs shell` through an ssh that runs the command here, in a home folder of its own.
@@ -56,11 +65,15 @@ function fakeMachine(t) {
   const program = (name, body) => fs.writeFileSync(path.join(bin, name), `#!/bin/bash\n${body}\n`, { mode: 0o755 });
   program("ssh", 'bash -c "${@: -1}"');
   program("npm", 'cat; echo "ran npm $*"; exit 7');
+  const meminfo = path.join(home, "meminfo");
+  const setFreeMb = (mb) => fs.writeFileSync(meminfo, `MemTotal: 10000000 kB\nMemAvailable:   ${mb * 1024} kB\n`);
+  setFreeMb(8000);
   const config = path.join(home, "suites.json");
   fs.writeFileSync(config, JSON.stringify({ host: "test", integrator: "nobody" }));
-  const env = { ...process.env, HOME: home, PATH: `${bin}:${process.env.PATH}`, NOYAU_SUITES_CONFIG: config };
-  const shell = (command, input = "") => {
-    const child = spawn(process.execPath, [SUITES, "shell", command], { env, stdio: ["pipe", "pipe", "pipe"] });
+  const env = { ...process.env, HOME: home, PATH: `${bin}:${process.env.PATH}`, NOYAU_SUITES_CONFIG: config, NOYAU_MEMINFO: meminfo };
+  const shell = (command, input = "") => follow(spawn(process.execPath, [SUITES, "shell", ...[command].flat()], { env, stdio: ["pipe", "pipe", "pipe"] }), input);
+  const proof = (command) => follow(spawn("bash", ["-c", asProofRun(command, "{}")], { env, stdio: ["pipe", "pipe", "pipe"] }));
+  const follow = (child, input = "") => {
     const run = { child, out: "", err: "" };
     child.stdout.on("data", (chunk) => { run.out += chunk; });
     child.stderr.on("data", (chunk) => { run.err += chunk; });
@@ -75,7 +88,7 @@ function fakeMachine(t) {
     await new Promise((resolve) => holder.stdout.once("data", resolve));
     return () => holder.stdin.end();
   };
-  return { home, shell, hold };
+  return { home, shell, proof, hold, setFreeMb };
 }
 
 const until = async (isDone) => { while (!isDone()) await new Promise((resolve) => setTimeout(resolve, 20)); };
@@ -107,4 +120,63 @@ test("what a heavy command leaves behind does not keep the lock", { skip: !hasFl
   t.after(() => { try { process.kill(Number(run.out.split("\n")[0])); } catch { /* already gone */ } });
   assert.equal(await run.done, 7);
   assert.equal(spawnSync("flock", ["-n", path.join(home, ".suite.lock"), "true"]).status, 0);
+});
+
+// Marks when it starts, then lasts until its file is there.
+const job = (home, name) => `echo ${name} >> ${home}/order; until [ -e ${home}/end-${name} ]; do sleep 0.05; done; : npm test`;
+const order = (home) => { try { return fs.readFileSync(path.join(home, "order"), "utf8").trim().split("\n"); } catch { return []; } };
+const end = (home, name) => fs.writeFileSync(path.join(home, `end-${name}`), "");
+const heavy = (home, name) => `flock ~/.suite.lock bash -c '${job(home, name)}'`;
+
+test("a proof goes before the runs that were already waiting, and its place goes with its process", { skip: !hasFlock, timeout: 60_000 }, async (t) => {
+  const { home, shell, proof } = fakeMachine(t);
+  const first = shell(heavy(home, "first"));
+  await until(() => order(home).length === 1);
+  const waiting = [shell(heavy(home, "second")), shell(heavy(home, "third"))];
+  await until(() => waiting.every((run) => run.err.includes("waits for its turn")));
+  const dead = proof(job(home, "dead"));
+  await until(() => spawnSync("flock", ["-n", path.join(home, ".suite-proof.lock"), "true"]).status !== 0);
+  const gate = proof(job(home, "proof"));
+  dead.child.kill("SIGKILL");
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  end(home, "first");
+  await until(() => order(home).length === 2);
+  assert.deepEqual(order(home), ["first", "proof"]);
+  for (const name of ["proof", "second", "third"]) end(home, name);
+  await Promise.all([first, gate, ...waiting].map((run) => run.done));
+  assert.deepEqual(order(home).slice(0, 2), ["first", "proof"]);
+  assert.equal(order(home).length, 4);
+});
+
+test("light runs go beside a heavy one, two at a time, with enough memory, and never beside a proof", { skip: !hasFlock, timeout: 90_000 }, async (t) => {
+  const { home, shell, proof, setFreeMb } = fakeMachine(t);
+  const busy = shell(heavy(home, "heavy"));
+  await until(() => order(home).length === 1);
+  const light = (name) => shell(["--light", job(home, name).replace(": npm test", ":")]);
+  setFreeMb(3000);
+  const one = light("one");
+  await until(() => one.err.includes("light run, waiting"));
+  assert.deepEqual(order(home), ["heavy"]);
+  setFreeMb(8000);
+  await until(() => order(home).length === 2);
+  const two = light("two");
+  await until(() => order(home).length === 3);
+  const three = light("three");
+  await until(() => three.err.includes("light run, waiting"));
+  // The proof waits for the light runs under way, and the one still waiting stays behind it.
+  const gate = proof(job(home, "proof"));
+  await until(() => spawnSync("flock", ["-n", path.join(home, ".suite-proof.lock"), "true"]).status !== 0);
+  end(home, "heavy");
+  await busy.done;
+  end(home, "one");
+  await one.done;
+  await new Promise((resolve) => setTimeout(resolve, 1500));
+  assert.deepEqual(order(home), ["heavy", "one", "two"]);
+  end(home, "two");
+  await until(() => order(home).length === 4);
+  assert.equal(order(home)[3], "proof");
+  end(home, "proof");
+  end(home, "three");
+  await Promise.all([two, three, gate].map((run) => run.done));
+  assert.deepEqual(order(home), ["heavy", "one", "two", "proof", "three"]);
 });

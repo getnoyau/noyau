@@ -12,6 +12,7 @@ import { promisify } from "node:util";
 import { acquireLockAsync } from "../apps/server/check-lock.js";
 import { lowerPriority, memoryInfo } from "../apps/server/platform/darwin.js";
 import { pidAlive } from "../apps/server/process-reaper.js";
+import { asHeavyRun, asLightRun } from "./machine-lock.mjs";
 import { isMainScript } from "./main-script.mjs";
 
 const run = promisify(execFile);
@@ -35,7 +36,8 @@ export const LIMITS = { stopFreeMb: 3500, startFreeMb: 14_000, swapGrowthMb: 16,
 const USAGE = `Usage: node scripts/suites-vm.mjs <command>
   create            Make the machine (once). It never starts by itself.
   start | stop      Start it, with every check | stop it and start again what was paused.
-  run -- <command>  Start it if needed and run a shell command there, under the machine's lock.
+  run [--light] -- <command>
+                    Start it if needed and run a shell command there, under the machine's lock; --light: as in suites.mjs shell.
   connect           For ssh's ProxyCommand: starts the machine, then carries one connection.
   status            Its state, as JSON.`;
 
@@ -295,11 +297,13 @@ rm -f "$samples"
 exit $code`;
 
 async function runCommand(...words) {
-  const command = (words[0] === "--" ? words.slice(1) : words).join(" ");
+  const isLight = words[0] === "--light";
+  const rest = isLight ? words.slice(1) : words;
+  const command = (rest[0] === "--" ? rest.slice(1) : rest).join(" ");
   if (!command) throw new Error("run needs a command");
   const quote = (text) => `'${text.replaceAll("'", "'\\''")}'`;
-  const quoted = quote(WITH_MARGIN.replace("COMMAND", () => quote(command)));
-  const child = spawn("ssh", [...sshArgs(), `PATH="$HOME/ci-node/bin:$PATH" flock ~/.suite.lock bash -c ${quoted}`], { stdio: "inherit" });
+  const measured = WITH_MARGIN.replace("COMMAND", () => quote(command));
+  const child = spawn("ssh", [...sshArgs(), `export PATH="$HOME/ci-node/bin:$PATH"; ${isLight ? asLightRun(measured) : asHeavyRun(measured)}`], { stdio: "inherit" });
   process.exitCode = await new Promise((resolve) => child.on("close", (code) => resolve(code ?? 1)));
 }
 

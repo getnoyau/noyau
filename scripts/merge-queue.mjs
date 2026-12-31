@@ -10,6 +10,7 @@ import path from "node:path";
 import { parseArgs } from "node:util";
 import { tryLock } from "../apps/server/check-lock.js";
 import { admitBranch, branchProofFile, describeSuspects, GATE_SCRIPTS, pinReleases, PROOF_STEPS, proofProblem, PROOFS_FOLDER, RELEASES_FILE } from "./branch-proof.mjs";
+import { asProofRun } from "./machine-lock.mjs";
 import { parseAffected, VERDICT_PREFIX } from "./merge-gate.mjs";
 import { describeSteps, failureReason, isConfirmedFailure, isSameFailure, landBatch, QueueStop } from "./merge-queue-batch.mjs";
 import { BranchError, commitVersion, git, openClone, replayBranch, resetToMain } from "./merge-queue-git.mjs";
@@ -29,7 +30,6 @@ const HISTORY_FILE = path.join(STATE_DIR, "history.jsonl");
 const DATA_DIR = process.env.NOYAU_DATA_DIR || path.join(MAIN_REPO, ".data");
 const REMOTE_ROOT = "noyau-merge-queue"; // relative to the remote home
 const REMOTE_PATH = "$HOME/ci-node/bin:$HOME/bin:$PATH";
-const MACHINE_LOCK = "~/.suite.lock"; // shared with the automatic and manual suites; a waiter makes the automatic one yield
 const SSH_OPTIONS = ["-i", CONFIG.sshKey || path.join(os.homedir(), ".ssh", "id_ed25519"), "-o", "BatchMode=yes", "-o", `ConnectTimeout=${connectSeconds(CONFIG)}`, "-o", "ServerAliveInterval=15", "-o", "ServerAliveCountMax=8"];
 const LISTED_HISTORY = 5;
 const MS_PER_MINUTE = 60_000;
@@ -300,7 +300,7 @@ function remoteGate(sha, request, incoming, withExport) {
   const script = `cd ~/${REMOTE_ROOT} && rm -rf export bin && mv ${incoming}/export ${incoming}/bin . && rmdir ${incoming} && PATH="${REMOTE_PATH}" exec node bin/merge-gate.mjs "$1"`;
   return new Promise((resolve, reject) => {
     // stdin stays open while the gate runs: the remote side stops when it closes.
-    const child = spawn("ssh", [...SSH_OPTIONS, CONFIG.host, `flock ${MACHINE_LOCK} bash -c ${shellQuote(script)} gate ${shellQuote(JSON.stringify({ sha, ...request }))}`], { stdio: ["pipe", "pipe", "pipe"] });
+    const child = spawn("ssh", [...SSH_OPTIONS, CONFIG.host, asProofRun(script, JSON.stringify({ sha, ...request }))], { stdio: ["pipe", "pipe", "pipe"] });
     let [output, errors] = ["", ""];
     child.stdout.on("data", (chunk) => { output += chunk; });
     child.stderr.on("data", (chunk) => { errors = `${errors}${chunk}`.slice(-4000); process.stderr.write(chunk); });

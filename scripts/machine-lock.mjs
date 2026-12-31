@@ -1,8 +1,24 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// The test machine's lock (~/.suite.lock) for commands sent by hand: a heavy one waits for its turn, a light one never does.
-// Without it, an agent's full npm test ran in the middle of a proof and took the memory its browsers needed.
+// Who runs when on the test machine. Without it, an agent's full npm test ran in the middle of a proof and took the memory its browsers needed.
+// - Heavy runs (npm test, build, install, Playwright, smoke.mjs): one at a time, first come first served.
+// - Light runs, declared by their author: beside a heavy one, LIGHT_SLOTS at a time, while enough memory is free.
+// - The integrator's proofs and gates: before every waiting run, and alone.
+// - Anything else (reading a file, copying screenshots) never waits.
+// Every lock is a kernel one: it goes with the process that holds it, even a killed one, so no marker is ever left behind.
 
-const LOCK = "~/.suite.lock";
+const SUITE = "~/.suite.lock"; // the machine itself, also taken by the automatic suites
+const PROOF = "~/.suite-proof.lock"; // held by a proof from the moment it waits: nothing new starts until it ends
+const TURN = "~/.suite-turn.lock"; // the first heavy run in line: the only one that competes with a proof
+const LIGHT_TURN = "~/.suite-light-turn.lock";
+const lightSlot = (slot) => `~/.suite-light-${slot}.lock`;
+const LIGHT_SLOTS = 2;
+export const LIGHT_MAX_WORKERS = 2;
+const LIGHT_FLOOR_MB = 4000;
+const LIGHT_MAX_SECONDS = 600;
+// A light run takes its memory in its first seconds: the next one counts what is left after that.
+const LIGHT_SPACING_SECONDS = 5;
+// A proof lets the light runs under way end, this long at most.
+const PROOF_DRAIN_SECONDS = 180;
 const OPERATORS = "\n;&|()";
 // Words that only start the command written after them.
 const LAUNCHERS = new Set(["bash", "command", "do", "else", "env", "exec", "flock", "if", "ionice", "nice", "nohup", "npx", "setsid", "sg", "sh", "sudo", "then", "time", "timeout", "until", "while", "xargs", "xvfb-run", "{", "!"]);
@@ -40,42 +56,120 @@ export function simpleCommands(script) {
 
 const baseName = (word) => word.slice(word.lastIndexOf("/") + 1);
 
-function isHeavyCommand(words) {
+// The heavy runs one simple command starts: [{ tool: "npm" | "playwright" | "smoke", args }].
+function heavyIn(words) {
   const start = words.findIndex((word) => !/^\w+=/.test(word));
-  if (start < 0) return false;
+  if (start < 0) return [];
   const name = baseName(words[start]);
   const args = words.slice(start + 1);
   if (name === "npm") {
     const [task, script = ""] = args.filter((arg) => !arg.startsWith("-"));
-    return HEAVY_NPM.has(task) || (/^run(-script)?$/.test(task) && /^(build|test)/.test(script));
+    return HEAVY_NPM.has(task) || (/^run(-script)?$/.test(task) && /^(build|test)/.test(script)) ? [{ tool: "npm", args }] : [];
   }
-  if (name === "playwright") return args.includes("test") && !args.includes("--list");
-  if (name === "node") return args.some((arg, i) => HEAVY_SCRIPTS.test(baseName(arg)) || (/\/playwright(\/cli\.js)?$/.test(arg) && isHeavyCommand(["playwright", ...args.slice(i + 1)])));
+  if (name === "playwright") return args.includes("test") && !args.includes("--list") ? [{ tool: "playwright", args }] : [];
+  if (name === "node") {
+    const at = args.findIndex((arg) => HEAVY_SCRIPTS.test(baseName(arg)) || /\/playwright(\/cli\.js)?$/.test(arg));
+    if (at < 0) return [];
+    const script = baseName(args[at]);
+    if (script === "smoke.mjs") return [{ tool: "smoke", args }];
+    return script === "run-tests.mjs" ? [{ tool: "npm", args }] : heavyIn(["playwright", ...args.slice(at + 1)]);
+  }
+  if (!LAUNCHERS.has(name)) return [];
   // A launcher's own options vary: every word after it may start the command, or be a whole script (bash -c '...').
-  return LAUNCHERS.has(name) && args.some((arg, i) => (/\s/.test(arg) ? isHeavy(arg) : isHeavyCommand(args.slice(i))));
+  for (const [i, arg] of args.entries()) {
+    const found = /\s/.test(arg) ? heavyRuns(arg) : heavyIn(args.slice(i));
+    if (found.length) return found;
+  }
+  return [];
 }
 
-/** Whether a shell command runs one that fills the machine: npm test, a build, an install, Playwright or smoke.mjs. */
-export const isHeavy = (script) => simpleCommands(script).some(isHeavyCommand);
+const heavyRuns = (script) => simpleCommands(script).flatMap(heavyIn);
 
-/** Whether a shell command takes the machine's lock by itself: a second one around it would wait for ever. */
-export const takesLock = (script) => /\bflock\b/.test(script) && script.includes(".suite.lock");
+/** Whether a shell command runs one that fills the machine: npm test, a build, an install, Playwright or smoke.mjs. */
+export const isHeavy = (script) => heavyRuns(script).length > 0;
+
+function workersOf(args) {
+  const at = args.findIndex((arg) => /^(--workers|-j)(=|$)/.test(arg));
+  return at < 0 ? null : Number(args[at].includes("=") ? args[at].split("=")[1] : args[at + 1]);
+}
+
+/** Why a command declared light is not, or null. */
+export function lightProblem(script) {
+  for (const { tool, args } of heavyRuns(script)) {
+    if (tool === "npm") return "npm test, a build and an install are heavy";
+    if (tool === "playwright" && !(workersOf(args) >= 1 && workersOf(args) <= LIGHT_MAX_WORKERS)) return `Playwright needs --workers=1 or --workers=${LIGHT_MAX_WORKERS}`;
+  }
+  return null;
+}
 
 const quoted = (text) => `'${text.replaceAll("'", "'\\''")}'`;
+const asBash = (script, ...args) => ["exec bash -c", quoted(script), ...(args.length ? ["run", ...args.map(quoted)] : [])].join(" ");
 
-// The command does not inherit the lock (9>&-): a server it leaves behind must not keep it. A wait can outlive its ssh
-// connection, whose end changes the parent process: the command must not start then, nobody would read its result.
-const UNDER_LOCK = `exec 9>>${LOCK}
-if ! flock -n 9; then
-  echo "test machine: another run holds the lock, this one waits for its turn" >&2
-  flock 9
+// A wait can outlive its ssh connection, whose end changes the parent process: the command must not start then, nobody would read its result.
+const WAITING = `said=
+waits() {
+  [ -n "$said" ] || echo "test machine: $1" >&2
+  said=1
   [ "$(ps -o ppid= -p $$ | tr -d ' ')" = "$PPID" ] || exit 1
-  echo "test machine: lock taken, starting" >&2
-fi
-bash -c COMMAND 9>&-`;
+}
+starts() { [ -z "$said" ] || { waits; echo "test machine: starting" >&2; }; }
+noproof() { flock -s "$@" 6 && flock -u 6; }
+# A proof that came meanwhile is already waiting for the lock: it gets it.
+suite() { flock "$@" 9 && { noproof -n || { flock -u 9; false; }; }; }`;
 
-/** What to send to the test machine for this command: as it is when light, else under the lock. Stdin and exit code go through. */
+// The command never inherits the locks (N>&-): a server it leaves behind must not keep them.
+const heavyScript = (command) => `${WAITING}
+exec 6>>${PROOF} 7>>${TURN} 9>>${SUITE}
+flock -n 7 || { waits "another run holds the lock, this one waits for its turn"; flock 7; }
+if ! { noproof -n && suite -n; }; then
+  waits "another run holds the lock, this one waits for its turn"
+  until noproof -w 5 && suite -w 5; do waits; done
+fi
+starts
+exec 6>&- 7>&-
+bash -c ${quoted(command)} 9>&-`;
+
+const lightScript = (command) => `${WAITING}
+exec 6>>${PROOF} 7>>${LIGHT_TURN}
+enough() { awk '/^MemAvailable/{found=1; if ($2 < ${LIGHT_FLOOR_MB} * 1024) low=1} END{exit found ? low : 0}' "\${NOYAU_MEMINFO:-/proc/meminfo}" 2>/dev/null; }
+slot() { ${Array.from({ length: LIGHT_SLOTS }, (_, i) => `{ exec 9>>${lightSlot(i + 1)}; flock -n 9; }`).join(" || ")}; }
+flock -n 7 || { waits "light run, waiting for a proof to end, a free place or memory"; flock 7; }
+until flock -n -s 6 && enough && slot; do
+  flock -u 6
+  waits "light run, waiting for a proof to end, a free place or memory"
+  sleep 1
+done
+starts
+sleep ${LIGHT_SPACING_SECONDS} 6>&- 9>&- </dev/null >/dev/null 2>&1 &
+exec 6>&- 7>&-
+timeout ${LIGHT_MAX_SECONDS} bash -c ${quoted(command)} 9>&-`;
+
+const proofScript = `exec 6>>${PROOF} 9>>${SUITE}
+flock 6
+flock 9
+${Array.from({ length: LIGHT_SLOTS }, (_, i) => `flock -w ${PROOF_DRAIN_SECONDS} ${lightSlot(i + 1)} true`).join("\n")}
+bash -c "$1" gate "$2" 6>&- 9>&-`;
+
+// A command written with its own flock joins the common line instead: directly on the lock, it would not let a proof pass.
+const OWN_LOCK = /\bflock\s+(?:(?:-[ox]|-w\s*\d+)\s+)*(?:~|\$HOME|\/home\/[\w-]+)\/\.suite\.lock\s+/g;
+
+/** Runs a command as a heavy one, whatever it is. */
+export const asHeavyRun = (script) => asBash(heavyScript(script));
+
+/** Runs a command as a light one: throws when it is not. */
+export function asLightRun(script) {
+  const problem = lightProblem(script);
+  if (problem) throw new Error(`not a light run: ${problem}. Send it without --light, it then waits for the machine's lock.`);
+  return asBash(lightScript(script));
+}
+
+/** Runs a proof or a gate, with one argument: before every waiting run, and alone. */
+export const asProofRun = (script, argument) => asBash(proofScript, script, argument);
+
+/** What to send to the test machine for this command: as it is, or in the line it belongs to. Stdin and exit code go through. */
 export function withMachineLock(script) {
-  if (takesLock(script) || !isHeavy(script)) return script;
-  return `exec bash -c ${quoted(UNDER_LOCK.replace("COMMAND", () => quoted(script)))}`;
+  const own = script.replace(OWN_LOCK, "");
+  // Another use of the lock (flock -n, a file descriptor) is the author's own: a second lock around it would wait for ever.
+  if (own.includes(".suite.lock")) return script;
+  return own !== script || isHeavy(script) ? asHeavyRun(own) : script;
 }
