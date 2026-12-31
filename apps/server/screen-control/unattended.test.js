@@ -276,16 +276,20 @@ test("from Supervised: no plan is asked any more, and Supervised is back afterwa
 });
 
 test("the summary shows once the screen is closed, adds up, survives a restart and is closed by the person", async (t) => {
-  const { allow, press, call, base, manager, store } = await setup(t);
+  const { allow, press, call, base, manager, store, clock } = await setup(t);
   const shown = async () => (await call("GET", "/api/screen-control")).body.computer.unasked;
   await allow();
   await press("delete");
   assert.deepEqual(await shown(), [], "not while it works");
   await manager.release(OWN);
   await press("delete");
+  clock.aheadMs = 60_000;
+  const beforeMs = Date.now() + clock.aheadMs;
   await press("publish");
   await manager.release(OWN);
-  assert.deepEqual(await shown(), [{ sessionId: OWN, count: 3, kinds: { delete: 2, publish: 1 } }]);
+  const [summary] = await shown();
+  assert.ok(summary.atMs >= beforeMs && summary.atMs <= Date.now() + clock.aheadMs, "dated with its last action");
+  assert.deepEqual(summary, { sessionId: OWN, count: 3, kinds: { delete: 2, publish: 1 }, atMs: summary.atMs });
   assert.equal((await manager.history(OWN)).find((step) => step.action === "unasked-summary").count, 2);
   await store.queue;
   const again = new SessionStore(store.file);
@@ -295,6 +299,29 @@ test("the summary shows once the screen is closed, adds up, survives a restart a
   assert.equal((await call("POST", `${base(OWN)}/hide-unasked`, {}, { "x-who": "agent" })).status, 403);
   await call("POST", `${base(OWN)}/hide-unasked`);
   assert.deepEqual(await shown(), []);
+});
+
+test("a summary saved without a date gets one once: its last action in the log, else the first reading", async (t) => {
+  const { allow, press, call, manager, store, clock } = await setup(t);
+  const shown = async () => (await call("GET", "/api/screen-control")).body.computer.unasked;
+  const settled = async () => { while (manager.dating.size) await new Promise((resolve) => { setTimeout(resolve, 5); }); };
+  await allow();
+  await press("delete");
+  await manager.release(OWN);
+  const { atMs, ...undated } = store.get(OWN).screenUnasked;
+  clock.aheadMs = HOUR_MS;
+  await store.setHeld(OWN, "screenUnasked", undated);
+  assert.ok((await shown())[0].atMs > 0, "never at the end of the thread, even on the first reading");
+  await settled();
+  assert.ok(Math.abs((await shown())[0].atMs - atMs) < 1000);
+
+  await store.setHeld(CHILD, "screenUnasked", { count: 16, kinds: { "sign-in": 15, system: 1 } });
+  const readAtMs = Date.now() + clock.aheadMs;
+  const first = (await shown()).find((item) => item.sessionId === CHILD).atMs;
+  await settled();
+  clock.aheadMs = 2 * HOUR_MS;
+  const later = (await shown()).find((item) => item.sessionId === CHILD).atMs;
+  assert.ok(first - readAtMs < 1000 && later - readAtMs < 1000, "the next readings keep it");
 });
 
 test("steps asked over the API: refused outside a settings panel, answered at once in this mode", async (t) => {

@@ -5,7 +5,6 @@ import React, { useState, useSyncExternalStore } from "react";
 import { AppIcon } from "../app-icon.jsx";
 import { tr, trCount } from "../i18n.js";
 import { Banner } from "../ui/banner.jsx";
-import { Button } from "../ui/button.jsx";
 import { IconButton } from "../ui/icon-button.jsx";
 import { Modal } from "../ui/modal.jsx";
 import { Segmented } from "../ui/segmented.jsx";
@@ -92,6 +91,8 @@ export function UnaskedCard({ api, sessionId }) {
   const done = useUnasked(sessionId);
   const [error, setError] = useState("");
   if (!done) return null;
+  const count = trCount(done.count, "screenControl.unasked.one", "screenControl.unasked.many");
+  const kinds = Object.entries(done.kinds).map(([kind, times]) => tr(`screenControl.unasked.${kindKey(kind)}`, times)).join(" · ");
   async function close() {
     setError("");
     try {
@@ -102,14 +103,17 @@ export function UnaskedCard({ api, sessionId }) {
     }
   }
   return (
-    <aside className="computer-setup-card screen-paused-card nyds-unasked" data-testid="screen-unasked-card">
-      <div className="screen-paused-head">
-        <strong>{trCount(done.count, "screenControl.unasked.one", "screenControl.unasked.many")}</strong>
+    <aside className="nyds-unasked" data-testid="screen-unasked-card">
+      <div className="nyds-unasked-line">
+        <button type="button" className="nyds-unasked-open" title={`${count} · ${kinds}`} onClick={openScreenPane} data-testid="screen-unasked-log">
+          <strong>{count}</strong>
+          <small>{kinds}</small>
+          <span className="nyds-unasked-log">{tr("screenControl.unasked.log")}</span>
+          <AppIcon name="chevron-right" size={14} />
+        </button>
         <IconButton label={tr("common.close")} onClick={close} data-testid="screen-unasked-close"><AppIcon name="close" size={14} /></IconButton>
       </div>
-      <small>{Object.entries(done.kinds).map(([kind, count]) => tr(`screenControl.unasked.${kindKey(kind)}`, count)).join(" · ")}</small>
       {error && <small className="error-text" role="alert">{error}</small>}
-      <Button onClick={openScreenPane} data-testid="screen-unasked-log">{tr("screenControl.unasked.log")}</Button>
     </aside>
   );
 }

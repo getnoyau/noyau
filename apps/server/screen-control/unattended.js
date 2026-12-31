@@ -35,7 +35,10 @@ export function newDefaultGrant({ duration } = {}, now = Date.now()) {
 
 export const validDefaultGrant = (grant, now) => (grant && Number.isFinite(grant.atMs) && isInTime(grant, now) ? { ...grant, pays: false, isDefault: true } : null);
 
-const addKind = (done, kind) => ({ count: (done?.count || 0) + 1, kinds: { ...done?.kinds, [kind]: (done?.kinds?.[kind] || 0) + 1 } });
+// atMs: when the last one was done. The conversation shows the summary there, not at its end for ever.
+const addKind = (done, kind, atMs) => ({ count: (done?.count || 0) + 1, kinds: { ...done?.kinds, [kind]: (done?.kinds?.[kind] || 0) + 1 }, atMs });
+// Summaries saved before they had a date get one once; an action done meanwhile has already set it.
+const withDate = (done, atMs) => (done && !done.atMs ? { ...done, atMs } : done);
 
 // done: what the agent did without asking, until the person closes the summary.
 export function memoryGrants() {
@@ -47,7 +50,8 @@ export function memoryGrants() {
     get: (id) => grants.get(id) || null,
     set: async (id, grant) => put(grants, id, grant),
     done: (id) => done.get(id) || null,
-    add: async (id, kind) => put(done, id, addKind(done.get(id), kind)),
+    add: async (id, kind, atMs = Date.now()) => put(done, id, addKind(done.get(id), kind, atMs)),
+    date: async (id, atMs) => put(done, id, withDate(done.get(id), atMs)),
     clearDone: async (id) => put(done, id, null),
   };
 }
@@ -64,7 +68,8 @@ export function storeGrants(store) {
     get: (id) => store.get(id)?.[GRANT] || null,
     set: (id, grant) => put(id, GRANT, grant),
     done: (id) => store.get(id)?.[DONE] || null,
-    add: (id, kind) => put(id, DONE, addKind(store.get(id)?.[DONE], kind)),
+    add: (id, kind, atMs = Date.now()) => put(id, DONE, addKind(store.get(id)?.[DONE], kind, atMs)),
+    date: (id, atMs) => put(id, DONE, withDate(store.get(id)?.[DONE], atMs)),
     clearDone: (id) => put(id, DONE, null),
   };
 }

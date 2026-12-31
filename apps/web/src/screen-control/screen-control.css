@@ -142,8 +142,18 @@
 .nyds-option-mode > span { display: flex; flex-direction: column; gap: var(--ny-space-1); }
 .nyds-option-mode small { color: var(--ny-text-muted); font-size: var(--ny-text-xs); }
 .nyds-option-mode .nyds-mode { margin: 0; }
-.nyds-unasked .screen-paused-head { align-items: center; }
-.nyds-unasked .screen-paused-head strong { color: var(--ny-text); font-size: var(--ny-text-md); }
+/* What was done without asking: one line of the thread, the log one tap away. */
+.nyds-unasked { container-type: inline-size; align-self: stretch; box-sizing: border-box; width: 100%; padding-left: var(--ny-space-3); border: 1px solid var(--ny-border); border-radius: var(--ny-radius-md); background: var(--ny-surface); text-align: left; }
+.nyds-unasked > .error-text { display: block; padding-block: 0 var(--ny-space-2); }
+.nyds-unasked-line { display: flex; align-items: center; gap: var(--ny-space-1); }
+.nyds-unasked-open { display: flex; flex: 1 1 auto; align-items: center; gap: var(--ny-space-2); min-width: 0; min-height: var(--ny-control-md); padding: 0; border: 0; background: none; color: var(--ny-text-muted); font: inherit; font-size: var(--ny-text-sm); text-align: left; cursor: pointer; }
+.nyds-unasked-open strong { flex: 0 1 auto; overflow: hidden; color: var(--ny-text); font-weight: var(--ny-weight-medium); text-overflow: ellipsis; white-space: nowrap; }
+.nyds-unasked-open small { flex: 1 1 0; min-width: 0; overflow: hidden; font-size: inherit; text-overflow: ellipsis; white-space: nowrap; }
+.nyds-unasked-log { flex: none; }
+.nyds-unasked-open > svg { flex: none; }
+.nyds-unasked-open:hover .nyds-unasked-log { color: var(--ny-text); text-decoration: underline; }
+@container (max-width: 32rem) { .nyds-unasked-open small, .nyds-unasked-log { display: none; } }
+@media (pointer: coarse), (max-width: 759px) { .nyds-unasked-open { min-height: var(--ny-touch-target); } .nyds-unasked .nyp-icon { width: var(--ny-touch-target); height: var(--ny-touch-target); } }
 @media (max-width: 640px) {
   .nyds-unattended-choices .nyp-row:first-child { flex-wrap: wrap; }
   .nyds-unattended-choices .nyp-row:first-child > * { flex: 1 1 100%; }

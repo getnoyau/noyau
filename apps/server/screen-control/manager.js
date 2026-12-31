@@ -46,6 +46,8 @@ export class ScreenControl {
   constructor({ dataDir, isEnabled, isMasterOn = () => true, canRequest = () => true, pauses = memoryPauses(), grants = memoryGrants(), onStopped = () => {}, chromeHolder = () => null, openPage = null, pick = pickDriver, nameOf = () => "", getMode = null, saveMode = () => {}, forgetModes = async () => {}, getDefaultMode = () => null, getDefaultGrant = () => null, setDefaultGrant = async () => {}, isCovered = () => false, setupNeed = null, onKept = null, onActionStopped = () => {}, now = () => Date.now(), presenceCheckMs = PRESENCE_CHECK_MS, probeTimeoutMs = PROBE_TIMEOUT_MS }) {
     Object.assign(this, { root: path.join(dataDir, "screen-control"), isEnabled, isMasterOn, canRequest, pauses, grants, onStopped, chromeHolder, openPage, pick, nameOf, saveMode, forgetModes, getDefaultMode, getDefaultGrant, setDefaultGrant, isCovered, setupNeed, now, presenceCheckMs, probeTimeoutMs, onKept, onActionStopped });
     this.alerted = new Set();
+    // Agents whose old summary is getting its date now.
+    this.dating = new Set();
     // Pauses the disk refused: they hold in memory, and the person is told until they are saved.
     this.unsaved = new Set();
     this.silent = null;
@@ -164,7 +166,26 @@ export class ScreenControl {
 
   // What each agent did without asking, once its screen is closed.
   unaskedOf(sessionId) {
-    return this.sessions.has(sessionId) ? null : this.grants.done(sessionId);
+    if (this.sessions.has(sessionId)) return null;
+    const done = this.grants.done(sessionId);
+    if (!done || done.atMs) return done;
+    void this.dateUnasked(sessionId);
+    return { ...done, atMs: this.now() };
+  }
+
+  // A summary from before summaries had a date: the log knows when its last action was done; without it, now.
+  async dateUnasked(sessionId) {
+    if (this.dating.has(sessionId)) return;
+    this.dating.add(sessionId);
+    const readAtMs = this.now();
+    try {
+      const steps = (await this.history(sessionId).catch(() => [])).filter((step) => step.action === "unasked" && step.atMs);
+      await this.grants.date(sessionId, steps.length ? Math.max(...steps.map((step) => step.atMs)) : readAtMs);
+    } catch (error) {
+      console.warn(`[screen-control] summary of ${sessionId} not dated: ${error.message}`);
+    } finally {
+      this.dating.delete(sessionId);
+    }
   }
 
   // These agents no longer follow the default "Full autonomy": the mode under it becomes their own.
@@ -501,7 +522,7 @@ export class ScreenControl {
   newSession(sessionId, driver, { isLogged = () => true, onStop = () => {} } = {}) {
     return new ScreenSession({
       sessionId, driver, now: this.now, mode: this.modeOf(sessionId), getMode: () => this.modeOf(sessionId), getGrant: () => this.grantOf(sessionId),
-      onUnasked: (kind) => { void this.grants.add(sessionId, kind).catch((error) => console.warn(`[screen-control] unasked action of ${sessionId} not counted: ${error.message}`)); },
+      onUnasked: (kind) => { void this.grants.add(sessionId, kind, this.now()).catch((error) => console.warn(`[screen-control] unasked action of ${sessionId} not counted: ${error.message}`)); },
       onMode: (mode) => { this.modes.set(sessionId, mode); this.saveMode(sessionId, mode); },
       onStop: () => { onStop(); void this.stop(sessionId); },
       onKept: () => this.onKept?.(sessionId),

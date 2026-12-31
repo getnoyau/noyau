@@ -45,6 +45,7 @@ import { JumpToLatest } from "./jump-to-latest.jsx";
 import { ImageLightbox } from "./image-lightbox.jsx";
 import { markPinned, withOlderWindow } from "../../../packages/shared/pinned-messages.js";
 import { foldTurns } from "../../../packages/shared/turn-fold.js";
+import { placeCards } from "../../../packages/shared/thread-cards.js";
 import { ThreadMinimap } from "./thread-minimap.jsx";
 import { uploadPreview } from "./message-attachments.js";
 import { AttachmentChip } from "./attachment-chip.jsx";
@@ -1091,7 +1092,7 @@ export function AgentConversation({ session, connected, api, dictating = false, 
   const { pending: memoryPending, deciding: memoryDeciding, errors: memoryErrors, decide: decideMemory } = memoryRequests;
   const isWaitingForScreen = Boolean(waitingRequest(useComputer(), session.id));
   const hasStopNotice = useStopNotice(session.id);
-  const hasUnasked = Boolean(useUnasked(session.id));
+  const unaskedAtMs = useUnasked(session.id)?.atMs;
   const feedWithAsk = useMemo(() => {
     if (session.canEdit === false) return renderedFeedItems;
     const ask = feed.browserAsk;
@@ -1100,17 +1101,11 @@ export function AgentConversation({ session, connected, api, dictating = false, 
       ...[...connectPending, ...connectFailed].map((request) => ({ atMs: request.createdAt, card: <PluginConnectCard key={request.id} request={request} isBusy={connectDeciding === request.id} error={connectErrors[request.id]} onDecide={pluginConnections.decide} onClose={pluginConnections.close} /> })),
       ...(isWaitingForScreen ? [{ atMs: 0, card: <ComputerSetupCard key="computer-setup" name={session.name} /> }] : []),
       ...(hasStopNotice ? [{ atMs: 0, card: <PausedCard key="screen-paused" closable api={api} sessionId={session.id} name={session.name} /> }] : []),
-      ...(hasUnasked ? [{ atMs: 0, card: <UnaskedCard key="screen-unasked" api={api} sessionId={session.id} /> }] : []),
+      ...(unaskedAtMs ? [{ atMs: unaskedAtMs, isRecord: true, card: <UnaskedCard key="screen-unasked" api={api} sessionId={session.id} /> }] : []),
       ...memoryPending.map((item) => ({ atMs: Date.parse(item.request.at), card: <MemoryRequestCard key={item.id} item={item} isBusy={memoryDeciding === item.id} error={memoryErrors[item.id]} onDecide={decideMemory} /> })),
-    ].sort((a, b) => (b.atMs || Infinity) - (a.atMs || Infinity));
-    const items = [...renderedFeedItems];
-    // Latest first, so an insertion never moves the place of the next one.
-    for (const { atMs, card } of asks) {
-      const next = atMs ? feedMessages.findIndex((message) => stamp(message.at) > atMs) : -1;
-      items.splice(next < 0 ? renderedFeedItems.length : next, 0, card);
-    }
-    return items;
-  }, [renderedFeedItems, feedMessages, feed.browserAsk, connectPending, connectFailed, connectDeciding, connectErrors, memoryPending, memoryDeciding, memoryErrors, decideMemory, session.canEdit, session.id, session.name, isWaitingForScreen, hasStopNotice, hasUnasked, api]);
+    ];
+    return placeCards(renderedFeedItems, feedMessages, asks, { hasOlder: feed.olderMessages > 0 });
+  }, [renderedFeedItems, feedMessages, feed.browserAsk, connectPending, connectFailed, connectDeciding, connectErrors, memoryPending, memoryDeciding, memoryErrors, decideMemory, session.canEdit, session.id, session.name, isWaitingForScreen, hasStopNotice, unaskedAtMs, feed.olderMessages, api]);
 
   const pendingQuestions = useMemo(() => [...side.questionsByMessage.values()].flat().filter((item) => !item.answered), [side.questionsByMessage]);
   const pendingCount = (feed.panePrompt ? 1 : 0) + (activeSecretRequest ? 1 : 0) + googleApprovals.pending.length + connectPending.length + memoryPending.length + pendingQuestions.length;
