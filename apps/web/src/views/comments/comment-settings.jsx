@@ -137,6 +137,7 @@ export function NetworksCard({ networks, lastRound = null, senders = {}, account
     const own = network.setup?.kind === "others" ? network.setup.kinds?.own : null;
     const ownNote = own?.state === "todo" ? tr(own.code === "apiMissing" ? "comments.answersNotYet" : "comments.answersTodo") : "";
     const { setup } = network;
+    const byHand = network.movedToHand ? tr("comments.redditByHand") : "";
     if (setup?.state === "todo") return [`${STATE_LABEL.todo} · ${reasonText(setup, { label: network.label, account: shownHandle(network.id, network.handle), mode: setup.kind === "own" ? network.ownMode : network.mode, seen: shownHandle(network.id, setup.seen || "") })}`, ownNote].filter(Boolean).join(" · ");
     const parts = [STATE_LABEL[network.setup?.state], tr("comments.fromAccount", network.handle)].filter(Boolean);
     if (network.isOn) {
@@ -147,6 +148,7 @@ export function NetworksCard({ networks, lastRound = null, senders = {}, account
     else if (network.ownAnswersOn) {
       parts.push(`${tr("comments.ownAnswerBadge")} (${MODE_LABEL[network.ownMode] || network.ownMode}, ${tr("comments.perDayShort", network.ownDailyMax)})`);
     }
+    if (byHand) parts.push(byHand);
     return parts.join(" · ");
   };
   // What the last round did there, or why it did nothing: the row's own button is what to do about it.

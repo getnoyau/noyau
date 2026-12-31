@@ -44,7 +44,6 @@ export const BROWSER_AUTO_RISK = {
   facebook: tr("comments.riskMeta"),
   threads: tr("comments.riskMeta"),
   tiktok: tr("comments.riskTiktok"),
-  reddit: tr("comments.riskReddit"),
   x: tr("comments.riskX"),
   linkedin: tr("comments.riskLinkedin"),
   youtube: tr("comments.riskYoutube"),

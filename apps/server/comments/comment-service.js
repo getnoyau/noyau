@@ -79,6 +79,19 @@ function claimRefusal(card, settings) {
 }
 const slotOf = (card, settings, cards, now) => (card.kind === "ownAnswer" ? nextOwnAnswerSlotAt : nextSlotAt)({ network: card.network, settings, cards, card, now });
 
+// A way chosen before it was withdrawn: what waits is posted by the person, and the page says why.
+function backToHand(state) {
+  let isMoved = false;
+  for (const [network, settings] of Object.entries(state?.networks || {})) {
+    const offered = COMMENT_NETWORKS[network];
+    if (network !== "reddit" || !settings.mode || offered.modes.includes(settings.mode)) continue;
+    Object.assign(settings, { mode: "copy", browserAutoConfirmedAt: null, movedToHand: true });
+    for (const card of state.cards || []) if (card.network === network && card.status === "ready") card.mode = "copy";
+    isMoved = true;
+  }
+  return isMoved;
+}
+
 export class CommentService {
   // deps: roundTask(projectId) the automation of the daily round or null, runRound(projectId) runs it now -> { status, error },
   // checkAccount({ projectId, network, wanted }) reads the account signed in to Chrome (account-check.js), chromeWay(projectId) how the person's browser is reached: "screen", "extension" or null, computerMissing(projectId) what is missing when it is null (screen-control/missing-piece.js), refreshComputer(projectId) reads that again, runStatus(projectId) "active" | "paused" | "none", productName(projectId), projectDocs(projectId),
@@ -110,7 +123,8 @@ export class CommentService {
       // Restored from a copy, or older than this line: what was answered before now may be missing.
       const isLogNew = !state.logSince || this.outgoingHeld();
       if (isLogNew) state.logSince = this.now();
-      if (frozen.length || isLogNew) await this.store.set(projectId, state);
+      const moved = backToHand(state);
+      if (frozen.length || isLogNew || moved) await this.store.set(projectId, state);
     }
     this.restoreGuards();
   }
@@ -1613,6 +1627,7 @@ export class CommentService {
         ownModes: offered.ownModes || [],
         isOwnOnComputer: OWN_ON_COMPUTER.has(id),
         isOn: settings.isOn, handle: settings.handle, mode: settings.mode,
+        movedToHand: Boolean(settings.movedToHand),
         browserAutoConfirmedAt: settings.browserAutoConfirmedAt || null,
         browserConfirmedAt: settings.browserConfirmedAt || null,
         autoConsentAt: settings.autoConsentAt || null,

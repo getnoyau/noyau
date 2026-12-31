@@ -17,7 +17,8 @@ export const COMMENT_NETWORKS = {
   tiktok: { label: "TikTok", modes: ["copy", "browser", "browserAuto"], ownModes: ["copy", "tap", "auto", "browserAuto"], maxTextLength: 150 },
   x: { label: "X", modes: ["copy", "browser", "browserAuto"], ownModes: ["copy"], maxTextLength: 280 },
   linkedin: { label: "LinkedIn", modes: ["copy", "browserAuto"], ownModes: [], maxTextLength: 600 },
-  reddit: { label: "Reddit", modes: ["copy", "browserAuto"], ownModes: ["copy"], maxTextLength: 1000, hasCommunities: true },
+  // Never automatic: Reddit only lets an approved, registered and labelled app act by itself (Responsible Builder Policy).
+  reddit: { label: "Reddit", modes: ["copy"], ownModes: ["copy"], maxTextLength: 1000, hasCommunities: true },
 };
 
 // Sites whose own menu switches between accounts, channels or pages already signed in. On the others Noyau never switches:

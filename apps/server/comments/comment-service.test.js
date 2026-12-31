@@ -360,24 +360,20 @@ test("only Reddit drops u/: on YouTube u/acme and acme stay two accounts and two
   assert.equal(normalName("u/acme"), "u/acme", "what the senders compare is unchanged");
 });
 
-test("Reddit: our own post is recognised however the account and the author are written, in automatic mode too", async (t) => {
+test("Reddit: our own post is recognised however the account and the author are written", async (t) => {
   for (const typed of ["acme", "@acme", "u/acme", "/u/Acme"]) {
     const { comments } = await setup(t);
-    await on(comments, "reddit", { handle: typed, mode: "browserAuto", confirmRisk: true });
+    await on(comments, "reddit", { handle: typed });
     assert.equal(networkOf(comments, "reddit").handle.toLowerCase(), "acme", `${typed} is saved as the bare name`);
     for (const author of ["acme", "@acme", "u/acme", "/u/ACME"]) {
       assert.equal((await propose(comments, post("reddit", { author }))).code, "ownPost", `${typed}, post by ${author}`);
     }
-    const consentAt = networkOf(comments, "reddit").browserAutoConfirmedAt;
-    await on(comments, "reddit", { handle: "u/acme" });
-    assert.ok(consentAt, "allowed");
-    assert.equal(networkOf(comments, "reddit").browserAutoConfirmedAt, consentAt, "the same account written another way keeps its consent");
   }
 });
 
-test("Reddit: an account saved as u/name before is recognised, and keeps its consent and waiting comments when it becomes the bare name", async (t) => {
+test("Reddit: an account saved as u/name before is recognised, and keeps its waiting comments when it becomes the bare name", async (t) => {
   const { comments, clock } = await setup(t);
-  await on(comments, "reddit", { mode: "browserAuto", confirmRisk: true });
+  await on(comments, "reddit");
   await comments.setCommunityRules("p1", "selfhosted", "1. Say who you are.");
   await comments.startRound("p1", AGENT);
   await comments.judgeCommunity("p1", "selfhosted", { verdict: "allowed", reason: "Comments that help are welcome" });
@@ -385,11 +381,10 @@ test("Reddit: an account saved as u/name before is recognised, and keeps its con
   assert.equal((await propose(comments, post("reddit", { author: "acme" }))).code, "ownPost");
   const card = await propose(comments, post("reddit", { text: `I work on Acme. ${TEXTS[0]}`, disclosure: "I work on Acme", publishedAt: new Date(clock.now).toISOString() }));
   assert.deepEqual([card.status, card.account], ["ready", "u/acme"]);
-  const { browserAutoConfirmedAt } = networkOf(comments, "reddit");
   await comments.setNetwork("p1", "reddit", { handle: "acme" }, "Ana");
   const saved = networkOf(comments, "reddit");
-  assert.deepEqual([saved.handle, saved.isOn, saved.mode, saved.browserAutoConfirmedAt], ["acme", true, "browserAuto", browserAutoConfirmedAt]);
-  assert.equal(comments.view("p1").queue.find((item) => item.id === card.id).mode, "browserAuto", "not sent back to a person as if the account had changed");
+  assert.deepEqual([saved.handle, saved.isOn, saved.mode], ["acme", true, "copy"]);
+  assert.equal(comments.view("p1").queue.find((item) => item.id === card.id).mode, "copy", "not sent back to a person as if the account had changed");
 });
 
 test("Reddit: only a subreddit whose pasted rules allow it, one comment a week there, one a day overall, always signed", async (t) => {
@@ -505,9 +500,7 @@ test("browserAuto requires risk confirmation and lets the agent claim and send o
 test("browserAuto: captcha falls back to Copy + open, crash settles to unknown, refusal pauses 48h", async (t) => {
   const { comments, clock, create } = await setup(t);
   await on(comments, "instagram", { handle: "@acme", mode: "browserAuto", confirmRisk: true, dailyMax: 3 });
-  await on(comments, "reddit", { handle: "acme_user", mode: "browserAuto", confirmRisk: true });
-  await comments.setCommunityRules("p1", "devtools", "1. Disclose your project.");
-  await comments.judgeCommunity("p1", "devtools", { verdict: "allowed", reason: "Rule 1 allows disclosed comments." });
+  await on(comments, "linkedin", { handle: "acme_user", mode: "browserAuto", confirmRisk: true });
 
   // Captcha falls back cleanly to Copy + open and releases the slot; agent cannot claim it again.
   const c1 = await propose(comments, post("instagram", { text: TEXTS[0] }));
@@ -528,12 +521,12 @@ test("browserAuto: captcha falls back to Copy + open, crash settles to unknown, 
   assert.equal(reloaded.log("p1").items.find((item) => item.id === c2.id).status, "unknown");
   await assert.rejects(reloaded.claimCard("p1", c2.id, AGENT), refusedWith("handled"));
 
-  // Reddit in browserAuto still enforces subreddit rules and refusal pauses for 48 hours.
-  const r1 = await reloaded.propose("p1", post("reddit", { sub: "devtools", text: `I work on Acme. ${TEXTS[2]}`, disclosure: "I work on Acme", publishedAt: new Date(clock.now).toISOString() }), AGENT);
+  // A refusal by the site pauses the network for 48 hours.
+  const r1 = await reloaded.propose("p1", post("linkedin", { text: TEXTS[2], publishedAt: new Date(clock.now).toISOString() }), AGENT);
   await reloaded.claimCard("p1", r1.id, AGENT);
   await reloaded.reportSend("p1", r1.id, { outcome: "refused", detail: "Removed by moderator filter." }, AGENT);
-  assert.equal(reloaded.view("p1").networks.find((item) => item.id === "reddit").blocked.code, "refusedPause");
-  assert.equal(reloaded.brief("p1").networks.find((item) => item.id === "reddit").canSendNow, false);
+  assert.equal(reloaded.view("p1").networks.find((item) => item.id === "linkedin").blocked.code, "refusedPause");
+  assert.equal(reloaded.brief("p1").networks.find((item) => item.id === "linkedin").canSendNow, false);
 });
 
 function fakeYouTubeSender(behavior) {
@@ -950,4 +943,14 @@ test("a round started by the clock says it will wait for a person: before a comm
   assert.deepEqual([of({ destination: { supervised: true } }).asksPermission, of({ destination: { supervised: true } }).asksPlan], [true, false]);
   const asks = of({ destination: { supervised: true }, asksPermission: false, asksPlan: true, sessionId: "s1" });
   assert.deepEqual([asks.asksPermission, asks.asksPlan, asks.agentSessionId], [false, true, "s1"]);
+});
+
+test("Reddit is never automatic: not offered, and a project set that way goes back to the person, who is told", async (t) => {
+  const { comments, create } = await setup(t);
+  await assert.rejects(on(comments, "reddit", { mode: "browserAuto" }), refusedWith("modeNotOffered"));
+  await on(comments, "reddit");
+  await comments.store.set("p1", { ...comments.store.get("p1"), networks: { reddit: { ...comments.store.get("p1").networks.reddit, mode: "browserAuto", browserAutoConfirmedAt: START } } });
+  const again = await create();
+  const reddit = again.view("p1").networks.find((network) => network.id === "reddit");
+  assert.deepEqual([reddit.mode, reddit.movedToHand, reddit.browserAutoConfirmedAt, reddit.modes], ["copy", true, null, ["copy"]]);
 });

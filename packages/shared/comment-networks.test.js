@@ -3,14 +3,14 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { COMMENT_MODES, COMMENT_NETWORKS, READY_COMMENT_MODES, parsePostUrl } from "./comment-networks.js";
 
-test("every network starts on copy and offers opt-in browserAuto; LinkedIn and Reddit refuse API and prepared browser modes", () => {
+test("every network starts on copy and offers opt-in browserAuto but Reddit, by hand only; LinkedIn refuses API and prepared browser modes", () => {
   for (const [id, network] of Object.entries(COMMENT_NETWORKS)) {
     assert.equal(network.modes[0], "copy", id);
-    assert.ok(network.modes.includes("browserAuto"), id);
+    assert.equal(network.modes.includes("browserAuto"), id !== "reddit", id);
     assert.ok(network.modes.every((mode) => COMMENT_MODES.includes(mode)), id);
   }
   assert.deepEqual(COMMENT_NETWORKS.linkedin.modes, ["copy", "browserAuto"]);
-  assert.deepEqual(COMMENT_NETWORKS.reddit.modes, ["copy", "browserAuto"]);
+  assert.deepEqual(COMMENT_NETWORKS.reddit.modes, ["copy"]);
   assert.deepEqual(Object.keys(COMMENT_NETWORKS).filter((id) => COMMENT_NETWORKS[id].modes.includes("auto")), ["youtube"]);
   assert.deepEqual(READY_COMMENT_MODES, ["copy", "tap", "auto", "browser", "browserAuto"]);
 });

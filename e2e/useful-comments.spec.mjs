@@ -175,6 +175,8 @@ for (const view of [{ tag: "desktop", width: 1280, height: 900, phone: false }, 
     await expect(networks.getByTestId("comment-last-youtube")).toContainText("dropped by the check");
     await expect(networks.getByTestId("comment-last-instagram")).toContainText("1 sent");
     await expect(networks.getByTestId("comment-last-reddit")).toContainText("No recent thread could be read.");
+    // Reddit is by hand only: the computer is never offered on its row.
+    await expect(networks.getByRole("group", { name: "Reddit" }).getByRole("button", { name: "Use my computer instead" })).toHaveCount(0);
     await expect(panel).toContainText("its agent asks before each command");
     await audit(); await shot("queue");
     await panel.getByRole("button", { name: "Change that" }).click();

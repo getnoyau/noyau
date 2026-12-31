@@ -36,17 +36,17 @@ test("the account read in Chrome makes the network ready, and another account ta
 
 test("no account yet: what was seen is kept only if the person keeps that very account, and soon", async (t) => {
   const { comments, clock } = await start(t, { checkAccount: sees("acme_dev") });
-  const { view } = await comments.checkNetwork("p1", "reddit");
-  assert.equal(view.networks.find((item) => item.id === "reddit").handle, "", "nothing is saved before the person says yes");
-  await comments.setNetwork("p1", "reddit", { handle: "someone_else" });
-  await comments.setNetwork("p1", "reddit", { isOn: true, mode: "browserAuto", confirmRisk: true });
-  assert.equal(setupOf(comments, "reddit").code, "neverChecked", "a typed name is not a check");
-  await comments.setNetwork("p1", "reddit", { handle: "u/acme_dev", confirmRisk: true });
-  assert.equal(setupOf(comments, "reddit").state, "ready");
-  await comments.setNetwork("p1", "reddit", { handle: "someone_else", confirmRisk: true });
+  const { view } = await comments.checkNetwork("p1", "instagram");
+  assert.equal(view.networks.find((item) => item.id === "instagram").handle, "", "nothing is saved before the person says yes");
+  await comments.setNetwork("p1", "instagram", { handle: "someone_else" });
+  await comments.setNetwork("p1", "instagram", { isOn: true, mode: "browserAuto", confirmRisk: true });
+  assert.equal(setupOf(comments, "instagram").code, "neverChecked", "a typed name is not a check");
+  await comments.setNetwork("p1", "instagram", { handle: "@acme_dev", confirmRisk: true });
+  assert.equal(setupOf(comments, "instagram").state, "ready");
+  await comments.setNetwork("p1", "instagram", { handle: "someone_else", confirmRisk: true });
   clock.now += 11 * 60_000;
-  await comments.setNetwork("p1", "reddit", { handle: "acme_dev", confirmRisk: true });
-  assert.equal(setupOf(comments, "reddit").code, "neverChecked");
+  await comments.setNetwork("p1", "instagram", { handle: "acme_dev", confirmRisk: true });
+  assert.equal(setupOf(comments, "instagram").code, "neverChecked");
 });
 
 test("an account changed while Chrome was read keeps no answer about the old one; two clicks make one check", async (t) => {

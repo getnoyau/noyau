@@ -1,0 +1,6 @@
+{
+  "kind": "patch",
+  "en": [
+    "Reddit comments are no longer published automatically, which Reddit does not allow from an unregistered account: you post them yourself, and a project set that way is switched back and told why."
+  ]
+}
