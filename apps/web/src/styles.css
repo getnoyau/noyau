@@ -1578,7 +1578,7 @@ a.ghost { display: inline-flex; align-items: center; justify-content: center; te
 .profile-chip { width: 100%; display: flex; align-items: center; gap: 8px; padding: 6px 10px; border: 1px solid var(--c-2b332e); border-radius: 20px; background: transparent; cursor: pointer; }
 .profile-chip > span { flex: none; width: 21px; height: 21px; border-radius: 50%; display: grid; place-items: center; background: var(--c-283029); color: var(--c-b9c1bb); font-size: 9px; font-weight: 700; }
 .profile-chip strong { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; text-align: left; font-size: 11px; font-weight: 600; }
-.profile-chip i { flex: none; display: grid; place-items: center; margin: 0 -2px; color: var(--ny-text-muted); }
+.profile-chip i { flex: none; display: grid; place-items: center; color: var(--ny-text-muted); }
 .profile-chip:hover { border-color: var(--c-405534); }
 .profile-menu-backdrop { position: fixed; inset: 0; border: 0; background: transparent; z-index: 40; }
 .profile-menu { position: absolute; z-index: 41; left: 0; right: 0; top: calc(100% + 6px); display: grid; gap: 2px; padding: 6px; border: 1px solid var(--c-344039); border-radius: 9px; background: var(--c-111613); box-shadow: 0 18px 50px var(--c-000000-cc); }
