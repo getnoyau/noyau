@@ -8,9 +8,16 @@ const LOOPBACK = new Set(["localhost", "127.0.0.1", "[::1]"]);
 const SIGN_IN_HOSTS = { "youtube.com": ["accounts.google.com"] };
 const IP_ADDRESS = /^(?:\[.*\]|\d{1,3}(?:\.\d{1,3}){3})$/;
 export const isPasswordName = (name) => /pass(?:word|phrase|code)?$|^pwd$|mot de passe/i.test(String(name || "").trim());
+// Who the account belongs to: the only values an agent has typed in a text box. A key or a code there could be shown or posted.
+const IDENTIFIER = /(?:^|[ _.:/-])(?:e-?mail|user ?name|user|login|handle|phone|mobile|identifiant|téléphone)(?:$|[ _.:/-])/i;
+const SECRET_WORD = /pass|pwd|pin|key|secret|token|code|otp|recovery|backup|card|cvc|cvv|seed|private/i;
+export const isIdentifierName = (name) => IDENTIFIER.test(String(name || "").trim()) && !SECRET_WORD.test(String(name));
 export const isTotpName = (name) => /totp|otpauth/i.test(String(name || ""));
 export const TOTP_REFUSED = "The two-step secret of an entry is never typed by an agent: hand the code over to the owner with ask.";
 export const NO_FIELD = "Name the field to fill: --selector <css>, or the label that read shows.";
+export const KEY_AGENT_REPLACES = "This entry already has a password: the agent of a key never replaces one.";
+export const REPLACE_LOCKED = "This entry already has a password, and its site is not known while the vault is locked: nothing was generated. For a new account use another entry name, or ask the owner to unlock the vault.";
+export const NOT_IN_FRAME = "This field belongs to another page shown inside this one: nothing was typed. Open that site's own page, or hand over with ask.";
 export const ADDRESS_LOST = "The address of this page could not be read just before typing, so nothing was typed. Read the page again, or hand over with ask.";
 
 const parse = (address) => { try { return new URL(address); } catch { return null; } };

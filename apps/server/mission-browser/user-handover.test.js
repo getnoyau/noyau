@@ -178,7 +178,7 @@ test("routes: the agent asks and fills, only the user hands back, reveals and sa
   const deposits = [];
   const vault = {
     // Stands for a vault locked before it ever had an inbox: the draft remains the way to save.
-    deposit: async (scope, input, meta) => { deposits.push({ scope, input, meta }); throw Object.assign(new Error("Vault locked and not ready to take entries while locked: the founder must unlock it once."), { statusCode: 423 }); },
+    assertReplaceable: async () => false, deposit: async (scope, input, meta) => { deposits.push({ scope, input, meta }); throw Object.assign(new Error("Vault locked and not ready to take entries while locked: the founder must unlock it once."), { statusCode: 423 }); },
     entries: async (scope, token) => {
       if (token !== "ui-token") throw Object.assign(new Error("Vault session expired: unlock it again."), { statusCode: 423 });
       return [{ id: "entry-1", service: "instagram_getnoyau" }];

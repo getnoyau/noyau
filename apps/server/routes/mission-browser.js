@@ -12,7 +12,7 @@ import path from "node:path";
 import { createRouter } from "./router.js";
 import { validSessionId } from "../tmux.js";
 import { secretShape } from "../../../packages/shared/access-services.js";
-import { ADDRESS_LOST, NO_FIELD, TOTP_REFUSED, isPasswordName, isTotpName, siteOfEntry, siteRefusal } from "../mission-browser/fill-site.js";
+import { ADDRESS_LOST, KEY_AGENT_REPLACES, NO_FIELD, REPLACE_LOCKED, TOTP_REFUSED, isIdentifierName, isPasswordName, isTotpName, siteOfEntry, siteRefusal } from "../mission-browser/fill-site.js";
 import { DENIED_SITE, deniedSite } from "../screen-control/deny.js";
 import { maskError, maskForAgent, plainAddress, setCreatesKey } from "../mission-browser/secret-mask.js";
 import { BAD_ENTRY_NAME, credentialEntry, validEntryName } from "../mission-browser/secrets.js";
@@ -430,11 +430,11 @@ export function missionBrowserRoutes({ missionBrowsers, lentTabs = null, compute
       if (actor !== "agent") return session.fillFromVault(actor, { entry: body.name, secret, selector: body.selector }, (ref, consume) => vault.useValue(scope, { ...ref, agent, purpose: "browser-fill" }, consume));
       if (isTotpName(secret)) throw httpError(TOTP_REFUSED, 403);
       // The agent picks the field: its password never goes in a text box, where the page could show or publish it.
-      const isPasswordOnly = isPasswordName(secret);
+      const isPasswordOnly = !isIdentifierName(secret);
       const isForKey = isCreatingKey(sessionId);
       // On the real screen the focus is seen, and a password goes in a password field only; elsewhere the field is named.
-      const selector = String(body.selector || "").trim() || (isPasswordOnly && !isForKey && browserKindOf(sessionId) !== "computer" ? "input[type='password']" : "");
-      if (!selector && (isForKey || !isPasswordOnly)) throw httpError(NO_FIELD, 400);
+      const selector = String(body.selector || "").trim() || (isPasswordName(secret) && !isForKey && browserKindOf(sessionId) !== "computer" ? "input[type='password']" : "");
+      if (!selector && (isForKey || !isPasswordName(secret))) throw httpError(NO_FIELD, 400);
       let used = null;
       let isAsked = false;
       const refusalOn = (url) => (isForKey ? (deniedSite(url) ? DENIED_SITE : fillRefusal(sessionId, { entry: body.name, secret, url })) : siteRefusal(used, url, { isAsked }));
@@ -459,8 +459,21 @@ export function missionBrowserRoutes({ missionBrowsers, lentTabs = null, compute
     // Saved to the project vault before it is typed (sealed until the next unlock when locked); the draft is only a fallback.
     const scope = vault && store.get(sessionId)?.projectId ? vaultScopeOf(request, sessionId) : null;
     const agent = store.get(sessionId)?.name || sessionId;
+    // A new password for an account that exists is typed on its own site only, like the one it replaces.
+    let replaced = null;
+    const assertPlace = (url) => {
+      const refusal = url ? siteRefusal(replaced, url) : ADDRESS_LOST;
+      if (refusal) throw httpError(refusal, url ? 403 : 409);
+      return new URL(url).hostname;
+    };
+    const assertUsable = async (entry) => {
+      if (isCreatingKey(sessionId)) throw httpError(KEY_AGENT_REPLACES, 403);
+      replaced = entry;
+      assertPlace(await session.addressNow());
+    };
+    const isReplacing = actor === "agent" && scope && await vault.assertReplaceable(scope, { service: body.name, name: "password" }, { assertUsable, lockedMessage: REPLACE_LOCKED });
     const save = scope ? (credential) => vault.deposit(scope, credentialEntry(credential), { agent, via: "browser-generated" }) : null;
-    return session.fillSecret(actor, { name: body.name, username: body.username, email: body.email, url: body.url, notes: body.notes, generate: true, selector: body.selector, length: body.length }, save);
+    return session.fillSecret(actor, { name: body.name, username: body.username, email: body.email, url: body.url, notes: body.notes, generate: true, selector: body.selector, length: body.length, ...(isReplacing ? { assertPlace } : {}) }, save);
   }));
 
   // secret: the name the value takes in the entry (YOUTUBE_CLIENT_SECRET); the value goes from the page to the vault only.

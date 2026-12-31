@@ -61,5 +61,5 @@ export function vaultDraft({ name, username, email, url, notes, hasPassword, pag
   return { id: `draft-${now.toString(36)}`, name: entryName, username: clean(username, MAX_FIELD_CHARS), email: clean(email, MAX_FIELD_CHARS), url: clean(url, MAX_FIELD_CHARS) || pageUrl, notes: String(notes ?? "").slice(0, MAX_DRAFT_NOTE_CHARS), hasPassword: Boolean(hasPassword), atMs: now };
 }
 
-export const NOT_A_PASSWORD_FIELD = "This is not a password field, so the password was not typed. Read the page again and name its password field, or hand over with ask.";
+export const NOT_A_PASSWORD_FIELD = "This is not a password field, so nothing was typed: only an e-mail, a user name or a phone number goes in a text field, any other vault value in a password field. Read the page again and name its password field, or hand over with ask.";
 export const BAD_ENTRY_NAME = "Give the vault entry a name: letters, digits, spaces and . _ @ : + - (80 at most).";

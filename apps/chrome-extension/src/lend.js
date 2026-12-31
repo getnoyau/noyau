@@ -139,6 +139,8 @@ export function operateInTab(action) {
 
   // Only Noyau sends these (fill-secret, upload): a vault value typed even into a password field, an image for a file field.
   if (action.type === "fill") {
+    // The only site this value is for: the page may have changed since Noyau looked.
+    if (action.host && (window.top !== window || location.hostname !== action.host)) return failWith("wrong-site");
     const node = action.selector ? find(action.selector) : document.activeElement;
     if (!node || !node.matches?.("input,textarea")) return failWith("not-found");
     node.focus?.({ preventScroll: true });

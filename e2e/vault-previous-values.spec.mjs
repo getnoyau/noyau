@@ -213,6 +213,10 @@ for (const width of [1280, 390]) {
     await expect(page.locator(".vault-editor")).toContainText("Put the address of this account's own sign-in page");
     await waitForAnimations(page);
     await page.screenshot({ path: shotPath(`vault-address-asked-${width}.png`) });
+    if (width === 1280) {
+      const tops = await page.locator(".vault-grid input").evaluateAll((inputs) => inputs.map((input) => Math.round(input.getBoundingClientRect().top)));
+      expect(new Set(tops).size, `the three fields stay on one line: ${tops}`).toBe(1);
+    }
     expect(await auditUi(page, { scope: ".vault-view" })).toEqual([]);
     await url.fill("https://github.example.com/login");
     await page.locator(".vault-editor").getByRole("button", { name: "Save", exact: true }).click();

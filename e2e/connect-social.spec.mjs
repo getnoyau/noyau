@@ -183,6 +183,18 @@ test("a password for a key's agent reaches a password input only, in Chrome and 
   for (const selector of ["#\\:r1\\:", 'input[aria-label="Password (8+)"]', "form > input:nth-of-type(2)"]) expect((await inChrome(selector)).ok, selector).toBe(true);
   expect(await values()).toEqual(["", "", "", "from-chrome", ""]);
 
+  // The extension looks again at the page it types in: another site, or a frame, gets nothing.
+  const opened = await page.context().newPage();
+  await opened.route("https://shop.example/**", (route) => route.fulfill({ contentType: "text/html", body: route.request().url().endsWith("/frame") ? '<input type="password" id="in">' : '<input type="password" id="top"><iframe src="https://shop.example/frame"></iframe>' }));
+  await opened.goto("https://shop.example/login");
+  const typeOn = (target, selector, host) => target.evaluate(operateInTab, { type: "fill", selector: passwordSelector(selector), text: "from-chrome", host });
+  expect(await typeOn(opened, "#top", "evil.example")).toEqual({ ok: false, code: "wrong-site" });
+  expect(await opened.locator("#top").inputValue()).toBe("");
+  await expect(opened.frameLocator("iframe").locator("#in")).toBeVisible();
+  expect((await typeOn(opened.frames()[1], "#in", "shop.example")).code).toBe("wrong-site");
+  expect((await typeOn(opened, "#top", "shop.example")).ok).toBe(true);
+  await opened.close();
+
   const session = new MissionBrowserSession({ sessionId: "agent-1", browser: null, dir: "/nonexistent", now: Date.now });
   session.page = page;
   const isolated = (selector, isPasswordOnly = true) => session.fillFromVault("agent", { entry: "X_SHOP", selector, isPasswordOnly }, async (ref, consume) => { await consume("from-isolated"); return { service: ref.entry, secret: ref.name }; });

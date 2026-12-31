@@ -3,7 +3,7 @@
 import crypto from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
-import { siteOfEntry } from "./mission-browser/fill-site.js";
+import { isPasswordName, siteOfEntry } from "./mission-browser/fill-site.js";
 import { projectExecFile } from "./project-exec.js";
 import { openConfined } from "./safe-file.js";
 import { writeJsonAtomic } from "./json-file.js";
@@ -74,9 +74,13 @@ function gitIgnored(dir, file) {
   return projectExecFile("git", ["-C", dir, "check-ignore", "-q", "--", file], { timeout: 5000 }).then(() => "ignored", (error) => (error.code === 1 ? "tracked" : "no-repo"));
 }
 
-// An agent gives an address to a new entry only: a value is typed on the entry's site alone (mission-browser/fill-site.js), so
-// changing the address of one that holds values would send them elsewhere.
-const depositedUrl = (existing, url) => (existing?.filled?.length || existing?.fileNames?.length ? undefined : url || undefined);
+// A value is typed on the entry's site alone (mission-browser/fill-site.js), so an agent gives an address only to the entry it
+// creates with its password: in any other, the owner could later add a password without seeing where it would go.
+function depositedUrl(existing, { url, notes, values }) {
+  if (existing || !url) return {};
+  if (Object.keys(values || {}).some((name) => values[name] && isPasswordName(name))) return { url };
+  return { url: "", notes: [notes, `Saved by an agent on ${url}`].filter(Boolean).join("\n") };
+}
 
 export class VaultService {
   constructor({ dataDir, now = () => Date.now(), idleMs = VAULT_IDLE_MS, kdf = KDF }) {
@@ -535,7 +539,7 @@ export class VaultService {
       if (state) {
         const existing = vault.entries.find((entry) => entry.service.toLowerCase() === service.toLowerCase());
         const stage = newStage();
-        const { entry, created } = this.applyInput(this.keyOf(profileId, vault, state), vault, { ...input, url: depositedUrl(existing, input.url), service: existing?.service || service, id: existing?.id }, { stage, actor: agent || "agent" });
+        const { entry, created } = this.applyInput(this.keyOf(profileId, vault, state), vault, { ...input, url: undefined, ...depositedUrl(existing, input), service: existing?.service || service, id: existing?.id }, { stage, actor: agent || "agent" });
         await this.persist(profileId, vault, stage);
         await this.log(profileId, { action: created ? "create" : "update", actor: agent || "agent", via, entryId: entry.id, service, changed: secretNames });
         return { id: entry.id, service, pending: false };
@@ -596,7 +600,7 @@ export class VaultService {
         const existing = vault.entries.find((entry) => entry.service.toLowerCase() === item.service.toLowerCase());
         // The entry it belongs to is unreadable: it waits, and the others still join theirs.
         if (existing && !readable(key, existing)) { kept.push(item); continue; }
-        const { entry } = this.applyInput(key, vault, { ...data, username: data.username || undefined, url: depositedUrl(existing, data.url), notes: data.notes || undefined, service: existing?.service || item.service, id: existing?.id }, { stage });
+        const { entry } = this.applyInput(key, vault, { ...data, username: data.username || undefined, url: undefined, notes: data.notes || undefined, ...depositedUrl(existing, data), service: existing?.service || item.service, id: existing?.id }, { stage });
         merged.push({ entryId: entry.id, service: item.service });
       }
       vault.pending = kept;
@@ -626,6 +630,21 @@ export class VaultService {
       await this.log(profileId, { action: "request", actor: agent || "agent", entryId: entry.id, service: label, secrets: wanted });
       return { id: entry.id, service: label, secrets: entry.secretNames };
     });
+  }
+
+  // Before an agent replaces a value of an entry: assertUsable({ id, service, url }) throws when it may not. -> false when there is
+  // nothing to replace. The address is sealed: with the vault locked, or a value that still waits to join its entry, it is refused.
+  async assertReplaceable(profileId, { service, name }, { assertUsable, lockedMessage }) {
+    const label = cleanText(service, 80).toLowerCase();
+    const vault = await this.read(profileId);
+    const entry = vault?.entries.find((item) => item.service.toLowerCase() === label);
+    const isWaiting = (vault?.pending || []).some((item) => item.service.toLowerCase() === label && item.secretNames.includes(name));
+    if (!isWaiting && !entry?.filled?.includes(name)) return false;
+    const state = this.session(profileId);
+    if (isWaiting || !state) throw vaultError(lockedMessage, 423);
+    const data = openEntry(this.keyOf(profileId, vault, state), entry);
+    await assertUsable({ id: entry.id, service: entry.service, url: data.url || "" });
+    return true;
   }
 
   // Hands one value to a server-side consumer (the mission browser types it into a page): never returned to the caller.

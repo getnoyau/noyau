@@ -56,6 +56,7 @@ const EXTENSION_ERRORS = {
   blocked: [403, () => "The lent tab cannot open Noyau itself."],
   "not-web": [409, () => "The lent tab is not on a web page right now."],
   "no-remote": [409, () => "Driving this tab from Noyau is off: allow it in the Noyau panel in Chrome."],
+  "wrong-site": [409, () => "The page changed just before typing, so nothing was typed. Read the page again, or hand over with ask."],
   "no-file-field": [404, () => "No file field matches this selector in the lent tab. Run read again and pick the file input or its button."],
 };
 
@@ -418,21 +419,23 @@ export class LentTab {
   }
 
   // The value goes to the extension, which types it even in a password field; never into the step log or to the agent.
-  async typeSecret(actor, selector, value, { isPasswordOnly = false } = {}) {
+  async typeSecret(actor, selector, value, { isPasswordOnly = false, assertPlace = null } = {}) {
     const target = isPasswordOnly ? passwordSelector(selector) : selector ? text(selector, MAX_SELECTOR_CHARS) : undefined;
-    await this.dispatch({ type: "fill", selector: target, text: value }).catch((error) => {
+    // host: the extension looks again at the page it types in; one from before that check types as it always did.
+    const host = assertPlace?.(this.url);
+    await this.dispatch({ type: "fill", selector: target, text: value, ...(host ? { host } : {}) }).catch((error) => {
       throw isPasswordOnly && error.code === "not-found" ? fail(NOT_A_PASSWORD_FIELD, 403) : error;
     });
   }
 
-  async fillSecret(actor, { name, username, email, url, notes, generate = true, selector, length } = {}, store = null) {
+  async fillSecret(actor, { name, username, email, url, notes, generate = true, selector, length, assertPlace = null } = {}, store = null) {
     this.assertAgentCanAct(actor);
     const value = generate ? generatePassword(length) : null;
     const draft = vaultDraft({ name, username, email, url, notes, hasPassword: Boolean(value), pageUrl: this.url, now: this.now() });
     if (!draft) throw fail(BAD_ENTRY_NAME);
     // Stored before it is typed: an account must never exist whose password lives only in this process.
     const stored = value && store ? await Promise.resolve().then(() => store({ name: draft.name, username: draft.username, email: draft.email, url: draft.url, notes: draft.notes, password: value })).then((result) => ({ pending: Boolean(result?.pending) }), (error) => ({ error: error.message })) : null;
-    if (value) await this.typeSecret(actor, selector, value, { isGenerated: true });
+    if (value) await this.typeSecret(actor, selector || (assertPlace ? "input[type='password']" : undefined), value, { isGenerated: true, isPasswordOnly: Boolean(assertPlace), assertPlace });
     const saved = Boolean(stored && !stored.error);
     this.draftValue = saved ? null : value;
     this.vaultDraft = saved ? null : draft;

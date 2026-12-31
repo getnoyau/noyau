@@ -7,6 +7,7 @@ import { bounded } from "./bounded.js";
 import { describeElementAt, probeBotCheck, readNonEditableText, readPageContent } from "./page-scripts.js";
 import { BrowserAsks, MAX_NOTE_CHARS } from "./ask.js";
 import { Recording } from "./recording.js";
+import { NOT_IN_FRAME } from "./fill-site.js";
 import { BAD_ENTRY_NAME, NOT_A_PASSWORD_FIELD, generatePassword, vaultDraft } from "./secrets.js";
 import { maskPage, maskText, noteShown, onlySecret, checkedKey } from "./secret-mask.js";
 import { httpError } from "../http-error.js";
@@ -409,14 +410,17 @@ export class MissionBrowserSession {
   }
 
   // Generates a password, types it into the page and keeps it for the user's "Save to vault" sheet; nobody else reads it.
-  async fillSecret(actor, { name, username, email, url, notes, generate = true, selector, length } = {}, store = null) {
+  async fillSecret(actor, { name, username, email, url, notes, generate = true, selector, length, assertPlace = null } = {}, store = null) {
     this.assertCanAct(actor);
     const value = generate ? generatePassword(length) : null;
     const draft = vaultDraft({ name, username, email, url, notes, hasPassword: Boolean(value), pageUrl: this.page?.url() || "", now: this.now() });
     if (!draft) throw httpError(BAD_ENTRY_NAME);
+    // Replaces the password of an entry: a password field of that entry's site, held before the address is checked, as below.
+    const field = assertPlace ? await this.passwordField(selector || "input[type='password']") : null;
+    assertPlace?.(this.page.url());
     // Stored before it is typed: an account must never exist whose password lives only in this process.
     const stored = value && store ? await Promise.resolve().then(() => store({ name: draft.name, username: draft.username, email: draft.email, url: draft.url, notes: draft.notes, password: value })).then((result) => ({ pending: Boolean(result?.pending) }), (error) => ({ error: error.message })) : null;
-    if (value) await this.typeSecret(selector, value);
+    if (value) await this.typeSecret(selector, value, field);
     const saved = Boolean(stored && !stored.error);
     this.draftValue = saved ? null : value;
     this.vaultDraft = saved ? null : draft;
@@ -472,6 +476,7 @@ export class MissionBrowserSession {
     // Held before the address is checked: it goes away with its page.
     const field = isPasswordOnly ? await this.passwordField(selector) : site ? await this.fieldOf(selector) : null;
     if (site && !field) throw httpError("No such field on this page: read the page again and check the selector.", 404);
+    if (site && !await field.evaluate(() => globalThis === globalThis.top).catch(() => false)) throw httpError(NOT_IN_FRAME, 403);
     const result = await useValue({ entry, name: secret }, (value) => this.typeSecret(selector, value, field));
     this.logStep(actor, "fill-secret", { name: result.service, secrets: [result.secret], selector: selector ? String(selector) : undefined });
     return { name: result.service, secret: result.secret, filled: true };

@@ -104,7 +104,7 @@ test("the isolated browser types the password in a password input only, and need
   session.page = {
     url: () => SITE, isClosed: () => false, frames: () => [], keyboard: { type: async (text) => typed.push(["focused", text]) },
     fill: async (selector, text) => { typed.push([selector, text]); },
-    locator: (selector) => ({ first: () => ({ elementHandle: async () => ({ evaluate: async () => isPassword, fill: async (text) => { if (failure) throw new Error(failure(text)); typed.push([selector, text]); } }) }) }),
+    locator: (selector) => ({ first: () => ({ elementHandle: async () => ({ evaluate: async (check) => (String(check).includes("password") ? isPassword : true), fill: async (text) => { if (failure) throw new Error(failure(text)); typed.push([selector, text]); } }) }) }),
   };
   const { fill, used } = await serve(t, { isolated: session });
   assert.equal((await fill({ selector: undefined })).status, 400, "never what happens to have the focus");

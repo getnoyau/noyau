@@ -74,6 +74,7 @@
 .vault-editor textarea { min-height: 68px; padding: 8px 10px; resize: vertical; line-height: 1.45; }
 .vault-editor input:focus, .vault-editor textarea:focus { outline: none; border-color: var(--ny-accent, var(--green)); }
 .vault-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.vault-grid > label { align-content: start; }
 .vault-editor-secrets { display: grid; gap: 8px; padding: 12px; border: 1px solid var(--ny-border-subtle, var(--line)); border-radius: 10px; background: var(--ny-surface-inset, var(--bg)); }
 .vault-editor-head { font-size: 12px; font-weight: 600; color: var(--ny-text, var(--text)); display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
 .vault-editor-head small { font-weight: 400; color: var(--ny-text-muted, var(--muted)); }
