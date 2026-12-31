@@ -1,6 +1,0 @@
-{
-  "kind": "patch",
-  "en": [
-    "Test machine: short browser checks now run beside a long one instead of waiting behind it, and the check of a release always goes first."
-  ]
-}

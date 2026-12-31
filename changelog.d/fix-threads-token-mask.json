@@ -1,6 +1,0 @@
-{
-  "kind": "patch",
-  "en": [
-    "A Threads access token shown on a page is now masked for every agent that browses it."
-  ]
-}

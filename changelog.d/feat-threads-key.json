@@ -1,6 +1,0 @@
-{
-  "kind": "minor",
-  "en": [
-    "An agent can now create a Threads access token for Social, and Noyau checks that it is the long-lived one."
-  ]
-}

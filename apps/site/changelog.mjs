@@ -5,7 +5,7 @@
 // package.json's version (test/changelog.test.js). A release translates it, then takes its notes from it (scripts/release-notes.mjs).
 export const CHANGELOG = [
   {
-    from: "0.387.1", to: "0.392.1", start: "2026-12-30", end: "2026-12-31",
+    from: "0.387.1", to: "0.393.0", start: "2026-12-30", end: "2026-12-31",
     en: { title: "Latest improvements", items: [
       "Updated two build tools to versions with security fixes.",
       "\"Copy now\" between paired computers is no longer lost when memory is short or another backup is running: it runs as soon as it can start.",
@@ -71,6 +71,17 @@ export const CHANGELOG = [
       "A check of which pages answer without signing in no longer fails at random.",
       "Vault: an agent can only have a login typed on the site written in the vault entry, in every browser. An entry without a URL is refused, and Noyau asks you for it once with a notification that opens the entry; an agent can no longer change the URL of an entry that already holds values.",
       "Test machine: a full test run, a build or browser tests started by an agent now wait for their turn instead of running in the middle of another run, and each check of a release records when memory was lowest and what else was running.",
+      "Computer control: Full autonomy can be the default mode of all your agents, for 1 hour, 8 hours or until you turn it off. Noyau warns you first and says how many agents it reaches, payments still ask, an agent with its own mode keeps it until you choose \"Apply to them too\", and one button turns it off for every agent.",
+      "An agent can now create a Threads access token for Social, and Noyau checks that it is the long-lived one.",
+      "The browser tests of agent notifications wait for the page to be ready instead of a fixed time, so a busy test machine no longer fails them.",
+      "In a conversation, a step now ends on screen within about two seconds of its real end. A long command shows what it is for, how long it has run and its last line of output, a background command stays marked as such until it really ends, and a lost connection is said instead of an endless spinner.",
+      "Agents left idle now go to sleep after 45 minutes instead of 8 hours, which frees hundreds of megabytes of memory each, and Codex and Antigravity agents sleep too. An agent stays awake while its conversation is open, while it works, waits for your answer, holds an unsent message or has a wake-up planned. A message wakes it in a few seconds.",
+      "The sign shown while an agent controls the computer's screen is lighter: opened, it takes one line, folds with a small chevron, and on a phone keeps the mode and taking the screen back in a menu. Stop is always one tap away.",
+      "A Threads access token shown on a page is now masked for every agent that browses it.",
+      "In a conversation, the summary of what an agent did on your computer without asking now sits where its last action happened, on one line, and scrolls away with the messages instead of staying at the bottom.",
+      "Test machine: copying files or reading a log no longer waits behind a running test, and a command shows what runs and what waits.",
+      "Test machine: short browser checks now run beside a long one instead of waiting behind it, and the check of a release always goes first.",
+      "A message sent to a sleeping agent is no longer lost when the agent wakes up on a question of its own, such as an offer to install a plugin. Every message is now kept on disk until the agent's conversation holds it, and sent again when it was lost, even if you close the app or Noyau restarts. It is never sent again when it may already have arrived: your inbox then asks you to check, and it also tells you when a message could not be delivered.",
     ] },
   },
   {

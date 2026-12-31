@@ -1,6 +1,0 @@
-{
-  "kind": "patch",
-  "en": [
-    "The browser tests of agent notifications wait for the page to be ready instead of a fixed time, so a busy test machine no longer fails them."
-  ]
-}

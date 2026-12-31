@@ -1,6 +1,0 @@
-{
-  "kind": "patch",
-  "en": [
-    "Test machine: copying files or reading a log no longer waits behind a running test, and a command shows what runs and what waits."
-  ]
-}
