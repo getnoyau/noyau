@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import os from "node:os";
 import test from "node:test";
 import fs from "node:fs";
-import { endsWithText, hasInput, inputHolds, inputIsEmpty } from "./submit-confirm.js";
+import { endsWithText, hasInput, inputHolds, inputIsEmpty, stillInInput } from "./submit-confirm.js";
 import { TmuxController } from "./tmux.js";
 import { resolveTrustPrompt } from "./trust-prompt.js";
 
@@ -138,4 +138,51 @@ test("a program that reads plain lines takes the text when the screen ends with 
   assert.equal(endsWithText("one\ntwo", "one\ntwo"), true);
   for (const screen of ["", "ANSWERED", "Not Summarise this report", "Summarise this report\n  esc to cancel", OFFER, QUESTION]) assert.equal(endsWithText(screen, "Summarise this report"), false, screen);
   assert.equal(endsWithText("  Search: ab\n  ❯ Go ahead", "ab"), false);
+});
+
+// Drawn by Claude Code 2.1 in a window of 50 columns once the text is taller than its input.
+const LONG = Array.from({ length: 40 }, (_, index) => `Step ${index} of a request that scrolls`).join("\n");
+const scrolled = (text, { above = 28, below = 0 } = {}) => {
+  const rule = (arrow, count) => (count ? `─── ${arrow} ${count} more ${"─".repeat(34)}` : "─".repeat(50));
+  const lines = text.split("\n").slice(above, below ? -below : undefined).map((line) => `  ${line}`);
+  return ["● Done.", "", rule("↑", above), ...lines, rule("↓", below), "", "  ⏵⏵ bypass permissions on (shift+tab to cycle)"].join("\n");
+};
+
+test("a text that scrolls in the input is recognised, and is never an empty input", () => {
+  for (const screen of [scrolled(LONG), scrolled(LONG, { above: 5 }), scrolled(LONG, { above: 10, below: 9 })]) {
+    assert.deepEqual([inputHolds(screen, LONG), stillInInput(screen, LONG), hasInput(screen), inputIsEmpty(screen)], [true, true, true, false], screen);
+    assert.deepEqual([inputHolds(screen, "Please close the tabs"), stillInInput(screen, "Please close the tabs")], [false, false], "someone else's text");
+  }
+  assert.equal(inputHolds(scrolled(LONG, { above: 28 }).replace("28 more", "7543 more"), LONG), false, "the same text many times over");
+  assert.equal(inputHolds(scrolled(LONG), `${LONG.split("\n").at(-1)}\nPlease close the tabs`), false, "only one line in common");
+  const quoted = `${scrolled(LONG)}\n${composer()}`;
+  assert.deepEqual([stillInInput(quoted, LONG), inputIsEmpty(quoted)], [false, true], "a conversation that quotes such a screen");
+});
+
+test("a long message in a narrow window goes out once", { timeout: 30_000 }, async () => {
+  const { controller, state } = terminal();
+  controller.store.get().hibernatedAt = null;
+  const screen = async () => (state.input ? scrolled(LONG) : composer());
+  Object.assign(controller, { capture: screen, captureVisible: screen, captureStyled: screen });
+  await controller.submit(ID, LONG);
+  assert.equal(state.sent.length, 1);
+});
+
+test("a held message is not typed again over an input Noyau cannot read", { timeout: 30_000 }, async () => {
+  const { controller, state } = terminal();
+  controller.store.get().hibernatedAt = null;
+  let typed = 0;
+  const run = controller.run;
+  controller.run = async (args) => { if (args.includes("-l")) typed += 1; return run(args); };
+  const screen = async () => (state.input ? "● Done.\n\n  an input drawn in a new way" : composer());
+  Object.assign(controller, { capture: screen, captureVisible: screen, captureStyled: screen });
+  const sending = controller.submit(ID, "Please close the tabs");
+  await new Promise((resolve) => { setTimeout(resolve, 9000); });
+  assert.equal(typed, 1);
+  state.input = "";
+  await new Promise((resolve) => { setTimeout(resolve, 3000); });
+  assert.equal(typed, 2, "the input was seen empty: the message can be typed");
+  Object.assign(controller, { captureStyled: async () => composer(state.input), captureVisible: async () => composer(state.input) });
+  await sending;
+  assert.equal(state.sent.length, 1);
 });

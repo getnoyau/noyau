@@ -1327,6 +1327,7 @@ export class TmuxController {
   async submitWhenFree(id, data, { steer = false, byPerson = false, onEnter = undefined } = {}) {
     const deadline = Date.now() + COMPOSER_WAIT_MS;
     await this.assertExists(id);
+    let isTyped = false;
     for (;;) {
       await this.inputGate?.waitFree(id);
       const isLastTry = Date.now() >= deadline;
@@ -1338,9 +1339,15 @@ export class TmuxController {
         // The person may have started a draft while this message queued for the lock.
         if (!isLastTry && this.inputGate?.busy(id)) return HELD;
         const composer = await this.returnToComposer(id);
+        // Typed once already and not seen anywhere: it may be in the input, unreadable. Only an empty input takes it again.
+        if (composer.ok && isTyped && !await this.isInputEmpty(id)) {
+          if (isLastTry) throw notTaken();
+          return HELD;
+        }
         if (composer.ok) {
           return this.typeMessage(id, data, { steer, onEnter }).catch((error) => {
             if (isLastTry || error.publicCode !== NOT_TAKEN) throw error;
+            isTyped = true;
             return HELD;
           });
         }
@@ -1388,6 +1395,11 @@ export class TmuxController {
       if (waited >= TAKEN_WAIT_MS) return inputIsEmpty(styled) ? "empty" : "unknown";
       await wait(TAKEN_POLL_MS);
     }
+  }
+
+  async isInputEmpty(id) {
+    this.invalidateReads(["capture-pane", "-t", id]);
+    return inputIsEmpty(await this.captureStyled(id).catch(() => ""));
   }
 
   // Closes the menu an engine opened over its composer, reading a fresh screen after each key (see terminal-overlay.js).

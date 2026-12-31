@@ -81,11 +81,50 @@ function ruledRegion(lines) {
   return lines.slice(rules[1] + 1, rules[0]).join("\n").trim();
 }
 
+// Claude Code scrolls a text taller than its input: the rule then says what is hidden ("─── ↑ 12 more ───"), and the
+// prompt glyph is out of sight. Lines on screen between the two rules, null when the input is not scrolled.
+const SCROLLED_ABOVE = /^\s*─{2,}\s↑\s.*\s─{2,}\s*$/;
+const SCROLLED_BELOW = /^\s*─{2,}\s↓\s.*\s─{2,}\s*$/;
+function scrolledBox(lines) {
+  const end = lastFilled(lines);
+  const bottom = lines.findLastIndex((line) => BORDER.test(line) || SCROLLED_BELOW.test(line));
+  if (bottom < 0 || bottom < end - 6) return null;
+  const isRule = (line) => BORDER.test(line) || SCROLLED_ABOVE.test(line);
+  let stop = bottom;
+  // A rule cut by a narrower window goes on the next line.
+  while (stop > 0 && (BORDER.test(lines[stop - 1]) || SCROLLED_BELOW.test(lines[stop - 1]))) stop -= 1;
+  const top = lines.slice(0, stop).findLastIndex(isRule);
+  if (top < 0) return null;
+  const isAbove = SCROLLED_ABOVE.test(lines[top]) || (top > 0 && SCROLLED_ABOVE.test(lines[top - 1]));
+  return isAbove || lines.slice(stop, bottom + 1).some((line) => SCROLLED_BELOW.test(line)) ? lines.slice(top + 1, stop) : null;
+}
+/**
+ * The scrolled input holds this text and nothing else: every line on screen comes from it, and the input is not taller
+ * than it. Messages of agents share lines, and Enter would send everything the input holds.
+ * @param {string[]} lines @param {string} text
+ */
+function scrolledHolds(lines, text) {
+  const box = scrolledBox(lines);
+  if (!box) return false;
+  const whole = squash(String(text || "").replace(/^\s*!/, ""));
+  const seen = box.map(squash).filter((line) => line.length >= 12);
+  if (!seen.length || !seen.every((line) => whole.includes(line.replace(/^[❯›>]/, "")))) return false;
+  const start = lines.lastIndexOf(box[0]);
+  const hidden = lines.slice(Math.max(0, start - 2)).filter((line) => SCROLLED_ABOVE.test(line) || SCROLLED_BELOW.test(line))
+    .reduce((sum, line) => sum + Number(line.replace(/\D/g, "")), 0);
+  // The rule is as wide as the window. Words that do not fit go to the next line: a third more rows than the count of letters.
+  const width = Math.max(20, ...lines.filter((line) => BORDER.test(line) || SCROLLED_ABOVE.test(line) || SCROLLED_BELOW.test(line)).map((line) => line.trim().length)) - 4;
+  const rows = String(text).split("\n").reduce((sum, line) => sum + Math.max(1, Math.ceil((line.length * 4) / (width * 3))), 0);
+  return hidden + box.length <= rows + 2;
+}
+
 // Text of the input area: from the prompt line down to the frame or the first blank line.
 export function inputRegion(screen) {
   const lines = String(screen || "").replace(ANSI, "").replace(/\r/g, "").split("\n");
   const openCode = openCodeRegion(lines);
   if (openCode !== null) return openCode;
+  const scrolled = scrolledBox(lines);
+  if (scrolled) return scrolled.join("\n").replace(PROMPT, "").trim();
   const barred = barredRegion(lines);
   if (barred !== null) return barred;
   // A quoted line ("> …") inside a multi-line message also looks like a prompt: it is indented, the real prompt is not.
@@ -132,6 +171,9 @@ export function blockedScreen(screen, assistant = "") {
 export function stillInInput(screen, text) {
   // A long paste scrolls the prompt line out of the input box; the notice alone says the message is waiting.
   if (HELD_FOR_REVIEW.test(String(screen || "").replace(ANSI, "").split("\n").filter((line) => line.trim()).slice(-40).join("\n"))) return true;
+  // The start of a scrolled text is out of sight.
+  const lines = plainLines(screen);
+  if (scrolledBox(lines)) return scrolledHolds(lines, text);
   const region = inputRegion(screen);
   if (!region.trim()) return false;
   if (PASTED.test(region)) return true;
@@ -143,6 +185,7 @@ export function stillInInput(screen, text) {
 /** The input visibly holds this text. A long one shows only some of its lines. @param {string} screen @param {string} text */
 export function inputHolds(screen, text) {
   if (stillInInput(screen, text)) return true;
+  if (scrolledBox(plainLines(screen))) return false;
   const whole = squash(String(text || "").replace(/^\s*!/, ""));
   const region = inputRegion(screen);
   return Boolean(whole) && (squash(region) === whole || region.split("\n").map(squash).some((line) => line.length >= 12 && whole.includes(line)));
@@ -175,8 +218,9 @@ function codexBox(lines, end) {
 }
 
 // Lines of the input, null when it is not drawn near the bottom.
+const plainLines = (styled) => String(styled || "").replace(DIMMED, "").replace(ANSI, "").replace(/\r/g, "").split("\n").map((line) => line.trimEnd());
 function inputBox(styled) {
-  const lines = String(styled || "").replace(DIMMED, "").replace(ANSI, "").replace(/\r/g, "").split("\n").map((line) => line.trimEnd());
+  const lines = plainLines(styled);
   const end = lastFilled(lines);
   const rules = lines.flatMap((line, index) => (BORDER.test(line) ? [index] : []));
   if (!rules.length || rules.at(-1) < end - 6) return codexBox(lines, end);
@@ -190,12 +234,13 @@ function inputBox(styled) {
  * answers false: typing a message a second time would double it. styled: captured with its colours.
  */
 export function inputIsEmpty(styled) {
+  if (scrolledBox(plainLines(styled))) return false;
   const input = inputBox(styled);
   return input?.length === 1 && EMPTY_INPUT.test(input[0]);
 }
 
 /** An input box is on screen, with someone's text or without. */
-export const hasInput = (styled) => /^\s*[❯›>!]/.test(inputBox(styled)?.[0] || "");
+export const hasInput = (styled) => Boolean(scrolledBox(plainLines(styled))) || /^\s*[❯›>!]/.test(inputBox(styled)?.[0] || "");
 
 // Sends Enter again while the message stays in the input; touches nothing otherwise (menu, empty input, CLI queue).
 export async function confirmSubmitted({ capture, pressEnter, text, assistant = "", attempts = 2, delayMs = 1200, wait = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); }) }) {
