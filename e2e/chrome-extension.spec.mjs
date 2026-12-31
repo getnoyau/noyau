@@ -13,10 +13,12 @@ import { listenWithout } from "./helpers/listen.mjs";
 // The real unpacked extension against a real isolated Noyau (needs a built dist/: a heavy run, keep it off small machines).
 const SHOTS = ".data/e2e-results/chrome-extension";
 const PROMPT_CLI = `#!/bin/sh
+# The rule that Claude Code draws above its dialog: without it, the question may have lost its top and gets no one-click answer.
+printf '\\342\\224\\200\\342\\224\\200\\342\\224\\200\\342\\224\\200\\342\\224\\200\\342\\224\\200\\342\\224\\200\\342\\224\\200\\342\\224\\200\\342\\224\\200\\342\\224\\200\\342\\224\\200\\n'
 printf 'Bash command\\n  rm -rf build\\nDo you want to proceed?\\n\\342\\235\\257 1. Yes\\n  2. No\\n\\nEsc to cancel \\302\\267 Tab to amend\\n'
 read answer
 # An answered question is drawn over: a cleared screen would keep it in the terminal's history.
-printf '\\033[HANSWERED\\033[K\\n\\033[K\\n\\033[K\\n\\033[K\\n\\033[K\\n\\033[K\\n\\033[K\\n\\033[K\\n\\033[2;1H'
+printf '\\033[HANSWERED\\033[K\\n\\033[K\\n\\033[K\\n\\033[K\\n\\033[K\\n\\033[K\\n\\033[K\\n\\033[K\\n\\033[K\\n\\033[2;1H'
 while read line; do echo "GOT $line"; done
 `;
 const CARD_START = "4111"; // of the card number in both pages
