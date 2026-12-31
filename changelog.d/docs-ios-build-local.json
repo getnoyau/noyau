@@ -1,0 +1,6 @@
+{
+  "kind": "patch",
+  "en": [
+    "The store release checklist now builds the iOS app on the Mac that runs Noyau, with Xcode 27."
+  ]
+}
