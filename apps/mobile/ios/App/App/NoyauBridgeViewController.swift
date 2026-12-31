@@ -235,13 +235,17 @@ public class NoyauSocketPlugin: CAPPlugin, CAPBridgedPlugin, URLSessionWebSocket
     private let lock = NSLock()
     @objc func connect(_ call: CAPPluginCall) {
         guard let id = call.getString("id"), id.count <= 80, let value = call.getString("url"), let url = URL(string: value),
-              url.scheme == "wss", url.path.hasPrefix("/ws/terminal/"), Self.allowed(url) else { call.reject("Connexion terminal invalide."); return }
+              url.scheme == "wss", Self.isAppPath(url.path), Self.allowed(url) else { call.reject("Connexion terminal invalide."); return }
         var request = URLRequest(url: url); request.setValue("capacitor://localhost", forHTTPHeaderField: "Origin")
         let session = URLSession(configuration: .default, delegate: self, delegateQueue: nil)
         let task = session.webSocketTask(with: request); task.taskDescription = id
         lock.lock(); if tasks[id] != nil { lock.unlock(); session.invalidateAndCancel(); call.reject("Connexion déjà ouverte."); return }
         tasks[id] = task; sessions[id] = session; lock.unlock()
         task.resume(); call.resolve(); receive(task, id: id)
+    }
+    // The app's own sockets, the same list as NoyauWebSocket.java.
+    private static func isAppPath(_ path: String) -> Bool {
+        return path.hasPrefix("/ws/terminal/") || path == "/ws/voice" || path == "/ws/session-changes"
     }
     private static func allowed(_ url: URL) -> Bool {
         if let origin = NoyauPins.origin(of: url), NoyauPins.pinned(origin) != nil { return true }
@@ -266,7 +270,13 @@ public class NoyauSocketPlugin: CAPPlugin, CAPBridgedPlugin, URLSessionWebSocket
     @objc func send(_ call: CAPPluginCall) {
         guard let id = call.getString("id"), let data = call.getString("data") else { call.reject("Message invalide."); return }
         lock.lock(); let task = tasks[id]; lock.unlock(); guard let task = task else { call.reject("Terminal déconnecté."); return }
-        task.send(.string(data)) { error in if let error = error { call.reject(error.localizedDescription) } else { call.resolve() } }
+        // Audio crosses the bridge as base64 (apps/web/src/native-socket.js).
+        let message: URLSessionWebSocketTask.Message
+        if call.getBool("binary") == true {
+            guard let bytes = Data(base64Encoded: data) else { call.reject("Message invalide."); return }
+            message = .data(bytes)
+        } else { message = .string(data) }
+        task.send(message) { error in if let error = error { call.reject(error.localizedDescription) } else { call.resolve() } }
     }
     @objc func close(_ call: CAPPluginCall) {
         guard let id = call.getString("id") else { call.reject("Connexion invalide."); return }
