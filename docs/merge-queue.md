@@ -60,6 +60,10 @@ Tried and dropped (2026-12-25, 2891 tests, idle machine, one pass each):
 | 4 vite servers, 24 workers | 541 s | 30.7 GB | 8 % faster, CPU over 95 % busy half of the time |
 | 1 vite server, 24 workers (older order, 2878 tests) | 602 s | not measured | 4 % under its own reference of 628 s |
 
+### Memory of the workers
+
+A Playwright worker holds about 60 MB of live data however many files it has played, but Node lets the garbage pile up while the machine has memory to spare: measured up to 450 MB each, 3 GB for eight. `e2e/helpers/collect-garbage.mjs`, called by `playwright.config.mjs`, collects it every 10 s. Fewer workers or more parts are not the answer to that growth.
+
 ## By hand
 
 A branch or release merged without the queue must not put a new entry above the open (English-only) one: fold the waiting `changelog.d` fragments and the open entry into the newest entry first, and delete the fragments. `test/changelog.test.js` fails on an English-only entry that is not the newest, and the queue stops on it.

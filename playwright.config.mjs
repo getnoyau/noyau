@@ -4,6 +4,7 @@ import { readQuarantine, quarantineProjects } from "./e2e/quarantine.mjs";
 import { longSpecsFirst } from "./e2e/long-specs.mjs";
 import { DEFAULT_SERVICE_WORKERS } from "./e2e/helpers/engines.mjs";
 import { enterOfflineGroup } from "./e2e/helpers/offline.mjs";
+import { collectGarbageInWorkers } from "./e2e/helpers/collect-garbage.mjs";
 
 await enterOfflineGroup();
 // PW_PORT: one port per worktree, so another agent's vite server is not reused.
@@ -13,4 +14,6 @@ const port = Number(process.env.PW_PORT) || 4178;
 // Workers reload this file without the CLI flags, so the main process hands --browser over through the environment.
 if (process.argv.some((arg) => arg === "--browser" || arg.startsWith("--browser="))) process.env.PW_BROWSER_FLAG = "1";
 const projects = longSpecsFirst(quarantineProjects(readQuarantine(), { browserName: process.env.PW_BROWSER, browserFlag: process.env.PW_BROWSER_FLAG === "1" }));
+collectGarbageInWorkers();
+
 export default defineConfig({ testDir: "./e2e", testMatch: "**/*.spec.mjs", use: { baseURL: `http://127.0.0.1:${port}`, locale: "fr-FR", serviceWorkers: DEFAULT_SERVICE_WORKERS }, outputDir: ".data/e2e-results", expect: { toHaveScreenshot: { pathTemplate: "{testDir}/{testFileName}-snapshots/{arg}{ext}" } }, reporter: "line", ...(projects ? { projects } : {}), webServer: { command: `npx vite --host 127.0.0.1 --port ${port} --strictPort --bypass-lock`, url: `http://127.0.0.1:${port}/e2e/admin-center.html`, reuseExistingServer: !process.env.PW_PORT } });
