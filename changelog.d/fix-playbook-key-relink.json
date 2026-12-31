@@ -1,0 +1,6 @@
+{
+  "kind": "patch",
+  "en": [
+    "A key that Noyau checked but a plugin refused is no longer stuck: the playbook says it is not linked yet and offers to try again, without asking you to create a new key."
+  ]
+}

@@ -2923,6 +2923,7 @@ const accessSetups = await new AccessSetupService({
     sendAgent: (profileId, id, message) => threadService.send(profileId, id, { message, full: true, callerName: "Noyau" }),
     stopAgent: (profileId, id) => threadService.stop(profileId, id, { full: true }),
     agentAlive: (id) => sessionIdsOfAgent(id).length > 0,
+    needsLink: async ({ projectId }, origin) => origin.kind === "playbook" && playbooks.needsLink(projectId, origin.run, origin.access),
     deliver: async ({ profileId, projectId }, origin, use, result) => {
       if (origin.kind === "playbook") {
         const link = playbooks.linker(projectId, origin.run, origin.access);

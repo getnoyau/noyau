@@ -593,3 +593,6 @@
 .pb-ready li > span { display: grid; min-width: 0; font-size: var(--ny-text-sm); }
 .pb-ready small { color: var(--ny-text-muted); font-size: var(--ny-text-sm); }
 .pb-ready button { flex: none; }
+
+.pb-relink { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--ny-space-2) var(--ny-space-3); }
+.pb-relink p { flex: 1 1 16rem; margin: 0; }

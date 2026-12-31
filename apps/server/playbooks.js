@@ -420,9 +420,15 @@ export class PlaybookService {
     const { connects } = this.book(run.playbookId);
     if (!connects || !item.create) return null;
     return async (value) => {
-      const { ok, error } = await Promise.resolve(this.deps.offerKey?.({ plugin: connects.plugin, service: item.create, profileId: run.profileId, projectId }, value)).catch(() => null) || {};
-      return { linked: Boolean(ok), linkError: ok ? null : clean(error, 300) || null };
+      const { ok, error, code } = await Promise.resolve(this.deps.offerKey?.({ plugin: connects.plugin, service: item.create, profileId: run.profileId, projectId }, value)).catch(() => null) || {};
+      return { linked: Boolean(ok), linkError: ok ? null : clean(error, 300) || null, linkCode: ok ? null : code || null };
     };
+  }
+
+  // The plugin of this playbook did not take the key of this access.
+  needsLink(projectId, runId, accessId) {
+    const run = this.runsOf(projectId).find((item) => item.id === runId);
+    return run?.access[accessId]?.linked === false;
   }
 
   // The founder allowed an agent's connection request: the runs that wait for this key in this plugin have it.
@@ -431,7 +437,7 @@ export class PlaybookService {
       for (const run of this.runsOf(projectId).filter((item) => this.books.get(item.playbookId)?.connects?.plugin === plugin)) {
         const item = list(this.book(run.playbookId).access).find((entry) => entry.create === service);
         if (!item || !run.access[item.id]?.present) continue;
-        Object.assign(run.access[item.id], { linked: true, linkError: null });
+        Object.assign(run.access[item.id], { linked: true, linkError: null, linkCode: null });
         await this.inventory(run);
       }
     });
@@ -841,7 +847,7 @@ export class PlaybookService {
       const run = this.owned(projectId, runId);
       const item = list(this.book(run.playbookId).access).find((entry) => entry.id === accessId);
       if (!item) throw fail("Access not found in this playbook.", 404);
-      run.access[accessId] = { present: true, ok: Boolean(result.ok), label: result.ok ? clean(result.label, 200) : null, error: result.ok ? null : clean(result.error, 300), formatOnly: Boolean(result.formatOnly), checkedAt: this.now(), ...(result.linked === undefined ? {} : { linked: result.linked, linkError: result.linkError || null }) };
+      run.access[accessId] = { present: true, ok: Boolean(result.ok), label: result.ok ? clean(result.label, 200) : null, error: result.ok ? null : clean(result.error, 300), formatOnly: Boolean(result.formatOnly), checkedAt: this.now(), ...(result.linked === undefined ? {} : { linked: result.linked, linkError: result.linkError || null, linkCode: result.linkCode || null }) };
       await this.save(run);
       await this.inventory(run);
       return this.view(run);

@@ -41,6 +41,10 @@ async function mockServer(page, { suggested = ["connect-social"] } = {}) {
     }
     if (pathname === "/api/projects/shop/access-setups") return json({ services: Object.values(ACCESS_SERVICES).map(publicService), setups: [], browsers: { computer: true, chrome: false, missing: null } });
     if (pathname === "/api/projects/shop/todo-founder") return json({ items: [] });
+    if (pathname === "/api/projects/shop/playbooks/run-1/access/x" && method === "POST") {
+      Object.assign(server.access.x, { linked: true, linkError: null });
+      return json({ result: { ok: true }, run: run() });
+    }
     return json({});
   });
   return server;
@@ -115,8 +119,23 @@ for (const { tag, ...viewport } of [{ tag: "desktop", width: 1280, height: 860 }
     await expect(linked).toHaveText("Social has this key, for this project only.");
     await look(page, "linked");
     await page.locator(".pb-access-steps button").last().click();
-    await expect(linked).toHaveText("The key works, but Social refused it: Too many keys.");
+    await expect(linked).toContainText("The key is valid, but not linked to Social yet. Too many keys.");
     await look(page, "refused");
+
+    // Refused by an older plugin: its advice to make another key is not repeated, and one tap offers the key again.
+    server.access.x = { ...ok, linked: false, linkError: "X refused the access token. Create a new one and enter it again in Connections." };
+    await page.reload();
+    await page.locator(".pb-tabs").getByRole("tab", { name: /^Access/ }).click();
+    await page.locator(".vault-lock input[type=password]").first().fill("correct horse battery");
+    await page.locator(".vault-lock button[type=submit]").click();
+    await page.locator(".pb-access-steps button").last().click();
+    await expect(linked).toContainText("Update Social if an update is offered, then try again: no new key is needed.");
+    await expect(linked).not.toContainText("Create a new one");
+    await expect(page.getByRole("button", { name: "Also use in Social" })).toHaveCount(0);
+    await look(page, "relink");
+    await page.getByTestId("playbook-access-relink").click();
+    await expect(linked).toHaveText("Social has this key, for this project only.");
+    expect(server.calls.at(-1)).toMatchObject({ method: "POST", pathname: "/api/projects/shop/playbooks/run-1/access/x", body: { values: {}, files: [] } });
   });
 
   test("a saved key waits for the vault, ticks at unlock, and ready accounts are added only by a tap", async ({ page }) => {

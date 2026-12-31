@@ -612,3 +612,25 @@ test("an app seen Live counts again for the same key only", async () => {
     assert.match(other.label, /app not seen Live/);
   } finally { await fs.rm(dir, { recursive: true, force: true }); }
 });
+
+test("check offers a connected key again to a playbook plugin that refused it, and to nobody else", async () => {
+  const env = await setup();
+  let isUnlinked = false;
+  env.service.deps.needsLink = async (_setup, origin) => origin.kind === "playbook" && isUnlinked;
+  try {
+    const started = await env.start({ founderLanguage: "fr" });
+    await env.start({ origin: PLUGIN });
+    await save(env, GOOD);
+    await env.service.check("p1", started.id);
+    env.delivered.length = 0;
+    await env.service.check("p1", started.id);
+    assert.deepEqual(env.delivered, [], "a linked key is left alone");
+    isUnlinked = true;
+    assert.equal((await env.service.check("p1", started.id)).status, "connected");
+    assert.deepEqual(env.delivered.map((item) => item.origin), [RUN], "the plugin that has it is not given it again");
+    env.delivered.length = 0;
+    env.down = true;
+    await assert.rejects(env.service.check("p1", started.id), (error) => error.code === "key-refused");
+    assert.deepEqual(env.delivered, [], "an unchecked key is not offered");
+  } finally { await env.close(); }
+});

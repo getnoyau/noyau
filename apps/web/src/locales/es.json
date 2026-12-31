@@ -5809,7 +5809,6 @@
   "playbooks.suggested": "Sugeridos para este proyecto",
   "playbooks.tickSeveral": "Marca todos los que quieras. Podrás cambiarlo más tarde.",
   "playbooks.keyGivenTo": "{0} tiene esta clave, solo para este proyecto.",
-  "playbooks.keyNotTaken": "La clave funciona, pero {0} la rechazó: {1}",
   "playbooks.outline": "Esbozo",
   "playbooks.pending": "Pendientes ({0})",
   "playbooks.playbooksAutomationsPausedAgentsStay": "Las automatizaciones del playbook se pausan; los agentes se quedan.",

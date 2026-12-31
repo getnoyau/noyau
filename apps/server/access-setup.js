@@ -342,7 +342,7 @@ export class AccessSetupService {
     const { service } = this.find(projectId, id);
     return this.serial(keyOf(projectId, service), async () => {
       const setup = this.find(projectId, id);
-      if (setup.status === "connected") return this.view(setup);
+      if (setup.status === "connected") { await this.relink(setup); return this.view(setup); }
       if (setup.status === "cancelled" && caller !== "owner") throw fail(CANCELLED, 409);
       if (setup.status === "failed" && caller === "own") await this.revive(setup);
       else if (!LIVE.includes(setup.status) && !(setup.status === "failed" && caller === "former")) throw fail("This key creation is over.", 409);
@@ -364,6 +364,18 @@ export class AccessSetupService {
       this.tell(setup);
       return this.view(setup);
     });
+  }
+
+  // A connected key a playbook's plugin refused is checked, then offered to it again: an update of the plugin is enough.
+  async relink(setup) {
+    const waiting = [];
+    for (const origin of setup.origins) if (await this.deps.needsLink?.(setup, origin)) waiting.push(origin);
+    if (!waiting.length) return;
+    let result;
+    try { result = await this.verify(setup); }
+    catch (error) { if (error.statusCode !== 423) throw error; return; }
+    if (!result.ok) throw fail(`The key does not work: ${result.error}`, 409, "key-refused");
+    for (const origin of waiting) await this.deps.deliver(setup, origin, (consume) => this.use(setup, consume, "access-connect"), { ok: true, label: setup.label }).catch(() => {});
   }
 
   async finish(setup, { label: found, publishes, endsAt, notPostable }) {

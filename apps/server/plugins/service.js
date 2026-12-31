@@ -441,7 +441,10 @@ export class PluginService {
     try {
       const reply = await this.invoke(id, "route", null, { ...connectionRoute(connection), query: {}, body: { ...(projectId ? { project: projectId } : {}), [connection.field]: value } }, { profileId, admin });
       if (reply?.status === undefined || (reply.status >= 200 && reply.status < 300)) return { ok: true };
-      return { ok: false, error: typeof reply.body?.error === "string" ? maskText(reply.body.error, [value]).slice(0, 300) : null };
+      const code = reply.body?.code || null;
+      // The caller just verified this key: the plugin's advice to make another would be wrong.
+      const error = code === "key" ? `${manifest.name} did not accept this key, which Noyau had just checked. Update ${manifest.name}, then try again.` : typeof reply.body?.error === "string" ? maskText(reply.body.error, [value]).slice(0, 300) : null;
+      return { ok: false, code, error };
     } catch { return { ok: false, error: null }; }
   }
 

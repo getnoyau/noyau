@@ -411,6 +411,16 @@ const toBase64 = async (file) => {
   return btoa(binary);
 };
 
+// A checked key the playbook's plugin did not take. A refusal of the key itself is not repeated: Noyau just checked it.
+function LinkRetry({ item, name, busy, onRetry }) {
+  // Runs saved before the refusal carried a code hold the plugin's advice to make another key.
+  const isKeyRefused = item.linkCode === "key" || /create a new (one|key)/i.test(item.linkError || "");
+  return <div className="pb-result failed pb-relink" data-testid="playbook-access-linked">
+    <p><strong>{tr("playbooks.keyNotLinked", name)}</strong> {isKeyRefused ? tr("playbooks.updateThenRetry", name) : item.linkError}</p>
+    <Button busy={busy} onClick={onRetry} data-testid="playbook-access-relink">{tr("accessCreate.tryAgain")}</Button>
+  </div>;
+}
+
 // Access session: values go from the form to the vault and the provider check, then the form is cleared. Nothing comes back.
 function AccessSession({ api, project, view, focus, onRun, onUnlocked }) {
   const items = list(view.access);
@@ -454,6 +464,18 @@ function AccessSession({ api, project, view, focus, onRun, onUnlocked }) {
       setResult({ ok: false, error: failure.message });
     } finally { setBusy(false); }
   };
+  // Empty values: the server checks what the vault holds, then offers it to the plugin again.
+  const relink = async () => {
+    setBusy(true); setResult(null);
+    try {
+      const reply = await api(`/api/projects/${encodeURIComponent(project.id)}/playbooks/${encodeURIComponent(view.id)}/access/${encodeURIComponent(item.id)}`, { method: "POST", headers: { "X-Noyau-Vault": vaultSessions.get(project.id) || "" }, body: JSON.stringify({ values: {}, files: [] }) });
+      if (!reply.result.ok) setResult(reply.result);
+      onRun(reply.run);
+    } catch (failure) {
+      if (failure.status === 423) { vaultSessions.delete(project.id); setVault((current) => ({ ...current, unlocked: false })); }
+      setResult({ ok: false, error: failure.message });
+    } finally { setBusy(false); }
+  };
   if (!items.length) return <section className="pb-panel"><p className="pb-muted">{tr("playbooks.noAccessGiveTheseAnswers")}</p></section>;
   if (!vault) return <section className="pb-panel pb-skeleton" aria-busy="true" />;
   if (!unlocked) return <section className="pb-access-lock">
@@ -482,7 +504,7 @@ function AccessSession({ api, project, view, focus, onRun, onUnlocked }) {
         {item.url && <a className="ghost pb-link" href={item.url} target="_blank" rel="noreferrer"><AppIcon name="external" size={14} />{tr("common.open2", item.service)}</a>}
       </header>
       {canCreate && <Segmented className="pb-access-way" label={tr("accessCreate.way")} value={way} onChange={(value) => setWays({ ...ways, [item.id]: value })} options={[{ value: "agent", label: tr("accessCreate.create") }, { value: "self", label: tr("accessCreate.paste") }]} />}
-      {canCreate && way === "agent" && <AccessCreate key={item.id} api={api} project={project} serviceId={item.create.id} logins={item.logins} given={item.linked && view.playbook.connects ? [view.playbook.connects.plugin] : []} origin={{ run: view.id, access: item.id }} onChange={(setup) => { if (setup) setWays((current) => ({ ...current, [item.id]: "agent" })); created(setup); }} onUnavailable={() => setNoCreation(true)} />}
+      {canCreate && way === "agent" && <AccessCreate key={item.id} api={api} project={project} serviceId={item.create.id} logins={item.logins} given={typeof item.linked === "boolean" && view.playbook.connects ? [view.playbook.connects.plugin] : []} origin={{ run: view.id, access: item.id }} onChange={(setup) => { if (setup) setWays((current) => ({ ...current, [item.id]: "agent" })); created(setup); }} onUnavailable={() => setNoCreation(true)} />}
       {item.pending && <p className="pb-result" data-testid="playbook-access-pending">{tr("playbooks.keySavedUnlock")}</p>}
       {way === "self" && !item.pending && <>{item.scopes.length > 0 && <div className="pb-scopes"><b>{tr("playbooks.exactPermissionsTick")}</b><ul>{item.scopes.map((scope) => <li key={pick(scope)}>{pick(scope)}</li>)}</ul></div>}
       <Tips text={item.tips} />
@@ -497,8 +519,9 @@ function AccessSession({ api, project, view, focus, onRun, onUnlocked }) {
           <button type="submit" className="primary" disabled={busy}>{busy ? tr("common.verifying") : item.present ? tr("common.check") : tr("playbooks.saveVerify")}</button>
         </div>
       </form></>}
-      {way === "self" && state === "ok" && item.create && <KeyAlsoUse key={item.id} api={api} project={project} serviceId={item.create.id} given={item.linked && view.playbook.connects ? [view.playbook.connects.plugin] : []} />}
-      {view.playbook.connects && item.present && item.ok && item.create && (item.linked || item.linkError) && <p className={`pb-result ${item.linked ? "ok" : "failed"}`} data-testid="playbook-access-linked">{item.linked ? tr("playbooks.keyGivenTo", view.playbook.connects.name) : tr("playbooks.keyNotTaken", view.playbook.connects.name, item.linkError)}</p>}
+      {way === "self" && state === "ok" && item.create && <KeyAlsoUse key={item.id} api={api} project={project} serviceId={item.create.id} given={typeof item.linked === "boolean" && view.playbook.connects ? [view.playbook.connects.plugin] : []} />}
+      {view.playbook.connects && item.present && item.ok && item.create && item.linked && <p className="pb-result ok" data-testid="playbook-access-linked">{tr("playbooks.keyGivenTo", view.playbook.connects.name)}</p>}
+      {view.playbook.connects && item.present && item.ok && item.create && item.linked === false && <LinkRetry item={item} name={view.playbook.connects.name} busy={busy} onRetry={relink} />}
       {result && <p className={`pb-result ${result.ok ? "ok" : "failed"}`} role="status">{result.ok ? tr("playbooks.accessChecked", result.label ? ` : ${result.label}` : "") : result.error || tr("playbooks.checkFailed")}</p>}
     </div>
   </section>;
