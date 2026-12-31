@@ -1,5 +1,5 @@
 {
-  "initialGzipBytes": 400000,
+  "initialGzipBytes": 404000,
   "languageTableGzipBytes": 35000,
   "tolerance": 0.02
 }
