@@ -150,21 +150,26 @@ export function ResourcesPanel({ onOpen, onSessionsChanged, hardware = null, pho
   const summaryGpus = gpus.length > 1 ? gpus.filter((gpu) => !/iris xe(?! max)/i.test(gpu.name)) : gpus;
   const gpuShort = (name) => name.replace(/Graphics/i, "").replace(/Iris Xe/i, "Xe").trim() || "GPU";
 
+  const isUnread = Boolean(error) && !data;
   const optimizeButton = (
     <Button variant={phone ? "ghost" : "secondary"} size="sm" className="nyres-optimize" onClick={optimize} busy={busy} disabled={!data} title={tr("app.agentAnalyzesSuggestsOptimizationsStops")}>{status || tr("app.optimize")}</Button>
   );
   const card = (
     <Card className="resources-panel" title={phone ? undefined : tr("app.resources")} actions={phone ? null : optimizeButton}>
-      {error && !data ? <Banner tone="error" title={tr("resources.unreadable")}>{error}</Banner> : <ResourcesOverview data={data} hardware={hardware} />}
-      {error && data && <p className="nyres-none nyres-stale" role="status">{tr("resources.stale")}</p>}
-      {(data || !error) && (
+      {/* The card keeps its height in every state, so that nothing under the finger moves when the server leaves or comes back. */}
+      <div className={`nyres-body${isUnread ? " is-unread" : ""}`}>
+        <ResourcesOverview data={data} hardware={hardware} />
+        {isUnread && <Banner tone="error" title={tr("resources.unreadable")}>{error}</Banner>}
+      </div>
         <details className="nyres-details" open={open} onToggle={toggle}>
           <summary>
             <span className="resources-chevron" aria-hidden="true">›</span>
             {tr("common.details")}
             {worst && <em className={`resources-alert-dot ${worst}`} title={hints.map((h) => h.label).join("\n")}>{hints.length}</em>}
+            {error && data && <small className="nyres-stale" role="status" title={tr("resources.stale")}>{tr("resources.stale")}</small>}
           </summary>
-          {data ? <div className="resources-detail">
+          {/* Always the same box: Safari lays the whole row out again, and moves the page, when its content is replaced. */}
+          <div className="resources-detail">{data ? <>
           {hints.length > 0 && (
             <ul className="resource-hints">
               {hints.map((hint) => <li key={hint.text} className={hint.level}>{hint.label}</li>)}
@@ -235,9 +240,8 @@ export function ResourcesPanel({ onOpen, onSessionsChanged, hardware = null, pho
             {tab === "agents" && rows.length === 0 && <p className="resource-empty">{tr("app.noAiSessionDetected")}</p>}
             {tab === "swap" && rows.length === 0 && <p className="resource-empty">{tr("app.noNotableProcessSwap")}</p>}
           </div>
-          </div> : <Skeleton kind="rows" count={3} className="resources-detail" />}
+          </> : isUnread ? <p className="nyres-none">{tr("resources.unreadable")}</p> : <Skeleton kind="rows" count={3} />}</div>
         </details>
-      )}
     </Card>
   );
   if (!phone) return card;

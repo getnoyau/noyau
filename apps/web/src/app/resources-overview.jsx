@@ -26,23 +26,26 @@ export function consumerLabel({ kind, name }) {
   return name;
 }
 
+// The two boxes below stay in the page while their content is swapped: Safari moves up a page scrolled to its end when they leave it, even for an instant.
 function Consumers({ consumers, totalMb, loading }) {
   return (
     <section className="nyres-block" aria-label={tr("resources.mostMemory")}>
       <h4>{tr("resources.mostMemory")}</h4>
-      {loading && <ol className="nyres-consumers">{TOP_ROWS.map((row) => <li key={row}><SkeletonBar w="45%" h={12} /><SkeletonBar w="48px" h={12} /><span className="nyres-bar" /></li>)}</ol>}
-      {!loading && consumers.length === 0 && <p className="nyres-none">{tr("resources.noProcessList")}</p>}
-      {consumers.length > 0 && (
-        <ol className="nyres-consumers">
-          {consumers.map((entry) => (
-            <li key={entry.id}>
-              <span className="nyres-consumer-name" title={consumerLabel(entry)}><b>{consumerLabel(entry)}</b>{entry.processes > 1 && <small>{trCount(entry.processes, "resources.process", "resources.processes")}</small>}</span>
-              <em>{formatMemory(entry.rssMb)}</em>
-              <span className="nyres-bar" aria-hidden="true"><i style={{ width: `${Math.min(100, (entry.rssMb / totalMb) * 100)}%` }} /></span>
-            </li>
-          ))}
-        </ol>
-      )}
+      <div className="nyres-list">
+        {loading && <ol className="nyres-consumers">{TOP_ROWS.map((row) => <li key={row}><SkeletonBar w="45%" h={12} /><SkeletonBar w="48px" h={12} /><span className="nyres-bar" /></li>)}</ol>}
+        {!loading && consumers.length === 0 && <p className="nyres-none">{tr("resources.noProcessList")}</p>}
+        {consumers.length > 0 && (
+          <ol className="nyres-consumers">
+            {consumers.map((entry) => (
+              <li key={entry.id}>
+                <span className="nyres-consumer-name" title={consumerLabel(entry)}><b>{consumerLabel(entry)}</b>{entry.processes > 1 && <small>{trCount(entry.processes, "resources.process", "resources.processes")}</small>}</span>
+                <em>{formatMemory(entry.rssMb)}</em>
+                <span className="nyres-bar" aria-hidden="true"><i style={{ width: `${Math.min(100, (entry.rssMb / totalMb) * 100)}%` }} /></span>
+              </li>
+            ))}
+          </ol>
+        )}
+      </div>
     </section>
   );
 }
@@ -55,14 +58,14 @@ function MemoryCurve({ points, now, loading }) {
   return (
     <section className="nyres-block" aria-label={tr("resources.memoryLastHour")}>
       <h4>{tr("resources.memoryLastHour")}{range && <small>{range}</small>}</h4>
-      {segments.length > 0 ? (
-        <svg className="nyres-curve" viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none" role="img" aria-label={`${tr("resources.memoryLastHour")}: ${range}`}>
+      <div className="nyres-curve">{segments.length > 0 ? (
+        <svg viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none" role="img" aria-label={`${tr("resources.memoryLastHour")}: ${range}`}>
           {segments.map((line) => <g key={line[0][0]}>
             <polygon points={`${line[0][0]},${height} ${line.map((point) => point.join(",")).join(" ")} ${line.at(-1)[0]},${height}`} />
             <polyline points={line.map((point) => point.join(",")).join(" ")} vectorEffect="non-scaling-stroke" />
           </g>)}
         </svg>
-      ) : <p className="nyres-curve nyres-none">{loading ? "" : tr("resources.curveSoon")}</p>}
+      ) : <p className="nyres-none">{loading ? "" : tr("resources.curveSoon")}</p>}</div>
       <p className="nyres-axis"><span>{tr("resources.hourAgo")}</span><span>{tr("resources.now")}</span></p>
     </section>
   );

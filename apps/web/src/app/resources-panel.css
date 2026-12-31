@@ -17,6 +17,8 @@
 .nyres-block { display: grid; align-content: start; gap: var(--ny-space-3); min-width: 0; }
 .nyres-block h4 { display: flex; align-items: baseline; justify-content: space-between; gap: var(--ny-space-3); margin: 0; color: var(--ny-text); font: var(--ny-weight-medium) var(--ny-text-sm)/1.35 var(--ny-font-sans); }
 .nyres-block h4 small { color: var(--ny-text-muted); font-size: var(--ny-text-xs); font-weight: var(--ny-weight-regular); font-variant-numeric: tabular-nums; }
+/* Three rows, whatever is in it. */
+.nyres-list { min-height: calc(3 * var(--ny-control-sm) + 2 * var(--ny-space-3)); }
 .nyres-consumers { display: grid; gap: var(--ny-space-3); margin: 0; padding: 0; list-style: none; }
 .nyres-consumers li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--ny-space-1) var(--ny-space-3); min-height: var(--ny-control-sm); }
 .nyres-consumers .nyres-bar { grid-column: 1 / -1; }
@@ -28,10 +30,14 @@
 .nyres-curve polyline { fill: none; stroke: var(--ny-accent); stroke-width: 2; stroke-linejoin: round; }
 .nyres-curve polygon { fill: var(--ny-accent-soft); }
 .nyres-none { margin: 0; color: var(--ny-text-muted); font: var(--ny-weight-regular) var(--ny-text-sm)/1.5 var(--ny-font-sans); }
-.nyres-curve.nyres-none { display: grid; place-items: center; text-align: center; }
+.nyres-curve > svg { display: block; width: 100%; height: 100%; }
+.nyres-curve > .nyres-none { display: grid; place-items: center; height: 100%; text-align: center; }
 .nyres-axis { display: flex; justify-content: space-between; margin: calc(-1 * var(--ny-space-2)) 0 0; color: var(--ny-text-muted); font: var(--ny-weight-regular) var(--ny-text-xs)/1.35 var(--ny-font-sans); }
-.resources-panel > .nyp-banner { margin: var(--ny-space-4) var(--ny-space-5); }
-.nyres-stale { margin: 0; padding: 0 var(--ny-space-5) var(--ny-space-4); }
+.nyres-body { display: grid; }
+.nyres-body > * { grid-area: 1 / 1; min-width: 0; }
+.nyres-body.is-unread > .nyres-overview { visibility: hidden; }
+.nyres-body > .nyp-banner { align-self: center; margin: var(--ny-space-4) var(--ny-space-5); }
+.nyres-stale { flex: 1 1 auto; min-width: 0; overflow: hidden; color: var(--ny-text-muted); font: var(--ny-weight-regular) var(--ny-text-xs)/1.35 var(--ny-font-sans); text-align: right; text-overflow: ellipsis; white-space: nowrap; }
 
 .nyres-details { border-top: 1px solid var(--ny-border); }
 .nyres-details > summary { display: flex; align-items: center; gap: var(--ny-space-2); min-height: var(--ny-control-lg); padding: 0 var(--ny-space-5); color: var(--ny-text-muted); font: var(--ny-weight-medium) var(--ny-text-sm)/1.35 var(--ny-font-sans); cursor: pointer; list-style: none; user-select: none; }
@@ -53,6 +59,5 @@
   .nyres-tile:last-child:nth-child(odd) { grid-column: 1 / -1; }
   .nyres-details > summary { padding: 0 var(--ny-space-4); }
   .nyres-details .resources-detail { padding: 0 var(--ny-space-4) var(--ny-space-4); }
-  .resources-panel > .nyp-banner { margin: var(--ny-space-4); }
-  .nyres-stale { padding-inline: var(--ny-space-4); }
+  .nyres-body > .nyp-banner { margin: var(--ny-space-4); }
 }

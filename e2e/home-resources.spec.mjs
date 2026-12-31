@@ -44,7 +44,7 @@ for (const size of SIZES) for (const theme of ["noyau", "light"]) {
     await expect(rows.nth(0)).toContainText("Firefox24 processes5.2 GB");
     await expect(rows.nth(1)).toContainText("Noyau agents");
     await expect(rows.nth(2)).toContainText("Virtual machine “tests”");
-    await expect(card(page).locator("svg.nyres-curve polyline")).toHaveCount(1);
+    await expect(card(page).locator(".nyres-curve polyline")).toHaveCount(1);
     await expect(card(page).locator(".resource-table")).toBeHidden();
     await expect(page.getByRole("button", { name: "Optimize" }).getByText("Optimize")).toBeVisible();
     await card(page).scrollIntoViewIfNeeded();
