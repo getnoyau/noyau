@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { SECRET_ACCESS_COMMAND } from "../agent-guardrails.js";
+import { isListedApart, isUnset, lockOwned, unlockOwned } from "../vault-stay.js";
 import { createRouter } from "./router.js";
 
 // One vault per project: the interface reads and writes with the token handed out at unlock;
@@ -39,26 +40,49 @@ function transferRoute(work) {
   });
 }
 
-export function vaultRoutes({ vault, transfer = null, passkeys = null, relyingParty = null, ownerAccess, secretsProtected = () => false }) {
+export function vaultRoutes({ vault, transfer = null, passkeys = null, relyingParty = null, ownerAccess, secretsProtected = () => false, waiting = null }) {
   const router = createRouter();
   const ownedScope = (request) => vaultScope(ownerAccess.requireOwner(request));
+  // Opening a vault, and for how long, is a person's act: an agent's own token never reaches it.
+  const personScope = (request) => {
+    if (request.agentSessionId) throw Object.assign(new Error("Only the owner opens or locks a vault."), { statusCode: 403 });
+    return ownedScope(request);
+  };
+  const ownedVaults = (request) => ownerAccess.ownedProjects(request.profile.id).map((project) => ({ scope: vaultScope(project.id), projectId: project.id, name: project.name }));
   const caller = (request) => {
     const { id, meta } = ownerAccess.agentCaller(request);
     ownerAccess.requireKnownAgent(meta);
     const project = ownerAccess.callerProject(request, meta, NO_PROJECT);
-    return { name: meta.name || id, cwd: meta.cwd, scope: vaultScope(meta.projectId), project: project.name, isProtected: secretsProtected(meta) };
+    return { id, name: meta.name || id, cwd: meta.cwd, scope: vaultScope(meta.projectId), project: project.name, isProtected: secretsProtected(meta) };
   };
 
-  router.get(`${VAULT}/status`, vaultRoute((request) => vault.status(ownedScope(request), vaultToken(request))));
-  router.post(`${VAULT}/setup`, vaultRoute((request) => vault.setup(ownedScope(request), request.body?.password)));
-  router.post(`${VAULT}/unlock`, vaultRoute((request) => vault.unlock(ownedScope(request), request.body?.password)));
-  router.post(`${VAULT}/lock`, vaultRoute(async (request) => {
+  router.get(`${VAULT}/status`, vaultRoute(async (request) => {
     const scope = ownedScope(request);
-    vault.requireUi(scope, vaultToken(request));
-    vault.lock(scope);
-    await vault.log(scope, { action: "lock", actor: "fondateur" });
-    return { ok: true };
+    const status = await vault.status(scope, vaultToken(request));
+    const apart = [];
+    let openCount = 0;
+    let vaultCount = 0;
+    for (const other of ownedVaults(request)) {
+      const stored = await vault.read(other.scope);
+      if (!stored) continue;
+      vaultCount += 1;
+      if (vault.session(other.scope)) openCount += 1;
+      if (other.scope !== scope && isListedApart(stored)) apart.push({ projectId: other.projectId, name: other.name, isUnset: isUnset(stored) });
+    }
+    return { ...status, apart, openCount, vaultCount };
   }));
+  router.post(`${VAULT}/setup`, vaultRoute((request) => vault.setup(personScope(request), request.body?.password)));
+  router.post(`${VAULT}/unlock`, vaultRoute((request) => {
+    const scope = personScope(request);
+    const { password, stay, isForAll, include } = request.body || {};
+    return unlockOwned(vault, ownedVaults(request), scope, password, { stay, isForAll: isForAll === true, include: Array.isArray(include) ? include : [] });
+  }));
+  // No vault token: locking only takes access away, and must work from a page that was reloaded.
+  router.post(`${VAULT}/lock`, vaultRoute((request) => {
+    personScope(request);
+    return lockOwned(vault, ownedVaults(request));
+  }));
+  router.post(`${VAULT}/stay`, vaultRoute((request) => vault.updateStay(personScope(request), vaultToken(request), request.body || {})));
   router.post(`${VAULT}/password`, vaultRoute((request) => vault.changePassword(ownedScope(request), vaultToken(request), request.body?.current, request.body?.next)));
   router.get(`${VAULT}/entries`, vaultRoute(async (request) => ({ entries: await vault.entries(ownedScope(request), vaultToken(request)) })));
   router.post(`${VAULT}/entries`, vaultRoute((request) => vault.save(ownedScope(request), vaultToken(request), request.body || {}, dropOldest(request))));
@@ -152,7 +176,11 @@ export function vaultRoutes({ vault, transfer = null, passkeys = null, relyingPa
     // Injecting writes the value where the agent can read it: refused while the project protects its secrets.
     if (agent.isProtected) throw Object.assign(new Error(`This project protects its secrets: ask the owner first with ${SECRET_ACCESS_COMMAND}`), { statusCode: 403 });
     const body = request.body;
-    return vault.inject(agent.scope, { entry: body?.entry, name: String(body?.name || ""), envKey: body?.key, file: body?.file || ".env", cwd: agent.cwd, agent: agent.name });
+    return vault.inject(agent.scope, { entry: body?.entry, name: String(body?.name || ""), envKey: body?.key, file: body?.file || ".env", cwd: agent.cwd, agent: agent.name }).catch((error) => {
+      if (error.statusCode !== 423 || !waiting) throw error;
+      waiting.add(agent.scope, { agentId: agent.id });
+      throw Object.assign(new Error("Vault locked. Noyau has asked the founder once and will tell you when it is open: do not ask again."), { statusCode: 423 });
+    });
   }));
   return router;
 }

@@ -18,6 +18,10 @@ export class ProjectOwnerAccess {
     return Boolean(project) && (project.profileId || this.primaryProfileId) === profileId;
   }
 
+  ownedProjects(profileId) {
+    return Object.entries(this.projects.all()).filter(([, project]) => this.ownedBy(project, profileId)).map(([id, project]) => ({ id, name: project.name || id }));
+  }
+
   // Returns the project id of the route when the caller owns it; a shared viewer gets 403, anyone else 404.
   requireOwner(request) {
     const id = request.params.id;

@@ -116,6 +116,13 @@ export class AccessSetupService {
     });
   }
 
+  // Keys saved but not checked, because their vault was locked.
+  waitingForVault() { return Object.values(this.store.all()).filter((setup) => setup.status === "vault-locked"); }
+
+  async resumeVault(projectId) {
+    for (const setup of this.waitingForVault().filter((item) => item.projectId === projectId)) await this.check(projectId, setup.id).catch(() => {});
+  }
+
   // An id a later setup of the same project and service replaced leads to that one.
   find(projectId, id) {
     const all = Object.values(this.store.all()).filter((item) => item.projectId === projectId);

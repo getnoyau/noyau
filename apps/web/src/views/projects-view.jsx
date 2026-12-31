@@ -62,7 +62,13 @@ export function ProjectsView({ projects, onNewAgent, selectedProjectId = null, o
   });
   // Espace > Fichiers opens a project straight on its files.
   // Read, then consumed once mounted: a first render can be thrown away (a lazy child suspends) and run the initializer again.
-  const [mobileProjectSections, setMobileProjectSections] = useState(() => { const asked = peekProjectSection(); return asked ? { [asked.projectId]: asked.section } : {}; });
+  const [mobileProjectSections, setMobileProjectSections] = useState(() => {
+    const asked = peekProjectSection();
+    // The "unlock your vault" notification lands on the Vault tab.
+    const query = new URLSearchParams(window.location.search);
+    if (query.get("tab") === "vault" && query.get("project")) return { [query.get("project")]: "vault" };
+    return asked ? { [asked.projectId]: asked.section } : {};
+  });
   useEffect(() => { takeProjectSection(); }, []);
   useEffect(() => {
     const open = (event) => { takeProjectSection(); const { projectId, section } = event.detail || {}; if (projectId && section) setMobileProjectSections((old) => ({ ...old, [projectId]: section })); };

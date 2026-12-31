@@ -8,6 +8,7 @@ import { projectExecFile } from "./project-exec.js";
 import { openConfined } from "./safe-file.js";
 import { writeJsonAtomic } from "./json-file.js";
 import { inboxKeys, inboxPrivateKey, isErased, locked, open, openErased, openInbox, seal, sealToInbox, sealWithMaster, vaultError } from "./vault-crypto.js";
+import { STAY_DEFAULT, isStayOver, stayEndsAt, validStay } from "./vault-stay.js";
 import { KeptValues, dropKept, expireKept, freeName, keepReplaced, keptInput, keptView, makeRoom, newStage } from "./vault-kept.js";
 
 export { open, seal, sealToInbox };
@@ -94,6 +95,8 @@ export class VaultService {
     this.kept = new KeptValues(this.dir);
     /** @type {((scope: string) => void) | null} */
     this.onWrite = null;
+    /** @type {((scope: string) => void) | null} */
+    this.onUnlock = null;
   }
 
   scopeName(profileId) { return String(profileId).replace(/[^\w-]/g, "_"); }
@@ -131,7 +134,7 @@ export class VaultService {
   session(profileId) {
     const state = this.unlocked.get(profileId);
     if (!state) return null;
-    if (this.now() - state.touchedAt > this.idleMs) { this.lock(profileId); return null; }
+    if (isStayOver(state, this.now(), this.idleMs)) { this.lock(profileId); return null; }
     return state;
   }
 
@@ -179,13 +182,79 @@ export class VaultService {
     const state = this.session(profileId);
     let unlocked = false;
     if (state && token) { try { this.requireUi(profileId, token); unlocked = true; } catch {} }
-    return { initialized: Boolean(vault), unlocked, idleMs: this.idleMs, lockAt: unlocked ? new Date(state.touchedAt + this.idleMs).toISOString() : null };
+    const end = state ? stayEndsAt(state, this.idleMs) : null;
+    return {
+      initialized: Boolean(vault), unlocked, idleMs: this.idleMs, lockAt: unlocked && end !== null ? new Date(end).toISOString() : null,
+      // Open in memory, whether or not this page holds the token.
+      isOpen: Boolean(state), openUntil: end !== null ? new Date(end).toISOString() : null,
+      stay: state?.stay || validStay(vault?.stayHint) || STAY_DEFAULT, isApart: Boolean(vault?.isApart),
+    };
   }
 
-  open(profileId, key) {
-    const uiToken = crypto.randomBytes(32).toString("base64url");
-    this.unlocked.set(profileId, { key, uiToken, touchedAt: this.now() });
-    return { token: uiToken, idleMs: this.idleMs };
+  // keepToken: a vault opened along with another one must not sign out the pages that already read it.
+  open(profileId, key, { stay = STAY_DEFAULT, keepToken = false } = {}) {
+    const current = keepToken ? this.session(profileId) : null;
+    const uiToken = current?.key.equals(key) ? current.uiToken : crypto.randomBytes(32).toString("base64url");
+    this.unlocked.set(profileId, { key, uiToken, stay, openedAt: this.now(), touchedAt: this.now() });
+    return { token: uiToken, idleMs: this.idleMs, stay };
+  }
+
+  // The choice is sealed with the master key: an edited file cannot make the next unlock last longer. The clear copy only preselects.
+  savedStay(key, vault) {
+    try { return validStay(open(key, vault.stay)); } catch { return null; }
+  }
+
+  async saveStay(profileId, key, stay) {
+    const vault = await this.currentVault(profileId, key);
+    if (this.savedStay(key, vault) === stay && vault.stayHint === stay) return;
+    await this.write(profileId, { ...vault, stay: sealWithMaster(key, stay), stayHint: stay });
+  }
+
+  // Set apart from the other vaults. Only a sealed "no" lets a vault open along with another: erasing it closes, never opens.
+  // The clear copy only lists the vault before any password is typed.
+  savedApart(key, vault) {
+    try { return open(key, vault.apart) !== false; } catch { return true; }
+  }
+
+  // The first time a vault is opened by itself, or named, writes its setting.
+  async saveApartOnce(profileId, key) {
+    const vault = await this.currentVault(profileId, key);
+    try { if (typeof open(key, vault.apart) === "boolean") return; } catch {}
+    const isApart = Boolean(vault.isApart);
+    await this.write(profileId, { ...vault, isApart, apart: sealWithMaster(key, isApart) });
+  }
+
+  // From an unlocked page: how long this vault stays open, and whether other vaults may open it.
+  /** @param {string} profileId @param {string} token @param {{ stay?: string, isApart?: boolean }} [choice] */
+  async updateStay(profileId, token, { stay, isApart } = {}) {
+    this.requireUi(profileId, token);
+    return this.serial(profileId, async () => {
+      const state = this.requireUi(profileId, token);
+      if (validStay(stay)) {
+        await this.saveStay(profileId, state.key, stay);
+        Object.assign(state, { stay, openedAt: this.now() });
+      }
+      if (typeof isApart === "boolean") {
+        const vault = await this.currentVault(profileId, state.key);
+        if (Boolean(vault.isApart) !== isApart || this.savedApart(state.key, vault) !== isApart) await this.write(profileId, { ...vault, isApart, apart: sealWithMaster(state.key, isApart) });
+      }
+      await this.log(profileId, { action: "settings", actor: "fondateur" });
+      return this.status(profileId, token);
+    });
+  }
+
+  // Tries a password given for another vault: no throttle and no log line when it simply is not this vault's.
+  async openAlong(profileId, password, { stay = null, isNamed = false } = {}) {
+    const vault = await this.read(profileId);
+    const key = await deriveKey(String(password || ""), vault.kdf.salt, vault.kdf);
+    if (!opensVault(key, vault)) { key.fill(0); return null; }
+    if (!isNamed && this.savedApart(key, vault)) {
+      key.fill(0);
+      // The file said otherwise: put it back, so that the unlock window offers its box again.
+      if (!vault.isApart) await this.serial(profileId, async () => this.write(profileId, { ...await this.read(profileId), isApart: true }));
+      return { isApart: true };
+    }
+    return this.openWith(profileId, key, { stay, keepToken: true });
   }
 
   async setup(profileId, password) {
@@ -195,7 +264,7 @@ export class VaultService {
       const salt = crypto.randomBytes(16).toString("base64");
       const kdf = { name: "scrypt", salt, N: this.kdf.N, r: this.kdf.r, p: this.kdf.p, keyLen: 32 };
       const key = await deriveKey(password, salt, kdf);
-      await this.write(profileId, { version: 1, kdf, check: sealWithMaster(key, CHECK), inbox: inboxKeys(key), entries: [], createdAt: new Date(this.now()).toISOString() });
+      await this.write(profileId, { version: 1, kdf, check: sealWithMaster(key, CHECK), apart: sealWithMaster(key, false), inbox: inboxKeys(key), entries: [], createdAt: new Date(this.now()).toISOString() });
       await this.log(profileId, { action: "setup", actor: "fondateur" });
       return this.open(profileId, key);
     });
@@ -217,10 +286,14 @@ export class VaultService {
     return key;
   }
 
-  async unlock(profileId, password) {
+  async unlock(profileId, password, { stay = null } = {}) {
     const vault = await this.read(profileId);
     if (!vault) throw vaultError("No vault: create one first.", 404);
     const key = await this.masterKey(profileId, vault, password, { action: "unlock-failed" });
+    return this.openWith(profileId, key, { stay });
+  }
+
+  openWith(profileId, key, { stay = null, keepToken = false } = {}) {
     // One step, from the check of the key to the session: the password may have been replaced while this waited for its turn.
     return this.serial(profileId, async () => {
       await this.currentVault(profileId, key);
@@ -229,9 +302,15 @@ export class VaultService {
       await this.recoverEntries(profileId, key).catch(() => this.log(profileId, { action: "recover-failed", actor: "Noyau" }));
       // A damaged inbox never keeps the founder out: its entries stay pending.
       await this.openInboxOf(profileId, key).catch(() => this.log(profileId, { action: "pending-merge-failed", actor: "fondateur" }));
-      await this.currentVault(profileId, key);
-      return this.open(profileId, key);
-    }).catch((error) => { key.fill(0); throw error; });
+      const chosen = validStay(stay) || this.savedStay(key, await this.currentVault(profileId, key)) || STAY_DEFAULT;
+      if (validStay(stay)) await this.saveStay(profileId, key, chosen);
+      await this.saveApartOnce(profileId, key);
+      return this.open(profileId, key, { stay: chosen, keepToken });
+    }).catch((error) => { key.fill(0); throw error; }).then(async (opened) => {
+      // The vault is open and its session holds the key: what waited for it must not undo that.
+      await Promise.resolve().then(() => this.onUnlock?.(profileId)).catch((error) => console.warn("vault: resuming after an unlock failed:", error?.message));
+      return opened;
+    });
   }
 
   // The vault as it is now, for a key computed earlier: nothing is written nor opened with one that was replaced since.
@@ -254,10 +333,14 @@ export class VaultService {
         const data = entry.data ? readable(oldKey, entry) : null;
         return data ? { ...entry, data: sealWithMaster(key, data) } : entry;
       });
-      await this.write(profileId, { ...vault, ...this.resealInbox(vault, oldKey, key), kdf, check: sealWithMaster(key, CHECK), entries });
+      const stay = this.savedStay(oldKey, vault) || STAY_DEFAULT;
+      // A vault never opened by itself or by name stays without a setting.
+      const isApart = Boolean(vault.isApart) || (Boolean(vault.apart) && this.savedApart(oldKey, vault));
+      const apart = vault.apart || vault.isApart ? { isApart, apart: sealWithMaster(key, isApart) } : {};
+      await this.write(profileId, { ...vault, ...this.resealInbox(vault, oldKey, key), kdf, check: sealWithMaster(key, CHECK), entries, stay: sealWithMaster(key, stay), stayHint: stay, ...apart });
       await this.log(profileId, { action: "password-changed", actor: "fondateur" });
       this.lock(profileId);
-      return this.open(profileId, key);
+      return this.open(profileId, key, { stay });
     });
   }
 
@@ -682,7 +765,11 @@ export class VaultService {
   // Writes the value directly into the .env of the agent's project: it never goes through its output.
   async inject(profileId, { entry: ref, name, envKey, file = ".env", cwd, agent = null }) {
     const state = this.session(profileId);
-    if (!state) throw locked();
+    if (!state) {
+      // Without a vault there is nothing to unlock: the founder is not asked.
+      if (!await this.read(profileId)) throw vaultError("This project has no vault yet: nothing to inject. Request the secret with `request`, or tell the founder.", 404);
+      throw locked();
+    }
     if (!cwd) throw vaultError("Unknown calling agent: run the command from a Noyau agent.", 403);
     if (!ENV_KEY.test(String(envKey || ""))) throw vaultError("Invalid variable name (letters, digits, _).");
     if (!ENV_FILE.test(path.basename(String(file)))) throw vaultError("Only .env, .env.local, .env.production… files are accepted.");

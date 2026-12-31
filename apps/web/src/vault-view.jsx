@@ -12,6 +12,15 @@ import { DeletedList, DeleteEntryDialog, ExposedNotice, PreviousValuesDialog, de
 import { onVaultEntryAsked, takeVaultEntry } from "./vault-entry-target.js";
 import { TodoCardMenu } from "./todo-card-menu.jsx";
 
+// The duration controls load only once a vault is on screen.
+const stayPart = (name) => React.lazy(() => import("./vault-stay.jsx").then((parts) => ({ default: parts[name] })));
+const StayField = stayPart("StayField");
+const VaultChoice = stayPart("VaultChoice");
+const VaultStayDialog = stayPart("VaultStayDialog");
+const openUntilText = (until) => (until
+  ? tr("vault.openForAgentsUntil", new Date(until).toLocaleTimeString(LOCALE, { hour: "2-digit", minute: "2-digit" }))
+  : tr("vault.openForAgentsUntilRestart"));
+
 // Vault session tokens, one per project: in memory only, lost on page reload.
 const sessions = new Map();
 export const vaultSessions = sessions;
@@ -22,29 +31,67 @@ const formatBytes = (bytes) => bytes >= 1024 * 1024 ? tr("common.mb", (bytes / (
 
 const when = (value) => value ? new Date(value).toLocaleString(LOCALE, { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" }) : "";
 
+// Keeps the tokens of the vaults one password opened together.
+function keepOpened(reply) {
+  for (const other of reply.opened || []) sessions.set(other.projectId, other.token);
+}
+
 export function LockScreen({ initialized, projectName, onOpen, call }) {
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [status, setStatus] = useState(null);
+  const [stay, setStay] = useState("");
+  const [isForAll, setIsForAll] = useState(false);
+  const [include, setInclude] = useState([]);
+  const [partial, setPartial] = useState(null);
+  const callRef = useRef(call);
+  callRef.current = call;
+  const readStatus = useCallback(() => (initialized ? callRef.current("/status").then(setStatus, () => {}) : undefined), [initialized]);
+  useEffect(() => { readStatus(); }, [readStatus]);
+  const chosen = stay || status?.stay || "15m";
+  const unset = (status?.apart || []).filter((other) => other.isUnset).map((other) => other.projectId);
+  const choose = (ids, on) => setInclude((current) => [...current.filter((id) => !ids.includes(id)), ...(on ? ids : [])]);
   const submit = async (event) => {
     event.preventDefault();
     setError("");
     if (!initialized && password !== confirm) return setError(tr("vault.twoPasswordsDoNotMatch"));
     setBusy(true);
-    try { onOpen(await call(initialized ? "/unlock" : "/setup", { method: "POST", body: JSON.stringify({ password }) })); }
-    catch (failure) { setError(failure.message); }
+    try {
+      const reply = await call(initialized ? "/unlock" : "/setup", { method: "POST", body: JSON.stringify(initialized ? { password, ...(stay ? { stay } : {}), isForAll, include } : { password }) });
+      keepOpened(reply);
+      if (reply.otherPassword?.length || reply.apart?.some((other) => other.wasUnmarked)) setPartial(reply); else onOpen(reply);
+    } catch (failure) { setError(failure.message); }
     finally { setBusy(false); setPassword(""); setConfirm(""); }
   };
+  const lockNow = async () => {
+    try { await call("/lock", { method: "POST" }); sessions.clear(); await readStatus(); }
+    catch (failure) { setError(failure.message); }
+  };
+  if (partial) return <section className="vault-lock" data-testid="vault-other-password">
+    <h2>{tr("vault.vaultOpen")}</h2>
+    {partial.otherPassword?.length > 0 && <p>{tr("vault.otherPassword", partial.otherPassword.join(", "))}</p>}
+    {partial.apart?.some((other) => other.wasUnmarked) && <p>{tr("vault.keptClosed", partial.apart.filter((other) => other.wasUnmarked).map((other) => other.name).join(", "))}</p>}
+    <button type="button" className="vault-primary" autoFocus onClick={() => onOpen(partial)}>{tr("common.continue")}</button>
+  </section>;
   return <form className="vault-lock" onSubmit={submit}>
     <div className="vault-lock-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><rect x="4" y="10" width="16" height="11" rx="2" /><path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3" /></svg></div>
     <h2>{initialized ? tr("vault.vaultLocked") : tr("vault.createVault")}</h2>
     <p className="vault-lock-project">{projectName}</p>
-    <p>{initialized ? tr("vault.enterProjectsMasterPasswordView") : tr("vault.chooseMasterPasswordProjectsVault")}</p>
+    <p>{status?.isOpen ? openUntilText(status.openUntil) : initialized ? tr("vault.onePasswordOpensAll") : tr("vault.chooseMasterPasswordProjectsVault")}</p>
     <input type="password" autoComplete={initialized ? "current-password" : "new-password"} placeholder={tr("vault.masterPassword")} value={password} onChange={(event) => setPassword(event.target.value)} autoFocus />
     {!initialized && <input type="password" autoComplete="new-password" placeholder={tr("vault.confirmPasswordInfinitive")} value={confirm} onChange={(event) => setConfirm(event.target.value)} />}
+    {initialized && status && <React.Suspense fallback={null}>
+      <StayField value={chosen} onChange={setStay} />
+      {status.vaultCount > 1 && <VaultChoice text={tr("vault.useForAll")} checked={isForAll} onChange={setIsForAll} />}
+      {unset.length > 0 && <p className="vault-first-opening">{tr("vault.firstOpening")}</p>}
+      {unset.length > 1 && <VaultChoice text={tr("vault.alsoOpenAll", unset.length)} checked={unset.every((id) => include.includes(id))} onChange={(on) => choose(unset, on)} />}
+      {(status.apart || []).map((other) => <VaultChoice key={other.projectId} text={tr("vault.alsoOpen", other.name)} checked={include.includes(other.projectId)} onChange={(on) => choose([other.projectId], on)} />)}
+    </React.Suspense>}
     {error && <div className="vault-error">{error}</div>}
     <button type="submit" className="vault-primary" disabled={busy || !password}>{busy ? tr("common.verifying") : initialized ? tr("vault.unlock") : tr("vault.createVault")}</button>
+    {status?.openCount > 0 && <button type="button" onClick={lockNow}>{status.openCount > 1 ? tr("vault.lockAll") : tr("vault.lockNow")}</button>}
   </form>;
 }
 
@@ -218,26 +265,28 @@ export default function VaultView({ api, project }) {
   const [deleting, setDeleting] = useState(null);
   const [previousOf, setPreviousOf] = useState(null);
   const [error, setError] = useState("");
+  const [isChoosingStay, setIsChoosingStay] = useState(false);
   const [now, setNow] = useState(Date.now());
   const lockAt = useRef(0);
 
-  const relock = useCallback(() => { sessions.delete(project.id); setBitwarden(null); setEntries([]); setKept([]); setDeleting(null); setPreviousOf(null); setLog([]); setEditing(null); setStatus((current) => current ? { ...current, unlocked: false } : current); }, []);
+  const relock = useCallback(() => { sessions.delete(project.id); setIsChoosingStay(false); setBitwarden(null); setEntries([]); setKept([]); setDeleting(null); setPreviousOf(null); setLog([]); setEditing(null); setStatus((current) => current ? { ...current, unlocked: false } : current); }, []);
   const call = useCallback(async (path, options = {}) => {
     try {
       const token = sessions.get(project.id);
       const send = (url) => api(base + url, { ...options, headers: { ...(options.headers || {}), ...(token ? { "X-Noyau-Vault": token } : {}) } });
       const result = await withKeptRoom(send, path);
-      if (token) lockAt.current = Date.now() + (status?.idleMs || 15 * 60_000);
+      if (token && (status?.stay || "15m") === "15m") lockAt.current = Date.now() + (status?.idleMs || 15 * 60_000);
       return result;
     } catch (failure) { if (failure.status === 423) relock(); throw failure; }
-  }, [api, base, project.id, relock, status?.idleMs]);
+  }, [api, base, project.id, relock, status?.idleMs, status?.stay]);
 
   const load = useCallback(async () => {
     try {
       const next = await call("/status");
       setStatus(next);
       if (!next.unlocked) { sessions.delete(project.id); return; }
-      lockAt.current = Date.parse(next.lockAt);
+      lockAt.current = next.lockAt ? Date.parse(next.lockAt) : 0;
+      setNow(Date.now());
       const [current, previous] = await Promise.all([call("/entries"), call("/kept").catch((failure) => { setError(failure.message); return {}; })]);
       setEntries(current.entries || []);
       setKept(previous.kept || []);
@@ -266,7 +315,7 @@ export default function VaultView({ api, project }) {
     .sort((a, b) => Number(Boolean(b.requestedBy)) - Number(Boolean(a.requestedBy)) || a.service.localeCompare(b.service));
 
   if (!status) return <div className="vault-view">{error ? <div className="vault-error">{error}</div> : <NoyauLoading size={36} label={tr("common.loading")}/>}</div>;
-  if (!status.unlocked) return <div className="vault-view"><RefusedSaves saves={refused} /><LockScreen initialized={status.initialized} projectName={project.name} call={call} onOpen={(result) => { sessions.set(project.id, result.token); lockAt.current = Date.now() + result.idleMs; load(); }} /></div>;
+  if (!status.unlocked) return <div className="vault-view"><RefusedSaves saves={refused} /><LockScreen initialized={status.initialized} projectName={project.name} call={call} onOpen={(result) => { sessions.set(project.id, result.token); load(); }} /></div>;
 
   const remaining = Math.max(0, Math.round((lockAt.current - now) / 1000));
   const remove = async (entry, { permanent }) => {
@@ -288,7 +337,8 @@ export default function VaultView({ api, project }) {
   const orShow = (work) => async (record) => { try { await work(record); } catch (failure) { setError(failure.message); } };
   const deleted = deletedEntries(kept);
   const previousValues = (id) => kept.filter((record) => record.entryId === id && !record.isDeleted);
-  const lock = async () => { try { await call("/lock", { method: "POST" }); } catch {} relock(); };
+  const lock = async () => { try { await call("/lock", { method: "POST" }); sessions.clear(); } catch {} relock(); };
+  const left = `${remaining >= 3600 ? `${Math.floor(remaining / 3600)}:` : ""}${String(Math.floor(remaining / 60) % 60).padStart(remaining >= 3600 ? 2 : 1, "0")}:${String(remaining % 60).padStart(2, "0")}`;
 
   return <div className="vault-view">
     <div className="vault-toolbar">
@@ -305,8 +355,8 @@ export default function VaultView({ api, project }) {
           <button type="button" onClick={() => setBitwarden({ entries: readableEntries, name: project.name })}>{tr("vault.bitwardenExportAll")}</button>
         </TodoCardMenu>}
       </>}
-      <span className="vault-timer" title={tr("vault.locksAutomaticallyAfter15Min")}>{tr("vault.locks", `${Math.floor(remaining / 60)}:${String(remaining % 60).padStart(2, "0")}`)}</span>
-      <button type="button" onClick={lock}>{tr("vault.lock")}</button>
+      <button type="button" className="vault-timer" title={tr("vault.howLongOpen")} onClick={() => setIsChoosingStay(true)}>{status.stay === "restart" ? tr("vault.openUntilRestart") : tr("vault.locks", left)}</button>
+      <button type="button" onClick={lock}>{status.openCount > 1 ? tr("vault.lockAll") : tr("vault.lockNow")}</button>
     </div>
     <RefusedSaves saves={refused} />
     {error && <div className="vault-error" onClick={() => setError("")}>{error}</div>}
@@ -345,6 +395,7 @@ export default function VaultView({ api, project }) {
     </>}
     {bitwarden && <BitwardenExportSheet entries={bitwarden.entries} name={bitwarden.name} call={call} onClose={() => setBitwarden(null)} />}
     {deleting && <DeleteEntryDialog key={deleting.id} entry={deleting} onDelete={(choice) => remove(deleting, choice)} onClose={() => setDeleting(null)} />}
+    {isChoosingStay && <React.Suspense fallback={null}><VaultStayDialog status={status} call={call} onSaved={load} onClose={() => setIsChoosingStay(false)} /></React.Suspense>}
     {previousOf && <PreviousValuesDialog key={previousOf.id} entry={entries.find((entry) => entry.id === previousOf.id) || previousOf} records={previousValues(previousOf.id)} call={call} onRestore={restore} onForget={() => forget(previousOf.id)} onClose={() => setPreviousOf(null)} />}
     {tab === "deleted" && <DeletedList records={deleted} onRestore={orShow(restore)} onForget={orShow((record) => forget(record.entryId))} />}
     {tab === "transfer" && <VaultTransferPanel call={call} onImported={load} />}

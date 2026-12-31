@@ -43,6 +43,13 @@ Not supported: two-step login other than an authenticator app, bitwarden.com whe
 
 A scheduled encrypted export was considered as the fallback, but the vault key only exists while the vault is unlocked, so a schedule could only run while someone has it open. Use the encrypted export by hand instead.
 
+## How long a vault stays open
+
+- 15 minutes without use, 8 hours, or until Noyau restarts. The key is only in memory.
+- One password opens every vault of its owner that uses it. A vault is opened along with another only if its sealed setting says so; a vault set apart, or without the setting, waits for its own box.
+- The duration and the apart setting are sealed with the master key, so editing the file cannot widen them. Known limit: someone who can write in the vault folder can put back a whole older copy of a vault file, with the older settings.
+- Known limit: the vaults tried along with another one do not count towards the wrong-password limit.
+
 ## Audit and privacy
 
 - Project vault log: `import` (format, added, updated, skipped), `export` (format, entries), `reauth-failed`, `settings`.

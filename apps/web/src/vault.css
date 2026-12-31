@@ -1,8 +1,9 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 .vault-view { padding: 4px 0 32px; max-width: 1100px; font-size: 13px; display: grid; gap: 14px; color: var(--text); }
-.vault-view button, .vault-view select, .vault-view input, .vault-view textarea { font: inherit; font-size: 13px; color: var(--text); background: var(--surface-2); border: 1px solid var(--line); border-radius: 8px; padding: 7px 11px; }
+/* The switch and the duration choice keep their own look. */
+.vault-view button:where(:not(.nyp-switch, .nyp-segmented > button)), .vault-view select, .vault-view input, .vault-view textarea { font: inherit; font-size: 13px; color: var(--text); background: var(--surface-2); border: 1px solid var(--line); border-radius: 8px; padding: 7px 11px; }
 .vault-view button { cursor: pointer; }
-.vault-view button:hover { border-color: var(--green); }
+.vault-view button:where(:not(.nyp-switch, .nyp-segmented > button)):hover { border-color: var(--green); }
 .vault-view button:disabled { opacity: .55; cursor: default; }
 .vault-view .vault-primary { background: var(--green); color: var(--bg); border-color: var(--green); font-weight: 600; }
 .vault-view .danger:hover { border-color: var(--red); color: var(--red); }
@@ -14,6 +15,12 @@
 .vault-view .vault-lock-project { margin-top: -6px; color: var(--green); font-size: 13px; }
 .vault-lock p { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.5; }
 .vault-lock-icon svg { width: 40px; height: 40px; stroke: var(--green); stroke-width: 1.6; stroke-linecap: round; }
+.vault-stay { margin: 0; padding: 0; border: 0; min-width: 0; display: grid; gap: var(--ny-space-2); text-align: left; }
+.vault-stay legend { padding: 0 0 var(--ny-space-2); font-weight: 600; }
+.vault-stay p { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.5; }
+.vault-choice { display: flex; align-items: center; justify-content: space-between; gap: var(--ny-space-3); text-align: left; }
+.vault-lock .vault-first-opening { text-align: left; }
+.vault-stay-body { display: grid; gap: var(--ny-space-4); font-size: 13px; }
 
 .vault-toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .vault-toolbar button, .vault-toolbar input { height: 32px; min-height: 32px; padding: 0 12px; display: inline-flex; align-items: center; }
@@ -103,7 +110,7 @@
   .vault-secret-name { grid-column: 1 / -1; }
   .vault-card-actions button, .vault-secret button, .vault-toolbar button, .vault-toolbar input, .vault-editor input, .vault-editor-actions button, .vault-view .vault-link { min-height: 40px; height: 40px; }
   .vault-toolbar button, .vault-toolbar input { min-height: 40px; height: 40px; }
-  .vault-lock input, .vault-lock button { min-height: var(--ny-control-touch); }
+  .vault-lock input, .vault-lock button:where(:not(.nyp-switch, .nyp-segmented > button)) { min-height: var(--ny-control-touch); }
   .vault-card-actions button, .vault-view .vault-menu .todo-card-menu-trigger { min-height: 40px; height: 40px; }
   .vault-view .vault-menu .todo-card-menu-trigger { width: 40px; }
   .vault-menu-panel button { min-height: 44px; }

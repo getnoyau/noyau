@@ -69,7 +69,7 @@ test("inject writes the value in the agent's ignored .env and never returns it",
   assert.equal(await fs.readFile(path.join(project, ".env"), "utf8"), "OTHER=1\nZERNIO_KEY=\"ab c\\\"d\"\n");
   await assert.rejects(vault.inject("p", { entry: "zernio", name: "api key", envKey: "X", file: "../.env", cwd: project }), /project folder/);
   await assert.rejects(vault.inject("p", { entry: "zernio", name: "api key", envKey: "X", file: "config.js", cwd: project }), /\.env/);
-  await assert.rejects(vault.inject("other", { entry: "zernio", name: "api key", envKey: "X", cwd: project }), (error) => error.statusCode === 423);
+  await assert.rejects(vault.inject("other", { entry: "zernio", name: "api key", envKey: "X", cwd: project }), (error) => error.statusCode === 404);
   await assert.rejects(vault.inject("p", { entry: "zernio", name: "api key", envKey: "X", file: ".env.local", cwd: project }), /not gitignored/);
   vault.lock("p");
   await assert.rejects(vault.inject("p", { entry: "zernio", name: "api key", envKey: "X", cwd: project }), (error) => error.statusCode === 423);

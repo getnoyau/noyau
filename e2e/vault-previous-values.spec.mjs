@@ -18,7 +18,12 @@ const PASSWORD = "a made up master password";
 const OLD_KEY = "made-up-old-value-42";
 const text = (name, value) => ({ name, mime: "text/plain", data: Buffer.from(value).toString("base64") });
 let closing = [];
-test.afterEach(async () => { for (const close of closing.reverse()) await close(); closing = []; });
+test.afterEach(async ({ page }) => {
+  // A request still on its way must not find the server closed.
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+  for (const close of closing.reverse()) await close();
+  closing = [];
+});
 
 /** The project's vault screen in front of the real vault routes, on a made-up vault: Stripe edited once, GitHub untouched. */
 async function openVault(page, { theme = "noyau", width = 1280, fill, addressOf = null } = {}) {
@@ -26,7 +31,7 @@ async function openVault(page, { theme = "noyau", width = 1280, fill, addressOf 
   const dataDir = await fs.mkdtemp(path.join(os.tmpdir(), "vault-e2e-"));
   const vault = new VaultService({ dataDir, kdf: { N: 2 ** 10, r: 8, p: 1 } });
   const app = express().use(express.json({ limit: "4mb" })).use((request, _response, next) => { request.profile = { id: "owner" }; next(); });
-  app.use(vaultRoutes({ vault, ownerAccess: { requireOwner: (request) => request.params.id } }));
+  app.use(vaultRoutes({ vault, ownerAccess: { requireOwner: (request) => request.params.id, ownedProjects: () => [{ id: "p1", name: "Atlas" }] } }));
   const server = await new Promise((resolve) => { const listening = app.listen(0, "127.0.0.1", () => resolve(listening)); });
   closing.push(() => fs.rm(dataDir, { recursive: true, force: true }), () => new Promise((resolve) => { server.close(resolve); server.closeAllConnections(); }));
 
@@ -51,7 +56,7 @@ async function openVault(page, { theme = "noyau", width = 1280, fill, addressOf 
     await page.getByRole("button", { name: "Vault", exact: true }).click();
   }
   await page.locator(".vault-lock input").fill(PASSWORD);
-  await page.locator(".vault-lock button").click();
+  await page.locator(".vault-lock button[type=submit]").click();
   const card = (service) => page.locator(".vault-card", { hasText: service });
   await expect(card("Stripe")).toBeVisible();
   return { vault, scope, id, card, menu: async (service, item) => { await card(service).getByRole("button", { name: `${service}: actions` }).or(card(service).locator(".todo-card-menu-trigger")).first().click(); await page.locator(".vault-menu-panel").getByRole("button", { name: item, exact: true }).click(); } };

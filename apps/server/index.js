@@ -171,6 +171,7 @@ import platform from "./platform/index.js";
 import { openInDefaultBrowser } from "./screen-control/open-page.js";
 import { openApp } from "./screen-control/drivers/macos/apps.js";
 import { VaultService } from "./vault.js";
+import { VaultWaiting } from "./vault-waiting.js";
 import { VaultTransfer } from "./vault-transfer/service.js";
 import { PlaybookService } from "./playbooks.js";
 import { AccessSetupService } from "./access-setup.js";
@@ -2902,8 +2903,25 @@ const sweepVaults = () => vault.sweepKept().catch(swallow("vault.sweep-kept", { 
 setTimeout(sweepVaults, 6 * 60 * 1000).unref();
 setInterval(sweepVaults, 24 * 60 * 60 * 1000).unref();
 const ownerAccess = new ProjectOwnerAccess({ projects, projectVisible, primaryProfileId, store });
+const vaultProject = (scope) => scope.replace(/^project-/, "");
+const vaultOwner = (scope) => projects.get(vaultProject(scope))?.profileId || primaryProfileId;
+const vaultWaiting = new VaultWaiting({
+  ownerOf: vaultOwner,
+  ask: (owner, scope) => void inboxNotify(owner, { kind: "agent", title: "Unlock your vault", body: "Some work is waiting for it. One unlock opens every vault that has the same password.", tag: `vault-unlock-${Date.now()}`, group: "vault-unlock", url: `/?view=projects&project=${encodeURIComponent(vaultProject(scope))}&tab=vault` }).catch(swallow("vault.ask-unlock")),
+  isProject: (scope) => Boolean(projects.get(vaultProject(scope))),
+  isAgent: (id) => sessionIdsOfAgent(id).length > 0,
+  hasWork: (scope) => accessSetups.waitingForVault().some((setup) => setup.projectId === vaultProject(scope)),
+  resume: (scope, agents) => {
+    void accessSetups.resumeVault(vaultProject(scope)).catch(swallow("access-setup.vault-resume"));
+    void playbooks.vaultChanged(vaultProject(scope)).catch(swallow("playbooks.vault-unlock"));
+    for (const id of agents.map((agent) => sessionIdsOfAgent(agent)[0]).filter(Boolean)) void threadService.send(vaultOwner(scope), id, { message: "[Noyau] The vault of this project is open: go on where it stopped you.", full: true, callerName: "Noyau" }).catch(swallow("vault.resume-agent"));
+  },
+});
+// The inbox drops a tag it already holds: each request has its own, and the group keeps a single item.
+setInterval(() => vaultWaiting.remind(), 15 * 60_000).unref();
+vault.onUnlock = (scope) => { if (scope.startsWith("project-")) vaultWaiting.opened(scope); };
 const vaultTransfer = new VaultTransfer({ vault, audit: ({ profileId, action, projectId, details }) => adminAudit.record({ actorId: profileId, action, targetId: projectId, details }) });
-app.use(vaultRoutes({ vault, transfer: vaultTransfer, passkeys: passkeyAuth, relyingParty, ownerAccess, secretsProtected: (meta) => guardrailsOf(meta).secrets }));
+app.use(vaultRoutes({ vault, transfer: vaultTransfer, passkeys: passkeyAuth, relyingParty, ownerAccess, secretsProtected: (meta) => guardrailsOf(meta).secrets, waiting: vaultWaiting }));
 app.use(googleRoutes({ connect: googleConnect, tools: googleTools, store, ownedProjects: (profileId) => Object.entries(projects.all()).filter(([, project]) => ownerAccess.ownedBy(project, profileId)).map(([id, project]) => ({ id, name: project.name || id })) }));
 const pluginAgentDeps = {
   plugins, isAdmin: (profileId) => profileService.isAdmin(profileId),
@@ -2992,8 +3010,9 @@ const accessSetups = await new AccessSetupService({
       return outcome;
     },
     notify: ({ status, error, origins }, { id, projectId, profileId, service }) => {
+      if (status === "vault-locked") return vaultWaiting.add(vaultScope(projectId));
       const { name } = accessService(service);
-      const text = { "vault-locked": [`Unlock the vault to finish ${name}`, "The key is saved. Noyau checks it as soon as the vault is open."], connected: [`${name} is connected`, "The key works. It is in the project's vault."], failed: [`${name} is not connected`, error] }[status];
+      const text = { connected: [`${name} is connected`, "The key works. It is in the project's vault."], failed: [`${name} is not connected`, error] }[status];
       if (!text) return null;
       const [origin] = origins;
       const url = origin.kind === "playbook" ? `/?view=playbooks&project=${encodeURIComponent(projectId)}&run=${encodeURIComponent(origin.run)}` : `/?view=${encodeURIComponent(`plugin:${origin.plugin}/${plugins.entry(origin.plugin)?.manifest?.contributes?.views?.[0]?.id || ""}`)}`;
@@ -3001,6 +3020,7 @@ const accessSetups = await new AccessSetupService({
     },
   },
 }).load();
+for (const setup of accessSetups.waitingForVault()) vaultWaiting.add(vaultScope(setup.projectId));
 // The live sessions of an agent: an engine switch or a restart gives it another one that names it.
 function sessionIdsOfAgent(agentId) {
   return Object.entries(store.all()).filter(([id, meta]) => !meta?.archived && (id === agentId || meta?.agentId === agentId || (meta?.agentAliases || []).includes(agentId) || meta?.migratedFrom === agentId)).map(([id]) => id);
