@@ -1,0 +1,6 @@
+{
+  "kind": "patch",
+  "en": [
+    "A check of which pages answer without signing in no longer fails at random."
+  ]
+}

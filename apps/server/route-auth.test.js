@@ -55,7 +55,8 @@ test("routes: only the reviewed surface answers before the session check, the re
   const server = await startServer(t, { env: { NODE_OPTIONS: `--import ${path.join(root, "apps/server/test-support/route-recorder.mjs")}`, NOYAU_ROUTE_DUMP: dump } });
   process.kill(server.pid, "SIGUSR2");
   let routes = null;
-  for (let i = 0; i < 50 && !routes; i += 1) { routes = await fs.readFile(dump, "utf8").then(JSON.parse, () => null); if (!routes) await new Promise((r) => setTimeout(r, 100)); }
+  // A half-written dump does not parse yet: read it again.
+  for (let i = 0; i < 50 && !routes; i += 1) { routes = await fs.readFile(dump, "utf8").then(JSON.parse).catch(() => null); if (!routes) await new Promise((r) => setTimeout(r, 100)); }
   assert.ok(routes?.gateSeq !== null, "session check found");
   assert.ok(routes.routes.length > 600, `routes recorded: ${routes.routes.length}`);
   const unreviewed = routes.routes.filter((route) => route.public && !publicPath(route) && route.method !== "CONNECT").map((route) => `${route.method} ${route.path}`);
