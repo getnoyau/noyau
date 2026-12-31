@@ -15,6 +15,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(NoyauBillingPlugin.class);
         registerPlugin(NoyauSharePlugin.class);
         registerPlugin(NoyauPairingPlugin.class);
+        registerPlugin(NoyauSocketPlugin.class);
         registerPlugin(NoyauLiveUiPlugin.class);
         registerPlugin(NoyauLiveWidgetPlugin.class);
         super.onCreate(state);
