@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import { SERVER_SESSIONS_KEY } from "./known-servers.js";
+
 // Web browsers authenticate with the HttpOnly session cookie only: a token in localStorage would be readable by any XSS.
 // The native app (Capacitor) still keeps one, because its requests go to a remote server through the native HTTP stack.
 const KEYS = ["noyau:token", "token"];
@@ -23,8 +25,15 @@ export function forgetWebSessionToken(storage = globalThis.localStorage, native 
   try { for (const key of KEYS) storage?.removeItem(key); } catch { /* optional storage */ }
 }
 
-// Native sign-out: the bearer token and the cookies kept for this server's Noyau Connect channel go, or the next launch signs back in.
+// Native sign-out: the bearer token, every copy of it kept for another port of the computer, and the cookies kept for
+// this server's Noyau Connect channel go, or the next launch signs back in. The server may not have heard the sign-out.
 export function forgetNativeCredentials(origin, storage = globalThis.localStorage) {
+  try {
+    const tokens = new Set(KEYS.map((key) => storage?.getItem(key)).filter(Boolean));
+    const kept = JSON.parse(storage?.getItem(SERVER_SESSIONS_KEY) || "{}");
+    const others = Object.entries(kept || {}).filter(([, session]) => !tokens.has(session?.token));
+    if (others.length !== Object.keys(kept || {}).length) storage.setItem(SERVER_SESSIONS_KEY, JSON.stringify(Object.fromEntries(others)));
+  } catch { /* optional storage */ }
   try {
     for (const key of KEYS) storage?.removeItem(key);
     const jar = JSON.parse(storage?.getItem("noyau:home-cookies") || "{}");

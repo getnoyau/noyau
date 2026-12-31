@@ -3,6 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { adoptSameComputer, otherPortOfSameComputer, otherPortOrigin } from "./same-computer.js";
 import { rememberServer, serverSession, switchServerSession } from "./known-servers.js";
+import { forgetNativeCredentials } from "./session-token.js";
 
 const A = "https://192.168.1.8:4243";
 const B = "https://192.168.1.8:4242";
@@ -83,3 +84,18 @@ test("a measure that never answers ends", async () => {
   const pairing = { measure: () => new Promise(() => {}), pin: async () => {} };
   assert.equal(await adoptSameComputer(B, { pairing, current: B, storage, timeoutMs: 20 }), false);
 });
+
+// Signed out while the network was cut: the server never revoked the token, so no copy of it may remain.
+for (const [from, then] of [[B, A], [A, B]]) {
+  test(`signing out on ${new URL(from).port} leaves no session for ${new URL(then).port}`, async () => {
+    const storage = paired(B);
+    const { pairing } = phone({ [A]: KEY, [B]: KEY });
+    await adoptSameComputer(B, { pairing, current: B, storage });
+    switchServerSession(B, A, storage);
+    switchServerSession(A, from, storage);
+    forgetNativeCredentials(from, storage);
+    switchServerSession(from, then, storage);
+    await adoptSameComputer(then, { pairing, current: then, storage });
+    assert.equal(serverSession(then, then, storage), null);
+  });
+}
