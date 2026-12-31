@@ -12,7 +12,8 @@ import { CHANGED_FRACTION, STALE_TARGET, changedFraction, hasChanged, targetBox 
 import { parseCombo } from "./keys.js";
 import { behindListRefusal, controlsNamed, isBehindList, isSignIn, isUnplaced, labelsSeen, rankOf, shownPage, signsInAt, unplacedRefusal } from "./labels.js";
 import { noteShown } from "../mission-browser/secret-mask.js";
-import { NOT_A_PASSWORD_FIELD } from "../mission-browser/secrets.js";
+import { ADDRESS_LOST, NOT_IN_FRAME } from "../mission-browser/fill-site.js";
+import { CODE_FIELD_KINDS, CODE_FIELD_UNSEEN, NOT_A_CODE_FIELD, NOT_A_PASSWORD_FIELD } from "../mission-browser/secrets.js";
 import { CANCEL_POWER, focusToCancel, isCancel, isPowerChord, isPowerDialog } from "./power-choices.js";
 import { POWER_STILL_OPEN, PowerGuard } from "./power-guard.js";
 import { StopWindow } from "./stop-window.js";
@@ -1017,11 +1018,13 @@ export class ScreenSession {
   // even a password field. The value never enters the log, a step or a reply. Same guards as any other action.
   // isPasswordOnly: nothing is typed unless the field that has the focus is a password field.
   // assertPlace(address): throws when this page may not get the value; asked last, for the click or the wait can change the page.
+  // isCode: a sign-in code, only into a field of one line, in a browser where the focused field has been proven to read right.
   // note: the entry and its site, for the log.
-  fillSecretAt(point, value, { isPasswordOnly = false, assertPlace = null, note = "" } = {}) {
+  fillSecretAt(point, value, { isPasswordOnly = false, isCode = false, assertPlace = null, note = "" } = {}) {
     const run = this.queue.then(async () => {
       this.assertCanAct("agent");
       this.assertResumed();
+      if (isCode && !(assertPlace && await this.isFieldProven())) throw httpError(CODE_FIELD_UNSEEN, 409);
       this.task.end("action");
       const turn = this.turn;
       this.screen = await this.driver.size();
@@ -1038,7 +1041,11 @@ export class ScreenSession {
           await pause(FOCUS_SETTLE_MS);
         }
         if (isPasswordOnly && !await this.driver.isPasswordFocused().catch(unreadable)) throw httpError(NOT_A_PASSWORD_FIELD, 403);
-        if (assertPlace) assertPlace((await this.driver.readPage?.().catch(() => null))?.url || "");
+        if (assertPlace) {
+          const url = (await this.driver.readPage?.().catch(() => null))?.url || "";
+          assertPlace(url);
+          await this.assertFieldPlace(url, assertPlace, { isCode });
+        }
         check();
         await this.driver.type(String(value), async () => check());
         this.logStep("agent", "fill-secret", note ? { note } : {});
@@ -1051,6 +1058,28 @@ export class ScreenSession {
     });
     this.queue = run.catch(() => {});
     return run;
+  }
+
+  // Whether the driver's word on the focused field was checked in the browser in front.
+  async isFieldProven() {
+    return Boolean(this.driver.focusedField && await this.driver.isFieldProven?.().catch(unreadable));
+  }
+
+  // The address of the page says nothing of a frame of another site inside it: every document around the field is held to the entry's site.
+  // In a browser not proven yet a value of the vault keeps the check of the page alone, unless a frame of another site is seen.
+  async assertFieldPlace(url, assertPlace, { isCode }) {
+    const isProven = await this.isFieldProven();
+    if (isCode && !isProven) throw httpError(CODE_FIELD_UNSEEN, 409);
+    const field = await this.driver.focusedField?.().catch(() => null);
+    const sites = Array.isArray(field?.sites) ? field.sites : [];
+    for (const site of sites) {
+      try { assertPlace(site); } catch { throw httpError(NOT_IN_FRAME, 403); }
+    }
+    if (!isProven) return;
+    // Nothing focused, a field outside the page, or another page than the one just read.
+    if (sites.at(-1) !== new URL(url).origin) throw httpError(ADDRESS_LOST, 409);
+    // The page chooses what its field is called: this comes on top of the site check, never instead.
+    if (isCode && !CODE_FIELD_KINDS.has(field.kind)) throw httpError(NOT_A_CODE_FIELD, 403);
   }
 
   async assertNoPassword(check) {

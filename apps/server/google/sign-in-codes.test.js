@@ -120,7 +120,7 @@ test("a field that is not one line gets no code, and the sign-in can go on", asy
   assert.match(refused.text, /field of one line only/);
   state.isNoField = false;
   assert.equal((await fillCode()).status, 200);
-  const screen = new ComputerTab({ sessionId: "agent-1", profileId: "owner", url: LOGIN, now: Date.now, screenControl: { get: () => null, acquire: async () => assert.fail("the screen is not touched") } });
+  const screen = new ComputerTab({ sessionId: "agent-1", profileId: "owner", url: LOGIN, now: Date.now, screenControl: { get: () => null, acquire: async () => ({ controller: "agent", isFieldProven: async () => false, act: async () => assert.fail("the screen is not touched"), fillSecretAt: async () => assert.fail("nothing is typed") }) } });
   await assert.rejects(screen.typeSecret("agent", "Code", "482913", { isCode: true }), /cannot tell a code field from a comment box/);
 });
 

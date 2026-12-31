@@ -84,7 +84,7 @@ A write that needs approval returns `pending_approval` and the member gets a not
 A member can choose, in Settings › Connections › Google, the projects whose agents may have the codes of their mailbox typed. It works only while the agent is under Full autonomy, for a sign-in it started with `noyau-browser fill-secret`.
 
 - The message must come from the site of the vault entry (Google's own DMARC result), be sent to the address of that entry, and arrive after the sign-in started, within 15 minutes. With several possible codes, nothing is typed.
-- The code goes once into a one-line field of that site: never a text area, an editor or a search field. On the computer's real screen Noyau cannot tell these fields apart, so it types no code there and the agent asks you.
+- The code goes once into a one-line field of that site: never a text area, an editor or a search field. On the computer's real screen it is typed only in a browser where Noyau has been proven to tell these fields apart and to see the frames of a page, and only when the page and every frame around the field are on that site. No browser is on that list yet, so the agent asks you.
 - Noyau does not give the code to the agent, hides it from the pages the agent reads for 30 minutes and never logs it. A screenshot can still show a code that the site displays.
 - A message whose subject announces a password reset is ignored. **Known limit:** when only the body says that the code is for a reset, Noyau cannot tell it from a sign-in code.
 

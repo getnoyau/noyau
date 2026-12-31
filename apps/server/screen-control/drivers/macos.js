@@ -19,6 +19,9 @@ const WAKE_POLL_MS = 250;
 // The helper's whole-page reader has not been tried in Safari, Firefox or Chrome: until it has, every page it gives has a gap,
 // so that nothing is sent on its word.
 const IS_DOCUMENT_READER_PROVEN = false;
+// Browsers (bundle ids) where focusedField named the kind of a field and the sites of its frames right, with the signed helper.
+// One is added only after that trial: until then no code is typed in it.
+const PROVEN_FIELD_BROWSERS = [];
 const PANE = "System Settings > Privacy & Security";
 const KEYS = "This computer is a Mac: use Meta (Command) where you would use Control (Meta+a, Meta+c, Meta+v, Meta+l, Meta+t, Meta+w, Meta+r). Back is Meta+ArrowLeft, except in Safari, where it is Meta+[ (forward Meta+]). open-app <name> opens an application; a minimized or hidden window is listed, and focus brings it back. In a file dialog, Meta+Shift+g then type the path.";
 
@@ -47,7 +50,7 @@ const REFUSALS = {
   "node-old": "The screen helper needs a newer Node.js than the one running this Noyau server.",
 };
 
-export function macosDriver({ env = process.env, command = null, args = [], isDocumentReaderProven = IS_DOCUMENT_READER_PROVEN, caffeinate = command ? null : CAFFEINATE, wakeWaitMs = WAKE_WAIT_MS } = {}) {
+export function macosDriver({ env = process.env, command = null, args = [], isDocumentReaderProven = IS_DOCUMENT_READER_PROVEN, provenFieldBrowsers = PROVEN_FIELD_BROWSERS, caffeinate = command ? null : CAFFEINATE, wakeWaitMs = WAKE_WAIT_MS } = {}) {
   const display = displayAwake(caffeinate);
   let waking = null;
   let helper = null;
@@ -155,6 +158,8 @@ export function macosDriver({ env = process.env, command = null, args = [], isDo
     keepAwake(isOn) { if (isOn) display.hold(); else display.release(); },
     isPasswordFocused: () => result("passwordFocused"),
     isPasswordAsked: () => result("passwordAsked"),
+    // Asked of the screen each time: the browser in front may have changed.
+    isFieldProven: async () => provenFieldBrowsers.length > 0 && provenFieldBrowsers.includes((await result("windows")).find((window) => window.isActive)?.appId),
     async powerChoice({ press } = {}) { return (Boolean(press) && isLogOutChord(press)) || result("powerChoice"); },
 
     // ScreenCaptureKit moves a region that does not start on a whole point (odd pixels of a Retina screen) by a pixel, so

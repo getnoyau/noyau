@@ -60,6 +60,7 @@ Coordinates are screen pixels, origin top left, of the whole desktop (primary sc
 | `fieldValue()` (optional) | none | the text of the focused editable field, or `null` when nothing can say; the core reads it back after typing and retypes once through `paste` on a mismatch |
 | `isPasswordFocused()` | none | boolean: the focused field is a password field (accessibility API) |
 | `isPasswordAsked()` (optional) | none | boolean: the desktop itself asks for a password in a surface that `windows()` does not list (GNOME's shell, for the keyring). Where it is an ordinary window, name its program in `isPasswordPrompt` (`deny.js`) instead, never its title, which is translated. `true` wherever its focus is and also when the person shows the password in clear; it fails when the desktop does not say. The agent then does nothing on the screen and gets no picture; in the browser, the person is asked once and the agent waits |
+| `isFieldProven()` (optional) | none | boolean: `focusedField()` was tried in the browser in front and told the kind of each field and the sites of its frames right. Without it no sign-in code is typed; with it, a field whose sites cannot be read gets nothing |
 
 Optional (accessibility); a driver without them answers `undefined` and the core says "use screenshots":
 
