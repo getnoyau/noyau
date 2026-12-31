@@ -26,6 +26,8 @@ function memberResources(snapshot) {
     topMemory: names(snapshot.topMemory),
     topSwap: names(snapshot.topSwap),
     agents,
+    // A virtual machine is named after a folder or a command line of the account that runs it.
+    consumers: (snapshot.consumers || []).map((entry) => (entry.kind === "vm" ? { ...entry, name: null } : entry)),
   };
 }
 

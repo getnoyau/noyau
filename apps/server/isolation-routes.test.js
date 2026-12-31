@@ -94,6 +94,7 @@ test("isolation between accounts and between people and agents", { skip: !hasTmu
     const snapshot = (await sam("GET", "/api/system/resources")).data;
     for (const proc of [...snapshot.topCpu, ...snapshot.topMemory, ...(snapshot.topSwap || [])]) assert.equal(proc.command, proc.name);
     for (const agent of snapshot.agents.filter((item) => item.kind === "external")) assert.equal(agent.command, null);
+    for (const entry of snapshot.consumers.filter((item) => item.kind === "vm")) assert.equal(entry.name, null);
   });
 
   await t.test("an inter-agent message is signed by one of the sender's own agents", async () => {

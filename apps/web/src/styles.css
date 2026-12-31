@@ -2035,19 +2035,10 @@ a.ghost { display: inline-flex; align-items: center; justify-content: center; te
 }
 
 /* System resources (dashboard) */
-.resources-panel { margin-bottom: 28px; }
-.resources-panel { position: relative; }
-.resources-panel > .resources-optimize { position: absolute; top: 9px; right: 16px; z-index: 1; }
-.resources-summary { display: flex; align-items: center; gap: 14px; padding: 12px 132px 12px 16px; cursor: pointer; list-style: none; user-select: none; }
-.resources-summary::-webkit-details-marker { display: none; }
-.resources-summary__title { display: flex; align-items: center; gap: 7px; flex: none; }
-.resources-summary__title strong { font-size: 12px; color: var(--c-dce4de); }
 .resources-chevron { display: inline-block; color: var(--c-68736c); font-size: 14px; line-height: 1; transition: transform .15s ease; }
-.resources-panel[open] .resources-chevron { transform: rotate(90deg); }
 .resources-alert-dot { min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; display: inline-grid; place-items: center; font: 700 9px/1 "JetBrains Mono", ui-monospace, monospace; font-style: normal; color: var(--ny-accent-contrast); background: var(--c-68736c); }
 .resources-alert-dot.medium { background: var(--ny-state-waiting); }
 .resources-alert-dot.high { background: var(--ny-state-error); color: #fff; }
-.resources-loading { color: var(--c-68736c); font: normal 10px/1 "JetBrains Mono", ui-monospace, monospace; flex: 1; }
 .resource-gauges { flex: 1; min-width: 0; display: flex; gap: 6px; overflow: hidden; }
 .resource-gauge { flex: 1 1 0; min-width: 62px; max-width: 150px; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; column-gap: 6px; row-gap: 5px; padding: 6px 9px; border: 1px solid var(--c-242c27); border-radius: 6px; background: var(--c-0c100e); }
 .resource-gauge__label { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--c-8b9690); font: 700 8px/1 "JetBrains Mono", ui-monospace, monospace; letter-spacing: .5px; text-transform: uppercase; }
@@ -2068,9 +2059,6 @@ a.ghost { display: inline-flex; align-items: center; justify-content: center; te
 .resource-hints li.medium { border-color: var(--ny-state-waiting)66; color: var(--ny-state-waiting); background: var(--ny-state-waiting)10; }
 .resources-detail__bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 12px 0 6px; }
 .resources-detail__bar small { color: var(--c-68736c); font: normal 9px/1 "JetBrains Mono", ui-monospace, monospace; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.resource-tabs { display: flex; gap: 2px; padding: 2px; border: 1px solid var(--c-242c27); border-radius: 7px; background: var(--c-0c100e); }
-.resource-tabs button { border: 0; background: transparent; color: var(--c-7d8881); border-radius: 5px; padding: 4px 9px; font: normal 10px/1.2 "JetBrains Mono", ui-monospace, monospace; cursor: pointer; }
-.resource-tabs button.active { color: var(--c-dce4de); background: var(--c-172116); }
 .resource-table { display: grid; }
 .resource-row { display: grid; grid-template-columns: minmax(0, 1fr) 110px 110px; gap: 12px; align-items: center; padding: 6px 2px; border-bottom: 1px solid var(--c-202622); }
 .resource-row:last-child { border-bottom: 0; }
@@ -2092,10 +2080,8 @@ a.ghost { display: inline-flex; align-items: center; justify-content: center; te
 .resource-swap-help .resources-optimize { margin-left: auto; }
 .resource-row__metric em { position: relative; padding: 0 7px; color: var(--c-dce4de); font: normal 10px/1 "JetBrains Mono", ui-monospace, monospace; font-style: normal; }
 @media (max-width: 760px) {
-  .resources-summary { flex-wrap: wrap; gap: 8px 10px; padding: 10px 12px; }
   .resource-gauges { order: 3; flex-basis: 100%; display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); overflow: visible; }
   .resource-gauges::-webkit-scrollbar { display: none; }
-  .resources-summary__title { flex: 1; }
   .resource-gauge { min-width: 70px; }
   .resources-detail { padding: 2px 12px 12px; }
   .resources-detail__bar small { display: none; }

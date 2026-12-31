@@ -26,7 +26,7 @@ export async function readPlatformMemory(implementation = platform) {
 // A limit on the slice Noyau runs in stalls it, agents included, while the machine still has free memory.
 async function readLinuxMemory() {
   const [info, headroomMb] = await Promise.all([readMeminfo(), cgroupHeadroomMb()]);
-  return { ...info, availableMb: Math.min(info.availableMb, headroomMb) };
+  return { ...info, availableMb: Math.min(info.availableMb, headroomMb), machineAvailableMb: info.availableMb };
 }
 
 const defaultRead = platform.capabilities.procfs ? readLinuxMemory : () => readPlatformMemory();
@@ -40,8 +40,8 @@ export function memoryLevel({ availableMb, swapUsedRatio }, { tightMb = 2500, cr
 }
 
 export class MemoryGuard {
-  constructor({ read = defaultRead, thresholds = {}, spacingMs = 1000, pollMs = 3000, maxWaitMs = 45_000, hibernate = null, onLevel = null, recoveryMs = 5 * 60_000, now = () => Date.now(), log = console } = {}) {
-    Object.assign(this, { read, thresholds, spacingMs, pollMs, maxWaitMs, hibernate, onLevel, recoveryMs, now, log });
+  constructor({ read = defaultRead, thresholds = {}, spacingMs = 1000, pollMs = 3000, maxWaitMs = 45_000, hibernate = null, onLevel = null, onReading = null, recoveryMs = 5 * 60_000, now = () => Date.now(), log = console } = {}) {
+    Object.assign(this, { read, thresholds, spacingMs, pollMs, maxWaitMs, hibernate, onLevel, onReading, recoveryMs, now, log });
     this.lastLevel = "ok";
     this.pressureAt = -Infinity;
     this.chain = Promise.resolve();
@@ -84,6 +84,7 @@ export class MemoryGuard {
   // Monitoring: in the tight or critical zone, puts idle agents to sleep to regain margin.
   async tick() {
     const state = await this.level();
+    this.onReading?.(state);
     // A machine freeze leaves no kernel trace: the journal keeps the last pressure change seen before it.
     if (state.level !== this.lastLevel) { this.onLevel?.(state, this.lastLevel); this.lastLevel = state.level; }
     if (state.level !== "ok" && this.hibernate) await this.hibernate(state);

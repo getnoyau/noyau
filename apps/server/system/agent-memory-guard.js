@@ -2,6 +2,7 @@
 import { agentStatus } from "../agent-status.js";
 import { missionActive } from "../autonomy.js";
 import { MemoryGuard } from "../memory-guard.js";
+import { MemoryHistory } from "./memory-history.js";
 import { HOURLY, logEvent, swallow } from "../observability.js";
 import { parsePanePrompt } from "../pane-prompt.js";
 import { terminalOverlay } from "../terminal-overlay.js";
@@ -91,7 +92,9 @@ export function startAgentMemoryGuard({
   }
 
   // NOYAU_MEMORY_GUARD=off is used by isolated e2e servers so host RAM pressure never delays or hibernates test agents.
+  const memoryHistory = new MemoryHistory();
   const memoryGuard = new MemoryGuard({
+    onReading: (reading) => memoryHistory.record(reading),
     hibernate: (state) => hibernateIdleAgents(state),
     onLevel: (state, previous) => {
       logEvent(state.level === "ok" ? "info" : "warn", "memory_pressure", {
@@ -152,6 +155,7 @@ export function startAgentMemoryGuard({
 
   return {
     memoryGuard,
+    memoryHistory,
     stop() {
       clearInterval(tickTimer);
       clearTimeout(wakeCoreTimer);

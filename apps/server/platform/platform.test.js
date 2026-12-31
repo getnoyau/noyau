@@ -108,7 +108,7 @@ test("macOS: ps, vm_stat, sysctl and lsof outputs parsed", async () => {
   assert.equal(darwin.parsePsTime("1:02.50"), 6250);
   assert.equal(darwin.parsePsTime("1-01:00:00"), 90000 * 100);
   const list = darwin.parsePsList(PS_LIST);
-  assert.deepEqual(list.get(501), { name: "Google Chrome", ppid: 1, ticks: 1000, rssKb: 80000 });
+  assert.deepEqual(list.get(501), { name: "Google Chrome", file: "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", ppid: 1, ticks: 1000, rssKb: 80000 });
   assert.equal(list.get(502).name, "node");
   assert.equal(darwin.parseVmStat(VM_STAT), Math.round((62000 * 16384) / 1024));
   assert.deepEqual(darwin.parseSwapUsage("total = 2048.00M  used = 1024.50M  free = 1023.50M  (encrypted)"), { swapTotalKb: 2097152, swapFreeKb: 1048064 });

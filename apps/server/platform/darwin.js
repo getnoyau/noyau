@@ -27,7 +27,7 @@ export function parsePsList(stdout) {
   for (const line of String(stdout).split("\n")) {
     const match = line.match(/^\s*(\d+)\s+(\d+)\s+(\d+)\s+(\S+)\s+(.+)$/);
     if (!match) continue;
-    result.set(Number(match[1]), { name: path.basename(match[5].trim()), ppid: Number(match[2]), ticks: parsePsTime(match[4]), rssKb: Number(match[3]) });
+    result.set(Number(match[1]), { name: path.basename(match[5].trim()), file: match[5].trim(), ppid: Number(match[2]), ticks: parsePsTime(match[4]), rssKb: Number(match[3]) });
   }
   return result;
 }

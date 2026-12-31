@@ -6,6 +6,7 @@ import path from "node:path";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import platform from "./platform/index.js";
+import { memoryConsumers, vmName } from "./system/memory-consumers.js";
 
 const execFileAsync = promisify(execFile);
 const CLOCK_TICKS = platform.TICKS_PER_SECOND;
@@ -184,6 +185,12 @@ async function readCmdline(pid) {
   }
 }
 
+// The program behind a process, whatever name it gave itself; unreadable for other accounts. macOS gives it with the list.
+async function readProgramFile(pid, proc) {
+  if (!platform.capabilities.procfs) return proc.file || null;
+  return fs.readlink(`/proc/${pid}/exe`).then((file) => file.replace(/ \(deleted\)$/, ""), () => null);
+}
+
 async function readNumber(file) {
   try {
     const value = Number((await fs.readFile(file, "utf8")).trim());
@@ -208,10 +215,12 @@ async function gpuNames() {
 }
 
 export class SystemResourcesService {
-  constructor({ drmDir = "/sys/class/drm", listPanes = async () => [], dockerStats = null } = {}) {
+  constructor({ drmDir = "/sys/class/drm", listPanes = async () => [], dockerStats = null, memoryHistory = null } = {}) {
     this.drmDir = drmDir;
     this.listPanes = listPanes;
     this.dockerStats = dockerStats || defaultDockerStats;
+    this.memoryHistory = memoryHistory;
+    this.vmNames = new Map();
     this.gpuNameCache = null;
     this.docker = { at: 0, value: [], pending: null };
   }
@@ -271,6 +280,24 @@ export class SystemResourcesService {
   async memorySample() {
     if (platform.capabilities.procfs) return parseMeminfo(await fs.readFile("/proc/meminfo", "utf8").catch(() => ""));
     return memorySummary(await platform.memoryInfo().catch(() => null));
+  }
+
+  // Applications using the most memory. A virtual machine's name costs one lsof on a Mac: read once in its lifetime.
+  async consumers(processes, table) {
+    const files = await Promise.all(processes.map((proc) => readProgramFile(proc.pid, table.get(proc.pid))));
+    const largest = memoryConsumers(processes.map((proc, index) => ({ ...proc, file: files[index] })), { noyauPids: descendants(table, [process.pid]) });
+    for (const pid of this.vmNames.keys()) if (!table.has(pid)) this.vmNames.delete(pid);
+    return Promise.all(largest.map(async ({ pid, ...entry }) => (entry.kind === "vm" ? { ...entry, name: await this.vmNameOf(pid) } : entry)));
+  }
+
+  async vmNameOf(pid) {
+    if (!this.vmNames.has(pid)) {
+      const [command, files] = await Promise.all([readCmdline(pid), platform.openFiles(pid).catch(() => [])]);
+      const name = vmName({ command, files });
+      if (!name) return null;
+      this.vmNames.set(pid, name);
+    }
+    return this.vmNames.get(pid);
   }
 
   async read({ sessions = [] } = {}) {
@@ -394,6 +421,7 @@ export class SystemResourcesService {
       agentName: p.agentId ? sessionName.get(p.agentId) || p.agentId : null,
       command: (await readCmdline(p.pid)).slice(0, 160) || p.name,
     })));
+    const consumers = await this.consumers(processes, procsB);
     const topCpu = await pick([...processes].sort((a, b) => b.cpuPercent - a.cpuPercent).slice(0, 8));
     const topMemory = await pick([...processes].sort((a, b) => b.rssMb - a.rssMb).slice(0, 8));
     const swapKb = await Promise.all(processes.map((p) => readSwapKb(p.pid)));
@@ -456,6 +484,8 @@ export class SystemResourcesService {
       gpus,
       topCpu,
       topMemory,
+      consumers,
+      memoryHistory: this.memoryHistory?.list() || null,
       topSwap,
       agents,
       docker,

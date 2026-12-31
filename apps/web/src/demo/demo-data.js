@@ -121,6 +121,13 @@ export function demoData(now = Date.now()) {
     topCpu: [proc("node", "node", 18, 820), proc("postgres", "postgres", 6, 410)],
     topMemory: [proc("node", "node", 18, 820), proc("postgres", "postgres", 6, 410)],
     topSwap: [], agents: [],
+    consumers: [
+      { id: "app:Firefox", kind: "app", name: "Firefox", rssMb: 5300, processes: 24 },
+      { id: "agents:", kind: "agents", name: null, rssMb: 3100, processes: 18 },
+      { id: "vm:1", kind: "vm", name: "tests", rssMb: 2400, processes: 1 },
+    ],
+    memoryHistory: Array.from({ length: 61 }, (_, index) => ({ at: Date.now() - (60 - index) * 60_000, percent: Math.round(43 + 6 * Math.sin(index / 7) + (index > 30 && index < 42 ? 9 : 0)) })),
+    timestamp: Date.now(),
   };
   const english = demoEnglish();
   const data = { profile, projects, sessions, conversations, inbox, todos, todoFolders, quotas, hardware, resources };

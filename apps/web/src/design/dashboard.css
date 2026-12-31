@@ -84,8 +84,6 @@
 
 @media (min-width: 760px) {
   .dashboard .agent-card .agent-desc-line, .dashboard .agent-card .agent-desc-text, .dashboard .agent-card .agent-desc-sub { font-size: var(--ny-text-sm); }
-  .dashboard .resources-summary, .dashboard .resources-summary * { font-family: var(--ny-font-sans); }
-  .dashboard .resources-summary { font-size: var(--ny-text-xs); color: var(--ny-text-muted); }
   .dashboard .resources-optimize { font-family: var(--ny-font-sans); font-size: var(--ny-text-xs); border-radius: var(--ny-radius-md); border-color: var(--ny-border); background: transparent; color: var(--ny-text-muted); }
 }
 
@@ -105,12 +103,6 @@
 
   /* Compact inline quotas: label, percentage on a thin bar, due date. */
 
-  /* Resources: one collapsed row without a frame. */
-  .dashboard .resources-panel { background: transparent; border: 0; border-radius: 0; margin-bottom: var(--ny-space-6); }
-  .dashboard .resources-summary { padding: 0; }
-  .dashboard .resource-gauges > * { background: transparent; border: 0; box-shadow: none; }
-  .dashboard .resources-optimize { border-color: transparent; }
-  .dashboard .resources-optimize:hover { border-color: var(--ny-border); }
 
   /* Agents : titre de section libre, grille ouverte, filets horizontaux seulement. */
   .dashboard .agents-panel { background: transparent; border: 0; border-radius: 0; overflow: visible; }

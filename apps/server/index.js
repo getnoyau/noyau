@@ -1739,7 +1739,7 @@ await folderAccess.refresh();
 setInterval(() => { void folderAccess.refresh(); }, 60_000).unref();
 projectSetup.autoPull = new AutoPullService({ projects: () => projectSetup.autoPullTargets(), onPulled: ({ projectId, results }) => console.log(`[pull auto] ${projects.get(projectId)?.name || projectId} : ${results.filter((item) => item.status === "pulled").map((item) => `${path.basename(item.path)} +${item.commits}`).join(", ")}`) });
 outgoing.start("auto-pull", () => projectSetup.autoPull.start());
-const { memoryGuard } = startAgentMemoryGuard({ localLlm, promptWatcher, relaunchAgent, store, tmux, held: () => outgoing.held() });
+const { memoryGuard, memoryHistory } = startAgentMemoryGuard({ localLlm, promptWatcher, relaunchAgent, store, tmux, held: () => outgoing.held() });
 
 const agentToolsStatus = { status: (id, pane, session, metadata) => agentStatus(session, metadata, promptWatcher.isWaiting(id), Date.now(), pane) };
 const threadPins = await new ThreadPinStore(path.join(dataDir, "thread-pins.json")).load();
@@ -2379,6 +2379,7 @@ const restartForRestore = async () => {
 };
 void storageUsage.load();
 const systemResources = new SystemResourcesService({
+  memoryHistory,
   listPanes: async () => {
     const { stdout } = await tmux.run(["list-panes", "-a", "-F", "#{session_name} #{pane_pid}"]);
     return stdout.trim().split("\n").filter(Boolean).map((line) => {
