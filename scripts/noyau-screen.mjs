@@ -34,7 +34,8 @@ const USAGE = `Usage: node scripts/noyau-screen.mjs <command>
                            hand the screen to the user (password, code, permission) and wait until they give it
                            back; exit 0 done, 2 timed out, 3 cancelled or closed
   confirm accept "<what, on which site>"   Full autonomy only: terms, an agreement or a permission window the task needs;
-                           then click with --intent accept. In any other mode, hand it over with ask
+                           then click with --intent accept. A window that pays, deletes, signs in or changes
+                           the system still needs that kind. In any other mode, hand it over with ask
   confirm <pay|delete|publish|sign-in|system> "<what will happen>" [--timeout <minutes>]
                            before a payment, a deletion, a public post or signing in to an existing account: the user
                            approves on a card; exit 0 approved, 3 declined, 2 timed out. Then repeat the action (click, drag,

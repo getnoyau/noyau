@@ -34,6 +34,9 @@ export const unplacedRefusal = (page, name) => `${page.note} Nothing was clicked
 // Signing in to an account takes the founder's approval, whichever way its button is pressed.
 export const isSignIn = (control, controls) => SIGN_IN.test(String(control.label || "").trim()) && controls.some((item) => item.type === "password");
 
+// Whether the action presses such a button: the one at one of these places, or for a key any that the page shows.
+export const signsInAt = (controls, points) => controls.some((control) => isSignIn(control, controls) && (!points.length || points.some(({ x, y }) => Math.abs(x - control.x) <= control.width / 2 && Math.abs(y - control.y) <= control.height / 2)));
+
 // The window's own controls first: on a Mac the menu bar alone would fill the list, and hide what the page holds.
 const isMenuBar = (control) => control.tag === "menuitem" && !control.inMenu;
 export const labelsSeen = (controls) => [...controls].sort((a, b) => isMenuBar(a) - isMenuBar(b)).map((control) => control.label).filter(Boolean).slice(0, MAX_LISTED).join(" | ");

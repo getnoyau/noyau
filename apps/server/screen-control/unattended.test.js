@@ -81,7 +81,7 @@ async function setup(t) {
   const asAgent = (method, rest, body, id = OWN) => call(method, `${base(id)}${rest}`, body, { "x-who": "agent", "x-agent": id });
   const act = (action, id = OWN) => asAgent("POST", "/action", action, id);
   const press = (intent, id = OWN) => act({ type: "press", key: "Enter", ...(intent ? { intent } : {}) }, id);
-  return { call, base, allow, asAgent, act, press, manager, store, clock, front, pressed, banners, notified, own, setting };
+  return { call, base, allow, asAgent, act, press, driver, manager, store, clock, front, pressed, banners, notified, own, setting };
 }
 
 const KINDS = ["delete", "publish", "sign-in", "system"];
@@ -129,6 +129,30 @@ test("accept: never a card, refused without the mode, logged with it, and an old
   await call("DELETE", `${base(OWN)}/unattended`);
   assert.equal((await press("accept")).status, 403);
   assert.deepEqual(notified, []);
+});
+
+test("accept covers nothing else: a window that pays, deletes, signs in or changes the system wants its own word", async (t) => {
+  const { allow, act, press, front, pressed, manager, driver } = await setup(t);
+  await allow({ duration: "until-off" });
+  const refused = async (kind, action = {}) => assert.match((await act({ type: "press", key: "Enter", intent: "accept", ...action })).body.error, new RegExp(`You declared accept, but this window needs another approval.*confirm ${kind}`, "s"));
+  front.window = CHECKOUT;
+  await refused("pay");
+  assert.match((await press("pay")).body.error, /one-tap confirmation/, "and the payment still waits for its card");
+  front.window = { id: 4, title: "Delete your account - Shop", app: "chrome" };
+  await refused("delete");
+  front.window = PRIVACY;
+  await refused("system");
+  front.window = { id: 5, title: "Shop", app: "chrome" };
+  const TERMS = { tag: "input", type: "checkbox", label: "I agree to the terms", x: 300, y: 200, width: 20, height: 20 };
+  const SIGN_IN = { tag: "button", label: "Sign in", x: 300, y: 300, width: 100, height: 40 };
+  driver.readPage = async () => ({ title: "Shop", controls: [{ tag: "input", type: "password", label: "Password", x: 300, y: 250, width: 200, height: 30 }, TERMS, SIGN_IN] });
+  await refused("sign-in");
+  await refused("sign-in", { type: "click", key: undefined, x: SIGN_IN.x, y: SIGN_IN.y });
+  await refused("sign-in", { type: "click", key: undefined, label: "Sign in" });
+  assert.deepEqual(pressed, []);
+  assert.equal((await act({ type: "click", x: TERMS.x, y: TERMS.y, intent: "accept" })).status, 200, "the terms on the same page");
+  assert.equal((await press("sign-in")).status, 200);
+  assert.deepEqual(manager.get(OWN).steps.filter((step) => step.action === "unasked").map((step) => step.kind), ["accept", "sign-in"]);
 });
 
 test("a window that needs an approval by itself: system and pay", async (t) => {

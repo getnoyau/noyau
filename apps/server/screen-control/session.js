@@ -10,7 +10,7 @@ import { BrowserAsks, MAX_NOTE_CHARS } from "../mission-browser/ask.js";
 import { encodeScreen } from "./image.js";
 import { CHANGED_FRACTION, STALE_TARGET, changedFraction, hasChanged, targetBox } from "./steady.js";
 import { parseCombo } from "./keys.js";
-import { behindListRefusal, controlsNamed, isBehindList, isSignIn, isUnplaced, labelsSeen, rankOf, shownPage, unplacedRefusal } from "./labels.js";
+import { behindListRefusal, controlsNamed, isBehindList, isSignIn, isUnplaced, labelsSeen, rankOf, shownPage, signsInAt, unplacedRefusal } from "./labels.js";
 import { noteShown } from "../mission-browser/secret-mask.js";
 import { NOT_A_PASSWORD_FIELD } from "../mission-browser/secrets.js";
 import { CANCEL_POWER, focusToCancel, isCancel, isPowerChord, isPowerDialog } from "./power-choices.js";
@@ -455,7 +455,8 @@ export class ScreenSession {
     await this.assertNoPasswordAsked(windows, { isShellAsked: !(action?.type === "read" && action.isInternal) });
     const front = windows.find((window) => window.isActive);
     this.noteFront(front);
-    const pressed = await Promise.all((points || await this.pressedPoints(action)).map((point) => this.windowsUnder(windows, point)));
+    const places = points || await this.pressedPoints(action);
+    const pressed = await Promise.all(places.map((point) => this.windowsUnder(windows, point)));
     const targets = [...new Set([front, ...pressed.flat()])].filter(Boolean);
     const opened = this.trackOpenedWindows(windows);
     this.powerGuard.seen(windows);
@@ -489,7 +490,10 @@ export class ScreenSession {
     const declared = action && !isCancelling ? this.confirmations.declaredKind(action) : null;
     const grant = action ? this.grant() : null;
     const isAllWaived = isWaived(grant, declared) && [...kinds].every((kind) => isWaived(grant, kind));
-    if (declared && kinds.size && !kinds.has(declared) && !isAllWaived) {
+    // "accept" says what is agreed to and nothing else: what the window pays, deletes or signs in to is declared, and logged, as such.
+    const isAccepting = declared === "accept";
+    if (isAccepting && signsInAt((await this.driver.readPage?.().catch(() => null))?.controls || [], places)) kinds.add("sign-in");
+    if (declared && kinds.size && !kinds.has(declared) && (isAccepting || !isAllWaived)) {
       const [kind] = kinds;
       this.logStep("agent", "confirm-needed", { kind });
       throw httpError(wrongIntent(declared, kind), 403);
