@@ -142,6 +142,28 @@ test("an agent nobody follows is announced only when no screen shows it", async 
   assert.equal(fake.sent().length, before + 1);
 });
 
+test("a permission shows the exact command, and has no button when only a part is known", async (t) => {
+  const { fake, noyau, service } = await linked(t);
+  const asked = { key: "call:1", source: "call", text: "npm run wipe ``` *all*", purpose: "List the orders", isShortened: false };
+  const prompt = { question: "List the orders Do you want to proceed?", fingerprint: "fp2", multi: false, options: [{ index: 1, label: "Yes", selected: true }, { index: 2, label: "No" }], asked };
+  const notify = async (value) => {
+    const before = fake.sent().length;
+    noyau.setPrompt(value);
+    await service.notify({ profileId: "owner", sessionId: "noyau-agent-a1", payload: { title: "Atlas", kind: "waiting", ask: "approval", body: "Atlas asks for approval" } });
+    return fake.sent().slice(before);
+  };
+  const messages = await notify(prompt);
+  assert.ok(messages.some((message) => message.text === "```\nnpm run wipe \\`\\`\\` *all*\n```"));
+  assert.match(messages.at(-1).text, /In the agent's words: List the orders/);
+  const [yes] = messages.at(-1).reply_markup.inline_keyboard.flat();
+  fake.push({ callback_query: { id: "cb9", from: FROM, data: yes.callback_data, message: { message_id: 11, chat: OWNER_CHAT } } });
+  await until(() => noyau.calls.some((call) => call[0] === "answer"));
+  assert.equal(noyau.calls.find((call) => call[0] === "answer")[2].asked, "call:1");
+  const cut = await notify({ ...prompt, asked: { ...asked, isShortened: true } });
+  assert.match(cut.at(-1).text, /Only a part is known here/);
+  assert.equal(cut.at(-1).reply_markup, undefined);
+});
+
 test("a permission request comes with buttons that answer it in the terminal", async (t) => {
   const { fake, noyau, service } = await linked(t);
   noyau.setPrompt({ question: "Allow Bash: npm test?", fingerprint: "fp1", multi: false, options: [{ index: 1, label: "Yes", selected: true }, { index: 2, label: "Yes, don't ask again" }, { index: 3, label: "No, tell Claude", freeText: true }] });

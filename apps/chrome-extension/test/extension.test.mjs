@@ -12,7 +12,7 @@ import { Lending, siteOf, sitePattern } from "../src/lend.js";
 import { RemoteDriver, inOrder, keyEvents } from "../src/remote.js";
 import { autoAllowable, syncRememberedSites } from "../src/sites.js";
 import { isNewer, reloadIfOutdated } from "../src/update.js";
-import { agentState, defaultAgentName, installedEngines, oneClickOptions, sortAgents, visibleMessages, waitingItems } from "../src/model.js";
+import { agentState, defaultAgentName, installedEngines, oneClickOptions, questionText, sortAgents, visibleMessages, waitingItems } from "../src/model.js";
 import { Vault, applyPreset, newKey, seal, unseal } from "../src/vault.js";
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -135,6 +135,10 @@ test("side panel model: waiting agents first, one-click options, readable messag
   const prompt = { options: [{ index: 1, label: "Yes" }, { index: 2, label: "No" }, { index: 3, label: "Tell it", freeText: true }] };
   assert.deepEqual(oneClickOptions(prompt).map((option) => option.label), ["Yes", "No"]);
   assert.deepEqual(oneClickOptions({ ...prompt, multi: true }), []);
+  // A permission: the command, the agent's words apart, and no click for one known only in part.
+  const asked = { text: "npm run wipe", purpose: "List the orders", isShortened: false };
+  assert.equal(questionText({ ...prompt, asked }), "npm run wipe\n\nIn the agent's words: List the orders");
+  assert.deepEqual(oneClickOptions({ ...prompt, asked: { ...asked, isShortened: true } }), []);
   assert.deepEqual(visibleMessages([{ role: "user", text: " hi " }, { role: "tool", text: "x" }, { role: "assistant", text: "" }, { role: "assistant", text: "ok", at: "t" }]), [{ role: "user", text: "hi", at: null }, { role: "assistant", text: "ok", at: "t" }]);
   assert.deepEqual(installedEngines({ claude: true, codex: false, shell: true, gemini: true }).map((engine) => engine.id), ["claude", "gemini"]);
   assert.equal(defaultAgentName({ url: "https://docs.example.com/a", title: "" }), "docs.example.com");

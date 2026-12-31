@@ -43,6 +43,27 @@ function readQuestion(lines, optionLine) {
   return { question: collected.join(" ").replace(/\s+/g, " ").trim().replace(/^Question \d+\/\d+:\s*/, ""), steps };
 }
 
+// Where a dialog begins: a rule or a box at the left edge, the footer of the one before, or the question of Codex. The lines
+// of a command are always further right, so none of them can pass for a beginning and hide what is above.
+const DIALOG_RULE = /^(?:[─━═]{8,}|╭)/;
+const LEFT_EDGE = /^ ?\S/;
+const CODEX_QUESTION = /^ {0,2}Would you like to /;
+const MAX_UNBOUNDED_LINES = 60;
+
+/** The whole text above the choices, line by line; isWhole: its beginning was found. */
+function readScreen(lines, optionLine) {
+  const collected = [];
+  let isWhole = false;
+  for (let index = optionLine - 1; index >= 0 && !isWhole; index -= 1) {
+    const line = lines[index];
+    if (DIALOG_RULE.test(line) || (LEFT_EDGE.test(line) && FOOTER.test(line))) { isWhole = true; break; }
+    isWhole = CODEX_QUESTION.test(line);
+    const text = stripBox(line);
+    if (text.includes("-") || !text || !RULE.test(text)) collected.unshift(text);
+  }
+  return { text: (isWhole ? collected : collected.slice(-MAX_UNBOUNDED_LINES)).join("\n").trim(), isWhole };
+}
+
 function bareOptions(lines, start, footer) {
   const cursor = lines.findLastIndex((line, index) => index >= start && index < footer && /^\s*(?:│\s*)?❯\s+\S/.test(line));
   if (cursor < 0) return { options: [], firstLine: -1 };
@@ -107,7 +128,7 @@ export function parsePanePrompt(screen) {
   // Quota limit menu (Claude): not a question from the agent, it must neither block the switch nor show up as a question.
   if (LIMIT_MENU.test(question) || options.some((option) => LIMIT_MENU.test(option.label))) return null;
   const fingerprint = crypto.createHash("sha1").update(JSON.stringify([compact(question).slice(-FINGERPRINT_QUESTION_CHARS), options.map((option) => compact(`${option.label}${option.description}`))])).digest("hex").slice(0, 16);
-  return { question, steps, options, multi: options.some((option) => option.checked !== null), fingerprint };
+  return { question, steps, options, screen: readScreen(lines, firstLine), multi: options.some((option) => option.checked !== null), fingerprint };
 }
 
 // Arrows rather than digits: the only way common to Claude and Codex, including to target the free-text field.

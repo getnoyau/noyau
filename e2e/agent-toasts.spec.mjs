@@ -58,11 +58,22 @@ test("approve answers the permission menu in place", async ({ page }) => {
   const approval = card(page, "approval");
   await expect(approval).toHaveAttribute("role", "alert");
   await expect(approval.locator(".nyx-label")).toHaveText("Needs approval");
+  await expect(approval.locator("pre")).toContainText("npm run deploy:preview");
   await approval.getByRole("button", { name: "Approve" }).click();
   await expect(approval.locator(".nyx-sent")).toBeVisible();
   const [answer] = await calls(page, "/prompt-answer");
   expect(answer.body).toMatchObject({ fingerprint: "fp-1", option: 1 });
   await expect(approval).toHaveCount(0);
+});
+
+test("a permission known only in part is not approved from its toast", async ({ page }) => {
+  await open(page);
+  await page.evaluate(() => window.fireApproval({ text: "npm run deploy:preview…", isShortened: true }));
+  const approval = card(page, "approval");
+  await expect(approval).toContainText("Only a part is known here");
+  await expect(approval.getByRole("button", { name: "Deny" })).toBeVisible();
+  await expect(approval.getByRole("button", { name: "Approve" })).toHaveCount(0);
+  expect(await auditUi(page, { scope: ".nyx-region" })).toEqual([]);
 });
 
 test("reply inline sends to the agent; hover holds the countdown", async ({ page }) => {

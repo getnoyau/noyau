@@ -398,6 +398,13 @@ function freshLog(file, now = Date.now()) {
   return entry;
 }
 
+/** The calls of an agent, or none when its transcript cannot be read. */
+export async function sessionToolCalls(metadata, transcriptFile) {
+  const file = metadata ? await transcriptFile(metadata).catch(() => null) : null;
+  const log = file ? await readToolLog(file, metadata.assistant === "claude-design" ? "claude" : metadata.assistant).catch(() => null) : null;
+  return log?.list() || [];
+}
+
 function rememberLog(file, value) {
   const now = Date.now();
   for (const [key, entry] of logs) {

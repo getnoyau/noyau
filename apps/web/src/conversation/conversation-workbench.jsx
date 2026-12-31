@@ -6,6 +6,7 @@ import { ResizeHandle } from "../ui/resize-handle.jsx";
 import { Skeleton } from "../ui/skeleton.jsx";
 import { useSidebarLayout } from "../shell/sidebar-layout.js";
 import { tr } from "../i18n.js";
+import { AskedFrame, askedOf } from "../asked-frame.jsx";
 import { describePrompt } from "../../../../packages/shared/approval-card.js";
 import "./conversation-workbench.css";
 import { chipLabel } from "../tool-activity.jsx";
@@ -114,7 +115,7 @@ export function PlanPane({ planSteps }) {
 }
 
 // Everything that blocks the agent until the founder answers. The answer itself stays in the conversation card.
-export function PendingPane({ prompt, secretRequest, googleApprovals = [], pluginConnections = [], memoryRequests = [], questions, onShowPrompt, onReply, onLocate, onDismiss }) {
+export function PendingPane({ prompt, onTerminal = null, secretRequest, googleApprovals = [], pluginConnections = [], memoryRequests = [], questions, onShowPrompt, onReply, onLocate, onDismiss }) {
   const card = prompt ? describePrompt(prompt) : null;
   if (!card && !secretRequest && !googleApprovals.length && !pluginConnections.length && !memoryRequests.length && !questions.length) return <Empty icon="check">{tr("workbench.nothingPending")}</Empty>;
   return (
@@ -122,7 +123,7 @@ export function PendingPane({ prompt, secretRequest, googleApprovals = [], plugi
       {card && (
         <li className={`agent-workbench-pending-item is-${card.kind}`}>
           <small>{card.kind === "approval" ? tr("pane.permissionRequested") : tr("pane.agentQuestion")}</small>
-          {card.kind === "approval" && card.context ? <code>{card.context}</code> : <p>{card.title || card.context}</p>}
+          {card.kind === "approval" ? <AskedFrame asked={askedOf(prompt, card)} onTerminal={onTerminal} /> : <p>{card.title || card.context}</p>}
           <button type="button" onClick={onShowPrompt}>{tr("workbench.answer")}</button>
         </li>
       )}

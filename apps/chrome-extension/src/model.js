@@ -22,8 +22,8 @@ export function waitingItems(items = []) {
   return items.filter((item) => item && ["prompt", "question", "plan"].includes(item.kind) && item.canEdit !== false);
 }
 
-// Options answerable with one click; a free-text option needs the chat.
-export const oneClickOptions = (prompt) => (prompt?.options || []).filter((option) => !option.freeText && !prompt.multi);
+// Options answerable with one click; a free-text option needs the chat, and so does a permission known only in part.
+export const oneClickOptions = (prompt) => (prompt?.asked?.isShortened ? [] : prompt?.options || []).filter((option) => !option.freeText && !prompt.multi);
 
 export function visibleMessages(messages = [], limit = 40) {
   return messages
@@ -47,4 +47,11 @@ export function defaultAgentName(page) {
 
 export function formatBytes(bytes) {
   return bytes < 1024 ? `${bytes} B` : `${Math.round(bytes / 1024)} KB`;
+}
+
+/** What a permission is about: the exact command or the terminal's text, then the agent's own words, marked as such. */
+export function questionText(prompt) {
+  const asked = prompt?.asked;
+  if (!asked) return prompt?.question || "";
+  return [asked.text, asked.purpose && `In the agent's words: ${asked.purpose}`, asked.isShortened && "Only a part is known here. Read the rest in Noyau before you answer."].filter(Boolean).join("\n\n");
 }

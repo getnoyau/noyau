@@ -98,7 +98,7 @@ export class NoyauClient {
   projects() { return this.call("/api/projects"); }
   conversation(id, limit = 40) { return this.call(`/api/sessions/${encodeURIComponent(id)}/conversation?limit=${limit}`); }
   prompt(id) { return this.call(`/api/sessions/${encodeURIComponent(id)}/prompt`); }
-  answer(id, { option, fingerprint, labels }) { return this.call(`/api/sessions/${encodeURIComponent(id)}/prompt-answer`, { method: "POST", body: { option, fingerprint, labels } }); }
+  answer(id, { option, fingerprint, asked, labels }) { return this.call(`/api/sessions/${encodeURIComponent(id)}/prompt-answer`, { method: "POST", body: { option, fingerprint, asked, labels } }); }
   send(id, text) { return this.call(`/api/sessions/${encodeURIComponent(id)}/message`, { method: "POST", body: { text } }); }
   interrupt(id) { return this.call(`/api/sessions/${encodeURIComponent(id)}/interrupt`, { method: "POST", body: {} }); }
   attach({ sessionId, page }) { return this.call("/api/extension/attachments", { method: "POST", body: { sessionId, page } }); }

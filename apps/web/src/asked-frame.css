@@ -1,0 +1,11 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* Object of a permission (AskedFrame): conversation card, side panel, notification. */
+.nyak { display: grid; gap: var(--ny-space-2); min-width: 0; }
+.nyak-text { margin: 0; padding: var(--ny-space-2) var(--ny-space-3); border: 1px solid var(--ny-border-subtle); border-radius: var(--ny-radius-md); background: var(--ny-canvas); color: var(--ny-text); font-family: var(--ny-font-mono); font-size: var(--ny-text-xs); line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 12.5rem; overflow: auto; unicode-bidi: isolate-override; }
+.nyak-text.is-open { max-height: none; }
+.nyak .nyak-note { color: var(--ny-text-muted); font: 500 var(--ny-text-xs)/1.45 var(--ny-font-sans); letter-spacing: 0; text-transform: none; }
+.nyak p.nyak-purpose { margin: 0; color: var(--ny-text); font-size: var(--ny-text-sm); line-height: 1.45; overflow-wrap: anywhere; }
+.nyak p.nyak-warning { margin: 0; color: var(--ny-state-waiting); font-size: var(--ny-text-sm); line-height: 1.45; }
+.nyak button.nyak-button { justify-self: start; height: 1.875rem; padding: 0 var(--ny-space-3); border: 1px solid var(--ny-border); border-radius: var(--ny-radius-pill); background: transparent; color: var(--ny-text); font: 500 var(--ny-text-xs)/1 var(--ny-font-sans); cursor: pointer; }
+.nyak button.nyak-button:hover { background: var(--ny-surface-hover); }
+@media (max-width: 760px) { .nyak button.nyak-button { height: var(--ny-touch-target); } }

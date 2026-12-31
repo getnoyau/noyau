@@ -51,7 +51,6 @@ export const ConversationStatusBanners = React.memo(function ConversationStatusB
   panePromptBusy,
   panePromptError,
   panePromptSent,
-  pendingTool,
   onAnswerPanePrompt,
   dismissedWait,
   onDismissWait,
@@ -161,7 +160,7 @@ export const ConversationStatusBanners = React.memo(function ConversationStatusB
       ))}
 
       {panePrompt && (session.canEdit !== false || session.canDrive) && (
-        <PanePromptCard prompt={panePrompt} tool={pendingTool} busy={panePromptBusy} error={panePromptError} onAnswer={onAnswerPanePrompt} />
+        <PanePromptCard prompt={panePrompt} onTerminal={onTerminal} busy={panePromptBusy} error={panePromptError} onAnswer={onAnswerPanePrompt} />
       )}
       {!panePrompt && panePromptSent && <PanePromptOutcome outcome={panePromptSent} />}
 

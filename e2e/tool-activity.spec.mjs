@@ -149,7 +149,7 @@ test("permission card: isolated command, tones and number keys", async ({ page }
   await page.goto("/e2e/agent-conversation.html");
   const card = page.getByRole("region", { name: "Autorisation demandée" });
   await expect(card.locator(".pane-prompt-title")).toHaveText("Do you want to proceed?");
-  await expect(card.locator(".pane-prompt-context")).toHaveText("Bash command rm -rf build Supprime le dossier de build");
+  await expect(card.locator(".nyak-text")).toHaveText("Bash command rm -rf build Supprime le dossier de build");
   await expect(card.locator("button.tone-accept")).toHaveCount(1);
   await expect(card.locator("button.tone-reject")).toHaveCount(1);
   await card.scrollIntoViewIfNeeded();
@@ -194,7 +194,7 @@ for (const width of [1280, 390]) for (const theme of ["noyau", "light"]) {
   });
 }
 
-const mergePrompt = { question: "Bash command git merge --ff-only fix/token-race Do you want to proceed?", steps: [], multi: false, fingerprint: "fp-merge", options: [
+const mergePrompt = { question: "Bash command git merge --ff-only fix/token-race Do you want to proceed?", steps: [], multi: false, fingerprint: "fp-merge", asked: { source: "call", key: "call:m1", callId: "m1", kind: "command", name: "Bash", text: "git merge --ff-only fix/token-race", purpose: "", isShortened: false }, options: [
   { index: 1, label: "Yes", description: "", selected: true, checked: null, freeText: false },
   { index: 2, label: "No, and tell Claude what to do differently", description: "", selected: false, checked: null, freeText: false },
 ] };
@@ -210,7 +210,7 @@ for (const width of [1280, 390]) for (const theme of ["noyau", "light"]) {
     await page.goto(`/e2e/agent-conversation-themed.html?theme=${theme}`);
     const card = page.getByRole("region", { name: "Autorisation demandée" });
     await expect(card.locator(".pane-prompt-tool")).toHaveText("Bash");
-    await expect(card.locator(".pane-prompt-context")).toHaveText("git merge --ff-only fix/token-race");
+    await expect(card.locator(".nyak-text")).toHaveText("git merge --ff-only fix/token-race");
     await expect(page.locator(".ny-loading")).toHaveCount(0);
     await card.scrollIntoViewIfNeeded();
     expect(await auditUi(page, { scope: ".pane-prompt" })).toEqual([]);

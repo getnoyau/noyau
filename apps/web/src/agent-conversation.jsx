@@ -8,6 +8,7 @@ import { ThreadFind, takeThreadFind } from "./thread-find.jsx";
 import { ResyncIndicator } from "./resync-indicator.jsx";
 import { callAskedAbout, mergeToolGroups, visibleCalls, visibleMessages } from "../../../packages/shared/tool-feed.js";
 import { describePrompt } from "../../../packages/shared/approval-card.js";
+import { askedOf } from "./asked-frame.jsx";
 import { quoteReply } from "../../../packages/shared/conversation-timeline.js";
 import { oneLine, splitInterAgent } from "../../../packages/shared/inter-agent-thread.js";
 import { usePhone } from "./use-phone.js";
@@ -253,10 +254,10 @@ export function AgentConversation({ session, connected, onLinkLost, api, dictati
     try {
       await api(`/api/sessions/${encodeURIComponent(session.id)}/prompt-answer`, {
         method: "POST",
-        body: JSON.stringify({ fingerprint: feed.panePrompt.fingerprint, option: option.index, text, labels: feed.panePrompt.options.map((item) => item.label) }),
+        body: JSON.stringify({ fingerprint: feed.panePrompt.fingerprint, asked: feed.panePrompt.asked?.key, option: option.index, text, labels: feed.panePrompt.options.map((item) => item.label) }),
       });
       const card = describePrompt(feed.panePrompt);
-      setPanePromptSent({ label: text || option.label, approval: card.kind === "approval", context: card.context, tool: pendingTool });
+      setPanePromptSent({ label: text || option.label, approval: card.kind === "approval", asked: askedOf(feed.panePrompt, card) });
       if (!feed.panePrompt.multi) answeredPromptRef.current = { fingerprint: feed.panePrompt.fingerprint, at: Date.now() };
       feed.setPanePrompt(null);
     } catch (reason) {
@@ -693,7 +694,7 @@ export function AgentConversation({ session, connected, onLinkLost, api, dictati
 
   const agentBusy = ["working", "limited"].includes(session.agentStatus?.state);
   const toolRunning = shownTools.some((call) => call.status === "running");
-  const pendingTool = callAskedAbout(feed.tools, feed.panePrompt);
+  const waitingCallId = feed.panePrompt?.asked?.callId || callAskedAbout(feed.tools, feed.panePrompt)?.id || null;
   const streamingId = agentBusy ? feedMessages.findLast((message) => message.direction === "out" && typeof message.text === "string")?.stableId ?? null : null;
   const lastUserMsgIndex = feedMessages.map((m) => (m.queuedItem ? null : m.direction)).lastIndexOf("in");
   const isWorkingOnLastMsg = session.agentStatus?.state === "working" && lastUserMsgIndex !== -1 && lastUserMsgIndex > feedMessages.map((m) => (m.final === false ? "note" : m.direction)).lastIndexOf("out");
@@ -1050,7 +1051,7 @@ export function AgentConversation({ session, connected, onLinkLost, api, dictati
       connected={connected}
       activity={feed.activity}
       lostSinceMs={feed.lostSinceMs}
-      waitingCallId={pendingTool?.id || null}
+      waitingCallId={waitingCallId}
       findOpen={findOpen}
       isCurrentExecutingPrompt={isWorkingOnLastMsg && index === lastUserMsgIndex}
       skillsAfterHere={skillAnchorMap.get(index) || EMPTY_ARRAY}
@@ -1089,7 +1090,7 @@ export function AgentConversation({ session, connected, onLinkLost, api, dictati
       onTogglePin={session.canEdit !== false ? stableActions.togglePin : null}
     />
   )), [
-    feedMessages, session, api, connected, agentBusy, feed.activity, feed.lostSinceMs, pendingTool?.id, findOpen,
+    feedMessages, session, api, connected, agentBusy, feed.activity, feed.lostSinceMs, waitingCallId, findOpen,
     isWorkingOnLastMsg, lastUserMsgIndex, skillAnchorMap, streamingId, rewindCut,
     rewinding, side.focusedExchange, sidePane, timelineOpen, projectId, side.projectFiles,
     messageFiles, side.todoRefs, side.questionsByMessage, forcedIds, lastPendingId,
@@ -1122,7 +1123,7 @@ export function AgentConversation({ session, connected, onLinkLost, api, dictati
   const showPrompt = () => { leaveNarrowSide(); scrollToBottom(true); };
   const workbenchTabs = [
     // Overview modules (stack: true), in reading order; History comes last and fills the column.
-    { id: "pending", stack: true, icon: "bell", label: tr("workbench.pending"), badge: pendingCount || null, tone: "attention", empty: pendingCount ? null : tr("workbench.nothingPending"), render: () => <PendingPane prompt={feed.panePrompt} secretRequest={activeSecretRequest} googleApprovals={googleApprovals.pending} pluginConnections={connectPending} memoryRequests={memoryPending} questions={pendingQuestions} onShowPrompt={showPrompt} onReply={replyToQuestion} onDismiss={side.dismissQuestion} onLocate={(id) => { leaveNarrowSide(); scrollToMessage(id); }} /> },
+    { id: "pending", stack: true, icon: "bell", label: tr("workbench.pending"), badge: pendingCount || null, tone: "attention", empty: pendingCount ? null : tr("workbench.nothingPending"), render: () => <PendingPane prompt={feed.panePrompt} onTerminal={onTerminal} secretRequest={activeSecretRequest} googleApprovals={googleApprovals.pending} pluginConnections={connectPending} memoryRequests={memoryPending} questions={pendingQuestions} onShowPrompt={showPrompt} onReply={replyToQuestion} onDismiss={side.dismissQuestion} onLocate={(id) => { leaveNarrowSide(); scrollToMessage(id); }} /> },
     feed.planSteps?.steps?.length > 0 && { id: "plan", stack: true, icon: "list", label: tr("workbench.plan"), badge: `${feed.planSteps.done}/${feed.planSteps.total}`, render: () => <PlanPane planSteps={feed.planSteps} /> },
     { id: "activity", stack: true, icon: "terminal", label: technical ? tr("common.terminal") : tr("workbench.activity"), render: () => <ActivityPane activity={feed.activity} tools={feed.tools} technical={technical} working={session.agentStatus?.state === "working"} onTerminal={onTerminal} /> },
     technical && gitRepo && { id: "diff", stack: true, icon: "gitBranch", label: tr("conversation.diffGit"), render: () => <DiffPane api={api} sessionId={session.id} onOpenChanges={onOpenChanges} /> },
@@ -1247,7 +1248,6 @@ export function AgentConversation({ session, connected, onLinkLost, api, dictati
             panePromptBusy={panePromptBusy}
             panePromptError={panePromptError}
             panePromptSent={panePromptSent}
-            pendingTool={pendingTool}
             onAnswerPanePrompt={answerPanePrompt}
             dismissedWait={dismissedWait}
             onDismissWait={async () => {

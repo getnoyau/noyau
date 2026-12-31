@@ -4,7 +4,7 @@ import { capturePage, cleanUrl, targetTab } from "./capture.js";
 import { browserLabel, originPattern, parseConnection, serverOrigin } from "./connection.js";
 import { h, replace } from "./dom.js";
 import { AGENT_TABS_KEY, Lending, siteOf } from "./lend.js";
-import { agentName, agentState, defaultAgentName, engineLabel, formatBytes, installedEngines, oneClickOptions, sortAgents, visibleMessages, waitingItems } from "./model.js";
+import { agentName, agentState, defaultAgentName, engineLabel, formatBytes, installedEngines, oneClickOptions, questionText, sortAgents, visibleMessages, waitingItems } from "./model.js";
 import { Vault } from "./vault.js";
 
 const HOME_REFRESH_MS = 5000;
@@ -320,14 +320,14 @@ function waitingCard(item, refresh) {
   const slot = h("div", { className: "slot" });
   const answer = async (option) => {
     try {
-      await state.client.answer(item.sessionId, { option: option.index, fingerprint: prompt.fingerprint, labels: prompt.options.map((entry) => entry.label) });
+      await state.client.answer(item.sessionId, { option: option.index, fingerprint: prompt.fingerprint, asked: prompt.asked?.key, labels: prompt.options.map((entry) => entry.label) });
       delete state.prompts[item.sessionId];
       await refresh();
     } catch (error) { handleFailure(error, slot); }
   };
   return h("article", { className: "card waiting", "data-testid": "waiting-card" },
     h("header", {}, h("strong", {}, item.name || "Agent"), h("span", { className: "kind" }, item.kind === "plan" ? "Plan to approve" : "Question")),
-    h("p", { className: "question" }, (item.kind === "prompt" && prompt?.question) || item.text || "Waiting for your reply."),
+    h("p", { className: "question" }, (item.kind === "prompt" && questionText(prompt)) || item.text || "Waiting for your reply."),
     options.length ? h("div", { className: "options" }, options.map((option) => h("button", { type: "button", className: option.selected ? "option primary" : "option", onClick: () => answer(option) }, option.label))) : null,
     h("button", { type: "button", className: "link", onClick: () => openChat(item.sessionId) }, options.length ? "Open the conversation" : "Reply"),
     slot);
@@ -421,10 +421,10 @@ async function openChat(id) {
       }
       const options = oneClickOptions(prompt.prompt);
       replace(promptSlot, prompt.prompt ? h("div", { className: "card waiting" },
-        h("p", { className: "question" }, prompt.prompt.question || "The agent is asking you something."),
+        h("p", { className: "question" }, questionText(prompt.prompt) || "The agent is asking you something."),
         options.length ? h("div", { className: "options" }, options.map((option) => h("button", { type: "button", className: option.selected ? "option primary" : "option", onClick: async () => {
-          try { await state.client.answer(id, { option: option.index, fingerprint: prompt.prompt.fingerprint, labels: prompt.prompt.options.map((entry) => entry.label) }); await refresh(); } catch (error) { handleFailure(error, errorSlot); }
-        } }, option.label))) : h("p", { className: "muted small" }, "Answer in Noyau: this question needs more than one click.")) : null);
+          try { await state.client.answer(id, { option: option.index, fingerprint: prompt.prompt.fingerprint, asked: prompt.prompt.asked?.key, labels: prompt.prompt.options.map((entry) => entry.label) }); await refresh(); } catch (error) { handleFailure(error, errorSlot); }
+        } }, option.label))) : h("p", { className: "muted small" }, "Answer in Noyau: this question cannot be answered with one click.")) : null);
       const fresh = (await state.client.sessions().catch(() => null))?.sessions;
       if (fresh) { state.sessions = fresh; replace(pill, statePill(session())); title.textContent = agentName(session()); }
     } catch (error) { handleFailure(error, errorSlot); }

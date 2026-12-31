@@ -9,6 +9,9 @@ const FENCE_MARGIN = 8;
 export const escapeMarkdown = (text) => String(text ?? "").replace(RESERVED, (char) => `\\${char}`);
 const escapeCode = (text) => String(text ?? "").replace(/[`\\]/g, (char) => `\\${char}`);
 
+/** Text shown exactly as it is, in as many code blocks as it takes: nothing of it is read as formatting. */
+export const exactChunks = (text) => (String(text ?? "").match(/[\s\S]{1,1900}/g) || []).map((part) => `${FENCE}\n${escapeCode(part)}\n${FENCE}`);
+
 // Agent text: fenced and inline code stay code, everything else is literal text.
 export function formatAgentText(text) {
   return String(text ?? "").split(FENCE).map((part, index) => {

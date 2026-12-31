@@ -6,6 +6,7 @@ import { phaseTimer, slowSummary } from "../conversation-timing.js";
 import { engineSetupPending } from "../engine-setup.js";
 import { deliveriesFromCalls, readFileDeliveries, readRelayedFiles } from "../file-deliveries.js";
 import { parsePanePrompt } from "../pane-prompt.js";
+import { withAsked } from "../permission-subject.js";
 import { detectSecretRequest } from "../secret-request.js";
 import { followCodexThread } from "./codex-thread.js";
 import { liveSubagents } from "./agent-stop.js";
@@ -266,7 +267,7 @@ export class ConversationService {
       paneError: effectivePaneError,
       subagents,
       autonomy: this.autonomousAgents.view(sessionId),
-      panePrompt: parsePanePrompt(pane),
+      panePrompt: withAsked(parsePanePrompt(pane), calls || []),
       mcpSignIn: this.mcpSignInPending(pane),
       engineSetup,
       addedSkills: Array.isArray(metadata?.addedSkills) ? metadata.addedSkills : [],

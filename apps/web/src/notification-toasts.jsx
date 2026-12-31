@@ -6,6 +6,7 @@ import { LOCALE, tr, trCount } from "./i18n.js";
 import { markRead, openNotificationTarget, toastIcon, useFeed, usePushState, feedLoaded } from "./notification-center.jsx";
 import { relativeDate } from "./relative-date.js";
 import { usePersona } from "./use-persona.js";
+import { AskedFrame, askedOf } from "./asked-frame.jsx";
 import { describePrompt } from "../../../packages/shared/approval-card.js";
 import { EVENT_TONE, SNOOZE_MS, TOAST_MS, approvalChoices, durationText, eventLabelKey, groupToasts, sessionIdOf, testsFact, toastEvent, turnDuration } from "./toast-model.js";
 import "./notification-toasts.css";
@@ -71,7 +72,9 @@ function ToastCard({ group, session, project, api, technical, renderProjectIcon,
   const canDrive = Boolean(session) && session.canDrive !== false;
   const changes = useChanges(api, sessionId, event === "done" && Boolean(session));
   const prompt = usePrompt(api, sessionId, event === "approval" && canDrive);
-  const choices = useMemo(() => approvalChoices(prompt ? describePrompt(prompt) : null), [prompt]);
+  const permission = useMemo(() => (prompt ? describePrompt(prompt) : null), [prompt]);
+  const choices = useMemo(() => approvalChoices(permission), [permission]);
+  const asked = choices ? askedOf(prompt, permission) : null;
   const readAll = () => { const ids = group.toasts.filter((entry) => !entry.local).map((entry) => entry.item.id); if (ids.length) markRead(api, ids); };
   const drop = () => onDrop(group.key);
   const open = (focusComposer = false) => {
@@ -94,7 +97,7 @@ function ToastCard({ group, session, project, api, technical, renderProjectIcon,
     if (!message || busy) return;
     void run(() => api(`/api/sessions/${enc(sessionId)}/message`, { method: "POST", body: JSON.stringify({ text: message, steer: true }) }));
   };
-  const answer = (option) => run(() => api(`/api/sessions/${enc(sessionId)}/prompt-answer`, { method: "POST", body: JSON.stringify({ fingerprint: prompt.fingerprint, option: option.index, labels: prompt.options.map((entry) => entry.label) }) }));
+  const answer = (option) => run(() => api(`/api/sessions/${enc(sessionId)}/prompt-answer`, { method: "POST", body: JSON.stringify({ fingerprint: prompt.fingerprint, asked: prompt.asked?.key, option: option.index, labels: prompt.options.map((entry) => entry.label) }) }));
   const name = session?.name || item.title;
   const projectName = project?.name && project.name !== name ? project.name : session?.project?.name && session.project.name !== name ? session.project.name : null;
   const excerpt = item.target?.excerpt || (item.kind === "agent" && session ? "" : item.body);
@@ -132,6 +135,7 @@ function ToastCard({ group, session, project, api, technical, renderProjectIcon,
         </button>
         <div className="nyx-body">
           {excerpt && <p className="nyx-excerpt" id={bodyId}>{excerpt}</p>}
+          {asked && !sent && <AskedFrame asked={asked}/>}
           <Facts toast={toast} changes={changes} technical={technical}/>
           {expanded && earlier.length > 0 && <ul className="nyx-earlier" aria-label={tr("toast.earlierFrom", name)}>
             {earlier.map((entry) => { const kind = toastEvent(entry.item); return <li key={entry.item.id} style={{ "--tone": EVENT_TONE[kind] }}><i aria-hidden="true"/><b>{tr(eventLabelKey(kind, technical))}</b><span>{entry.item.target?.excerpt || entry.item.body || ""}</span><time dateTime={new Date(entry.item.at).toISOString()}>{relativeDate(entry.item.at)}</time></li>; })}
@@ -145,7 +149,8 @@ function ToastCard({ group, session, project, api, technical, renderProjectIcon,
           ) : (
             <div className="nyx-actions">
               {event === "approval" && choices && <>
-                <button type="button" className="nyx-btn nyx-btn-primary" disabled={busy} title={choices.approve.label} onClick={() => answer(choices.approve)}><AppIcon name="check" size={13}/>{tr("toast.approve")}</button>
+                {/* Known only in part: it is read in full in the conversation or the terminal before a yes. */}
+                {!asked.isShortened && <button type="button" className="nyx-btn nyx-btn-primary" disabled={busy} title={choices.approve.label} onClick={() => answer(choices.approve)}><AppIcon name="check" size={13}/>{tr("toast.approve")}</button>}
                 <button type="button" className="nyx-btn" disabled={busy} title={choices.deny.label} onClick={() => answer(choices.deny)}><AppIcon name="close" size={13}/>{tr("toast.deny")}</button>
               </>}
               {showReply && <button type="button" className={`nyx-btn${event === "question" || (event === "approval" && !choices) ? " nyx-btn-primary" : ""}`} onClick={() => setReplying(true)}><AppIcon name="chat" size={13}/>{tr("common.reply")}</button>}

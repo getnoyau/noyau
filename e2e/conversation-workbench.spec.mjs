@@ -46,7 +46,7 @@ for (const theme of ["noyau", "light"]) {
     await expect(panel.getByRole("button", { name: "Vous attend · 2" })).toHaveAttribute("aria-expanded", "true");
     await expect(panel.locator(".agent-workbench-pending-item")).toHaveCount(2);
     await expect(panel.locator(".agent-workbench-pending-item.is-question")).toContainText("au plus proche");
-    await expect(panel.locator(".agent-workbench-pending-item.is-approval code")).toContainText("git merge --ff-only");
+    await expect(panel.locator(".agent-workbench-pending-item.is-approval pre")).toContainText("git merge --ff-only");
     await expect(panel.locator(".agent-chat-step")).toHaveCount(3);
     await expect(panel.locator(".agent-workbench-live")).toContainText("Running 12 tests");
     await expect(panel.locator(".agent-workbench-calls li").first()).toContainText("npm test -- checkout");

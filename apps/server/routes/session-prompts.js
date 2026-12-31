@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { antigravitySignInKeys, claudeSignInKeys, engineSetupPending } from "../engine-setup.js";
 import { answerKeys, parsePanePrompt } from "../pane-prompt.js";
+import { isSamePermission, withAsked } from "../permission-subject.js";
 import { validSessionId } from "../tmux.js";
 import { createRouter } from "./router.js";
 
@@ -18,7 +19,8 @@ function sameChoices(candidate, labels) {
 }
 
 // Answers typed into an agent's terminal from the interface: menu choices, Claude sign-in, dismissing a wait.
-export function sessionPromptRoutes({ promptWatcher, relaunchClaude = null, sessionOwned, sessionVisible, sessionWritable, store, switchExpiredClaude = null, tmux }) {
+// toolCalls(id): the calls of the agent's transcript, to show the exact command of a permission.
+export function sessionPromptRoutes({ promptWatcher, relaunchClaude = null, sessionOwned, sessionVisible, sessionWritable, store, switchExpiredClaude = null, tmux, toolCalls = async () => [] }) {
   const router = createRouter();
   // Refuses unless the caller may drive the agent; returns true when the response was sent.
   const refuseUnlessWritable = (request, response) => {
@@ -35,7 +37,7 @@ export function sessionPromptRoutes({ promptWatcher, relaunchClaude = null, sess
       if (refuseUnlessWritable(request, response)) return;
       const id = request.params.id;
       const prompt = parsePanePrompt(await tmux.capture(id, PROMPT_CAPTURE_LINES)) || parsePanePrompt(await tmux.captureVisible(id));
-      response.set("Cache-Control", "no-store").json({ prompt: prompt || null });
+      response.set("Cache-Control", "no-store").json({ prompt: withAsked(prompt, prompt ? await toolCalls(id) : []) });
     } catch (error) {
       next(error);
     }
@@ -50,7 +52,9 @@ export function sessionPromptRoutes({ promptWatcher, relaunchClaude = null, sess
       tmux.invalidateReads(["capture-pane", "-t", id]);
       const prompt = parsePanePrompt(await tmux.capture(id, PROMPT_CAPTURE_LINES)) || parsePanePrompt(await tmux.captureVisible(id));
       if (!prompt) return response.status(409).json({ error: "There is no open question in the terminal. The agent may have already continued." });
-      if (prompt.fingerprint !== request.body?.fingerprint && !sameChoices(prompt, request.body?.labels)) {
+      const { fingerprint, asked: askedKey, labels } = request.body || {};
+      const isSame = isSamePermission(prompt, await toolCalls(id), { fingerprint, askedKey }) ?? (prompt.fingerprint === fingerprint || sameChoices(prompt, labels));
+      if (!isSame) {
         return response.status(409).json({ error: "The question changed in the terminal. Check it, then answer again." });
       }
       const keys = answerKeys(prompt, Number(request.body?.option), request.body?.text);

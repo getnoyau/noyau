@@ -2,7 +2,7 @@
 // One profile's bot: long polling (or webhook updates), commands, agent replies, approvals and files.
 // Only private chats linked with a one-time code are served; every other update is dropped without a reply.
 import crypto from "node:crypto";
-import { agentMessageChunks, escapeMarkdown } from "./telegram-format.js";
+import { agentMessageChunks, escapeMarkdown, exactChunks } from "./telegram-format.js";
 import { TelegramError } from "./telegram-api.js";
 
 const POLL_TIMEOUT_S = 30;
@@ -167,6 +167,14 @@ export class TelegramBot {
       last = await this.sendText(chatId, text, index === chunks.length - 1 ? extra : {});
     }
     return last;
+  }
+
+  // The exact command comes last before the buttons; the agent's own words are marked as such.
+  async sendPermission(chatId, heading, asked, keyboard) {
+    await this.sendText(chatId, `*${escapeMarkdown(heading)}*`);
+    for (const chunk of exactChunks(asked.text)) await this.sendText(chatId, chunk);
+    const notes = [asked.purpose && `In the agent's words: ${asked.purpose}`, asked.isShortened && "Only a part is known here. Read the rest in Noyau, then answer there."].filter(Boolean);
+    return this.sendText(chatId, escapeMarkdown(notes.join("\n\n").slice(0, 1500) || "Permission requested"), keyboard ? { reply_markup: { inline_keyboard: keyboard } } : {});
   }
 
   reply(chatId, text) { return this.sendText(chatId, escapeMarkdown(text)); }
@@ -364,7 +372,7 @@ export class TelegramBot {
         return this.reply(chat.id, "What should the new agent do? Send the task, or /cancel.");
       }
       if (action.type === "answer") {
-        await this.noyau.answer(action.sessionId, { fingerprint: action.fingerprint, labels: action.labels, option: action.option });
+        await this.noyau.answer(action.sessionId, { fingerprint: action.fingerprint, ...(action.asked ? { asked: action.asked } : {}), labels: action.labels, option: action.option });
         for (const sibling of action.siblings) this.actions.delete(sibling);
         await this.record("telegram.prompt.answered", action.sessionId, { option: action.label });
         await answer(action.label);
@@ -393,7 +401,8 @@ export class TelegramBot {
       const body = waiting ? [payload.excerpt || payload.body, prompt?.question && prompt.question !== payload.excerpt ? prompt.question : ""].filter(Boolean).join("\n\n") : (message || payload.excerpt || payload.body);
       const keyboard = prompt ? this.promptKeyboard(sessionId, prompt) : null;
       try {
-        await this.sendLong(chatId, payload.title, body, keyboard ? { reply_markup: { inline_keyboard: keyboard } } : {});
+        if (prompt?.asked) await this.sendPermission(chatId, payload.title, prompt.asked, keyboard);
+        else await this.sendLong(chatId, payload.title, body, keyboard ? { reply_markup: { inline_keyboard: keyboard } } : {});
         sent += 1;
       } catch (error) {
         this.logger.warn?.(`Telegram alert: ${error.message}`);
@@ -414,11 +423,11 @@ export class TelegramBot {
   // One button per choice; free-text and multi-choice questions are answered in Noyau.
   promptKeyboard(sessionId, prompt) {
     const options = (prompt.options || []).filter((option) => !option.freeText);
-    if (prompt.multi || !options.length) return null;
+    if (prompt.multi || prompt.asked?.isShortened || !options.length) return null;
     const labels = prompt.options.map((option) => option.label);
     const keys = [];
     const rows = options.slice(0, MAX_BUTTONS).map((option) => {
-      const key = this.action({ type: "answer", sessionId, fingerprint: prompt.fingerprint, labels, option: option.index, label: String(option.label).slice(0, 60), siblings: keys });
+      const key = this.action({ type: "answer", sessionId, fingerprint: prompt.fingerprint, ...(prompt.asked ? { asked: prompt.asked.key } : {}), labels, option: option.index, label: String(option.label).slice(0, 60), siblings: keys });
       keys.push(key);
       return [{ text: String(option.label).slice(0, 60), callback_data: `a:${key}` }];
     });

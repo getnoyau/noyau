@@ -41,8 +41,8 @@ window.fireDone = (excerpt = "Paid in one tap is live on checkout: the button, t
   setState("s-atlas", "available");
   add({ kind: "agent", title: "Atlas Web", body: excerpt, url: "/?session=s-atlas", target: { kind: "session", id: "s-atlas", state: "done", excerpt } });
 };
-window.fireApproval = () => {
-  prompt = { fingerprint: "fp-1", question: "Bash command\n\nnpm run deploy:preview\n\nDo you want to proceed?", multi: false, steps: [], options: [{ index: 1, label: "Yes" }, { index: 2, label: "Yes, and don't ask again for npm run commands" }, { index: 3, label: "No, and tell Claude what to do differently" }] };
+window.fireApproval = (asked = {}) => {
+  prompt = { fingerprint: "fp-1", question: "Bash command\n\nnpm run deploy:preview\n\nDo you want to proceed?", asked: { source: "call", key: "call:1", callId: "c1", kind: "command", name: "Bash", text: "npm run deploy:preview", purpose: "Put the preview online", isShortened: false, ...asked }, multi: false, steps: [], options: [{ index: 1, label: "Yes" }, { index: 2, label: "Yes, and don't ask again for npm run commands" }, { index: 3, label: "No, and tell Claude what to do differently" }] };
   setState("s-orbit", "waiting");
   add({ kind: "agent", title: "Orbit", body: "", url: "/?session=s-orbit", target: { kind: "session", id: "s-orbit", state: "waiting", ask: "approval", excerpt: "Claude needs your permission to use Bash" } });
 };

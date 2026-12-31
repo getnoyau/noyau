@@ -420,6 +420,7 @@ import { replaceContext } from "./fresh-start.js";
 import { boundSource, ContextAutoFresh } from "./context-autofresh.js";
 import { CONTEXT_COMPACT_DEFAULTS, ContextAutoCompact } from "./context-autocompact.js";
 import { readAgentConversation, transcriptEntries, setConversationHistoryReader, storedHistory, agentTranscriptFile } from "./agent-conversation.js";
+import { sessionToolCalls } from "./tool-activity.js";
 import { toolActivityRoutes } from "./tool-activity-routes.js";
 import { WorkspaceFiles, mentionModels } from "./composer-mentions.js";
 import { appendContextEvent, contextMarker } from "../../packages/shared/context-markers.js";
@@ -3690,7 +3691,7 @@ async function codexFinishCheck(sessionId, source, metadata) {
 const turnHooks = new TurnHooks({ finishCheck: codexFinishCheck, activeDevice, agentMemory, agentWorking, claudeAccounts, migrations, notificationIcon, notifyChannels, primaryProfileId, projectSetup, projects, promptTriage, push, recordNotification: (profileId, entry) => reminders.notify(profileId, entry, { push: false }), sandboxAccounts, schedulePermissionRestart, sessionHandover, store, tmux, transcriptFile: (metadata) => agentTranscriptFile(metadata, handover), watchingSession });
 app.use(hookRoutes({ turnHooks }));
 
-app.use(sessionPromptRoutes({ promptWatcher, relaunchClaude: (id) => claudeSignInRecovery.restart(id), sessionOwned, sessionVisible, sessionWritable, store, switchExpiredClaude: (id) => claudeSignInRecovery.switchExpired(id), tmux }));
+app.use(sessionPromptRoutes({ promptWatcher, relaunchClaude: (id) => claudeSignInRecovery.restart(id), sessionOwned, sessionVisible, sessionWritable, store, switchExpiredClaude: (id) => claudeSignInRecovery.switchExpired(id), tmux, toolCalls: (id) => sessionToolCalls(store.get(id), (metadata) => agentTranscriptFile(metadata, handover)) }));
 app.use(autonomyRoutes({ autonomousAgents, engineEnabled, estimatorForAccount, installedAssistants, newAgentAccount: (profileId) => bestClaudeAccount({ profileId }), projectVisible, sessionOwned, sessionVisible, store }));
 
 const usagePrices = new UsagePrices({ file: path.join(dataDir, "usage-prices.json") });
