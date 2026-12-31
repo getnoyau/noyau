@@ -36,6 +36,20 @@ export async function listProcesses({ run = execFileAsync } = {}) {
   return parsePsList(await out(run, "ps", ["-axo", "pid=,ppid=,rss=,time=,comm="]));
 }
 
+const TOP_UNIT_KB = { B: 1 / 1024, K: 1, M: 1024, G: 1024 * 1024, T: 1024 * 1024 * 1024 };
+
+// top -l 1 -stats pid,mem: a summary of the machine, then « 19368  10G » lines, rounded to the unit shown.
+export function parseTopMemory(stdout) {
+  const lines = String(stdout).split("\n").map((line) => line.match(/^\s*(\d+)[*+-]?\s+(\d+)([BKMGT])[+-]?\s*$/)).filter(Boolean);
+  return new Map(lines.map(([, pid, value, unit]) => [Number(pid), Math.round(Number(value) * TOP_UNIT_KB[unit])]));
+}
+
+// pid -> physical footprint, Activity Monitor's figure: RSS counts shared pages in every process and misses compressed ones.
+// One top (setuid root) covers every account in about 0.25 s; footprint(1) costs 0.1 s per call and reads our own processes only.
+export async function processFootprints({ run = execFileAsync } = {}) {
+  return parseTopMemory(await out(run, "top", ["-l", "1", "-F", "-R", "-stats", "pid,mem"]));
+}
+
 export function parsePsArgs(stdout) {
   return String(stdout).split("\n").map((line) => line.match(/^\s*(\d+)\s+(.+)$/)).filter(Boolean).map((match) => ({ pid: Number(match[1]), args: match[2].trim() }));
 }

@@ -92,7 +92,7 @@ test("isolation between accounts and between people and agents", { skip: !hasTmu
 
   await t.test("a member sees process names, not other accounts' command lines", async () => {
     const snapshot = (await sam("GET", "/api/system/resources")).data;
-    for (const proc of [...snapshot.topCpu, ...snapshot.topMemory, ...(snapshot.topSwap || [])]) assert.equal(proc.command, proc.name);
+    for (const proc of [...snapshot.topCpu, ...snapshot.topMemory, ...(snapshot.topSwap || [])]) assert.deepEqual([proc.command, proc.vmName ?? null], [proc.name, null]);
     for (const agent of snapshot.agents.filter((item) => item.kind === "external")) assert.equal(agent.command, null);
     for (const entry of snapshot.consumers.filter((item) => item.kind === "vm")) assert.equal(entry.name, null);
   });

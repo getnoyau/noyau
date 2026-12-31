@@ -6,7 +6,7 @@ import path from "node:path";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import platform from "./platform/index.js";
-import { memoryConsumers, vmName } from "./system/memory-consumers.js";
+import { isVirtualMachine, memoryConsumers, vmName } from "./system/memory-consumers.js";
 
 const execFileAsync = promisify(execFile);
 const CLOCK_TICKS = platform.TICKS_PER_SECOND;
@@ -165,6 +165,13 @@ async function readProcesses() {
   return result;
 }
 
+// The memory a process really takes. Where the system counts it apart from RSS (macOS), that figure replaces RSS.
+export async function withFootprints(table, implementation = platform) {
+  const footprints = await implementation.processFootprints?.().catch(() => null);
+  if (!footprints?.size) return table;
+  return new Map([...table].map(([pid, proc]) => [pid, { ...proc, rssKb: footprints.get(pid) ?? proc.rssKb }]));
+}
+
 // VmSwap: what the kernel moved out of RAM for this process; this is what inflates swap.
 async function readSwapKb(pid) {
   if (!platform.capabilities.procfs) return 0;
@@ -311,7 +318,7 @@ export class SystemResourcesService {
     await new Promise((resolve) => setTimeout(resolve, SAMPLE_MS));
     const [cpuB, procsB, memory, panes, nvidia] = await Promise.all([
       this.cpuSample(),
-      readProcesses(),
+      readProcesses().then((table) => withFootprints(table)),
       this.memorySample(),
       this.listPanes().catch(() => []),
       this.nvidia(),
@@ -416,8 +423,14 @@ export class SystemResourcesService {
       agentsUsage.set(owner, entry);
     }
 
+    // Only macOS hides a virtual machine behind a system name, and only there does the list give the program's file.
+    const machineOf = async (pid) => {
+      const { name, file } = procsB.get(pid);
+      return file && isVirtualMachine({ name, file }) ? { kind: "vm", vmName: await this.vmNameOf(pid) } : null;
+    };
     const pick = async (list) => Promise.all(list.map(async (p) => ({
       ...p,
+      ...await machineOf(p.pid),
       agentName: p.agentId ? sessionName.get(p.agentId) || p.agentId : null,
       command: (await readCmdline(p.pid)).slice(0, 160) || p.name,
     })));

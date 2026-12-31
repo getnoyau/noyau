@@ -12,7 +12,7 @@ import { Banner } from "../ui/banner.jsx";
 import { Button } from "../ui/button.jsx";
 import { Card } from "../ui/card.jsx";
 import { Tabs } from "../ui/tabs.jsx";
-import { ResourcesOverview } from "./resources-overview.jsx";
+import { consumerLabel, ResourcesOverview } from "./resources-overview.jsx";
 import { levelOf } from "./resources-math.js";
 import "./resources-panel.css";
 
@@ -201,7 +201,7 @@ export function ResourcesPanel({ onOpen, onSessionsChanged, hardware = null, pho
             {rows.slice(0, tab === "agents" ? 20 : tab === "swap" ? 10 : 6).map((item) => (
               <div className={`resource-row ${tab === "agents" ? "with-action" : ""} ${item.kind === "external" ? "external" : ""}`} role="row" key={item.id || item.pid} title={item.command || item.name}>
                 <span className="resource-row__name">
-                  <b>{item.name}</b>
+                  <b>{item.kind === "vm" ? consumerLabel({ kind: "vm", name: item.vmName }) : item.name}</b>
                   <small>
                     {tab === "agents"
                       ? [item.projectName ? ` ${item.projectName}` : item.kind === "session" ? tr("common.noProject") : null, item.assistant, `${item.processes} proc.`].filter(Boolean).join(" · ")

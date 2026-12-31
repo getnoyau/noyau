@@ -37,6 +37,15 @@ const snapshot = {
   topMemory: [{ pid: 1, name: "node", cpuPercent: 95, rssMb: 100, agentName: null, command: "node x" }],
 };
 
+test("the footprint replaces RSS where the system gives one, and only there", async () => {
+  const { withFootprints } = await import("./system-resources.js");
+  const table = new Map([[19368, { name: "vm", rssKb: 16544704 }], [10700, { name: "vm", rssKb: 3205488 }], [7, { name: "just started", rssKb: 900 }]]);
+  const measured = await withFootprints(table, { processFootprints: async () => new Map([[19368, 10485760], [10700, 6310912], [8, 5]]) });
+  assert.deepEqual([...measured].map(([pid, proc]) => [pid, proc.rssKb]), [[19368, 10485760], [10700, 6310912], [7, 900]]);
+  assert.equal(await withFootprints(table, {}), table);
+  assert.equal(await withFootprints(table, { processFootprints: async () => new Map() }), table);
+});
+
 test("resourceHints flags pressure", () => {
   const hints = resourceHints({ ...snapshot, cpuPercent: 20, cores: 8, loadAvg: snapshot.cpu.loadAvg });
   const text = hints.map((h) => h.text).join(" | ");

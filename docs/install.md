@@ -164,7 +164,7 @@ node apps/server/bin/noyau.mjs start
 
 | Fonction | Linux | macOS | Windows (WSL2) |
 |---|---|---|---|
-| Processus, mémoire, CPU | `/proc` | `ps`, `vm_stat`, `sysctl` | comme Linux |
+| Processus, mémoire, CPU | `/proc` | `ps`, `top`, `vm_stat`, `sysctl` | comme Linux |
 | Priorité des agents | nice par thread + `oom_score_adj` | nice | comme Linux |
 | Swap par processus, swappiness | oui | non | comme Linux |
 | Service | systemd --user | LaunchAgent | systemd dans WSL |

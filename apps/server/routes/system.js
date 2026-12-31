@@ -18,7 +18,7 @@ const RESOURCES_CACHE = { fresh: 5000, maxStale: 60_000 };
 
 // Command lines and folders of other accounts' processes carry paths, prompts and sometimes keys: a member sees names only.
 function memberResources(snapshot) {
-  const names = (list) => (list || []).map((proc) => ({ ...proc, command: proc.name }));
+  const names = (list) => (list || []).map((proc) => ({ ...proc, command: proc.name, ...(proc.kind === "vm" ? { vmName: null } : {}) }));
   const agents = (snapshot.agents || []).map((agent) => (agent.kind === "external" ? { ...agent, command: null, projectName: null, killable: false } : agent));
   return {
     ...snapshot,

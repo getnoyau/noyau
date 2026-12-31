@@ -56,6 +56,8 @@ for (const size of SIZES) for (const theme of ["noyau", "light"]) {
     await expect(card(page).locator(".resource-table")).toBeVisible();
     await card(page).getByRole("tab", { name: "Top RAM" }).click();
     await expect(card(page).locator(".resource-table")).toContainText("postgres");
+    await expect(card(page).locator(".resource-table")).toContainText("Virtual machine “tests”");
+    await expect(card(page).locator(".resource-table")).not.toContainText("com.apple");
     expect(await auditUi(page, { scope: ".resources-panel" })).toEqual([]);
     await card(page).evaluate((element) => element.scrollIntoView({ block: "end" }));
     await shot(page, `${size[0]}-${theme}-details`);

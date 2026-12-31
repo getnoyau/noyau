@@ -92,6 +92,26 @@ Pages speculative:                         2000.
 Pages wired down:                         90000.
 `;
 
+// Recorded on a Mac (macOS 27): 19368 and 10700 are virtual machines whose RSS said 16.2 GB and 3.1 GB at that moment.
+const TOP_MEMORY = `Processes: 965 total, 3 running, 962 sleeping, 5071 threads 
+2026/12/31 15:01:23
+Load Avg: 9.68, 8.58, 6.44 
+CPU usage: 54.41% user, 6.92% sys, 38.66% idle 
+SharedLibs: 926M resident, 104M data, 94M linkedit.
+MemRegions: 191144 total, 3472M resident, 148M private, 14G shared.
+PhysMem: 35G used (3758M wired, 6332M compressor), 515M unused.
+VM: 445T vsize, 57G framework vsize, 0(0) swapins, 0(0) swapouts.
+Networks: packets: 31731823/49G in, 41984384/64G out.
+Disks: 13114077/406G read, 16433896/413G written.
+
+PID    MEM  
+98726  7312K
+96672  14M  
+95914  119M 
+19368  10G  
+10700  6163M
+`;
+
 function fakeRun(outputs) {
   const calls = [];
   const run = async (command, args) => {
@@ -103,6 +123,15 @@ function fakeRun(outputs) {
   run.calls = calls;
   return run;
 }
+
+test("macOS: the physical footprint of every process comes from one top", async () => {
+  const run = fakeRun({ "top -l 1": TOP_MEMORY });
+  const footprints = await darwin.processFootprints({ run });
+  assert.deepEqual([...footprints], [[98726, 7312], [96672, 14 * 1024], [95914, 119 * 1024], [19368, 10 * 1024 * 1024], [10700, 6163 * 1024]]);
+  assert.equal(run.calls.length, 1);
+  assert.deepEqual([...darwin.parseTopMemory("12*  0B  \n13   512M+\n14   3M-  \n")], [[12, 0], [13, 512 * 1024], [14, 3 * 1024]]);
+  assert.equal((await darwin.processFootprints({ run: fakeRun({}) })).size, 0);
+});
 
 test("macOS: ps, vm_stat, sysctl and lsof outputs parsed", async () => {
   assert.equal(darwin.parsePsTime("1:02.50"), 6250);

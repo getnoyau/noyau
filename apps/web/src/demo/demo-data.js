@@ -119,7 +119,7 @@ export function demoData(now = Date.now()) {
     disk: { percent: 58, usedKb: 541e6, totalKb: 933e6, availableKb: 392e6 },
     gpus: [], hints: [], processCount: 412,
     topCpu: [proc("node", "node", 18, 820), proc("postgres", "postgres", 6, 410)],
-    topMemory: [proc("node", "node", 18, 820), proc("postgres", "postgres", 6, 410)],
+    topMemory: [{ ...proc("tests", "com.apple.Virtualization.VirtualMachine", 4, 2400), kind: "vm", vmName: "tests" }, proc("node", "node", 18, 820), proc("postgres", "postgres", 6, 410)],
     topSwap: [], agents: [],
     consumers: [
       { id: "app:Firefox", kind: "app", name: "Firefox", rssMb: 5300, processes: 24 },
