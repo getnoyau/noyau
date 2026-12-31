@@ -11,7 +11,7 @@ import os from "node:os";
 import path from "node:path";
 import { buildProof, pinReleases, PROOF_STEPS, PROOFS_FOLDER, readEnvironment, RELEASES_FILE, reuseProblem, siteReuseProblem, treeProofFile, writeProof } from "./branch-proof.mjs";
 import { loadQuarantine, onlyFailed, parsePlaywrightReport, parseTap, splitQuarantined } from "./suites-queue.mjs";
-import { checkTmpSpace, createRunTmpDir, GATE_TMP_PREFIX, processesIn, removeDeadRunTmpDirs, removeRunTmpDir } from "./suites-tmp.mjs";
+import { checkTmpSpace, createRunTmpDir, GATE_TMP_PREFIX, processesIn, readProcesses, removeDeadRunTmpDirs, removeRunTmpDir } from "./suites-tmp.mjs";
 import { isMainScript } from "./main-script.mjs";
 
 export const VERDICT_PREFIX = "VERDICT ";
@@ -31,6 +31,10 @@ const PARTS = Number(process.env.NOYAU_SUITES_PARTS) || 1;
 // A selection of specs gets one pass per this many files, never more than the full e2e.
 const SPECS_PER_PART = 90;
 const MEMORY_SAMPLE_MS = 2000;
+const OTHER_RUNS_SAMPLE_MS = 10_000;
+const RUN_PROGRAMS = /^(node|npm|npx|chrom|firefox|webkit|esbuild)/i;
+// The automatic suites' service is always there and gives up the lock for its jobs.
+const AUTO_SUITES_FOLDER = "noyau-suites";
 const MAX_RERUN_TESTS = 20;
 const NOT_STARTED_EXIT_CODE = 4;
 const STEP_TIMEOUT_MS = 25 * 60_000;
@@ -347,15 +351,35 @@ async function gate({ sha, base, isFailFast = false, only = null, onlySpecs = nu
 }
 
 /** The margin a run left on the machine, from successive contents of /proc/meminfo. */
-export function watchMemory(read) {
-  let lowest = null;
+export function watchMemory(read, now = () => new Date().toISOString()) {
+  let lowest = Infinity;
+  let lowestAt = null;
   let swap = 0;
   const sample = () => {
     const mb = Object.fromEntries([...read().matchAll(/^(MemAvailable|SwapTotal|SwapFree): +(\d+) kB$/gm)].map(([, key, kb]) => [key, Math.round(kb / 1024)]));
-    lowest = Math.min(lowest ?? Infinity, mb.MemAvailable);
+    if (mb.MemAvailable < lowest) [lowest, lowestAt] = [mb.MemAvailable, now()];
     swap = Math.max(swap, mb.SwapTotal - mb.SwapFree);
   };
-  return { sample, result: () => ({ lowestAvailableMb: lowest, highestSwapMb: swap }) };
+  return { sample, result: () => ({ lowestAvailableMb: lowest, lowestAvailableAt: lowestAt, highestSwapMb: swap }) };
+}
+
+/** What else ran on the machine, by folder of the account's home: a run without the lock takes memory from this one. */
+export function watchOtherRuns(read, { home, own, now = () => new Date().toISOString() }) {
+  const runs = new Map();
+  const sample = () => {
+    const at = now();
+    const mbByFolder = new Map();
+    for (const { cwd, name, mb } of read()) {
+      const folder = path.relative(home, cwd).split(path.sep)[0];
+      if (!folder || folder === ".." || folder === own || folder === AUTO_SUITES_FOLDER || !RUN_PROGRAMS.test(name)) continue;
+      mbByFolder.set(folder, (mbByFolder.get(folder) || 0) + mb);
+    }
+    for (const [folder, mb] of mbByFolder) {
+      const run = runs.get(folder) || { folder, firstSeenAt: at, peakMb: 0 };
+      runs.set(folder, { ...run, lastSeenAt: at, peakMb: Math.max(run.peakMb, mb) });
+    }
+  };
+  return { sample, result: () => [...runs.values()] };
 }
 
 /** Opens this gate's temp folder. Returns null, or why the gate must not start. */
@@ -395,12 +419,14 @@ async function main() {
   const started = Date.now();
   const memory = watchMemory(() => fs.readFileSync("/proc/meminfo", "utf8"));
   memory.sample();
-  const sampling = setInterval(memory.sample, MEMORY_SAMPLE_MS);
+  const others = watchOtherRuns(() => readProcesses().processes, { home: os.homedir(), own: path.basename(ROOT) });
+  others.sample();
+  const sampling = [setInterval(memory.sample, MEMORY_SAMPLE_MS), setInterval(others.sample, OTHER_RUNS_SAMPLE_MS)];
   const verdict = await gate(request, runDir);
-  clearInterval(sampling);
+  for (const timer of sampling) clearInterval(timer);
   killLeftovers();
   closeTmpDir();
-  const line = JSON.stringify({ ...verdict, memory: memory.result(), durationMs: Date.now() - started });
+  const line = JSON.stringify({ ...verdict, memory: memory.result(), otherRuns: others.result(), durationMs: Date.now() - started });
   fs.writeFileSync(path.join(runDir, "verdict.json"), line);
   process.stdout.write(`${VERDICT_PREFIX}${line}\n`, () => process.exit(0));
 }

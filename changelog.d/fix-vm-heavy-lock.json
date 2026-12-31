@@ -1,0 +1,6 @@
+{
+  "kind": "patch",
+  "en": [
+    "Test machine: a full test run, a build or browser tests started by an agent now wait for their turn instead of running in the middle of another run, and each check of a release records when memory was lowest and what else was running."
+  ]
+}

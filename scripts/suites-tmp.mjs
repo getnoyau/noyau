@@ -139,7 +139,7 @@ function processStartTime(pid) {
   }
 }
 
-/** This account's processes that this one may look into: { pid, cwd, tmp }. hidden: how many it may not. */
+/** This account's processes that this one may look into: { pid, cwd, tmp, name, mb }, mb being its resident memory. hidden: how many it may not. */
 export function readProcesses() {
   const processes = [];
   let hidden = 0;
@@ -149,7 +149,9 @@ export function readProcesses() {
       if (fs.statSync(`/proc/${name}`).uid !== process.getuid()) continue;
       const cwd = fs.readlinkSync(`/proc/${name}/cwd`).replace(/ \(deleted\)$/, "");
       const tmp = fs.readFileSync(`/proc/${name}/environ`, "utf8").split("\0").find((entry) => entry.startsWith("TMPDIR="))?.slice("TMPDIR=".length) || "";
-      processes.push({ pid: Number(name), cwd, tmp });
+      const program = path.basename(fs.readFileSync(`/proc/${name}/cmdline`, "utf8").split("\0")[0].split(" ")[0]);
+      const mb = Math.round(Number(/^VmRSS:\s+(\d+)/m.exec(fs.readFileSync(`/proc/${name}/status`, "utf8"))?.[1] || 0) / 1024);
+      processes.push({ pid: Number(name), cwd, tmp, name: program, mb });
     } catch (error) { if (error.code === "EACCES") hidden += 1; }
   }
   return { processes, hidden };

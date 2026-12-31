@@ -6,7 +6,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { failedTestFiles, failureFolders, joinParts, parseAffected, partsFor, pickSpecs, SMOKE_SPECS, watchMemory } from "./merge-gate.mjs";
+import { failedTestFiles, failureFolders, joinParts, parseAffected, partsFor, pickSpecs, SMOKE_SPECS, watchMemory, watchOtherRuns } from "./merge-gate.mjs";
 import { isConfirmedFailure, isSameFailure, landBatch, QueueStop } from "./merge-queue-batch.mjs";
 import { cleanMessage, commitVersion, git, mergeKnown, openClone, replayBranch, resetToMain } from "./merge-queue-git.mjs";
 import { connectSeconds } from "./suites-queue.mjs";
@@ -300,7 +300,20 @@ test("a large selection of specs runs in parts like the full e2e, a small one in
 test("the gate keeps the lowest available memory and the highest swap of its run", () => {
   const at = (available, swapFree) => `MemTotal:  8000000 kB\nMemAvailable:   ${available * 1024} kB\nSwapTotal:  ${1000 * 1024} kB\nSwapFree:  ${swapFree * 1024} kB\n`;
   const contents = [at(5000, 1000), at(1800, 900), at(4000, 950)];
-  const memory = watchMemory(() => contents.shift());
+  let second = 0;
+  const memory = watchMemory(() => contents.shift(), () => `t${second += 1}`);
   for (let i = 0; i < 3; i += 1) memory.sample();
-  assert.deepEqual(memory.result(), { lowestAvailableMb: 1800, highestSwapMb: 100 });
+  assert.deepEqual(memory.result(), { lowestAvailableMb: 1800, lowestAvailableAt: "t2", highestSwapMb: 100 });
+});
+
+test("a verdict names the other runs seen on the machine, without the gate's own processes, waiting shells or the automatic suites", () => {
+  const seen = [
+    [{ cwd: "/home/ci/queue/work", name: "node", mb: 900 }, { cwd: "/home/ci/ci-late", name: "flock", mb: 2 }, { cwd: "/home/ci/noyau-suites", name: "node", mb: 60 }],
+    [{ cwd: "/home/ci/ci-other", name: "node", mb: 200 }, { cwd: "/home/ci/ci-other/apps", name: "chrome-headless-shell", mb: 300 }, { cwd: "/home/ci", name: "node", mb: 50 }],
+    [{ cwd: "/home/ci/ci-other", name: "npm", mb: 100 }, { cwd: "/tmp/x", name: "node", mb: 40 }],
+  ];
+  let second = 0;
+  const others = watchOtherRuns(() => seen.shift(), { home: "/home/ci", own: "queue", now: () => `t${second += 1}` });
+  for (let i = 0; i < 3; i += 1) others.sample();
+  assert.deepEqual(others.result(), [{ folder: "ci-other", firstSeenAt: "t2", lastSeenAt: "t3", peakMb: 500 }]);
 });

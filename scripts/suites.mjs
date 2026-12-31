@@ -6,6 +6,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { withMachineLock } from "./machine-lock.mjs";
 import { agentsForBranch, connectSeconds, failureKeys, formatStatusLine, formatSummary, INTEGRATE_PREFIX, MAIN_BRANCH, parseLsRemote, parseWorktreeList } from "./suites-queue.mjs";
 
 const REPO_ROOT = path.resolve(import.meta.dirname, "..");
@@ -33,13 +34,14 @@ const USAGE = `Usage: node scripts/suites.mjs <command>
   watch [--interval s]   Poll forever (the ${POLL_UNIT_NAME} user unit runs this).
   enqueue <branch> [sha] Queue a branch now (sha defaults to its head on origin), integrate/* included.
   shell '<command>'      Run a command on ${HOST_NAME}, whatever its address; stdin and stdout go through.
+                         A heavy one (npm test, build, install, Playwright) waits for the machine's lock.
   cancel <branch|all>    Drop a branch's queued job and stop it if it runs; all: every job.
   results [count]        Recent results as JSON.
   install [--local]      Install or update the runner on ${HOST_NAME}; --local also installs the poll unit here.`;
 
 // A machine started for each run (docs/test-vm.md) has no service that waits for jobs, so nothing would ever run them.
 const QUEUE_COMMANDS = ["status", "enqueue", "cancel", "results", "install"];
-const NO_QUEUE = `${HOST_NAME} starts for each run and has no job queue. State: node scripts/suites-vm.mjs status. Run something: node scripts/suites.mjs shell 'flock ~/.suite.lock <command>'. Test branches: node scripts/merge-queue.mjs prove <branch>.`;
+const NO_QUEUE = `${HOST_NAME} starts for each run and has no job queue. State: node scripts/suites-vm.mjs status. Run something: node scripts/suites.mjs shell '<command>'. Test branches: node scripts/merge-queue.mjs prove <branch>.`;
 
 const commands = { status, shell, poll, watch, enqueue, cancel, results, install };
 const [command, ...args] = process.argv.slice(2);
@@ -68,7 +70,7 @@ function status(flag) {
 
 function shell(...words) {
   if (!words.length) throw new Error("shell needs a command");
-  process.exitCode = spawnSync("ssh", [...SSH_OPTIONS, HOST, words.join(" ")], { stdio: "inherit" }).status ?? 1;
+  process.exitCode = spawnSync("ssh", [...SSH_OPTIONS, HOST, withMachineLock(words.join(" "))], { stdio: "inherit" }).status ?? 1;
 }
 
 function results(count = "10") {
