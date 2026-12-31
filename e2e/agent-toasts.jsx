@@ -2,7 +2,7 @@
 import React, { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { NotificationToasts } from "../apps/web/src/notification-toasts.jsx";
-import { setPushState } from "../apps/web/src/notification-center.jsx";
+import { feedLoaded, setPushState, useFeed } from "../apps/web/src/notification-center.jsx";
 import { AgentIcon, ProjectIcon } from "../apps/web/src/app/project-icons.jsx";
 import "../apps/web/src/styles.css";
 import "../apps/web/src/design/theme-neutral.css";
@@ -70,6 +70,9 @@ function App() {
   const [list, setList] = useState(sessions);
   useEffect(() => { const sync = () => setList(sessions); window.addEventListener("demo:sessions", sync); return () => window.removeEventListener("demo:sessions", sync); }, []);
   useEffect(() => { setPushState({ permission: "default" }); }, []);
+  // The toasts never show what their first read of the feed holds: an event fired before it is lost. This effect runs after theirs.
+  const feed = useFeed(api);
+  useEffect(() => { if (feedLoaded()) window.toastsReady = true; }, [feed]);
   return <NotificationToasts api={api} sessions={list} projects={projects} onOpenAgent={(id) => window.opened.push(id)}
     renderProjectIcon={(project) => <ProjectIcon project={project} small/>} renderAgentIcon={(session) => <AgentIcon assistant={session.assistant} small/>}/>;
 }

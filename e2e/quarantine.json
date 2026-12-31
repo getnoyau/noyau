@@ -2,14 +2,6 @@
   "retries": 2,
   "tests": [
     {
-      "id": "e2e/agent-toasts.spec.mjs:88",
-      "title": "toasts of one agent stack, expand, snooze and dismiss with Escape",
-      "date": "2026-12-17",
-      "owner": "integrator",
-      "reason": "Fires the first toast after a fixed 200 ms clock wait without waiting for the page; missed once on a loaded machine, then 150/150 alone.",
-      "issue": "todo *B859"
-    },
-    {
       "id": "e2e/service-worker-offline.spec.mjs:12",
       "title": "public app shell opens offline without caching account responses",
       "date": "2026-12-17",

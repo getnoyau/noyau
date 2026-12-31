@@ -10,6 +10,7 @@ const settled = async (locator) => { for (const node of await locator.all()) awa
 const card = (page, event) => page.locator(`.nyx-card[data-event="${event}"]`);
 // One feed read at a time: each event waits for its toast before the next one.
 const fire = async (page, ...names) => { for (const name of names) { const before = await page.locator(".nyx-card").count(); await page.evaluate((fn) => window[fn](), name); await expect.poll(() => page.locator(".nyx-card, .nyx-earlier li").count()).toBeGreaterThan(before); } };
+const open = async (page, query = "") => { await page.goto(`/e2e/agent-toasts.html${query}`); await page.waitForFunction(() => window.toastsReady); };
 const calls = (page, suffix) => page.evaluate((end) => window.apiCalls.filter((call) => call.url.split("?")[0].endsWith(end)), suffix);
 
 test.beforeEach(async ({ page }) => {
@@ -20,8 +21,7 @@ test.beforeEach(async ({ page }) => {
 for (const [width, theme] of [[1280, "noyau"], [1280, "light"], [390, "noyau"], [390, "light"]]) {
   test(`done, approval and quota toasts pass the audit at ${width} px (${theme})`, async ({ page }) => {
     await page.setViewportSize(width === 390 ? PHONE_VIEWPORT : DESKTOP_VIEWPORT);
-    await page.goto(`/e2e/agent-toasts.html?theme=${theme}`);
-    await page.waitForTimeout(150);
+    await open(page, `?theme=${theme}`);
     await fire(page, "fireDone", "fireApproval", "fireLimited");
     await expect(page.locator(".nyx-stack")).toHaveCount(3);
     await expect(card(page, "approval").getByRole("button", { name: "Approve" })).toBeVisible();
@@ -33,8 +33,7 @@ for (const [width, theme] of [[1280, "noyau"], [1280, "light"], [390, "noyau"], 
 }
 
 test("a finished agent shows its excerpt, turn facts and the right actions", async ({ page }) => {
-  await page.goto("/e2e/agent-toasts.html");
-  await page.waitForTimeout(150);
+  await open(page);
   await page.evaluate(() => window.fireDone());
   const done = card(page, "done");
   await expect(done).toHaveAttribute("role", "status");
@@ -54,8 +53,7 @@ test("a finished agent shows its excerpt, turn facts and the right actions", asy
 });
 
 test("approve answers the permission menu in place", async ({ page }) => {
-  await page.goto("/e2e/agent-toasts.html");
-  await page.waitForTimeout(150);
+  await open(page);
   await page.evaluate(() => window.fireApproval());
   const approval = card(page, "approval");
   await expect(approval).toHaveAttribute("role", "alert");
@@ -68,8 +66,7 @@ test("approve answers the permission menu in place", async ({ page }) => {
 });
 
 test("reply inline sends to the agent; hover holds the countdown", async ({ page }) => {
-  await page.goto("/e2e/agent-toasts.html");
-  await page.waitForTimeout(150);
+  await open(page);
   await page.evaluate(() => window.fireQuestion());
   const question = card(page, "question");
   await question.hover();
@@ -89,9 +86,9 @@ test("reply inline sends to the agent; hover holds the countdown", async ({ page
 
 test("toasts of one agent stack, expand, snooze and dismiss with Escape", async ({ page }) => {
   await page.clock.install();
-  await page.goto("/e2e/agent-toasts.html");
-  await page.clock.runFor(200);
+  await open(page);
   await page.evaluate(() => window.fireQuestion());
+  await expect(card(page, "question")).toBeVisible();
   await page.clock.runFor(1000);
   await page.evaluate(() => window.fireApproval());
   await expect(page.locator(".nyx-stack")).toHaveCount(1);
@@ -109,8 +106,7 @@ test("toasts of one agent stack, expand, snooze and dismiss with Escape", async 
 });
 
 test("plain-language labels and no git jargon for non-developer profiles", async ({ page }) => {
-  await page.goto("/e2e/agent-toasts.html?persona=builder");
-  await page.waitForTimeout(150);
+  await open(page, "?persona=builder");
   await fire(page, "fireDone", "fireApproval");
   await expect(card(page, "done").locator(".nyx-label")).toHaveText("Finished");
   await expect(card(page, "approval").locator(".nyx-label")).toHaveText("Needs your OK");
@@ -123,8 +119,7 @@ test("plain-language labels and no git jargon for non-developer profiles", async
 
 test("phone: toasts drop from the top with 40 px targets", async ({ page }) => {
   await page.setViewportSize(PHONE_VIEWPORT);
-  await page.goto("/e2e/agent-toasts.html");
-  await page.waitForTimeout(150);
+  await open(page);
   await page.evaluate(() => window.fireDone());
   const done = card(page, "done");
   await settled(page.locator(".nyx-stack"));
