@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { readableTranscript } from "./member-transcripts.js";
 import { readTail } from "./platform/file-range.js";
+import { queuedPrompt } from "./transcript-events.js";
 
 const MAX_THREAD_PATHS = 1024;
 const MESSAGE_LIMIT = 30;
@@ -72,38 +73,29 @@ export function extractCodexMessages(text) {
   return pickTail(messages);
 }
 
-function parseClaudeLine(line) {
-  if (!line.includes('"user"') && !line.includes('"assistant"')) return null;
-  try {
-    const entry = JSON.parse(line);
-    if (entry.isMeta || !["user", "assistant"].includes(entry.type)) return null;
-    const raw = entry.message?.content;
-    let text = "";
-    if (typeof raw === "string") text = raw;
-    else if (Array.isArray(raw)) {
-      text = raw.filter((block) => block?.type === "text").map((block) => block.text).join(" ");
-    }
-    const clean = cleanText(text);
-    if (!clean) return null;
-    if (entry.type === "assistant" && /^You(?:'|’)ve hit your (?:[\w-]+ )?limit\b/.test(clean)) return null;
-    return { role: entry.type, text: clean };
-  } catch {
-    return null;
+function claudeMessage(entry) {
+  const queued = queuedPrompt(entry);
+  if (queued !== null) {
+    const clean = cleanText(queued);
+    return clean ? { role: "user", text: clean } : null;
   }
+  if (entry.isMeta || !["user", "assistant"].includes(entry.type)) return null;
+  const raw = entry.message?.content;
+  let text = "";
+  if (typeof raw === "string") text = raw;
+  else if (Array.isArray(raw)) text = raw.filter((block) => block?.type === "text").map((block) => block.text).join(" ");
+  const clean = cleanText(text);
+  if (!clean || (entry.type === "assistant" && /^You(?:'|’)ve hit your (?:[\w-]+ )?limit\b/.test(clean))) return null;
+  return { role: entry.type, text: clean };
+}
+
+function parseClaudeLine(line) {
+  if (!line.includes('"user"') && !line.includes('"assistant"') && !line.includes('"queued_command"')) return null;
+  try { return claudeMessage(JSON.parse(line)); } catch { return null; }
 }
 
 export function extractClaudeMessages(text) {
-  const messages = jsonLines(text).flatMap((entry) => {
-    if (!["user", "assistant"].includes(entry.type) || entry.isMeta) return [];
-    const raw = entry.message?.content;
-    let content = "";
-    if (typeof raw === "string") content = raw;
-    else if (Array.isArray(raw)) content = raw.filter((block) => block?.type === "text").map((block) => block.text).join(" ");
-    const clean = cleanText(content);
-    if (!clean || (entry.type === "assistant" && /^You(?:'|’)ve hit your (?:[\w-]+ )?limit\b/.test(clean))) return [];
-    return [{ role: entry.type, text: clean }];
-  });
-  return pickTail(messages);
+  return pickTail(jsonLines(text).flatMap((entry) => claudeMessage(entry) || []));
 }
 
 export function antigravityUserText(content) {

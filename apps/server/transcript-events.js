@@ -85,6 +85,13 @@ export function mayHoldMessage(line, assistant) {
   return false;
 }
 
+// What the person or another agent said while Claude was working: written only as an attachment. null: not such an entry.
+export function queuedPrompt(entry) {
+  const queued = entry.type === "attachment" ? entry.attachment : null;
+  if (queued?.type !== "queued_command" || (queued.commandMode && queued.commandMode !== "prompt") || (queued.origin?.kind && queued.origin.kind !== "human")) return null;
+  return blockText(queued.prompt);
+}
+
 // One transcript line -> neutral event { role, text, at, final }.
 export function parseTranscriptLine(line, assistant) {
   if (!line || (!line.includes('"user"') && !line.includes('"assistant"') && !line.includes('"queued_command"') && !line.includes('"USER_INPUT"') && !line.includes('"PLANNER_RESPONSE"') && !line.includes('"send_message_to_user_async"'))) return null;
@@ -119,10 +126,8 @@ export function parseTranscriptLine(line, assistant) {
   }
   // A message sent while the agent works is only written in this form.
   if (entry.type === "attachment") {
-    const queued = entry.attachment;
-    if (queued?.type !== "queued_command" || (queued.commandMode && queued.commandMode !== "prompt") || (queued.origin?.kind && queued.origin.kind !== "human")) return null;
-    const text = blockText(queued.prompt);
-    return text.trim() ? { role: "user", text, at, final: null } : null;
+    const text = queuedPrompt(entry);
+    return text?.trim() ? { role: "user", text, at, final: null } : null;
   }
   if (!["user", "assistant"].includes(entry.type) || entry.isMeta || entry.isSidechain || entry.isCompactSummary) return null;
   // thinkingDisplay "updates": Claude Code shows these thinking blocks to the user as progress messages ("· summary").
