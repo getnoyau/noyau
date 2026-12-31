@@ -117,7 +117,7 @@ export function demoData(now = Date.now()) {
     cpu: { percent: 23, loadAvg: [1.4, 1.2, 1.1], cores: 16 },
     memory: { percent: 46, usedMb: 14800, totalMb: 32000, availableMb: 17200, swapTotalMb: 0, swapUsedMb: 0, swapPercent: 0 },
     disk: { percent: 58, usedKb: 541e6, totalKb: 933e6, availableKb: 392e6 },
-    gpus: [], hints: [],
+    gpus: [], hints: [], processCount: 412,
     topCpu: [proc("node", "node", 18, 820), proc("postgres", "postgres", 6, 410)],
     topMemory: [proc("node", "node", 18, 820), proc("postgres", "postgres", 6, 410)],
     topSwap: [], agents: [],

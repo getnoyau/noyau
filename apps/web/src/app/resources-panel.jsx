@@ -157,14 +157,14 @@ export function ResourcesPanel({ onOpen, onSessionsChanged, hardware = null, pho
     <Card className="resources-panel" title={phone ? undefined : tr("app.resources")} actions={phone ? null : optimizeButton}>
       {error && !data ? <Banner tone="error" title={tr("resources.unreadable")}>{error}</Banner> : <ResourcesOverview data={data} hardware={hardware} />}
       {error && data && <p className="nyres-none nyres-stale" role="status">{tr("resources.stale")}</p>}
-      {data && (
+      {(data || !error) && (
         <details className="nyres-details" open={open} onToggle={toggle}>
           <summary>
             <span className="resources-chevron" aria-hidden="true">›</span>
             {tr("common.details")}
             {worst && <em className={`resources-alert-dot ${worst}`} title={hints.map((h) => h.label).join("\n")}>{hints.length}</em>}
           </summary>
-          <div className="resources-detail">
+          {data ? <div className="resources-detail">
           {hints.length > 0 && (
             <ul className="resource-hints">
               {hints.map((hint) => <li key={hint.text} className={hint.level}>{hint.label}</li>)}
@@ -235,7 +235,7 @@ export function ResourcesPanel({ onOpen, onSessionsChanged, hardware = null, pho
             {tab === "agents" && rows.length === 0 && <p className="resource-empty">{tr("app.noAiSessionDetected")}</p>}
             {tab === "swap" && rows.length === 0 && <p className="resource-empty">{tr("app.noNotableProcessSwap")}</p>}
           </div>
-          </div>
+          </div> : <Skeleton kind="rows" count={3} className="resources-detail" />}
         </details>
       )}
     </Card>

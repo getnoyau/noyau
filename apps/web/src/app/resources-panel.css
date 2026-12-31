@@ -38,16 +38,21 @@
 .nyres-details > summary::-webkit-details-marker { display: none; }
 .nyres-details > summary:hover { color: var(--ny-text); background: var(--ny-surface-hover); }
 .nyres-details[open] .resources-chevron { transform: rotate(90deg); }
+.nyres-details .resources-alert-dot.high { background: color-mix(in srgb, var(--ny-state-error) 18%, transparent); color: color-mix(in srgb, var(--ny-state-error) 60%, var(--ny-text)); }
 .nyres-details .resources-detail { padding: 0 var(--ny-space-5) var(--ny-space-5); border-top: 0; }
 .nyres-details .resources-detail__bar { margin: 0 0 var(--ny-space-3); }
 .nyres-details .resource-hints { margin: 0 0 var(--ny-space-3); }
 .nyres-details .resource-gauges { margin-bottom: var(--ny-space-3); }
 
 @media (max-width: 759px) {
+  /* Section titles hide their eyebrow, any span; the button's text is one too. */
+  .mobile-dashboard .mobile-home-section-head .nyres-optimize .nyp-label { display: inline; color: inherit; font: inherit; letter-spacing: 0; }
   .resources-panel { margin-bottom: 0; }
   .nyres-overview { padding: var(--ny-space-4); }
   .nyres-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--ny-space-4); }
+  .nyres-tile:last-child:nth-child(odd) { grid-column: 1 / -1; }
   .nyres-details > summary { padding: 0 var(--ny-space-4); }
   .nyres-details .resources-detail { padding: 0 var(--ny-space-4) var(--ny-space-4); }
+  .resources-panel > .nyp-banner { margin: var(--ny-space-4); }
   .nyres-stale { padding-inline: var(--ny-space-4); }
 }

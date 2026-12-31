@@ -46,12 +46,13 @@ for (const size of SIZES) for (const theme of ["noyau", "light"]) {
     await expect(rows.nth(2)).toContainText("Virtual machine “tests”");
     await expect(card(page).locator("svg.nyres-curve polyline")).toHaveCount(1);
     await expect(card(page).locator(".resource-table")).toBeHidden();
+    await expect(page.getByRole("button", { name: "Optimize" }).getByText("Optimize")).toBeVisible();
     await card(page).scrollIntoViewIfNeeded();
     expect(await auditUi(page, { scope: ".resources-panel" })).toEqual([]);
     await card(page).evaluate((element) => element.scrollIntoView({ block: "center" }));
     await shot(page, `${size[0]}-${theme}`);
 
-    await card(page).getByText("Details", { exact: true }).click();
+    await card(page).locator("summary").click();
     await expect(card(page).locator(".resource-table")).toBeVisible();
     await card(page).getByRole("tab", { name: "Top RAM" }).click();
     await expect(card(page).locator(".resource-table")).toContainText("postgres");
@@ -66,7 +67,7 @@ for (const size of SIZES) {
     await answerWith(page, "wait");
     await open(page, { size });
     await expect(card(page).locator(".nysk-bar").first()).toBeVisible();
-    const waiting = (await card(page).locator(".nyres-blocks").boundingBox()).height;
+    const waiting = (await card(page).boundingBox()).height;
     expect(await auditUi(page, { scope: ".resources-panel" })).toEqual([]);
     await card(page).evaluate((element) => element.scrollIntoView({ block: "center" }));
     await shot(page, `${size[0]}-loading`);
@@ -96,7 +97,7 @@ for (const size of SIZES) {
       consumers: [long(1, "vm", "a-very-long-machine-name-for-the-integration-tests", 13400), long(2, "app", "An Application With A Remarkably Long Name Indeed", 9400), long(3, "noyau", null, 1400)] });
     await open(full, { size });
     await expect(card(full).locator(".nyres-tile.alert")).toHaveCount(2);
-    expect(Math.abs((await card(full).locator(".nyres-blocks").boundingBox()).height - waiting)).toBeLessThanOrEqual(2);
+    expect(Math.abs((await card(full).boundingBox()).height - waiting)).toBeLessThanOrEqual(2);
     expect(await auditUi(full, { scope: ".resources-panel" })).toEqual([]);
     await card(full).evaluate((element) => element.scrollIntoView({ block: "center" }));
     await shot(full, `${size[0]}-full`);
