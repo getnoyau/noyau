@@ -423,7 +423,6 @@ export function createRealtimeSockets({
       let acks = [];
       let working = false;
       let lastSubmitText = "", submitStartedAt = 0;
-      let sentItem = null;
       const flush = async () => {
         try {
           if (commands.length) {
@@ -468,7 +467,6 @@ export function createRealtimeSockets({
         if (tracked) terminalInputSeq.set(message.client, { seq: message.seq, at: Date.now() });
         const ack = tracked ? { type: "ack", client: message.client, seq: message.seq } : null;
         if (message.type === "submit" || message.type === "force-submit") agentStop.release(request.sessionId);
-        if (message.type === "force-submit") messageOutbox.touch(request.sessionId, message.data);
 
         if (message.type === "input" && typeof message.data === "string") {
           let data = message.data.slice(0, MAX_INPUT_CHARS);
@@ -595,7 +593,7 @@ export function createRealtimeSockets({
             text: data,
             working: busy,
             menu: isComposerCovered || Boolean(pane && parsePanePrompt(pane)),
-            typedRecently: sendLedger.inFlight(request.sessionId, data) || messageOutbox.isTyping(request.sessionId, data),
+            typedRecently: sendLedger.inFlight(request.sessionId, data) || messageOutbox.isTyping(request.sessionId, data) || messageOutbox.isSpent(request.sessionId, data),
             held: agentStop.isHeld(request.sessionId),
             assistant: meta?.assistant,
           });
@@ -632,22 +630,17 @@ export function createRealtimeSockets({
           submitStartedAt = Date.now();
           sendLedger.start(request.sessionId, data);
           const assistant = store.get(request.sessionId)?.assistant;
-          // On disk before it is typed, and before the device hears that it can forget it.
-          if (assistant !== "shell") sentItem = messageOutbox.add(request.sessionId, data, { profileId: request.profileId });
-          if (sentItem) await messageOutbox.saved();
+          const sentItem = assistant === "shell" ? null : messageOutbox.add(request.sessionId, data, { profileId: request.profileId });
           try {
+            // On disk before it is typed, and before the device hears that it can forget it.
+            if (sentItem) await messageOutbox.saved();
             commands.push(...submitTextCommands(request.sessionId, assistant, data));
-          } catch (error) {
-            error.failedPrompt = data;
-            messageOutbox.remove(sentItem);
-            throw error;
-          }
-          working = true;
-          inputGate.typed(request.sessionId, false);
-          try {
+            working = true;
+            inputGate.typed(request.sessionId, false);
             await flush();
           } catch (error) {
             error.failedPrompt = data;
+            messageOutbox.remove(sentItem);
             throw error;
           }
           // Same pause as handover: let the agent finish absorbing pasted text before Enter.
@@ -663,7 +656,8 @@ export function createRealtimeSockets({
             if (ack) acks.push(ack);
             continue;
           }
-          messageOutbox.typed(sentItem);
+          await messageOutbox.entered(sentItem);
+          messageOutbox.release(sentItem);
           commands.push(["send-keys", "-t", request.sessionId, "C-m"]);
           const keys = message.steer === true && steerKeys(assistant);
           if (keys) {
@@ -673,14 +667,16 @@ export function createRealtimeSockets({
           }
           acks.push({ type: "key-ack", key: "Enter" });
         }
+        const lastAck = acks.at(-1);
+        if (message.type === "force-submit" && lastAck?.key === "force-submit" && !lastAck.blocked) messageOutbox.touch(request.sessionId, message.data);
         if (ack) acks.push(ack);
       }
 
       try {
         await flush();
       } catch (error) {
-        if (lastSubmitText) error.failedPrompt = lastSubmitText;
-        messageOutbox.remove(sentItem);
+        // One the outbox still follows is not handed back to the device: sent again by hand, it could go twice.
+        if (lastSubmitText && !messageOutbox.isKept(request.sessionId, lastSubmitText)) error.failedPrompt = lastSubmitText;
         throw error;
       }
       if (lastSubmitText && !socketClosed) {

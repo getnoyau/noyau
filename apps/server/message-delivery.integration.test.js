@@ -8,7 +8,8 @@ import WebSocket from "ws";
 import { hasTmux, startServer } from "./test-support/real-server.js";
 
 const FAKE = path.join(path.dirname(fileURLToPath(import.meta.url)), "test-support", "fake-claude.mjs");
-const WAIT_MS = 60_000;
+// A send from the app marks its agent "working": a message lost there is tried again once that mark is 90 seconds old.
+const WAIT_MS = 130_000;
 const skip = hasTmux ? false : "tmux is missing";
 const sleep = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
 
@@ -20,6 +21,8 @@ async function setup(t, traps) {
     prepare: async ({ dir, data }) => {
       const folder = path.join(dir, "home", ".claude", "projects", dir.replace(/[^a-zA-Z0-9]/g, "-"));
       await fs.mkdir(folder, { recursive: true });
+      // Where the app's terminal starts.
+      await fs.mkdir(path.join(dir, "home", "projects"), { recursive: true });
       const sessions = {};
       const old = new Date(Date.now() - 86_400_000).toISOString();
       for (const [name, trap] of Object.entries(traps)) {
@@ -48,7 +51,7 @@ const sendFrom = {
   "the app": async (server, id, text) => {
     const socket = new WebSocket(`wss://127.0.0.1:${server.port}/ws/terminal/${id}`, { rejectUnauthorized: false, headers: { authorization: `Bearer ${server.master}`, origin: `https://127.0.0.1:${server.port}` } });
     await new Promise((resolve, reject) => { socket.once("open", resolve); socket.once("error", reject); });
-    const isWritten = new Promise((resolve) => { socket.on("message", (raw) => { try { if (JSON.parse(raw.toString()).type === "ack") resolve(true); } catch { /* terminal output */ } }); });
+    const isWritten = new Promise((resolve, reject) => { socket.once("close", () => reject(new Error("The terminal closed before it acknowledged the message."))); socket.on("message", (raw) => { try { if (JSON.parse(raw.toString()).type === "ack") resolve(true); } catch { /* terminal output */ } }); });
     socket.send(JSON.stringify({ type: "submit", data: text, client: "phone-1", seq: 1 }));
     // The app is closed as soon as the server says it has the message: nobody is left to send it again.
     await isWritten;
@@ -57,7 +60,7 @@ const sendFrom = {
   },
 };
 
-test("a message to a sleeping agent that wakes on a menu arrives once, whoever sends it", { skip, timeout: 180_000 }, async (t) => {
+test("a message to a sleeping agent that wakes on a menu arrives once, whoever sends it", { skip, timeout: 300_000 }, async (t) => {
   const { server, arrives, received, outbox } = await setup(t, { one: "offer", two: "offer", three: "offer" });
   const names = ["one", "two", "three"];
   await Promise.all(Object.entries(sendFrom).map(async ([who, send], index) => {
@@ -74,7 +77,7 @@ test("a message to a sleeping agent that wakes on a menu arrives once, whoever s
   assert.deepEqual(await outbox(), []);
 });
 
-test("a message the engine drops after Enter is kept on disk and sent again, also across a restart", { skip, timeout: 180_000 }, async (t) => {
+test("a message the engine drops after Enter is kept on disk and sent again, also across a restart", { skip, timeout: 300_000 }, async (t) => {
   const { server, arrives, received, outbox } = await setup(t, { kept: "drop", app: "drop" });
   const sent = await sendFrom["another agent or a script"](server, "noyau-agent-kept", "Please close the tabs you opened");
   assert.equal(sent.status, 200);

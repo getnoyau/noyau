@@ -1259,15 +1259,15 @@ export class TmuxController {
   // free composer. They wait outside the submit lock: a person's own send (force) never queues behind a held message.
   // byPerson: written by a person, who puts the agent back to work after a stop.
   // durable: the message stays on disk until the conversation holds it (sessions/message-outbox.js). Answers whether it
-  // is there already; false means it is kept and will be typed again. An error means that it is not kept.
+  // is there already; false means it is kept: it is typed again, or its author is told. An error means that it is not kept.
   // isAnswered: the sender no longer waits, so an error would reach nobody: the message stays, or its loss is reported.
   /** @param {string} id @param {unknown} text @param {{ durable?: boolean, isAnswered?: (() => boolean) | null, sender?: { profileId?: string | null, sessionId?: string | null } | null, force?: boolean, steer?: boolean, byPerson?: boolean }} [options] */
   async submit(id, text, { durable = false, isAnswered = null, sender = null, ...options } = {}) {
     const data = String(text || "").trim().slice(0, MAX_MESSAGE_CHARS);
     const item = durable && this.outbox && this.store?.get(id)?.assistant !== "shell" ? this.outbox.add(id, data, sender) : null;
     try {
-      const outcome = await this.submitAnywhere(id, data, options);
-      this.outbox?.typed(item);
+      const outcome = await this.submitAnywhere(id, data, item ? { ...options, onEnter: () => this.outbox.entered(item) } : options);
+      this.outbox?.release(item);
       return item ? { ...outcome, arrived: await this.outbox.settle(item, { isConfirmed: outcome?.confirmed !== false }) } : outcome;
     } catch (error) {
       if (item && isAnswered?.()) {
@@ -1288,19 +1288,19 @@ export class TmuxController {
     }
   }
 
-  async submitTo(id, text, { force = false, steer = false, byPerson = false } = {}) {
+  async submitTo(id, text, { force = false, steer = false, byPerson = false, onEnter = undefined } = {}) {
     const data = String(text || "").trim().slice(0, MAX_MESSAGE_CHARS);
     if (!data) throw new Error("Empty message.");
     if (byPerson) this.releaseHold?.(id);
     // Nothing is awaited before the queue: two sends started together keep their order whatever tmux answers first.
-    if (!force) return inTurn(this.automaticQueues ||= new Map(), id, () => this.submitWhenFree(id, data, { steer, byPerson }));
+    if (!force) return inTurn(this.automaticQueues ||= new Map(), id, () => this.submitWhenFree(id, data, { steer, byPerson, onEnter }));
     return this.withSubmitLock(id, async () => {
       await this.assertWritable(byPerson);
       await this.assertExists(id);
       await this.wakeIfAsleep(id);
       const composer = await this.returnToComposer(id);
       if (!composer.ok) throw composerCovered(composer.kind);
-      return this.typeMessage(id, data, { steer });
+      return this.typeMessage(id, data, { steer, onEnter });
     });
   }
 
@@ -1316,7 +1316,7 @@ export class TmuxController {
   }
 
   // Each attempt takes the lock only to check and type; while the composer is covered, the lock stays free in between.
-  async submitWhenFree(id, data, { steer = false, byPerson = false } = {}) {
+  async submitWhenFree(id, data, { steer = false, byPerson = false, onEnter = undefined } = {}) {
     const deadline = Date.now() + COMPOSER_WAIT_MS;
     await this.assertExists(id);
     for (;;) {
@@ -1331,7 +1331,7 @@ export class TmuxController {
         if (!isLastTry && this.inputGate?.busy(id)) return HELD;
         const composer = await this.returnToComposer(id);
         if (composer.ok) {
-          return this.typeMessage(id, data, { steer }).catch((error) => {
+          return this.typeMessage(id, data, { steer, onEnter }).catch((error) => {
             if (isLastTry || error.publicCode !== NOT_TAKEN) throw error;
             return HELD;
           });
@@ -1344,8 +1344,8 @@ export class TmuxController {
     }
   }
 
-  // Under the submit lock, on a free composer.
-  async typeMessage(id, data, { steer = false } = {}) {
+  // Under the submit lock, on a free composer. onEnter: told once the input holds the text, just before Enter.
+  async typeMessage(id, data, { steer = false, onEnter = undefined } = {}) {
     const assistant = this.store?.get(id)?.assistant;
     const startedAt = Date.now();
     for (let attempt = 1; ; attempt += 1) {
@@ -1356,6 +1356,7 @@ export class TmuxController {
       // Typed again only into an input seen empty. Anything else is a menu, known or not: Enter would answer it.
       if (input !== "empty" || attempt >= TYPE_ATTEMPTS || !(await this.returnToComposer(id)).ok) throw notTaken();
     }
+    await onEnter?.();
     await this.run(["send-keys", "-t", id, "C-m"]);
     const keys = steer && steerKeys(assistant);
     if (keys) {

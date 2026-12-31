@@ -119,7 +119,7 @@ case " $* " in
   *) exit 1;;
 esac
 `, { mode: 0o755 });
-  const { port, master, alex } = await startServer(t, { env: { CODEX_BIN: codex } });
+  const { port, master, alex, data } = await startServer(t, { env: { CODEX_BIN: codex } });
   const created = await alex("POST", "/api/sessions", { json: { assistant: "codex", name: "Menu" } });
   assert.equal(created.status, 201, JSON.stringify(created.data));
   const { id } = created.data.session;
@@ -167,6 +167,25 @@ esac
   await openCommandCenter();
   send({ type: "force-submit", data: "archive nothing" });
   await sent("archive nothing");
+
+  // Two messages in one batch, the second refused: the first, already sent, is still followed and is not handed back.
+  // An outbox pass may let go of the first one in between, so a few pairs are tried.
+  let isFollowed = false;
+  for (let pair = 1; pair <= 4 && !isFollowed; pair += 1) {
+    const [good, bad] = [`keep following ${pair}`, `broken ${pair}\n\x1b[200~`];
+    const count = received.length;
+    send({ type: "submit", data: good });
+    send({ type: "submit", data: bad });
+    const failure = await until(() => received.slice(count).find((message) => message.type === "input-error"), "second message refused");
+    assert.equal(failure.text, bad);
+    const waiting = await until(async () => {
+      const texts = JSON.parse(await fs.readFile(path.join(data, "message-outbox.json"), "utf8")).map((item) => item.text);
+      return texts.includes(bad) ? null : texts;
+    }, "second message forgotten");
+    isFollowed = waiting.includes(good);
+    await sent(good);
+  }
+  assert.ok(isFollowed, "the first message is no longer followed");
 
   await openCommandCenter();
   const closed = await alex("POST", `/api/sessions/${id}/composer`);

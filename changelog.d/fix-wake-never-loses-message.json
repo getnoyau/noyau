@@ -1,6 +1,6 @@
 {
   "kind": "patch",
   "en": [
-    "A message sent to a sleeping agent is no longer lost when the agent wakes up on a question of its own, such as an offer to install a plugin. Every message is now kept on disk until the agent's conversation holds it, and sent again if it did not arrive, even if you close the app or Noyau restarts. If a message can never be delivered, your inbox says so."
+    "A message sent to a sleeping agent is no longer lost when the agent wakes up on a question of its own, such as an offer to install a plugin. Every message is now kept on disk until the agent's conversation holds it, and sent again when it was lost, even if you close the app or Noyau restarts. It is never sent again when it may already have arrived: your inbox then asks you to check, and it also tells you when a message could not be delivered."
   ]
 }

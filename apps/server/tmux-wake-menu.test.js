@@ -2,7 +2,8 @@
 import assert from "node:assert/strict";
 import os from "node:os";
 import test from "node:test";
-import { inputHolds, inputIsEmpty } from "./submit-confirm.js";
+import fs from "node:fs";
+import { hasInput, inputHolds, inputIsEmpty } from "./submit-confirm.js";
 import { TmuxController } from "./tmux.js";
 import { resolveTrustPrompt } from "./trust-prompt.js";
 
@@ -94,4 +95,22 @@ test("a long message is recognised by the lines the input still shows", () => {
   assert.equal(inputHolds(composer("Line 38 of a long request\n  Line 39 of a long request"), text), true);
   assert.equal(inputHolds(composer("y"), "y"), true);
   assert.equal(inputHolds(composer(), text), false);
+});
+
+const recorded = (name) => fs.readFileSync(new URL(`../../test/fixtures/tui/${name}.txt`, import.meta.url), "utf8");
+
+test("the input is found on recorded Codex and Antigravity screens, with rules around it or without", () => {
+  const empty = ["codex/idle", "codex/sent", "codex/busy", "codex-menus/composer", "codex-menus/finished-turn", "antigravity/idle", "antigravity/busy"];
+  const written = ["codex/unsent", "codex/multiline-unsent", "codex/longpaste-unsent", "codex/busy-typed", "codex/shell-unsent", "codex-menus/composer-draft", "codex-menus/composer-shell", "antigravity/unsent", "antigravity/multiline-unsent", "antigravity/shell-unsent"];
+  for (const name of empty) assert.deepEqual([hasInput(recorded(name)), inputIsEmpty(recorded(name))], [true, true], name);
+  for (const name of written) assert.deepEqual([hasInput(recorded(name)), inputIsEmpty(recorded(name))], [true, false], name);
+  for (const name of ["approval", "trust", "command-center", "model", "resume", "announcement"]) assert.equal(hasInput(recorded(`codex-menus/${name}`)), false, name);
+});
+
+test("rules cut by a narrower window still frame the input", () => {
+  const cut = (screen) => screen.split("\n").flatMap((line) => line.match(/.{1,100}/g) || [""]).join("\n");
+  assert.equal(inputHolds(cut(recorded("codex-menus/composer-draft")), "hello typed draft"), true);
+  assert.equal(inputIsEmpty(cut(recorded("codex-menus/composer"))), true);
+  assert.equal(inputIsEmpty(cut(recorded("antigravity/idle"))), true);
+  assert.equal(inputHolds(cut(recorded("antigravity/unsent")), "hi, reply with just the word ok"), true);
 });

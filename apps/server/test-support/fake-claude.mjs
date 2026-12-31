@@ -14,7 +14,8 @@ let isOffer = fs.existsSync(`${file}.offer`);
 let input = "";
 const draw = () => {
   const lines = isOffer ? OFFER : ["● Ready.", RULE, `❯ ${input.replaceAll("\n", "\r\n  ")}`, RULE, "  ⏵⏵ bypass permissions on (shift+tab to cycle)"];
-  process.stdout.write(`\x1b[2J\x1b[H${lines.join("\r\n")}`);
+  // Drawn over the last frame, like the real one: a cleared screen would go to the terminal's history.
+  process.stdout.write(`\x1b[H${lines.join("\x1b[K\r\n")}\x1b[K\x1b[J`);
 };
 process.stdin.setRawMode(true);
 process.stdin.on("data", (data) => {

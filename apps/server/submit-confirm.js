@@ -72,7 +72,11 @@ function barredRegion(lines) {
 function ruledRegion(lines) {
   const end = lastFilled(lines);
   const rules = [];
-  for (let index = end; index >= Math.max(0, end - 14) && rules.length < 2; index -= 1) if (rules.length ? /^\s*─{2,}(?:\s.*?\s)?─{6,}\s*$/.test(lines[index]) : /^\s*─{6,}\s*$/.test(lines[index])) rules.push(index);
+  for (let index = end; index >= Math.max(0, end - 14) && rules.length < 2; index -= 1) {
+    // A rule cut by a narrower window goes on the next line: both pieces are one rule.
+    if (rules.length && index === rules[0] - 1 && /^\s*─{6,}\s*$/.test(lines[index])) rules[0] = index;
+    else if (rules.length ? /^\s*─{2,}(?:\s.*?\s)?─{6,}\s*$/.test(lines[index]) : /^\s*─{6,}\s*$/.test(lines[index])) rules.push(index);
+  }
   if (rules.length < 2) return null;
   return lines.slice(rules[1] + 1, rules[0]).join("\n").trim();
 }
@@ -149,13 +153,24 @@ const DIMMED = /\x1b\[2m[^\x1b]*/g;
 // Antigravity 1.6 starts with a tip in its empty input, in full colour.
 const EMPTY_INPUT = /^\s*[❯›>]\s*(?:Ask Codex to do anything|Auto mode: [^\n]*\(shift\+tab to cycle\))?\s*$/;
 
-// Lines between the two rules around the input, null when they are not drawn near the bottom.
+// Codex up to 0.17x draws no rules: its input goes from its glyph to the line that names the model and the folder.
+const CODEX_FOOTER = /^\s+\S.* · [~/]/;
+function codexBox(lines, end) {
+  const from = Math.max(0, end - 6);
+  const footer = lastIndex(lines.slice(from, end + 1), CODEX_FOOTER) + from;
+  const start = footer < from ? -1 : lastIndex(lines.slice(0, footer), /^[›!](?:\s|$)/);
+  return start < 0 ? null : lines.slice(start, footer).filter((line) => line.trim());
+}
+
+// Lines of the input, null when it is not drawn near the bottom.
 function inputBox(styled) {
   const lines = String(styled || "").replace(DIMMED, "").replace(ANSI, "").replace(/\r/g, "").split("\n").map((line) => line.trimEnd());
   const end = lastFilled(lines);
   const rules = lines.flatMap((line, index) => (BORDER.test(line) ? [index] : []));
-  if (rules.length < 2 || rules.at(-1) < end - 6) return null;
-  return lines.slice(rules.at(-2) + 1, rules.at(-1)).filter((line) => line.trim());
+  if (!rules.length || rules.at(-1) < end - 6) return codexBox(lines, end);
+  let bottom = rules.length - 1;
+  while (bottom > 0 && rules[bottom - 1] === rules[bottom] - 1) bottom -= 1;
+  return bottom < 1 ? null : lines.slice(rules[bottom - 1] + 1, rules[bottom]).filter((line) => line.trim());
 }
 
 /**

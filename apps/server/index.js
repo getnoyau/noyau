@@ -4460,6 +4460,8 @@ const messageOutbox = tmux.outbox = new MessageOutbox({
     const { state } = agentStatus(entry, entry, promptWatcher.isWaiting(id), Date.now(), history);
     if (parsePanePrompt(screen) || terminalOverlay(screen, entry.assistant)) return "menu";
     // An agent that ended with a question takes a message; a menu does not.
+    // Only its screen counts: our own send is what stored "working", and a message lost since would pass for work done.
+    if (paneAgentState(history) === "working") return "working";
     if (!screen.trim() || !["available", "waiting"].includes(state)) return "busy";
     if (inputHolds(screen, text)) return "typed";
     if (holdsMessage(history, text)) return "shown";
@@ -4467,23 +4469,32 @@ const messageOutbox = tmux.outbox = new MessageOutbox({
     if (!["claude", "codex", "antigravity"].includes(entry.assistant) || inputIsEmpty(styled)) return "free";
     return hasInput(styled) ? "busy" : "menu";
   },
-  send: async (id, text, isInInput) => {
+  hasWorkedSince: async (id, sinceMs) => {
+    const entry = store.get(id);
+    if (Date.parse(entry?.lastClaudeTurnCompletedAt || "") > sinceMs) return true;
+    const file = entry && await agentTranscriptFile(entry, handover).catch(() => null);
+    return Boolean(file) && (await transcriptEntries(file, entry.assistant, agentMap, { depth: 50 })).some((message) => message.role !== "user" && message.at > sinceMs);
+  },
+  send: async (id, text, isInInput, onEnter) => {
     sendLedger.start(id, text);
     try {
-      if (isInInput) await tmux.withSubmitLock(id, () => tmux.confirmSubmit(id, text, { delayMs: 0 }));
-      else await tmux.submit(id, text, { force: true });
+      if (isInInput) await tmux.withSubmitLock(id, async () => { await onEnter(); await tmux.confirmSubmit(id, text, { delayMs: 0 }); });
+      else await tmux.submit(id, text, { force: true, onEnter });
     } finally { sendLedger.settle(id); }
   },
   ownerOf: (id) => store.get(id)?.profileId || null,
   onBlocked: (item) => tellAuthor(item, "Message waiting for", "a menu or a question is open in its terminal. It goes out once that is closed, so do not send it again."),
-  onFailed: (item, reason) => tellAuthor(item, "Message not delivered to", `${reason}.`),
+  onFailed: (item, { reason, isDoubtful }) => (isDoubtful
+    ? tellAuthor(item, "Message perhaps not received by", `${reason}. Check in the conversation before you send it again.`)
+    : tellAuthor(item, "Message not delivered to", `${reason}.`)),
 });
 /** Its author hears about a message that does not go: the account that wrote it, and the agent if it was one. */
 async function tellAuthor({ sessionId, text, from }, title, why) {
   const name = store.get(sessionId)?.name || "an agent";
   // Never another account's inbox: without a known author, only the log tells.
   if (from?.profileId) await inboxNotify(from.profileId, { kind: "agent", level: "alert", title: `${title} ${name}`, body: `${why} “${text.replace(/\s+/g, " ").slice(0, 160)}”`, group: `message-${sessionId}`, url: `/?session=${encodeURIComponent(sessionId)}` });
-  if (from?.sessionId && store.get(from.sessionId)) await tmux.submit(from.sessionId, `Noyau: ${title.toLowerCase()} ${name}: ${why}\n“${text.replace(/\s+/g, " ").slice(0, 160)}”`);
+  // Not awaited: that agent may be busy, and other messages wait for this pass.
+  if (from?.sessionId && store.get(from.sessionId)) void tmux.submit(from.sessionId, `Noyau: ${title.toLowerCase()} ${name}: ${why}\n“${text.replace(/\s+/g, " ").slice(0, 160)}”`).catch(swallow("message-outbox.tell-agent", { repeatMs: HOURLY }));
 }
 await messageOutbox.load().catch(swallow("message-outbox.load"));
 outgoing.start("message-outbox", () => messageOutbox.start());
