@@ -387,6 +387,12 @@ export function AgentConversation({ session, connected, api, dictating = false, 
       window.history.replaceState(window.history.state, "", `${window.location.pathname}${params.toString() ? `?${params}` : ""}`);
       open({ detail: { pane: wantedPane } });
     }
+    // A notification about this agent's settings lands here with ?edit=agent: open its edit window once.
+    if (params.get("edit") === "agent" && params.get("session") === session.id) {
+      params.delete("edit");
+      window.history.replaceState(window.history.state, "", `${window.location.pathname}${params.toString() ? `?${params}` : ""}`);
+      window.dispatchEvent(new CustomEvent("noyau:edit-agent", { detail: { sessionId: session.id } }));
+    }
     // The browser pane's "Back to the conversation": on a narrow screen the pane covers the thread.
     const closeNarrow = () => { if (window.innerWidth <= 900) setTimelineOpen(false); };
     window.addEventListener("noyau:open-timeline", open);

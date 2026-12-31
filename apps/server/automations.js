@@ -423,6 +423,7 @@ export class AutomationService {
       this.running.delete(task.id);
     }
     this.record(task, run);
+    if (source === "schedule" && run.status === "ok") this.onScheduledRun?.(task, run);
     if (task.trigger.type === "once") { task.nextRunAt = null; if (source !== "webhook") task.enabled = false; }
     else if (source === "schedule") task.nextRunAt = scheduleOf(task.trigger, { from: this.now(), lastRunAt: this.now() }).next;
     if (this.store.get(task.id)) await this.save(task);

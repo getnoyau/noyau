@@ -26,7 +26,10 @@ export function roundState({ task, state, runStatus, networks, now }) {
     nextAt: runStatus === "active" && task?.enabled ? task.nextRunAt || null : null,
     isScheduleOff: Boolean(task && !task.enabled),
     // Its agent asks before each command: started by a clock, nobody is there to answer.
-    asksPermission: task?.destination?.supervised === true,
+    asksPermission: task?.asksPermission ?? task?.destination?.supervised === true,
+    // On the screen, it waits for a plan to be approved, a few minutes only.
+    agentSessionId: task?.sessionId || null,
+    asksPlan: Boolean(task?.asksPlan) && usable.some(({ id, kind }) => networks.find((network) => network.id === id)[kind === "own" ? "ownMode" : "mode"] === "browserAuto"),
     open: open ? { startedAt: open.startedAt, sessionId: open.agentId || null } : null,
     isStarting,
     last: last && { endedAt: last.endedAt, isInterrupted: Boolean(last.isInterrupted), found: last.found || 0, dropped: last.dropped || 0, proposed: last.proposed || 0, sent: last.sent || 0, refused: last.refused || 0 },

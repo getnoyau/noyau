@@ -125,7 +125,7 @@ function SenderSection({ networkId, label, sender, open, onToggle, onAction }) {
   </div>;
 }
 
-export function NetworksCard({ networks, senders = {}, accountCandidates = {}, socialView = null, onAction, onAsk }) {
+export function NetworksCard({ networks, lastRound = null, senders = {}, accountCandidates = {}, socialView = null, onAction, onAsk }) {
   const [editing, setEditing] = useState(null);
   const [connectOpen, setConnectOpen] = useState(null);
   // A form closes itself once saved: only that one, not the form opened meanwhile.
@@ -148,6 +148,16 @@ export function NetworksCard({ networks, senders = {}, accountCandidates = {}, s
       parts.push(`${tr("comments.ownAnswerBadge")} (${MODE_LABEL[network.ownMode] || network.ownMode}, ${tr("comments.perDayShort", network.ownDailyMax)})`);
     }
     return parts.join(" · ");
+  };
+  // What the last round did there, or why it did nothing: the row's own button is what to do about it.
+  const lastOf = (network) => {
+    const report = lastRound?.networks?.[network.id];
+    if (!report || (!network.isOn && !network.ownAnswersOn)) return "";
+    const done = [report.sent && tr("comments.lastSent", report.sent), report.waiting && tr("comments.lastWaiting", report.waiting), report.refused && tr("comments.lastRefused", report.refused, report.refusal)].filter(Boolean);
+    const isStuck = ["todo", "paused"].includes(network.setup?.state) || network.blocked;
+    const why = report.note || (done.length || isStuck ? "" : lastRound.isInterrupted ? tr("comments.lastNotReached") : tr("comments.lastNothing"));
+    const parts = [...done, why].filter(Boolean);
+    return parts.length ? tr("comments.lastOn", parts.join(" · ")) : "";
   };
   // What a step does. A connection is typed in the form below; a setting is opened; the rest opens Noyau's window.
   const buttonOf = (network, action, kind) => {
@@ -175,7 +185,7 @@ export function NetworksCard({ networks, senders = {}, accountCandidates = {}, s
       const active = Boolean(network.isOn || network.ownAnswersOn);
       const steps = active && editing !== network.id ? stepsOf(network) : [];
       return <React.Fragment key={network.id}>
-        <SettingsRow label={network.label} hint={hintOf(network)}>
+        <SettingsRow label={network.label} hint={lastOf(network) ? <>{hintOf(network)}<span className="cmt-last" data-testid={`comment-last-${network.id}`}>{lastOf(network)}</span></> : hintOf(network)}>
           {active && network.blocked && <Button size="sm" onClick={() => onAction("POST", `/networks/${network.id}/resume`)}>{tr("common.resume")}</Button>}
           {steps.map((step) => <Button key={step.label} className="cmt-step" size="sm" onClick={step.run}>{step.label}</Button>)}
           {active && editing !== network.id && <Button size="sm" variant="ghost" aria-label={tr("comments.editNetwork", network.label)} onClick={() => setEditing(network.id)}>{tr("common.edit")}</Button>}

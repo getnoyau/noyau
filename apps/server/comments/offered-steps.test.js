@@ -50,7 +50,7 @@ test("no step offered on any network, in any mode, is refused by the server", as
         const { others, own } = setup(network).kinds;
         const steps = [others.action, others.alsoAction];
         const isOffered = steps.includes("useComputer");
-        assert.equal(isOffered, ["copy", "tap", "auto"].includes(mode), `${network} ${mode}`);
+        assert.equal(isOffered, network !== "x" && ["copy", "tap", "auto"].includes(mode), `${network} ${mode}`);
         if (isOffered) {
           offers += 1;
           await assert.rejects(comments.setNetwork("p1", network, { mode: "browserAuto", isOn: true }), { code: "riskNotConfirmed" }, "the person reads the risk first");

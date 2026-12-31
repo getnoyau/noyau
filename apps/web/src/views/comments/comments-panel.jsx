@@ -11,16 +11,17 @@ import { CommentCard } from "./comment-card.jsx";
 import { CommentLog } from "./comment-log.jsx";
 import CommentRequestDialog from "./comment-request-dialog.jsx";
 import { CommunitiesCard, NetworksCard, TopicsCard } from "./comment-settings.jsx";
-import { shortDate } from "./comment-texts.js";
+import { goToPlace, shortDate } from "./comment-texts.js";
 import "./comments.css";
 
 const POLL_MS = 15_000;
+const openAgentSettings = (sessionId) => window.dispatchEvent(new CustomEvent("noyau:edit-agent", { detail: { sessionId } }));
 // Kept between visits: coming back shows the last state at once, then refreshes.
 const cache = new Map();
 const accountsCache = new Map();
 
-function roundText({ endedAt, found, dropped, proposed = 0, sent = 0, isInterrupted }) {
-  if (isInterrupted) return tr("comments.roundInterrupted", shortDate(endedAt));
+function roundText({ endedAt, found, dropped, proposed = 0, sent = 0, isInterrupted }, asksPermission) {
+  if (isInterrupted) return tr(asksPermission ? "comments.roundNobody" : "comments.roundInterrupted", shortDate(endedAt));
   if (sent > 0) return tr("comments.lastRoundWithSent", shortDate(endedAt), found, dropped, sent, proposed);
   return tr("comments.lastRound", shortDate(endedAt), found, dropped, proposed);
 }
@@ -72,15 +73,18 @@ export default function CommentsPanel({ api, projectId, projectName = "", runSta
     {(view.lockedTabs || []).map((tab) => <Banner key={tab.id} tone="warning" action={<Button size="sm" onClick={() => onAction("POST", `/cards/${encodeURIComponent(tab.id)}/tab-closed`)}>{tr("comments.iClosedTab")}</Button>}>
       {tr("comments.lockedTabBanner", labels[tab.network] || tab.network, tab.title || tab.url)}
     </Banner>)}
+    {view.round?.nextAt && (view.round.asksPermission || view.round.asksPlan) && <Banner tone="warning" action={<Button size="sm" onClick={() => (!view.round.asksPermission ? goToPlace("agents") : view.round.agentSessionId ? openAgentSettings(view.round.agentSessionId) : goToPlace("automations"))}>{tr("comments.changeThat")}</Button>}>
+      {tr(view.round.asksPermission ? "comments.nextNeedsYou" : "comments.nextNeedsPlan", shortDate(view.round.nextAt))}
+    </Banner>}
     <section className="cmt-queue" aria-label={tr("comments.readyToSend")}>
       <header>
         <h3>{view.queue.length ? trCount(view.queue.length, "comments.waitingOne", "comments.waitingMany") : tr("comments.readyToSend")}</h3>
-        <p className="cmt-why">{view.isRoundOpen ? tr("comments.roundRunning") : view.lastRound ? roundText(view.lastRound) : tr("comments.howItWorks")}</p>
+        <p className="cmt-why">{view.isRoundOpen ? tr("comments.roundRunning") : view.lastRound ? roundText(view.lastRound, view.round?.asksPermission) : tr("comments.howItWorks")}</p>
       </header>
       {view.queue.map((card) => <CommentCard key={card.id} card={card} networkLabel={labels[card.network]} onAction={onAction} onProblem={setError} />)}
       {!view.queue.length && <EmptyState icon={<AppIcon name="chat" size={20} />} title={tr(isAnyOn ? "comments.nothingWaits" : "comments.noNetwork")} description={tr(isAnyOn ? "comments.nothingWaitsHelp" : "comments.noNetworkHelp")} />}
     </section>
-    <NetworksCard networks={view.networks} senders={view.senders} accountCandidates={accountsData?.accounts} socialView={accountsData?.socialView || null} onAction={onAction} onAsk={setAsked} />
+    <NetworksCard networks={view.networks} lastRound={view.lastRound} senders={view.senders} accountCandidates={accountsData?.accounts} socialView={accountsData?.socialView || null} onAction={onAction} onAsk={setAsked} />
     {asked && <CommentRequestDialog api={api} request={{ ...asked, project: { id: projectId, name: projectName }, sender: view.senders[asked.network.id], chromeWay: view.chromeWay, computerMissing: view.computerMissing, candidates: accountsData?.accounts?.[asked.network.id] || [] }} onClose={(isChanged) => { setAsked(null); if (isChanged) { void read(); void readAccounts(); } }} />}
     <TopicsCard topics={view.topics} onAction={onAction} />
     {view.networks.some((network) => network.id === "reddit" && network.isOn) && <CommunitiesCard communities={view.communities} onAction={onAction} />}

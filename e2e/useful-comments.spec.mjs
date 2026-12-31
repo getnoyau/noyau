@@ -163,14 +163,26 @@ for (const view of [{ tag: "desktop", width: 1280, height: 900, phone: false }, 
     expect(await cli(agentId, ["claim", igCardId])).toContain("Account in front: acme_ig");
     expect(await cli(agentId, ["result", igCardId, "sent"])).toContain(`${igCardId}: sent`);
     await chrome.unpair();
-    expect(await cli(agentId, ["end", "--found", "14", "--dropped", "11"])).toContain("1 sent, 2 waiting for the person");
+    expect(await cli(agentId, ["end", "--found", "14", "--dropped", "11", "--note", "reddit=No recent thread could be read."])).toContain("1 sent, 2 waiting for the person");
     await page.reload();
     const cards = page.getByTestId("comment-card");
     await expect(cards).toHaveCount(2);
     await expect(panel).toContainText("2 comments ready to send");
     await expect(panel).toContainText("14 posts found, 11 dropped, 1 sent automatically, 3 proposed");
     await expect(page.locator(".pb-tabs .pb-tab-badge").first()).toHaveText("2");
+    // Network by network: what was done, or why nothing was, and that the next round will need the person.
+    await expect(networks.getByTestId("comment-last-youtube")).toContainText("2 waiting for you above");
+    await expect(networks.getByTestId("comment-last-youtube")).toContainText("dropped by the check");
+    await expect(networks.getByTestId("comment-last-instagram")).toContainText("1 sent");
+    await expect(networks.getByTestId("comment-last-reddit")).toContainText("No recent thread could be read.");
+    await expect(panel).toContainText("its agent asks before each command");
     await audit(); await shot("queue");
+    await panel.getByRole("button", { name: "Change that" }).click();
+    // No agent has done a round yet: what to change is the automation that creates it.
+    await expect.poll(() => page.url()).toContain("section=automations");
+    await shot("automations");
+    await page.goto(`${noyau.url}/?view=playbooks&project=${project.id}&run=${run.id}`);
+    await expect(cards).toHaveCount(2);
 
     // Reddit rules come from a person; the agent reads them as data and answers.
     const communities = page.getByTestId("comment-communities");
@@ -551,6 +563,8 @@ test("the computer first: what it misses leads to its setting, and a network by 
   const missing = { code: "screenHelper", action: "computer", alsoAction: "chrome", message: "Screen control needs its helper app on this Mac: install it in Settings > Agents, or run noyau screen-helper install." };
   for (const look of [{ tag: "desktop", width: 1280, height: 900, phone: false }, { tag: "phone", width: 390, height: 844, phone: true }]) {
     await put("instagram", { isOn: true, handle: "acme", mode: "browserAuto", confirmRisk: true, ownAnswersOn: true, ownMode: "auto", confirmOwnConsent: true });
+    await put("linkedin", { isOn: true, handle: "acme", mode: "copy" });
+    // By hand too, and never pushed towards the computer.
     await put("x", { isOn: true, handle: "acme", mode: "copy" });
     const context = await browser.newContext({ ignoreHTTPSErrors: true, serviceWorkers: "block", viewport: { width: look.width, height: look.height }, isMobile: look.phone, hasTouch: look.phone });
     await noyau.login(context);
@@ -570,7 +584,7 @@ test("the computer first: what it misses leads to its setting, and a network by 
     const networks = page.getByTestId("comment-networks");
     await expect(networks).toContainText("To do · Computer control needs its helper app on this Mac.", { timeout: 30_000 });
     await expect(networks).not.toContainText("Chrome is not connected");
-    await expect(networks.getByRole("button", { name: "Use my computer instead" }), "X, and the answers of Instagram on an API that is not connected").toHaveCount(2);
+    await expect(networks.getByRole("button", { name: "Use my computer instead" }), "LinkedIn, and the answers of Instagram on an API that is not connected, never X").toHaveCount(2);
     expect(await auditUi(page, { scope: ".pb-run" }), look.tag).toEqual([]);
     await networks.scrollIntoViewIfNeeded();
     await networks.screenshot({ path: info.outputPath(`${look.tag}-computer-first.png`) });
@@ -592,11 +606,11 @@ test("the computer first: what it misses leads to its setting, and a network by 
     await expect(dialog).toContainText("Automatic, on your computer");
     expect(await auditUi(page, { scope: ".ny-modal" }), `${look.tag} window`).toEqual([]);
     await expect(dialog.getByRole("button", { name: "Allow" })).toBeInViewport({ ratio: 1 });
-    await page.screenshot({ path: info.outputPath(`${look.tag}-x-window.png`), animations: "disabled" });
+    await page.screenshot({ path: info.outputPath(`${look.tag}-linkedin-window.png`), animations: "disabled" });
     await dialog.getByRole("checkbox").first().check();
     await dialog.getByRole("button", { name: "Allow" }).click();
     await expect(dialog).toHaveCount(0);
-    expect((await noyau.api(admin, "GET", `${base}/comments`)).networks.find(({ id }) => id === "x").mode).toBe("browserAuto");
+    expect((await noyau.api(admin, "GET", `${base}/comments`)).networks.find(({ id }) => id === "linkedin").mode).toBe("browserAuto");
 
     await expect(networks.getByRole("button", { name: "Set up computer control" })).toHaveCount(2);
     await networks.getByRole("button", { name: "Set up computer control" }).first().click();

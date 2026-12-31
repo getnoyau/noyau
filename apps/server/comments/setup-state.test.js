@@ -105,7 +105,7 @@ test("off, paused, not started and by hand", () => {
   assert.deepEqual(brief(setup(api({ retryAfter: NOW + HOUR }), { sender: sender() })), ["paused", "retryLater", null]);
   assert.deepEqual(brief(setup(browser({ accountCheck: check() }), { runStatus: "none" })), ["todo", "notStarted", "start"]);
   assert.deepEqual(brief(setup({ isOn: true, handle: "acme", mode: "copy" })), ["manual", "byHand", "useComputer"]);
-  assert.deepEqual(brief(setup({ isOn: true, handle: "acme", mode: "copy" }, { network: "x" })), ["manual", "byHand", "useComputer"]);
+  assert.deepEqual(brief(setup({ isOn: true, handle: "acme", mode: "copy" }, { network: "x" })), ["manual", "byHand", null], "X is never pushed towards the computer");
   assert.deepEqual(brief(setup({ ownAnswersOn: true, handle: "acme", ownMode: "copy" }, { network: "x" })), ["manual", "byHand", null], "answers have no such way");
 });
 
@@ -121,4 +121,12 @@ test("Threads answers need the screen: a connected Chrome never hides what the c
   assert.deepEqual(brief(of("threads", { screenMissing: { ...off, code: "screenUnavailable", action: null } }).own), ["screenUnavailable", "byHand", undefined]);
   assert.deepEqual(brief(of("threads", { screenMissing: off, readingNeeds: "helper" }).own), ["answersNeedHelper", "byHand", undefined], "a Mac: turning it on would not be enough");
   assert.equal(of("youtube", { screenMissing: off, readsComments: true }).own.code, "signedIn", "the others answer through that Chrome");
+});
+
+test("a YouTube key that only reads figures is said so, the computer first", () => {
+  const step = setup(api(), { network: "youtube", hasReadKey: true });
+  assert.deepEqual([...brief(step), step.alsoAction], ["todo", "keyReadsOnly", "useComputer", "connect"]);
+  assert.match(step.message, /only reads figures/);
+  assert.equal(setup(api(), { network: "youtube" }).code, "apiMissing");
+  assert.equal(setup(api(), { network: "youtube", hasReadKey: true, sender: sender() }).state, "ready", "a real connection wins over the key");
 });

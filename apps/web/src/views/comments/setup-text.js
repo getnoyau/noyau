@@ -5,6 +5,7 @@ import { tr } from "../../i18n.js";
 const API_MODES = ["tap", "auto"];
 // {0} the network, {1} the project's account, {2} the account seen.
 const TEXT = {
+  keyReadsOnly: "comments.setupKeyReadsOnly",
   screenHelper: "comments.needsHelper", screenService: "comments.needsService", screenPermission: "comments.needsPermission", screenOff: "comments.needsSwitch",
   screenNotAllowed: "comments.needsProject", screenShared: "comments.needsProjectShared", screenUnavailable: "comments.computerUnavailable", screenNotOwner: "comments.computerNotOwner",
   neverChecked: "comments.needsCheck", checkOld: "comments.checkTooOld", signedOut: "comments.needsSignIn", unreadable: "comments.accountUnreadable", otherAccount: "comments.otherAccountSeen",

@@ -86,6 +86,7 @@ export class CommentService {
   // onRoundEnded({ projectId, round, waiting }), onProgress(projectId)
   // senders: { youtube?: YouTubeCommentSender }; checker: async (...) => { ok, verdict, code, reason }; sendGuard: CommentSendGuard; leases: AccountLeases
   constructor({ file, deps = {}, senders = {}, checker = null, ownAnswerChecker = null, sendGuard = null, leases = null, now = () => Date.now(), readyModes = READY_COMMENT_MODES, outgoingHeld = () => false }) {
+    this.readKeys = new Map();
     this.store = new SessionStore(file);
     Object.assign(this, { outgoingHeld, deps, senders, checker, ownAnswerChecker, sendGuard, leases, now, readyModes });
     this.chains = new Map();
@@ -396,7 +397,11 @@ export class CommentService {
   }
 
   // Before a person looks at the page: what a permission given meanwhile changes.
-  async refreshComputer(projectId) { await this.deps.refreshComputer?.(projectId); }
+  async refreshComputer(projectId) {
+    await this.deps.refreshComputer?.(projectId);
+    // Networks whose key in the vault only reads: names only, never a value.
+    this.readKeys.set(projectId, new Set(await this.deps.readOnlyKeys?.(projectId).catch(() => []) || []));
+  }
 
   // What keeps Noyau from using this computer, null when it can.
   missingFor(projectId) {
@@ -593,13 +598,16 @@ export class CommentService {
     return round;
   }
 
-  async endRound(projectId, { found, dropped } = {}, by = {}) {
+  async endRound(projectId, { found, dropped, notes } = {}, by = {}) {
     const count = (value) => Math.min(10_000, Math.max(0, Math.trunc(Number(value)) || 0));
     const result = await this.change(projectId, (state) => {
       const round = this.openRound(state, by);
       const cards = state.cards.filter((card) => card.roundId === round.id);
       const waiting = cards.filter((card) => card.status === "ready").length;
       const sent = cards.filter((card) => card.status === "sent").length;
+      // What the agent says of a network it could prepare nothing for: shown to the person as written.
+      const said = Object.entries(notes && typeof notes === "object" ? notes : {}).filter(([id]) => Object.hasOwn(COMMENT_NETWORKS, id)).map(([id, note]) => [id, oneLine(note, LIMITS.reason)]).filter(([, note]) => note);
+      if (said.length) round.notes = Object.fromEntries(said);
       Object.assign(round, { endedAt: this.now(), found: Math.max(count(found), cards.length), dropped: count(dropped), proposed: cards.filter((card) => card.status !== "refused").length, sent, refused: cards.filter((card) => card.status === "refused").length });
       return { round, waiting, sent };
     });
@@ -1575,6 +1583,18 @@ export class CommentService {
     return this.state(projectId).cards.filter((card) => card.status === "ready" || card.status === "opened" || card.status === "prepared").length;
   }
 
+  // What the last round did on each network: the page says why nothing waits.
+  roundReport(state, round) {
+    if (!round) return null;
+    const cards = state.cards.filter((card) => card.roundId === round.id);
+    const networks = Object.fromEntries(Object.keys(COMMENT_NETWORKS).map((id) => {
+      const mine = cards.filter((card) => card.network === id);
+      const refused = mine.filter((card) => card.status === "refused");
+      return [id, { sent: mine.filter((card) => card.status === "sent").length, waiting: mine.filter((card) => ["ready", "opened", "prepared", "sending"].includes(card.status)).length, refused: refused.length, refusal: refused.at(-1)?.detail || "", note: round.notes?.[id] || "" }];
+    }));
+    return { ...round, networks };
+  }
+
   view(projectId) {
     const state = this.state(projectId);
     const now = this.now();
@@ -1610,7 +1630,7 @@ export class CommentService {
         ownConsentLimit: finite(ownConsentLimitOf(settings)),
         sentTodayOwn,
         blocked: blocked ? { code: blocked.code, until: blocked.until || null } : null,
-        setup: setupOf({ network: id, settings, sender: this.senders[id]?.status(projectId) || null, runStatus, missing: computerMissing, screenMissing, readsComments: this.readsAnswers(projectId, id), readingNeeds: this.deps.readingNeeds?.() || null, noCheckModel: this.deps.checkModelDown?.(projectId) || false, now }),
+        setup: setupOf({ network: id, settings, sender: this.senders[id]?.status(projectId) || null, runStatus, missing: computerMissing, screenMissing, readsComments: this.readsAnswers(projectId, id), readingNeeds: this.deps.readingNeeds?.() || null, noCheckModel: this.deps.checkModelDown?.(projectId) || false, hasReadKey: this.readKeys.get(projectId)?.has(id) || false, now }),
       };
     });
     const senderStatus = (id) => this.senders[id]?.status(projectId) || { connected: false, channelId: "", accountId: "", handle: "", title: "", updatedAt: null, notTriedOnRealService: ["facebook", "threads", "tiktok"].includes(id) };
@@ -1637,7 +1657,7 @@ export class CommentService {
       runStatus, chromeWay, computerMissing, networks, senders, topics: state.topics, lockedTabs, queue: queue.sort((a, b) => Number(b.status === "sending" || b.status === "opened" || b.status === "prepared") - Number(a.status === "sending" || a.status === "opened" || a.status === "prepared") || Number(Boolean(a.wait)) - Number(Boolean(b.wait)) || b.score - a.score),
       communities: Object.entries(state.communities).map(([name, community]) => ({ name, hasRules: Boolean(community.rules), rulesAt: community.rulesAt, verdict: community.verdict, reason: community.reason, isUsable: !communityBlock(community, now), isOld: communityBlock(community, now)?.code === "rulesOld" })),
       round: roundState({ task: this.deps.roundTask?.(projectId) || null, state, runStatus, networks, now }),
-      lastRound: state.rounds.filter((round) => round.endedAt).at(-1) || null, isRoundOpen: state.rounds.some((round) => !round.endedAt),
+      lastRound: this.roundReport(state, state.rounds.filter((round) => round.endedAt).at(-1)), isRoundOpen: state.rounds.some((round) => !round.endedAt),
     };
   }
 

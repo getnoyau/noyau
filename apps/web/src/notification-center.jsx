@@ -132,6 +132,7 @@ export function openNotificationTarget(url) {
   const session = params.get("session");
   const share = params.get("share");
   if (share) { try { sessionStorage.setItem("noyau:open-share", share); } catch {} window.dispatchEvent(new CustomEvent("noyau:open-share", { detail: { key: share } })); }
+  if (session && params.get("edit") === "agent") window.dispatchEvent(new CustomEvent("noyau:edit-agent", { detail: { sessionId: session } }));
   if (note) { window.dispatchEvent(new CustomEvent("noyau:navigate-note", { detail: { id: note } })); return; }
   if (todo) { window.dispatchEvent(new CustomEvent("noyau:navigate-todo", { detail: { id: todo } })); return; }
   window.dispatchEvent(new CustomEvent("noyau:native-navigation", { detail: { view: params.get("view") || (session ? null : "dashboard"), session, ...runTarget(params) } }));

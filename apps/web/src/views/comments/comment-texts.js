@@ -25,7 +25,7 @@ export const modeHelp = (mode, network) => tr(MODE_HELP[mode], network);
 export const STATE_LABEL = { ready: tr("comments.stateReady"), manual: tr("comments.stateManual"), todo: tr("comments.stateTodo"), paused: tr("comments.statePaused"), off: "" };
 export const ACTION_LABEL = { check: tr("comments.actionCheck"), signIn: tr("comments.actionSignIn"), useComputer: tr("comments.actionUseComputer"), byHand: tr("comments.actionByHand"), computer: tr("comments.actionComputer"), chrome: tr("comments.actionChrome") };
 // The settings a step leads to, when it is not a window of its own.
-export const ACTION_PLACE = { computer: COMPUTER_SETUP_URL, chrome: "/?view=settings&section=chrome" };
+export const ACTION_PLACE = { automations: "/?view=settings&section=automations", agents: "/?view=settings&section=agents", computer: COMPUTER_SETUP_URL, chrome: "/?view=settings&section=chrome" };
 export const goToPlace = (action) => window.dispatchEvent(new CustomEvent("noyau:navigate", { detail: { url: ACTION_PLACE[action] } }));
 
 // Plain-English risk shown before a person turns on "Prepared in the browser" (agent types, person clicks Send).

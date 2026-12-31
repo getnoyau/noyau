@@ -67,14 +67,14 @@ test("a plugin gets a step every version of it knows, and the true one beside it
   const call = await start(t, { deps: { runStatus: () => "active", chromeWay: () => null, computerMissing: () => missing, refreshComputer: async () => { refreshed += 1; } } });
   const P = "/api/projects/p1/comments";
   await call("owner", "PUT", `${P}/networks/instagram`, { isOn: true, handle: "acme", mode: "browserAuto", confirmRisk: true });
-  await call("owner", "PUT", `${P}/networks/x`, { isOn: true, handle: "acme", mode: "copy" });
+  await call("owner", "PUT", `${P}/networks/linkedin`, { isOn: true, handle: "acme", mode: "copy" });
   const setupFor = async (as, network) => (await call(as, "GET", P)).body.networks.find(({ id }) => id === network).setup;
   const plugin = await setupFor("plugin", "instagram");
   assert.deepEqual([plugin.code, plugin.action, plugin.step, plugin.message], ["screenHelper", "check", "computer", missing.message]);
   assert.deepEqual([plugin.kinds.others.action, plugin.kinds.others.step], ["check", "computer"]);
   const own = await setupFor("owner", "instagram");
   assert.deepEqual([own.action, own.step], ["computer", undefined]);
-  assert.equal((await setupFor("plugin", "x")).action, "useComputer");
+  assert.equal((await setupFor("plugin", "linkedin")).action, "useComputer");
   assert.equal(refreshed, 3, "read again before the page is shown");
 });
 

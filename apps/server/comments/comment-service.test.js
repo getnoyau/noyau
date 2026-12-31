@@ -6,6 +6,7 @@ import path from "node:path";
 import test from "node:test";
 import { CommentService } from "./comment-service.js";
 import { normalName } from "./comment-rules.js";
+import { roundState } from "./round-state.js";
 import { CommentSendGuard } from "./send-guard.js";
 
 const MINUTE = 60_000;
@@ -927,4 +928,26 @@ test("own-post automatic answers on YouTube and Instagram: escalations wait in q
   // Owner can still review and manually tap Send on an escalated complaint card.
   await comments.sendCard("p1", complaint.id, "Ana");
   assert.equal(replies.length, 4);
+});
+
+test("the last round is told network by network: what was dropped and why, and what the agent says of the others", async (t) => {
+  const { comments } = await setup(t);
+  await on(comments, "youtube");
+  await on(comments, "x");
+  await comments.startRound("p1", AGENT);
+  await comments.propose("p1", post("youtube", { text: TEXTS[0] }), AGENT);
+  const dropped = await comments.propose("p1", post("youtube", { text: TEXTS[1], score: 1 }), AGENT);
+  await comments.endRound("p1", { found: 4, dropped: 2, notes: { x: "The posts of X could not be read.", nowhere: "ignored" } }, AGENT);
+  const { networks, notes } = comments.view("p1").lastRound;
+  assert.deepEqual([networks.youtube.waiting, networks.youtube.refused, networks.youtube.refusal], [1, 1, dropped.detail]);
+  assert.equal(networks.x.note, "The posts of X could not be read.");
+  assert.deepEqual(Object.keys(notes), ["x"]);
+});
+
+test("a round started by the clock says it will wait for a person: before a command, or before a plan on the screen", () => {
+  const networks = [{ id: "instagram", mode: "browserAuto", ownMode: "copy", setup: { kinds: { others: { state: "ready" } } } }];
+  const of = (task) => roundState({ task, state: { rounds: [] }, runStatus: "active", networks, now: START });
+  assert.deepEqual([of({ destination: { supervised: true } }).asksPermission, of({ destination: { supervised: true } }).asksPlan], [true, false]);
+  const asks = of({ destination: { supervised: true }, asksPermission: false, asksPlan: true, sessionId: "s1" });
+  assert.deepEqual([asks.asksPermission, asks.asksPlan, asks.agentSessionId], [false, true, "s1"]);
 });

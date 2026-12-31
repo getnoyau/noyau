@@ -117,3 +117,18 @@ test("every state file the server names is declared as holding paths or not", ()
   assert.ok(named.has("sessions.json"));
   assert.deepEqual([...named].filter((name) => !declared.has(name)), [], "declare the new state file in data-move.js");
 });
+
+test("scheduled instructions that still name the old home are repaired at any start, where the file now exists", async (t) => {
+  const machine = await moved(t, { from: { home: "/home/jane" }, home: "/Users/jane", present: ["/Users/jane/projects/shop/run.mjs"] });
+  await write(machine.dataDir, LOCATION_FILE, { dataDir: machine.dataDir, home: "/Users/jane", platform: "darwin", workspaceRoot: machine.newWork });
+  const prompt = "In /home/jane/projects/shop, run /home/jane/projects/shop/run.mjs. Never touch /home/jane/projects/deleted.";
+  await write(machine.dataDir, "automations.json", { task: { prompt, runs: [{ note: prompt }] } });
+  assert.equal(await followMove(machine.options), null);
+  const { task } = await read(machine.dataDir, "automations.json");
+  assert.equal(task.prompt, "In /Users/jane/projects/shop, run /Users/jane/projects/shop/run.mjs. Never touch /home/jane/projects/deleted.");
+  assert.equal(task.runs[0].note, prompt, "history is not rewritten");
+  const [stamp] = await fs.readdir(path.join(machine.dataDir, "path-moves"));
+  assert.equal((await read(machine.dataDir, `path-moves/${stamp}/automations.json`)).task.prompt, prompt, "a copy is kept");
+  await followMove(machine.options);
+  assert.equal((await fs.readdir(path.join(machine.dataDir, "path-moves"))).length, 1, "nothing left to do, nothing written");
+});

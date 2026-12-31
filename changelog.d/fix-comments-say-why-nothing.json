@@ -1,0 +1,6 @@
+{
+  "kind": "patch",
+  "en": [
+    "The Comments page now says, network by network, what the last round did and why nothing is waiting. It warns when the next round will need you, explains when a YouTube key can only read figures, and scheduled tasks no longer point to the folders of a previous computer."
+  ]
+}

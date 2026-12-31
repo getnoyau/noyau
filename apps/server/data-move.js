@@ -131,6 +131,49 @@ function relocator(origin, to, exists) {
 const namesOrigin = (value, origin) => [...origin.homes, ...origin.dataDirs, ...(origin.workspaceRoot ? [origin.workspaceRoot] : [])]
   .some((old) => value === old || value.startsWith(`${old}/`) || value.includes(`/${claudeSlug(old)}`));
 
+// A path inside a sentence: it ends at a space or at punctuation that closes the sentence.
+const TEXT_PATH = /\/(?:home|Users|var|srv|opt|mnt|media|Volumes)\/[^\s"'`<>()|,;]*[^\s"'`<>()|,;.:!?]/g;
+
+// Scheduled tasks are instructions an agent follows again and again: a path in them follows the move too. Only a path with
+// nothing at the old place and something at the new one.
+async function repairPrompts({ dataDir, home, workspaceRoot, origin = { homes: [], dataDirs: [] }, exists, log }) {
+  const file = path.join(dataDir, "automations.json");
+  const text = await fs.readFile(file, "utf8").catch(() => null);
+  let value;
+  try { value = JSON.parse(text ?? ""); } catch { return; }
+  const prompts = [];
+  const visit = (node) => {
+    if (!node || typeof node !== "object") return;
+    for (const [name, item] of Object.entries(node)) {
+      if (name === "prompt" && typeof item === "string") prompts.push([node, item]);
+      else visit(item);
+    }
+  };
+  visit(value);
+  const homes = new Set(origin.homes);
+  for (const [, prompt] of prompts) {
+    for (const found of prompt.match(TEXT_PATH) || []) {
+      const root = found.match(HOME_ROOT)?.[0];
+      if (root && root !== home) homes.add(root);
+    }
+  }
+  const relocate = relocator({ ...origin, homes: [...homes] }, { dataDir, home, workspaceRoot }, exists);
+  let mapped = 0;
+  for (const [node, prompt] of prompts) {
+    node.prompt = prompt.replace(TEXT_PATH, (old) => {
+      const next = relocate(old);
+      if (next !== old) mapped += 1;
+      return next;
+    });
+  }
+  if (!mapped) return;
+  const folder = path.join(dataDir, "path-moves", `${new Date().toISOString().replace(/[:.]/g, "-")}-prompts`);
+  const { mode } = await fs.stat(file);
+  await writeFileAtomic(path.join(folder, "automations.json"), /** @type {string} */ (text), { dirMode: 0o700 });
+  await writeFileAtomic(file, `${JSON.stringify(value, null, 2)}\n`, { mode: mode & 0o777 });
+  log(`Scheduled tasks: ${mapped} paths in their instructions now point here. Copy: ${folder}`);
+}
+
 /**
  * @param {{ dataDir: string, home: string, platform: string, workspaceRoot: string, exists?: (file: string) => boolean, log?: (line: string) => void }} options
  * @returns the report of what was mapped, or null when there was nothing to do
@@ -141,7 +184,8 @@ export async function followMove({ dataDir, home, platform, workspaceRoot, exist
   const recordFile = path.join(dataDir, LOCATION_FILE);
   const record = await readJson(recordFile);
   const moved = !record || record.pending || ["dataDir", "home", "platform", "workspaceRoot"].some((key) => record[key] !== here[key]);
-  if (!moved) return null;
+  // Also after a move already followed: instructions written before it may still name the old home.
+  if (!moved) { await repairPrompts({ dataDir, home, workspaceRoot, exists, log }); return null; }
 
   const origin = record?.pending || (record?.dataDir
     ? {
@@ -151,7 +195,7 @@ export async function followMove({ dataDir, home, platform, workspaceRoot, exist
     }
     : await inferOrigin(dataDir, home, exists));
   const save = (value) => writeFileAtomic(recordFile, `${JSON.stringify(value, null, 2)}\n`);
-  if (!origin.dataDirs.length && !origin.homes.length && !origin.workspaceRoot) { await save(here); return null; }
+  if (!origin.dataDirs.length && !origin.homes.length && !origin.workspaceRoot) { await repairPrompts({ dataDir, home, workspaceRoot, exists, log }); await save(here); return null; }
 
   // Kept until the end: a start interrupted halfway finishes with the same origin.
   await save({ ...(record || {}), pending: origin });
@@ -181,6 +225,7 @@ export async function followMove({ dataDir, home, platform, workspaceRoot, exist
     await writeFileAtomic(file, `${JSON.stringify(next, null, 2)}\n`, { mode: mode & 0o777 });
   }
   await writeFileAtomic(path.join(folder, "report.json"), `${JSON.stringify(report, null, 2)}\n`, { dirMode: 0o700 });
+  await repairPrompts({ dataDir, home, workspaceRoot, origin, exists, log });
   await save(here);
   log(`Noyau was moved: ${report.mapped} stored paths now point here, ${report.unmapped} have no file at the new place. Copies and report: ${folder}`);
   return report;

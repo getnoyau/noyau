@@ -1939,7 +1939,23 @@ const sendNotices = new SendNotices({
 const commentRoundTask = (projectId) => {
   const run = playbooks.panelRun(projectId, "comments");
   const made = run?.created.filter((item) => item.kind === "automation" && item.key === "round" && item.live !== false).at(-1);
-  return made ? automations.list(run.profileId).find((task) => task.id === made.id) || null : null;
+  const task = made ? automations.list(run.profileId).find((item) => item.id === made.id) || null : null;
+  return task && { ...task, ...commentRoundNeeds(task) };
+};
+// What a round started by the clock will wait for a person on: its agent's commands, its plan on the screen.
+const commentRoundNeeds = (task) => {
+  const sessionId = task.boundThread && sessionIdsOfAgent(task.boundThread.id)[0];
+  const mode = sessionId && store.get(sessionId)?.permissionMode;
+  return { sessionId: sessionId || null, asksPermission: mode ? mode === "supervised" : task.destination?.supervised === true, asksPlan: Boolean(sessionId) && screenControl.modeOf(sessionId) === "supervised" };
+};
+automations.onScheduledRun = (task, run) => {
+  if (!playbooks.commentWork().automationIds.includes(task.id)) return;
+  const needs = commentRoundNeeds({ ...task, boundThread: run.thread });
+  if (!needs.asksPermission && !needs.asksPlan) return;
+  // Straight to what to change: the agent's permission mode in its edit window, else the screen's default mode.
+  const url = needs.asksPermission ? `/?session=${encodeURIComponent(needs.sessionId || run.thread.id)}&edit=agent` : "/?view=settings&section=agents";
+  const body = needs.asksPermission ? "Its agent asks before each command and stops after 2 hours without an answer. Open its settings to change that." : "Its agent waits for you to approve a plan before using the screen. Without an answer, nothing is posted there.";
+  void inboxNotify(task.profileId, { kind: "agent", title: "The comment round has started and needs you", body, tag: `comments-needs-${task.id}`, url }).catch(swallow("comments.needs-you"));
 };
 // A check is one short answer: an account that takes longer is given up on.
 const commentCheckRunner = new TaskReviewerRunner({ claudeConfigFor: (id) => claudeAccounts.configFor(id), timeoutMs: 90_000 });
@@ -1969,6 +1985,8 @@ const comments = new CommentService({
     // "screen" when the check moves the mouse, or "extension"; null: the browser cannot be reached.
     chromeWay: (projectId) => browserWay({ projectId, profileId: ownerOfProject(projectId) }),
     computerMissing: (projectId) => computerMissing({ projectId, profileId: ownerOfProject(projectId) }),
+    // The YouTube key of the figures: it reads, and posts nothing.
+    readOnlyKeys: async (projectId) => Object.keys((await accessSetups.stored(projectId, ["youtube"])).entries),
     // Not installed, asking starts nothing. Installed, it is only started when its permissions are the one thing left to know, and never under an agent at work.
     refreshComputer: async (projectId) => {
       const profileId = ownerOfProject(projectId);

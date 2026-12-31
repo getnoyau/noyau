@@ -52,3 +52,4 @@
 .cmt-dialog-part { display: grid; gap: var(--ny-space-3); padding-top: var(--ny-space-4); border-top: 1px solid var(--ny-border); min-width: 0; }
 .cmt-dialog-part h3 { margin: 0; font-size: var(--ny-text-md); font-weight: var(--ny-weight-strong); }
 .cmt-dialog-list { display: grid; gap: var(--ny-space-2); margin: 0; padding-left: var(--ny-space-5); font-size: var(--ny-text-md); line-height: 1.5; }
+.cmt-last { display: block; margin-top: var(--ny-space-1); overflow-wrap: anywhere; }
