@@ -148,6 +148,18 @@ export function inputHolds(screen, text) {
   return Boolean(whole) && (squash(region) === whole || region.split("\n").map(squash).some((line) => line.length >= 12 && whole.includes(line)));
 }
 
+/**
+ * No input is drawn: the program reads plain lines, and the screen ends with exactly what was typed. A menu always has
+ * its own choices or keys there. @param {string} screen @param {string} text
+ */
+export function endsWithText(screen, text) {
+  const wanted = squash(String(text || "").trim().split("\n").at(-1));
+  const lines = String(screen || "").split("\n").map(squash).filter(Boolean);
+  let end = "";
+  while (wanted && lines.length && end.length < wanted.length) end = `${lines.pop()}${end}`;
+  return Boolean(wanted) && end === wanted;
+}
+
 // Dimmed text is the engine's own suggestion in an empty input.
 const DIMMED = /\x1b\[2m[^\x1b]*/g;
 // Antigravity 1.6 starts with a tip in its empty input, in full colour.

@@ -15,7 +15,8 @@ const SHOTS = ".data/e2e-results/chrome-extension";
 const PROMPT_CLI = `#!/bin/sh
 printf 'Bash command\\n  rm -rf build\\nDo you want to proceed?\\n\\342\\235\\257 1. Yes\\n  2. No\\n\\nEsc to cancel \\302\\267 Tab to amend\\n'
 read answer
-echo "ANSWERED"
+# An answered question is drawn over: a cleared screen would keep it in the terminal's history.
+printf '\\033[HANSWERED\\033[K\\n\\033[K\\n\\033[K\\n\\033[K\\n\\033[K\\n\\033[K\\n\\033[K\\n\\033[K\\n\\033[2;1H'
 while read line; do echo "GOT $line"; done
 `;
 const CARD_START = "4111"; // of the card number in both pages
@@ -114,8 +115,17 @@ test("pair, answer a question in one click, start an agent with the page, discon
     expect(content).toContain(`URL: http://127.0.0.1:${fixture.address().port}/report?q=1`);
     for (const secret of ["hunter2", "typed-VALUE", "draft-TEXTAREA", CARD_START, "OPTION-VALUE", "EDITABLE-TEXT", "SECRET-HIDDEN", "SECRET-NONE", "#private"]) expect(content).not.toContain(secret);
 
-    // Chat with an agent: the message goes to its terminal.
+    // The new agent asks before it deletes: a message must not answer for the person. It is refused and stays written.
+    const question = panel.locator(".prompt-slot");
+    await expect(question.getByRole("button", { name: "Yes" })).toBeVisible({ timeout: 15_000 });
     await panel.getByRole("textbox", { name: "Message" }).fill("hello from chrome");
+    await panel.getByRole("button", { name: "Send" }).click();
+    await expect(panel.locator("main")).toContainText("Message not sent");
+    await expect(panel.getByRole("textbox", { name: "Message" })).toHaveValue("hello from chrome");
+
+    // Answered: the message goes to its terminal.
+    await question.getByRole("button", { name: "Yes" }).click();
+    await expect(question.getByRole("button", { name: "Yes" })).toHaveCount(0, { timeout: 15_000 });
     await panel.getByRole("button", { name: "Send" }).click();
     await expect(panel.getByRole("textbox", { name: "Message" })).toHaveValue("");
     expect(await auditUi(panel, { scope: "main" })).toEqual([]);

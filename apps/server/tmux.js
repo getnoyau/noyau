@@ -21,14 +21,14 @@ import { agentIdentity } from "./agent-identity.js";
 import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
 import { CLAUDE_ACCOUNT_PROVIDER_ENV } from "./claude-account-env.js";
-import { confirmSubmitted, inputHolds, inputIsEmpty } from "./submit-confirm.js";
+import { confirmSubmitted, endsWithText, inputHolds, inputIsEmpty } from "./submit-confirm.js";
 import { parsePanePrompt } from "./pane-prompt.js";
 import { publicError } from "./http-error.js";
 import { returnToComposer } from "./terminal-overlay.js";
 import { engineEntry, genericLaunchArgs, isGenericEngine, normalizeCustomCommand } from "./engine-registry.js";
 import { scrubServerEnvCommands, tmuxClientEnv } from "./agent-env.js";
 import { runnerCall } from "./project-exec.js";
-import { swallow } from "./observability.js";
+import { HOURLY, swallow } from "./observability.js";
 import { accountSettingsArgs, autoModeHooks, defaultSettingsArgs } from "./claude-agent-settings.js";
 import { claudeGuardrailSettings, repositoryStopHook } from "./agent-guardrails.js";
 import { claudeAutoModeSettings } from "../../packages/shared/agent-guardrails.js";
@@ -1262,15 +1262,21 @@ export class TmuxController {
   // byPerson: written by a person, who puts the agent back to work after a stop.
   // durable: the message stays on disk until the conversation holds it (sessions/message-outbox.js). Answers whether it
   // is there already; false means it is kept: it is typed again, or its author is told. An error means that it is not kept.
+  // awaitArrival: for a sender that reports "arrived". A person hears back once Enter is confirmed; the arrival is
+  // followed without them.
   // isAnswered: the sender no longer waits, so an error would reach nobody: the message stays, or its loss is reported.
-  /** @param {string} id @param {unknown} text @param {{ durable?: boolean, isAnswered?: (() => boolean) | null, sender?: { profileId?: string | null, sessionId?: string | null } | null, force?: boolean, steer?: boolean, byPerson?: boolean }} [options] */
-  async submit(id, text, { durable = false, isAnswered = null, sender = null, ...options } = {}) {
+  /** @param {string} id @param {unknown} text @param {{ durable?: boolean, awaitArrival?: boolean, isAnswered?: (() => boolean) | null, sender?: { profileId?: string | null, sessionId?: string | null } | null, force?: boolean, steer?: boolean, byPerson?: boolean }} [options] */
+  async submit(id, text, { durable = false, awaitArrival = false, isAnswered = null, sender = null, ...options } = {}) {
     const data = String(text || "").trim().slice(0, MAX_MESSAGE_CHARS);
     const item = durable && this.outbox && this.store?.get(id)?.assistant !== "shell" ? this.outbox.add(id, data, sender) : null;
     try {
       const outcome = await this.submitAnywhere(id, data, item ? { ...options, onEnter: () => this.outbox.entered(item) } : options);
       this.outbox?.release(item);
-      return item ? { ...outcome, arrived: await this.outbox.settle(item, { isConfirmed: outcome?.confirmed !== false }) } : outcome;
+      if (!item) return outcome;
+      const arrival = this.outbox.settle(item, { isConfirmed: outcome?.confirmed !== false });
+      if (awaitArrival) return { ...outcome, arrived: await arrival };
+      arrival.catch(swallow("message-outbox.settle", { repeatMs: HOURLY }));
+      return outcome;
     } catch (error) {
       if (item && isAnswered?.()) {
         if ([COMPOSER_COVERED, NOT_TAKEN].includes(error.publicCode)) { this.outbox.release(item); return { arrived: false }; }
@@ -1378,7 +1384,7 @@ export class TmuxController {
     for (let waited = 0; ; waited += TAKEN_POLL_MS) {
       this.invalidateReads(["capture-pane", "-t", id]);
       const styled = String(await this.captureStyled(id).catch(() => "") || "");
-      if (!isKnown || inputHolds(styled, data)) return "taken";
+      if (!isKnown || inputHolds(styled, data) || endsWithText(styled, data)) return "taken";
       if (waited >= TAKEN_WAIT_MS) return inputIsEmpty(styled) ? "empty" : "unknown";
       await wait(TAKEN_POLL_MS);
     }

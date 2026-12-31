@@ -119,7 +119,7 @@ export class ThreadService {
     const after = countOf(messages, "assistant");
     const body = outside ? labelOutsideMessage(text, callerName || "external client") : text;
     let isAnswered = false;
-    const delivery = this.tmux.submit(agent.sessionId, body, { byPerson, durable: true, isAnswered: () => isAnswered, sender: { profileId } });
+    const delivery = this.tmux.submit(agent.sessionId, body, { byPerson, durable: true, awaitArrival: true, isAnswered: () => isAnswered, sender: { profileId } });
     delivery.catch((error) => { if (isAnswered) console.warn(`[threads] message to ${agent.id} not delivered: ${error.message}`); });
     let timer;
     const outcome = await Promise.race([delivery.then((sent) => (sent?.arrived === false ? "held" : "sent")), new Promise((resolve) => { timer = setTimeout(() => resolve("held"), 5_000); })]).finally(() => clearTimeout(timer));

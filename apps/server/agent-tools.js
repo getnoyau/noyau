@@ -248,7 +248,7 @@ export class AgentCommunicationService {
     // Draft in progress or previous send queued: the caller never waits more than a few seconds.
     let held = Boolean(this.tmux.inputGate?.busy(target.sessionId) || this.tmux.submitQueues?.has(target.sessionId));
     let isAnswered = false;
-    const delivery = this.tmux.submit(target.sessionId, formatted, { byPerson, durable: true, isAnswered: () => isAnswered, sender: { profileId, sessionId: callerSessionId } });
+    const delivery = this.tmux.submit(target.sessionId, formatted, { byPerson, durable: true, awaitArrival: true, isAnswered: () => isAnswered, sender: { profileId, sessionId: callerSessionId } });
     delivery.catch((error) => { if (isAnswered) console.warn(`[agent-tools] deferred message to ${target.id} not delivered: ${error.message}`); });
     if (!held) {
       let timer;

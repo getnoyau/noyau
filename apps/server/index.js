@@ -4466,8 +4466,9 @@ const messageOutbox = tmux.outbox = new MessageOutbox({
   incoming: async (id) => {
     const entry = store.get(id);
     const file = entry && await agentTranscriptFile(entry, handover).catch(() => null);
-    // Claude writes its file with the first message: none yet means that nothing arrived.
-    if (!file) return entry?.assistant === "claude" ? [] : null;
+    // Claude names its file at its start and writes it with the first message: none yet means that nothing arrived. Never
+    // named, there is nothing to look into.
+    if (!file) return entry?.assistant === "claude" && entry.transcriptPath ? [] : null;
     return (await transcriptEntries(file, entry.assistant, agentMap, { depth: 50 })).filter((message) => message.role === "user");
   },
   stateOf: async (id, text) => {

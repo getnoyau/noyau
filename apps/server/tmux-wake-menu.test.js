@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import os from "node:os";
 import test from "node:test";
 import fs from "node:fs";
-import { hasInput, inputHolds, inputIsEmpty } from "./submit-confirm.js";
+import { endsWithText, hasInput, inputHolds, inputIsEmpty } from "./submit-confirm.js";
 import { TmuxController } from "./tmux.js";
 import { resolveTrustPrompt } from "./trust-prompt.js";
 
@@ -113,4 +113,29 @@ test("rules cut by a narrower window still frame the input", () => {
   assert.equal(inputIsEmpty(cut(recorded("codex-menus/composer"))), true);
   assert.equal(inputIsEmpty(cut(recorded("antigravity/idle"))), true);
   assert.equal(inputHolds(cut(recorded("antigravity/unsent")), "hi, reply with just the word ok"), true);
+});
+
+test("a person hears back once Enter is confirmed; only a sender that reports the arrival waits for it", { timeout: 30_000 }, async () => {
+  const { controller, state } = terminal();
+  controller.store.get().hibernatedAt = null;
+  let arrive;
+  const arrival = new Promise((resolve) => { arrive = resolve; });
+  const followed = [];
+  controller.outbox = { add: (_id, text) => ({ text }), entered: async () => {}, release: () => {}, remove: () => {}, settle: (item) => { followed.push(item.text); return arrival; } };
+  assert.deepEqual(await controller.submit(ID, "from a person", { force: true, durable: true }), { confirmed: true, retries: 0 });
+  let isAnswered = false;
+  const waiting = controller.submit(ID, "from an agent", { force: true, durable: true, awaitArrival: true }).then((sent) => { isAnswered = true; return sent; });
+  while (state.sent.length < 2) await new Promise((resolve) => { setTimeout(resolve, 50); });
+  assert.equal(isAnswered, false);
+  arrive(true);
+  assert.equal((await waiting).arrived, true);
+  assert.deepEqual(followed, ["from a person", "from an agent"]);
+});
+
+test("a program that reads plain lines takes the text when the screen ends with it", () => {
+  assert.equal(endsWithText("❯ 1. Yes\n  2. No\nANSWERED\nSummarise this report\n\n", "Summarise this report"), true);
+  assert.equal(endsWithText("ANSWERED\nSummarise this\nreport in three", "Summarise this report in three"), true, "cut by the window");
+  assert.equal(endsWithText("one\ntwo", "one\ntwo"), true);
+  for (const screen of ["", "ANSWERED", "Not Summarise this report", "Summarise this report\n  esc to cancel", OFFER, QUESTION]) assert.equal(endsWithText(screen, "Summarise this report"), false, screen);
+  assert.equal(endsWithText("  Search: ab\n  ❯ Go ahead", "ab"), false);
 });
