@@ -304,7 +304,10 @@ import { computerTaskRoutes } from "./routes/computer-tasks.js";
 import { screenPermission, screenGrants } from "./screen-control/permission.js";
 import { createOutsideReach } from "./screen-control/outside-reach.js";
 import { sessionMigrateRoutes } from "./routes/session-migrate.js";
-import { neverHibernate, startAgentMemoryGuard } from "./system/agent-memory-guard.js";
+import { createAwakeReason, neverHibernate } from "./sessions/agent-awake-reasons.js";
+import { ScheduledWakeups } from "./sessions/scheduled-wakeups.js";
+import { backgroundCommands } from "./process-priority.js";
+import { startAgentMemoryGuard } from "./system/agent-memory-guard.js";
 import { memoryStatus } from "./system/memory-status.js";
 import { FULL_ACCESS_REFUSAL, createWorkspacePolicy, refusal } from "./projects/workspace-policy.js";
 import { createHttpAuthService, httpsOrigin, loopbackRequest, requestAddress, throttled } from "./http/auth-service.js";
@@ -1741,7 +1744,24 @@ await folderAccess.refresh();
 setInterval(() => { void folderAccess.refresh(); }, 60_000).unref();
 projectSetup.autoPull = new AutoPullService({ projects: () => projectSetup.autoPullTargets(), onPulled: ({ projectId, results }) => console.log(`[pull auto] ${projects.get(projectId)?.name || projectId} : ${results.filter((item) => item.status === "pulled").map((item) => `${path.basename(item.path)} +${item.commits}`).join(", ")}`) });
 outgoing.start("auto-pull", () => projectSetup.autoPull.start());
-const { memoryGuard, memoryHistory } = startAgentMemoryGuard({ localLlm, promptWatcher, relaunchAgent, store, tmux, held: () => outgoing.held() });
+const scheduledWakeups = new ScheduledWakeups();
+const idleSleepMs = process.env.NODE_ENV === "test" ? Number(process.env.NOYAU_IDLE_SLEEP_MS) || 0 : 0;
+const { memoryGuard, memoryHistory } = startAgentMemoryGuard({
+  ...(idleSleepMs ? { idleMs: { ok: idleSleepMs }, sweepMs: 1000 } : {}),
+  localLlm, relaunchAgent, store, tmux, held: () => outgoing.held(),
+  isInUse: (id) => Boolean(terminalClients.get(id)?.size),
+  awakeReason: createAwakeReason({
+    tmux,
+    statusOf: async (session, entry) => agentStatus(session, entry, promptWatcher.isWaiting(session.id), Date.now(), await tmux.captureVisible(session.id)),
+    isOpen: (id) => Boolean(terminalClients.get(id)?.size),
+    isMoving: (id) => migrations.has(id),
+    hasUnsent: (id) => inputGate.hasDraft(id) || inputGate.pending(id) > 0 || messageOutbox.has(agentNames(id)) || unsentDrafts.has(agentNames(id)),
+    isWaitedFor: (id) => Boolean(missionBrowsers.sessions.get(id)?.ask) || Boolean(screenControl.cardsOf(id)) || screenControl.pendingRequests().some((request) => request.sessionId === id),
+    hasSubagents: async (entry) => Boolean(entry.transcriptPath) && liveSubagents(await subagentReader.list(entry.transcriptPath), entry).some((item) => item.running),
+    hasCommands: async (session) => (await backgroundCommands(session.panePid)).length > 0,
+    hasWakeup: async (entry) => entry.assistant === "claude" && Boolean(entry.transcriptPath) && scheduledWakeups.isPending(entry.transcriptPath),
+  }),
+});
 
 const agentToolsStatus = { status: (id, pane, session, metadata) => agentStatus(session, metadata, promptWatcher.isWaiting(id), Date.now(), pane) };
 const threadPins = await new ThreadPinStore(path.join(dataDir, "thread-pins.json")).load();

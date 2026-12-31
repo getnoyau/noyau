@@ -1,0 +1,6 @@
+{
+  "kind": "patch",
+  "en": [
+    "Agents left idle now go to sleep after 45 minutes instead of 8 hours, which frees hundreds of megabytes of memory each, and Codex and Antigravity agents sleep too. An agent stays awake while its conversation is open, while it works, waits for your answer, holds an unsent message or has a wake-up planned. A message wakes it in a few seconds."
+  ]
+}

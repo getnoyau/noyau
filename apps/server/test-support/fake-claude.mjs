@@ -13,7 +13,7 @@ const OFFER = [RULE, "  LSP plugin recommendation", "", "  Plugin: swift-lsp", "
 let isOffer = fs.existsSync(`${file}.offer`);
 let input = "";
 const draw = () => {
-  const lines = isOffer ? OFFER : ["● Ready.", RULE, `❯ ${input.replaceAll("\n", "\r\n  ")}`, RULE, "  ⏵⏵ bypass permissions on (shift+tab to cycle)"];
+  const lines = isOffer ? OFFER : ["● Ready.", RULE, `❯ ${input.replaceAll("\n", "\r\n  ")}`, RULE, "  ⏵⏵ bypass permissions on (shift+tab to cycle) · ? for shortcuts"];
   // Drawn over the last frame, like the real one: a cleared screen would go to the terminal's history.
   process.stdout.write(`\x1b[H${lines.join("\x1b[K\r\n")}\x1b[K\x1b[J`);
 };

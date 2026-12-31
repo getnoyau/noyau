@@ -33,6 +33,7 @@ import { accountSettingsArgs, autoModeHooks, defaultSettingsArgs } from "./claud
 import { claudeGuardrailSettings, repositoryStopHook } from "./agent-guardrails.js";
 import { claudeAutoModeSettings } from "../../packages/shared/agent-guardrails.js";
 import { createAutoModeDetector } from "./claude-auto-mode.js";
+import { canSleep } from "./sessions/agent-awake-reasons.js";
 import { STEER_SETTLE_MS, TMUX_SEPARATOR, batchTmuxCommands, chainCommands, literalKeyCommands, shellQuote, steerKeys, submitTextCommands, tmuxArgument } from "./tmux-commands.js";
 
 // apps/server/index.js imports these from here.
@@ -229,6 +230,7 @@ export class TmuxController {
     /** @type {((id: string) => Record<string, string>) | undefined} */ this.engineEnvironment;
     /** @type {any} */ this.engineHealth;
     /** @type {any} */ this.inputGate;
+    /** @type {Map<string, Promise<void>> | undefined} */ this.fallingAsleep;
     /** Why nothing may write to an agent, set by the server. @type {((by: { byPerson?: boolean }) => Promise<Error | null>) | undefined} */ this.refusal;
     /** @type {((target: string) => Promise<void>) | undefined} */ this.memoryGate;
     /** @type {((id: string) => void) | undefined} */ this.onStopped;
@@ -787,7 +789,7 @@ export class TmuxController {
       let entry = this.store.all()[id];
       if (!entry?.autoRestore || live.has(id) || !validSessionId(id) || !id.startsWith("noyau-")) continue;
       try {
-        if (!entry.hibernatedAt && ["claude", "codex"].includes(entry.assistant) && asleep?.(id, entry)) {
+        if (!entry.hibernatedAt && canSleep(entry) && asleep?.(id, entry)) {
           entry = { ...entry, hibernatedAt: new Date().toISOString() };
           await this.store.set(id, entry);
         }
@@ -860,7 +862,7 @@ export class TmuxController {
       const stat = await fs.stat(cwd);
       if (!stat.isDirectory()) throw new Error("Invalid working folder.");
       // Agent asleep before the shutdown: its session is recreated without the CLI; it wakes on its next message.
-      if (entry.hibernatedAt && ["claude", "codex"].includes(entry.assistant)) {
+      if (entry.hibernatedAt && canSleep(entry)) {
         await this.run(["new-session", "-d", "-s", id, "-c", cwd, ...this.sessionEnv(id), "sh", "-c", HIBERNATE_SCREEN]);
         return true;
       }
@@ -1444,12 +1446,24 @@ export class TmuxController {
 
   // Puts an idle agent to sleep: the CLI is stopped (its RAM freed), the conversation stays on disk.
   // `any`: every agent stops, also one whose engine cannot resume its conversation (another machine took over).
-  async hibernate(id, { any = false } = {}) {
+  // isStillIdle: asked at the last moment, once nothing more is waited for.
+  async hibernate(id, { any = false, isStillIdle = () => true } = {}) {
     const metadata = this.store.get(id);
-    if (!metadata || metadata.hibernatedAt || (any ? metadata.assistant === "shell" : !["claude", "codex"].includes(metadata.assistant))) return false;
+    if (!metadata || metadata.hibernatedAt || (any ? metadata.assistant === "shell" : !canSleep(metadata))) return false;
     if (this.memory) await this.memory.capture(id, metadata).catch(() => {});
-    await this.run(["respawn-pane", "-k", "-t", `=${id}:0.0`, "sh", "-c", HIBERNATE_SCREEN]);
-    await this.store.set(id, { ...this.store.get(id), hibernatedAt: new Date().toISOString() });
+    if (!isStillIdle()) return false;
+    // Written before the CLI stops: whatever is sent from now on wakes the agent instead of going to a dying screen.
+    const falling = (async () => {
+      try {
+        await this.store.set(id, { ...this.store.get(id), hibernatedAt: new Date().toISOString() });
+        await this.run(["respawn-pane", "-k", "-t", `=${id}:0.0`, "sh", "-c", HIBERNATE_SCREEN]);
+      } catch (error) {
+        await this.store.set(id, { ...this.store.get(id), hibernatedAt: null });
+        throw error;
+      }
+    })();
+    (this.fallingAsleep ||= new Map()).set(id, falling);
+    try { await falling; } finally { this.fallingAsleep.delete(id); }
     return true;
   }
 
@@ -1498,6 +1512,8 @@ export class TmuxController {
       if (entry?.hibernatedAt) await this.store.set(id, { ...entry, launchError: this.missingCliNote(assistant, entry) });
       throw new EngineMissingError(assistant);
     }
+    // Its CLI is being stopped at this moment: the new one starts after, or it would be stopped too.
+    await this.fallingAsleep?.get(id)?.catch(() => {});
     const before = { ...this.store.get?.(id), assistant, cwd: workingDirectory };
     if (model === undefined) model = before.model ?? null;
     if (before.hibernatedAt) await this.store.set(id, { ...this.store.get(id), hibernatedAt: null });

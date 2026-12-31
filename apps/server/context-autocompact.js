@@ -29,7 +29,7 @@ export function terminalDraft(pane) {
   // Dimmed text (ESC[2m) = Claude suggestion, never typed by anyone.
   const lines = String(pane || "").replace(/\x1b\[2m[^\x1b]*/g, "").replace(/\x1b\[[0-9;?]*[a-zA-Z]/g, "").split("\n").filter((line) => line.trim()).slice(-12);
   const rules = lines.map((line, index) => /^\s*─{2,}/.test(line) ? index : -1).filter((index) => index >= 0);
-  const prompt = (line) => /^\s*[❯›>]\s+\S/.test(line) && !/ask codex to do anything/i.test(line);
+  const prompt = (line) => /^\s*[❯›>]\s+\S/.test(line) && !/ask codex to do anything|\sauto mode: .*\(shift\+tab to cycle\)\s*$/i.test(line);
   if (rules.length >= 2) {
     const composer = lines.slice(rules.at(-2) + 1, rules.at(-1));
     return composer.some(prompt) || (composer.length > 1 && composer.slice(1).some((line) => line.trim()));

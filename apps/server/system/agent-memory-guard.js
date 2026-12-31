@@ -1,94 +1,102 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import { agentStatus } from "../agent-status.js";
-import { missionActive } from "../autonomy.js";
 import { MemoryGuard } from "../memory-guard.js";
 import { MemoryHistory } from "./memory-history.js";
 import { HOURLY, logEvent, swallow } from "../observability.js";
-import { parsePanePrompt } from "../pane-prompt.js";
-import { terminalOverlay } from "../terminal-overlay.js";
-import { backgroundCommands, demoteAgents } from "../process-priority.js";
+import { demoteAgents } from "../process-priority.js";
+import { canSleep, neverHibernate } from "../sessions/agent-awake-reasons.js";
+import { lastActivityMs } from "../sessions/agent-auto-archive.js";
 
 const HIBERNATE_IDLE_MS = {
-  ok: 8 * 3_600_000,
+  ok: 45 * 60_000,
   tight: 45 * 60_000,
   critical: 10 * 60_000,
 };
-const HIBERNATE_MIN_ACTIVITY_MS = 10 * 60_000;
-const HIBERNATE_BATCH_OK = 2;
+// Only agents really put to sleep count: those kept awake must not take the place of the others.
+const HIBERNATE_BATCH_OK = 10;
 const HIBERNATE_BATCH_PRESSURE = 4;
-const HIBERNATABLE_ASSISTANTS = new Set(["claude", "codex"]);
+// What runs in the pane of a live CLI (Claude shows its version number on some systems).
+const CLI_COMMAND = /claude|codex|node|agy|^\d+\.\d+/;
 const MEMORY_GUARD_TICK_MS = 15_000;
 const WAKE_CORE_DELAY_MS = 5_000;
 const HIBERNATE_IDLE_SWEEP_MS = 10 * 60_000;
 const DEMOTE_INITIAL_DELAY_MS = 20_000;
 const DEMOTE_INTERVAL_MS = 60_000;
 
-// The founder's default "Noyau" agent stays awake unless explicitly allowed to hibernate.
-export function neverHibernate(metadata) {
-  return metadata?.noHibernate === true || /^noyau$/i.test(String(metadata?.name || "").trim());
-}
-
 // Memory guardrail, idle agent hibernation, and CPU/OOM priority demotion for agent processes.
+// awakeReason: sessions/agent-awake-reasons.js. isInUse(id): asked at the last moment, without waiting for anything.
 export function startAgentMemoryGuard({
   localLlm = null,
-  promptWatcher,
   relaunchAgent,
   store,
   tmux,
+  awakeReason,
+  isInUse = () => false,
   held = () => false,
+  now = () => Date.now(),
+  idleMs = HIBERNATE_IDLE_MS,
+  sweepMs = HIBERNATE_IDLE_SWEEP_MS,
 }) {
-  let hibernating = false;
+  let running = null;
+  // An end of turn that no hook reported leaves "working" for ever: such an agent is idle since a pass first saw it so.
+  const seenIdle = new Map();
+
+  function isIdle(session, metadata, idleFor) {
+    if (!metadata || metadata.hibernatedAt || !canSleep(metadata) || session.assistant !== metadata.assistant) return false;
+    if (!CLI_COMMAND.test(session.command || "")) return false;
+    // Without a date of its own, the date of its terminal alone says nothing about the agent.
+    const activeAtMs = lastActivityMs(metadata) && lastActivityMs(metadata, session);
+    return activeAtMs !== null && now() - activeAtMs > idleFor;
+  }
+
+  function idleLongEnough(id, metadata, idleFor) {
+    if (metadata.agentState === "available") return true;
+    const stamp = metadata.agentStateUpdatedAt || null;
+    if (seenIdle.get(id)?.stamp !== stamp) seenIdle.set(id, { stamp, sinceMs: now() });
+    return now() - seenIdle.get(id).sinceMs >= idleFor;
+  }
+
+  async function putToSleep(id, state, idleFor) {
+    const options = { isUrgent: state.level === "critical" };
+    const session = (await tmux.list()).find((item) => item.id === id);
+    if (!session || !isIdle(session, store.get(id), idleFor)) return false;
+    if (await awakeReason(session, store.get(id), options)) { seenIdle.delete(id); return false; }
+    if (!idleLongEnough(id, store.get(id), idleFor)) return false;
+    // Under the lock that every message takes: one that arrives now is typed first, or wakes the agent.
+    return tmux.withSubmitLock(id, async () => {
+      const metadata = store.get(id);
+      if (!isIdle(session, metadata, idleFor) || await awakeReason(session, metadata, { ...options, isLocked: true })) return false;
+      const isStillIdle = () => isIdle(session, store.get(id), idleFor) && (options.isUrgent || !isInUse(id));
+      return tmux.hibernate(id, { isStillIdle });
+    });
+  }
+
+  async function sweep(state) {
+    const idleFor = idleMs[state.level] ?? idleMs.ok;
+    const sessions = await tmux.list();
+    for (const id of seenIdle.keys()) if (!sessions.some((session) => session.id === id)) seenIdle.delete(id);
+    const candidates = sessions
+      .filter((session) => isIdle(session, store.get(session.id), idleFor))
+      .sort((left, right) => lastActivityMs(store.get(left.id), left) - lastActivityMs(store.get(right.id), right));
+    const batchLimit = state.level === "ok" ? HIBERNATE_BATCH_OK : HIBERNATE_BATCH_PRESSURE;
+    let done = 0;
+    for (const { id } of candidates) {
+      if (done >= batchLimit) break;
+      const isAsleep = await putToSleep(id, state, idleFor).catch((error) => {
+        logEvent("warn", "agent_hibernation_failed", { sessionId: id, message: error.message });
+        return false;
+      });
+      if (!isAsleep) continue;
+      done += 1;
+      seenIdle.delete(id);
+      logEvent("info", "agent_hibernated", { sessionId: id, pressure: state.level, availableMb: state.availableMb ?? null });
+    }
+    return done;
+  }
 
   async function hibernateIdleAgents(state) {
-    if (hibernating) return 0;
-    hibernating = true;
-    try {
-      const idleFor = HIBERNATE_IDLE_MS[state.level] ?? HIBERNATE_IDLE_MS.ok;
-      const now = Date.now();
-      const candidates = (await tmux.list())
-        .map((session) => ({ session, metadata: store.get(session.id) }))
-        .filter(({ session, metadata }) => (
-          metadata
-          && !metadata.hibernatedAt
-          && HIBERNATABLE_ASSISTANTS.has(metadata.assistant)
-          && HIBERNATABLE_ASSISTANTS.has(session.assistant)
-          && /claude|codex|node/.test(session.command || "")
-          && metadata.agentState === "available"
-          && now - Date.parse(metadata.agentStateUpdatedAt || 0) > idleFor
-          && now - Date.parse(session.activityAt || 0) > Math.min(idleFor, HIBERNATE_MIN_ACTIVITY_MS)
-          && !(metadata.autonomy?.enabled && missionActive(metadata.autonomy) && !metadata.autonomy.paused)
-          && !tmux.submitQueues?.has(session.id)
-          && !tmux.waking?.has(session.id)
-          && !neverHibernate(metadata)
-        ))
-        .sort((left, right) => Date.parse(left.metadata.agentStateUpdatedAt || 0) - Date.parse(right.metadata.agentStateUpdatedAt || 0));
-
-      let done = 0;
-      const batchLimit = state.level === "ok" ? HIBERNATE_BATCH_OK : HIBERNATE_BATCH_PRESSURE;
-      for (const { session, metadata } of candidates.slice(0, batchLimit)) {
-        // An "available" agent may still have a test runner or background shell running: skip hibernation.
-        if ((await backgroundCommands(session.panePid).catch(() => [])).length) continue;
-        const pane = await tmux.capture(session.id).catch(() => "");
-        if (parsePanePrompt(pane) || terminalOverlay(pane, metadata.assistant) || agentStatus(metadata, metadata, promptWatcher.isWaiting(session.id), Date.now(), pane).state === "working") {
-          continue;
-        }
-        const ok = await tmux.hibernate(session.id).catch((error) => {
-          logEvent("warn", "agent_hibernation_failed", { sessionId: session.id, message: error.message });
-          return false;
-        });
-        if (ok) {
-          done += 1;
-          logEvent("info", "agent_hibernated", {
-            sessionId: session.id,
-            pressure: state.level,
-            availableMb: state.availableMb ?? null,
-          });
-        }
-      }
-      return done;
-    } finally {
-      hibernating = false;
-    }
+    if (running) return 0;
+    running = sweep(state).finally(() => { running = null; });
+    return running;
   }
 
   // NOYAU_MEMORY_GUARD=off is used by isolated e2e servers so host RAM pressure never delays or hibernates test agents.
@@ -137,10 +145,10 @@ export function startAgentMemoryGuard({
   }, WAKE_CORE_DELAY_MS);
   wakeCoreTimer.unref();
 
-  // Under normal load, agents left idle for 8 hours also release their RAM.
+  // Under normal load, agents left idle for 45 minutes also release their RAM.
   const idleSweepTimer = setInterval(() => {
     hibernateIdleAgents({ level: "ok" }).catch(swallow("agents.hibernate-idle", { repeatMs: HOURLY }));
-  }, HIBERNATE_IDLE_SWEEP_MS);
+  }, sweepMs);
   idleSweepTimer.unref();
 
   const demoteInitialTimer = setTimeout(() => {
@@ -156,6 +164,7 @@ export function startAgentMemoryGuard({
   return {
     memoryGuard,
     memoryHistory,
+    hibernateIdleAgents,
     stop() {
       clearInterval(tickTimer);
       clearTimeout(wakeCoreTimer);
