@@ -11,6 +11,9 @@ const SCREEN = { widthPx: 1280, heightPx: 800 };
 // The fake captcha: a click-the-square widget at the middle of the region the agent reported.
 const SQUARE = { x: 900, y: 500, size: 80 };
 
+// This screen sends no live frame: the app then asks for a still one after 4 s, at its next one-second check (use-mission-browser.js).
+const STILL_FRAME_TIMEOUT_MS = 10_000;
+
 function crc32(buffer) {
   let crc = ~0;
   for (const byte of buffer) { crc ^= byte; for (let bit = 0; bit < 8; bit += 1) crc = (crc >>> 1) ^ (0xEDB88320 & -(crc & 1)); }
@@ -64,7 +67,7 @@ for (const viewport of VIEWPORTS) {
     const card = page.getByTestId("captcha-card");
     await expect(card).toContainText("Captcha to solve on shop.example");
     const image = page.getByTestId("captcha-view").locator("img").first();
-    await expect(image).toBeVisible();
+    await expect(image).toBeVisible({ timeout: STILL_FRAME_TIMEOUT_MS });
     await page.waitForTimeout(600);
     // Zoomed on the region: the image is shown larger than the stage's fit.
     const box = await image.boundingBox();
@@ -97,7 +100,7 @@ for (const [viewport, pointer] of [[VIEWPORTS[0], "mouse"], [VIEWPORTS[1], "touc
       const server = await mockScreen(page);
       await page.goto("/e2e/captcha-card.html");
       const image = page.getByTestId("captcha-view").locator("img").first();
-      await expect(image).toBeVisible();
+      await expect(image).toBeVisible({ timeout: STILL_FRAME_TIMEOUT_MS });
       await page.waitForTimeout(600);
       const box = await image.boundingBox();
       const onScreen = (point) => ({ x: box.x + (point.x / SCREEN.widthPx) * box.width, y: box.y + (point.y / SCREEN.heightPx) * box.height });

@@ -4,6 +4,7 @@
 import js from "@eslint/js";
 import globals from "globals";
 import reactHooks from "eslint-plugin-react-hooks";
+import { ORDERED_SPECS, sharedStateRule } from "./e2e/ordered-specs.mjs";
 
 // The core no-unused-vars does not see JSX: <Panel/> marks Panel (and a.b member roots) as used.
 const jsxUsesVars = {
@@ -78,6 +79,12 @@ export default [
     // Browser code, and Node scripts whose callbacks run in a page (Playwright evaluate, page scripts).
     files: ["apps/web/src/**/*.{js,jsx}", "packages/shared/**/*.js", "e2e/**", "scripts/**", "infra/**", "examples/**", "apps/server/mission-browser/page-scripts.js", "apps/server/social-assets.js"],
     languageOptions: { globals: { ...globals.browser, ...globals.node, chrome: "readonly", __NOYAU_VERSION__: "readonly" } },
+  },
+  {
+    files: ["e2e/*.spec.mjs"],
+    ignores: ORDERED_SPECS.map((file) => `e2e/${file}`),
+    plugins: { e2e: { rules: { "no-shared-state": sharedStateRule } } },
+    rules: { "e2e/no-shared-state": "error" },
   },
   {
     files: ["apps/web/src/**/*.{js,jsx}"],
