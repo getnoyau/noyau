@@ -12,8 +12,6 @@ import { shotPath } from "./helpers/shots.mjs";
 test.use({ ignoreHTTPSErrors: true, serviceWorkers: "block" });
 test.setTimeout(120_000);
 
-// The agent only records what it is told.
-
 test("an idle agent is nudged, a blocked feature asks the founder, and the answer reaches the agent", async ({ browser }) => {
   const noyau = await startIsolatedNoyau({ claudeScript: LISTENING_CLI, env: { NOYAU_MISSION_TICK_MS: "1000", NOYAU_MISSION_IDLE_MS: "4000", NOYAU_MISSION_STALL_MS: "3600000" } });
   const context = await browser.newContext({ ignoreHTTPSErrors: true, serviceWorkers: "block", viewport: { width: 1280, height: 860 } });

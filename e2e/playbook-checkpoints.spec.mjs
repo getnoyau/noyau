@@ -22,8 +22,6 @@ const BOOK = {
     { id: "c", kind: "auto", needs: ["b"], check: "text", title: t("Write C"), detail: t("Say what you wrote.") },
   ],
 };
-// The agent only records what it is told.
-
 test("a killed agent and a restarted server resume at the first unchecked step, and a step done by hand moves the run on", async ({ browser }) => {
   const catalog = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-ck-catalog-"));
   await fs.writeFile(path.join(catalog, "ck.json"), JSON.stringify(BOOK));

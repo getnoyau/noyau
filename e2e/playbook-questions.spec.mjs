@@ -14,7 +14,6 @@ const exec = promisify(execFile);
 test.use({ ignoreHTTPSErrors: true, serviceWorkers: "block" });
 test.describe.configure({ mode: "serial" });
 
-// The agent only records what it is told.
 let noyau;
 
 test.beforeAll(async () => {
