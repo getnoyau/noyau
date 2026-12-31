@@ -13,7 +13,7 @@ const messages = Array.from({ length: 8 }, (_, index) => [
 const unasked = { sessionId: "test", count: 16, kinds: { "sign-in": 15, system: 1 } };
 
 const publish = (page, item) => page.evaluate(async (value) => {
-  const { publishComputer } = await import("/apps/web/src/screen-control/setup-store.js");
+  const { publishComputer } = await import("/src/screen-control/setup-store.js");
   publishComputer({ unasked: [value] });
 }, item);
 const before = (card) => card.evaluate((node) => node.previousElementSibling?.textContent || "");
@@ -26,10 +26,10 @@ for (const width of [1280, 390]) for (const theme of ["noyau", "light"]) {
     await expect(page.locator(".agent-chat-feed")).toContainText("Page 8 is checked.");
     const card = page.getByTestId("screen-unasked-card");
 
-    // Done during the sixth exchange: later messages are already below it, so the end of the thread is free.
-    await publish(page, { ...unasked, atMs: startMs + 56 * MINUTE_MS });
+    // Done during the second exchange: later messages are already below it, so the end of the thread is free.
+    await publish(page, { ...unasked, atMs: startMs + 16 * MINUTE_MS });
     await expect(card).toContainText("16 actions done without asking");
-    expect(await before(card)).toContain("Page 6 is checked.");
+    expect(await before(card)).toContain("Page 2 is checked.");
     await expect(card).not.toBeInViewport();
 
     // A new action moves it to its own time.
@@ -41,6 +41,7 @@ for (const width of [1280, 390]) for (const theme of ["noyau", "light"]) {
     const title = card.locator("strong");
     expect(await title.evaluate((node) => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(0);
     expect(await auditUi(page, { scope: "[data-testid=screen-unasked-card]" })).toEqual([]);
+    await card.evaluate((node) => node.scrollIntoView({ block: "center" }));
     await page.screenshot({ path: shotPath(`unasked-card-${width}-${theme}.png`) });
   });
 }
