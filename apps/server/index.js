@@ -281,6 +281,8 @@ import { sessionChangeRoutes } from "./routes/session-changes.js";
 import { sessionClaudeAccountRoutes } from "./routes/session-claude-account.js";
 import { sessionEngineRoutes } from "./routes/session-engine.js";
 import { sessionPreviewRoutes } from "./routes/session-preview.js";
+import { SignInCodes } from "./google/sign-in-codes.js";
+import { UNATTENDED } from "./screen-control/unattended.js";
 import { createAddressNotice } from "./mission-browser/address-notice.js";
 import { missionBrowserRoutes } from "./routes/mission-browser.js";
 import { MissionBrowsers } from "./mission-browser/manager.js";
@@ -1119,7 +1121,7 @@ async function compactMemoryText(notes, { target }) {
 // Google connectors: each member's own account, through the instance's OAuth client (Administration > Google).
 const googleConnect = await new GoogleConnect({ dir: path.join(dataDir, "google") }).load();
 // reminders is created further down, called at run time.
-const googleTools = new GoogleTools({ connect: googleConnect, onApproval: (approval, profileId) => {
+const googleTools = new GoogleTools({ connect: googleConnect, isUnattended: (agentId) => screenControl.modeOf(agentId) === UNATTENDED, onApproval: (approval, profileId) => {
   const url = approval.agent?.id ? `/?session=${encodeURIComponent(approval.agent.id)}` : "/?view=settings";
   void reminders.notify(profileId, { kind: "info", title: "Google action to approve", body: `${approval.agent?.name || "An agent"} asks to run ${approval.tool.replace("_", " ")}. Approve or deny it in Noyau.`, tag: `google-approval-${approval.id}`, url }).catch(() => {});
 } });
@@ -2902,7 +2904,7 @@ setInterval(sweepVaults, 24 * 60 * 60 * 1000).unref();
 const ownerAccess = new ProjectOwnerAccess({ projects, projectVisible, primaryProfileId, store });
 const vaultTransfer = new VaultTransfer({ vault, audit: ({ profileId, action, projectId, details }) => adminAudit.record({ actorId: profileId, action, targetId: projectId, details }) });
 app.use(vaultRoutes({ vault, transfer: vaultTransfer, passkeys: passkeyAuth, relyingParty, ownerAccess, secretsProtected: (meta) => guardrailsOf(meta).secrets }));
-app.use(googleRoutes({ connect: googleConnect, tools: googleTools, store }));
+app.use(googleRoutes({ connect: googleConnect, tools: googleTools, store, ownedProjects: (profileId) => Object.entries(projects.all()).filter(([, project]) => ownerAccess.ownedBy(project, profileId)).map(([id, project]) => ({ id, name: project.name || id })) }));
 const pluginAgentDeps = {
   plugins, isAdmin: (profileId) => profileService.isAdmin(profileId),
   audit: (actorId, action, targetId, details) => adminAudit.record({ actorId, action, targetId, details }),
@@ -4254,6 +4256,8 @@ setInterval(async () => {
 }, 60_000).unref();
 for (const signal of ["SIGTERM", "SIGINT"]) process.prependOnceListener(signal, () => { lentTabs.close(); return missionBrowsers.closeAll(); });
 app.use(missionBrowserRoutes({
+  signInCodes: new SignInCodes({ caller: (profileId) => googleTools.caller(profileId), mailboxOf: (profileId, projectId) => googleConnect.mailboxOf(profileId, projectId) }),
+  isUnattended: (sessionId) => screenControl.modeOf(sessionId) === UNATTENDED,
   askForAddress: createAddressNotice({ settings: featureStore, notify: inboxNotify }),
   isCreatingKey, fillRefusal: (sessionId, fill) => accessSetups.fillRefusal(agentNames(sessionId), fill),
   sendGuard: commentSendGuard,

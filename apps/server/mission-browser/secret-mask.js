@@ -33,6 +33,15 @@ export function rememberSecret(session, value) {
   known.set(idOf(session), new Set([...(known.get(idOf(session)) || []), String(value)]));
 }
 
+// The code of a sign-in, typed for an agent: short, so it is hidden only while it can still be used.
+const CODE_MASK = "[code hidden]";
+const CODE_MS = 30 * 60_000;
+const codes = new Map();
+export function rememberCode(session, code, now = Date.now()) {
+  codes.set(idOf(session), [...codesOf(session, now), { pattern: new RegExp(`(?<!\\d)${[...String(code)].join("[ -]?")}(?!\\d)`, "g"), untilMs: now + CODE_MS }]);
+}
+const codesOf = (session, now = Date.now()) => (codes.get(idOf(session)) || []).filter(({ untilMs }) => now < untilMs);
+
 const NOT_A_KEY = "What was read there is not a key (a key has no space, accent or special sign): nothing was saved. Name the field that holds the key, as read shows it.";
 const WRONG_KEY = "What was read there does not look like a key of this service: nothing was saved. Name the field that holds the key, as read shows it.";
 
@@ -101,8 +110,10 @@ export const maskText = (text, more = []) => maskWith(text, [...more, ...shownSe
 export function maskForAgent(session, answer) {
   const values = [...(known.get(idOf(session)) || [])];
   const isCreator = creators.has(idOf(session));
+  const typedCodes = codesOf(session);
+  const withoutCodes = (text) => typedCodes.reduce((out, { pattern }) => out.replace(pattern, CODE_MASK), text);
   const clean = (value, name = "") => {
-    if (typeof value === "string") return maskText(value, isCreator && !TARGETS.test(name) ? [...values, ...longRandoms(value)] : values);
+    if (typeof value === "string") return withoutCodes(maskText(value, isCreator && !TARGETS.test(name) ? [...values, ...longRandoms(value)] : values));
     if (Array.isArray(value)) return value.map((item) => clean(item, name));
     if (typeof value?.toJSON === "function") return clean(value.toJSON(), name);
     if (value && typeof value === "object") return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, clean(item, key)]));

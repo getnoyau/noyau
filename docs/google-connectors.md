@@ -79,6 +79,15 @@ The conversation shows each call as a **Google** tool chip ("Gmail · search", "
 
 A write that needs approval returns `pending_approval` and the member gets a notification. The request appears in the agent's conversation (and its **Pending** panel) and in Settings › Connections, with the recipients, subject, message, event times or file name to check. **Approve** runs it once; **Deny** tells the agent. Requests expire after 30 minutes. Only a signed-in member can decide: agents, API tokens and the machine key cannot approve.
 
+### Sign-in codes
+
+A member can choose, in Settings › Connections › Google, the projects whose agents may have the codes of their mailbox typed. It works only while the agent is under Full autonomy, for a sign-in it started with `noyau-browser fill-secret`.
+
+- The message must come from the site of the vault entry (Google's own DMARC result), be sent to the address of that entry, and arrive after the sign-in started, within 15 minutes. With several possible codes, nothing is typed.
+- The code goes once into a one-line field of that site: never a text area, an editor or a search field. On the computer's real screen Noyau cannot tell these fields apart, so it types no code there and the agent asks you.
+- Noyau does not give the code to the agent, hides it from the pages the agent reads for 30 minutes and never logs it. A screenshot can still show a code that the site displays.
+- A message whose subject announces a password reset is ignored. **Known limit:** when only the body says that the code is for a reset, Noyau cannot tell it from a sign-in code.
+
 ### Isolation
 
 An agent only ever uses its **owner's** Google account. A request from an agent token, from an API token or from a local agent CLI resolves to that owner; no tool or route takes another member's account as a parameter, so one member's agents never see another member's mail, calendar or files.

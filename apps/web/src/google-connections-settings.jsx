@@ -4,6 +4,7 @@ import { GOOGLE_CONNECTORS, connectorAccess, shortScope } from "../../../package
 import { describeApproval, GoogleApprovalFields, useGoogleApprovals } from "./google-approvals.jsx";
 import { LOCALE, tr } from "./i18n.js";
 import { isNative, openExternalPage } from "./native-mobile.js";
+import { Checkbox } from "./ui/checkbox.jsx";
 import { SettingSwitch } from "./shell/setting-switch.jsx";
 import "./google-connections-settings.css";
 
@@ -62,6 +63,32 @@ function ConnectorRows({ connector, status, saving, onChange }) {
         </article>
       )}
     </>
+  );
+}
+
+// The mailbox agents under "Full autonomy" may have a site's code typed from, project by project. Nothing is chosen at first.
+function CodeProjects({ status, saving, onChange }) {
+  const { codeChoices = [], codeProjects = [] } = status;
+  if (!status.account?.email || !status.connectors?.gmail?.enabled || !codeChoices.length) return null;
+  const chosen = codeChoices.filter(({ id }) => codeProjects.includes(id));
+  return (
+    <article className="google-conn-codes" data-testid="google-code-projects">
+      <div>
+        <strong>{tr("google.codesTitle")}</strong>
+        <small>{tr("google.codesHint", status.account.email)}</small>
+        <details>
+          <summary>{chosen.length ? tr("google.codesChosen", chosen.map(({ name }) => name).join(", ")) : tr("google.codesNone")}</summary>
+          <div className="google-conn-code-list">
+            {codeChoices.map(({ id, name }) => (
+              <div key={id} className="google-conn-code-project">
+                <Checkbox label={name} checked={codeProjects.includes(id)} disabled={saving} onChange={(event) => onChange(event.target.checked ? [...codeProjects, id] : codeProjects.filter((item) => item !== id))} />
+                <span aria-hidden="true">{name}</span>
+              </div>
+            ))}
+          </div>
+        </details>
+      </div>
+    </article>
   );
 }
 
@@ -125,7 +152,13 @@ export function GoogleConnectionsSettings({ api, isAdmin = false, onOpenAdmin = 
       const next = await api("/api/google/connectors", { method: "PUT", body: JSON.stringify({ connectors: { [id]: patch } }) });
       setStatus(next);
       if (next.consentNeeded) setNotice(tr("google.consentForNewAccess"));
-    } catch (failure) { setError(failure.message); await load(); } finally { setSaving(false); }
+    } catch (failure) { await load(); setError(failure.message); } finally { setSaving(false); }
+  };
+
+  const changeCodes = async (projectIds) => {
+    setSaving(true); setError(""); setNotice("");
+    setStatus((current) => ({ ...current, codeProjects: projectIds }));
+    try { setStatus(await api("/api/google/code-projects", { method: "PUT", body: JSON.stringify({ projectIds }) })); } catch (failure) { await load(); setError(failure.message); } finally { setSaving(false); }
   };
 
   if (!status) {
@@ -183,6 +216,7 @@ export function GoogleConnectionsSettings({ api, isAdmin = false, onOpenAdmin = 
       {notice && <article className="google-conn-message"><small className="google-conn-notice" role="status">{notice}</small></article>}
       {approvals.pending.map((approval) => <ApprovalRow key={approval.id} approval={approval} deciding={approvals.deciding} onDecide={approvals.decide} />)}
       {GOOGLE_CONNECTORS.map((connector) => <ConnectorRows key={connector.id} connector={connector} status={status} saving={saving} onChange={change} />)}
+      <CodeProjects status={status} saving={saving} onChange={changeCodes} />
       <article className="google-conn-privacy">
         <div><small>{tr("google.privacy")}</small></div>
       </article>

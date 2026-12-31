@@ -22,12 +22,13 @@ const GMAIL_COMPOSE = "https://www.googleapis.com/auth/gmail.compose";
 const DRIVE_READ = "https://www.googleapis.com/auth/drive.readonly";
 let config = params.get("unconfigured") ? { configured: false, clientId: "", hasClientSecret: false, clientType: "web", testing: true, redirectOrigin: "", webRedirectUri: "", linkedAccounts: 0 }
   : { configured: true, clientId: "1234-abcd.apps.googleusercontent.com", hasClientSecret: true, clientType: "web", testing: true, redirectOrigin: "https://noyau.example.ts.net", webRedirectUri: "https://noyau.example.ts.net/api/google/oauth/callback", linkedAccounts: 2 };
+let codeProjects = [];
 let linked = params.get("linked") !== "0";
 let connectors = { gmail: { enabled: true, write: false }, calendar: { enabled: false, write: false }, drive: { enabled: true, write: false } };
 const granted = () => ["openid", "email", GMAIL_READ, DRIVE_READ, ...(connectors.gmail.write ? [] : [])];
 const status = () => {
   const missingScopes = linked && connectors.gmail.write && !granted().includes(GMAIL_COMPOSE) ? [GMAIL_COMPOSE] : [];
-  return { configured: config.configured, clientType: config.clientType, testing: config.testing, account: linked ? { email: "alex.martin@example.com", connectedAt: Date.parse("2026-12-01T09:30:00Z"), scopes: granted(), needsReconnect: false } : null, connectors, lastUsed: linked ? { gmail: Date.parse("2026-12-07T08:12:00Z") } : {}, missingScopes };
+  return { configured: config.configured, clientType: config.clientType, testing: config.testing, account: linked ? { email: "alex.martin@example.com", connectedAt: Date.parse("2026-12-01T09:30:00Z"), scopes: granted(), needsReconnect: false } : null, connectors, codeProjects, codeChoices: [{ id: "atlas", name: "Atlas" }, { id: "nimbus", name: "Nimbus, the shop with a much longer project name than the others" }], lastUsed: linked ? { gmail: Date.parse("2026-12-07T08:12:00Z") } : {}, missingScopes };
 };
 let approvals = params.get("approvals") === "0" ? [] : [
   { id: "ap1", tool: "gmail_send", status: "pending", agent: { id: "s1", name: "Writer" }, createdAt: Date.now(), preview: { to: "lea@example.com", subject: "Quarterly report, final version with the corrected revenue table", body: `${"Hi Léa,\n\nHere is the final version of the report. The revenue table on page 4 is corrected.\n\nBest,\nAlex"}\n\n${"One more paragraph to read. ".repeat(20)}\n\nThe last paragraph.`, attachments: "report.pdf, annex.xlsx" } },
@@ -42,6 +43,7 @@ async function api(url, options = {}) {
   window.apiCalls.push({ url, method, body });
   await new Promise((resolve) => setTimeout(resolve, Number(params.get("delay") || 0)));
   if (url === "/api/google/status") return status();
+  if (url === "/api/google/code-projects") { if (body.projectIds.includes("nimbus")) throw new Error("The choice was not saved."); codeProjects = body.projectIds; return status(); }
   if (url === "/api/google/connectors") {
     for (const [id, patch] of Object.entries(body.connectors)) connectors[id] = { ...connectors[id], ...patch, write: Boolean((patch.enabled ?? connectors[id].enabled) && (patch.write ?? connectors[id].write)) };
     const next = status();

@@ -665,6 +665,20 @@ export class VaultService {
     return { service: entry.service, secret: name };
   }
 
+  // The login of an entry, for the code its site sends: the addresses it signs in with, and no value.
+  async useLogin(profileId, { entry: ref, agent = null, purpose }, consume) {
+    const state = this.session(profileId);
+    if (!state) throw locked();
+    const vault = await this.read(profileId);
+    const entry = vault?.entries.find((item) => item.id === ref) || vault?.entries.find((item) => item.service.toLowerCase() === String(ref || "").toLowerCase());
+    if (!entry) throw vaultError(`No entry "${ref}" in this project's vault.`, 404);
+    const data = openEntry(this.keyOf(profileId, vault, state), entry);
+    const addresses = [data.username, data.values?.email].map((item) => String(item || "").trim().toLowerCase()).filter((item) => item.includes("@"));
+    const site = await consume({ id: entry.id, service: entry.service, url: data.url || "", addresses });
+    await this.log(profileId, { action: purpose, actor: agent || "agent", entryId: entry.id, service: entry.service, ...(site ? { site } : {}) });
+    return { service: entry.service };
+  }
+
   // Writes the value directly into the .env of the agent's project: it never goes through its output.
   async inject(profileId, { entry: ref, name, envKey, file = ".env", cwd, agent = null }) {
     const state = this.session(profileId);

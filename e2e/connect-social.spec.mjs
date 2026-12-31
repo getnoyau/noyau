@@ -4,7 +4,7 @@ import { test, expect } from "@playwright/test";
 import { catalogCard, runView, validatePlaybook } from "../packages/shared/playbook-plan.js";
 import { ACCESS_SERVICES, publicService } from "../packages/shared/access-services.js";
 import { operateInTab } from "../apps/chrome-extension/src/lend.js";
-import { passwordSelector } from "../apps/server/lent-tabs.js";
+import { codeSelector, passwordSelector } from "../apps/server/lent-tabs.js";
 import { MissionBrowserSession } from "../apps/server/mission-browser/session.js";
 import { auditUi } from "./ui-audit.mjs";
 import { onPageError } from "./helpers/page-errors.mjs";
@@ -170,6 +170,28 @@ for (const { tag, ...viewport } of [{ tag: "desktop", width: 1280, height: 860 }
     await expect(row, "progress is kept").toHaveClass(/\bdone\b/);
     await look(page, "added");
   });
+});
+
+// A code typed in a comment, a message or a search could be published: on a real page it lands in a one-line field or nowhere.
+test("the code of a sign-in reaches a one-line field only, in Chrome and in the isolated browser", async ({ page }) => {
+  page.setDefaultTimeout(1000);
+  const REFUSED = { "#area": "<textarea id=area></textarea>", "#editor": "<div contenteditable id=editor></div>", "#search": "<input id=search type=search>", "#upper": "<input id=upper type=SEARCH>", "#box": "<input id=box role=searchbox>", "#combo": "<input id=combo role=combobox>", "#mail": "<input id=mail type=email>", "#list": "<select id=list><option>482913</select>" };
+  const TAKEN = { "#plain": "<input id=plain>", "#text": "<input id=text type=text>", "#tel": "<input id=tel type=tel autocomplete=one-time-code>", "#number": "<input id=number type=number>", "#hidden": "<input id=hidden type=password>" };
+  await page.setContent(`<form>${Object.values(REFUSED).join("")}${Object.values(TAKEN).join("")}</form>`);
+  const values = (selectors) => page.evaluate((list) => list.map((selector) => { const node = document.querySelector(selector); return node.matches("select") ? "" : node.value ?? node.textContent; }), selectors);
+  const inChrome = (selector) => page.evaluate(operateInTab, { type: "fill", selector: codeSelector(selector), text: "482913" });
+  const session = new MissionBrowserSession({ sessionId: "agent-1", browser: null, dir: "/nonexistent", now: Date.now });
+  session.page = page;
+  const isolated = (selector) => session.fillFromVault("agent", { entry: "X_SHOP", secret: "e-mail code", selector, isCode: true }, async (ref, consume) => { await consume("771204"); return { service: ref.entry, secret: ref.name }; });
+  for (const selector of Object.keys(REFUSED)) {
+    expect((await inChrome(selector)).code, selector).toBe("not-found");
+    await expect(isolated(selector), selector).rejects.toThrow(/field of one line only/);
+  }
+  expect(await values(Object.keys(REFUSED))).toEqual(Object.keys(REFUSED).map(() => ""));
+  for (const selector of Object.keys(TAKEN)) expect((await inChrome(selector)).ok, selector).toBe(true);
+  expect(await values(Object.keys(TAKEN))).toEqual(Object.keys(TAKEN).map(() => "482913"));
+  for (const selector of Object.keys(TAKEN)) await isolated(selector);
+  expect(await values(Object.keys(TAKEN))).toEqual(Object.keys(TAKEN).map(() => "771204"));
 });
 
 // The agent picks the selector: on a real page, whatever it writes, its password lands in a password input or nowhere.

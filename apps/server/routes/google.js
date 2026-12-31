@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { createRouter } from "./router.js";
 import { oauthCallbackHtml } from "../http/oauth-callback-page.js";
+import { isSignedInPerson } from "../http/signed-in-person.js";
 import { requestOrigin } from "../oidc-auth.js";
 
 // Google connectors. A member links their own account and decides; agents and API tokens call tools as that member only.
@@ -42,15 +43,25 @@ function requirePerson(request) {
   }
 }
 
-export function googleRoutes({ connect, tools, store, originOf = requestOrigin }) {
+// ownedProjects(profileId) -> [{ id, name }]: the only projects a member can choose their mailbox for.
+export function googleRoutes({ connect, tools, store, ownedProjects = () => [], originOf = requestOrigin }) {
   const router = createRouter();
   const person = (work) => route((request) => { requirePerson(request); return work(request); });
   const profileOf = (request) => request.profile.id;
 
-  router.get("/api/google/status", person((request) => connect.status(profileOf(request))));
-  router.put("/api/google/connectors", person((request) => connect.setConnectors(profileOf(request), request.body?.connectors)));
+  const withProjects = (request, status) => ({ ...status, codeChoices: ownedProjects(profileOf(request)).map(({ id, name }) => ({ id, name })) });
+  router.get("/api/google/status", person((request) => withProjects(request, connect.status(profileOf(request)))));
+  // Whose sign-in codes agents under "Full autonomy" may have typed (sign-in-codes.js).
+  router.put("/api/google/code-projects", person(async (request) => {
+    if (!isSignedInPerson(request)) throw forbidden("Only the member, signed in to Noyau, can do this.");
+    const owned = new Set(ownedProjects(profileOf(request)).map(({ id }) => id));
+    const wanted = Array.isArray(request.body?.projectIds) ? [...new Set(request.body.projectIds.map(String))] : [];
+    if (wanted.some((id) => !owned.has(id))) throw forbidden("You can only choose your own projects.");
+    return withProjects(request, await connect.setCodeProjects(profileOf(request), wanted));
+  }));
+  router.put("/api/google/connectors", person((request) => Promise.resolve(connect.setConnectors(profileOf(request), request.body?.connectors)).then((status) => withProjects(request, status))));
   router.post("/api/google/connect", person((request) => connect.startConnect(profileOf(request), originOf(request))));
-  router.post("/api/google/connect/finish", person((request) => connect.finishPasted(profileOf(request), request.body?.url)));
+  router.post("/api/google/connect/finish", person((request) => Promise.resolve(connect.finishPasted(profileOf(request), request.body?.url)).then((status) => withProjects(request, status))));
   router.delete("/api/google/account", person((request) => connect.disconnect(profileOf(request))));
   router.get("/api/google/approvals", person((request) => ({ approvals: tools.list(profileOf(request), { sessionId: request.query.session ? String(request.query.session) : null }) })));
   router.post("/api/google/approvals/:id/approve", person(async (request) => ({ approval: await tools.decide(profileOf(request), request.params.id, true) })));

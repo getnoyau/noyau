@@ -40,6 +40,28 @@ test("a member links Google, turns on Gmail writes, and approves an email an age
   await expect(page.getByText("Not connected")).toBeVisible();
 });
 
+for (const [w, h] of [[1280, 860], [390, 844]]) test(`the owner chooses whose sign-in codes this mailbox may give, ${w}`, async ({ page }) => {
+  await page.setViewportSize({ width: w, height: h });
+  await page.goto("/e2e/google-connections.html?approvals=0");
+  const codes = page.getByTestId("google-code-projects");
+  await expect(codes).toContainText("alex.martin@example.com");
+  await codes.getByText("No project chosen").click();
+  await codes.getByRole("checkbox", { name: "Atlas" }).check();
+  await expect(codes.locator("summary")).toHaveText("Projects: Atlas");
+  expect((await calls(page)).find((call) => call.url === "/api/google/code-projects").body).toEqual({ projectIds: ["atlas"] });
+  expect(await auditUi(page, { scope: "[data-testid=google-code-projects]", touchMin: w < 760 ? 40 : 36 })).toEqual([]);
+  await page.screenshot({ path: shotPath(`google-codes-${w}.png`), fullPage: true });
+  const lefts = await codes.locator(".google-conn-code-project > span").evaluateAll((names) => names.map((name) => Math.round(name.getBoundingClientRect().left)));
+  expect(new Set(lefts).size, `the names line up: ${lefts}`).toBe(1);
+  await codes.getByRole("checkbox", { name: "Nimbus" }).click();
+  await expect(page.getByRole("alert")).toHaveText("The choice was not saved.");
+  await expect(codes.getByRole("checkbox", { name: "Nimbus" })).not.toBeChecked();
+  await codes.locator(".google-conn-code-project").first().click();
+  await expect(codes.locator("summary")).toHaveText("No project chosen");
+  await page.getByRole("switch", { name: "Use Gmail" }).click();
+  await expect(codes).toHaveCount(0);
+});
+
 test("an admin who has not set up Google is sent to Administration, which shows the redirect address to copy", async ({ page }) => {
   await page.goto("/e2e/google-connections.html?unconfigured=1");
   await page.getByRole("button", { name: "Set up Google" }).click();

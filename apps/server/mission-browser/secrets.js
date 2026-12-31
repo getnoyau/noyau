@@ -62,4 +62,8 @@ export function vaultDraft({ name, username, email, url, notes, hasPassword, pag
 }
 
 export const NOT_A_PASSWORD_FIELD = "This is not a password field, so nothing was typed: only an e-mail, a user name or a phone number goes in a text field, any other vault value in a password field. Read the page again and name its password field, or hand over with ask.";
+// Where the code of a sign-in may go: a box of one line. In a comment, a message or a search, the agent could publish it.
+export const CODE_FIELD = 'input:is(:not([type]),[type="text"],[type="tel"],[type="number"],[type="password"]):not([role="searchbox"],[role="combobox"])';
+export const NOT_A_CODE_FIELD = "A code goes in a field of one line only, never in a text area, an editor or a search: nothing was typed. Read the page again and name the code's own field, or put it in your one request to the owner.";
+export const CODE_FIELD_UNSEEN = "On the real screen Noyau cannot tell a code field from a comment box, so nothing was typed. Put the code in your one request to the owner.";
 export const BAD_ENTRY_NAME = "Give the vault entry a name: letters, digits, spaces and . _ @ : + - (80 at most).";

@@ -97,7 +97,7 @@ export const AGENT_ROUTES = [
   // scripts/noyau-browser.mjs: the agent's own mission browser (routes/mission-browser.js checks it is its own);
   // taking over, annotating and watching the stream stay with the user.
   rule("GET DELETE", `/api/sessions/${ID}/browser`),
-  rule("POST", `/api/sessions/${ID}/browser/(?:open|action|viewport|recordings|recordings/stop|ask|confirm|fill-secret|save-secret|upload)`),
+  rule("POST", `/api/sessions/${ID}/browser/(?:open|action|viewport|recordings|recordings/stop|ask|confirm|fill-secret|fill-code|save-secret|upload)`),
   rule("GET", `/api/sessions/${ID}/browser/(?:read|screenshot|annotations|recordings(?:/${ID})?|ask/${ID}|confirm/${ID})`),
   rule("DELETE", `/api/sessions/${ID}/browser/(?:ask|confirm)/${ID}`),
   // scripts/noyau-screen.mjs: only once the owner turned screen control on (routes/screen-control.js checks it);

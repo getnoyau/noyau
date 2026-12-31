@@ -143,9 +143,29 @@ export class GoogleConnect {
       testing: this.config?.testing !== false,
       account: linked ? { email: account.email || "", connectedAt: account.connectedAt || null, scopes: account.scopes || [], needsReconnect: Boolean(account.needsReconnect) } : null,
       connectors: this.connectors(profileId),
+      codeProjects: linked ? this.codeProjects(profileId) : [],
       lastUsed: account?.lastUsed || {},
       missingScopes: linked ? this.missingScopes(profileId) : [],
     };
+  }
+
+  // The projects whose sign-in codes may be typed from this mailbox: chosen for this address, void once another one is linked.
+  codeProjects(profileId) {
+    const { email, codes } = this.accounts[profileId] || {};
+    return codes?.email && codes.email === email ? codes.projectIds : [];
+  }
+
+  mailboxOf(profileId, projectId) {
+    const { account, connectors } = this.status(profileId);
+    return account?.email && !account.needsReconnect && connectors.gmail.enabled && this.codeProjects(profileId).includes(projectId) ? account.email : null;
+  }
+
+  async setCodeProjects(profileId, projectIds) {
+    const account = this.accounts[profileId];
+    if (!account?.refreshSealed || !account.email) throw fail("Link a Google account first.", 409);
+    account.codes = { email: account.email, projectIds };
+    await this.save();
+    return this.status(profileId);
   }
 
   // Scopes the preferences need that Google has not granted yet: the member must consent again.

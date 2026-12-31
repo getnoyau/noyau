@@ -143,6 +143,17 @@ const compactEvent = (event) => ({
 const compactFile = (file) => ({ id: file.id, name: file.name, mimeType: file.mimeType, modifiedTime: file.modifiedTime || null, size: file.size ? Number(file.size) : null, link: file.webViewLink || null });
 const driveQuote = (text) => String(text).replace(/\\/g, "\\\\").replace(/'/g, "\\'");
 
+// For Noyau's own reading of a sign-in code (sign-in-codes.js), never handed to an agent.
+export async function gmailMessageIds(call, query, max) {
+  const list = await call(`${GMAIL}/messages`, { query: { q: query, maxResults: max } });
+  return (list.messages || []).map((item) => item.id);
+}
+export async function gmailMessage(call, id) {
+  const message = await call(`${GMAIL}/messages/${encodeURIComponent(id)}`, { query: { format: "full" } });
+  const headers = message.payload?.headers || [];
+  return { headers, atMs: Number(message.internalDate) || 0, from: header(headers, "From"), to: header(headers, "To"), subject: header(headers, "Subject"), body: messageText(message.payload).text.slice(0, MAIL_LIMIT) };
+}
+
 export const GOOGLE_HANDLERS = {
   async gmail_search(call, args) {
     const list = await call(`${GMAIL}/messages`, { query: { q: String(args.query || ""), maxResults: limit(args.max, 10, 50) } });

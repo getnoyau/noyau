@@ -8,7 +8,7 @@ import { describeElementAt, probeBotCheck, readNonEditableText, readPageContent 
 import { BrowserAsks, MAX_NOTE_CHARS } from "./ask.js";
 import { Recording } from "./recording.js";
 import { NOT_IN_FRAME } from "./fill-site.js";
-import { BAD_ENTRY_NAME, NOT_A_PASSWORD_FIELD, generatePassword, vaultDraft } from "./secrets.js";
+import { BAD_ENTRY_NAME, CODE_FIELD, NOT_A_CODE_FIELD, NOT_A_PASSWORD_FIELD, generatePassword, vaultDraft } from "./secrets.js";
 import { maskPage, maskText, noteShown, onlySecret, checkedKey } from "./secret-mask.js";
 import { httpError } from "../http-error.js";
 
@@ -470,11 +470,17 @@ export class MissionBrowserSession {
     return field;
   }
 
+  async codeField(selector) {
+    const field = await this.fieldOf(selector);
+    if (field && !await field.evaluate((node, css) => node.matches(css), CODE_FIELD).catch(() => false)) throw httpError(NOT_A_CODE_FIELD, 403);
+    return field;
+  }
+
   // Types a value the vault hands over (fillFromVault never returns it): the agent gets the names back.
-  async fillFromVault(actor, { entry, secret = "password", selector, isPasswordOnly = false, site = null }, useValue) {
+  async fillFromVault(actor, { entry, secret = "password", selector, isPasswordOnly = false, isCode = false, site = null }, useValue) {
     this.assertCanAct(actor);
     // Held before the address is checked: it goes away with its page.
-    const field = isPasswordOnly ? await this.passwordField(selector) : site ? await this.fieldOf(selector) : null;
+    const field = isPasswordOnly ? await this.passwordField(selector) : isCode ? await this.codeField(selector) : site ? await this.fieldOf(selector) : null;
     if (site && !field) throw httpError("No such field on this page: read the page again and check the selector.", 404);
     if (site && !await field.evaluate(() => globalThis === globalThis.top).catch(() => false)) throw httpError(NOT_IN_FRAME, 403);
     const result = await useValue({ entry, name: secret }, (value) => this.typeSecret(selector, value, field));

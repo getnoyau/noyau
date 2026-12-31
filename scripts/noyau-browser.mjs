@@ -44,6 +44,9 @@ const USAGE = `Usage: node scripts/noyau-browser.mjs <command>
                            type a value from the project vault (unlocked) without seeing it, only on the site
                            written in the entry's URL; a password goes in a password field only. An entry with no URL
                            is refused: ask the owner once to fill it in
+  fill-code --name <ENTRY> --selector <css>   Full autonomy only: type the code the site has just e-mailed for the sign-in you
+                           started with fill-secret for that entry. A one-line field only, and not on the real screen.
+                           You are not given it; exit 1 says why nothing was typed
   save-secret --name <ENTRY> --secret <NAME> [--selector <css>]
                            store the key the page shows (API key, client secret) in the project vault under ENTRY / NAME,
                            without seeing it: read masks keys. Without a selector, the only key in the page's text;
@@ -141,7 +144,7 @@ async function confirm(rest, flag) {
 const OPTIONS = {
   open: ["--viewport", "--chrome", "--isolated"], click: ["--intent"], press: ["--intent"], type: ["--secret"], "wait-text": ["--timeout"],
   ask: ["--timeout"], confirm: ["--timeout", "--summary"], "fill-secret": ["--generate", "--name", "--username", "--email", "--url", "--notes", "--selector", "--secret", "--length"],
-  "save-secret": ["--name", "--secret", "--selector"],
+  "fill-code": ["--name", "--selector"], "save-secret": ["--name", "--secret", "--selector"],
 };
 
 export function splitArguments(command, args) {
@@ -222,6 +225,11 @@ async function main(argv) {
       const body = { generate, name: flag("--name"), username: flag("--username"), email: flag("--email"), url: flag("--url"), notes: flag("--notes"), selector: flag("--selector"), secret: flag("--secret"), length: Number(flag("--length")) || undefined };
       if (!body.name) throw new Error("Give the vault entry name: --name INSTAGRAM_NOYAU");
       return print(await api("/fill-secret", { method: "POST", body: Object.fromEntries(Object.entries(body).filter(([, value]) => value !== null && value !== undefined)) }));
+    }
+    case "fill-code": {
+      const body = { name: flag("--name"), selector: flag("--selector") };
+      if (!body.name || !body.selector) throw new Error("Usage: fill-code --name <ENTRY> --selector <css of the code field>");
+      return print(await api("/fill-code", { method: "POST", body }));
     }
     case "save-secret": {
       const body = { name: flag("--name"), secret: flag("--secret"), selector: flag("--selector") };

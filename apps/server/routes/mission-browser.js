@@ -13,8 +13,9 @@ import { createRouter } from "./router.js";
 import { validSessionId } from "../tmux.js";
 import { secretShape } from "../../../packages/shared/access-services.js";
 import { ADDRESS_LOST, KEY_AGENT_REPLACES, NO_FIELD, REPLACE_LOCKED, TOTP_REFUSED, isIdentifierName, isPasswordName, isTotpName, siteOfEntry, siteRefusal } from "../mission-browser/fill-site.js";
+import { SIGN_IN_WINDOW_MS } from "../google/sign-in-codes.js";
 import { DENIED_SITE, deniedSite } from "../screen-control/deny.js";
-import { maskError, maskForAgent, plainAddress, setCreatesKey } from "../mission-browser/secret-mask.js";
+import { maskError, maskForAgent, plainAddress, rememberCode, setCreatesKey } from "../mission-browser/secret-mask.js";
 import { BAD_ENTRY_NAME, credentialEntry, validEntryName } from "../mission-browser/secrets.js";
 import { missionBrowserUrl } from "../mission-browser/session.js";
 import { httpError } from "../http-error.js";
@@ -32,17 +33,21 @@ export const NO_PICTURES = "Pictures of the page are off for an agent that creat
 // isCreatingKey(sessionId): this agent was started by "Create it for me" (access-setup.js), whether it is done or not.
 // vault and vaultProject are optional: without them "Save to vault" answers 503.
 // askForAddress({ profileId, projectId }, { id, service }): asks the owner once for the address a vault entry lacks; true when asked.
+// signInCodes.find(): the code a site e-mailed (google/sign-in-codes.js); isUnattended(sessionId): "Full autonomy" is on for it.
 // notifyAsk(sessionId, ask) pushes "Your turn in the browser" to the owner's devices.
 // prefersExtension(sessionId, url): this page is read line by line, which only Noyau for Chrome does, even when computer control is on.
 // claimPress: what the agent of an answer under our own post may click, type and press (comments/claim-press.js).
 // tellAgent(sessionId, url): the user handed the mission browser back after taking it over without an ask.
-export function missionBrowserRoutes({ missionBrowsers, lentTabs = null, computerBrowser = null, sendGuard = null, prefersExtension = () => false, claimPress = { act: (_sessionId, action, perform) => perform(action) }, primaryProfileId, profileUploadDir, sessionVisible, store, vault = null, vaultProject = () => null, isCreatingKey = () => false, fillRefusal = () => null, askForAddress = async () => false, notifyAsk = async () => {}, notifyConfirm = async () => {}, tellAgent = () => {} }) {
+export function missionBrowserRoutes({ missionBrowsers, lentTabs = null, computerBrowser = null, sendGuard = null, prefersExtension = () => false, claimPress = { act: (_sessionId, action, perform) => perform(action) }, primaryProfileId, profileUploadDir, sessionVisible, store, vault = null, vaultProject = () => null, isCreatingKey = () => false, fillRefusal = () => null, askForAddress = async () => false, signInCodes = null, isUnattended = () => false, notifyAsk = async () => {}, notifyConfirm = async () => {}, tellAgent = () => {} }) {
   const router = createRouter();
   // The computer tab (the founder's Chrome through the screen) answers like a lent tab: one set of routes for both.
   const lentOf = (sessionId) => computerBrowser?.get(sessionId) || lentTabs?.get(sessionId) || null;
   const browserKindOf = (sessionId) => (computerBrowser?.get(sessionId) ? "computer" : lentTabs?.get(sessionId) ? "lent" : missionBrowsers.get(sessionId) ? "server" : "unknown");
   // Tabs opened through the extension while the agent's own way is the screen: for that work and its pages, nothing wider.
   const workTabs = new WeakSet();
+  // When an agent last had a login typed, by agent and entry: the code of a sign-in comes after it.
+  const signIns = new Map();
+  const signInKey = (sessionId, entryId) => `${sessionId}\n${entryId}`;
   const workTabOf = (sessionId) => { const tab = lentTabs?.get(sessionId); return tab && workTabs.has(tab) ? tab : null; };
   const WORK_TAB_ONLY = "This tab only serves the answers under our own posts. For another page, use: noyau-browser open <url>";
   const assertNotWorkTab = (actor, sessionId) => { if (actor === "agent" && workTabOf(sessionId)) throw httpError(WORK_TAB_ONLY, 409); };
@@ -454,7 +459,10 @@ export function missionBrowserRoutes({ missionBrowsers, lentTabs = null, compute
         return host;
       };
       const site = { assertPlace, note: () => `${used?.service || body.name} · ${host}` };
-      return session.fillFromVault(actor, { entry: body.name, secret, selector: selector || undefined, isPasswordOnly, site }, (ref, consume) => vault.useValue(scope, { ...ref, agent, purpose: "browser-fill", assertUsable }, consume));
+      const startedAtMs = Date.now();
+      const filled = await session.fillFromVault(actor, { entry: body.name, secret, selector: selector || undefined, isPasswordOnly, site }, (ref, consume) => vault.useValue(scope, { ...ref, agent, purpose: "browser-fill", assertUsable }, consume));
+      if (used) signIns.set(signInKey(sessionId, used.id), startedAtMs);
+      return filled;
     }
     // Saved to the project vault before it is typed (sealed until the next unlock when locked); the draft is only a fallback.
     const scope = vault && store.get(sessionId)?.projectId ? vaultScopeOf(request, sessionId) : null;
@@ -474,6 +482,47 @@ export function missionBrowserRoutes({ missionBrowsers, lentTabs = null, compute
     const isReplacing = actor === "agent" && scope && await vault.assertReplaceable(scope, { service: body.name, name: "password" }, { assertUsable, lockedMessage: REPLACE_LOCKED });
     const save = scope ? (credential) => vault.deposit(scope, credentialEntry(credential), { agent, via: "browser-generated" }) : null;
     return session.fillSecret(actor, { name: body.name, username: body.username, email: body.email, url: body.url, notes: body.notes, generate: true, selector: body.selector, length: body.length, ...(isReplacing ? { assertPlace } : {}) }, save);
+  }));
+
+  // The code a site has just e-mailed for a sign-in this agent started: typed by the server, never shown to the agent.
+  router.post("/api/sessions/:id/browser/fill-code", handle(async ({ request, actor, sessionId }) => {
+    agentOnly(actor, "Only an agent has a code typed for it.");
+    assertNotWorkTab(actor, sessionId);
+    await assertAction({ sessionId, actor, action: { type: "fill-secret" }, browserKind: browserKindOf(sessionId) });
+    if (isCreatingKey(sessionId) || !isUnattended(sessionId)) throw httpError("A code is typed for an agent under Full autonomy only: hand over with ask.", 403);
+    const body = request.body || {};
+    const selector = String(body.selector || "").trim();
+    if (!selector) throw httpError(NO_FIELD, 400);
+    if (!vault || !signInCodes) throw httpError("The vault is not available on this server.", 503);
+    const session = browserOf(request);
+    const scope = vaultScopeOf(request, sessionId);
+    const { name, profileId, projectId } = store.get(sessionId) || {};
+    let login = null;
+    const assertPlace = (url) => {
+      const refusal = url ? siteRefusal(login, url) : ADDRESS_LOST;
+      if (refusal) throw httpError(refusal, url ? 403 : 409);
+      return new URL(url).hostname;
+    };
+    let host = "";
+    const useCode = async (ref, consume) => ({ ...await vault.useLogin(scope, { entry: ref.entry, agent: name || sessionId, purpose: "browser-code" }, async (entry) => {
+      login = entry;
+      host = assertPlace(await session.addressNow());
+      const key = signInKey(sessionId, entry.id);
+      const sinceMs = signIns.get(key);
+      if (!sinceMs || Date.now() - sinceMs > SIGN_IN_WINDOW_MS) throw httpError("Start the sign-in first: have the login of this entry typed with fill-secret, then ask the site for its code.", 409);
+      // Taken before the search, so that two requests at once type one code; given back when nothing was typed.
+      signIns.delete(key);
+      try {
+        const code = await signInCodes.find({ profileId: profileId || primaryProfileId, projectId, entry, sinceMs });
+        rememberCode(sessionId, code);
+        await consume(code);
+      } catch (error) {
+        if (!signIns.has(key)) signIns.set(key, sinceMs);
+        throw error;
+      }
+      return host;
+    }), secret: "e-mail code" });
+    return session.fillFromVault(actor, { entry: body.name, secret: "e-mail code", selector, isCode: true, site: { assertPlace, note: () => `${login?.service || body.name} · ${host}` } }, useCode);
   }));
 
   // secret: the name the value takes in the entry (YOUTUBE_CLIENT_SECRET); the value goes from the page to the vault only.

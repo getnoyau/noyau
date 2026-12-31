@@ -2,6 +2,7 @@
 // Agent tool calls on the member's own Google account, with the member's approval before any send, event change or upload.
 import { ApprovalQueue } from "../approval-queue.js";
 import { connectorAccess, googleTool, GOOGLE_TOOLS } from "../../../packages/shared/google-connectors.js";
+import { SECURITY_MAIL, isSecurityMail } from "./sign-in-codes.js";
 import { approvalPreview, googleRequest, GOOGLE_HANDLERS } from "./google-api.js";
 
 const RESULT_LIMIT = 20_000;
@@ -9,9 +10,10 @@ const RESULT_LIMIT = 20_000;
 const fail = (message, statusCode = 400, code = undefined) => Object.assign(new Error(message), { statusCode, ...(code ? { code } : {}) });
 
 export class GoogleTools extends ApprovalQueue {
-  constructor({ connect, fetchFn = globalThis.fetch, now, onApproval }) {
+  // isUnattended(agentId): this agent works under "Full autonomy", where codes, links and alerts of a sign-in are kept from it.
+  constructor({ connect, fetchFn = globalThis.fetch, now, onApproval, isUnattended = () => false }) {
     super({ prefix: "gapr", now, onApproval });
-    Object.assign(this, { connect, fetchFn });
+    Object.assign(this, { connect, fetchFn, isUnattended });
   }
 
   // Tools this member's agents may call now: connector enabled and its scopes granted.
@@ -52,8 +54,17 @@ export class GoogleTools extends ApprovalQueue {
     const refused = this.allowed(tool, status);
     if (refused) throw fail(refused, 403, "google_not_allowed");
     if (!args || typeof args !== "object" || Array.isArray(args)) throw fail("Arguments must be an object.");
-    if (!tool.approval) return { status: "done", result: await this.run(profileId, name, args) };
+    if (!tool.approval) return { status: "done", result: this.withoutSecurityMail(name, await this.run(profileId, name, args), agent) };
     return { status: "pending_approval", approval: this.view(await this.request(profileId, tool, args, agent)) };
+  }
+
+  withoutSecurityMail(name, result, agent) {
+    if (!agent?.id || !name.startsWith("gmail_") || !this.isUnattended(agent.id)) return result;
+    if (name === "gmail_read" && isSecurityMail(result.subject, result.body)) throw fail(SECURITY_MAIL, 403, "google_security_mail");
+    if (name !== "gmail_search") return result;
+    const messages = result.messages.filter(({ subject, snippet }) => !isSecurityMail(subject, snippet));
+    const withheld = result.messages.length - messages.length;
+    return withheld ? { total: messages.length, messages, withheld, note: SECURITY_MAIL } : result;
   }
 
   async request(profileId, tool, args, agent) {

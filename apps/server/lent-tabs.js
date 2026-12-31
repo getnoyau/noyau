@@ -6,7 +6,7 @@ import fs from "node:fs/promises";
 import { EXTENSION_SCOPE } from "./api-tokens.js";
 import { cleanPageUrl } from "./chrome-extension.js";
 import { BrowserAsks, MAX_NOTE_CHARS } from "./mission-browser/ask.js";
-import { BAD_ENTRY_NAME, NOT_A_PASSWORD_FIELD, generatePassword, vaultDraft } from "./mission-browser/secrets.js";
+import { BAD_ENTRY_NAME, CODE_FIELD, NOT_A_CODE_FIELD, NOT_A_PASSWORD_FIELD, generatePassword, vaultDraft } from "./mission-browser/secrets.js";
 import { maskPage, maskText, onlySecret, checkedKey } from "./mission-browser/secret-mask.js";
 import { ALLOWED_KEYS, missionBrowserUrl } from "./mission-browser/session.js";
 import { validSessionId } from "./tmux.js";
@@ -64,9 +64,12 @@ const text = (value, limit) => String(value ?? "").slice(0, limit);
 const EXTENSION_MANIFEST = new URL("../chrome-extension/manifest.json", import.meta.url);
 const siteOf = (url) => { try { return new URL(url).origin; } catch { return ""; } };
 
-// The agent's selector, held to password inputs by CSS itself: every installed extension enforces it, without an update.
+export const passwordSelector = (selector) => heldTo('input[type="password"]', selector, NOT_A_PASSWORD_FIELD);
+export const codeSelector = (selector) => heldTo(CODE_FIELD, selector, NOT_A_CODE_FIELD);
+
+// The agent's selector, held to one kind of field by CSS itself: every installed extension enforces it, without an update.
 // One that closes a bracket it did not open would escape the condition, so it must be balanced.
-export function passwordSelector(selector) {
+function heldTo(kind, selector, refusal) {
   const wanted = String(selector || "").trim();
   const closers = { "(": ")", "[": "]" };
   const open = [];
@@ -80,8 +83,8 @@ export function passwordSelector(selector) {
     else if (closers[char]) open.push(closers[char]);
     else if (char === ")" || char === "]") isBalanced = open.pop() === char;
   }
-  if (!isBalanced || quote || open.length) throw fail(NOT_A_PASSWORD_FIELD, 403);
-  return `input[type="password"]:is(${wanted})`;
+  if (!isBalanced || quote || open.length) throw fail(refusal, 403);
+  return `${kind}:is(${wanted})`;
 }
 
 // Everything the extension returns is the page's content: capped and reshaped here, never passed through as is.
@@ -419,12 +422,12 @@ export class LentTab {
   }
 
   // The value goes to the extension, which types it even in a password field; never into the step log or to the agent.
-  async typeSecret(actor, selector, value, { isPasswordOnly = false, assertPlace = null } = {}) {
-    const target = isPasswordOnly ? passwordSelector(selector) : selector ? text(selector, MAX_SELECTOR_CHARS) : undefined;
+  async typeSecret(actor, selector, value, { isPasswordOnly = false, isCode = false, assertPlace = null } = {}) {
+    const target = isPasswordOnly ? passwordSelector(selector) : isCode ? codeSelector(selector) : selector ? text(selector, MAX_SELECTOR_CHARS) : undefined;
     // host: the extension looks again at the page it types in; one from before that check types as it always did.
     const host = assertPlace?.(this.url);
     await this.dispatch({ type: "fill", selector: target, text: value, ...(host ? { host } : {}) }).catch((error) => {
-      throw isPasswordOnly && error.code === "not-found" ? fail(NOT_A_PASSWORD_FIELD, 403) : error;
+      throw (isPasswordOnly || isCode) && error.code === "not-found" ? fail(isCode ? NOT_A_CODE_FIELD : NOT_A_PASSWORD_FIELD, 403) : error;
     });
   }
 
@@ -447,9 +450,9 @@ export class LentTab {
   }
 
   // site.assertPlace(address), site.note(): see fillSecretAt (screen-control/session.js); the extension types in one step.
-  async fillFromVault(actor, { entry, secret = "password", selector, isPasswordOnly = false, site = null }, useValue) {
+  async fillFromVault(actor, { entry, secret = "password", selector, isPasswordOnly = false, isCode = false, site = null }, useValue) {
     this.assertAgentCanAct(actor);
-    const result = await useValue({ entry, name: secret }, (value) => this.typeSecret(actor, selector, value, { isPasswordOnly, ...(site ? { assertPlace: site.assertPlace, note: site.note() } : {}) }));
+    const result = await useValue({ entry, name: secret }, (value) => this.typeSecret(actor, selector, value, { isPasswordOnly, isCode, ...(site ? { assertPlace: site.assertPlace, note: site.note() } : {}) }));
     this.logStep(actor, "fill-secret", { name: result.service, secrets: [result.secret], selector: selector ? String(selector) : undefined });
     this.changed();
     return { name: result.service, secret: result.secret, filled: true };

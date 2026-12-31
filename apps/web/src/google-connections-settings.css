@@ -16,6 +16,13 @@
 .google-conn-paste-form input { flex: 1 1 auto; min-width: 0; font-family: var(--ny-font-mono, monospace); }
 .google-conn-paste-form > button { flex: none; }
 .settings-page .settings-list > article.google-conn-skeleton small { width: 40%; color: transparent; border-radius: var(--ny-radius-sm, 4px); background: var(--ny-surface-hover); }
+.google-conn-codes summary { display: flex; align-items: center; min-height: var(--ny-touch-target); color: var(--ny-accent-text, var(--ny-accent)); font-size: var(--ny-text-sm); cursor: pointer; overflow-wrap: anywhere; }
+.google-conn-code-list { display: flex; flex-direction: column; }
+.google-conn-code-project { position: relative; display: flex; align-items: center; gap: var(--ny-space-2); min-height: var(--ny-touch-target); min-width: 0; font-size: var(--ny-text-sm); overflow-wrap: anywhere; }
+.google-conn-code-project .nyp-check { flex: none; }
+/* The whole line ticks its box. */
+.google-conn-code-project .nyp-check::after { content: ""; position: absolute; inset: 0; }
+.google-conn-code-project .nyp-check input { z-index: 1; }
 @media (max-width: 759px) {
   .settings-page .settings-list > article.google-conn-write { padding-left: var(--ny-settings-pad); }
   .google-conn-paste-form { flex-direction: column; }
