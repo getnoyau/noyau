@@ -1,0 +1,6 @@
+{
+  "kind": "patch",
+  "en": [
+    "Test machine: copying files or reading a log no longer waits behind a running test."
+  ]
+}

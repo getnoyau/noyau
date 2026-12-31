@@ -5,7 +5,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { asLightRun, asProofRun, isHeavy, lightProblem, withMachineLock } from "./machine-lock.mjs";
+import { asLightRun, asProofRun, isCopy, isHeavy, lightProblem, withMachineLock } from "./machine-lock.mjs";
 
 const HEAVY = [
   "npm test",
@@ -49,6 +49,11 @@ test("npm test, builds, installs, Playwright and smoke.mjs are heavy however the
 test("a command that is not heavy, or uses the lock in its own way, is sent as it is; a plain flock joins the common line", () => {
   for (const script of [...LIGHT, "flock -n ~/.suite.lock echo free", "exec 9>~/.suite.lock; flock 9; npm test"]) assert.equal(withMachineLock(script), script);
   for (const script of ["flock ~/.suite.lock npm test", "flock -o -w 3600 /home/ci/.suite.lock npm test", "flock $HOME/.suite.lock npm test"]) assert.equal(withMachineLock(script), withMachineLock("npm test"));
+});
+
+test("only what reads or copies files goes without the lock in suites-vm.mjs run", () => {
+  for (const script of ["cd /tmp/vs-shots && tar cf - *.png | base64", "cat ~/ci-x/out.txt 2>&1 | tail -20", "tar cf - -C ~/ci-x .data/e2e-results", "ls -la ~/ci-x; date", "mkdir -p ~/ci-x && cd ~/ci-x && tar xf -", "LC_ALL=C sort a.txt"]) assert.equal(isCopy(script), true, script);
+  for (const script of ["npm ci", "ls && npm test", "node --test a.test.js", "echo $(npm test)", "echo `npm test`", "cat run.sh | bash", "bash run.sh", "find . -name x -exec rm {} +", "tar xf a.tar --to-command=./run", "tar cf a.tar -I ./run b", "xargs ls", "./cat", "", "rm -rf ~/ci-x"]) assert.equal(isCopy(script), false, script);
 });
 
 test("a light run has one or two Playwright workers and no npm test, build or install", () => {
@@ -215,6 +220,17 @@ for (const [entry, isSkipped] of [["shell", false], ["run", process.platform !==
     });
   }
 }
+
+test("suites-vm.mjs run: a copy goes out while the machine is taken, with its stdin and exit code", { skip: !hasFlock || (process.platform !== "darwin" && "suites-vm.mjs runs on a Mac only"), timeout: 30_000 }, async (t) => {
+  const { home, run, hold } = fakeMachine(t);
+  fs.writeFileSync(path.join(home, "shot.txt"), "picture\n");
+  const release = await hold();
+  const copy = run("cd ~ && cat shot.txt");
+  assert.equal(await copy.done, 0);
+  assert.deepEqual([copy.out, copy.err], ["picture\n", ""]);
+  assert.notEqual(await run("cat ~/missing.txt").done, 0);
+  release();
+});
 
 test("a proof whose queue is gone leaves the line", { skip: !hasFlock, timeout: 30_000 }, async (t) => {
   const { home, proof, hold } = fakeMachine(t);

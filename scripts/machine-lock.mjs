@@ -93,6 +93,16 @@ const heavyRuns = (script) => simpleCommands(script).flatMap(heavyIn);
 /** Whether a shell command runs one that fills the machine: npm test, a build, an install, Playwright, smoke.mjs, or a script that may. */
 export const isHeavy = (script) => heavyRuns(script).length > 0;
 
+// Programs that only read, copy or print. Anything else sent by `suites-vm.mjs run` takes the lock.
+const COPY_PROGRAMS = new Set(["[", "base64", "cat", "cd", "cp", "cut", "date", "df", "du", "echo", "export", "file", "free", "grep", "gunzip", "gzip", "head", "ls", "mkdir", "printf", "ps", "pwd", "readlink", "sha256sum", "sort", "stat", "tail", "tar", "test", "tr", "true", "uniq", "uptime", "wc"]);
+
+/** Whether a shell command only reads or copies files: it never waits for the machine. A command hidden in $(...), or an option of tar that runs one, is not read here. */
+export function isCopy(script) {
+  if (/\$\(|`|<\(|--(to-command|checkpoint-action|use-compress-program|rsh-command|info-script|new-volume-script|compress-program)|\btar\b[^|;&\n]*\s-\w*[IF]\b/.test(script)) return false;
+  const commands = simpleCommands(script.replace(/\d*>&\d|&>/g, " "));
+  return commands.length > 0 && commands.every((words) => COPY_PROGRAMS.has(words.find((word) => !/^\w+=/.test(word)) ?? "true"));
+}
+
 function workersOf(args) {
   const at = args.findIndex((arg) => /^(--workers|-j)(=|$)/.test(arg));
   return at < 0 ? null : Number(args[at].includes("=") ? args[at].split("=")[1] : args[at + 1]);

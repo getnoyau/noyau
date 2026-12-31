@@ -12,7 +12,7 @@ import { promisify } from "node:util";
 import { acquireLockAsync } from "../apps/server/check-lock.js";
 import { lowerPriority, memoryInfo } from "../apps/server/platform/darwin.js";
 import { pidAlive } from "../apps/server/process-reaper.js";
-import { asHeavyRun, asLightRun } from "./machine-lock.mjs";
+import { asHeavyRun, asLightRun, isCopy } from "./machine-lock.mjs";
 import { isMainScript } from "./main-script.mjs";
 import { runTied } from "./tied-process.mjs";
 
@@ -302,6 +302,10 @@ async function runCommand(...words) {
   const rest = isLight ? words.slice(1) : words;
   const command = (rest[0] === "--" ? rest.slice(1) : rest).join(" ");
   if (!command) throw new Error("run needs a command");
+  if (isCopy(command)) {
+    process.exitCode = await runTied("ssh", [...sshArgs(), command]);
+    return;
+  }
   const quote = (text) => `'${text.replaceAll("'", "'\\''")}'`;
   const measured = WITH_MARGIN.replace("COMMAND", () => quote(command));
   process.exitCode = await runTied("ssh", [...sshArgs(), `export PATH="$HOME/ci-node/bin:$PATH"; ${isLight ? asLightRun(measured) : asHeavyRun(measured)}`]);

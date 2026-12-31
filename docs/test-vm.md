@@ -5,7 +5,7 @@ A Linux arm64 virtual machine that runs the heavy tests on the Mac that also run
 | Command | Effect |
 |---|---|
 | `node scripts/suites-vm.mjs create` | Makes the machine, once, and prints the ssh alias to add. |
-| `node scripts/suites-vm.mjs run -- '<command>'` | Starts it if needed, runs the command under the machine's lock, gives its exit code. |
+| `node scripts/suites-vm.mjs run -- '<command>'` | Starts it if needed, runs the command under the machine's lock, gives its exit code. A command that only reads or copies files (`tar`, `cat`, `ls`...: `isCopy` in `scripts/machine-lock.mjs`) does not wait. |
 | `node scripts/suites-vm.mjs start` or `stop` | By hand. A stop also starts again what was paused. |
 | `node scripts/suites-vm.mjs status` | State and available memory, as JSON. |
 
