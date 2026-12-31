@@ -2,6 +2,7 @@
 // Token checks for the playbook access session: one official API call per provider.
 // Values come from the vault and go only to the provider; results carry no secret, only ok/error and a label.
 import crypto from "node:crypto";
+import { FACEBOOK_TOKEN } from "../../packages/shared/access-services.js";
 import { maskText } from "./mission-browser/secret-mask.js";
 
 const TIMEOUT_MS = 12_000;
@@ -118,7 +119,7 @@ const VERIFIERS = {
   async "instagram-token"(values, item, { fetchImpl, account, publish }) {
     const token = first(values, roleNames(item, "token"));
     // The kind of key says the host: no second one is tried after a refusal.
-    if (token.startsWith("EAA")) return instagramUnified(token, fetchImpl, account, publish);
+    if (FACEBOOK_TOKEN.test(token)) return instagramUnified(token, fetchImpl, account, publish);
     const read = (route) => call(fetchImpl, `https://graph.instagram.com/${META_VERSION}/${route}`, { headers: { authorization: `Bearer ${token}` } });
     const result = await read("me?fields=user_id,username");
     // Instagram answers with the account itself or with a list of one.

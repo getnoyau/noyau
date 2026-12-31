@@ -3,6 +3,8 @@
 // Services whose API key an agent can create in the founder's own Chrome. One entry per service: where, which rights, what
 // stays with the founder. signIn: the networks whose login its pages ask for, and the only sites it may be typed on. A playbook access names one with `create`, a plugin connection too. Checked on the date in `checkedAt`.
 const t = (en, fr, es, de) => ({ en, fr, es, de });
+// Meta's Facebook Login tokens: EAA for most apps, EAB seen on a recent one (31/12/2026).
+export const FACEBOOK_TOKEN = /^EA[A-Z]/;
 
 const STORES = t("Stores it in the project's vault without seeing it, then checks it", "Le range dans le coffre-fort du projet sans le voir, puis le vérifie", "Lo guarda en la bóveda del proyecto sin verlo y luego lo comprueba", "Legt es ungesehen im Tresor des Projekts ab und prüft es dann");
 const META_APP = [
@@ -95,7 +97,7 @@ export const ACCESS_SERVICES = {
   },
   // Meta: one app per project, in development mode. It reads the accounts of the people on it, so no app review is sent.
   instagram: {
-    id: "instagram", name: "Instagram", entry: "Instagram access token", field: "INSTAGRAM_INSIGHTS_TOKEN", verify: "instagram-token", shape: /^(IG|EAA)/, checkedAt: "2026-12-29",
+    id: "instagram", name: "Instagram", entry: "Instagram access token", field: "INSTAGRAM_INSIGHTS_TOKEN", verify: "instagram-token", shape: /^(?:IG|EA[A-Z])/, checkedAt: "2026-12-29",
     signIn: { facebook: ["facebook.com"], instagram: ["instagram.com"] },
     url: "https://developers.facebook.com/apps", revokeUrl: "https://www.instagram.com/accounts/manage_access/",
     note: t("For your own professional account. With an app created today, the key belongs to your business portfolio and, by Meta's default, does not expire. Meta may require the right to manage messages for it: Noyau never uses it. Meta's terms limit automated use of its site: it could restrict your account, so the choice is yours.", "Pour ton propre compte professionnel. Avec une application créée aujourd'hui, la clé appartient à ton portefeuille business et, par défaut chez Meta, n'expire pas. Meta peut exiger pour elle le droit de gérer les messages : Noyau ne s'en sert jamais. Les conditions de Meta limitent l'usage automatisé de son site : il pourrait restreindre ton compte, à toi de décider.", "Para tu propia cuenta profesional. Con una aplicación creada hoy, la clave pertenece a tu portafolio empresarial y, por defecto en Meta, no caduca. Meta puede exigir para ella el permiso de gestionar mensajes: Noyau nunca lo usa. Las condiciones de Meta limitan el uso automatizado de su sitio: podría restringir tu cuenta, tú decides.", "Für dein eigenes professionelles Konto. Bei einer heute erstellten App gehört der Schlüssel zu deinem Business-Portfolio und läuft nach Metas Voreinstellung nicht ab. Meta kann dafür das Recht zur Nachrichtenverwaltung verlangen: Noyau nutzt es nie. Die Bedingungen von Meta begrenzen die automatisierte Nutzung seiner Website: Dein Konto könnte eingeschränkt werden, du entscheidest."),
@@ -132,7 +134,7 @@ export const ACCESS_SERVICES = {
     ],
   },
   facebook: {
-    id: "facebook", name: "Facebook", entry: "Facebook access token", field: "FACEBOOK_INSIGHTS_TOKEN", verify: "facebook-token", shape: /^EAA/, checkedAt: "2026-12-25",
+    id: "facebook", name: "Facebook", entry: "Facebook access token", field: "FACEBOOK_INSIGHTS_TOKEN", verify: "facebook-token", shape: FACEBOOK_TOKEN, checkedAt: "2026-12-25",
     signIn: { facebook: ["facebook.com"] },
     url: "https://developers.facebook.com/apps", revokeUrl: "https://www.facebook.com/settings?tab=business_tools",
     note: t("For the Pages you manage. The token lasts about 60 days, then you create another one here. Meta's terms limit automated use of its site: it could restrict your account, so the choice is yours.", "Pour les Pages que tu gères. Le jeton dure environ 60 jours, puis tu en crées un autre ici. Les conditions de Meta limitent l'usage automatisé de son site : il pourrait restreindre ton compte, à toi de décider.", "Para las páginas que administras. El token dura unos 60 días; luego creas otro aquí. Las condiciones de Meta limitan el uso automatizado de su sitio: podría restringir tu cuenta, tú decides.", "Für die Seiten, die du verwaltest. Das Token gilt etwa 60 Tage, danach erstellst du hier ein neues. Die Bedingungen von Meta begrenzen die automatisierte Nutzung seiner Website: Dein Konto könnte eingeschränkt werden, du entscheidest."),

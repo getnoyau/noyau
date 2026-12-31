@@ -236,6 +236,8 @@ test("instagram-token: a key of Unified login is read on graph.facebook.com, for
   const good = await check(listed);
   assert.deepEqual([good.ok, good.label], [true, "Instagram · @atlas.app, @atlas.shop · figures only"]);
   assert.deepEqual(good.asked, ["graph.facebook.com/v27.0/me/assigned_instagram_accounts", "graph.facebook.com/v27.0/178400001/insights", "graph.facebook.com/v27.0/178400001/content_publishing_limit"]);
+  const recent = await check(listed, figures, `EAB${"a1B2c3D4e5".repeat(8)}`);
+  assert.deepEqual([recent.ok, recent.asked], [true, good.asked], "the other prefix of Meta goes to the same place");
   const second = await check(listed, figures, token, "@Atlas.Shop");
   assert.deepEqual([second.label, second.asked[1]], ["Instagram · @atlas.shop, @atlas.app · figures only", "graph.facebook.com/v27.0/178400002/insights"], "the confirmed account is the one read");
   const absent = await check(listed, figures, token, "perso");

@@ -170,7 +170,9 @@ test("the Instagram key is made both ways, with the least rights, and messages a
   const { recipe, note, before } = ACCESS_SERVICES.instagram;
   const steps = recipe.join("\n");
   for (const expected of [/API setup with Unified login/, /<facebook-rights>/, /API setup with Instagram login/, /cannot be removed, ask the founder/, /Tester Invites/, /<app-rule>, never start an app review or a business verification/]) assert.match(steps, expected);
-  for (const key of ["IGAAxxxx", "EAAxxxx"]) assert.ok(secretShape("INSTAGRAM_INSIGHTS_TOKEN").test(key), key);
+  for (const key of ["IGAAxxxx", "EAAxxxx", "EABxxxx"]) assert.ok(secretShape("INSTAGRAM_INSIGHTS_TOKEN").test(key), key);
+  assert.ok(secretShape("FACEBOOK_INSIGHTS_TOKEN").test("EABxxxx"));
+  for (const key of ["EA1xxxx", "sk-EABxxxx", "9f8e7d6c5b4a"]) assert.ok(!secretShape("INSTAGRAM_INSIGHTS_TOKEN").test(key), key);
   assert.deepEqual(before.map((item) => item.id), ["facebook", "instagram", "portfolio", "allow"]);
   assert.match(note.en, /right to manage messages/);
   assert.match(before[2].need.en, /or an older app of yours that already has/);
