@@ -216,7 +216,11 @@ async function runAppSpecs(options) {
   const count = partsFor(options.specs.length);
   if (count === 1) return runSpecs(options);
   const parts = [];
-  for (let part = 1; part <= count; part += 1) parts.push(await runSpecs({ ...options, name: `${options.name}-${part}`, shard: [`--shard=${part}/${count}`] }));
+  for (let part = 1; part <= count; part += 1) {
+    parts.push(await runSpecs({ ...options, name: `${options.name}-${part}`, shard: [`--shard=${part}/${count}`] }));
+    // The next part needs the memory that what a test left behind still holds.
+    killLeftovers();
+  }
   return joinParts(parts);
 }
 

@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Real server on an isolated port and data directory, with test profiles only. Shared by access tests.
 import { spawn, spawnSync } from "node:child_process";
+import { rmSync } from "node:fs";
 import fs from "node:fs/promises";
 import https from "node:https";
 import net from "node:net";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { cleanUpIfKilled } from "./killed.js";
 import { stopChild } from "./teardown.js";
 import { shortTmpDir } from "./short-tmp.js";
 
@@ -62,6 +64,11 @@ export async function startServer(t, { prepare, env: extraEnv = {} } = {}) {
     "alex-agent": { profileId: "alex", name: "Agent perso", assistant: "claude", cwd: dir },
   }));
   let port, env, child, stderr, master;
+  const release = cleanUpIfKilled(() => {
+    child?.kill("SIGKILL");
+    if (env) spawnSync("tmux", ["kill-server"], { env });
+    rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+  });
   // A server that never starts registers no cleanup below, so its folder is removed here.
   try {
     if (prepare) await prepare({ dir, data });
@@ -80,10 +87,13 @@ export async function startServer(t, { prepare, env: extraEnv = {} } = {}) {
     if (child) await stopChild(child);
     if (env) spawnSync("tmux", ["kill-server"], { env });
     await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+    release();
     throw error;
   }
-  const server = child, serverEnv = env;
-  t.after(async () => { await stopChild(server); spawnSync("tmux", ["kill-server"], { env: serverEnv }); await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); });
+  const { pid } = child;
+  const serverEnv = env;
+  // The server of the moment, which a restart replaces: one still running would start its agents, and their tmux, again.
+  t.after(async () => { await stopChild(child); spawnSync("tmux", ["kill-server"], { env: serverEnv }); await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); release(); });
   const tokens = { alex: master };
   for (const id of ["sam", "kim"]) {
     const set = await request(port, master, "POST", `/api/profiles/${id}/password`, { json: { password: "motdepasse-test-1" } });
@@ -93,17 +103,15 @@ export async function startServer(t, { prepare, env: extraEnv = {} } = {}) {
     tokens[id] = auth.data.token;
   }
   const as = (who) => (method, url, options) => request(port, tokens[who], method, url, options);
-  let running = server;
-  const stop = () => stopChild(running);
+  const stop = () => stopChild(child);
   /** The same data and ports, as after a restart of the service. The master key is the one the data holds by then. */
   const start = async () => {
     let log = "";
-    running = spawn(process.execPath, ["apps/server/index.js"], { cwd: root, env: serverEnv, stdio: ["ignore", "ignore", "pipe"] });
-    running.stderr.on("data", (chunk) => { log += chunk; });
-    if (!(await ready(running, port, data, () => log))) throw new Error(`server exited: ${log.slice(-800)}`);
+    child = spawn(process.execPath, ["apps/server/index.js"], { cwd: root, env: serverEnv, stdio: ["ignore", "ignore", "pipe"] });
+    child.stderr.on("data", (chunk) => { log += chunk; });
+    if (!(await ready(child, port, data, () => log))) throw new Error(`server exited: ${log.slice(-800)}`);
   };
-  t.after(stop);
-  return { stop, start, port, pid: child.pid, dir, data, env: serverEnv, master, alex: as("alex"), sam: as("sam"), kim: as("kim"), anyone: (token) => (method, url, options) => request(port, token, method, url, options) };
+  return { stop, start, port, pid, dir, data, env: serverEnv, master, alex: as("alex"), sam: as("sam"), kim: as("kim"), anyone: (token) => (method, url, options) => request(port, token, method, url, options) };
 }
 
 // Ready means this very server accepts its own master token: an answer on the port alone could come from another test's server.

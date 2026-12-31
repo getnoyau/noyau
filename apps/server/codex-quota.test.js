@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import test from "node:test";
 import { EventEmitter } from "node:events";
 import { PassThrough } from "node:stream";
@@ -137,4 +141,22 @@ test("a session fallback older than the last live reading does not replace it", 
   live = false;
   await service.refresh();
   assert.equal(saved.codex.windows[0].remainingPercent, 38);
+});
+
+test("a server that stops during a reading does not leave its Codex behind", async (t) => {
+  // This Codex never answers, and ignores the end of its input.
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "noyau-codex-left-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const codex = path.join(dir, "codex");
+  fs.writeFileSync(codex, `#!${process.execPath}\nrequire("node:fs").writeFileSync(${JSON.stringify(path.join(dir, "pid"))}, String(process.pid));\nsetInterval(() => {}, 1000);\n`, { mode: 0o755 });
+  const script = `import fs from "node:fs";
+import { readCodexRateLimits } from ${JSON.stringify(new URL("./codex-quota.js", import.meta.url).href)};
+readCodexRateLimits(${JSON.stringify(codex)}).catch(() => {});
+setInterval(() => { if (fs.existsSync(${JSON.stringify(path.join(dir, "pid"))}) && fs.readFileSync(${JSON.stringify(path.join(dir, "pid"))}, "utf8")) process.exit(0); }, 20);`;
+  assert.equal(spawnSync(process.execPath, ["--input-type=module", "-e", script], { timeout: 20_000 }).status, 0);
+  const pid = Number(fs.readFileSync(path.join(dir, "pid"), "utf8"));
+  const isAlive = () => { try { process.kill(pid, 0); return true; } catch { return false; } };
+  t.after(() => { if (isAlive()) process.kill(pid, "SIGKILL"); });
+  for (let i = 0; i < 100 && isAlive(); i += 1) await new Promise((resolve) => setTimeout(resolve, 20));
+  assert.equal(isAlive(), false);
 });

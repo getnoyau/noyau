@@ -1,0 +1,6 @@
+{
+  "kind": "patch",
+  "en": [
+    "Restarting Noyau while it reads a Codex quota no longer leaves that Codex process running on the machine."
+  ]
+}

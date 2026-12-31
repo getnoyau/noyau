@@ -24,11 +24,16 @@ export function parseCodexLimitResets(result) {
   };
 }
 
+// A request under way when the server stops: its Codex is stopped too instead of being left alone on the machine.
+const running = new Set();
+process.once("exit", () => { for (const child of running) child.kill?.(); });
+
 // One JSON-RPC request to `codex app-server` after the handshake; resolves its result.
 function codexAppServerRequest(binary, method, params, { spawnImpl = spawn, timeout = 10_000, env = undefined, label = "Codex" } = {}) {
   if (!binary) return Promise.reject(new Error("Codex unavailable."));
   return new Promise((resolve, reject) => {
     const child = spawnImpl(binary, ["app-server", "--stdio"], { stdio: ["pipe", "pipe", "pipe"], ...(env ? { env } : {}) });
+    running.add(child);
     let output = "";
     let errors = "";
     let settled = false;
@@ -39,6 +44,7 @@ function codexAppServerRequest(binary, method, params, { spawnImpl = spawn, time
       if (settled) return;
       settled = true;
       clearTimeout(timer);
+      running.delete(child);
       child.kill?.();
       if (error) reject(error);
       else resolve(result);

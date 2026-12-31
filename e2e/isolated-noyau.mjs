@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Real isolated Noyau server (temporary folder, tmux, token and fake CLIs) for the terminal e2e.
 // Requires a built dist/ in the repo: the server runs with NODE_ENV=production.
+import { rmSync } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
 import net from "node:net";
 import https from "node:https";
-import { spawn, execFile } from "node:child_process";
+import { spawn, spawnSync, execFile } from "node:child_process";
 import { promisify } from "node:util";
+import { cleanUpIfKilled } from "../apps/server/test-support/killed.js";
 import { shortTmpDir } from "../apps/server/test-support/short-tmp.js";
 
 const exec = promisify(execFile);
@@ -79,6 +81,11 @@ export async function startIsolatedNoyau({ claudeScript, files = {}, env: extraE
   for (const key of ["TMUX", "TMUX_PANE", "NOYAU_TLS_CERT", "NOYAU_TLS_KEY", "CLAUDE_CONFIG_DIR", "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN"]) delete env[key];
   const root = dist ? await linkAppTree(directory, dist) : process.cwd();
   let server = null;
+  const release = cleanUpIfKilled(() => {
+    server?.kill("SIGKILL");
+    spawnSync("tmux", ["kill-server"], { env });
+    rmSync(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+  }, { signals: [] });
   let errors = "";
   const start = async () => {
     server = spawn(isolateNode ? nodeBin : process.execPath, ["apps/server/index.js"], { cwd: root, env, stdio: ["ignore", "ignore", "pipe"] });
@@ -140,6 +147,7 @@ export async function startIsolatedNoyau({ claudeScript, files = {}, env: extraE
       await halt();
       await exec("tmux", ["kill-server"], { env }).catch(() => {});
       await fs.rm(directory, { recursive: true, force: true });
+      release();
     },
   };
 }
