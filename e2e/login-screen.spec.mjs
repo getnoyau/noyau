@@ -144,3 +144,21 @@ for (const width of [1280, 390]) {
     expect((await auditUi(page, { scope: ".nyauth" })).join()).toContain("case décalée de son texte");
   });
 }
+
+for (const theme of ["noyau", "light"]) test(`phone: an ended session is named above the password, and a silent server ends in a retry (${theme})`, async ({ page }) => {
+  await mockAuth(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.addInitScript((value) => { localStorage.setItem("noyau:signed-in", "1"); localStorage.setItem("noyau:theme", value); }, theme);
+  await page.goto("/");
+  await expect(page.getByText(/Ta session sur cet ordinateur est terminée/)).toBeVisible();
+  await page.evaluate((value) => { document.documentElement.dataset.theme = value; }, theme);
+  expect(await auditUi(page, { scope: ".nyauth" })).toEqual([]);
+  if (process.env.WELCOME_SHOTS) await page.screenshot({ path: shotPath(`session-ended-${theme}-390.png`, process.env.WELCOME_SHOTS) });
+});
+
+test("a sign-in screen whose server never answers offers a retry within 15 s", async ({ page }) => {
+  await mockAuth(page);
+  await page.route("**/api/auth/profiles", () => {});
+  await page.goto("/");
+  await expect(page.getByRole("button", { name: "Réessayer" })).toBeVisible({ timeout: 15_000 });
+});

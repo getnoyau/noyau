@@ -18,7 +18,7 @@ import { Preferences } from "@capacitor/preferences";
 import { PushNotifications } from "@capacitor/push-notifications";
 import { Filesystem, Directory } from "@capacitor/filesystem";
 import { saveWireGuardConfiguration, validateNativeServer, wireGuardConfigured } from "./native-connection.js";
-import { switchServerSession } from "./known-servers.js";
+import { knownServer, switchServerSession } from "./known-servers.js";
 import { parseWidgetUrl } from "./widget-links.js";
 import { reminderPermission } from "./plugins/bridge.js";
 import { STORE_BUILD } from "./native-store.js";
@@ -57,13 +57,23 @@ export function socketOrigin() { return nativeServer().replace(/^https:/, "wss:"
 const nativeSocket = registerPlugin("NoyauSocket");
 const demoActive = () => typeof document !== "undefined" && document.documentElement.dataset.demo === "true";
 const sameServer = (url) => { try { return new URL(String(url).replace(/^ws/, "http")).origin === nativeServer(); } catch { return false; } };
+// The WebView's own WebSocket only trusts system authorities: a pinned computer needs the native socket. On Android
+// every other server keeps the WebView's socket, with its cookies.
+const hasAndroidSocket = () => Capacitor.getPlatform() === "android" && Capacitor.isPluginAvailable("NoyauSocket");
+const isPinned = (url) => { try { return Boolean(knownServer(new URL(String(url).replace(/^ws/, "http")).origin)?.pin); } catch { return false; } };
+const needsNativeSocket = (url) => Capacitor.getPlatform() === "ios" || (hasAndroidSocket() && isPinned(url));
+// An Android app from before that socket, on a pinned computer: its live link can never open.
+export function liveLinkNeedsNewApp() {
+  return isNative && Capacitor.getPlatform() === "android" && !hasAndroidSocket() && !isHomeServer(nativeServer()) && isPinned(nativeServer());
+}
 function plainTerminalSocket(url) {
-  if (!isNative || demoActive() || Capacitor.getPlatform() !== "ios") return new WebSocket(url);
+  if (!isNative || demoActive() || !needsNativeSocket(url)) return new WebSocket(url);
   return createPinnedSocket(url, { plugin: nativeSocket, id: crypto.randomUUID(), states: WebSocket });
 }
 // App WebSockets (terminal, voice): through the Noyau Connect end-to-end channel when the server is reached via the relay.
-export function openAppSocket(url, { pinned = true } = {}) {
-  const plain = pinned ? plainTerminalSocket : (target) => new WebSocket(target);
+// `binary`: the caller sends audio. Only the Android socket carries it; elsewhere the WebView's own socket is used.
+export function openAppSocket(url, { binary = false } = {}) {
+  const plain = !binary || (isNative && Capacitor.getPlatform() === "android") ? plainTerminalSocket : (target) => new WebSocket(target);
   if (demoActive()) return plain(url);
   if (!isNative) return desktopE2eSocket(url) || plain(url);
   if (nativeServer() && isHomeServer(nativeServer()) && sameServer(url)) return openHomeSocket(nativeServer(), url, plain);

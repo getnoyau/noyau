@@ -147,7 +147,7 @@ export function App() {
 
   const {
     bootPercent, bootStep, bootOffline, bootDetail, bootAttempts, bootNextRetry,
-    setBootOffline, retryBoot, bumpBootNonce,
+    setBootOffline, retryBoot, bumpBootNonce, signInReason,
   } = useBootAuth({ setAuth, setOfflineMode, setProfileId, setView, startupInteractedRef, nativeOfflineExplicitRef });
 
   const { agentSortMode, lastInteractedMap, registerAgentInteraction, changeAgentSortMode, cycleAgentSort } = useAgentSort();
@@ -430,6 +430,7 @@ export function App() {
   if (!auth) {
     return (
       <Login
+        reason={signInReason}
         onLogin={() => {
           const destination = loginNavigation(location.search);
           if (!destination.explicit) {

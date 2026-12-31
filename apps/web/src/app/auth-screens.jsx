@@ -10,7 +10,7 @@ import { rememberSessionToken } from "../session-token.js";
 import { isNative, nativeServer } from "../native-mobile.js";
 import { biometricStatus, enableBiometric } from "../native-biometric.js";
 import { biometricSensor, describeBiometricError } from "../biometric-errors.js";
-import { tr, currentLanguage, setLanguage } from "../i18n.js";
+import { tr, trKey, currentLanguage, setLanguage } from "../i18n.js";
 import { LANGUAGE_OPTIONS } from "./preferences.js";
 import { PROFILE_KEY } from "./profile.js";
 import { applyTheme } from "./theme.js";
@@ -18,6 +18,11 @@ import { api } from "./api.js";
 import { UiIcon } from "./ui-icon.jsx";
 import { getPasswordFeedback } from "./password-feedback.js";
 import { DeviceWaiting, keepWaiting, readWaiting, resumeWaiting } from "./device-waiting.jsx";
+
+// A silent server must not leave a sign-in screen waiting for ever.
+const PROFILES_DEADLINE_MS = 10_000;
+const SIGN_IN_DEADLINE_MS = 20_000;
+const signInDeadline = () => AbortSignal.timeout(SIGN_IN_DEADLINE_MS);
 
 // Access screens: session stored client-side, password field that can be revealed, #setup-code= fragment read only once.
 function storeLogin(data) {
@@ -141,7 +146,7 @@ function FirstRunSetup({ onLogin, initialCode = "" }) {
     setLoading(true);
     setError("");
     try {
-      const response = await fetch("/api/setup", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ code: code.trim(), name, email: email.trim() || undefined, password, remember: true }) });
+      const response = await fetch("/api/setup", { method: "POST", signal: signInDeadline(), headers: { "content-type": "application/json" }, body: JSON.stringify({ code: code.trim(), name, email: email.trim() || undefined, password, remember: true }) });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) throw Object.assign(new Error(data.error ? tr(data.error) : tr("app.setupFailed")), { status: response.status, retryAfter: data.retryAfter, body: data });
       storeLogin(data);
@@ -207,7 +212,7 @@ function InvitationAccept({ code, sso, onLogin, onCancel }) {
     event.preventDefault();
     setLoading(true); setError("");
     try {
-      const response = await fetch("/api/auth/invitation", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ code, password }) });
+      const response = await fetch("/api/auth/invitation", { method: "POST", signal: signInDeadline(), headers: { "content-type": "application/json" }, body: JSON.stringify({ code, password }) });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) throw Object.assign(new Error(data.error ? tr(data.error) : tr("app.invitationCantUsed")), { status: response.status, retryAfter: data.retryAfter, body: data });
       storeLogin(data);
@@ -256,7 +261,7 @@ function SignupForm({ mode, onLogin, onBack }) {
     event.preventDefault();
     setLoading(true); setError("");
     try {
-      const response = await fetch("/api/auth/signup", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name, email: email.trim(), password }) });
+      const response = await fetch("/api/auth/signup", { method: "POST", signal: signInDeadline(), headers: { "content-type": "application/json" }, body: JSON.stringify({ name, email: email.trim(), password }) });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) throw Object.assign(new Error(data.error ? tr(data.error) : tr("app.signUpFailed")), { status: response.status, retryAfter: data.retryAfter, body: data });
       if (data.pending) { setSent(true); setLoading(false); return; }
@@ -284,7 +289,10 @@ function SignupForm({ mode, onLogin, onBack }) {
   </>;
 }
 
-export function Login({ onLogin, onOffline }) {
+// Why a password is asked: the session kept here was refused, or there is none for this computer yet.
+const SIGN_IN_REASONS = { ended: trKey("app.sessionEndedSignAgain"), none: trKey("app.phoneNotSignedInYet") };
+
+export function Login({ onLogin, onOffline, reason }) {
   const [setupCode] = useState(readSetupFragment);
   const [config, setConfig] = useState(null);
   const [inviteCode, setInviteCode] = useState(() => { try { return new URLSearchParams(location.search).get("invite") || ""; } catch { return ""; } });
@@ -316,7 +324,7 @@ export function Login({ onLogin, onOffline }) {
   }, []);
   useEffect(() => {
     const resumed = readWaiting() ? null : resumeWaiting();
-    fetch("/api/auth/profiles", { cache: "no-store" })
+    fetch("/api/auth/profiles", { cache: "no-store", signal: AbortSignal.timeout(PROFILES_DEADLINE_MS) })
       .then((res) => (res.ok ? res.json() : null))
       .then(async (data) => { const found = await resumed; if (found) setWaiting(found); return data; })
       .then((data) => setConfig({ setupNeeded: data?.setupNeeded === true, picker: Boolean(data?.picker), signup: data?.signup || "closed", profiles: Array.isArray(data?.profiles) ? data.profiles : [], oidc: data?.oidc || { enabled: false, providerName: "SSO" } }))
@@ -344,7 +352,7 @@ export function Login({ onLogin, onOffline }) {
     setError("");
     try {
       const master = screen === "master";
-      const res = await api("/api/auth", { method: "POST", body: JSON.stringify(master ? { password: token, remember } : { identifier: identifier.trim(), password: token, remember }) });
+      const res = await api("/api/auth", { method: "POST", signal: signInDeadline(), body: JSON.stringify(master ? { password: token, remember } : { identifier: identifier.trim(), password: token, remember }) });
       if (res?.status === "approval") { keepWaiting(res); setWaiting(res); return; }
       await finishLogin(res);
     } catch (reason) {
@@ -371,6 +379,7 @@ export function Login({ onLogin, onOffline }) {
     <AuthShell>
       <h1>{master ? tr("common.recoveryKey") : tr("common.sign")}</h1>
       {master && <p className="nyauth-lead">{tr("app.recoveryKeyWhere")}</p>}
+      {!master && SIGN_IN_REASONS[reason] && <p className="nyauth-lead">{tr(SIGN_IN_REASONS[reason])}</p>}
       {config.unreachable && !error && <div className="nyauth-banner" role="status"><AuthAlert error={loginError({ network: true })} /><button type="button" className="nyauth-link" onClick={() => { setConfig(null); setConfigNonce((value) => value + 1); }}>{tr("common.retry")}</button></div>}
       {!master && config.picker && config.profiles.length > 0 && (
         <div className="nyauth-picker" role="group" aria-label={tr("app.chooseProfile")}>

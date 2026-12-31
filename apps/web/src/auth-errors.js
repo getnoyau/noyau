@@ -12,7 +12,7 @@ export function authError(reason, { tr = trEnglish, host = "", online = true, fa
   if (code === "profile-pending") return { title: tr("auth.accountAwaitingApproval"), detail: tr("auth.administratorMustAcceptRequestFirst") };
   if (code === "invalid-credentials") return { title: tr("auth.incorrectUsernamePassword"), detail: tr("auth.checkCapitalLettersKeyboardLayout") };
   if (code === "signup-closed") return { title: tr("auth.signUpsClosed"), detail: tr("auth.askPersonWhoRunsNoyau") };
-  if (reason.network || reason.status === 0 || reason.name === "TypeError") {
+  if (reason.network || reason.status === 0 || reason.name === "TypeError" || reason.name === "TimeoutError") {
     return online
       ? { title: tr("auth.noyauNotResponding"), detail: host ? tr("auth.serverCannotReachedTryAgainFew", host) : tr("auth.serverCannotReachedTryAgain") }
       : { title: tr("auth.noNetworkConnection"), detail: tr("auth.deviceNotConnectedAnyNetwork") };

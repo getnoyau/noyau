@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { useCallback, useEffect, useState } from "react";
-import { rememberSessionToken } from "../../session-token.js";
+import { rememberSessionToken, sessionToken } from "../../session-token.js";
 import { isNative } from "../../native-mobile.js";
 import { tr } from "../../i18n.js";
 import { api } from "../api.js";
@@ -30,6 +30,7 @@ export function useBootAuth({
   const [bootStep, setBootStep] = useState(tr("app.startingBoot"));
   const [bootDetail, setBootDetail] = useState("");
   const [bootNextRetry, setBootNextRetry] = useState(0);
+  const [signInReason, setSignInReason] = useState("");
 
   const advance = useCallback((percent, step) => {
     setBootPercent((current) => Math.max(current, percent));
@@ -83,6 +84,7 @@ export function useBootAuth({
           applyInstallIdentity(session.profile);
         }
         try { localStorage.setItem(SIGNED_IN_KEY, "1"); } catch { /* optional storage */ }
+        setSignInReason("");
         setAuth(true);
       } catch (error) {
         if (isDisposed) return;
@@ -93,6 +95,8 @@ export function useBootAuth({
             setOfflineMode(true);
             return;
           }
+          const hadSession = isNative ? Boolean(sessionToken()) : Boolean(localStorage.getItem(SIGNED_IN_KEY));
+          setSignInReason(hadSession ? "ended" : isNative ? "none" : "");
           try { localStorage.removeItem(SIGNED_IN_KEY); } catch { /* optional storage */ }
           if (isNative) setOfflineMode(false);
           advance(100, tr("app.authenticationRequired"));
@@ -109,7 +113,8 @@ export function useBootAuth({
         setBootDetail(error.name === "AbortError"
           ? tr("app.noResponseAfter12S")
           : tr("app.networkFailure", error.message));
-        if (attempt >= BOOT_OFFLINE_AFTER_ATTEMPTS) setBootOffline(true);
+        // A silent server has already cost the whole deadline: say so now, the retries go on.
+        if (attempt >= BOOT_OFFLINE_AFTER_ATTEMPTS || error.name === "AbortError") setBootOffline(true);
         // Backoff: 1 s, 2 s, 4 s… capped at 15 s instead of hammering the network every second.
         const delayMs = Math.min(1000 * 2 ** (attempt - 1), BOOT_MAX_BACKOFF_MS);
         setBootNextRetry(Date.now() + delayMs);
@@ -155,5 +160,6 @@ export function useBootAuth({
     setBootOffline,
     retryBoot,
     bumpBootNonce,
+    signInReason,
   };
 }

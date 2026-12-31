@@ -38,6 +38,25 @@ export function forgetServer(origin, storage = globalThis.localStorage) {
   storage.setItem(SERVER_SESSIONS_KEY, JSON.stringify(sessions));
 }
 
+// The session of a server: in the live keys for the one in use (`current`), put aside for the others.
+export function serverSession(origin, current, storage = globalThis.localStorage) {
+  if (origin !== current) return readJson(storage, SERVER_SESSIONS_KEY, {})[origin] || null;
+  const token = storage.getItem(TOKEN_KEYS[0]) || storage.getItem(TOKEN_KEYS[1]);
+  return token ? { token, profile: storage.getItem(PROFILE_KEY) } : null;
+}
+
+// Only for two origins proven to be the same computer (same-computer.js): a copy, each keeps working.
+export function shareServerSession(from, to, current, storage = globalThis.localStorage) {
+  const session = serverSession(from, current, storage);
+  if (!session?.token) return;
+  if (to === current) {
+    for (const key of TOKEN_KEYS) storage.setItem(key, session.token);
+    if (session.profile) storage.setItem(PROFILE_KEY, session.profile);
+  } else {
+    storage.setItem(SERVER_SESSIONS_KEY, JSON.stringify({ ...readJson(storage, SERVER_SESSIONS_KEY, {}), [to]: session }));
+  }
+}
+
 // Puts the previous server's session aside and takes back the one of the next server, if any.
 export function switchServerSession(previous, next, storage = globalThis.localStorage) {
   if (!previous || previous === next) return;

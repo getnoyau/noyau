@@ -46,6 +46,7 @@ import { WorkingElapsed } from "../working-elapsed.jsx";
 import "../working-elapsed.css";
 import "./conversation-phone-header.css";
 import { usePhone } from "../use-phone.js";
+import { liveLinkNeedsNewApp } from "../native-mobile.js";
 import { PhoneKeyBar, nextModifier } from "../terminal/phone-keys.jsx";
 import "../terminal/phone-keys.css";
 import { ContextControl, ContextPanel, contextLeft } from "./terminal/context-control.jsx";
@@ -748,6 +749,8 @@ export function LoadedTerminalView({ session, sessions, projects = [], onOpenMap
           rightSlot={notShell ? <PinnedStrip session={session} onReveal={() => setConversationMode(true)} /> : null}
         />
       )}
+
+      {offline && liveLinkNeedsNewApp() && <p className="ny-live-needs-app" role="alert">{tr("terminal.liveNeedsNewerApp")}</p>}
 
       <div className="agent-workspace">
         <ScreenPillSlot />

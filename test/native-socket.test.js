@@ -20,3 +20,14 @@ test("failed connection closes and releases listener", async () => {
   const socket = createPinnedSocket("wss://home.example/ws/terminal/agent", { plugin, id: "a", states });
   await new Promise(setImmediate); assert.equal(socket.readyState, 3); assert.equal(removed, true);
 });
+test("audio goes through the bridge as base64, and a refused connection is an error before it is a close", async () => {
+  let emit; const sent = []; const seen = [];
+  const plugin = { addListener: async (_, cb) => { emit = cb; return { remove() {} }; }, connect: async () => {}, send: async (value) => sent.push(value), close: async () => {} };
+  const socket = createPinnedSocket("wss://home.example/ws/voice", { plugin, id: "a", states });
+  for (const type of ["error", "close"]) socket.addEventListener(type, () => seen.push(type));
+  await new Promise(setImmediate); emit({ id: "a", type: "open" });
+  socket.send(new Uint8Array([0, 255, 16]).buffer);
+  assert.deepEqual(sent, [{ id: "a", data: "AP8Q", binary: true }]);
+  emit({ id: "a", type: "close" });
+  assert.deepEqual(seen, ["error", "close"]);
+});

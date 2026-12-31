@@ -7,6 +7,7 @@ import "../apps/web/src/design/tokens.css";
 import "../apps/web/src/design/themes.css";
 import { NativeServerSetup } from "../apps/web/src/mobile-setup.jsx";
 import { validateNativeServer } from "../apps/web/src/native-connection.js";
+import { switchServerSession } from "../apps/web/src/known-servers.js";
 import { commitment, comparisonCode, envelopeKey, generateKeyPair, randomNonce, seal, transcriptHash } from "../packages/shared/wifi-pairing-protocol.js";
 
 // ?wifi=1: two computers on the Wi-Fi and a fake server running the real protocol; the test approves with window.approve().
@@ -53,16 +54,33 @@ if (query.get("theme")) document.documentElement.dataset.theme = query.get("them
 if (query.has("big")) for (const [token, size] of [["2xs", 22], ["xs", 24], ["sm", 26], ["md", 30], ["lg", 34], ["xl", 40]]) document.documentElement.style.setProperty(`--ny-text-${token}`, `${size}px`);
 // ?server=: the address the app already knows.
 let selected = new URLSearchParams(location.search).get("server") || ""; const offline = query.has("offline") || query.has("cert"); const store = query.has("store"); const wifi = query.get("wifi");
+// ?ports=1: paired and signed in on port 4242 of a computer whose port 4243 does not answer. &other=1: it answers with another key.
+const PAIRED = "https://192.168.1.8:4242";
+let pairing = wifi ? fakeWifi(wifi === "none" ? [] : [{ id: "abcdef012345", name: "Bureau", origin: "https://192.168.1.8:4243" }, { id: "0123456789ab", name: "Atelier", origin: "https://192.168.1.20:4243" }], query.has("closed")) : null;
+if (query.has("ports")) {
+  localStorage.setItem("noyau:known-servers", JSON.stringify([{ origin: PAIRED, name: "Bureau", pin: SPKI }]));
+  localStorage.setItem("noyau:server-tokens", JSON.stringify({ [PAIRED]: { token: "kept", profile: "sam" } }));
+  localStorage.removeItem("noyau:token");
+  selected = "https://192.168.1.8:4243";
+  pairing = { ...fakeWifi([], false), measure: async (origin) => { if (origin !== PAIRED) throw new Error("silent"); return query.has("other") ? "z".repeat(43) + "=" : SPKI; } };
+}
+// ?hang=1: a computer that takes the connection and never answers.
+const probe = async () => {
+  if (query.has("hang")) return new Promise(() => {});
+  if (query.has("ports")) { if (selected !== PAIRED) throw new Error("silent"); return { reachable: true, authenticated: Boolean(localStorage.getItem("noyau:token")) }; }
+  if (offline) throw new Error("TLS unavailable");
+  return { reachable: true, authenticated: false };
+};
 const runtime = {
   store,
   readServer: () => selected,
-  saveServer: (value) => { selected = validateNativeServer(value); },
+  saveServer: (value) => { const next = validateNativeServer(value); switchServerSession(selected, next); selected = next; },
   loadHome: async () => store ? null : ({ homeUrl: "https://home.example:4242", hasCertificate: true, caFingerprint: Array(32).fill("AB").join(":") }),
   network: async () => ({ connected: true, connectionType: "wifi" }),
-  probe: async () => { if (offline) throw new Error("TLS unavailable"); return { reachable: true, authenticated: false }; },
+  probe,
   shareCertificate: async () => {}, platform: () => "ios",
   startDemo: () => { document.title = "demo"; }, openLink: async (url) => { document.title = url; }, share: async (text, url) => { document.title = `share ${url}`; },
-  pairing: wifi ? fakeWifi(wifi === "none" ? [] : [{ id: "abcdef012345", name: "Bureau", origin: "https://192.168.1.8:4243" }, { id: "0123456789ab", name: "Atelier", origin: "https://192.168.1.20:4243" }], query.has("closed")) : null,
+  pairing,
   rememberToken: (token) => { window.token = token; },
   noyauHome: query.has("home"),
 };

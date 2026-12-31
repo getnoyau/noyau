@@ -14,7 +14,9 @@ import { WifiPairing } from "./mobile/wifi-setup.jsx";
 import { ComputerList } from "./mobile/computer-list.jsx";
 import { AddressScreen } from "./mobile/address-screen.jsx";
 import { certificateProblem, isPrivateAddress, nativePairing, pinFromScan } from "./wifi-pairing-native.js";
-import { knownServer, rememberServer } from "./known-servers.js";
+import { forgetServer, knownServer, rememberServer, serverSession } from "./known-servers.js";
+import { adoptSameComputer, otherPortOfSameComputer } from "./same-computer.js";
+import { withTimeout } from "./with-timeout.js";
 import { rememberSessionToken } from "./session-token.js";
 import { Modal } from "./ui/modal.jsx";
 import "./mobile-setup.css";
@@ -74,6 +76,9 @@ function DiscoverNoyau({ onShare, onDemo, onSite, onBack }) {
   </section>;
 }
 
+// Whatever a check waits for, the screen says something within this.
+const CHECK_DEADLINE_MS = 14_000;
+
 const nameOf = (origin) => knownServer(origin)?.name || new URL(origin).hostname;
 
 // What the main screen says about the server in use: a title, one sentence, and at most one button.
@@ -94,27 +99,53 @@ export function NativeServerSetup({ onOffline, onOnline = () => {}, onClose, run
   const [home, setHome] = useState(null); const [server, setServer] = useState(""); const [network, setNetwork] = useState(null); const [checking, setChecking] = useState(true); const [loaded, setLoaded] = useState(false); const [error, setError] = useState("");
   // The last finished check of this server, kept while the next one runs so the screen does not blink.
   const [outcome, setOutcome] = useState(null);
+  // The port that did not answer, when the other one of the same computer is used instead.
+  const [silentPort, setSilentPort] = useState("");
   // One screen at a time: "main", "address", "scan", "home" (Noyau Connect), "discover" or "pair".
   const [screen, setScreen] = useState(startWithHome ? "home" : "main"); const [pairingWith, setPairingWith] = useState(null);
   const sequence = useRef(0); const serverRef = useRef(""); const homeRef = useRef(null); const openedWith = useRef("");
+  // The session and pin of this computer's other port, only after the key measured there matches.
+  const adopt = useCallback((origin, options) => adoptSameComputer(origin, { pairing: runtime.pairing, current: runtime.readServer(), ...options }).catch(() => false), [runtime]);
   const check = useCallback(async (target = serverRef.current) => {
-    const current = ++sequence.current; setChecking(true); setError("");
-    try {
-      const status = await runtime.network(); if (current !== sequence.current) return; setNetwork(status);
+    const current = ++sequence.current; const isStale = () => current !== sequence.current;
+    setChecking(true); setError(""); setSilentPort("");
+    const reach = async (origin) => {
+      await adopt(origin);
+      let result = await runtime.probe(origin);
+      if (!result.authenticated && !isStale() && await adopt(origin, { isRefused: true })) result = await runtime.probe(origin);
+      return result;
+    };
+    const run = async () => {
+      const status = await runtime.network(); if (isStale()) return; setNetwork(status);
       if (!target) { setOutcome(null); return; }
-      const result = await runtime.probe(target); if (current !== sequence.current) return;
-      setOutcome(result); rememberServer(target);
-    } catch (failure) {
-      if (current !== sequence.current) return;
-      const problem = failure?.answered ? null : await certificateProblem({ origin: target, pin: knownServer(target)?.pin, pairing: runtime.pairing });
-      if (current === sequence.current) setOutcome({ reachable: false, problem });
-    }
-    finally { if (current === sequence.current) setChecking(false); }
-  }, [runtime]);
+      let origin = target;
+      try {
+        let result;
+        try { result = await reach(origin); } catch (failure) {
+          const other = failure?.answered ? null : await otherPortOfSameComputer(origin, { pairing: runtime.pairing });
+          if (!other || isStale()) throw failure;
+          runtime.saveServer(other);
+          serverRef.current = runtime.readServer(); setServer(serverRef.current); setSilentPort(new URL(origin).port);
+          // An address never verified nor signed in to is not a second computer in the list.
+          if (!knownServer(origin)?.pin && !serverSession(origin, serverRef.current)) forgetServer(origin);
+          origin = other; result = await reach(origin);
+        }
+        if (isStale()) return;
+        setOutcome(result); rememberServer(origin);
+      } catch (failure) {
+        if (isStale()) return;
+        const problem = failure?.answered ? null : await certificateProblem({ origin, pin: knownServer(origin)?.pin, pairing: runtime.pairing });
+        if (!isStale()) setOutcome({ reachable: false, problem });
+      }
+    };
+    try { await withTimeout(run(), CHECK_DEADLINE_MS); }
+    catch { if (!isStale()) { sequence.current++; setOutcome({ reachable: false, problem: null }); setChecking(false); } return; }
+    if (!isStale()) setChecking(false);
+  }, [runtime, adopt]);
   useEffect(() => {
     let disposed = false;
     (async () => {
-      let bundled = null; try { bundled = await runtime.loadHome(); } catch { /* manual setup remains available */ } if (disposed) return; homeRef.current = bundled; setHome(bundled);
+      let bundled = null; try { bundled = await withTimeout(runtime.loadHome(), 3000); } catch { /* manual setup remains available */ } if (disposed) return; homeRef.current = bundled; setHome(bundled);
       let current = runtime.readServer() || "";
       if (!current && bundled?.homeUrl) { try { runtime.saveServer(bundled.homeUrl); current = bundled.homeUrl; } catch { /* manual setup remains available */ } }
       if (current) { try { rememberServer(current); } catch { /* an old address that is not HTTPS */ } }
@@ -154,7 +185,10 @@ export function NativeServerSetup({ onOffline, onOnline = () => {}, onClose, run
   const pair = (value) => { setError(""); setPairingWith(value); setScreen("pair"); };
   // The code only works on a private address: any other one is used as it is. A computer already verified is used
   // again at once; a new one, or this failing one, goes through the code.
-  const pick = (computer) => { if (!runtime.pairing || !isPrivateAddress(computer.origin) || (computer.origin !== server && knownServer(computer.origin)?.pin)) setTarget(computer.origin); else pair(computer); };
+  const pick = async (computer) => {
+    if (computer.origin !== server) await adopt(computer.origin);
+    if (!runtime.pairing || !isPrivateAddress(computer.origin) || (computer.origin !== server && knownServer(computer.origin)?.pin)) setTarget(computer.origin); else pair(computer);
+  };
   const show = (name) => { setError(""); setScreen(name); };
   const install = () => Promise.resolve(runtime.openLink?.(installPageUrl())).catch((reason) => setError(reason.message));
   // A cancelled share sheet is not an error.
@@ -172,6 +206,7 @@ export function NativeServerSetup({ onOffline, onOnline = () => {}, onClose, run
   else if (screen === "address") body = <AddressScreen server={server} store={isStoreBuild} home={home} platform={runtime.platform()} error={error} onSubmit={setTarget} onBack={() => show("main")} onShareCertificate={() => runtime.shareCertificate().catch((reason) => setError(reason.message))} />;
   else body = <>
     <header className="native-welcome__head" role="status"><h1>{loaded ? title : tr("common.noyau")}</h1>{loaded && text && <p>{text}</p>}</header>
+    {silentPort && <p className="native-welcome__lead" role="status">{tr("mobile.usingOtherPort", silentPort, new URL(server).port)}</p>}
     {server && <HomeE2eStatus server={server} onRetry={() => check()} />}
     {outcome?.reachable && <button type="button" className="native-welcome__primary" disabled={checking} onClick={() => onOnline(outcome)}>{outcome.authenticated ? tr("mobile.openNoyau") : tr("mobile.connectNoyau")}</button>}
     {outcome?.problem && <button type="button" className="native-welcome__primary" onClick={() => pair({ origin: server, name: nameOf(server) })}><AppIcon name="lock" size={20} /><span>{tr("mobile.compareCode")}</span></button>}

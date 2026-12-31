@@ -136,3 +136,30 @@ test("away from home, Noyau Connect stays one small link away", async ({ page })
   await page.getByRole("button", { name: "Noyau Connect" }).click();
   await expect(page.getByRole("heading", { name: "Trouver mon instance" })).toBeVisible();
 });
+
+for (const theme of ["noyau", "light"]) test(`a silent port: the other port of the same computer is used with its session (${theme})`, async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 }); await page.goto(`/e2e/native-welcome.html?store=1&ports=1&theme=${theme}`);
+  await expect(page.getByRole("status").filter({ hasText: "Le port 4243 ne répond pas" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Ouvrir Noyau" })).toBeVisible();
+  await expect(page.locator(".native-welcome__head")).toContainText("192.168.1.8:4242");
+  expect(await page.evaluate(() => localStorage.getItem("noyau:token"))).toBe("kept");
+  await expect(page.locator(".native-computers__row")).toHaveCount(0);
+  await settled(page, `other-port-${theme}-390`);
+});
+
+test("another key on the other port: no switch and no token", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 }); await page.goto("/e2e/native-welcome.html?store=1&ports=1&other=1");
+  await expect(page.getByRole("heading", { name: "192.168.1.8 est injoignable" })).toBeVisible();
+  expect(await page.evaluate(() => localStorage.getItem("noyau:token"))).toBeNull();
+});
+
+for (const theme of ["noyau", "light"]) test(`a computer that never answers is said unreachable within 15 s (${theme})`, async ({ page }) => {
+  await page.clock.install();
+  await page.setViewportSize({ width: 390, height: 844 }); await page.goto(`/e2e/native-welcome.html?store=1&hang=1&server=https://192.168.1.8:4243&theme=${theme}`);
+  await expect(page.getByRole("heading", { name: "Connexion à 192.168.1.8" })).toBeVisible();
+  await page.clock.fastForward(15_000);
+  await expect(page.getByRole("heading", { name: "192.168.1.8 est injoignable" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Réessayer" })).toBeEnabled();
+  await page.clock.resume();
+  await settled(page, `never-answers-${theme}-390`);
+});
