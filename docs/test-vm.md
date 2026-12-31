@@ -30,7 +30,7 @@ This machine has no job queue: `suites.mjs status`, `enqueue`, `cancel`, `result
 | Run | Waits for | Started with |
 |---|---|---|
 | Proof or gate | The heavy run under way, then up to 3 minutes for each light one | `merge-queue.mjs` |
-| Heavy: `npm test`, build, install, Playwright, `smoke.mjs` | Proofs, then its turn, one at a time | `suites.mjs shell`, `suites-vm.mjs run` |
+| Heavy: `npm test`, build, install, Playwright, `smoke.mjs`, any shell script file | Proofs, then its turn, one at a time | `suites.mjs shell`, `suites-vm.mjs run` |
 | Light: 1 or 2 Playwright workers or `smoke.mjs`, declared with `--light`, 10 minutes at most | Proofs, one of 2 places, and 4 GB of available memory in the machine | `suites.mjs shell --light`, `suites-vm.mjs run --light --` |
 | Reading files, copying screenshots | Nothing | `suites.mjs shell` |
 

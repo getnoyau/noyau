@@ -20,6 +20,10 @@ const HEAVY = [
   "for i in 1 2; do npm test; done",
   "(npm test 2>&1 | tail -5)",
   "node scripts/run-tests.mjs",
+  "bash ~/ci-x/run-br.sh fin reddit",
+  "cd ~/ci-x && ./run.sh",
+  "timeout 600 bash -x run",
+  "bash -s",
 ];
 const LIGHT = [
   "cat ~/ci-x/playwright.txt",
@@ -31,6 +35,9 @@ const LIGHT = [
   "npm run lint",
   "npx playwright test --list",
   "tail -5 smoke.mjs",
+  "cat run.sh",
+  "bash -c 'ls run.sh'",
+  "bash -lc 'cat run.sh'",
   "echo it\\'s done",
 ];
 
@@ -46,7 +53,7 @@ test("a command that is not heavy, or uses the lock in its own way, is sent as i
 
 test("a light run has one or two Playwright workers and no npm test, build or install", () => {
   for (const script of ["npx playwright test e2e/a.spec.mjs --workers=2", "cd ~/ci-x && PW_PORT=4500 npx playwright test -j 1", "npx playwright test --workers 1 | tail -3", "node .claude/skills/verify/scripts/smoke.mjs", "ls"]) assert.equal(lightProblem(script), null, script);
-  for (const script of ["npx playwright test e2e/a.spec.mjs", "npx playwright test --workers=8", "npx playwright test --workers=50%", "npm run build && npx playwright test --workers=1", "npm ci", "npm test -- a.test.js", "npx playwright test --workers=1; npx playwright test --workers=4"]) {
+  for (const script of ["npx playwright test e2e/a.spec.mjs", "npx playwright test --workers=8", "npx playwright test --workers=50%", "npm run build && npx playwright test --workers=1", "npm ci", "bash run.sh", "npm test -- a.test.js", "npx playwright test --workers=1; npx playwright test --workers=4"]) {
     assert.notEqual(lightProblem(script), null, script);
     assert.throws(() => asLightRun(script), /not a light run/);
   }

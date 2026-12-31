@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Who runs when on the test machine. Without it, an agent's full npm test ran in the middle of a proof and took the memory its browsers needed.
-// - Heavy runs (npm test, build, install, Playwright, smoke.mjs): one at a time, first come first served.
+// - Heavy runs (npm test, build, install, Playwright, smoke.mjs, and any shell script, which can hide one): one at a time, first come first served.
 // - Light runs, declared by their author: beside a heavy one, LIGHT_SLOTS at a time, while enough memory is free.
 // - The integrator's proofs and gates: before every waiting run, and alone.
 // - Anything else (reading a file, copying screenshots) never waits.
@@ -22,6 +22,7 @@ const PROOF_DRAIN_SECONDS = 180;
 const OPERATORS = "\n;&|()";
 // Words that only start the command written after them.
 const LAUNCHERS = new Set(["bash", "command", "do", "else", "env", "exec", "flock", "if", "ionice", "nice", "nohup", "npx", "setsid", "sg", "sh", "sudo", "then", "time", "timeout", "until", "while", "xargs", "xvfb-run", "{", "!"]);
+const SHELLS = new Set(["bash", "dash", "sh", "zsh"]);
 const HEAVY_NPM = new Set(["test", "t", "ci", "install", "i"]);
 const HEAVY_SCRIPTS = /^(smoke|run-tests)\.mjs$/;
 
@@ -56,7 +57,10 @@ export function simpleCommands(script) {
 
 const baseName = (word) => word.slice(word.lastIndexOf("/") + 1);
 
-// The heavy runs one simple command starts: [{ tool: "npm" | "playwright" | "smoke", args }].
+// A shell given a file, or a script on its stdin, instead of a command (-c) that can be read here.
+const runsScript = (name, args) => /\.(ba)?sh$/.test(name) || (SHELLS.has(name) && !args.some((arg) => /^-\w*c$/.test(arg)) && args.some((arg) => arg === "-s" || !/^[-+]/.test(arg)));
+
+// The heavy runs one simple command starts: [{ tool: "npm" | "playwright" | "smoke" | "script", args }].
 function heavyIn(words) {
   const start = words.findIndex((word) => !/^\w+=/.test(word));
   if (start < 0) return [];
@@ -74,6 +78,7 @@ function heavyIn(words) {
     if (script === "smoke.mjs") return [{ tool: "smoke", args }];
     return script === "run-tests.mjs" ? [{ tool: "npm", args }] : heavyIn(["playwright", ...args.slice(at + 1)]);
   }
+  if (runsScript(name, args)) return [{ tool: "script", args }];
   if (!LAUNCHERS.has(name)) return [];
   // A launcher's own options vary: every word after it may start the command, or be a whole script (bash -c '...').
   for (const [i, arg] of args.entries()) {
@@ -85,7 +90,7 @@ function heavyIn(words) {
 
 const heavyRuns = (script) => simpleCommands(script).flatMap(heavyIn);
 
-/** Whether a shell command runs one that fills the machine: npm test, a build, an install, Playwright or smoke.mjs. */
+/** Whether a shell command runs one that fills the machine: npm test, a build, an install, Playwright, smoke.mjs, or a script that may. */
 export const isHeavy = (script) => heavyRuns(script).length > 0;
 
 function workersOf(args) {
@@ -96,6 +101,7 @@ function workersOf(args) {
 /** Why a command declared light is not, or null. */
 export function lightProblem(script) {
   for (const { tool, args } of heavyRuns(script)) {
+    if (tool === "script") return "what a script file runs is not known: write its commands out";
     if (tool === "npm") return "npm test, a build and an install are heavy";
     if (tool === "playwright" && !(workersOf(args) >= 1 && workersOf(args) <= LIGHT_MAX_WORKERS)) return `Playwright needs --workers=1 or --workers=${LIGHT_MAX_WORKERS}`;
   }
