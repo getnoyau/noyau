@@ -184,6 +184,57 @@ test("instagram-token and facebook-token: a wrong, short-lived, incomplete or Pa
   assert.deepEqual([unsaid.ok, unsaid.refused], [false, false], "a Page without tasks is not known");
 });
 
+test("facebook-token: an empty Page list falls back on the Pages the token names", async () => {
+  const token = `EAA${"a1B2c3D4e5".repeat(8)}`;
+  const scopes = ["pages_show_list", "pages_read_engagement", "read_insights", "pages_manage_posts"];
+  const asked = [];
+  const check = (granular, pages = {}, publish = false) => {
+    asked.length = 0;
+    return verifyAccess({ verify: "facebook-token", fields: [{ name: "T" }] }, { T: token }, { publish, fetchImpl: async (url) => {
+      const route = new URL(url).pathname.split("/").slice(2).join("/");
+      asked.push(route);
+      const [status, body] = route === "debug_token" ? [200, { data: { is_valid: true, expires_at: 0, scopes, granular_scopes: granular } }]
+        : route === "me/accounts" ? [200, { data: [] }] : pages[route] || [400, { error: { code: 100, message: `no ${token}` } }];
+      return { status, ok: status === 200, json: async () => body };
+    } });
+  };
+  const read = (id, name, more = { access_token: "page-key-to-hide" }) => ({ [id]: [200, { id, name, ...more }] });
+  const ticked = (...ids) => ["pages_show_list", "pages_read_engagement"].map((scope) => ({ scope, target_ids: ids }));
+  const posts = (granular, ...ids) => [...granular, { scope: "pages_manage_posts", target_ids: ids }];
+
+  const granted = await check(posts(ticked("11"), "11"), read("11", "Atlas"), true);
+  assert.deepEqual(granted, { ok: true, label: "Facebook · Atlas · figures, posting not confirmed · no end date" }, "posting asked and not known: accepted, never yes");
+  assert.deepEqual(asked, ["debug_token", "me/accounts", "11"]);
+
+  const elsewhere = posts(ticked("11"), "12");
+  assert.match((await check(elsewhere, read("11", "Atlas"), true)).error, /may not post on this Page/);
+  const figures = await check(elsewhere, read("11", "Atlas"));
+  assert.deepEqual([figures.publishes, figures.label], [false, "Facebook · Atlas · figures only · no end date"]);
+
+  const locked = await check(ticked("11"), read("11", "Atlas", {}));
+  assert.match(locked.error, /sees Atlas, but Facebook does not give it access/);
+  assert.equal(locked.refused, true);
+
+  for (const granular of [undefined, [{ scope: "pages_show_list" }], [{ scope: "instagram_basic", target_ids: ["99"] }, { scope: "business_management", target_ids: ["98"] }]]) {
+    assert.match((await check(granular)).error, /no Facebook Page/);
+    assert.deepEqual(asked, ["debug_token", "me/accounts"]);
+  }
+
+  assert.match((await check(ticked("12", "11"), read("11", "Atlas"))).label, /^Facebook · Atlas ·/, "one refused Page of two");
+  assert.match((await check(ticked("11"), { 11: read("12", "Other")["12"] })).error, /no Facebook Page/, "another Page than the one asked");
+
+  await check(ticked("me", "11/feed", "../11", "1?x=1", 13, "11"), read("11", "Atlas"));
+  assert.deepEqual(asked, ["debug_token", "me/accounts", "11"]);
+  await check(ticked(...Array.from({ length: 40 }, (_, index) => String(100 + index))));
+  assert.equal(asked.length, 2 + 25);
+
+  const busy = await check(ticked("11"), { 11: [400, { error: { code: 4, message: `limit ${token}` } }] });
+  assert.deepEqual([busy.ok, busy.refused], [false, false]);
+  assert.ok(!busy.error.includes(token));
+  assert.match((await check(ticked("11"))).error, /no Facebook Page/);
+  assert.ok(![granted, figures, locked].some((result) => JSON.stringify(result).includes("to-hide")), "the Page's key never leaves");
+});
+
 test("linkedin-token: a token LinkedIn refuses or without the profile right is refused, a limit is not", async () => {
   const token = `AQX${"a1B2c3D4e5".repeat(8)}`;
   const check = (status, body) => verifyAccess({ verify: "linkedin-token", fields: [{ name: "T" }] }, { T: token }, { fetchImpl: async (url, init) => { assert.equal(url, "https://api.linkedin.com/v2/userinfo"); assert.equal(init.headers.authorization, `Bearer ${token}`); return { status, ok: status === 200, json: async () => body }; } });

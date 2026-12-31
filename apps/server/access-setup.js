@@ -387,7 +387,9 @@ export class AccessSetupService {
       else setup.isAppLive = print === setup.liveKey;
     }
     // A key that may post is not "ready" while its app was never seen Live.
-    const label = publishes && !setup.isAppLive ? `${found} · app not seen Live` : found;
+    // Asked for posts and not known to be refused: it may post, so the app matters too.
+    const mayPost = publishes || (publishes === undefined && setup.confirmed?.use === "posts");
+    const label = mayPost && !setup.isAppLive ? `${found} · app not seen Live` : found;
     for (const origin of setup.origins) {
       const outcome = await this.deps.deliver(setup, origin, (consume) => this.use(setup, consume, "access-connect"), { ok: true, label }).catch((error) => ({ ok: false, error: error.message }));
       if (!outcome.ok) errors.push(clean(outcome.error) || "The key works, but it could not be connected.");

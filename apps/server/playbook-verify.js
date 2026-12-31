@@ -46,6 +46,16 @@ export function googleAssertion({ client_email: email, private_key: key }, scope
 const DAY_MS = 86_400_000;
 const META_VERSION = "v27.0";
 const FACEBOOK_SCOPES = ["pages_show_list", "pages_read_engagement", "read_insights"];
+// A business portfolio's Page can be missing from me/accounts, while the token itself still names the Pages that were ticked.
+const MAX_PAGES = 25;
+function tickedPageIds(granular, scopes) {
+  const ids = (Array.isArray(granular) ? granular : []).filter((entry) => scopes.includes(entry?.scope)).flatMap((entry) => (Array.isArray(entry.target_ids) ? entry.target_ids : []));
+  // An id goes into an address: digits only.
+  return [...new Set(ids.filter((id) => typeof id === "string" && /^[0-9]{1,32}$/.test(id)))];
+}
+// A limit or a failure of Meta's: it says nothing about the Page.
+const metaBusy = ({ status, body }) => status === 429 || status >= 500 || [1, 2, 4, 17, 32, 341, 613].includes(body?.error?.code);
+
 // Codes of Meta's Graph API for a token that is wrong, over or without the right. A limit or a failure of theirs is not a refusal.
 const metaRefused = ({ status, body }) => { const code = body?.error?.code; return [3, 10, 102, 190].includes(code) || (code >= 200 && code < 300) || status === 401; };
 
@@ -134,25 +144,40 @@ const VERIFIERS = {
     const refuse = (error) => ({ ok: false, refused: true, error });
     const known = await read(`debug_token?input_token=${encodeURIComponent(token)}`);
     if (!known.ok) return { ok: false, refused: metaRefused(known), error: maskText(httpError("Facebook", known), [token]) };
-    const { is_valid: isValid, expires_at: endsAt = 0, scopes = [] } = known.body?.data || {};
+    const { is_valid: isValid, expires_at: endsAt = 0, scopes = [], granular_scopes: granular } = known.body?.data || {};
     if (!isValid) return refuse("Facebook says that this token is no longer valid.");
     if (endsAt && endsAt * 1000 < Date.now() + 2 * DAY_MS) return refuse("This token ends within two days: extend it in the Access Token Tool, then save the new one.");
     const missing = FACEBOOK_SCOPES.filter((scope) => !scopes.includes(scope));
     if (missing.length) return refuse(`This token lacks ${missing.join(", ")}.`);
     const pages = await read("me/accounts?fields=id,name,tasks&limit=100");
     if (!pages.ok) return { ok: false, refused: metaRefused(pages), error: maskText(httpError("Facebook", pages), [token]) };
-    const names = (pages.body?.data || []).map((page) => page.name);
+    let found = pages.body?.data || [];
+    const isDirect = !found.length;
+    if (isDirect) {
+      const ids = tickedPageIds(granular, ["pages_show_list", "pages_read_engagement"]).slice(0, MAX_PAGES);
+      // tasks is not a field of a Page: asking for it fails the whole read.
+      const reads = await Promise.all(ids.map(async (id) => ({ id, ...(await read(`${id}?fields=id,name,access_token`).catch(() => ({}))) })));
+      const seen = reads.filter((page) => page.ok && page.body?.id === page.id && page.body.name);
+      // The Page's own key is only looked at as given or not: it is never kept.
+      found = seen.filter((page) => page.body.access_token).map(({ id, body }) => ({ id, name: body.name }));
+      const busy = found.length ? undefined : reads.find((page) => !page.status || metaBusy(page));
+      if (busy) return { ok: false, refused: false, error: maskText(busy.status ? httpError("Facebook", busy) : "Facebook did not answer when its Page was read.", [token]) };
+      if (!found.length && seen.length) return refuse(`This token sees ${seen.slice(0, 3).map((page) => page.body.name).join(", ")}, but Facebook does not give it access to the Page: check that your account has full control of it, then make a new token.`);
+    }
+    const names = found.map((page) => page.name);
     if (!names.length) return refuse("This token gives no Facebook Page: choose the Pages when Facebook asks which ones to allow.");
     // Posting takes the right and, on each Page, the task to create content. Both are read, nothing is posted. A Page whose
-    // tasks are not given is "not known".
-    const canPost = scopes.includes("pages_manage_posts") ? pages.body.data.filter((page) => page.tasks?.includes("CREATE_CONTENT")).map((page) => page.name) : [];
-    const isUnknown = scopes.includes("pages_manage_posts") && !canPost.length && pages.body.data.some((page) => !page.tasks);
+    // tasks are not given is "not known"; read directly, a Page only says whether the right was ticked for it.
+    const hasRight = scopes.includes("pages_manage_posts");
+    const canPost = hasRight ? found.filter((page) => page.tasks?.includes("CREATE_CONTENT")).map((page) => page.name) : [];
+    const targets = isDirect ? tickedPageIds(granular, ["pages_manage_posts"]) : [];
+    const isUnknown = hasRight && !canPost.length && found.some((page) => (isDirect ? targets.includes(page.id) : !page.tasks));
     const publishes = canPost.length ? true : isUnknown ? null : false;
-    if (publish && !scopes.includes("pages_manage_posts")) return refuse("This token cannot publish: tick pages_manage_posts, then make a new token.");
-    if (publish && publishes === false) return refuse("This account may not create content on any of these Pages: ask a Page admin for that access.");
-    if (publish && publishes === null) return { ok: false, refused: false, error: "Could not confirm that this account may create content on these Pages: Facebook did not say." };
+    if (publish && !hasRight) return refuse("This token cannot publish: tick pages_manage_posts, then make a new token.");
+    if (publish && publishes === false) return refuse(isDirect ? "This token may not post on this Page: tick the Page when Facebook asks about posting, then make a new token." : "This account may not create content on any of these Pages: ask a Page admin for that access.");
+    if (publish && publishes === null && !isDirect) return { ok: false, refused: false, error: "Could not confirm that this account may create content on these Pages: Facebook did not say." };
     const notPostable = publishes ? names.filter((name) => !canPost.includes(name)) : [];
-    const kind = publishes === null ? "" : !publishes ? " · figures only" : notPostable.length ? ` · figures, posts on ${canPost.slice(0, 3).join(", ")} only` : " · figures and posts";
+    const kind = publishes === null ? (isDirect ? " · figures, posting not confirmed" : "") : !publishes ? " · figures only" : notPostable.length ? ` · figures, posts on ${canPost.slice(0, 3).join(", ")} only` : " · figures and posts";
     const ends = endsAt ? `until ${new Date(endsAt * 1000).toISOString().slice(0, 10)}` : "no end date";
     return { ok: true, label: `Facebook · ${names.slice(0, 3).join(", ")}${kind} · ${ends}`, ...(publishes === null ? {} : { publishes }), ...(notPostable.length ? { notPostable } : {}), ...(endsAt ? { endsAt: endsAt * 1000 } : {}) };
   },

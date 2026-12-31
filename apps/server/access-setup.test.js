@@ -606,6 +606,12 @@ test("an app seen Live counts again for the same key only", async () => {
     assert.equal(current.isAppLive, false, "development reported for that same key stays");
     assert.equal((await again()).isAppLive, undefined);
     await service.finish(Object.assign(service.store.get("p1:instagram"), { isAppLive: true }), { label: "Instagram · @atlas", publishes: true });
+    const unsaid = (use) => service.finish(Object.assign(service.store.get("p1:instagram"), { isAppLive: false, liveKey: null, confirmed: { use } }), { label: "Facebook · Atlas" });
+    const asked = await unsaid("posts");
+    assert.deepEqual([asked.label, asked.publishes, "publishes" in service.view(asked)], ["Facebook · Atlas · app not seen Live", undefined, false], "not known is never yes");
+    assert.equal((await unsaid("figures")).label, "Facebook · Atlas");
+    Object.assign(service.store.get("p1:instagram"), { isAppLive: true, confirmed: undefined });
+    await service.finish(service.store.get("p1:instagram"), { label: "Instagram · @atlas", publishes: true });
     token = "EAAanother";
     const other = await again();
     assert.equal(other.isAppLive, undefined, "a key that may come from another app");
