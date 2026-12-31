@@ -6,7 +6,7 @@ import path from "node:path";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { test, expect } from "@playwright/test";
-import { startIsolatedNoyau } from "./isolated-noyau.mjs";
+import { LISTENING_CLI, startIsolatedNoyau } from "./isolated-noyau.mjs";
 import { onPageError } from "./helpers/page-errors.mjs";
 import { auditUi } from "./ui-audit.mjs";
 
@@ -15,12 +15,11 @@ const SHOTS = process.env.NOYAU_SHOTS_DIR;
 test.use({ ignoreHTTPSErrors: true, serviceWorkers: "block" });
 test.describe.configure({ mode: "serial" });
 
-const AGENT = "#!/bin/sh\nwhile IFS= read -r line; do printf '%s\\n' \"$line\" >> \"$HOME/agent-input.log\"; done\n";
 let noyau;
 
 test.beforeAll(async () => {
   test.setTimeout(90_000);
-  noyau = await startIsolatedNoyau({ claudeScript: AGENT });
+  noyau = await startIsolatedNoyau({ claudeScript: LISTENING_CLI });
 });
 test.afterAll(async () => { await noyau?.stop(); });
 

@@ -1,0 +1,6 @@
+{
+  "kind": "patch",
+  "en": [
+    "The browser tests that start agents no longer lose 15 seconds at each one."
+  ]
+}

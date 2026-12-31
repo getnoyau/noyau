@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { test, expect } from "@playwright/test";
 import { auditUi } from "./ui-audit.mjs";
-import { startIsolatedNoyau } from "./isolated-noyau.mjs";
+import { IDLE_CLI, startIsolatedNoyau } from "./isolated-noyau.mjs";
 import { shotPath } from "./helpers/shots.mjs";
 
 // Settings > Accounts and engines: one ordered list of engines and accounts, used by new agents and quota switches.
@@ -79,7 +79,7 @@ test.describe("on a real server", () => {
   let noyau;
   test.beforeAll(async () => {
     test.setTimeout(120_000);
-    noyau = await startIsolatedNoyau({ claudeScript: "#!/bin/sh\nexec cat\n" });
+    noyau = await startIsolatedNoyau({ claudeScript: IDLE_CLI });
   });
   test.afterAll(async () => { await noyau?.stop(); });
 

@@ -3,7 +3,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { test, expect } from "@playwright/test";
-import { startIsolatedNoyau } from "./isolated-noyau.mjs";
+import { LISTENING_CLI, startIsolatedNoyau } from "./isolated-noyau.mjs";
 import { auditUi } from "./ui-audit.mjs";
 import { shotPath } from "./helpers/shots.mjs";
 
@@ -23,12 +23,11 @@ const BOOK = {
   ],
 };
 // The agent only records what it is told.
-const AGENT = "#!/bin/sh\nwhile IFS= read -r line; do printf '%s\\n' \"$line\" >> \"$HOME/agent-input.log\"; done\n";
 
 test("a killed agent and a restarted server resume at the first unchecked step, and a step done by hand moves the run on", async ({ browser }) => {
   const catalog = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-ck-catalog-"));
   await fs.writeFile(path.join(catalog, "ck.json"), JSON.stringify(BOOK));
-  const noyau = await startIsolatedNoyau({ claudeScript: AGENT, env: { NOYAU_PLAYBOOKS_DIR: catalog, NOYAU_PLAYBOOK_TICK_MS: "1000", NOYAU_PLAYBOOK_IDLE_MS: "4000", NOYAU_PLAYBOOK_STUCK_MS: "9000" } });
+  const noyau = await startIsolatedNoyau({ claudeScript: LISTENING_CLI, env: { NOYAU_PLAYBOOKS_DIR: catalog, NOYAU_PLAYBOOK_TICK_MS: "1000", NOYAU_PLAYBOOK_IDLE_MS: "4000", NOYAU_PLAYBOOK_STUCK_MS: "9000" } });
   const context = await browser.newContext({ ignoreHTTPSErrors: true, serviceWorkers: "block", viewport: { width: 1280, height: 860 } });
   const heard = () => fs.readFile(path.join(noyau.directory, "agent-input.log"), "utf8").catch(() => "");
   try {

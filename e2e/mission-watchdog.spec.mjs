@@ -3,7 +3,7 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { test, expect } from "@playwright/test";
-import { startIsolatedNoyau } from "./isolated-noyau.mjs";
+import { LISTENING_CLI, startIsolatedNoyau } from "./isolated-noyau.mjs";
 import { auditUi } from "./ui-audit.mjs";
 import { shotPath } from "./helpers/shots.mjs";
 
@@ -13,10 +13,9 @@ test.use({ ignoreHTTPSErrors: true, serviceWorkers: "block" });
 test.setTimeout(120_000);
 
 // The agent only records what it is told.
-const AGENT = "#!/bin/sh\nwhile IFS= read -r line; do printf '%s\\n' \"$line\" >> \"$HOME/agent-input.log\"; done\n";
 
 test("an idle agent is nudged, a blocked feature asks the founder, and the answer reaches the agent", async ({ browser }) => {
-  const noyau = await startIsolatedNoyau({ claudeScript: AGENT, env: { NOYAU_MISSION_TICK_MS: "1000", NOYAU_MISSION_IDLE_MS: "4000", NOYAU_MISSION_STALL_MS: "3600000" } });
+  const noyau = await startIsolatedNoyau({ claudeScript: LISTENING_CLI, env: { NOYAU_MISSION_TICK_MS: "1000", NOYAU_MISSION_IDLE_MS: "4000", NOYAU_MISSION_STALL_MS: "3600000" } });
   const context = await browser.newContext({ ignoreHTTPSErrors: true, serviceWorkers: "block", viewport: { width: 1280, height: 860 } });
   const heard = () => fs.readFile(path.join(noyau.directory, "agent-input.log"), "utf8").catch(() => "");
   try {

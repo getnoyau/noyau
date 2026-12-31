@@ -7,7 +7,7 @@ import path from "node:path";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { test, expect } from "@playwright/test";
-import { startIsolatedNoyau } from "./isolated-noyau.mjs";
+import { LISTENING_CLI, startIsolatedNoyau } from "./isolated-noyau.mjs";
 import { auditUi } from "./ui-audit.mjs";
 
 const exec = promisify(execFile);
@@ -15,12 +15,11 @@ test.use({ ignoreHTTPSErrors: true, serviceWorkers: "block" });
 test.describe.configure({ mode: "serial" });
 
 // The agent only records what it is told.
-const AGENT = "#!/bin/sh\nwhile IFS= read -r line; do printf '%s\\n' \"$line\" >> \"$HOME/agent-input.log\"; done\n";
 let noyau;
 
 test.beforeAll(async () => {
   test.setTimeout(90_000);
-  noyau = await startIsolatedNoyau({ claudeScript: AGENT });
+  noyau = await startIsolatedNoyau({ claudeScript: LISTENING_CLI });
 });
 test.afterAll(async () => { await noyau?.stop(); });
 

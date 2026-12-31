@@ -6,7 +6,7 @@ import path from "node:path";
 import { chromium, test, expect } from "@playwright/test";
 import { providePluginSdk } from "../apps/server/plugins/installer.js";
 import { ACCESS_SERVICES } from "../packages/shared/access-services.js";
-import { startIsolatedNoyau } from "./isolated-noyau.mjs";
+import { readyCli, startIsolatedNoyau } from "./isolated-noyau.mjs";
 import { auditUi } from "./ui-audit.mjs";
 import { shotPath } from "./helpers/shots.mjs";
 
@@ -177,7 +177,7 @@ for (const [service, fake] of Object.entries(SERVICES)) test(`dry run: the agent
   const address = `http://127.0.0.1:${site.address().port}`;
   // The server has its own home: its browser is the one installed for the tests.
   const browsers = path.resolve(chromium.executablePath(), "../../..");
-  const noyau = await startIsolatedNoyau({ env: { PLAYWRIGHT_BROWSERS_PATH: browsers }, claudeScript: "#!/bin/sh\nexec node \"$HOME/agent.mjs\" \"$@\"\n", files: { "agent.mjs": AGENT(address, { entry, field, isExtended: fake.isExtended }), "fake-api.mjs": FAKE_API(fake, crypto.createHash("sha256").update(key).digest("hex")) } });
+  const noyau = await startIsolatedNoyau({ env: { PLAYWRIGHT_BROWSERS_PATH: browsers }, claudeScript: readyCli('exec node "$HOME/agent.mjs" "$@"'), files: { "agent.mjs": AGENT(address, { entry, field, isExtended: fake.isExtended }), "fake-api.mjs": FAKE_API(fake, crypto.createHash("sha256").update(key).digest("hex")) } });
   const context = await browser.newContext({ ignoreHTTPSErrors: true, serviceWorkers: "block", viewport: { width: 1280, height: 900 } });
   try {
     await noyau.login(context);
@@ -287,7 +287,7 @@ test("dry run: the playbook connects an existing YouTube channel to Social and r
   const { entry, field } = ACCESS_SERVICES.youtube;
   const site = await fakeSite(key, null, {});
   const address = `http://127.0.0.1:${site.address().port}`;
-  const noyau = await startIsolatedNoyau({ env: { PLAYWRIGHT_BROWSERS_PATH: path.resolve(chromium.executablePath(), "../../..") }, claudeScript: "#!/bin/sh\nexec node \"$HOME/agent.mjs\" \"$@\"\n", files: { "agent.mjs": AGENT(address, { entry, field, login: "YOUTUBE_ATLAS" }), "fake-api.mjs": FAKE_API(fake, crypto.createHash("sha256").update(key).digest("hex")) } });
+  const noyau = await startIsolatedNoyau({ env: { PLAYWRIGHT_BROWSERS_PATH: path.resolve(chromium.executablePath(), "../../..") }, claudeScript: readyCli('exec node "$HOME/agent.mjs" "$@"'), files: { "agent.mjs": AGENT(address, { entry, field, login: "YOUTUBE_ATLAS" }), "fake-api.mjs": FAKE_API(fake, crypto.createHash("sha256").update(key).digest("hex")) } });
   const context = await browser.newContext({ ignoreHTTPSErrors: true, serviceWorkers: "block", viewport: { width: 1280, height: 900 } });
   try {
     await noyau.login(context);

@@ -8,10 +8,9 @@ import { expect, test } from "@playwright/test";
 import { operateInTab } from "../apps/chrome-extension/src/lend.js";
 import { agentToken } from "../apps/server/agent-tokens.js";
 import { startFakeChrome } from "./helpers/fake-chrome.mjs";
-import { TOKEN, startIsolatedNoyau } from "./isolated-noyau.mjs";
+import { LISTENING_CLI, TOKEN, startIsolatedNoyau } from "./isolated-noyau.mjs";
 
 const exec = promisify(execFile);
-const AGENT = "#!/bin/sh\nwhile IFS= read -r line; do printf '%s\\n' \"$line\" >> \"$HOME/agent-input.log\"; done\n";
 const TEXTS = ["Running each agent in its own worktree stopped the merge conflicts for us, even with five at once.", "Try a lock file around the test suite: two parallel runs were fighting for the same port on our side."];
 
 // A made-up X: a menu with the accounts signed in, and one in front.
@@ -28,7 +27,7 @@ function show(url, _chrome, page) {
 
 test("two projects comment from one Chrome: each with its account, one after the other, and the first account comes back", async ({ browser }) => {
   test.setTimeout(120_000);
-  const noyau = await startIsolatedNoyau({ claudeScript: AGENT });
+  const noyau = await startIsolatedNoyau({ claudeScript: LISTENING_CLI });
   let chrome;
   try {
     const context = await browser.newContext({ ignoreHTTPSErrors: true, serviceWorkers: "block" });

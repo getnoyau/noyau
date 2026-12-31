@@ -10,7 +10,7 @@ import { promisify } from "node:util";
 import { expect, test } from "@playwright/test";
 import { agentToken } from "../apps/server/agent-tokens.js";
 import { COMMENTS, POSTS, QUESTION, TITLES, commentPath, shownName, startSite } from "../apps/server/screen-control/page-contract/site.js";
-import { TOKEN, startIsolatedNoyau } from "./isolated-noyau.mjs";
+import { LISTENING_CLI, TOKEN, startIsolatedNoyau } from "./isolated-noyau.mjs";
 import { auditUi } from "./ui-audit.mjs";
 
 const exec = promisify(execFile);
@@ -18,7 +18,6 @@ const has = (binary) => { try { execFileSync("which", [binary], { stdio: "ignore
 test.skip(process.platform !== "linux" || !["Xvfb", "google-chrome", "dbus-daemon", "openssl"].every(has), "needs Xvfb, Chrome, D-Bus and openssl");
 
 const EMAIL = "founder@example.com";
-const AGENT = "#!/bin/sh\nwhile IFS= read -r line; do printf '%s\\n' \"$line\" >> \"$HOME/agent-input.log\"; done\n";
 const SCREENSHOT = `import gi, sys
 gi.require_version("Gdk", "3.0")
 from gi.repository import Gdk
@@ -61,7 +60,7 @@ for (const network of Object.keys(POSTS)) test(`own answers on the screen, ${net
   await fs.mkdir(runtime, { recursive: true, mode: 0o700 });
   const bus = await start("dbus-daemon", ["--session", "--nofork", "--print-address"], 1);
   const [model, site] = [await startModel(), await startSite()];
-  const noyau = await startIsolatedNoyau({ claudeScript: AGENT, env: { DISPLAY: display, XDG_RUNTIME_DIR: runtime, XAUTHORITY: "/dev/null", XDG_SESSION_TYPE: "x11", WAYLAND_DISPLAY: null, DBUS_SESSION_BUS_ADDRESS: bus, GTK_USE_PORTAL: "0", NOYAU_LLM_PROXY_URL: model.url } });
+  const noyau = await startIsolatedNoyau({ claudeScript: LISTENING_CLI, env: { DISPLAY: display, XDG_RUNTIME_DIR: runtime, XAUTHORITY: "/dev/null", XDG_SESSION_TYPE: "x11", WAYLAND_DISPLAY: null, DBUS_SESSION_BUS_ADDRESS: bus, GTK_USE_PORTAL: "0", NOYAU_LLM_PROXY_URL: model.url } });
   const context = await browser.newContext({ ignoreHTTPSErrors: true, serviceWorkers: "block", viewport: { width: 1280, height: 900 } });
   const shoot = (name) => exec("python3", ["-c", SCREENSHOT, info.outputPath(`${name}.png`)], { env: { ...process.env, DISPLAY: display } }).catch(() => {});
   try {

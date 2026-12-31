@@ -10,14 +10,13 @@ import { promisify } from "node:util";
 import { test, expect } from "@playwright/test";
 import { startFakeChrome } from "./helpers/fake-chrome.mjs";
 import { onPageError } from "./helpers/page-errors.mjs";
-import { startIsolatedNoyau } from "./isolated-noyau.mjs";
+import { LISTENING_CLI, startIsolatedNoyau } from "./isolated-noyau.mjs";
 import { auditUi } from "./ui-audit.mjs";
 
 const exec = promisify(execFile);
 test.use({ ignoreHTTPSErrors: true, serviceWorkers: "block" });
 test.describe.configure({ mode: "serial" });
 
-const AGENT = "#!/bin/sh\nwhile IFS= read -r line; do printf '%s\\n' \"$line\" >> \"$HOME/agent-input.log\"; done\n";
 // Without a known account Noyau proposes to connect it: a typed name is the second way.
 const typeName = async (networks, label, name) => {
   await networks.getByRole("button", { name: "Type the name instead" }).click();
@@ -69,7 +68,7 @@ test.beforeAll(async () => {
   await new Promise((resolve) => fakeApi.listen(0, "127.0.0.1", resolve));
   const fakeOrigin = `http://127.0.0.1:${fakeApi.address().port}`;
   noyau = await startIsolatedNoyau({
-    claudeScript: AGENT,
+    claudeScript: LISTENING_CLI,
     env: { NOYAU_YOUTUBE_API_ORIGIN: fakeOrigin, NOYAU_FACEBOOK_API_ORIGIN: fakeOrigin, NOYAU_GOOGLE_TOKEN_URL: `${fakeOrigin}/token`, NOYAU_LLM_PROXY_URL: `${fakeOrigin}/v1/chat/completions` },
   });
 });
@@ -655,7 +654,7 @@ test("with nothing to check its comments, a network that sends by itself says it
   // Its own server: no model proxy, and a Claude CLI that answers nothing.
   const origin = `http://127.0.0.1:${fakeApi.address().port}`;
   const alone = await startIsolatedNoyau({
-    claudeScript: AGENT,
+    claudeScript: LISTENING_CLI,
     env: { NOYAU_YOUTUBE_API_ORIGIN: origin, NOYAU_GOOGLE_TOKEN_URL: `${origin}/token`, NOYAU_LLM_PROXY_URL: "http://127.0.0.1:9/v1/chat/completions" },
   });
   try {

@@ -44,6 +44,14 @@ async function linkAppTree(directory, dist) {
   return root;
 }
 
+// A fake agent CLI that starts like a real one: it gives its version and shows the footer of a ready interface. The creation of an agent
+// waits for one, 15 s at most (watchLaunch in apps/server/tmux.js): a fake that shows nothing costs these 15 s
+// each time. e2e/agent-silent-cli.spec.mjs covers that wait.
+export const readyCli = (body) => `#!/bin/sh\n[ "$1" = --version ] && { echo "9.9.9 (fake)"; exit 0; }\nprintf '? for shortcuts\\n'\n${body}\n`;
+export const IDLE_CLI = readyCli("exec cat");
+/** Writes each line it gets to ~/agent-input.log. */
+export const LISTENING_CLI = readyCli('while IFS= read -r line; do printf "%s\\n" "$line" >> "$HOME/agent-input.log"; done');
+
 // Always random free ports: a fixed one lets two runs on the same machine share a server and its data.
 // dist : build folder to serve instead of the repo's, for a test that modifies it (every other server reads the repo's dist/).
 // isolateNode : the server runs on a hard link of node in the temporary folder, because engine detection also looks next to node (the machine's npm -g tools).
