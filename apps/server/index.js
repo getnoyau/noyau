@@ -1148,8 +1148,13 @@ const screenControl = new ScreenControl({
   // A session Noyau opened for a few seconds has no record to pause: its permission goes with it.
   onStopped: (sessionId) => { stopAnswer(sessionId); noyauBrowserSessions.delete(sessionId); },
   // Nothing to supervise: fixed steps the person just asked for, that type nothing.
-  getMode: (sessionId) => (noyauBrowserSessions.has(sessionId) ? "autonomous" : featureStore.get("computerControlModes")?.[sessionId]),
+  // Under any id this agent has had: a stricter mode of its own must hold after it changes engine.
+  getMode: (sessionId) => (noyauBrowserSessions.has(sessionId) ? "autonomous" : agentNames(sessionId).map((id) => featureStore.get("computerControlModes")?.[id]).find(Boolean)),
   getDefaultMode: () => featureStore.get("computerControl")?.defaultMode,
+  getDefaultGrant: () => featureStore.get("computerControl")?.defaultUnattended,
+  setDefaultGrant: (defaultUnattended) => featureStore.set("computerControl", { ...featureStore.get("computerControl"), defaultUnattended: defaultUnattended || undefined }),
+  // The owner's own agents that nobody outside can write to, even one allowed by its own setting or its project's.
+  isCovered: (sessionId) => { const entry = store.get(sessionId); return Boolean(entry) && !entry.archived && !screenReach(sessionId, entry); },
   saveMode: (sessionId, mode) => featureStore.set("computerControlModes", { ...(featureStore.get("computerControlModes") || {}), [sessionId]: mode }),
   chromeHolder: () => chromeLock.status(null).holder,
   nameOf: (sessionId) => store.get(sessionId)?.name,
@@ -2997,7 +3002,7 @@ const accessSetups = await new AccessSetupService({
 function sessionIdsOfAgent(agentId) {
   return Object.entries(store.all()).filter(([id, meta]) => !meta?.archived && (id === agentId || meta?.agentId === agentId || (meta?.agentAliases || []).includes(agentId) || meta?.migratedFrom === agentId)).map(([id]) => id);
 }
-const agentNames = (sessionId) => { const meta = store.get(sessionId); return [sessionId, meta?.agentId, meta?.migratedFrom, ...(meta?.agentAliases || [])].filter(Boolean); };
+function agentNames(sessionId) { const meta = store.get(sessionId); return [sessionId, meta?.agentId, meta?.migratedFrom, ...(meta?.agentAliases || [])].filter(Boolean); }
 const isCreatingKey = (sessionId) => agentNames(sessionId).some((id) => accessSetups.isCreating(id, store.get(sessionId)?.projectId));
 app.use("/api/agent/access-setups", agentAccessSetupRoutes({
   setups: accessSetups,

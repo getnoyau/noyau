@@ -9,6 +9,7 @@ import { NO_PICTURES } from "./mission-browser.js";
 import { MODES, needsPlan } from "../screen-control/session.js";
 import { pausedMessage, screenOffAgents } from "../screen-control/pause.js";
 import { ENDED_UNANSWERED } from "../screen-control/confirm.js";
+import { UNATTENDED } from "../screen-control/unattended.js";
 import { NEEDS_ENABLE } from "../screen-control/manager.js";
 import { httpError } from "../http-error.js";
 import { isSignedInPerson } from "../http/signed-in-person.js";
@@ -81,6 +82,17 @@ export function screenControlRoutes({ isCreatingKey = () => false, sendGuard = n
     .filter(([id, entry]) => (entry.profileId || primaryProfileId) === primaryProfileId && !entry.archived && screenControl.unaskedOf(id))
     .map(([sessionId]) => ({ sessionId, ...screenControl.unaskedOf(sessionId) }));
 
+  // Which agents the default "Full autonomy" reaches, and those a mode of their own keeps out of it.
+  const defaultReach = () => {
+    const agents = Object.entries(store.all?.() || {}).filter(([id, entry]) => (entry.profileId || primaryProfileId) === primaryProfileId && !entry.archived && screenControl.isEnabled(id) && screenControl.isCovered(id)).map(([id]) => id);
+    const ownMode = agents.filter((id) => screenControl.getMode(id)).length;
+    return { agents: agents.length - ownMode, ownMode };
+  };
+  const defaultView = () => {
+    const grant = screenControl.defaultGrant();
+    return { defaultMode: grant ? UNATTENDED : getDefaultMode(), defaultReach: defaultReach(), ...(grant ? { defaultUnattended: { untilMs: grant.untilMs, pays: grant.pays } } : {}) };
+  };
+
   const overview = async (sessionId) => {
     const session = screenControl.get(sessionId);
     return { enabled: screenControl.isEnabled(sessionId), paused: screenControl.isPaused(sessionId), source: permissionOf(sessionId), mode: screenControl.modeOf(sessionId), unattended: unattendedOf(sessionId), ...screenControl.availability(), open: Boolean(session), state: session?.state() || null, planApproved: screenControl.cardsOf(sessionId)?.planApproved === true };
@@ -99,7 +111,7 @@ export function screenControlRoutes({ isCreatingKey = () => false, sendGuard = n
     const active = isOwner(request) ? screenControl.active() : null;
     const requests = isOwner(request) ? screenControl.pendingRequests().map(({ id, sessionId, need, paused }) => ({ id, sessionId, name: store.get(sessionId)?.name || "", ...(need ? { need } : {}), ...(paused ? { paused } : {}) })) : [];
     const { available, reason, message, masterEnabled } = screenControl.availability();
-    response.set("Cache-Control", "no-store").json({ active: active && { ...active, name: store.get(active.sessionId)?.name || "" }, plans: isOwner(request) ? screenControl.waitingPlans().map((plan) => ({ ...plan, name: store.get(plan.sessionId)?.name || "" })) : [], ...(isOwner(request) ? { computer: { available, reason, message, enabled: masterEnabled, allAgents: isAllAgents(), defaultMode: getDefaultMode(), requests, unasked: unaskedAgents(), off: screenOffAgents(store.all?.() || {}, primaryProfileId).map((agent) => (screenControl.unsaved.has(agent.sessionId) ? { ...agent, unsaved: true } : agent)), ...missingSetup({ available, reason, masterEnabled, hasRequest: requests.length > 0 }), ...(helperApp ? { hasHelperApp: true } : {}), ...(alerts?.failure() ? { alertsBroken: true } : {}) } } : {}) });
+    response.set("Cache-Control", "no-store").json({ active: active && { ...active, name: store.get(active.sessionId)?.name || "" }, plans: isOwner(request) ? screenControl.waitingPlans().map((plan) => ({ ...plan, name: store.get(plan.sessionId)?.name || "" })) : [], ...(isOwner(request) ? { computer: { available, reason, message, enabled: masterEnabled, allAgents: isAllAgents(), ...defaultView(), requests, unasked: unaskedAgents(), off: screenOffAgents(store.all?.() || {}, primaryProfileId).map((agent) => (screenControl.unsaved.has(agent.sessionId) ? { ...agent, unsaved: true } : agent)), ...missingSetup({ available, reason, masterEnabled, hasRequest: requests.length > 0 }), ...(helperApp ? { hasHelperApp: true } : {}), ...(alerts?.failure() ? { alertsBroken: true } : {}) } } : {}) });
   });
 
   // The owner tries this computer's notification, from Settings.
@@ -172,7 +184,7 @@ export function screenControlRoutes({ isCreatingKey = () => false, sendGuard = n
           else screenControl.settleRequest(item.sessionId, "enabled");
         }
       } else {
-        await screenControl.endEveryUnattended();
+        await screenControl.endUnattendedEverywhere();
         await screenControl.closeAll();
       }
       audit(isEnabled ? "screen-control.master-enable" : "screen-control.master-disable", { profileId: request.profile.id });
@@ -207,9 +219,34 @@ export function screenControlRoutes({ isCreatingKey = () => false, sendGuard = n
       const mode = String(request.body?.mode || "");
       if (!MODES.includes(mode)) throw httpError(`Mode is one of: ${MODES.join(", ")}.`, 400);
       await setDefaultMode(mode);
+      await screenControl.endDefaultUnattended();
       screenControl.followDefaultMode();
       audit("screen-control.default-mode", { profileId: request.profile.id, mode });
-      response.set("Cache-Control", "no-store").json({ defaultMode: mode });
+      response.set("Cache-Control", "no-store").json(defaultView());
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // "Full autonomy (unsafe)" as the default mode: given like the one of a single agent, below, and a payment always asks.
+  router.put("/api/screen-control/unattended", async (request, response, next) => {
+    try {
+      if (!isOwner(request) || !isSignedInPerson(request)) throw httpError("Only the computer owner, signed in to Noyau, turns on full autonomy.", 403);
+      const { duration, confirmed: isConfirmed } = request.body || {};
+      if (isConfirmed !== true) throw httpError("Confirm what will no longer be asked.", 400);
+      await screenControl.allowDefaultUnattended({ duration });
+      audit("screen-control.unattended-default", { profileId: request.profile.id, duration: duration || "1h", ...defaultReach() });
+      response.set("Cache-Control", "no-store").json(defaultView());
+    } catch (error) {
+      next(error);
+    }
+  });
+  router.delete("/api/screen-control/unattended", async (request, response, next) => {
+    try {
+      if (!isOwner(request)) throw httpError("Screen control is reserved for the computer owner.", 403);
+      await screenControl.endUnattendedEverywhere();
+      audit("screen-control.unattended-end-all", { profileId: request.profile.id });
+      response.set("Cache-Control", "no-store").json(defaultView());
     } catch (error) {
       next(error);
     }
@@ -382,6 +419,7 @@ export function screenControlRoutes({ isCreatingKey = () => false, sendGuard = n
     return overview(sessionId);
   }));
   router.delete("/api/sessions/:id/screen/unattended", handle("user", async ({ request, sessionId }) => {
+    screenControl.leaveDefault([sessionId]);
     await screenControl.endUnattended(sessionId);
     audit("screen-control.unattended-end", { profileId: request.profile.id, sessionId });
     return overview(sessionId);

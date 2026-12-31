@@ -5,12 +5,14 @@ import React, { useCallback, useEffect, useState } from "react";
 import { AppIcon } from "../app-icon.jsx";
 import { tr } from "../i18n.js";
 import { SettingSwitch } from "../shell/setting-switch.jsx";
+import { Button } from "../ui/button.jsx";
 import { OffAgents } from "./off-agents.jsx";
 import { ScreenHelper } from "./screen-helper.jsx";
 import { SetupDialog } from "./setup-dialog.jsx";
 import { errorKey, NEED_KEYS, needOfHelper, commandIn, unavailableKey } from "./setup-steps.js";
 import { SETUP_EVENT, takeSetupRequest, useComputer } from "./setup-store.js";
-import { ModeSelect } from "./supervision.jsx";
+import { ModeSelect, unattendedLine } from "./supervision.jsx";
+import { reachLine } from "./unattended.jsx";
 import "./screen-control.css";
 import { stopKeyName } from "./stop-keys.js";
 
@@ -48,7 +50,16 @@ export function ComputerControlSettings({ api }) {
     setError("");
     try {
       await api("/api/screen-control/default-mode", { method: "PUT", body: JSON.stringify({ mode }) });
-      setComputer((current) => ({ ...current, defaultMode: mode }));
+      setComputer((current) => ({ ...current, defaultMode: mode, defaultUnattended: null }));
+    } catch (failure) {
+      setError(tr(errorKey(failure)));
+    }
+  }
+  async function endUnattended() {
+    setError("");
+    try {
+      await api("/api/screen-control/unattended", { method: "DELETE" });
+      refresh();
     } catch (failure) {
       setError(tr(errorKey(failure)));
     }
@@ -100,9 +111,15 @@ export function ComputerControlSettings({ api }) {
       <span className="setting-symbol"><AppIcon name="eye" /></span>
       <div>
         <strong>{tr("screenControl.defaultModeTitle")}</strong>
-        <small>{tr("screenControl.defaultModeHint")}</small>
+        <small>{tr("screenControl.defaultModeAbout")}</small>
+        {computer.defaultUnattended && (
+          <span className="nyds-default-unattended" data-testid="screen-unattended-default">
+            <small>{unattendedLine(computer.defaultUnattended)} {reachLine(computer.defaultReach)}</small>
+            <Button variant="danger" onClick={endUnattended} data-testid="screen-unattended-end-all">{tr("screenControl.unattendedDefault.endAll")}</Button>
+          </span>
+        )}
       </div>
-      <ModeSelect mode={computer.defaultMode} isBusy={!computer.enabled && computer.defaultMode !== "autonomous"} onChange={saveDefaultMode} label={tr("screenControl.defaultModeTitle")} testId="screen-control-default-mode" />
+      <ModeSelect mode={computer.defaultMode} agent={{ reach: computer.defaultReach || { agents: 0, ownMode: 0 }, onDone: refresh }} isBusy={!computer.enabled && computer.defaultMode !== "autonomous"} onChange={saveDefaultMode} label={tr("screenControl.defaultModeTitle")} testId="screen-control-default-mode" />
     </article>
     {isSetupOpen && <SetupDialog api={api} onClose={() => { setSetupOpen(false); refresh(); }} onChange={refresh} />}
     </>

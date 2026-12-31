@@ -6,7 +6,7 @@ import { AdminAudit } from "../admin-audit.js";
 import { pickDriver, UNAVAILABLE, DRIVERS } from "./drivers.js";
 import { MODES, PLAN_NEEDED, ScreenSession } from "./session.js";
 import { memoryPauses, OFF_MESSAGE, pausedMessage } from "./pause.js";
-import { UNATTENDED, isGrantValid, memoryGrants, newGrant } from "./unattended.js";
+import { UNATTENDED, isGrantValid, memoryGrants, newDefaultGrant, newGrant, validDefaultGrant } from "./unattended.js";
 import { httpError } from "../http-error.js";
 
 const IDLE_CLOSE_MS = 2 * 60_000;
@@ -41,8 +41,9 @@ export class ScreenControl {
   // chromeHolder(): the agent driving Chrome now, which owns the same mouse; openPage(sessionId, url): see ScreenSession.
   // isMasterOn(): the computer owner's global "Computer control" option (off by default); canRequest(sessionId): this
   // agent may ask for it (an agent the owner stopped may not).
-  constructor({ dataDir, isEnabled, isMasterOn = () => true, canRequest = () => true, pauses = memoryPauses(), grants = memoryGrants(), onStopped = () => {}, chromeHolder = () => null, openPage = null, pick = pickDriver, nameOf = () => "", getMode = null, saveMode = () => {}, getDefaultMode = () => null, setupNeed = null, onKept = null, onActionStopped = () => {}, now = () => Date.now(), presenceCheckMs = PRESENCE_CHECK_MS, probeTimeoutMs = PROBE_TIMEOUT_MS }) {
-    Object.assign(this, { root: path.join(dataDir, "screen-control"), isEnabled, isMasterOn, canRequest, pauses, grants, onStopped, chromeHolder, openPage, pick, nameOf, saveMode, getDefaultMode, setupNeed, now, presenceCheckMs, probeTimeoutMs, onKept, onActionStopped });
+  // getDefaultGrant, setDefaultGrant(grant): "Full autonomy" as the default mode; isCovered(sessionId): the default may reach this agent.
+  constructor({ dataDir, isEnabled, isMasterOn = () => true, canRequest = () => true, pauses = memoryPauses(), grants = memoryGrants(), onStopped = () => {}, chromeHolder = () => null, openPage = null, pick = pickDriver, nameOf = () => "", getMode = null, saveMode = () => {}, getDefaultMode = () => null, getDefaultGrant = () => null, setDefaultGrant = async () => {}, isCovered = () => false, setupNeed = null, onKept = null, onActionStopped = () => {}, now = () => Date.now(), presenceCheckMs = PRESENCE_CHECK_MS, probeTimeoutMs = PROBE_TIMEOUT_MS }) {
+    Object.assign(this, { root: path.join(dataDir, "screen-control"), isEnabled, isMasterOn, canRequest, pauses, grants, onStopped, chromeHolder, openPage, pick, nameOf, saveMode, getDefaultMode, getDefaultGrant, setDefaultGrant, isCovered, setupNeed, now, presenceCheckMs, probeTimeoutMs, onKept, onActionStopped });
     this.alerted = new Set();
     // Pauses the disk refused: they hold in memory, and the person is told until they are saved.
     this.unsaved = new Set();
@@ -79,10 +80,44 @@ export class ScreenControl {
     for (const sessionId of this.sessionIds()) this.cardsOf(sessionId).followMode(this.modeOf(sessionId));
   }
 
-  // "Full autonomy" while it lasts, else null.
+  // "Full autonomy" while it lasts, else null: given to this agent, or the owner's default for an agent without a mode of its own.
   grantOf(sessionId) {
+    return this.ownGrantOf(sessionId) || (this.getMode(sessionId) ? null : this.defaultGrantFor(sessionId));
+  }
+
+  ownGrantOf(sessionId) {
     const grant = this.grants.get(sessionId);
     return isGrantValid(grant, sessionId, this.now()) ? grant : null;
+  }
+
+  defaultGrant() {
+    return validDefaultGrant(this.getDefaultGrant(), this.now());
+  }
+
+  // Looked up at each action: an agent that loses the screen, or that others can now write to, loses it at once.
+  defaultGrantFor(sessionId) {
+    const grant = this.defaultGrant();
+    return grant && this.isMasterOn() && this.isEnabled(sessionId) && this.isCovered(sessionId) ? grant : null;
+  }
+
+  async allowDefaultUnattended(choice) {
+    const grant = newDefaultGrant(choice, this.now());
+    if (!this.isMasterOn()) throw httpError("Turn on computer control first.", 409);
+    await this.setDefaultGrant(grant);
+    this.followDefaultMode();
+    return this.defaultGrant();
+  }
+
+  async endDefaultUnattended() {
+    if (!this.getDefaultGrant()) return;
+    const saved = this.setDefaultGrant(null);
+    this.followDefaultMode();
+    await saved;
+  }
+
+  // One tap: the default and every agent it was given to one by one.
+  async endUnattendedEverywhere() {
+    await Promise.all([this.endDefaultUnattended(), this.endEveryUnattended()]);
   }
 
   // Never through setMode(), which voice, playbooks and the default mode use: only the owner's confirmed choice comes here.
@@ -113,6 +148,14 @@ export class ScreenControl {
   // What each agent did without asking, once its screen is closed.
   unaskedOf(sessionId) {
     return this.sessions.has(sessionId) ? null : this.grants.done(sessionId);
+  }
+
+  // These agents no longer follow the default "Full autonomy": the mode under it becomes their own.
+  leaveDefault(sessionIds) {
+    for (const id of sessionIds.filter((item) => !this.getMode(item) && this.defaultGrantFor(item))) {
+      this.modes.set(id, this.defaultMode());
+      this.saveMode(id, this.defaultMode());
+    }
   }
 
   setMode(sessionId, mode) {
@@ -510,7 +553,9 @@ export class ScreenControl {
   // is touched.
   async stop(sessionId) {
     // Someone who stops an agent does not expect it to come back acting without asking.
-    const ended = this.endEveryUnattended((id) => id === sessionId || this.pauses.childrenOf?.(sessionId).includes(id));
+    const stopped = [sessionId, ...(this.pauses.childrenOf?.(sessionId) || [])];
+    this.leaveDefault(stopped);
+    const ended = this.endEveryUnattended((id) => stopped.includes(id));
     const others = (this.pauses.childrenOf?.(sessionId) || []).filter((child) => !this.isPaused(child));
     const atMs = this.now();
     const saved = [sessionId, ...others].map((id) => {
@@ -551,7 +596,9 @@ export class ScreenControl {
   sweep() {
     for (const id of this.unsaved) void this.pause(id, this.pauses.get(id));
     // Also when the permission itself was taken back: given again later, it must not bring this mode with it.
-    void this.endEveryUnattended((id) => !this.grantOf(id) || !this.isEnabled(id)).catch((error) => console.warn(`[screen-control] end of full autonomy not saved: ${error.message}`));
+    const warn = (error) => console.warn(`[screen-control] end of full autonomy not saved: ${error.message}`);
+    void this.endEveryUnattended((id) => !this.ownGrantOf(id) || !this.isEnabled(id)).catch(warn);
+    if (!this.defaultGrant()) void this.endDefaultUnattended().catch(warn);
     for (const session of [...this.sessions.values()]) {
       session.grant();
       if (session.controller !== "agent") continue;

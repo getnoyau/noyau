@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // "Full autonomy (unsafe)": for a limited time, one agent deletes, publishes, signs in and changes system settings without a
-// card. It lies over the agent's own mode, which comes back when it ends. Only the signed-in owner gives it (routes/screen-control.js).
+// card. It lies over the agent's own mode, which comes back when it ends. Only the signed-in owner gives it (routes/screen-control.js),
+// to one agent or as the default of all their agents.
 import { httpError } from "../http-error.js";
 
 export const UNATTENDED = "unattended";
@@ -23,7 +24,16 @@ export function newGrant(sessionId, { duration = "1h", pays = false } = {}, now 
   return { sessionId, atMs: now, untilMs: durationMs === null ? null : now + durationMs, pays: pays === true };
 }
 
-export const isGrantValid = (grant, sessionId, now) => Boolean(grant) && grant.sessionId === sessionId && (grant.untilMs === null || now < grant.untilMs);
+const isInTime = (grant, now) => grant.untilMs === null || now < grant.untilMs;
+export const isGrantValid = (grant, sessionId, now) => Boolean(grant) && grant.sessionId === sessionId && isInTime(grant, now);
+
+// For every agent without a mode of its own (manager.js says which): a payment always asks, whatever is sent or stored.
+export function newDefaultGrant({ duration } = {}, now = Date.now()) {
+  const { atMs, untilMs } = newGrant(null, { duration }, now);
+  return { atMs, untilMs };
+}
+
+export const validDefaultGrant = (grant, now) => (grant && Number.isFinite(grant.atMs) && isInTime(grant, now) ? { untilMs: grant.untilMs, pays: false, isDefault: true } : null);
 
 const addKind = (done, kind) => ({ count: (done?.count || 0) + 1, kinds: { ...done?.kinds, [kind]: (done?.kinds?.[kind] || 0) + 1 } });
 

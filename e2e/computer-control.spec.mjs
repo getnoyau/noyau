@@ -9,7 +9,7 @@ const VIEWPORTS = [{ name: "desktop", width: 1280, height: 800 }, { name: "phone
 
 // The server side of the option: off by default, one pending request, then enabled or denied.
 async function mockServer(page, { available = true, confirm = null, active = null, plans = [] } = {}) {
-  const server = { active, plans, modes: [], stopped: 0, enabled: false, allAgents: false, defaultMode: "supervised", requests: confirm ? [] : [{ id: "enable-1", sessionId: "atlas-agent", name: "Atlas checkout" }], puts: [], denies: [], answers: [], confirm };
+  const server = { active, plans, modes: [], stopped: 0, enabled: false, allAgents: false, defaultMode: "supervised", defaultReach: { agents: 6, ownMode: 1 }, requests: confirm ? [] : [{ id: "enable-1", sessionId: "atlas-agent", name: "Atlas checkout" }], puts: [], denies: [], answers: [], confirm };
   await page.route("**/api/**", (route) => {
     const request = route.request();
     const { pathname } = new URL(request.url());
@@ -27,15 +27,23 @@ async function mockServer(page, { available = true, confirm = null, active = nul
     }
     if (pathname === "/api/screen-control/default-mode") {
       server.defaultMode = request.postDataJSON().mode;
+      server.defaultUnattended = null;
       server.puts.push({ defaultMode: server.defaultMode });
       return json({ defaultMode: server.defaultMode });
+    }
+    if (pathname === "/api/screen-control/unattended") {
+      const body = request.method() === "PUT" ? request.postDataJSON() : null;
+      server.puts.push(body || { ended: true });
+      if (server.refusesUnattended) return json({ error: "Only the computer owner, signed in to Noyau, turns on full autonomy." }, 403);
+      Object.assign(server, body ? { defaultMode: "unattended", defaultUnattended: { untilMs: body.duration === "until-off" ? null : Date.now() + 3_600_000, pays: false } } : { defaultMode: "supervised", defaultUnattended: null });
+      return json({ defaultMode: server.defaultMode, defaultReach: server.defaultReach });
     }
     if (pathname.endsWith("/deny")) { server.denies.push(pathname); server.requests = []; return json({ ok: true }); }
     if (pathname.endsWith("/answer")) { server.answers.push([pathname, request.postDataJSON()]); server.confirm = null; server.plans = server.plans.filter((plan) => !pathname.includes(plan.confirm.id)); return json({ status: "approved" }); }
     if (pathname.endsWith("/screen/mode")) { const { mode } = request.postDataJSON(); server.modes.push(mode); server.active = { ...server.active, mode, pendingStop: null }; return json({ mode }); }
     if (pathname.endsWith("/screen/stop-action")) { server.stopped += 1; server.active = { ...server.active, pendingStop: null }; return json({ ok: true }); }
     if (server.active && pathname === "/api/screen-control") return json({ active: server.active, plans: server.plans, computer: { available, reason: null, message: "", enabled: true, requests: [] } });
-    if (pathname === "/api/screen-control") return json({ active: server.confirm && { sessionId: "atlas-agent", name: "Atlas checkout", controller: "agent", ask: null, confirm: server.confirm }, computer: { available, reason: available ? null : "no-display", message: available ? "" : "This computer has no screen session Noyau can control.", enabled: server.enabled, allAgents: server.allAgents, defaultMode: server.defaultMode, requests: server.requests } });
+    if (pathname === "/api/screen-control") return json({ active: server.confirm && { sessionId: "atlas-agent", name: "Atlas checkout", controller: "agent", ask: null, confirm: server.confirm }, computer: { available, reason: available ? null : "no-display", message: available ? "" : "This computer has no screen session Noyau can control.", enabled: server.enabled, allAgents: server.allAgents, defaultMode: server.defaultMode, defaultReach: server.defaultReach, defaultUnattended: server.defaultUnattended, requests: server.requests } });
     return json({});
   });
   return server;
@@ -103,7 +111,7 @@ for (const viewport of VIEWPORTS) {
     const mode = page.getByTestId("screen-control-default-mode");
     await expect(mode).toHaveValue("supervised");
     await expect(mode).toBeDisabled();
-    await expect(row).toContainText("Confirmation cards, captchas, codes and passwords wait for you in both.");
+    await expect(row).toContainText("Captchas, codes and passwords stay yours in all three.");
     await page.getByTestId("computer-control-setting").getByRole("switch").click();
     await mode.selectOption("autonomous");
     await expect(mode).toHaveValue("autonomous");
@@ -111,6 +119,48 @@ for (const viewport of VIEWPORTS) {
     await page.screenshot({ path: shotPath(`computer-control-default-mode-${viewport.name}.png`), animations: "disabled" });
     expect(server.puts).toEqual([{ enabled: true }, { defaultMode: "autonomous" }]);
   });
+
+  for (const theme of ["noyau", "light"]) {
+    test(`computer control ${viewport.name} ${theme}: Full autonomy as the default mode warns first, says whom it reaches, and ends in one tap`, async ({ page }) => {
+      await page.setViewportSize({ width: viewport.width, height: viewport.height });
+      const server = await mockServer(page);
+      Object.assign(server, { enabled: true, requests: [], refusesUnattended: true });
+      await page.goto(`/e2e/computer-control.html?theme=${theme}`);
+      const row = page.getByTestId("computer-control-default-mode");
+      const mode = page.getByTestId("screen-control-default-mode");
+      const dialog = page.getByRole("alertdialog");
+      const shoot = (state) => page.screenshot({ path: shotPath(`default-unattended-${state}-${viewport.name}-${theme}.png`), animations: "disabled" });
+
+      await mode.selectOption("unattended");
+      await expect(dialog).toContainText("Give all your agents full autonomy (unsafe)?");
+      await expect(dialog.getByTestId("screen-unattended-reach")).toHaveText("It applies to 6 agents now. 1 keeps its own mode.");
+      await expect(dialog.getByTestId("screen-unattended-pays")).toHaveCount(0);
+      await expect(mode).toHaveValue("supervised");
+      expect(await auditUi(page, { scope: ".nyds-unattended" })).toEqual([]);
+      await shoot("dialog");
+      await dialog.getByRole("button", { name: "Cancel" }).click();
+      expect(server.puts).toEqual([]);
+
+      await mode.selectOption("unattended");
+      await dialog.getByTestId("screen-unattended-confirm").click();
+      await expect(dialog.getByRole("alert")).toBeInViewport();
+      server.refusesUnattended = false;
+      await dialog.getByText("Until I turn it off").click();
+      await dialog.getByTestId("screen-unattended-confirm").click();
+      await expect(dialog).toHaveCount(0);
+      expect(server.puts.at(-1)).toEqual({ confirmed: true, duration: "until-off" });
+      await expect(mode).toHaveValue("unattended");
+      await expect(page.getByTestId("screen-unattended-default")).toContainText("Full autonomy until turned off. Only payments ask. It applies to 6 agents now. 1 keeps its own mode.");
+      expect(await auditUi(page, { scope: ".settings-list" })).toEqual([]);
+      await row.scrollIntoViewIfNeeded();
+      await shoot("on");
+
+      await page.getByTestId("screen-unattended-end-all").click();
+      await expect(mode).toHaveValue("supervised");
+      await expect(page.getByTestId("screen-unattended-default")).toHaveCount(0);
+      expect(server.puts.at(-1)).toEqual({ ended: true });
+    });
+  }
 
   test(`computer control ${viewport.name}: a headless computer is not offered the option`, async ({ page }) => {
     await page.setViewportSize({ width: viewport.width, height: viewport.height });

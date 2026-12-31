@@ -6,13 +6,13 @@ import { askUnattended } from "./unattended.jsx";
 
 const UNATTENDED = "unattended";
 
-// agent ({ sessionId, name, onDone }): this one agent's mode, so "Full autonomy" is offered; it opens its own confirmation.
-export function ModeSelect({ mode, isBusy, onChange, agent = null, label = tr("screenControl.mode"), testId = "screen-control-mode" }) {
+// agent ({ sessionId, name, onDone }, or { reach, onDone } for the default mode): "Full autonomy" opens its own confirmation.
+export function ModeSelect({ mode, isBusy, onChange, agent, label = tr("screenControl.mode"), testId = "screen-control-mode" }) {
   return (
     <select className="nyds-mode" value={mode || "supervised"} disabled={isBusy} onChange={(event) => (event.target.value === UNATTENDED ? askUnattended(agent) : onChange(event.target.value))} aria-label={label} title={tr("screenControl.modeHint")} data-testid={testId}>
       <option value="supervised">{tr("screenControl.modeSupervised")}</option>
       <option value="autonomous">{tr("screenControl.modeAutonomous")}</option>
-      {agent && <option value={UNATTENDED}>{tr("screenControl.modeUnattended")}</option>}
+      <option value={UNATTENDED}>{tr("screenControl.modeUnattended")}</option>
     </select>
   );
 }

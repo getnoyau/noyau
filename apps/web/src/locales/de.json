@@ -8182,7 +8182,6 @@
   "screenControl.allAgentsTitle": "Alle meine Agenten",
   "screenControl.allAgentsHint": "Jeder Ihrer Agenten darf den Bildschirm nutzen, ohne einzeln freigegeben zu werden. Ausgenommen: Shells, Agenten anderer Mitglieder, Agenten, denen andere schreiben können (Webhooks, geteilte Unterhaltungen, öffentliche Kommentare), und von Ihnen abgeschaltete. Sie können jeden jederzeit stoppen.",
   "screenControl.defaultModeTitle": "Standardmodus",
-  "screenControl.defaultModeHint": "Für Agenten, für die Sie keinen Modus gewählt haben, auch die der Playbooks. Überwacht: Sie genehmigen einen Plan, dann wird jede Aktion 3 Sekunden lang angezeigt. Autonom: kein Plan zu genehmigen. Bestätigungskarten, Captchas, Codes und Passwörter warten in beiden Fällen auf Sie.",
   "screenControl.fromAllHint": "Aktiv durch „Alle meine Agenten“ in den Einstellungen. Haken entfernen, um nur diesen Agenten zu stoppen.",
   "screenControl.settingTitle": "Computersteuerung",
   "screenControl.warning": "Agenten sehen den Bildschirm dieses Computers und nutzen Maus und Tastatur, mit Ihrem eigenen, angemeldeten Browser. Standardmäßig aus. Sie sehen alles live, können jederzeit übernehmen und mit Strg+{0}+Esc alles stoppen. Passwörter, Codes, Captchas, Zahlungen, Löschungen und öffentliche Beiträge warten immer auf Sie.",
