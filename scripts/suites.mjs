@@ -7,6 +7,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { asLightRun, withMachineLock } from "./machine-lock.mjs";
+import { isRunning } from "./suites-vm.mjs";
 import { runTied } from "./tied-process.mjs";
 import { agentsForBranch, connectSeconds, failureKeys, formatStatusLine, formatSummary, INTEGRATE_PREFIX, MAIN_BRANCH, parseLsRemote, parseWorktreeList } from "./suites-queue.mjs";
 
@@ -38,6 +39,7 @@ const USAGE = `Usage: node scripts/suites.mjs <command>
                          Run a command on ${HOST_NAME}, whatever its address; stdin and stdout go through.
                          A heavy one (npm test, build, install, Playwright) waits for the machine's lock.
                          --light: one or two Playwright workers or smoke.mjs, 10 minutes at most, beside a heavy run.
+  line                   What runs and what waits on ${HOST_NAME}, and since when. Answers at once.
   cancel <branch|all>    Drop a branch's queued job and stop it if it runs; all: every job.
   results [count]        Recent results as JSON.
   install [--local]      Install or update the runner on ${HOST_NAME}; --local also installs the poll unit here.`;
@@ -46,7 +48,7 @@ const USAGE = `Usage: node scripts/suites.mjs <command>
 const QUEUE_COMMANDS = ["status", "enqueue", "cancel", "results", "install"];
 const NO_QUEUE = `${HOST_NAME} starts for each run and has no job queue. State: node scripts/suites-vm.mjs status. Run something: node scripts/suites.mjs shell '<command>'. Test branches: node scripts/merge-queue.mjs prove <branch>.`;
 
-const commands = { status, shell, poll, watch, enqueue, cancel, results, install };
+const commands = { status, shell, line, poll, watch, enqueue, cancel, results, install };
 const [command, ...args] = process.argv.slice(2);
 if (!commands[command]) {
   console.error(USAGE);
@@ -76,6 +78,13 @@ async function shell(...words) {
   const script = (isLight ? words.slice(1) : words).join(" ");
   if (!script) throw new Error("shell needs a command");
   process.exitCode = await runTied("ssh", [...SSH_OPTIONS, HOST, isLight ? asLightRun(script) : withMachineLock(script)]);
+}
+
+// Never starts a machine that is stopped, never waits for the lock.
+function line() {
+  if (CONFIG.onDemand && !isRunning()) return console.log(`${HOST_NAME} is stopped: nothing runs, nothing waits.`);
+  const source = fs.readFileSync(path.join(import.meta.dirname, "machine-line.mjs"), "utf8");
+  process.exitCode = spawnSync("ssh", ["-o", "ConnectTimeout=5", ...SSH_OPTIONS, HOST, `${REMOTE_NODE} --input-type=module -`], { input: `${source}\nawait printLine();\n`, stdio: ["pipe", "inherit", "inherit"], timeout: 15_000 }).status ?? 1;
 }
 
 function results(count = "10") {

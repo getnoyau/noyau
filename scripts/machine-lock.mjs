@@ -21,20 +21,48 @@ const LIGHT_SPACING_SECONDS = 5;
 const PROOF_DRAIN_SECONDS = 180;
 const OPERATORS = "\n;&|()";
 // Words that only start the command written after them.
-const LAUNCHERS = new Set(["bash", "command", "do", "else", "env", "exec", "flock", "if", "ionice", "nice", "nohup", "npx", "setsid", "sg", "sh", "sudo", "then", "time", "timeout", "until", "while", "xargs", "xvfb-run", "{", "!"]);
+const LAUNCHERS = new Set(["bash", "command", "do", "else", "env", "eval", "exec", "flock", "if", "ionice", "nice", "nohup", "npx", "setsid", "sg", "sh", "sudo", "then", "time", "timeout", "until", "while", "xargs", "xvfb-run", "zsh", "{", "!"]);
+// Programs that only read, copy or print. A word they are given, a searched "npm test" for one, is never a command.
+const READERS = new Set(["[", "awk", "base64", "cat", "cd", "cp", "cut", "date", "df", "du", "echo", "export", "file", "free", "grep", "gunzip", "gzip", "head", "jq", "ls", "mkdir", "pgrep", "printf", "ps", "pwd", "read", "readlink", "rg", "sha256sum", "sleep", "sort", "stat", "tail", "tar", "test", "tr", "true", "uniq", "uptime", "wc"]);
+const LOOP_WORDS = new Set(["do", "else", "if", "then", "until", "while", "{", "!"]);
+const LOOP_LINES = new Set(["done", "esac", "fi", "for", "}"]);
 const SHELLS = new Set(["bash", "dash", "sh", "zsh"]);
 const HEAVY_NPM = new Set(["test", "t", "ci", "install", "i"]);
 const HEAVY_SCRIPTS = /^(smoke|run-tests)\.mjs$/;
 
-/** Splits a shell command into its simple commands, each a list of words without their quotes. Comments are left out. */
+// The end of a $( or of a backquote opened just before `from`, over the quotes and the substitutions inside it.
+function endOfSubstitution(script, from, close) {
+  let quote = "";
+  for (let i = from; i < script.length; i += 1) {
+    const char = script[i];
+    if (char === "\\" && quote !== "'") i += 1;
+    else if (quote === "'") quote = char === "'" ? "" : quote;
+    else if (close === ")" && char === "$" && script[i + 1] === "(") i = endOfSubstitution(script, i + 2, ")");
+    else if (char === '"') quote = quote ? "" : '"';
+    else if (quote) continue;
+    else if (char === close) return i;
+    else if (char === "'") quote = char;
+    else if (char === "(" && close === ")") i = endOfSubstitution(script, i + 1, ")");
+  }
+  return script.length;
+}
+
+/** Splits a shell command into its simple commands, each a list of words without their quotes; those of $(...) come as commands of their own. Comments are left out. */
 export function simpleCommands(script) {
   const commands = [[]];
+  const inner = [];
   let word = null;
   let quote = "";
   const endWord = () => { if (word !== null) commands.at(-1).push(word); word = null; };
   for (let i = 0; i < script.length; i += 1) {
     const char = script[i];
-    if (char === "\\" && quote !== "'") {
+    const isSubstitution = quote !== "'" && (char === "`" || (char === "$" && script[i + 1] === "(" && script[i + 2] !== "("));
+    if (isSubstitution) {
+      const from = i + (char === "`" ? 1 : 2);
+      i = endOfSubstitution(script, from, char === "`" ? "`" : ")");
+      inner.push(...simpleCommands(script.slice(from, i)));
+      word = `${word ?? ""}$()`;
+    } else if (char === "\\" && quote !== "'") {
       i += 1;
       if (script[i] !== "\n") word = (word ?? "") + (script[i] ?? "");
     } else if (quote) {
@@ -52,7 +80,7 @@ export function simpleCommands(script) {
     else word = (word ?? "") + char;
   }
   endWord();
-  return commands.filter((words) => words.length);
+  return [...commands, ...inner].filter((words) => words.length);
 }
 
 const baseName = (word) => word.slice(word.lastIndexOf("/") + 1);
@@ -61,7 +89,7 @@ const baseName = (word) => word.slice(word.lastIndexOf("/") + 1);
 const runsScript = (name, args) => /\.(ba)?sh$/.test(name) || (SHELLS.has(name) && !args.some((arg) => /^-\w*c$/.test(arg)) && args.some((arg) => arg === "-s" || !/^[-+]/.test(arg)));
 
 // The heavy runs one simple command starts: [{ tool: "npm" | "playwright" | "smoke" | "script", args }].
-function heavyIn(words) {
+function heavyIn(words, functions = new Set()) {
   const start = words.findIndex((word) => !/^\w+=/.test(word));
   if (start < 0) return [];
   const name = baseName(words[start]);
@@ -79,28 +107,39 @@ function heavyIn(words) {
     return script === "run-tests.mjs" ? [{ tool: "npm", args }] : heavyIn(["playwright", ...args.slice(at + 1)]);
   }
   if (runsScript(name, args)) return [{ tool: "script", args }];
-  if (!LAUNCHERS.has(name)) return [];
-  // A launcher's own options vary: every word after it may start the command, or be a whole script (bash -c '...').
+  if (!LAUNCHERS.has(name) && !functions.has(name)) return [];
+  // A launcher's own options vary: any word after it may start the command. A text with spaces is one only after -c, or for eval and a function.
+  const takesText = functions.has(name) || name === "eval";
   for (const [i, arg] of args.entries()) {
-    const found = /\s/.test(arg) ? heavyRuns(arg) : heavyIn(args.slice(i));
+    if (READERS.has(baseName(arg))) return [];
+    const isText = /\s/.test(arg);
+    if (isText && !takesText && !/^-\w*c$/.test(args[i - 1] ?? "")) continue;
+    const found = isText ? heavyRuns(arg) : heavyIn(args.slice(i), functions);
     if (found.length) return found;
   }
   return [];
 }
 
-const heavyRuns = (script) => simpleCommands(script).flatMap(heavyIn);
+// A function of the script may start what it is given: `T() { time "$@"; }; T npm ci`.
+function heavyRuns(script) {
+  const functions = new Set([...script.matchAll(/(?:^|[\s;&|{(])([\w-]+)\s*\(\)\s*[{(]/g)].map(([, name]) => name));
+  return simpleCommands(script).flatMap((words) => heavyIn(words, functions));
+}
 
 /** Whether a shell command runs one that fills the machine: npm test, a build, an install, Playwright, smoke.mjs, or a script that may. */
 export const isHeavy = (script) => heavyRuns(script).length > 0;
 
-// Programs that only read, copy or print. Anything else sent by `suites-vm.mjs run` takes the lock.
-const COPY_PROGRAMS = new Set(["[", "base64", "cat", "cd", "cp", "cut", "date", "df", "du", "echo", "export", "file", "free", "grep", "gunzip", "gzip", "head", "ls", "mkdir", "printf", "ps", "pwd", "readlink", "sha256sum", "sort", "stat", "tail", "tar", "test", "tr", "true", "uniq", "uptime", "wc"]);
+// Options and calls by which a reader runs another program.
+const RUNS_ANOTHER = /--(to-command|checkpoint-action|use-compress-program|rsh-command|info-script|new-volume-script|compress-program|pre)\b|^-\w*[IF]$|\bsystem\s*\(|\bgetline\b|\|\s*"/;
 
-/** Whether a shell command only reads or copies files: it never waits for the machine. A command hidden in $(...), or an option of tar that runs one, is not read here. */
+/** Whether a shell command only reads or copies files: it never waits for the machine. */
 export function isCopy(script) {
-  if (/\$\(|`|<\(|--(to-command|checkpoint-action|use-compress-program|rsh-command|info-script|new-volume-script|compress-program)|\btar\b[^|;&\n]*\s-\w*[IF]\b/.test(script)) return false;
   const commands = simpleCommands(script.replace(/\d*>&\d|&>/g, " "));
-  return commands.length > 0 && commands.every((words) => COPY_PROGRAMS.has(words.find((word) => !/^\w+=/.test(word)) ?? "true"));
+  return commands.length > 0 && commands.every((words) => {
+    const rest = words.slice(words.findIndex((word) => !/^\w+=/.test(word) && !LOOP_WORDS.has(word)));
+    if (words.every((word) => /^\w+=/.test(word) || LOOP_WORDS.has(word)) || LOOP_LINES.has(rest[0])) return true;
+    return READERS.has(rest[0]) && !(["awk", "rg", "tar"].includes(rest[0]) && rest.some((word) => RUNS_ANOTHER.test(word)));
+  });
 }
 
 function workersOf(args) {
@@ -152,7 +191,8 @@ noproof() { flock -s "$@" 6 && flock -u 6; }
 # A proof that came meanwhile is already waiting for the lock: it gets it.
 suite() { flock "$@" 9 && { noproof -n || { flock -u 9; false; }; }; }`;
 
-const heavyScript = (command) => `${COMMON}
+const heavyScript = `# noyau-run heavy
+${COMMON}
 exec 6>>${PROOF} 7>>${TURN} 9>>${SUITE}
 flock -n 7 || { waits "another run holds the lock, this one waits for its turn"; inline 7; }
 if ! { noproof -n && suite -n; }; then
@@ -161,9 +201,10 @@ if ! { noproof -n && suite -n; }; then
 fi
 starts
 exec 7>&-
-runs bash -c ${quoted(command)}`;
+runs bash -c "$1"`;
 
-const lightScript = (command) => `${COMMON}
+const lightScript = `# noyau-run light
+${COMMON}
 exec 6>>${PROOF} 7>>${LIGHT_TURN}
 enough() { awk '/^MemAvailable/{found=1; if ($2 < ${LIGHT_FLOOR_MB} * 1024) low=1} END{exit found ? low : 0}' "\${NOYAU_MEMINFO:-/proc/meminfo}" 2>/dev/null; }
 slot() { ${Array.from({ length: LIGHT_SLOTS }, (_, i) => `{ exec 9>>${lightSlot(i + 1)}; flock -n 9; }`).join(" || ")}; }
@@ -176,9 +217,10 @@ done
 starts
 sleep ${LIGHT_SPACING_SECONDS} 6>&- 9>&- </dev/null >/dev/null 2>&1 &
 exec 6>&- 7>&-
-runs timeout ${LIGHT_MAX_SECONDS} bash -c ${quoted(command)}`;
+runs timeout ${LIGHT_MAX_SECONDS} bash -c "$1"`;
 
-const proofScript = `${COMMON}
+const proofScript = `# noyau-run proof
+${COMMON}
 exec 6>>${PROOF} 9>>${SUITE}
 inline 6
 inline 9
@@ -190,13 +232,13 @@ runs bash -c "$1" gate "$2"`;
 const OWN_LOCK = /\bflock\s+(?:(?:-[ox]|-w\s*\d+)\s+)*(?:~|\$HOME|\/home\/[\w-]+)\/\.suite\.lock\s+/g;
 
 /** Runs a command as a heavy one, whatever it is. */
-export const asHeavyRun = (script) => asBash(heavyScript(script.replace(OWN_LOCK, "")));
+export const asHeavyRun = (script) => asBash(heavyScript, script.replace(OWN_LOCK, ""));
 
 /** Runs a command as a light one: throws when it is not. */
 export function asLightRun(script) {
   const problem = lightProblem(script);
   if (problem) throw new Error(`not a light run: ${problem}. Send it without --light, it then waits for the machine's lock.`);
-  return asBash(lightScript(script));
+  return asBash(lightScript, script);
 }
 
 /** Runs a proof or a gate, with one argument: before every waiting run, and alone. */

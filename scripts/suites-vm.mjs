@@ -95,7 +95,7 @@ async function usualTimes(urls) {
 }
 
 const isCreated = () => fs.existsSync(path.join(HOME, VM, "lima.yaml"));
-function isRunning() {
+export function isRunning() {
   const pid = Number(readJson(path.join(HOME, VM, "vz.pid"), 0));
   return pid > 0 && pidAlive(pid);
 }

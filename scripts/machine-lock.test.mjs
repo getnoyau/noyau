@@ -20,10 +20,18 @@ const HEAVY = [
   "for i in 1 2; do npm test; done",
   "(npm test 2>&1 | tail -5)",
   "node scripts/run-tests.mjs",
+  "T() { local s=1; \"$@\"; }; T npm ci --silent",
+  "run () (\"$@\")\nrun timeout 60 npx playwright test",
   "bash ~/ci-x/run-br.sh fin reddit",
   "cd ~/ci-x && ./run.sh",
   "timeout 600 bash -x run",
   "bash -s",
+  "echo \"$(npm test 2>&1 | tail -1)\"",
+  "x=`npm run build`",
+  "echo \"$(grep x \"$(npm ci)\")\"",
+  "for r in a b; do grep x $r || npm ci; done",
+  "eval \"npm test\"",
+  "zsh -lc 'npm test'",
 ];
 const LIGHT = [
   "cat ~/ci-x/playwright.txt",
@@ -35,6 +43,13 @@ const LIGHT = [
   "npm run lint",
   "npx playwright test --list",
   "tail -5 smoke.mjs",
+  "say() { echo \"$1\"; }; say done",
+  "for p in $(pgrep -f \"suite.lock\"); do echo \"$(ps -o etimes= -p $p) $(tr '\\0' ' ' < /proc/$p/cmdline | grep -oE \"playwright test|npm test|npm (ci|run build)\" | head -5)\"; done | sort -rn",
+  "ps -eo args | grep -E \"playwright test|npm test\" | wc -l",
+  "ls ~/ci-x/*.log | xargs grep -l \"npm test\"",
+  "if grep -q 'npm ci' a.log; then echo \"npm ci; npm test\"; fi",
+  "while read -r l; do grep -E 'x|npm test' <<< \"$l\"; done < a.txt",
+  "timeout 5 grep npm test",
   "cat run.sh",
   "bash -c 'ls run.sh'",
   "bash -lc 'cat run.sh'",
@@ -52,8 +67,8 @@ test("a command that is not heavy, or uses the lock in its own way, is sent as i
 });
 
 test("only what reads or copies files goes without the lock in suites-vm.mjs run", () => {
-  for (const script of ["cd /tmp/vs-shots && tar cf - *.png | base64", "cat ~/ci-x/out.txt 2>&1 | tail -20", "tar cf - -C ~/ci-x .data/e2e-results", "ls -la ~/ci-x; date", "mkdir -p ~/ci-x && cd ~/ci-x && tar xf -", "LC_ALL=C sort a.txt"]) assert.equal(isCopy(script), true, script);
-  for (const script of ["npm ci", "ls && npm test", "node --test a.test.js", "echo $(npm test)", "echo `npm test`", "cat run.sh | bash", "bash run.sh", "find . -name x -exec rm {} +", "tar xf a.tar --to-command=./run", "tar cf a.tar -I ./run b", "xargs ls", "./cat", "", "rm -rf ~/ci-x"]) assert.equal(isCopy(script), false, script);
+  for (const script of ["cd /tmp/vs-shots && tar cf - *.png | base64", "cat ~/ci-x/out.txt 2>&1 | tail -20", "tar cf - -C ~/ci-x .data/e2e-results", "ls -la ~/ci-x; date", "mkdir -p ~/ci-x && cd ~/ci-x && tar xf -", "LC_ALL=C sort a.txt", "echo $(date) $(cat a.txt | wc -l)", LIGHT.find((line) => line.startsWith("for p")), "awk '{print $1}' a.txt"]) assert.equal(isCopy(script), true, script);
+  for (const script of ["npm ci", "ls && npm test", "node --test a.test.js", "echo $(npm test)", "echo `npm test`", "cat run.sh | bash", "bash run.sh", "find . -name x -exec rm {} +", "tar xf a.tar --to-command=./run", "tar cf a.tar -I ./run b", "awk 'BEGIN{system(\"npm test\")}'", "cat <(npm test)", "for f in a; do ./run $f; done", "xargs ls", "./cat", "", "rm -rf ~/ci-x"]) assert.equal(isCopy(script), false, script);
 });
 
 test("a light run has one or two Playwright workers and no npm test, build or install", () => {

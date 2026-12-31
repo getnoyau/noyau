@@ -32,7 +32,9 @@ This machine has no job queue: `suites.mjs status`, `enqueue`, `cancel`, `result
 | Proof or gate | The heavy run under way, then up to 3 minutes for each light one | `merge-queue.mjs` |
 | Heavy: `npm test`, build, install, Playwright, `smoke.mjs`, any shell script file | Proofs, then its turn, one at a time | `suites.mjs shell`, `suites-vm.mjs run` |
 | Light: 1 or 2 Playwright workers or `smoke.mjs`, declared with `--light`, 10 minutes at most | Proofs, one of 2 places, and 4 GB of available memory in the machine | `suites.mjs shell --light`, `suites-vm.mjs run --light --` |
-| Reading files, copying screenshots | Nothing | `suites.mjs shell` |
+| Reading files, copying screenshots | Nothing | `suites.mjs shell`, `suites-vm.mjs run` |
+
+`node scripts/suites.mjs line` shows what runs, what waits and since when, at once and without starting a stopped machine.
 
 The places are kernel locks in the account's home (`scripts/machine-lock.mjs`): they go with their process, so a killed proof blocks nobody. Ending a command on this side (Ctrl+C, a closed terminal, a killed task) also ends it in the machine, waiting or running. A command that takes `~/.suite.lock` from a script file, or over its own ssh connection, does not let a proof pass.
 
