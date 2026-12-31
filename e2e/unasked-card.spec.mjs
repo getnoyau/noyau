@@ -38,6 +38,8 @@ for (const width of [1280, 390]) for (const theme of ["noyau", "light"]) {
     expect(await before(card)).toContain("Page 8 is checked.");
     await expect(card).toBeInViewport();
     expect((await card.boundingBox()).height).toBeLessThanOrEqual(48);
+    // On a phone the arrow alone says that the line opens the log.
+    await expect(card.locator(".nyds-unasked-open > svg path")).toHaveCount(1);
     const title = card.locator("strong");
     expect(await title.evaluate((node) => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(0);
     expect(await auditUi(page, { scope: "[data-testid=screen-unasked-card]" })).toEqual([]);

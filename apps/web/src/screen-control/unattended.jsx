@@ -109,7 +109,7 @@ export function UnaskedCard({ api, sessionId }) {
           <strong>{count}</strong>
           <small>{kinds}</small>
           <span className="nyds-unasked-log">{tr("screenControl.unasked.log")}</span>
-          <AppIcon name="chevron-right" size={14} />
+          <AppIcon name="chevron" size={14} />
         </button>
         <IconButton label={tr("common.close")} onClick={close} data-testid="screen-unasked-close"><AppIcon name="close" size={14} /></IconButton>
       </div>
