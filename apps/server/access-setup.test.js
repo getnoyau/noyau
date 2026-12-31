@@ -573,7 +573,7 @@ test("the Instagram key takes no right that was not chosen, and posting stays no
   const env = await setup();
   try {
     const brief = (use) => env.service.brief({ id: "acs-1", service: "instagram", projectId: "p1", way: "chrome", confirmed: { use } });
-    assert.match(brief("figures"), /Edit permissions: instagram_basic and instagram_manage_insights\. Remove[^\n]*publishing/);
+    assert.match(brief("figures"), /under Permissions choose instagram_basic and instagram_manage_insights \([^)]*\), remove[^\n]*publishing/);
     assert.doesNotMatch(brief("figures"), /content_publish|to Live|<[a-z-]+-(?:rights|rule|app)>/);
     assert.match(brief("posts"), /instagram_content_publish/);
     // An older app keeps the Live step when posts are chosen.

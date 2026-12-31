@@ -1,6 +1,6 @@
 # Instagram keys with Unified login: what the real trial must settle
 
-Nothing here has been tried on Meta's dashboard or with a real key. Do not merge the recipe before the Social version that reads `EAA` keys is published, and this trial.
+A first real run on 31/12/2026 (app of type Business, use case "Other") answered part of this list; see "Seen" below. Publishing and Live are still untried. Do not merge the recipe before the Social version that reads `EAA` keys is published, and this trial.
 
 Run "Create it for me" for Instagram with a Meta app created today, and note for each point what Meta showed.
 
@@ -13,6 +13,14 @@ Run "Create it for me" for Instagram with a Meta app created today, and note for
 7. **The publishing right.** With "Figures only", is `content_publishing_limit` refused (code 10 or 200)? Can `instagram_content_publish` be removed from the default configuration?
 8. **Direct upload.** Does a key made with "Generate token" upload a reel?
 9. **The account kept.** What is saved as the Instagram account, confirmed or kept, must be the username and not the display name: the check compares it with `username`.
+
+Seen on 31/12/2026, Meta in English:
+
+- The configuration needs the product "Facebook Login for Business", which the app did not have; `instagram_manage_messages` could be removed.
+- No redirect address was asked for.
+- The tester was added under App roles > Roles > Add People, and accepted on instagram.com/accounts/manage_access.
+- The token starts with `EAB`, "Token will never expire", and shows once in "Token generated", behind an "I understand" box.
+- At 853 px wide, "See more" and "Close" near the right edge did nothing until the zoom was 80%; the cause is not known.
 
 If Noyau's check refuses a good token, the server log has `[access] Instagram account list refused: … code …`: code 100 can be a wrong field or version on our side, not a wrong token.
 
