@@ -9,7 +9,7 @@ import os from "node:os";
 import path from "node:path";
 import { parseArgs } from "node:util";
 import { tryLock } from "../apps/server/check-lock.js";
-import { admitBranch, branchProofFile, describeSuspects, GATE_SCRIPTS, pinReleases, PROOF_STEPS, proofProblem, PROOFS_FOLDER, RELEASES_FILE } from "./branch-proof.mjs";
+import { admitBranch, branchProofFile, CHEAP_STEPS, describeSuspects, GATE_SCRIPTS, pinReleases, PROOF_STEPS, proofProblem, PROOFS_FOLDER, RELEASES_FILE } from "./branch-proof.mjs";
 import { asProofRun } from "./machine-lock.mjs";
 import { parseAffected, VERDICT_PREFIX } from "./merge-gate.mjs";
 import { describeSteps, failureReason, isConfirmedFailure, isSameFailure, landBatch, QueueStop } from "./merge-queue-batch.mjs";
@@ -81,8 +81,10 @@ async function prove(...branches) {
     const prepared = await prepare(entries);
     if (prepared.refused.length) throw new BranchError(prepared.refused.map(({ entry, reason }) => `${entry.branch}: ${reason}`).join("\n"));
     selections = selectionsOf(entries);
-    // The clone is free again once the commit is sent: the machine may be busy for long.
-    verdict = await gateOn(prepared.tip, { base: prepared.main, only: PROOF_STEPS, proofBranches: entries, canKeep: true }, { withExport: false, onSent: release });
+    const exportProblem = exportTree();
+    if (exportProblem) throw new BranchError(`not proven, no spec was run: ${exportProblem}`);
+    // The clone and the export are free again once sent: the machine may be busy for long.
+    verdict = await gateOn(prepared.tip, { base: prepared.main, only: [...CHEAP_STEPS, ...PROOF_STEPS], proofBranches: entries, canKeep: true }, { onSent: release });
   } finally {
     release();
   }
@@ -260,7 +262,7 @@ async function gate(prepared) {
   return { ...verdict, reason: [verdict.reason, describeSuspects(verdict.steps, selectionsOf(prepared.kept))].filter(Boolean).join("\n") };
 }
 
-async function gateOn(sha, request, { withExport = true, onSent = () => {} } = {}) {
+async function gateOn(sha, request, { onSent = () => {} } = {}) {
   const name = CONFIG.name || "the CI machine";
   log(`gate ${shortSha(sha)} on ${name}`);
   let verdict;
@@ -269,8 +271,7 @@ async function gateOn(sha, request, { withExport = true, onSent = () => {} } = {
     // Directories of gates that died before the swap go after a day.
     ssh(`mkdir -p ${REMOTE_ROOT}/${incoming}/export ${REMOTE_ROOT}/${incoming}/bin && find ${REMOTE_ROOT} -maxdepth 1 -name 'incoming-*' -mtime +0 -exec rm -rf {} + && (test -d ${REMOTE_ROOT}/repo.git || git init -q --bare ${REMOTE_ROOT}/repo.git)`);
     git(CLONE, ["push", "--quiet", `ssh://${CONFIG.host}/~/${REMOTE_ROOT}/repo.git`, `${sha}:refs/heads/gate-${sha}`], { env: { GIT_SSH_COMMAND: ["ssh", ...SSH_OPTIONS].join(" ") } });
-    onSent();
-    verdict = await remoteGate(sha, request, incoming, withExport);
+    verdict = await remoteGate(sha, request, incoming, onSent);
   } catch (error) {
     throw new QueueStop(`the gate did not run on ${name}: ${String(error.stderr || error.message).trim().split("\n").slice(-3).join(" ")}`);
   }
@@ -292,9 +293,10 @@ function sendReleases(target, rsyncSsh) {
 }
 
 // The export and the scripts are copied aside, then swapped in under the lock: another gate may still use the previous ones.
-function remoteGate(sha, request, incoming, withExport) {
+function remoteGate(sha, request, incoming, onSent) {
   const rsyncSsh = ["ssh", ...SSH_OPTIONS].join(" ");
-  if (withExport) execFileSync("rsync", ["-a", "--delete", "-e", rsyncSsh, `${EXPORT_DIR}/`, `${CONFIG.host}:${REMOTE_ROOT}/${incoming}/export/`], { stdio: ["ignore", "ignore", "pipe"] });
+  execFileSync("rsync", ["-a", "--delete", "-e", rsyncSsh, `${EXPORT_DIR}/`, `${CONFIG.host}:${REMOTE_ROOT}/${incoming}/export/`], { stdio: ["ignore", "ignore", "pipe"] });
+  onSent();
   execFileSync("rsync", ["-a", "-e", rsyncSsh, ...GATE_SCRIPTS.map((file) => path.join(import.meta.dirname, file)), `${CONFIG.host}:${REMOTE_ROOT}/${incoming}/bin/`], { stdio: ["ignore", "ignore", "pipe"] });
   sendReleases(`${CONFIG.host}:${REMOTE_ROOT}/${incoming}/bin/${RELEASES_FILE}`, rsyncSsh);
   const script = `cd ~/${REMOTE_ROOT} && rm -rf export bin && mv ${incoming}/export ${incoming}/bin . && rmdir ${incoming} && PATH="${REMOTE_PATH}" exec node bin/merge-gate.mjs "$1"`;

@@ -151,6 +151,16 @@ test("the vite config runs the build, the checks and the smoke specs, not the fu
   assert.match(reasons[0], /vite\.config\.js changed, build configuration/);
 });
 
+test("strict: a file that selects nothing asks for every spec, unless no spec can read it", () => {
+  const strict = (file) => select([file], { isStrict: true }).specs;
+  for (const file of ["playbooks/x-account.json", "apps/web/src/locales/fr.json", "apps/web/public/logo.svg", "scripts/noyau-agent.mjs", "Dockerfile"]) {
+    assert.equal(strict(file), ALL, file);
+    assert.deepEqual(select([file]).specs, [], file);
+  }
+  for (const file of ["scripts/perf/bundle-budget.json", "changelog.d/fix-x.json", "docs/adr/0001-x.md", "docs/plugins.md", "AGENTS.md", "scripts/merge-gate.mjs", "scripts/merge-queue.test.mjs", ".claude/skills/verify/SKILL.md"]) assert.deepEqual(strict(file), [], file);
+  assert.deepEqual(strict("apps/site/pages.mjs"), ["e2e/site.spec.mjs"]);
+});
+
 test("--direct compares the two commits themselves: what only the first one had counts too", (t) => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "noyau-affected-"));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));

@@ -3,7 +3,8 @@
 // Which e2e specs a change can break: files changed since a base commit -> spec paths, one per line on stdout.
 // The single line "all" asks for the full suite. Reasons go to stderr. Used by the automatic suites on branches and
 // by the merge queue: node scripts/affected-specs.mjs --base <sha> [--head <ref>] [--direct] [--no-smoke] [--explain]
-// --direct: what differs between the two commits themselves, not since they parted (two batches made from the same main).
+// --direct: what differs between the two commits themselves, not since they parted, to know which results of the first one still
+// hold for the second. A file that selects no spec then answers "all", unless no spec can read it (INERT_FILES).
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
@@ -23,6 +24,11 @@ export const FULL_SUITE_TRIGGERS = [
 // Build configuration: the build, the checks (bundle budget included) and the unit tests run on every branch anyway;
 // the smoke specs check the built app starts.
 export const BUILD_ONLY_FILES = [/^vite\.config\.js$/];
+// No spec of the app reads these. Not listed, on purpose: data read without an import (translations, playbooks, icons).
+export const INERT_FILES = [
+  /^(\.claude|\.githooks|\.github|changelog\.d|evals|infra|apps\/site|scripts\/perf|scripts\/test-vm)\//, /^docs\/.+\.md$/, /^[A-Z_]+\.md$/, /^(apps|packages|scripts|test)\/.+\.test\.(c|m)?jsx?$/,
+  /^scripts\/(affected-specs|branch-proof|changelog-fragments|machine-lock|merge-gate|merge-queue(-batch|-git)?|suites(-queue|-runner|-vm)?|tied-process)\.mjs$/,
+];
 const PACKAGE_FILES = /^package(-lock)?\.json$/;
 const UNIT_TEST = /\.test\.(c|m)?jsx?$/;
 // Dependencies that only build, lint or type the code: same treatment as the build configuration.
@@ -206,8 +212,8 @@ export function specDependencies(spec, { sources, graph }) {
 }
 
 // changedFiles: repository paths changed since the base; packageChanges: dependencyChanges() when package.json or
-// package-lock.json changed. Returns { specs: [...] | "all", reasons: [...] }.
-export function selectSpecs(changedFiles, { sources, graph = buildGraph(sources), withSmoke = true, packageChanges }) {
+// package-lock.json changed. isStrict: a file no spec is known to read selects all of them. Returns { specs: [...] | "all", reasons: [...] }.
+export function selectSpecs(changedFiles, { sources, graph = buildGraph(sources), withSmoke = true, packageChanges, isStrict = false }) {
   const specs = [...sources.keys()].filter(isSpec).sort();
   const reasons = [];
   const trigger = changedFiles.find((file) => FULL_SUITE_TRIGGERS.some((pattern) => pattern.test(file)));
@@ -275,6 +281,7 @@ export function selectSpecs(changedFiles, { sources, graph = buildGraph(sources)
       for (const spec of named) pick(spec, `uses ${file}`);
       continue;
     }
+    if (isStrict && !users.length && !INERT_FILES.some((pattern) => pattern.test(file))) return { specs: ALL, reasons: [`${file} changed, read by unknown specs: full suite`] };
     for (const spec of users) pick(spec, `depends on ${file}`);
   }
   return { specs: [...selected].sort(), reasons };
@@ -337,7 +344,7 @@ function main(args) {
       { packageJson: showFile(root, head, "package.json"), lock: showFile(root, head, "package-lock.json") },
     )
     : undefined;
-  const { specs, reasons } = selectSpecs(changed, { sources: readSources(root), withSmoke: !args.includes("--no-smoke"), packageChanges });
+  const { specs, reasons } = selectSpecs(changed, { sources: readSources(root), withSmoke: !args.includes("--no-smoke"), packageChanges, isStrict: isDirect });
   const count = specs === ALL ? "all" : `${specs.length}`;
   console.error(`affected-specs: ${changed.length} files changed since ${base.slice(0, 12)}, ${count} specs`);
   if (args.includes("--explain")) for (const reason of reasons) console.error(`  ${reason}`);

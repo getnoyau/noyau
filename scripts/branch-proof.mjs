@@ -14,6 +14,8 @@ export const RELEASES_FILE = "releases.json";
 export const GATE_SCRIPTS = ["merge-gate.mjs", "branch-proof.mjs", "suites-queue.mjs", "suites-tmp.mjs", "main-script.mjs"];
 // What a proof run repeats from the gate: the specs only. Install, build and browsers always run.
 export const PROOF_STEPS = ["e2e", "site-build", "site"];
+// Seconds each, on the tree and on its public export: a proof runs them first and starts no spec when one is red.
+export const CHEAP_STEPS = ["checks", "export-checks"];
 export const PROOF_MAX_AGE_MS = 24 * 3_600_000;
 const KEPT_PROOFS_MS = 7 * PROOF_MAX_AGE_MS;
 const SPEC_STEPS = ["e2e", "site"];

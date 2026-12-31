@@ -9,7 +9,7 @@ import fs from "node:fs";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
-import { buildProof, keptResults, pinReleases, PROOF_STEPS, PROOFS_FOLDER, readEnvironment, readProofs, RELEASES_FILE, reuseProblem, siteReuseProblem, treeProofFile, writeProof } from "./branch-proof.mjs";
+import { buildProof, CHEAP_STEPS, keptResults, pinReleases, PROOF_STEPS, PROOFS_FOLDER, readEnvironment, readProofs, RELEASES_FILE, reuseProblem, siteReuseProblem, treeProofFile, writeProof } from "./branch-proof.mjs";
 import { loadQuarantine, onlyFailed, parsePlaywrightReport, parseTap, resultsBySpec, splitQuarantined } from "./suites-queue.mjs";
 import { checkTmpSpace, createRunTmpDir, GATE_TMP_PREFIX, processesIn, readProcesses, removeDeadRunTmpDirs, removeRunTmpDir } from "./suites-tmp.mjs";
 import { isMainScript } from "./main-script.mjs";
@@ -276,8 +276,15 @@ async function runSiteSpecs({ specs, runDir, quarantine }) {
   }
 }
 
+// Every command runs, so that one red run names all of them.
+async function runChecks(commands, { cwd, log }) {
+  const failures = [];
+  for (const command of commands) if (await run(["bash", "-c", command], { cwd, log }) !== 0) failures.push({ id: command.split(" ").at(-1), title: command });
+  return { ok: !failures.length, failures };
+}
+
 // The exported tree, as the public CI sees it: no private files, license lines added, its own Git history.
-async function runExport(runDir) {
+function prepareExport() {
   for (const name of ["node_modules", "dist"]) {
     fs.rmSync(path.join(EXPORT, name), { recursive: true, force: true });
     if (fs.existsSync(path.join(WORK, name))) fs.symlinkSync(path.join(WORK, name), path.join(EXPORT, name));
@@ -287,9 +294,6 @@ async function runExport(runDir) {
   fs.appendFileSync(path.join(EXPORT, ".git", "info", "exclude"), "node_modules\ndist\n");
   git(["add", "-A"], EXPORT);
   git(["-c", "user.name=merge-gate", "-c", "user.email=merge-gate@localhost", "commit", "--quiet", "-m", "export"], EXPORT);
-  const code = await run(["bash", "-c", EXPORT_CHECKS.join(" && ")], { cwd: EXPORT, log: path.join(runDir, "export-checks.txt") });
-  const unit = await runUnit({ cwd: EXPORT, log: path.join(runDir, "export-unit.txt") });
-  return { ...unit, ok: code === 0 && unit.ok, isConfirmed: code === 0 && unit.isConfirmed, failures: [...(code ? [{ id: "export-checks", title: "lint, types or architecture on the exported tree" }] : []), ...unit.failures] };
 }
 
 // The run's own reading of what it tests, never the caller's. Null when a part cannot be read: nothing is then reused or proven.
@@ -344,7 +348,7 @@ async function gate({ sha, base, isFailFast = false, only = null, onlySpecs = nu
   const steps = [];
   const step = async (name, action, { isFatal = false } = {}) => {
     if (only && !isFatal && !only.includes(name)) return;
-    if (steps.some((done) => !done.ok && (done.isFatal || isFailFast))) return;
+    if (steps.some((done) => !done.ok && (done.isFatal || isFailFast || (proofBranches && CHEAP_STEPS.includes(done.name) && !CHEAP_STEPS.includes(name))))) return;
     process.stderr.write(`${new Date().toISOString().slice(11, 19)} ${name}\n`);
     const started = Date.now();
     const outcome = await action(path.join(runDir, `${name}.txt`));
@@ -361,9 +365,12 @@ async function gate({ sha, base, isFailFast = false, only = null, onlySpecs = nu
 
   await step("install", install, { isFatal: true });
   await step("build", command(["npm", "run", "build", "--", "--manifest"]), { isFatal: true });
-  await step("checks", command(["bash", "-c", CHECKS.join(" && ")]));
+  const isExported = fs.existsSync(path.join(EXPORT, "package.json"));
+  if (isExported) prepareExport();
+  await step("checks", (log) => runChecks(CHECKS, { cwd: WORK, log }));
+  if (isExported) await step("export-checks", (log) => runChecks(EXPORT_CHECKS, { cwd: EXPORT, log }));
   await step("unit", (log) => runUnit({ cwd: WORK, log }));
-  if (fs.existsSync(path.join(EXPORT, "package.json"))) await step("export", () => runExport(runDir));
+  if (isExported) await step("export", () => runUnit({ cwd: EXPORT, log: path.join(runDir, "export-unit.txt") }));
 
   // The last commit is the queue's version bump: it must not select the site suite (changelog) on every merge.
   const readAffected = (...from) => (exists("scripts/affected-specs.mjs") ? parseAffected(spawnSync("node", ["scripts/affected-specs.mjs", ...from, "--head", `${sha}^`], { cwd: WORK, encoding: "utf8" })) : null);

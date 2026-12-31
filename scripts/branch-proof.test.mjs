@@ -7,7 +7,7 @@ import { once } from "node:events";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { admitBranch, branchProofFile, buildProof, describeSuspects, GATE_SCRIPTS, keptResults, pinReleases, PROOF_MAX_AGE_MS, PROOF_STEPS, proofProblem, RELEASES_FILE, reuseProblem, siteReuseProblem, treeProofFile, writeProof } from "./branch-proof.mjs";
+import { admitBranch, branchProofFile, buildProof, CHEAP_STEPS, describeSuspects, GATE_SCRIPTS, keptResults, pinReleases, PROOF_MAX_AGE_MS, PROOF_STEPS, proofProblem, RELEASES_FILE, reuseProblem, siteReuseProblem, treeProofFile, writeProof } from "./branch-proof.mjs";
 import { isSiteInput, VERDICT_PREFIX } from "./merge-gate.mjs";
 import { describeSteps } from "./merge-queue-batch.mjs";
 import { git } from "./merge-queue-git.mjs";
@@ -330,6 +330,11 @@ if (process.argv[2] === "test") {
   assert.equal((await prove(batchOf(base, { a: 1, b: 2, c: 1 }))).ran, "b");
   assert.equal((await prove(batchOf(base, { a: 1, c: 1 }))).ran, "");
 
+  // A file that no spec reads, the bundle budget for one: the e2e of the proof holds, in a new proof and in a gate.
+  const budget = batchOf(base, { a: 1, c: 1, budget: 1 });
+  assert.equal((await gateOf(budget, { canReuse: true })).ran, "");
+  assert.deepEqual(Object.values(await prove(budget)).slice(0, 2), ["pass", ""]);
+
   // Red: the spec that failed runs again even when nothing touched it since, the others do not.
   fs.writeFileSync(red, "");
   const texts = { a: 1, b: 3, c: 1 };
@@ -341,6 +346,29 @@ if (process.argv[2] === "test") {
   // A change that reaches everything keeps nothing.
   const shared = await prove(batchOf(base, { ...texts, shared: 1 }));
   assert.deepEqual([shared.ran, shared.e2e.kept], ["abc", undefined]);
+});
+
+test("gate: a proof runs the cheap checks first, names every red one and starts no spec; a gate runs everything", { skip: process.platform !== "linux" && "the gate reads /proc, like the CI machine it runs on" }, async (t) => {
+  const { root, main, run, write, commit, send, gate, e2eRuns } = gateRoot(t);
+  const checks = { "scripts/i18n-check.mjs": "", "scripts/perf/bundle-budget.mjs": 'import fs from "node:fs";\nprocess.exit(fs.existsSync("over.txt") ? 1 : 0);\n' };
+  const packageOf = (lint) => JSON.stringify({ name: "x", version: "1.0.0", scripts: { build: "true", lint } });
+  const tree = (files) => { run("checkout", "-q", "--detach", main); for (const [file, text] of Object.entries({ ...checks, ...files })) write(file, text); const sha = commit("chore: version"); send(sha); return sha; };
+  const exported = (lint) => { fs.mkdirSync(path.join(root, "export"), { recursive: true }); fs.writeFileSync(path.join(root, "export/package.json"), packageOf(lint)); };
+  const prove = (sha) => gate({ sha, only: [...CHEAP_STEPS, ...PROOF_STEPS], proofBranches: [{ branch: "one", sha: SHA }], canKeep: true });
+  const names = (verdict) => verdict.steps.map((step) => `${step.name}${step.ok ? "" : " red"}`);
+
+  exported("true");
+  const good = tree({ "package.json": packageOf("true") });
+  const green = await prove(good);
+  assert.deepEqual([green.status, names(green), e2eRuns()], ["pass", ["install", "build", "checks", "export-checks", "browsers", "e2e"], 1]);
+
+  exported("false");
+  const bad = tree({ "package.json": packageOf("false"), "over.txt": "" });
+  const red = await prove(bad);
+  assert.deepEqual([red.status, names(red), e2eRuns()], ["fail", ["install", "build", "checks red", "export-checks red"], 1]);
+  assert.deepEqual(red.steps.slice(2).map((step) => step.failures.map(({ id }) => id)), [["scripts/perf/bundle-budget.mjs", "lint"], ["lint"]]);
+  const full = await gate({ sha: bad, only: [...CHEAP_STEPS, ...PROOF_STEPS] });
+  assert.deepEqual([full.status, e2eRuns()], ["fail", 2]);
 });
 
 test("gate: a proven site is not built and tested twice, a new release or any doubt does it again", { skip: process.platform !== "linux" && "the gate reads /proc, like the CI machine it runs on" }, async (t) => {
