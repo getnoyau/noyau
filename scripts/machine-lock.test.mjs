@@ -285,6 +285,28 @@ process.on("SIGINT", () => process.exit(130));
   await until(() => !isAlive(listed()[0]));
 });
 
+test("a run stopped before its end leaves no child that one of its processes started on SIGINT, just before it left", { skip: !hasFlock, timeout: 60_000 }, async (t) => {
+  const { home, shell } = fakeMachine(t);
+  const late = path.join(home, "late");
+  const up = path.join(home, "up");
+  const isAlive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
+  t.after(() => { if (fs.existsSync(late) && isAlive(Number(fs.readFileSync(late, "utf8")))) process.kill(Number(fs.readFileSync(late, "utf8")), "SIGKILL"); });
+  fs.writeFileSync(path.join(home, "bin", "npm"), `#!${process.execPath}
+const fs = require("node:fs");
+process.on("SIGINT", () => {
+  fs.writeFileSync(${JSON.stringify(late)}, String(require("node:child_process").spawn("sleep", ["40"], { stdio: "ignore" }).pid));
+  process.exit(130);
+});
+setInterval(() => {}, 1000);
+fs.writeFileSync(${JSON.stringify(up)}, "");
+`, { mode: 0o755 });
+  const run = shell("npm test");
+  await until(() => fs.existsSync(up));
+  run.child.kill("SIGTERM");
+  await until(() => spawnSync("flock", ["-n", path.join(home, ".suite.lock"), "true"]).status === 0);
+  assert.equal(isAlive(Number(fs.readFileSync(late, "utf8"))), false);
+});
+
 test("suites-vm.mjs run: a copy goes out while the machine is taken, with its stdin and exit code", { skip: !hasFlock || (process.platform !== "darwin" && "suites-vm.mjs runs on a Mac only"), timeout: 30_000 }, async (t) => {
   const { home, run, hold } = fakeMachine(t);
   fs.writeFileSync(path.join(home, "shot.txt"), "picture\n");
