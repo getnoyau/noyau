@@ -8,6 +8,7 @@ import { downloadBase64, toBase64 } from "./vault-bytes.js";
 
 // Import, export and server pull of the vault. Values stay on the server: the preview only lists names,
 // and exports come back as a file to download.
+const BitwardenUpdateCard = React.lazy(() => import("./vault-backup.jsx").then((parts) => ({ default: parts.BitwardenUpdateCard })));
 const MAX_IMPORT_BYTES = 10 * 1024 * 1024;
 const STATUS = {
   new: { label: "vault.statusNew", pick: "add" },
@@ -254,10 +255,11 @@ function SyncCard({ call, settings, onChange }) {
   </section>;
 }
 
-export function VaultTransferPanel({ call, onImported }) {
+export function VaultTransferPanel({ call, projectId, tokens, onImported, onExported }) {
   const [settings, setSettings] = useState({ serverPull: false });
   useEffect(() => { call("/transfer/settings").then(setSettings).catch(() => {}); }, [call]);
   return <div className="vault-transfer">
+    <React.Suspense fallback={null}><BitwardenUpdateCard call={call} projectId={projectId} tokens={tokens} onExported={onExported} /></React.Suspense>
     <ImportCard call={call} settings={settings} onImported={onImported} />
     <ExportCard call={call} />
     <SyncCard call={call} settings={settings} onChange={setSettings} />

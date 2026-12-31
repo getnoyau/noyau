@@ -45,6 +45,7 @@ async function openVault(page, { theme = "noyau", width = 1280, fill, addressOf 
   await mockApi(page, { profile: { id: "owner", name: "Alex", theme, primary: true, hasPassword: true }, projects: [{ id: "p1", name: "Atlas", cwd: "/test" }], respond: async (pathname, route, url) => {
     if (pathname === "/api/todos") return { todos: [] };
     if (!pathname.startsWith("/api/projects/p1/vault")) return undefined;
+    if (pathname.endsWith("/vault/backup")) return { count: 0 };
     const request = route.request();
     const headers = { "content-type": "application/json", ...(request.headers()["x-noyau-vault"] ? { "x-noyau-vault": request.headers()["x-noyau-vault"] } : {}) };
     const answer = await fetch(`http://127.0.0.1:${server.address().port}${pathname}${url.search}`, { method: request.method(), headers, body: request.postData() ?? undefined });

@@ -6,6 +6,8 @@ import express from "express";
 import { test, expect } from "@playwright/test";
 import { vaultRoutes } from "../apps/server/routes/vault.js";
 import { VaultService } from "../apps/server/vault.js";
+import { VaultBackup } from "../apps/server/vault-transfer/backup.js";
+import { VaultTransfer } from "../apps/server/vault-transfer/service.js";
 import { mockApi, reply } from "./helpers/api-mock.mjs";
 import { waitForAnimations } from "./helpers/settle.mjs";
 import { shotPath } from "./helpers/shots.mjs";
@@ -29,7 +31,7 @@ async function openTab(page, { theme = "noyau", width = 1280 } = {}) {
   const dataDir = await fs.mkdtemp(path.join(os.tmpdir(), "vault-stay-e2e-"));
   const vault = new VaultService({ dataDir, kdf: { N: 2 ** 10, r: 8, p: 1 } });
   const app = express().use(express.json()).use((request, _response, next) => { request.profile = { id: "owner" }; next(); });
-  app.use(vaultRoutes({ vault, ownerAccess: { requireOwner: (request) => request.params.id, ownedProjects: () => PROJECTS } }));
+  app.use(vaultRoutes({ vault, backup: new VaultBackup({ vault }), transfer: new VaultTransfer({ vault }), ownerAccess: { requireOwner: (request) => request.params.id, ownedProjects: () => PROJECTS } }));
   const server = await new Promise((resolve) => { const listening = app.listen(0, "127.0.0.1", () => resolve(listening)); });
   closing.push(() => fs.rm(dataDir, { recursive: true, force: true }), () => new Promise((resolve) => { server.close(resolve); server.closeAllConnections(); }));
 
@@ -115,6 +117,40 @@ test("after a reload the page says the vaults are still open, and locks them wit
   await expect(lockScreen).not.toContainText("Open for your agents");
   expect(vault.session("project-p1")).toBeNull();
 });
+
+for (const theme of ["noyau", "light"]) for (const width of [1280, 390]) {
+  test(`update my Bitwarden downloads one file for every project, then counts what is left, ${theme} ${width}`, async ({ page }) => {
+    const { vault } = await openTab(page, { theme, width });
+    for (const id of ["p1", "p2"]) {
+      const { token } = await vault.unlock(`project-${id}`, PASSWORD);
+      await vault.save(`project-${id}`, token, { service: `Made up service of ${id}`, values: { password: "made-up-value" } });
+      vault.lock(`project-${id}`);
+    }
+    await page.reload();
+    const lockScreen = page.locator("form.vault-lock");
+    await lockScreen.getByPlaceholder("Master password").fill(PASSWORD);
+    await lockScreen.getByRole("button", { name: "Unlock", exact: true }).click();
+    await page.getByRole("button", { name: "Continue" }).click();
+    await page.getByRole("button", { name: "2 keys not backed up yet" }).click();
+    const card = page.getByTestId("vault-bitwarden-update");
+    await expect(card).toContainText("Noyau/Borealis");
+    await card.getByLabel("Password for the file").fill("made-up-file-password");
+    await card.getByLabel("Confirm password").fill("made-up-file-password");
+    const shot = async (name) => {
+      await waitForAnimations(page);
+      await card.screenshot({ path: shotPath(`vault-backup-${name}-${theme}-${width}.png`) });
+      expect(await auditUi(page, { scope: '[data-testid="vault-bitwarden-update"]' }), name).toEqual([]);
+    };
+    await shot("ready");
+    const download = page.waitForEvent("download");
+    await card.getByRole("button", { name: "Download", exact: true }).click();
+    expect((await download).suggestedFilename()).toBe("noyau-to-bitwarden.json");
+    await expect(card).toContainText("Nothing new or changed");
+    await card.getByRole("radio", { name: "Everything" }).click();
+    await expect(card.getByRole("alert")).toContainText("Made up service of p1");
+    await shot("again");
+  });
+}
 
 test("vaults never opened together are offered with one switch for all of them", async ({ page }) => {
   const { vault } = await openTab(page);

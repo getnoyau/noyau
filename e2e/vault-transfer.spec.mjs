@@ -28,6 +28,8 @@ for (const item of [{ width: 1280, theme: "noyau" }, { width: 1280, theme: "ligh
       "/api/todos": () => ({ todos: [] }),
       "/api/projects/p1/vault/status": () => ({ initialized: true, unlocked: true, idleMs: 900000, lockAt: new Date(Date.now() + 900000).toISOString() }),
       "/api/projects/p1/vault/entries": () => ({ entries: [] }),
+      "/api/projects/p1/vault/backup": () => ({ count: 0 }),
+      "/api/projects/p1/vault/backup/plan": () => ({ total: 1, locked: [], projects: [{ name: "Noyau", count: 1, doubled: [], files: [], unreadable: [] }] }),
       "/api/projects/p1/vault/transfer/settings": (route) => { if (route.request().method() === "POST") settings = route.request().postDataJSON(); return settings; },
       "/api/projects/p1/vault/import/preview": (route) => {
         const body = route.request().postDataJSON();
@@ -48,7 +50,7 @@ for (const item of [{ width: 1280, theme: "noyau" }, { width: 1280, theme: "ligh
     await page.locator(".pw-card-open", { hasText: "Noyau" }).click();
     await page.getByRole("button", { name: "Vault" }).click();
     await page.getByRole("button", { name: "Import & export" }).click();
-    await expect(page.locator(".vault-transfer-card")).toHaveCount(3);
+    await expect(page.locator(".vault-transfer-card")).toHaveCount(4);
     expect(await auditUi(page, { scope: ".vault-view", touchMin })).toEqual([]);
     await page.screenshot({ path: shotPath(`vault-transfer-${item.width}-${item.theme}.png`) });
 
@@ -63,7 +65,7 @@ for (const item of [{ width: 1280, theme: "noyau" }, { width: 1280, theme: "ligh
 
     await expect(page.locator(".vault-transfer-row")).toHaveCount(3);
     await expect(page.getByRole("button", { name: "Import 2" })).toBeEnabled();
-    expect(await page.evaluate(() => document.querySelector(".vault-transfer-card").scrollWidth - document.querySelector(".vault-transfer-card").clientWidth)).toBeLessThanOrEqual(0);
+    expect(await page.evaluate(() => document.querySelector(".vault-transfer-preview").scrollWidth - document.querySelector(".vault-transfer-preview").clientWidth)).toBeLessThanOrEqual(0);
     expect(await auditUi(page, { scope: ".vault-transfer-preview", touchMin })).toEqual([]);
     await page.locator(".vault-transfer-summary").scrollIntoViewIfNeeded();
     await page.screenshot({ path: shotPath(`vault-import-preview-${item.width}-${item.theme}.png`) });
@@ -76,8 +78,8 @@ for (const item of [{ width: 1280, theme: "noyau" }, { width: 1280, theme: "ligh
     await page.getByText("CSV, not encrypted").click();
     await expect(page.locator(".vault-transfer-warning")).toBeVisible();
     await expect(page.getByRole("button", { name: "Download in clear text" })).toBeDisabled();
-    expect(await auditUi(page, { scope: ".vault-transfer-card:nth-child(2)", touchMin })).toEqual([]);
-    await page.locator(".vault-transfer-card").nth(1).evaluate((card) => card.scrollIntoView({ block: "center" }));
+    expect(await auditUi(page, { scope: ".vault-transfer-card:nth-child(3)", touchMin })).toEqual([]);
+    await page.locator(".vault-transfer-card").nth(2).evaluate((card) => card.scrollIntoView({ block: "center" }));
     await page.screenshot({ path: shotPath(`vault-export-plain-${item.width}-${item.theme}.png`) });
     await page.getByLabel("Master password of this vault").fill("master password");
     const download = page.waitForEvent("download");
@@ -87,8 +89,9 @@ for (const item of [{ width: 1280, theme: "noyau" }, { width: 1280, theme: "ligh
     await expect(page.locator(".vault-transfer-done").last()).toContainText("Entries: 3");
 
     // The server pull setting adds a second import source.
-    await page.getByRole("switch").click();
-    await expect(page.getByRole("switch")).toBeChecked();
+    const serverPull = page.locator(".vault-transfer-toggle").getByRole("switch");
+    await serverPull.click();
+    await expect(serverPull).toBeChecked();
     await expect(page.getByRole("tab", { name: "From a Bitwarden server" })).toBeVisible();
     await page.getByRole("tab", { name: "From a Bitwarden server" }).click();
     await expect(page.getByLabel("Server address")).toBeVisible();

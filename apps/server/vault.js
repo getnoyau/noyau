@@ -456,6 +456,17 @@ export class VaultService {
     });
   }
 
+  // Which version of each key the last export holds. Entries deleted since are forgotten.
+  async markExported(profileId, ids) {
+    return this.serial(profileId, async () => {
+      const vault = await this.read(profileId);
+      const kept = new Set(vault.entries.map((entry) => entry.id));
+      vault.exported = Object.fromEntries(Object.entries({ ...vault.exported, ...ids }).filter(([id]) => kept.has(id)));
+      await this.write(profileId, vault);
+      await this.log(profileId, { action: "export", actor: "fondateur", format: "bitwarden-encrypted", entries: Object.keys(ids).length });
+    });
+  }
+
   // Re-authentication before a plain export: same throttle as unlock, the session stays open.
   async checkPassword(profileId, token, password) {
     this.requireUi(profileId, token);
@@ -706,9 +717,8 @@ export class VaultService {
       const at = new Date(this.now()).toISOString();
       let entry = vault.entries.find((item) => item.service.toLowerCase() === label.toLowerCase());
       if (entry) entry.secretNames = [...new Set([...entry.secretNames, ...wanted])];
-      else { entry = { id: crypto.randomUUID(), service: label, secretNames: wanted, filled: [], data: null, createdAt: at }; vault.entries.push(entry); }
+      else { entry = { id: crypto.randomUUID(), service: label, secretNames: wanted, filled: [], data: null, createdAt: at, updatedAt: at }; vault.entries.push(entry); }
       if (wanted.some((name) => !(entry.filled || []).includes(name))) entry.requestedBy = { agent, note: cleanText(note, 300), at };
-      entry.updatedAt = at;
       await this.write(profileId, vault);
       await this.log(profileId, { action: "request", actor: agent || "agent", entryId: entry.id, service: label, secrets: wanted });
       return { id: entry.id, service: label, secrets: entry.secretNames };

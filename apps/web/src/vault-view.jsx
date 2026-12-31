@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import "./vault.css";
-import { tr, LOCALE, trKey } from "./i18n.js";
+import { tr, trCount, LOCALE, trKey } from "./i18n.js";
 import { RefusedSaves, useRefusedSaves, useStillOpen } from "./ui/refused-saves.jsx";
 import { noyauConfirm } from "./dialog-host.jsx";
 import { NoyauLoading } from "./noyau-loader.jsx";
@@ -266,6 +266,7 @@ export default function VaultView({ api, project }) {
   const [previousOf, setPreviousOf] = useState(null);
   const [error, setError] = useState("");
   const [isChoosingStay, setIsChoosingStay] = useState(false);
+  const [unsaved, setUnsaved] = useState(0);
   const [now, setNow] = useState(Date.now());
   const lockAt = useRef(0);
 
@@ -287,6 +288,7 @@ export default function VaultView({ api, project }) {
       if (!next.unlocked) { sessions.delete(project.id); return; }
       lockAt.current = next.lockAt ? Date.parse(next.lockAt) : 0;
       setNow(Date.now());
+      call("/backup").then((result) => setUnsaved(result.count || 0)).catch(() => {});
       const [current, previous] = await Promise.all([call("/entries"), call("/kept").catch((failure) => { setError(failure.message); return {}; })]);
       setEntries(current.entries || []);
       setKept(previous.kept || []);
@@ -359,6 +361,7 @@ export default function VaultView({ api, project }) {
       <button type="button" onClick={lock}>{status.openCount > 1 ? tr("vault.lockAll") : tr("vault.lockNow")}</button>
     </div>
     <RefusedSaves saves={refused} />
+    {unsaved > 0 && tab === "entries" && <button type="button" className="vault-unsaved" onClick={() => setTab("transfer")}>{trCount(unsaved, "vault.notBackedUpOne", "vault.notBackedUp")}</button>}
     {error && <div className="vault-error" onClick={() => setError("")}>{error}</div>}
     {editing && <EntryEditor key={editing.id || "new"} entry={editing.id ? editing : null} call={call} refused={refused} asksUrl={Boolean(editing.id) && urlAskedOf === editing.id} onDone={(saved) => { setEditing((current) => (current === editing ? null : current)); if (saved) load(); }} />}
     {tab === "entries" && <>
@@ -398,7 +401,7 @@ export default function VaultView({ api, project }) {
     {isChoosingStay && <React.Suspense fallback={null}><VaultStayDialog status={status} call={call} onSaved={load} onClose={() => setIsChoosingStay(false)} /></React.Suspense>}
     {previousOf && <PreviousValuesDialog key={previousOf.id} entry={entries.find((entry) => entry.id === previousOf.id) || previousOf} records={previousValues(previousOf.id)} call={call} onRestore={restore} onForget={() => forget(previousOf.id)} onClose={() => setPreviousOf(null)} />}
     {tab === "deleted" && <DeletedList records={deleted} onRestore={orShow(restore)} onForget={orShow((record) => forget(record.entryId))} />}
-    {tab === "transfer" && <VaultTransferPanel call={call} onImported={load} />}
+    {tab === "transfer" && <VaultTransferPanel call={call} projectId={project.id} tokens={sessions} onImported={load} onExported={load} />}
     {tab === "log" && <div className="vault-log">
       {!log.length && <div className="vault-empty">{tr("vault.noAccessYet")}</div>}
       {log.map((event, index) => <div key={index} className={`vault-log-row ${event.action}`}>

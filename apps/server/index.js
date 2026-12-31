@@ -172,6 +172,7 @@ import { openInDefaultBrowser } from "./screen-control/open-page.js";
 import { openApp } from "./screen-control/drivers/macos/apps.js";
 import { VaultService } from "./vault.js";
 import { VaultWaiting } from "./vault-waiting.js";
+import { VaultBackup } from "./vault-transfer/backup.js";
 import { VaultTransfer } from "./vault-transfer/service.js";
 import { PlaybookService } from "./playbooks.js";
 import { AccessSetupService } from "./access-setup.js";
@@ -2921,7 +2922,8 @@ const vaultWaiting = new VaultWaiting({
 setInterval(() => vaultWaiting.remind(), 15 * 60_000).unref();
 vault.onUnlock = (scope) => { if (scope.startsWith("project-")) vaultWaiting.opened(scope); };
 const vaultTransfer = new VaultTransfer({ vault, audit: ({ profileId, action, projectId, details }) => adminAudit.record({ actorId: profileId, action, targetId: projectId, details }) });
-app.use(vaultRoutes({ vault, transfer: vaultTransfer, passkeys: passkeyAuth, relyingParty, ownerAccess, secretsProtected: (meta) => guardrailsOf(meta).secrets, waiting: vaultWaiting }));
+const vaultBackup = new VaultBackup({ vault, audit: ({ profileId, action, projectId, details }) => adminAudit.record({ actorId: profileId, action, targetId: projectId, details }) });
+app.use(vaultRoutes({ vault, transfer: vaultTransfer, backup: vaultBackup, passkeys: passkeyAuth, relyingParty, ownerAccess, secretsProtected: (meta) => guardrailsOf(meta).secrets, waiting: vaultWaiting }));
 app.use(googleRoutes({ connect: googleConnect, tools: googleTools, store, ownedProjects: (profileId) => Object.entries(projects.all()).filter(([, project]) => ownerAccess.ownedBy(project, profileId)).map(([id, project]) => ({ id, name: project.name || id })) }));
 const pluginAgentDeps = {
   plugins, isAdmin: (profileId) => profileService.isAdmin(profileId),

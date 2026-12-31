@@ -40,7 +40,7 @@ function transferRoute(work) {
   });
 }
 
-export function vaultRoutes({ vault, transfer = null, passkeys = null, relyingParty = null, ownerAccess, secretsProtected = () => false, waiting = null }) {
+export function vaultRoutes({ vault, transfer = null, backup = null, passkeys = null, relyingParty = null, ownerAccess, secretsProtected = () => false, waiting = null }) {
   const router = createRouter();
   const ownedScope = (request) => vaultScope(ownerAccess.requireOwner(request));
   // Opening a vault, and for how long, is a person's act: an agent's own token never reaches it.
@@ -148,6 +148,24 @@ export function vaultRoutes({ vault, transfer = null, passkeys = null, relyingPa
         reauthenticated = true;
       }
       return transfer.export(scope, token, { profileId, projectId, format: String(request.body?.format || ""), password: request.body?.password, reauthenticated });
+    }));
+  }
+
+  if (backup) {
+    // Each vault is read with its own page token: one vault's token never reads another.
+    const withTokens = (request) => ownedVaults(request).map((item) => ({ ...item, token: String(request.body?.tokens?.[item.projectId] || "") }));
+    router.get(`${VAULT}/backup`, vaultRoute((request) => { personScope(request); return backup.pendingCount(ownedVaults(request)); }));
+    router.post(`${VAULT}/backup/plan`, transferRoute((request) => {
+      vault.requireUi(personScope(request), vaultToken(request));
+      return backup.plan(withTokens(request), String(request.body?.mode || ""));
+    }));
+    router.post(`${VAULT}/backup/export`, transferRoute((request) => {
+      vault.requireUi(personScope(request), vaultToken(request));
+      return backup.export(withTokens(request), { profileId: request.profile.id, mode: String(request.body?.mode || ""), password: request.body?.password });
+    }));
+    router.post(`${VAULT}/backup/done`, vaultRoute((request) => {
+      vault.requireUi(personScope(request), vaultToken(request));
+      return backup.done(request.profile.id, String(request.body?.exportId || ""));
     }));
   }
 
