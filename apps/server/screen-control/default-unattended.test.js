@@ -231,3 +231,19 @@ test("the default gives every right of a grant to one agent, except the payment"
   assert.equal(isWaived(byDefault, "pay"), false);
   assert.equal(isWaived(validDefaultGrant({ ...newDefaultGrant({ duration: "until-off" }), pays: true }, Date.now()), "pay"), false, "whatever is stored");
 });
+
+test("a default turned on before terms were in its warning does not cover them, until the owner turns it on again", async (t) => {
+  const { allow, confirm, press, features, pressed } = await setup(t);
+  await allow();
+  const setting = features.get("computerControl");
+  const { accepts, ...older } = setting.defaultUnattended;
+  assert.equal(accepts, true);
+  await features.set("computerControl", { ...setting, defaultUnattended: older });
+  assert.match((await confirm("plain", "accept")).body.error, /hand over with ask/);
+  assert.equal((await press("plain", "accept")).status, 403);
+  assert.deepEqual(pressed, []);
+  assert.equal((await press("plain", "delete")).status, 200, "what it did cover stays");
+  await allow();
+  assert.equal((await confirm("plain", "accept")).body.status, "approved");
+  assert.equal((await press("plain", "accept")).status, 200);
+});
