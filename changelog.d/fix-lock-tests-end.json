@@ -1,0 +1,6 @@
+{
+  "kind": "patch",
+  "en": [
+    "Test machine: a lock test that waits for something that never comes now fails after 45 seconds instead of holding the machine for hours."
+  ]
+}

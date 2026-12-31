@@ -89,7 +89,9 @@ const VM = path.join(import.meta.dirname, "suites-vm.mjs");
 
 function fakeMachine(t) {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), "noyau-machine-lock-"));
-  t.after(() => fs.rmSync(home, { recursive: true, force: true }));
+  const started = [];
+  // A failed test leaves its runs waiting for each other: they would keep this file open.
+  t.after(() => { for (const child of started) child.kill("SIGKILL"); fs.rmSync(home, { recursive: true, force: true }); });
   const bin = path.join(home, "bin");
   fs.mkdirSync(bin);
   const program = (name, body) => fs.writeFileSync(path.join(bin, name), `#!/bin/bash\n${body}\n`, { mode: 0o755 });
@@ -106,6 +108,7 @@ function fakeMachine(t) {
   const run = (command) => follow(spawn(process.execPath, [VM, "run", "--", command], { env, stdio: ["pipe", "pipe", "pipe"] }));
   const follow = (child, input = "") => {
     const run = { child, out: "", err: "" };
+    started.push(child);
     child.stdout.on("data", (chunk) => { run.out += chunk; });
     child.stderr.on("data", (chunk) => { run.err += chunk; });
     child.stdin.end(input);
@@ -122,7 +125,18 @@ function fakeMachine(t) {
   return { home, shell, run, proof, hold, setFreeMb };
 }
 
-const until = async (isDone) => { while (!isDone()) await new Promise((resolve) => setTimeout(resolve, 20)); };
+// Node fails a test at its timeout but does not stop its loops: without a limit here the file never ends, and keeps the machine's lock.
+const WAIT_LIMIT_MS = 45_000;
+const until = async (isDone, limitMs = WAIT_LIMIT_MS) => {
+  for (const end = Date.now() + limitMs; !isDone();) {
+    if (Date.now() > end) throw new Error(`still not true after ${limitMs} ms: ${isDone}`);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+};
+
+test("a wait that never comes true ends", async () => {
+  await assert.rejects(until(() => false, 50), /still not true after 50 ms/);
+});
 
 test("a heavy command waits for the lock, then gets its stdin and gives its exit code", { skip: !hasFlock, timeout: 30_000 }, async (t) => {
   const { shell, hold } = fakeMachine(t);
@@ -196,7 +210,7 @@ test("what a heavy command leaves behind does not keep the lock", { skip: !hasFl
 });
 
 // Marks when it starts, then lasts until its file is there.
-const job = (home, name) => `echo ${name} >> ${home}/order; until [ -e ${home}/end-${name} ]; do sleep 0.05; done; : npm test`;
+const job = (home, name) => `echo ${name} >> ${home}/order; until [ -e ${home}/end-${name} ] || [ ! -d ${home} ]; do sleep 0.05; done; : npm test`;
 const order = (home) => { try { return fs.readFileSync(path.join(home, "order"), "utf8").trim().split("\n"); } catch { return []; } };
 const end = (home, name) => fs.writeFileSync(path.join(home, `end-${name}`), "");
 const heavy = (home, name) => `flock ~/.suite.lock bash -c '${job(home, name)}'`;
