@@ -1,0 +1,6 @@
+{
+  "kind": "patch",
+  "en": [
+    "Test machine: dependencies are no longer installed again in a folder where they did not change."
+  ]
+}

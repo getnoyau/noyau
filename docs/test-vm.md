@@ -47,6 +47,8 @@ Every app spec in 4 parts, about 2,777 tests, 30/12/2026, machine of 10 GB. The 
 | 8 (kept) | 21 min 32 s | 1,780 MB |
 | 10 | 19 min 21 s | 888 MB, too close to the end: there is no swap. About 20 idle programs left by earlier tests were still running: measure again now that the clean-up stops them. |
 
+In a heavy run, `npm ci` is skipped when the folder's last one had the same lock file, `package.json`, options and Node, and no package was added, removed or updated since (a file edited by hand inside a package is not seen). It says so; deleting `node_modules/.noyau-npm-ci` forces it. An option it does not know, or a shell other than bash, installs as usual.
+
 `npm test` and its run on the export wait for each other (`scripts/run-tests.mjs`), so starting them together gains nothing.
 
 ## Isolation

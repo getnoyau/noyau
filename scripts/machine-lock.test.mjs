@@ -77,6 +77,8 @@ test("a light run has one or two Playwright workers and no npm test, build or in
     assert.notEqual(lightProblem(script), null, script);
     assert.throws(() => asLightRun(script), /not a light run/);
   }
+  assert.equal(asLightRun('grep "# SKIP" ~/ci-x/t.log | cut -c1-80'), 'grep "# SKIP" ~/ci-x/t.log | cut -c1-80');
+  assert.match(asLightRun("node --test a.test.js"), /noyau-run light/);
 });
 
 // --- With a real lock: `suites.mjs shell` through an ssh that runs the command here, in a home folder of its own.
@@ -135,6 +137,48 @@ test("a heavy command waits for the lock, then gets its stdin and gives its exit
   release();
   assert.equal(await heavy.done, 7);
   assert.equal(heavy.out, "sent through stdin\nran npm test -- it's\n");
+});
+
+test("npm ci is skipped in a folder whose lock file, options and packages did not change", { skip: (!hasFlock || spawnSync("sha256sum", ["--version"]).status !== 0) && "needs flock and sha256sum", timeout: 60_000 }, async (t) => {
+  const { home, shell } = fakeMachine(t);
+  const folder = path.join(home, "ci-x");
+  fs.mkdirSync(folder);
+  const write = (file, text) => fs.writeFileSync(path.join(folder, file), text);
+  write("package.json", "{}");
+  write("package-lock.json", "one");
+  // Like npm ci: starts from an empty node_modules, and fails when asked to.
+  fs.writeFileSync(path.join(home, "bin/npm"), `#!/bin/bash\n[ "$1" = ci ] || { echo "npm $*"; exit 3; }\nrm -rf node_modules; [ ! -e fail ] || exit 9\nmkdir -p node_modules/react node_modules/@scope/part; echo installed > node_modules/.package-lock.json; echo "really installed"\n`, { mode: 0o755 });
+  const ci = async (command = "npm ci --no-audit --no-fund") => { const run = shell(`cd ~/ci-x && (${command} | tail -1); exit \${PIPESTATUS[0]}`); await run.done; return run.out.trim().split(" ").slice(0, 3).join(" "); };
+  assert.equal(await ci(), "really installed");
+  assert.equal(await ci(), "npm ci skipped:");
+  assert.equal(await ci("npm ci --silent"), "npm ci skipped:");
+  assert.equal(await ci("bash -c 'npm ci'"), "npm ci skipped:");
+  assert.equal(await ci("npm ci --ignore-scripts"), "really installed", "without the install scripts, the packages are not the same");
+  assert.equal(await ci(), "really installed");
+  write("package-lock.json", "two");
+  assert.equal(await ci(), "really installed");
+  write("node_modules/.package-lock.json", "npm install x");
+  assert.equal(await ci(), "really installed", "a package was added since");
+  assert.equal(await ci("npm ci --omit=dev"), "really installed", "an option not known here always installs");
+  assert.equal(await ci(), "really installed", "and what it leaves is not trusted");
+  assert.equal(await ci(), "npm ci skipped:");
+  fs.rmSync(path.join(folder, "node_modules"), { recursive: true });
+  assert.equal(await ci(), "really installed");
+  for (const removed of ["react", "@scope/part"]) {
+    fs.rmSync(path.join(folder, "node_modules", removed), { recursive: true });
+    assert.equal(await ci(), "really installed", `${removed} was removed by hand`);
+  }
+  assert.equal(await ci(), "npm ci skipped:");
+  // A failed install leaves nothing to skip, and its exit code goes through.
+  write("package-lock.json", "three");
+  write("fail", "");
+  const failed = shell("cd ~/ci-x && npm ci");
+  assert.equal(await failed.done, 9);
+  fs.rmSync(path.join(folder, "fail"));
+  assert.equal(await ci(), "really installed");
+  const other = shell("cd ~/ci-x && npm test");
+  assert.equal(await other.done, 3);
+  assert.equal(other.out, "npm test\n");
 });
 
 test("a command that takes the lock by itself does not wait for itself", { skip: !hasFlock, timeout: 30_000 }, async (t) => {

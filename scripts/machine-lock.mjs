@@ -204,8 +204,27 @@ noproof() { flock -s "$@" 6 && flock -u 6; }
 # A proof that came meanwhile is already waiting for the lock: it gets it.
 suite() { flock "$@" 9 && { noproof -n || { flock -u 9; false; }; }; }`;
 
+// npm ci deletes and installs again even what is already there. Here it is skipped when the folder's last one had the same lock file,
+// options and Node, and nothing changed the packages since (npm rewrites node_modules/.package-lock.json when it does; a folder
+// removed or added by hand changes the list of names).
+const PLAIN_OPTIONS = "--no-audit|--no-fund|--silent|-s|--include=dev|--ignore-scripts|--prefer-offline|--no-progress";
+const NPM = `npm() {
+  local option key stamp=node_modules/.noyau-npm-ci
+  [ "\${1-}" = ci ] || { command npm "$@"; return; }
+  for option in "\${@:2}"; do case "$option" in ${PLAIN_OPTIONS}) ;; *) command npm "$@"; return;; esac; done
+  npm_ci_key() { { node --version; uname -m; printf '%s\\n' "$@" | grep -x -- --ignore-scripts; cat package.json package-lock.json .npmrc "$HOME/.npmrc" node_modules/.package-lock.json; ls -d node_modules/* node_modules/@*/*; } 2>/dev/null | sha256sum; }
+  if [ -s node_modules/.package-lock.json ] && [ "$(npm_ci_key "$@")" = "$(cat "$stamp" 2>/dev/null)" ]; then
+    echo "npm ci skipped: same lock file as in this folder's last one (delete $PWD/$stamp to force it)"
+    return 0
+  fi
+  command npm "$@" || return
+  [ ! -s node_modules/.package-lock.json ] || npm_ci_key "$@" > "$stamp"
+}
+export -f npm`;
+
 const heavyScript = `# noyau-run heavy
 ${COMMON}
+${NPM}
 exec 6>>${PROOF} 7>>${TURN} 9>>${SUITE}
 flock -n 7 || { waits "another run holds the lock, this one waits for its turn"; inline 7; }
 if ! { noproof -n && suite -n; }; then
@@ -247,8 +266,9 @@ const OWN_LOCK = /\bflock\s+(?:(?:-[ox]|-w\s*\d+)\s+)*(?:~|\$HOME|\/home\/[\w-]+
 /** Runs a command as a heavy one, whatever it is. */
 export const asHeavyRun = (script) => asBash(heavyScript, script.replace(OWN_LOCK, ""));
 
-/** Runs a command as a light one: throws when it is not. */
+/** Runs a command as a light one: throws when it is not. One that only reads or copies goes at once: it needs no place and no memory. */
 export function asLightRun(script) {
+  if (isCopy(script)) return script;
   const problem = lightProblem(script);
   if (problem) throw new Error(`not a light run: ${problem}. Send it without --light, it then waits for the machine's lock.`);
   return asBash(lightScript, script);
