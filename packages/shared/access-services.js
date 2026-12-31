@@ -164,6 +164,37 @@ export const ACCESS_SERVICES = {
       "The page now shows a new token that lasts about 60 days: save that one, with --selector if the page also shows the first one. The check refuses a token that ends within two days or lacks a permission.",
     ],
   },
+  // Threads has its own host and tokens: a token of a tester of a private app, so no app review is sent. Social renews it.
+  threads: {
+    id: "threads", name: "Threads", entry: "Threads access token", field: "THREADS_ACCESS_TOKEN", verify: "threads-token", checkedAt: "2026-12-31",
+    signIn: { facebook: ["facebook.com"], instagram: ["instagram.com"] },
+    url: "https://developers.facebook.com/apps", revokeUrl: "https://www.threads.com/settings/account",
+    note: t("For your own Threads profile, free. The token lasts 60 days; Social renews its own copy. Meta's terms limit automated use of its site: it could restrict your account, so the choice is yours.", "Pour ton propre profil Threads, gratuit. Le jeton dure 60 jours ; Social renouvelle sa copie. Les conditions de Meta limitent l'usage automatisé de son site : il pourrait restreindre ton compte, à toi de décider.", "Para tu propio perfil de Threads, gratis. El token dura 60 días; Social renueva su copia. Las condiciones de Meta limitan el uso automatizado de su sitio: podría restringir tu cuenta, tú decides.", "Für dein eigenes Threads-Profil, kostenlos. Das Token gilt 60 Tage; Social erneuert seine Kopie. Die Bedingungen von Meta begrenzen die automatisierte Nutzung seiner Website: Dein Konto könnte eingeschränkt werden, du entscheidest."),
+    before: [
+      META_DEVELOPER,
+      { id: "threads", url: "https://help.threads.com/1747515265645443/",
+        need: t("A Threads profile that you can sign in to", "Un profil Threads auquel tu peux te connecter", "Un perfil de Threads en el que puedas iniciar sesión", "Ein Threads-Profil, bei dem du dich anmelden kannst"),
+        how: t("Open it with your Instagram account, in the Threads app or on threads.com.", "Ouvre-le avec ton compte Instagram, dans l'appli Threads ou sur threads.com.", "Ábrelo con tu cuenta de Instagram, en la app de Threads o en threads.com.", "Lege es mit deinem Instagram-Konto an, in der Threads-App oder auf threads.com.") },
+      META_ALLOW,
+    ],
+    accounts: [account("facebook", "Facebook"), account("threads", "Threads")],
+    founder: [
+      t("Sign in to Facebook, then to Threads, with their codes", "Te connecter à Facebook, puis à Threads, avec leurs codes", "Iniciar sesión en Facebook y luego en Threads, con sus códigos", "Bei Facebook und dann bei Threads anmelden, mit den Codes"),
+      t("Accept the tester invitation in Threads and click Allow", "Accepter l'invitation de testeur dans Threads et cliquer sur Autoriser", "Aceptar la invitación de probador en Threads y hacer clic en Permitir", "Die Tester-Einladung in Threads annehmen und auf Zulassen klicken"),
+    ],
+    agent: [
+      t("Creates a private Meta app, or uses yours, and a token that reads your figures and may post", "Crée une application Meta privée, ou utilise la tienne, et un jeton qui lit tes chiffres et peut publier", "Crea una aplicación privada de Meta, o usa la tuya, y un token que lee tus cifras y puede publicar", "Erstellt eine private Meta-App oder nutzt deine, und ein Token, das deine Zahlen liest und veröffentlichen darf"),
+      STORES,
+    ],
+    recipe: [
+      "Open the page. If Facebook shows a sign-in page, or asks to register as a developer with a phone or e-mail code, hand over with ask.",
+      "App: use the one named \"Noyau - <project>\" if there is one and it can take the use case \"Access the Threads API\"; if Meta does not allow that, ask the founder before creating a second app. Otherwise create it with that use case. Never open or change another app, keep it in development mode, never start an app review or a business verification. If Meta demands one, stop with fail.",
+      "In the use case, keep exactly three permissions: threads_basic, threads_manage_insights and threads_content_publish. Add no reply permission, and no Instagram, Page or business right.",
+      "App roles > Roles > Add People > Threads Tester: add this project's Threads account. Meta suggests names that look alike: check the one kept. The founder accepts the invitation in Threads, Account settings > Website permissions: hand over with ask.",
+      "Open the Threads use case's Settings and look for the User Token Generator. Press its button beside that account; the founder signs in and allows: hand over with ask. Save the token at once, before any other action, and never copy it yourself. If the page offers no token generator, stop with fail and say so: do not build a sign-in flow and never open the app secret.",
+      "Publish nothing, not even as a test. The check refuses a token that ends within two days: that one is short-lived, so stop with fail and say that the page gave a short-lived token.",
+    ],
+  },
   // The person's own profile only: a company page and post figures need LinkedIn's review, which is never started here.
   linkedin: {
     id: "linkedin", name: "LinkedIn", entry: "LinkedIn access token", field: "LINKEDIN_ACCESS_TOKEN", verify: "linkedin-token", shape: /^AQ/, checkedAt: "2026-12-25",

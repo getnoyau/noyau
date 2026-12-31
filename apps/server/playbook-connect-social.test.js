@@ -55,8 +55,10 @@ test("a question can take several answers: one ticked option keeps a step, none 
 
 test("each network ticked is a key an agent can create, and nothing creates an account", () => {
   const card = catalogCard(BOOK);
-  assert.deepEqual(card.preview.access.map((item) => item.create.id), Object.keys(ACCESS_SERVICES));
-  assert.deepEqual(BOOK.settings[0].options.map((option) => option.id), [...Object.keys(ACCESS_SERVICES), "tiktok"]);
+  // Threads joins this playbook once the published Social plugin takes its key: until then it would promise a link that fails.
+  const offered = Object.keys(ACCESS_SERVICES).filter((id) => id !== "threads");
+  assert.deepEqual(card.preview.access.map((item) => item.create.id), offered);
+  assert.deepEqual(BOOK.settings[0].options.map((option) => option.id), [...offered, "tiktok"]);
   assert.equal(BOOK.form, undefined);
   assert.equal(BOOK.category, "grow");
 });

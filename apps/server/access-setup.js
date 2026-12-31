@@ -188,8 +188,8 @@ export class AccessSetupService {
     const { field, verify } = accessService(setup.service);
     let result = null;
     // The account the key has to give: the one the founder kept instead of the named one, else the named one.
-    const kept = setup.found?.instagram;
-    const account = (kept?.matches ? kept.name : setup.confirmed?.instagram) || "";
+    const kept = setup.found?.[setup.service];
+    const account = (kept?.matches ? kept.name : setup.confirmed?.[setup.service]) || "";
     await this.use(setup, async (value) => { result = await verifyAccess({ verify, fields: [{ name: field }] }, { [field]: value }, { fetchImpl: this.fetchImpl, account, publish: setup.confirmed?.use === "posts" }); }, "access-check");
     return result;
   }

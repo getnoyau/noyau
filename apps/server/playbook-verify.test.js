@@ -239,6 +239,33 @@ test("facebook-token: an empty Page list falls back on the Pages the token names
   assert.ok(![granted, figures, locked].some((result) => JSON.stringify(result).includes("to-hide")), "the Page's key never leaves");
 });
 
+test("threads-token: its own host, a short-lived or wrong-account token refused, posting never taken for granted", async () => {
+  const token = `THAA${"a1B2c3D4e5".repeat(8)}`;
+  const now = Math.floor(Date.now() / 1000);
+  const check = (data = {}, { account, publish, answers = {} } = {}) => verifyAccess({ verify: "threads-token", fields: [{ name: "T" }] }, { T: token }, { account, publish, fetchImpl: async (url, init) => {
+    const { host, pathname } = new URL(url);
+    assert.equal(host, "graph.threads.com");
+    assert.equal(init.headers.authorization, `Bearer ${token}`);
+    const route = pathname.split("/").pop();
+    const [status, body] = answers[route] || [200, { me: { id: "1", username: "atlas" }, threads_insights: { data: [] }, debug_token: { data: { is_valid: true, expires_at: now + 60 * 86_400, scopes: ["threads_basic", "threads_manage_insights", "threads_content_publish"], ...data } } }[route]];
+    return { status, ok: status === 200, json: async () => body };
+  } });
+  const good = await check({}, { account: "@Atlas", publish: true });
+  assert.deepEqual([good.ok, good.publishes, good.endsAt], [true, undefined, (now + 60 * 86_400) * 1000]);
+  assert.match(good.label, /^Threads · @atlas · figures, posting not confirmed · until /);
+  assert.match((await check({ expires_at: now + 3600 })).error, /not the long-lived one/);
+  assert.match((await check({}, { account: "other" })).error, /gives @atlas, not @other/);
+  const figures = await check({ scopes: ["threads_basic", "threads_manage_insights"] });
+  assert.deepEqual([figures.publishes, figures.label.includes("figures only")], [false, true]);
+  assert.match((await check({ scopes: ["threads_basic"] }, { publish: true })).error, /cannot publish/);
+  for (const route of ["me", "threads_insights", "debug_token"]) {
+    const refused = await check({}, { answers: { [route]: [400, { error: { code: 190, message: `bad ${token}` } }] } });
+    assert.deepEqual([refused.ok, refused.refused], [false, true], route);
+    assert.ok(!refused.error.includes(token));
+    assert.equal((await check({}, { answers: { [route]: [503, {}] } })).refused, false, route);
+  }
+});
+
 test("linkedin-token: a token LinkedIn refuses or without the profile right is refused, a limit is not", async () => {
   const token = `AQX${"a1B2c3D4e5".repeat(8)}`;
   const check = (status, body) => verifyAccess({ verify: "linkedin-token", fields: [{ name: "T" }] }, { T: token }, { fetchImpl: async (url, init) => { assert.equal(url, "https://api.linkedin.com/v2/userinfo"); assert.equal(init.headers.authorization, `Bearer ${token}`); return { status, ok: status === 200, json: async () => body }; } });

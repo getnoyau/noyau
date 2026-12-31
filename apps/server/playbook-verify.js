@@ -183,6 +183,30 @@ const VERIFIERS = {
     const ends = endsAt ? `until ${new Date(endsAt * 1000).toISOString().slice(0, 10)}` : "no end date";
     return { ok: true, label: `Facebook · ${names.slice(0, 3).join(", ")}${kind} · ${ends}`, ...(publishes === null ? {} : { publishes }), ...(notPostable.length ? { notPostable } : {}), ...(endsAt ? { endsAt: endsAt * 1000 } : {}) };
   },
+  // Its own host and tokens. Nothing is posted: the right to post is only known as granted or not.
+  async "threads-token"(values, item, { fetchImpl, account, publish }) {
+    const token = first(values, roleNames(item, "token"));
+    const read = (route) => call(fetchImpl, `https://graph.threads.com/v1.0/${route}`, { headers: { authorization: `Bearer ${token}` } });
+    const refuse = (error) => ({ ok: false, refused: true, error });
+    const failed = (result) => ({ ok: false, refused: metaRefused(result), error: maskText(httpError("Threads", result), [token]) });
+    const me = await read("me?fields=id,username");
+    if (!me.ok || !me.body?.username) return failed(me);
+    const handle = (value) => String(value || "").trim().replace(/^@/, "").toLowerCase();
+    if (handle(account) && handle(account) !== handle(me.body.username)) return refuse(`This token gives @${handle(me.body.username)}, not @${handle(account)}: sign in to the right account and make a new token.`);
+    const figures = await read("me/threads_insights?metric=followers_count");
+    if (!figures.ok) return figures.body?.error?.code === 10 ? refuse("This token lacks threads_manage_insights: add it to your app, then make a new token.") : failed(figures);
+    // Only the token's own inspection says when it ends: a one-hour token must not pass for a 60-day one.
+    const known = await read(`debug_token?input_token=${encodeURIComponent(token)}`);
+    if (!known.ok || !known.body?.data) return failed(known);
+    const { is_valid: isValid, expires_at: endsAt = 0, scopes } = known.body.data;
+    if (isValid === false) return refuse("Threads says that this token is no longer valid.");
+    if (endsAt && endsAt * 1000 < Date.now() + 2 * DAY_MS) return refuse("This token ends within two days, so it is not the long-lived one: make a 60-day token.");
+    const lacksRight = Array.isArray(scopes) && !scopes.includes("threads_content_publish");
+    if (publish && lacksRight) return refuse("This token cannot publish: add threads_content_publish to your app, then make a new token.");
+    const kind = lacksRight ? "figures only" : "figures, posting not confirmed";
+    const ends = endsAt ? `until ${new Date(endsAt * 1000).toISOString().slice(0, 10)}` : "no end date";
+    return { ok: true, label: `Threads · @${me.body.username} · ${kind} · ${ends}`, ...(lacksRight ? { publishes: false } : {}), ...(endsAt ? { endsAt: endsAt * 1000 } : {}) };
+  },
   // The profile only: LinkedIn has no way to ask a token for its rights without the app's secret.
   async "linkedin-token"(values, item, { fetchImpl }) {
     const token = first(values, roleNames(item, "token"));
