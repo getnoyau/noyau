@@ -37,13 +37,14 @@ setInterval(() => {}, 1000);`;
   assert.equal(fs.existsSync(dir), false);
 });
 
-test("the cleanup stops the server of the moment, not the one a restart replaced", { skip, timeout: 120_000 }, async () => {
+test("the cleanup stops the server of the moment, not the one a restart replaced", { skip, timeout: 120_000 }, async (t) => {
   const hooks = [];
   const server = await startServer({ after: (hook) => hooks.push(hook) });
+  // Whatever fails below, no server keeps this file from ending.
+  t.after(server.stop);
   await server.stop();
   await server.start();
   await hooks[0]();
   await assert.rejects(server.alex("GET", "/api/profiles", { timeoutMs: 5000 }), /ECONNREFUSED/);
   assert.equal(fs.existsSync(server.dir), false);
-  for (const hook of hooks.slice(1)) await hook();
 });
