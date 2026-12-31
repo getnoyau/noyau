@@ -1,6 +1,0 @@
-{
-  "kind": "minor",
-  "en": [
-    "The home shows the machine's resources in a readable card, on a computer and on a phone: processor, memory, storage and temperature, the three programs that use the most memory (all the processes of an application on one line, virtual machines by their name) and the memory over the last hour. The full detail stays one click away."
-  ]
-}

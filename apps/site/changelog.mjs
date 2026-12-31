@@ -5,7 +5,7 @@
 // package.json's version (test/changelog.test.js). A release translates it, then takes its notes from it (scripts/release-notes.mjs).
 export const CHANGELOG = [
   {
-    from: "0.387.1", to: "0.391.1", start: "2026-12-30", end: "2026-12-31",
+    from: "0.387.1", to: "0.392.0", start: "2026-12-30", end: "2026-12-31",
     en: { title: "Latest improvements", items: [
       "Updated two build tools to versions with security fixes.",
       "\"Copy now\" between paired computers is no longer lost when memory is short or another backup is running: it runs as soon as it can start.",
@@ -58,6 +58,11 @@ export const CHANGELOG = [
       "A Facebook key is no longer refused as giving no Page when the Page belongs to a business portfolio: Noyau reads the Pages you ticked directly.",
       "A key that Noyau checked but a plugin refused is no longer stuck: the playbook says it is not linked yet and offers to try again, without asking you to create a new key.",
       "The arrow of the account menu, at the bottom of the sidebar, is a real icon you can see, and it turns when the menu is open. The arrows of tag lists and note details are larger too.",
+      "The home shows the machine's resources in a readable card, on a computer and on a phone: processor, memory, storage and temperature, the three programs that use the most memory (all the processes of an application on one line, virtual machines by their name) and the memory over the last hour. The full detail stays one click away.",
+      "Two new playbooks: open your brand's Threads profile from its Instagram account, and prepare its Reddit account.",
+      "A short account name is no longer cut at the bottom of the sidebar.",
+      "Reading another agent now shows the messages it received while it was working.",
+      "A Facebook key whose right to post names no Page is no longer refused for posting: Noyau says posting is not confirmed.",
     ] },
   },
   {
