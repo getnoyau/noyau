@@ -33,11 +33,12 @@ export function agentNotificationTitle(label, text) {
 }
 
 export class PromptWatcher {
-  constructor({ tmux, push, interval = 2500, sessionLabel = (session) => session.name, sessionIcon = async () => null, shouldNotify = () => true, sessionDevice = () => null, notifyChannels = null, recordNotification = null }) {
+  constructor({ tmux, push, interval = 2500, sessionLabel = (session) => session.name, sessionIcon = async () => null, shouldNotify = () => true, sessionDevice = () => null, notifyChannels = null, recordNotification = null, onWaiting = () => {} }) {
     this.shouldNotify = shouldNotify;
     this.recordNotification = recordNotification;
     this.notifyChannels = notifyChannels;
     this.sessionDevice = sessionDevice;
+    this.onWaiting = onWaiting;
     this.tmux = tmux;
     this.push = push;
     this.interval = interval;
@@ -79,6 +80,7 @@ export class PromptWatcher {
         }
         if (this.ignored.has(session.id) || this.waiting.has(session.id)) return;
         this.waiting.add(session.id);
+        this.onWaiting(session.id);
         const title = this.sessionLabel(session) || "Agent Noyau";
         const body = agentAlertBody("approval", session.name);
         const watched = !this.shouldNotify(session.id, session.profileId);

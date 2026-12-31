@@ -3,6 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import express from "express";
 import { closeServer } from "../test-support/teardown.js";
+import { summarizeCall } from "../tool-activity.js";
 import { sessionPromptRoutes } from "./session-prompts.js";
 
 const screen = (command, purpose) => ["─".repeat(80), " Bash command", "", `   ${command}`, `   ${purpose}`, "", " Do you want to proceed?", " ❯ 1. Yes", "   2. No", "", " Esc to cancel · Tab to amend"].join("\n");
@@ -47,4 +48,11 @@ test("a question whose choices are unchanged still takes its answer once wrapped
   state.pane = "Which colour?\n❯ 1. Red\n  2. Blue\nEnter to select · Esc to cancel\n";
   const shown = await read();
   assert.equal(await answer({ ...yes(shown), fingerprint: "older" }), 200);
+});
+
+test("an allowed command runs from the answer, not from the question", async (t) => {
+  const { state, read, answer } = await serve(t);
+  state.calls = [{ ...call("allowed", "npm test", "Run the tests"), at: Date.now() - 600_000 }];
+  assert.equal(await answer(yes(await read())), 200);
+  assert.ok(Date.now() - summarizeCall(state.calls[0]).startedAt < 5_000);
 });

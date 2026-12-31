@@ -46,9 +46,12 @@ export function DisplayLevelPicker({ level, onChange }) {
   </div>;
 }
 
+// The time spent waiting for a permission is the reader's, not the command's.
+const startOf = (call) => call.startedAt || call.at;
+
 function duration(call) {
   if (!call.at || !call.endedAt) return "";
-  const seconds = Math.max(0, Math.round((call.endedAt - call.at) / 1000));
+  const seconds = Math.max(0, Math.round((call.endedAt - startOf(call)) / 1000));
   if (seconds < 1) return "";
   return seconds < 60 ? `${seconds} s` : `${Math.floor(seconds / 60)} min ${seconds % 60 ? `${seconds % 60} s` : ""}`.trim();
 }
@@ -59,8 +62,8 @@ const isActive = (call) => call.status === "running" || call.status === "backgro
 function StatusMark({ call, lostSinceMs, isWaiting }) {
   if (isActive(call) && lostSinceMs) return <span className="tool-status lost"><AppIcon name="cloud-off" size={12}/><span className="tool-sr">{tr("tool.linkLost")}</span></span>;
   if (isWaiting) return <span className="tool-status waiting">{tr("tool.waitingYou")}</span>;
-  if (call.status === "running") return <span className="tool-status running" title={tr("common.progress")}><RunClock since={call.at}/><i aria-hidden="true"/><span className="tool-sr">{tr("common.progress")}</span></span>;
-  if (call.status === "background") return <span className="tool-status background">{!call.isQuiet && <RunClock since={call.at}/>}{tr("tool.background")}</span>;
+  if (call.status === "running") return <span className="tool-status running" title={tr("common.progress")}><RunClock since={startOf(call)}/><i aria-hidden="true"/><span className="tool-sr">{tr("common.progress")}</span></span>;
+  if (call.status === "background") return <span className="tool-status background">{!call.isQuiet && <RunClock since={startOf(call)}/>}{tr("tool.background")}</span>;
   if (call.status === "interrupted") return <span className="tool-status error">{tr("tool.interrupted")}</span>;
   if (call.status === "error") return <span className="tool-status error">{call.exitCode !== null && call.exitCode !== undefined ? tr("tool.failedCode", call.exitCode) : tr("common.failed")}</span>;
   return <span className="tool-status ok" title={call.exitCode !== null && call.exitCode !== undefined ? tr("tool.doneCode", call.exitCode) : tr("common.done")}>{duration(call)}</span>;
@@ -210,7 +213,7 @@ export function ToolGroup({ calls, api, sessionId, live, chatId, expanded, lostS
           <ChipMark chip={chip} isLost={Boolean(lostSinceMs)}/>
         </span>)}
         {(added > 0 || removed > 0) && <span className="tool-chip tool-group-delta">{added > 0 && <b className="add">+{added}</b>}{removed > 0 && <b className="del">−{removed}</b>}</span>}
-        {running && !lostSinceMs && <span className="tool-chip tool-group-clock"><RunClock since={running.at}/></span>}
+        {running && !lostSinceMs && <span className="tool-chip tool-group-clock"><RunClock since={startOf(running)}/></span>}
         {summary.background > 0 && <span className="tool-chip tool-group-background">{trCount(summary.background, "tool.backgroundOne", "tool.backgroundMany")}</span>}
       </span>
       {!open && !summary.running && last?.title && technical && <span className="tool-last">{last.title}</span>}

@@ -156,6 +156,7 @@ export class TurnHooks {
       ...(source === "claude" && completion && sameClaudeSession ? { lastClaudeTurnCompletedAt: now } : {}),
     };
     await this.deps.store.set(sessionId, metadata);
+    if (attention) this.deps.permissionWaits?.follow(sessionId);
     return metadata;
   }
 

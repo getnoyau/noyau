@@ -7,6 +7,7 @@ import { engineSetupPending } from "../engine-setup.js";
 import { deliveriesFromCalls, readFileDeliveries, readRelayedFiles } from "../file-deliveries.js";
 import { parsePanePrompt } from "../pane-prompt.js";
 import { withAsked } from "../permission-subject.js";
+import { noteWait } from "../permission-waits.js";
 import { detectSecretRequest } from "../secret-request.js";
 import { followCodexThread } from "./codex-thread.js";
 import { liveSubagents } from "./agent-stop.js";
@@ -46,6 +47,7 @@ export class ConversationService {
     dataDir,
     handover,
     mcpSignInPending,
+    permissionWaits = null,
     personalClaude,
     projectVisible,
     projects,
@@ -65,6 +67,7 @@ export class ConversationService {
     this.dataDir = dataDir;
     this.handover = handover;
     this.mcpSignInPending = mcpSignInPending;
+    this.permissionWaits = permissionWaits;
     this.personalClaude = personalClaude;
     this.projectVisible = projectVisible;
     this.projects = projects;
@@ -213,6 +216,11 @@ export class ConversationService {
     const isIdle = Boolean(session) && state === "available" && Boolean(pane.trim()) && !subagentList.some((item) => item.running);
     const isSettled = this.idleWatch.isSettled(sessionId, { isIdle, writtenAtMs: transcript?.writtenAtMs });
     const calls = readCalls && isSettled ? interruptRunning(readCalls) : readCalls;
+    const panePrompt = parsePanePrompt(pane);
+    if (panePrompt) {
+      noteWait(panePrompt, calls || []);
+      this.permissionWaits?.follow(sessionId);
+    }
     const isClaude = ["claude", "claude-design"].includes(metadata?.assistant);
 
     const paneTail = visiblePane || pane.split("\n").slice(-PANE_ERROR_TAIL_LINES).join("\n");
@@ -267,7 +275,7 @@ export class ConversationService {
       paneError: effectivePaneError,
       subagents,
       autonomy: this.autonomousAgents.view(sessionId),
-      panePrompt: withAsked(parsePanePrompt(pane), calls || []),
+      panePrompt: withAsked(panePrompt, calls || []),
       mcpSignIn: this.mcpSignInPending(pane),
       engineSetup,
       addedSkills: Array.isArray(metadata?.addedSkills) ? metadata.addedSkills : [],

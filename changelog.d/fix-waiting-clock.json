@@ -1,0 +1,6 @@
+{
+  "kind": "patch",
+  "en": [
+    "In a conversation, the time shown for a command no longer includes the time it spent waiting for your permission, the agent's timer stops while the connection is lost, and a choice cut by a narrow terminal is shown whole."
+  ]
+}

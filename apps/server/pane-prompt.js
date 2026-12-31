@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // @ts-check
 import crypto from "node:crypto";
+import { describePrompt } from "../../packages/shared/approval-card.js";
 
 const ANSI = /\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07]*(?:\x07|\x1b\\))/g;
 // CLI menu footer: without it, a numbered list in a reply is not a question.
@@ -87,6 +88,16 @@ function bareOptions(lines, start, footer) {
   return { options, firstLine: first };
 }
 
+// A terminal that cuts at its last column may cut right after a bracket.
+const rejoin = (start, end) => `${start}${/[([{]$/.test(start) ? "" : " "}${end}`;
+
+// The choices of a permission have no description: a second line is the end of the first, which the terminal had to cut.
+// "Yes, and don't" must not be read without its "ask again". A question of the agent has a free answer or steps.
+function joinWrapped(question, steps, options) {
+  if (steps.length || options.some((option) => option.freeText) || describePrompt({ question, options }).kind !== "approval") return options;
+  return options.map((option) => (option.description ? { ...option, label: rejoin(option.label, option.description), description: "" } : option));
+}
+
 export function parsePanePrompt(screen) {
   const lines = String(screen || "").replace(ANSI, "").replace(/\r/g, "").split("\n").map((line) => line.trimEnd());
   while (lines.length && !lines[lines.length - 1].trim()) lines.pop();
@@ -97,12 +108,14 @@ export function parsePanePrompt(screen) {
   if (LIMIT_MENU.test(lines.slice(start, footer + 1).join("\n"))) return null;
   let options = [];
   let firstLine = -1;
+  let lastOptionLine = -1;
   for (let index = start; index < footer; index += 1) {
     const line = lines[index];
     const match = line.match(OPTION);
     const number = match ? Number(match[2]) : 0;
     if (match && number === 1) { options = []; firstLine = index; }
     if (match && number === options.length + 1) {
+      lastOptionLine = index;
       const check = match[3].match(CHECK);
       const label = check ? match[3].slice(check[0].length).trim() : match[3];
       options.push({ index: number, label, description: "", selected: Boolean(match[1]), checked: check ? !/^(\[ \]|☐)/.test(check[0]) : null, freeText: FREE_TEXT.test(label) });
@@ -111,10 +124,13 @@ export function parsePanePrompt(screen) {
     if (!options.length || !line.trim() || SEPARATOR.test(line) || KEY_HINT.test(line)) continue;
     // Antigravity wraps a long option at column 0: the line is part of it when the next option follows.
     const next = lines.slice(index + 1, footer).find((candidate) => candidate.trim());
-    const wrapped = !/^\s/.test(line) && next && Number(next.match(OPTION)?.[2]) === options.length + 1;
+    const isBeforeOption = next && Number(next.match(OPTION)?.[2]) === options.length + 1;
+    // The last option has none after it: its end is the line stuck to it, just above the footer.
+    const isStuckToLast = !next && index === lastOptionLine + 1 && !stripBox(line).startsWith("Tab");
+    const wrapped = !/^\s/.test(line) && (isBeforeOption || isStuckToLast);
     if (/^\s{2,}/.test(line) || wrapped) {
       const last = options[options.length - 1];
-      if (wrapped && !last.description) last.label = `${last.label} ${line.trim()}`;
+      if (wrapped && !last.description) last.label = rejoin(last.label, line.trim());
       else last.description = `${last.description} ${line.trim()}`.trim();
     } else if (!stripBox(line).startsWith("Tab") && footer - index > 2) {
       options = [];
@@ -128,7 +144,7 @@ export function parsePanePrompt(screen) {
   // Quota limit menu (Claude): not a question from the agent, it must neither block the switch nor show up as a question.
   if (LIMIT_MENU.test(question) || options.some((option) => LIMIT_MENU.test(option.label))) return null;
   const fingerprint = crypto.createHash("sha1").update(JSON.stringify([compact(question).slice(-FINGERPRINT_QUESTION_CHARS), options.map((option) => compact(`${option.label}${option.description}`))])).digest("hex").slice(0, 16);
-  return { question, steps, options, screen: readScreen(lines, firstLine), multi: options.some((option) => option.checked !== null), fingerprint };
+  return { question, steps, options: joinWrapped(question, steps, options), screen: readScreen(lines, firstLine), multi: options.some((option) => option.checked !== null), fingerprint };
 }
 
 // Arrows rather than digits: the only way common to Claude and Codex, including to target the free-text field.

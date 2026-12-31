@@ -717,7 +717,7 @@ export function LoadedTerminalView({ session, sessions, projects = [], onOpenMap
             <span className={`ny-m-thead-state ${session.agentStatus?.state || "available"}`}><i aria-hidden="true" />{stateShown ? tr(stateShown) : <span className="ny-sr-only">{stateWord}</span>}</span>
             {phone && <IsolatedBadge isolated={session.isolated} />}
             {offline && <span className="ny-m-thead-offline">{tr("terminal.reconnecting")}</span>}
-            <WorkingElapsed working={session.agentStatus?.state === "working"} lastPromptAt={session.agentStatus?.since} />
+            <WorkingElapsed working={session.agentStatus?.state === "working"} lastPromptAt={session.agentStatus?.since} isLinkLost={offline} />
           </span>
           {notShell && isRepo && <PrChips api={api} sessionId={session.id} />}
         </div>

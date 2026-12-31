@@ -22,6 +22,18 @@ async function expectWaiting({ page, row, spinning }) {
   await expect(page.locator(".tool-chip.waiting > svg:last-child > *")).not.toHaveCount(0);
 }
 
+const clockOf = async (line) => { const [minutes, seconds] = (await line.locator(".tool-clock").textContent()).split(":").map(Number); return minutes * 60 + seconds; };
+
+// During a cut, the time of the agent stands still wherever it is shown.
+async function expectStill(page) {
+  const clocks = page.locator(".ny-working-elapsed:visible");
+  await expect(clocks).not.toHaveCount(0);
+  const before = await clocks.allTextContents();
+  await page.waitForTimeout(3_500);
+  expect(await clocks.allTextContents()).toEqual(before);
+  return before;
+}
+
 // The header names the link on a computer, and only its loss on a phone.
 const linkSaid = (page, width) => page.locator(width < 760 ? ".ny-m-thead-offline" : ".ny-sub-connection");
 
@@ -75,14 +87,16 @@ for (const width of [1280, 390]) {
       await expect(row("npm run build").locator(".tool-status.lost svg > *")).not.toHaveCount(0);
       expect(await auditUi(page, { scope: ".tool-group" })).toEqual([]);
       await page.screenshot({ path: shotPath(`steps-lost-${width}.png`) });
+      const stopped = await expectStill(page);
       await agent.result("call-cut", "built in 9 s");
-      await page.waitForTimeout(8_000);
+      await page.waitForTimeout(4_500);
       const backAtMs = Date.now();
       link.restore();
       await expect(row("npm run build")).not.toContainText("Connection lost", { timeout: 6_000 });
       await expect(row("npm run build")).toContainText("built in 9 s");
       if (width < 760) await expect(linkSaid(page, width)).toHaveCount(0, { timeout: 15_000 });
       else await expect(linkSaid(page, width)).toHaveText(/Connected$/, { timeout: 15_000 });
+      await expect.poll(() => page.locator(".ny-working-elapsed:visible").allTextContents(), { timeout: 5_000 }).not.toEqual(stopped);
       console.log(`link ${width}: right again after ${Date.now() - backAtMs} ms, step ended ${await endsAfter("npm run build", backAtMs)} ms`);
     } finally { await close(); }
   });
@@ -186,14 +200,33 @@ for (const width of [1280, 390]) {
       await expectWaiting(asking);
       await expect(spinning("npm run images")).toHaveCount(1);
       await expect(page.locator(".pane-prompt pre")).toHaveText("npm run migrate");
+      // The narrow terminal cuts this choice; the card and the side panel show neither the cut nor the raw menu.
+      await expect(page.locator(".pane-prompt-options button").last()).toContainText("No, and tell Claude what to do differently (esc)");
+      if (width > 760) await expect(page.locator(".agent-workbench-pending-item")).toHaveText(/^Permission requested\s*npm run migrate\s*In the agent's words: Migrate the shop data\s*Answer$/i);
       expect((await row("npm run migrate").boundingBox()).height).toBe(heightBefore);
       expect(await auditUi(page, { scope: ".tool-group" })).toEqual([]);
       await page.screenshot({ path: shotPath(`steps-permission-${width}-light.png`) });
-      await agent.become("");
+      // It waits long enough for the difference to show, then the reader allows it.
+      await page.waitForTimeout(15_000);
+      const images = () => clockOf(row("npm run images"));
+      expect(await images()).toBeGreaterThanOrEqual(15);
+      const allowedAtMs = Date.now();
+      if (width > 760) await agent.become("");
+      else { await page.locator(".pane-prompt-options button").first().click(); await agent.become(""); }
       await expect(spinning("npm run migrate")).toHaveCount(1, { timeout: 10_000 });
+      const [asked, elapsed] = [await clockOf(row("npm run migrate")), Math.ceil((Date.now() - allowedAtMs) / 1000)];
+      console.log(`clock ${width}: ${asked} s shown, ${elapsed} s after the answer, ${await images()} s for the other command`);
+      expect(asked).toBeLessThanOrEqual(elapsed + 3);
+      await page.waitForTimeout(3_000);
+      await page.screenshot({ path: shotPath(`steps-allowed-${width}-light.png`) });
       const endedAtMs = Date.now();
       await agent.result("call-ask", "migrated");
       expect(await endsAfter("npm run migrate", endedAtMs)).toBeLessThanOrEqual(ENDS_WITHIN_MS);
+      const ranForSeconds = Number((await row("npm run migrate").locator(".tool-status.ok").textContent()).match(/^(\d+) s$/)?.[1]);
+      expect(ranForSeconds).toBeLessThanOrEqual(Math.ceil((endedAtMs - allowedAtMs) / 1000) + 3);
+      // A page opened later shows the same thing: the server knows.
+      await page.reload();
+      await expect(row("npm run migrate").locator(".tool-status.ok")).toHaveText(`${ranForSeconds} s`, { timeout: 20_000 });
     } finally { await close(); }
   });
 

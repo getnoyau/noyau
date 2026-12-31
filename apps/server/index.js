@@ -420,6 +420,7 @@ import { replaceContext } from "./fresh-start.js";
 import { boundSource, ContextAutoFresh } from "./context-autofresh.js";
 import { CONTEXT_COMPACT_DEFAULTS, ContextAutoCompact } from "./context-autocompact.js";
 import { readAgentConversation, transcriptEntries, setConversationHistoryReader, storedHistory, agentTranscriptFile } from "./agent-conversation.js";
+import { PermissionWaits } from "./permission-waits.js";
 import { sessionToolCalls } from "./tool-activity.js";
 import { toolActivityRoutes } from "./tool-activity-routes.js";
 import { WorkspaceFiles, mentionModels } from "./composer-mentions.js";
@@ -1705,7 +1706,10 @@ outgoing.start("telegram", () => telegram.startAll());
 for (const signal of ["SIGTERM", "SIGINT"]) process.prependOnceListener(signal, () => { void telegram.stopAll(); });
 const notifyChannels = (event) => telegram.notify({ ...event, profileId: event.profileId || primaryProfileId });
 
+const callsOfAgent = (id) => sessionToolCalls(store.get(id), (metadata) => agentTranscriptFile(metadata, handover));
+const permissionWaits = new PermissionWaits({ readPane: (id) => tmux.capture(id, 200), readPrompt: parsePanePrompt, readCalls: callsOfAgent });
 const promptWatcher = new PromptWatcher({
+  onWaiting: (id) => permissionWaits.follow(id),
   notifyChannels,
   shouldNotify: (sessionId, profileId) => !watchingSession(profileId || primaryProfileId, sessionId),
   sessionDevice: (session) => activeDevice(session.profileId || primaryProfileId),
@@ -3688,10 +3692,10 @@ async function codexFinishCheck(sessionId, source, metadata) {
   codexFinishStates.set(sessionId, result.state);
   if (!result.ok && !result.isGivingUp) tmux.deliverWhenReady(sessionId, finishMessage(result.reasons));
 }
-const turnHooks = new TurnHooks({ finishCheck: codexFinishCheck, activeDevice, agentMemory, agentWorking, claudeAccounts, migrations, notificationIcon, notifyChannels, primaryProfileId, projectSetup, projects, promptTriage, push, recordNotification: (profileId, entry) => reminders.notify(profileId, entry, { push: false }), sandboxAccounts, schedulePermissionRestart, sessionHandover, store, tmux, transcriptFile: (metadata) => agentTranscriptFile(metadata, handover), watchingSession });
+const turnHooks = new TurnHooks({ permissionWaits, finishCheck: codexFinishCheck, activeDevice, agentMemory, agentWorking, claudeAccounts, migrations, notificationIcon, notifyChannels, primaryProfileId, projectSetup, projects, promptTriage, push, recordNotification: (profileId, entry) => reminders.notify(profileId, entry, { push: false }), sandboxAccounts, schedulePermissionRestart, sessionHandover, store, tmux, transcriptFile: (metadata) => agentTranscriptFile(metadata, handover), watchingSession });
 app.use(hookRoutes({ turnHooks }));
 
-app.use(sessionPromptRoutes({ promptWatcher, relaunchClaude: (id) => claudeSignInRecovery.restart(id), sessionOwned, sessionVisible, sessionWritable, store, switchExpiredClaude: (id) => claudeSignInRecovery.switchExpired(id), tmux, toolCalls: (id) => sessionToolCalls(store.get(id), (metadata) => agentTranscriptFile(metadata, handover)) }));
+app.use(sessionPromptRoutes({ promptWatcher, relaunchClaude: (id) => claudeSignInRecovery.restart(id), sessionOwned, sessionVisible, sessionWritable, store, switchExpiredClaude: (id) => claudeSignInRecovery.switchExpired(id), tmux, permissionWaits, toolCalls: callsOfAgent }));
 app.use(autonomyRoutes({ autonomousAgents, engineEnabled, estimatorForAccount, installedAssistants, newAgentAccount: (profileId) => bestClaudeAccount({ profileId }), projectVisible, sessionOwned, sessionVisible, store }));
 
 const usagePrices = new UsagePrices({ file: path.join(dataDir, "usage-prices.json") });
@@ -3976,7 +3980,7 @@ function browserAskOf(id) {
   const ask = tab?.askView() || missionBrowsers.get(id)?.askView() || screenControl.get(id)?.askView() || (approval ? { reason: "", lent: true, url: tab.url } : null);
   return ask && { ...ask, approval, chrome: lentTabs.extensionReachable(store.get(id)?.profileId || primaryProfileId), inChrome: Boolean(lentTabs.handoverOf(id)) };
 }
-const conversationService = new ConversationService({ browserAsk: browserAskOf, CONTEXT_TRANSITION_MAX_MS, agentMap, autonomousAgents, dataDir, handover, mcpSignInPending, personalClaude, projectVisible, projects, promptWatcher, providerState, recoverExpiredClaude: (id) => claudeSignInRecovery.recoverExpired(id), restartHelpsClaude: (id) => claudeSignInRecovery.restartHelps(id), store, subagentReader, tmux, usage });
+const conversationService = new ConversationService({ permissionWaits, browserAsk: browserAskOf, CONTEXT_TRANSITION_MAX_MS, agentMap, autonomousAgents, dataDir, handover, mcpSignInPending, personalClaude, projectVisible, projects, promptWatcher, providerState, recoverExpiredClaude: (id) => claudeSignInRecovery.recoverExpired(id), restartHelpsClaude: (id) => claudeSignInRecovery.restartHelps(id), store, subagentReader, tmux, usage });
 const buildSessionsResponse = createSessionsView({ adminDisabledEngines, engineUpdates, hostQuotas: (profileId, codexState) => quotaSwitchService.hostQuotas(profileId, codexState), installedAssistants, logoUrl, missionOf: async (profileId, session, metadata) => (projectVisible(profileId, session.projectId) ? trackingService.missionOf(session.projectId, [metadata.agentId, session.id]).catch(() => null) : null), primaryProfileId, profileService, projects, promptWatcher, providerState, screenControlEnabled, sessionVisible, sessionWritable, store, subagentReader, subscriptions, threadPins, tmux, usage });
 app.use(sessionRoutes({ reviveAgent, FULL_ACCESS_REFUSAL, assertDirectoryAllowed, assertProfileLimits, assertSessionOwned, assertSessionWritable, buildSessionsResponse, conversationService, dataDir, engineEntry, heavyReads, installedAssistants, agentStop, localLlm, logoUrl, profileService, projectImages, projectLogos, projectSetup, projectVisible, projectWritable, projects, refusal, scratchDirectory, sessionHandover, sessionOwned, sessionVisible, signInScreen, store, taskLifecycle, ticketToStart, tmux, usage, workspaceRoot }));
 

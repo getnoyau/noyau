@@ -1215,6 +1215,7 @@ export function AgentConversation({ session, connected, onLinkLost, api, dictati
             session={session}
             api={api}
             connected={connected}
+            isLinkLost={isLinkLost || !connected}
             quotaExhausted={quotaExhausted}
             paneQuotaDetail={feed.paneQuotaDetail}
             quotaBack={quotaBack}

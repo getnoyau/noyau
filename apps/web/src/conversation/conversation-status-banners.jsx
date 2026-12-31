@@ -18,6 +18,7 @@ export const ConversationStatusBanners = React.memo(function ConversationStatusB
   session,
   api,
   connected,
+  isLinkLost = false,
   quotaExhausted,
   paneQuotaDetail,
   quotaBack,
@@ -117,7 +118,7 @@ export const ConversationStatusBanners = React.memo(function ConversationStatusB
                 : session.agentStatus?.compacting ? `${session.name} ${tr("conversation.compactingContext")}`
                   : <>{session.name}<span className="ny-sr-only"> {tr("common.working2")}</span></>}
           </span>
-          {!stopping && <WorkingElapsed working lastPromptAt={lastPromptAt} />}{" "}
+          {!stopping && <WorkingElapsed working lastPromptAt={lastPromptAt} isLinkLost={isLinkLost} />}{" "}
           <button type="button" className="agent-chat-progress-terminal" title={tr("conversation.viewLiveActivity")} onClick={onTerminal}>
             <AppIcon name="terminal" size={16} /><span>{tr("common.terminal")}</span>
           </button>

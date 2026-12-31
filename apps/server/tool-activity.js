@@ -4,6 +4,7 @@
 import fs from "node:fs/promises";
 import { createReadStream } from "node:fs";
 import { readBoundedLines } from "./bounded-lines.js";
+import { startedAfterWait } from "./call-starts.js";
 import { describeGoogleCall, describeGoogleCommand } from "../../packages/shared/google-connectors.js";
 
 const OUTPUT_TAIL = 12_000;
@@ -365,9 +366,10 @@ export class ToolLog {
 
 export function summarizeCall(call) {
   const lastLine = String(call.output || "").split("\n").map((line) => line.trim()).filter(Boolean).pop() || "";
+  const startedAt = startedAfterWait(call);
   return {
     id: call.id, kind: call.kind, name: call.name, title: redactSecrets(clip(call.title, 240)), detail: redactSecrets(clip(call.detail, 400)),
-    status: call.status, exitCode: call.exitCode, at: call.at, endedAt: call.endedAt,
+    status: call.status, exitCode: call.exitCode, at: call.at, endedAt: call.endedAt, ...(startedAt ? { startedAt } : {}),
     preview: redactSecrets(clip(lastLine, PREVIEW_MAX)), hasDiff: !!call.diffs?.length,
     ...(call.line ? { line: call.line } : {}), ...(call.isQuiet ? { isQuiet: true } : {}),
     // Ended or not: a turn does not last as long as what it left running.
