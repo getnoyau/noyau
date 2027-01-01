@@ -15,6 +15,20 @@ const isSameAddress = (a, b) => { try { return new URL(a).href === new URL(b).hr
 const filledIn = (seen) => (Array.isArray(seen?.fields) ? seen.fields.filter((field) => field.isFilled !== false).length : 0);
 const isGapped = (seen) => Boolean(seen.isReadGapped ?? seen.hasGap) || !Array.isArray(seen.fields);
 
+// A page's own tabs (a menu, a choice) are read with the browser's: only the line of the topmost one is the browser's, or its
+// column where tabs are listed down the side.
+const LINE_PX = 10;
+const COLUMN_STEP_PX = 50;
+export function tabLine(controls) {
+  const [first, ...rest] = [...controls].sort((a, b) => a.y - b.y);
+  if (!first) return [];
+  let last = first;
+  const line = rest.filter((control) => Math.abs(control.y - first.y) <= LINE_PX);
+  const column = rest.filter((control) => Math.abs(control.x - first.x) <= LINE_PX && control.y - last.y <= COLUMN_STEP_PX && (last = control));
+  const own = new Set([first, ...(line.length ? line : column)]);
+  return controls.filter((control) => own.has(control));
+}
+
 // Why this tab stays; null when it may close. isTouched: the person used the computer since Noyau last looked at the window.
 export function tabReason(tab, seen, { isTouched, ageMs }) {
   if (tab.isPersons) return "person";
@@ -32,6 +46,8 @@ export class OwnWindow {
 
   get driver() { return this.tidy.driver; }
   get ledger() { return this.tidy.ledger; }
+
+  async strip(entry) { const controls = await this.tidy.strip(entry.windowId); return controls && tabLine(controls); }
 
   async isOpen(id) { return (await this.driver.windows()).some((window) => window.id === id); }
 
@@ -61,7 +77,7 @@ export class OwnWindow {
 
   // Brings the ledger up to the tabs shown now; null when they cannot be read. A tab that came while the person was there is theirs.
   async look(entry) {
-    const strip = await this.tidy.strip(entry.windowId);
+    const strip = await this.strip(entry);
     if (!strip) return null;
     const front = await this.tidy.front();
     const isTouched = await this.isTouchedSince(entry);
@@ -119,7 +135,9 @@ export class OwnWindow {
     const count = entry.tabs.length;
     const shown = await this.tidy.settled((front) => front.window.id === entry.windowId && (sameSite(front.url, url) || front.url !== before?.url));
     check();
-    if (!shown || (await this.look(entry))?.strip.length !== count + 1) {
+    // Chrome loads the address in the blank tab of a new window, Firefox in one more.
+    const added = shown ? (await this.look(entry))?.strip.length - count : NaN;
+    if (added !== 1 && !(added === 0 && before?.isBlank)) {
       // It went to another window, or cannot be read: recorded as a page opened anywhere else.
       if (!shown) await this.tidy.opened(url, null, this.ledger.now());
       return true;
@@ -154,7 +172,7 @@ export class OwnWindow {
   async show(entry, tab, check) {
     for (let at = 0; at < MAX_TABS; at += 1) {
       if (!await this.tidy.show(entry.windowId)) return null;
-      const strip = await this.tidy.strip(entry.windowId);
+      const strip = await this.strip(entry);
       const same = (strip || []).filter((control) => this.tidy.isTitled(control, tab.title));
       const isThere = same.find((control) => control.checked);
       const seen = isThere ? await this.driver.readDocument().catch(() => null) : null;
@@ -179,14 +197,14 @@ export class OwnWindow {
     if (!seen) return stay("unread");
     const reason = tab.isBlank ? null : tabReason(tab, seen, before);
     if (reason) return stay(reason);
-    const count = (await this.tidy.strip(entry.windowId))?.length;
+    const count = (await this.strip(entry))?.length;
     await this.tidy.session.assertNotDenied();
     check();
     if (!count || (await this.tidy.frontWindow())?.id !== entry.windowId) return stay("unread");
     await this.driver.press(this.tidy.chord("w"));
     await pause(this.tidy.settleMs);
     if (await this.isOpen(entry.windowId)) {
-      const after = await this.tidy.strip(entry.windowId);
+      const after = await this.strip(entry);
       if (!after || after.length >= count) {
         // The page asked to stay. Escape answers "stay".
         check();

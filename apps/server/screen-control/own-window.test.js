@@ -6,6 +6,8 @@ import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { ScreenControl } from "./manager.js";
+import { tabLine } from "./own-window.js";
+import { newWindowIn } from "./tidy.js";
 
 const A = "noyau-agent-a";
 const MINE = "https://person.example/inbox";
@@ -51,7 +53,7 @@ function computer() {
     closeWindow: async () => false,
     chromeWindows: async () => state.windows.map((window, at) => ({ url: shown(window).url, title: shown(window).title, active: at === 0 })),
     readDocument: async () => ({ hasGap: false, ...shown(front()) }),
-    readPage: async () => ({ controls: front().tabs.map((tab, at) => ({ tag: "input", type: "radio", label: tab.title, checked: at === front().active, x: 20 + at * 50, y: 35 })) }),
+    readPage: async () => ({ controls: [...front().tabs.map((tab, at) => ({ tag: "input", type: "radio", label: tab.title, checked: at === front().active, x: 20 + at * 50, y: 35 })), ...(shown(front()).controls || [])] }),
     personIdleMs: async () => state.idleMs,
     browserId: async () => "org.mozilla.firefox",
     newWindow: async () => { state.windows.unshift({ id: state.nextId, tabs: [page("")], active: 0 }); state.nextId += 1; return state.windows[0].id; },
@@ -66,7 +68,7 @@ async function setup(t, more = {}) {
   const manager = new ScreenControl({
     dataDir: folder, presenceCheckMs: 0, now: () => Date.now() + clock.ms, isEnabled: () => true, getMode: () => "autonomous",
     tidyPacing: { lookMs: 1, settleMs: 1 }, pick: () => ({ reason: null, driver }), ...more,
-    openPage: async (_id, url) => { const [window] = state.windows; window.tabs.push(page(url)); window.active = window.tabs.length - 1; return new URL(url).origin; },
+    openPage: async (_id, url) => { const [window] = state.windows; if (state.isChrome && !window.tabs[window.active].url) window.tabs.pop(); window.tabs.push(page(url)); window.active = window.tabs.length - 1; return new URL(url).origin; },
   });
   t.after(async () => {
     await manager.closeAll();
@@ -103,6 +105,49 @@ test("twelve openings on three sites are one tab in a window of its own, then no
   assert.deepEqual(state.windows.map((window) => window.id), [1]);
   assert.deepEqual(persons(), [MINE]);
   assert.equal((await manager.ledger.load()).length, 0);
+});
+
+test("Chrome loads the first address in the blank tab: one tab all the same, closed after done, also with the person at the computer", async (t) => {
+  for (const isThere of [false, true]) {
+    const { manager, state, open, own, persons, touch } = await setup(t);
+    state.isChrome = true;
+    if (isThere) touch();
+    await open(SITES[0]);
+    assert.deepEqual(own(), [SITES[0]]);
+    await open(SITES[1]);
+    assert.deepEqual(own(), [SITES[1]]);
+    await manager.release(A);
+    assert.deepEqual([own(), persons()], [[], [MINE]]);
+  }
+});
+
+test("the tabs of a page's own menu are not the browser's: never clicked, and the page closes", async (t) => {
+  const { manager, state, open, own, at } = await setup(t);
+  await open(SITES[0]);
+  at(SITES[0]).controls = ["Docs", "Tools"].map((label, index) => ({ tag: "input", type: "radio", label, checked: false, x: 300 + index * 60, y: 135 }));
+  let clicks = 0;
+  state.onClick = () => { clicks += 1; };
+  await open(SITES[1]);
+  assert.deepEqual(own(), [SITES[1]]);
+  await manager.release(A);
+  assert.deepEqual([own(), clicks], [[], 0]);
+});
+
+test("the browser's tabs are the topmost line, or the column of a browser that lists them down the side", () => {
+  const at = (x, y) => ({ x, y });
+  const ofPage = [at(698, 135), at(758, 135)];
+  assert.deepEqual(tabLine([at(582, 34), at(741, 34), ...ofPage]), [at(582, 34), at(741, 34)]);
+  assert.deepEqual(tabLine([at(60, 90), at(60, 126), at(60, 162), ...ofPage]), [at(60, 90), at(60, 126), at(60, 162)]);
+  assert.deepEqual(tabLine([at(582, 34), at(582, 135)]), [at(582, 34)]);
+  assert.deepEqual(tabLine([]), []);
+});
+
+test("the new window is found under the browser's tooltip, which is the active one", () => {
+  const chrome = (id, title, width, height, isActive = false) => ({ id, title, width, height, isActive, app: "Google Chrome", appId: "com.google.Chrome", layer: 0 });
+  const list = [chrome(3, "Google Chrome", 180, 53, true), chrome(2, "New Tab", 800, 641), chrome(1, "Mine", 800, 641)];
+  assert.equal(newWindowIn(list, "com.google.Chrome", new Set([1]))?.id, 2);
+  // Only the tooltip is new.
+  assert.equal(newWindowIn([list[0], list[2]], "com.google.Chrome", new Set([1])), null);
 });
 
 test("an address already there is shown again, and nothing is loaded", async (t) => {

@@ -44,6 +44,11 @@ function frontOf(windows) {
   if (!active || !isPopup(active, windows)) return active;
   return windows.find((window) => browserOf(window) === browserOf(active) && !isPopup(window, windows) && !window.isMinimized) || active;
 }
+// The window of this browser (bundle id) in front that was not there before; a tooltip over it is the active one.
+export function newWindowIn(windows, bundleId, before) {
+  const front = frontOf(windows);
+  return front?.appId === bundleId && front.id && !before.has(front.id) && !isPopup(front, windows) ? front : null;
+}
 // A Mac lists a tab as a radio button; Chrome may add its state after the title.
 const isTab = (control) => control.tag === "tab" || control.type === "radio";
 const isTitled = (control, title) => plainTitle(control.label) === plainTitle(title) || plainTitle(control.label).startsWith(`${plainTitle(title)} - `);

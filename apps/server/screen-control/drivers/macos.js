@@ -6,7 +6,7 @@
 import os from "node:os";
 import fs from "node:fs";
 import { parseCombo } from "../keys.js";
-import { isPopup } from "../tidy.js";
+import { newWindowIn } from "../tidy.js";
 import { defaultBrowser, findApps, isAppRunning, openApp } from "./macos/apps.js";
 import { restartHelper, connectHelper, isMacScreenOff, isMacTooOld, isTestHelper, isInstalled } from "./macos/app.js";
 import { HelperClient } from "./macos/helper-client.js";
@@ -147,7 +147,7 @@ export function macosDriver({ env = process.env, command = null, args = [], isDo
       const before = new Set((await this.windows()).map((one) => one.id));
       check();
       await this.press("Meta+n");
-      return (await wait((list) => list.find((one) => one.isActive && one.appId === bundleId && one.id && !before.has(one.id) && !isPopup(one, list))))?.id ?? null;
+      return (await wait((list) => newWindowIn(list, bundleId, before)))?.id ?? null;
     },
     personIdleMs: async () => (await result("idle")).ms,
 
