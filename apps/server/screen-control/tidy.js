@@ -2,7 +2,7 @@
 // What one agent's screen session opens, follows and closes (agent-windows.js holds the ledger and the rules).
 import { parseCombo } from "./keys.js";
 import { deniedWindow } from "./deny.js";
-import { isNoTitle, isSamePage, keepReason, plainTitle, sameSite } from "./agent-windows.js";
+import { isNoTitle, isSamePage, isTyped, keepReason, plainTitle, sameSite } from "./agent-windows.js";
 
 export const BROWSERS = /chrom|firefox|msedge|microsoft.edge|brave|opera|vivaldi|safari/i;
 const LOOK_TRIES = 12;
@@ -131,6 +131,37 @@ export class Tidy {
     await this.ledger.opened({ agentId: this.agentId, kind: "page", browser, url: shown.url, title: shown.title, openedAt: since, isDoubtful: wasInFront || isElsewhere || !isNewOne });
   }
 
+  // A post the agent has open and only read, asked for again: that very tab is shown and reloaded, since tidying keeps a
+  // second one of the same page. -> true once done; in any doubt false, and a new tab opens.
+  async reopen(url, check) {
+    const post = this.session.postOf?.(url);
+    const project = post && await this.session.browserOfPage?.(url);
+    if (!project || !this.canSee || !this.driver.readDocument) return false;
+    const same = (await this.mine()).filter((entry) => entry.kind === "page" && entry.browser.endsWith(`#${project}`) && this.session.postOf(entry.url) === post);
+    const [entry] = same;
+    if (same.length !== 1 || entry.isKept || entry.isAsked || entry.isDoubtful || entry.isHeldByPage || isTyped(entry)) return false;
+    // One window of that browser: the tabs counted under the title are then all of them.
+    const windows = pageWindows(await this.driver.windows()).filter((window) => window.project === project);
+    if (windows.length !== 1 || windows[0].isMinimized || !await this.show(windows[0].id)) return false;
+    const [{ id }] = windows;
+    const tabs = (await this.strip(id))?.filter((control) => isTitled(control, entry.title));
+    if (tabs?.length !== 1) return false;
+    const read = () => this.driver.readDocument().catch(() => null);
+    let seen = await read();
+    if (seen?.url !== entry.url) {
+      check();
+      if (!await this.selectTab(id, tabs[0], check)) return false;
+      seen = await read();
+    }
+    // Read whole, at its address, no field filled; and the person has not had the time to make that tab theirs.
+    if (keepReason(entry, seen) || !await this.isOwnTab(entry, seen.title)) return false;
+    check();
+    if (frontOf(await this.driver.windows())?.id !== id) return false;
+    await this.driver.press(this.chord("r"));
+    await pause(this.settleMs);
+    return Boolean(await this.settled((front) => front.window.id === id && this.session.postOf(front.url) === post));
+  }
+
   // How many tabs of the window in front go by this title; null when the list cannot be read to its end.
   async tabsTitled(title) {
     const page = await this.driver.readPage?.().catch(() => null);
@@ -172,7 +203,9 @@ export class Tidy {
   }
 
   // Marks the page written in; every page of that browser when which one cannot be told: none of them may lose a text.
-  async typed() {
+  // cardId: the text was that answer's and nothing else. It only counts in a project's browser and on a page surely known;
+  // anything else keeps the page for good.
+  async typed(cardId = null) {
     const entries = await this.mine();
     if (!entries.length) return;
     const front = await this.front().catch(() => null);
@@ -183,7 +216,15 @@ export class Tidy {
     const pages = entries.filter((entry) => entry.kind === "page");
     const known = front ? pages.filter((entry) => isSamePage(entry, front)) : [];
     const written = known.length ? known : pages.filter((entry) => !window || entry.browser === browserOf(window));
+    if (cardId && known.length === 1 && known[0].browser.includes("#")) return this.ledger.update(known[0].id, { cards: { ...known[0].cards, [cardId]: false } });
     for (const entry of written) await this.ledger.update(entry.id, { hasTyped: true });
+  }
+
+  // The answer was read on the page: only for the very page it was typed in, still surely known.
+  async confirmed(cardId) {
+    const front = (await this.mine()).some((entry) => entry.cards?.[cardId] === false) ? await this.front() : null;
+    const known = front ? (await this.mine()).filter((entry) => entry.kind === "page" && isSamePage(entry, front)) : [];
+    if (known.length === 1 && known[0].cards?.[cardId] === false) await this.ledger.update(known[0].id, { cards: { ...known[0].cards, [cardId]: true } });
   }
 
   async asked() {
@@ -227,7 +268,7 @@ export class Tidy {
   async close(entries, check) {
     if (!entries.length) return [];
     const left = new Map(entries.map((entry) => [entry.id, entry.isKept ? "kept" : entry.isAsked ? "asked" : entry.isDoubtful ? "twin"
-      : entry.isHeldByPage ? "leavePage" : entry.hasTyped ? "typed" : "unseen"]));
+      : entry.isHeldByPage ? "leavePage" : isTyped(entry) ? "typed" : "unseen"]));
     try {
       await this.session.assertUnlocked();
       await this.closeAppWindows(entries.filter((entry) => entry.kind === "window"), left, check);
@@ -242,7 +283,7 @@ export class Tidy {
 
   async closeAppWindows(entries, left, check) {
     for (const entry of entries) {
-      if (entry.isKept || entry.hasTyped || !this.driver.closeWindow) { if (entry.hasTyped) left.set(entry.id, "typed"); continue; }
+      if (entry.isKept || isTyped(entry) || !this.driver.closeWindow) { if (isTyped(entry)) left.set(entry.id, "typed"); continue; }
       const window = (await this.driver.windows()).find((one) => one.id === entry.windowId && one.appId === entry.appId);
       if (window && deniedWindow(window)) continue;
       check();
@@ -399,7 +440,7 @@ export class Tidy {
       const key = `${entry.browser}\n${plainTitle(entry.title)}`;
       const open = tabs.filter((control) => [entry.title, entry.seenTitle].some((title) => title && isTitled(control, title))).length;
       if (!open) {
-        if (!browsers.has(entry.browser) || !(entry.hasTyped || entry.isHeldByPage || entry.isDoubtful)) await this.closed(entry, left, "gone");
+        if (!browsers.has(entry.browser) || !(isTyped(entry) || entry.isHeldByPage || entry.isDoubtful)) await this.closed(entry, left, "gone");
         continue;
       }
       counted.set(key, (counted.get(key) || 0) + 1);

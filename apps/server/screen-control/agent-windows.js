@@ -24,6 +24,9 @@ export const isNoTitle = (title) => NO_TITLE_YET.test(plainTitle(title));
 export const isSamePage = (entry, seen) => Boolean(seen?.url) && entry.url === seen.url && plainTitle(entry.title) === plainTitle(seen.title);
 export const sameSite = (a, b) => Boolean(originOf(a)) && originOf(a) === originOf(b);
 
+// Written in: by anything but answers proved on the page afterwards (cards: id -> proved).
+export const isTyped = (entry) => Boolean(entry.hasTyped) || Object.values(entry.cards || {}).includes(false);
+
 // Why this page stays open; null when it may be closed. seen: what the window in front shows right now.
 export function keepReason(entry, seen) {
   if (!entry) return "unknown";
@@ -31,7 +34,7 @@ export function keepReason(entry, seen) {
   if (entry.isAsked) return "asked";
   if (entry.isHeldByPage) return "leavePage";
   if (entry.isDoubtful) return "twin";
-  if (entry.hasTyped) return "typed";
+  if (isTyped(entry)) return "typed";
   if (!seen) return "unread";
   if (!isSamePage(entry, seen)) return "address";
   // isReadGapped: a driver that marks every page as gapped (reader not proven for sending) says here what it really missed.

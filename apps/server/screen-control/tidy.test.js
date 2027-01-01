@@ -53,12 +53,13 @@ function computer() {
   return { state, driver };
 }
 
-async function setup(t, { dataDir, isAgentGone, clock = { ms: 0 }, made = computer() } = {}) {
+async function setup(t, { dataDir, isAgentGone, clock = { ms: 0 }, made = computer(), more = {} } = {}) {
   const folder = dataDir || await fs.mkdtemp(path.join(os.tmpdir(), "tidy-"));
   const { state, driver } = made;
   const manager = new ScreenControl({
     dataDir: folder, presenceCheckMs: 0, now: () => Date.now() + clock.ms, isEnabled: () => true, getMode: () => "autonomous", isAgentGone,
     tidyPacing: { lookMs: 1, settleMs: 1 }, pick: () => ({ reason: null, driver }),
+    ...more,
     openPage: async (_id, url) => { state.tabs.push(page(url)); state.active = state.tabs.length - 1; state.front = 1; return new URL(url).origin; },
   });
   t.after(async () => {
@@ -194,5 +195,49 @@ test("a single page stays when another tab of its title is there at the close, i
     const done = await manager.release(A);
     assert.equal(state.pressed.includes("Meta+w"), false);
     assert.ok(done.note);
+  }
+});
+
+test("a project's page is closed after its answer was read on it, and in no other case", async (t) => {
+  const inProject = { markWindows: async (windows) => windows.map((window) => ({ ...window, project: "coin" })) };
+  const answer = { type: "type", text: "card text" };
+  const other = { type: "type", text: "something else" };
+  const cases = [
+    // Left: the person's tab, and the page typed in when it is kept.
+    ["read on the page", {}, [answer], true, 1],
+    ["not read on the page", {}, [answer], false, 2],
+    ["another text too", {}, [answer, other], true, 2],
+    ["another tab when read", { moves: true }, [answer], true, 2],
+    ["the person's browser", { personal: true }, [answer], true, 2],
+  ];
+  for (const [name, { moves, personal }, actions, isRead, left] of cases) {
+    const { manager, state, act, open, urls } = await setup(t, { more: { ...(personal ? {} : inProject), cardOfWrite: (_id, action) => (action.text === "card text" ? "card-1" : null) } });
+    await open(THREE[0]);
+    await open(THREE[1]);
+    for (const action of actions) await act(action);
+    const shown = state.active;
+    if (moves) state.active = shown - 1;
+    if (isRead) await manager.confirmWrite(A, "card-1");
+    state.active = shown;
+    await manager.release(A);
+    assert.equal(urls().length, left, name);
+  }
+});
+
+test("a project's post asked for again is shown where it is, unless something was written in it", async (t) => {
+  const more = { markWindows: async (windows) => windows.map((window) => ({ ...window, project: "coin" })), browserOfPage: async () => "coin", postOf: (url) => (url.includes("a.example") ? url : null) };
+  const cases = [
+    ["only read", () => {}, 3],
+    ["typed in", async (_state, act) => { await act({ type: "type", text: "half a reply" }); }, 4],
+    ["a filled field", (state) => { state.tabs[1].fields = [{ label: "Reply", isFilled: true }]; }, 4],
+  ];
+  for (const [name, change, tabs] of cases) {
+    const { state, act, open, urls } = await setup(t, { more });
+    await open(THREE[0]);
+    await change(state, act);
+    await open(THREE[1]);
+    await open(THREE[0]);
+    assert.equal(urls().length, tabs, name);
+    assert.equal(state.tabs[state.active].url, THREE[0], name);
   }
 });

@@ -108,14 +108,14 @@ function postPage(network, front) {
 }
 
 // Our own page, with one post of ours and, except on YouTube, a post of somebody else.
-function profilePage(network, name) {
+function profilePage(network, name, title = "") {
   const links = {
     youtube: [["Version 2 is out", "/watch?v=abc123DEF45"], ["Another video", "/watch?v=zzz999YYY88"]],
     instagram: [["Version 2 is out", "/p/Cx9abcDEF12/"], ["Shared from a friend", "/friend/p/Zz9abcDEF99/"]],
     threads: [["Version 2 is out", "/@acme/post/OURpost12AB"], ["Shared from a friend", "/@friend/post/Zz9abcDEF99"]],
     tiktok: [["Version 2 is out", "/@acme/video/7301234567890123456"], ["Shared from a friend", "/@friend/video/7309999999999999999"]],
   }[network];
-  return `<!doctype html><meta charset=utf-8><title>${name}</title><style>${STYLE}</style><header>${network === "youtube" ? "" : `<a href="${network === "instagram" ? `/${name}/` : `/@${name}`}">Profile</a>`}</header><main><h1>${name}</h1>${links.map(([label, href]) => `<p><a href="${href}">${label}</a></p>`).join("")}</main>`;
+  return `<!doctype html><meta charset=utf-8><title>${title || name}</title><style>${STYLE}</style><header>${network === "youtube" ? "" : `<a href="${network === "instagram" ? `/${name}/` : `/@${name}`}">Profile</a>`}</header><main><h1>${name}</h1>${links.map(([label, href]) => `<p><a href="${href}">${label}</a></p>`).join("")}</main>`;
 }
 
 const bodyOf = async (request) => { let text = ""; for await (const chunk of request) text += chunk; return JSON.parse(text || "{}"); };
@@ -126,7 +126,7 @@ export async function startSite({ front = "acme" } = {}) {
   const [key, cert] = ["key.pem", "cert.pem"].map((name) => path.join(folder, name));
   await exec("openssl", ["req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "2", "-subj", "/CN=made-up", "-keyout", key, "-out", cert]);
   // rewrite: a post's page rewrites its own address once shown, as Instagram does.
-  const site = { front, kind: "post", answers: [], places: {}, visits: [], rewrite: false };
+  const site = { front, kind: "post", answers: [], places: {}, visits: [], rewrite: false, settingsTitle: "" };
   const serve = async (network, url, request, response) => {
     const isPost = url.pathname + url.search === new URL(POSTS[network]).pathname + new URL(POSTS[network]).search;
     const json = (value) => { response.setHeader("content-type", "application/json"); response.end(JSON.stringify(value)); };
@@ -144,7 +144,7 @@ export async function startSite({ front = "acme" } = {}) {
     if (comment >= 0) return html(site.kind === "window" ? windowPage(signedIn) : threadsPage(signedIn, comment));
     if (isPost) return html(`${postPage(network, signedIn)}${site.rewrite ? "<script>history.replaceState(null, \"\", \"?img_index=1\")</script>" : ""}`);
     if (url.pathname === "/profile" && network !== "instagram") { response.writeHead(302, { location: `/@${signedIn}` }); return response.end(); }
-    return html(profilePage(network, network !== "instagram" ? (/^\/@([^/]+)/.exec(url.pathname)?.[1] || signedIn) : (/^\/([\w.]+)\/$/.exec(url.pathname)?.[1] || signedIn)));
+    return html(profilePage(network, network !== "instagram" ? (/^\/@([^/]+)/.exec(url.pathname)?.[1] || signedIn) : (/^\/([\w.]+)\/$/.exec(url.pathname)?.[1] || signedIn), url.pathname.startsWith("/accounts/") && site.settingsTitle ? (/front=/.test(request.headers.cookie || "") ? site.settingsTitle : "Log in") : ""));
   };
   const listen = async (server) => { await new Promise((resolve) => { server.listen(0, "127.0.0.1", resolve); }); return server; };
   const named = await listen(https.createServer({ key: await fs.readFile(key), cert: await fs.readFile(cert) }, (request, response) => {

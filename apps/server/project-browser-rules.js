@@ -24,7 +24,7 @@ export async function refusedInBrowser({ browsers, projectId, targets, action, i
 export const isSocialSite = (url) => Object.keys(COMMENT_NETWORKS).some((network) => isOnNetwork(network, url));
 
 // The post an address names, with its site; null when it is no post.
-function postOf(address) {
+export function postOf(address) {
   for (const network of Object.keys(COMMENT_NETWORKS)) {
     const key = parsePostUrl(network, address)?.key;
     if (key) return `${network} ${key}`;

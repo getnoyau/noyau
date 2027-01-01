@@ -121,13 +121,13 @@ const centerOf = ({ x, y, width, height }) => ({ x: Math.round(x + width / 2), y
 // onActionStopped(): the user stopped an announced action within its 3 seconds; getGrant(): the owner's "Full autonomy" while it
 // lasts, else null; getMode(): the mode once it has ended; onUnasked(kind): something was done that would have needed a card.
 export class ScreenSession {
-  constructor({ sessionId, driver, now = () => Date.now(), onStep = () => {}, onStop = () => {}, openPage = null, browserOfPage = null, mode = "supervised", onMode = () => {}, onKept = null, onActionStopped = () => {}, refuseWindow = null, getGrant = () => null, getMode = () => "supervised", onUnasked = () => {} }) {
+  constructor({ sessionId, driver, now = () => Date.now(), onStep = () => {}, onStop = () => {}, openPage = null, browserOfPage = null, postOf = null, mode = "supervised", onMode = () => {}, onKept = null, onActionStopped = () => {}, refuseWindow = null, cardOfWrite = null, getGrant = () => null, getMode = () => "supervised", onUnasked = () => {} }) {
     this.onKept = onKept;
     Object.assign(this, { getGrant, getMode, onUnasked });
     this.unaskedNow = [];
     this.unaskedNotes = new Map();
     this.unaskedCount = 0;
-    Object.assign(this, { sessionId, driver, now, onStep, onStop, openPage, browserOfPage, onMode, onActionStopped, refuseWindow });
+    Object.assign(this, { sessionId, driver, now, onStep, onStop, openPage, browserOfPage, postOf, onMode, onActionStopped, refuseWindow, cardOfWrite });
     this.openedAtMs = now();
     this.mode = MODES.includes(mode) || (mode === UNATTENDED && getGrant()) ? mode : "supervised";
     this.planApproved = false;
@@ -653,7 +653,7 @@ export class ScreenSession {
         const from = navigates ? await this.noted("entryInFront") : null;
         const detail = await this.perform(actor, action || {}, check, { ...verdict, recheck });
         if (from) await this.noted("followed", from, action);
-        if (actor === "agent" && isWriting(action)) await this.noted("typed");
+        if (actor === "agent" && isWriting(action)) await this.noted("typed", this.cardOfWrite?.(action) || null);
         const effect = actor === "agent" && NO_EFFECT[action?.type] && !action.skipsEffect ? await this.effectOf(action.type, check) : null;
         check();
         if (detail.silent) return { done: true };
@@ -872,8 +872,10 @@ export class ScreenSession {
       // noted() swallows what tidying throws: a person who took the screen meanwhile still stops the action.
       check();
       const since = this.now();
-      const site = await this.openPage(url, browser, { isNewWindow: action.isNewWindow === true });
-      if (isOwn) await this.noted("opened", url, before, since);
+      const isBack = isOwn && !browser && await this.noted("reopen", url, check) === true;
+      check();
+      const site = isBack ? new URL(url).origin : await this.openPage(url, browser, { isNewWindow: action.isNewWindow === true });
+      if (isOwn && !isBack) await this.noted("opened", url, before, since);
       return { action: "open", fields: { site }, ...(this.driver.id === "windows" ? { result: { hint: OPEN_UNCHECKED } } : {}) };
     }
     if (actor === "agent" && type === "open-app") {

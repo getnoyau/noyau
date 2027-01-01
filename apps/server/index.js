@@ -190,7 +190,7 @@ import { CommentService } from "./comments/comment-service.js";
 import { createAccountBrowser } from "./comments/account-browser.js";
 import { ProjectBrowsers } from "./project-browser.js";
 import { projectBrowserRoutes } from "./routes/project-browser.js";
-import { isOpenedAddress, isSocialSite, refusedInBrowser } from "./project-browser-rules.js";
+import { isOpenedAddress, isSocialSite, postOf, refusedInBrowser } from "./project-browser-rules.js";
 import { checkAccount, useAccount } from "./comments/account-check.js";
 import { proveOwnPost } from "./comments/own-posts.js";
 import { AccountLeases } from "./comments/account-leases.js";
@@ -1165,12 +1165,15 @@ const screenControl = new ScreenControl({
   onActionStopped: (sessionId) => stopAnswer(sessionId),
   markWindows: (windows) => projectBrowsers.mark(windows),
   browserOfPage,
+  postOf,
   refuseWindow: async (sessionId, targets, action) => projectBrowsers.isUsed ? refusedInBrowser({
     browsers: projectBrowsers, projectId: screenProjectOf(sessionId), targets: await projectBrowsers.mark(targets, { isFresh: true }), action,
     isCommentWork: Boolean(accountLeases.forSession(sessionId)), hasOpened: (window) => screenControl.hasOpened(sessionId, window),
   }) : "",
   onReleased: async (sessionId) => { const projectId = screenProjectOf(sessionId); if (projectBrowsers.has(projectId)) await projectBrowsers.close(projectId); },
   isOpenedAddress,
+  // The text of the claimed answer and nothing else: the only writing a project's page can be closed after.
+  cardOfWrite: (sessionId, action) => { const lease = claimPress.claimOf(sessionId); return lease && action?.type === "type" && action.text === claimPress.answerOf(lease) ? lease.cardId : null; },
   pauses: storePauses(store),
   grants: storeGrants(store),
   // A session Noyau opened for a few seconds has no record to pause: its permission goes with it.
@@ -1994,6 +1997,7 @@ const claimPress = new ClaimPress({
     if (isSupervised ? !computerBrowser.get(lease.sessionId) : step === "publish") await sendNotices.announce(lease, step);
   },
   notePress: (lease, isPressed) => comments.notePress(lease.projectId, lease.cardId, isPressed),
+  onShown: (lease) => screenControl.confirmWrite(lease.sessionId, lease.cardId),
   readsOnly: (sessionId) => comments.readsOnly({ projectId: store.get(sessionId)?.projectId, sessionId }),
 });
 // A person's Stop: the claim ends at once, whatever its agent does next, and the answer waits for them.

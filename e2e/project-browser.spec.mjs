@@ -58,6 +58,8 @@ async function withTwoProjects(browser, info, run) {
   const bus = await start("dbus-daemon", ["--session", "--nofork", "--print-address"], 1);
   const [model, site] = [await startModel(), await startSite({ front: "personal" })];
   site.rewrite = true;
+  // As on the real site, its settings page does not share the profile's title.
+  site.settingsTitle = "Edit profile";
   // What is free on the machine at that moment is not what this spec looks at: other specs run beside it.
   const noyau = await startIsolatedNoyau({ claudeScript: LISTENING_CLI, env: { NOYAU_PROJECT_BROWSER_MIN_FREE_MB: "0", DISPLAY: display, XDG_RUNTIME_DIR: runtime, XAUTHORITY: "/dev/null", XDG_SESSION_TYPE: "x11", WAYLAND_DISPLAY: null, DBUS_SESSION_BUS_ADDRESS: bus, GTK_USE_PORTAL: "0", NOYAU_LLM_PROXY_URL: model.url } });
   const context = await browser.newContext({ ignoreHTTPSErrors: true, serviceWorkers: "block", viewport: { width: 1280, height: 900 } });
@@ -149,8 +151,9 @@ async function withTwoProjects(browser, info, run) {
       expect(await isDone(project.comments("result", cardId, "sent"))).toContain("sent");
       await isDone(project.onScreen("done"));
     };
+    const openPages = async () => JSON.parse(await fs.readFile(path.join(noyau.directory, "screen-control/windows.json"), "utf8")).windows.map(({ url }) => new URL(url).pathname);
 
-    await run({ first: await prepare("acme", "acme"), second: await prepare("beacon", "beacon"), answerOne, claim, site, shoot });
+    await run({ openPages, first: await prepare("acme", "acme"), second: await prepare("beacon", "beacon"), answerOne, claim, site, shoot });
   } catch (error) {
     await shoot("failure");
     throw error;
@@ -167,9 +170,11 @@ async function withTwoProjects(browser, info, run) {
 // Each on a screen of its own, side by side.
 test.describe.configure({ mode: "parallel" });
 test("a project answers from its own browser and account, beside two others signed in elsewhere", async ({ browser }, info) => {
-  await withTwoProjects(browser, info, async ({ first, answerOne, site, shoot }) => {
+  await withTwoProjects(browser, info, async ({ first, answerOne, site, shoot, openPages }) => {
     await answerOne(first, "fan_one", QUESTION, ANSWER);
     expect(site.answers.map(({ author }) => author)).toEqual(["acme"]);
+    // Done: no page the agent opened stays, the post it typed in included.
+    await expect.poll(openPages, { message: "pages that stayed open" }).toEqual([]);
     await shoot("answered");
   });
 });

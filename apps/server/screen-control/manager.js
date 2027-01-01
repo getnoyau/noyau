@@ -55,8 +55,8 @@ export class ScreenControl {
   // agent may ask for it (an agent the owner stopped may not).
   // getDefaultGrant, setDefaultGrant(grant): "Full autonomy" as the default mode; isCovered(sessionId): the default may reach this agent.
   // forgetModes(sessionIds): these agents have no mode of their own any more.
-  constructor({ dataDir, isEnabled, isMasterOn = () => true, canRequest = () => true, pauses = memoryPauses(), grants = memoryGrants(), onStopped = () => {}, chromeHolder = () => null, openPage = null, browserOfPage = null, pick = pickDriver, nameOf = () => "", getMode = null, saveMode = () => {}, forgetModes = async () => {}, getDefaultMode = () => null, getDefaultGrant = () => null, setDefaultGrant = async () => {}, isCovered = () => false, setupNeed = null, onKept = null, onActionStopped = () => {}, markWindows = null, isOpenedAddress = (entry, shown) => entry === shown, refuseWindow = null, onReleased = () => {}, now = () => Date.now(), presenceCheckMs = PRESENCE_CHECK_MS, probeTimeoutMs = PROBE_TIMEOUT_MS, isAgentGone = () => false, tidyPacing = {}, tidyWaitMs = TIDY_WAIT_MS, tidyStopMs = TIDY_STOP_MS }) {
-    Object.assign(this, { root: path.join(dataDir, "screen-control"), isEnabled, isMasterOn, canRequest, pauses, grants, onStopped, chromeHolder, openPage, browserOfPage, pick, nameOf, saveMode, forgetModes, getDefaultMode, getDefaultGrant, setDefaultGrant, isCovered, setupNeed, now, presenceCheckMs, probeTimeoutMs, onKept, onActionStopped, refuseWindow, onReleased, isOpenedAddress });
+  constructor({ dataDir, isEnabled, isMasterOn = () => true, canRequest = () => true, pauses = memoryPauses(), grants = memoryGrants(), onStopped = () => {}, chromeHolder = () => null, openPage = null, browserOfPage = null, postOf = null, pick = pickDriver, nameOf = () => "", getMode = null, saveMode = () => {}, forgetModes = async () => {}, getDefaultMode = () => null, getDefaultGrant = () => null, setDefaultGrant = async () => {}, isCovered = () => false, setupNeed = null, onKept = null, onActionStopped = () => {}, markWindows = null, isOpenedAddress = (entry, shown) => entry === shown, refuseWindow = null, cardOfWrite = () => null, onReleased = () => {}, now = () => Date.now(), presenceCheckMs = PRESENCE_CHECK_MS, probeTimeoutMs = PROBE_TIMEOUT_MS, isAgentGone = () => false, tidyPacing = {}, tidyWaitMs = TIDY_WAIT_MS, tidyStopMs = TIDY_STOP_MS }) {
+    Object.assign(this, { root: path.join(dataDir, "screen-control"), isEnabled, isMasterOn, canRequest, pauses, grants, onStopped, chromeHolder, openPage, browserOfPage, postOf, pick, nameOf, saveMode, forgetModes, getDefaultMode, getDefaultGrant, setDefaultGrant, isCovered, setupNeed, now, presenceCheckMs, probeTimeoutMs, onKept, onActionStopped, refuseWindow, onReleased, isOpenedAddress, cardOfWrite });
     // Every listed window says whose browser it is (project-browser.js).
     if (markWindows) this.pick = () => {
       const found = pick();
@@ -553,6 +553,8 @@ export class ScreenControl {
       onActionStopped: () => this.onActionStopped(sessionId),
       openPage: this.openPage && ((url, browser, options) => this.openPage(sessionId, url, browser, options)),
       browserOfPage: this.browserOfPage && ((url) => this.browserOfPage(sessionId, url)),
+      cardOfWrite: (action) => this.cardOfWrite(sessionId, action),
+      postOf: this.postOf,
       refuseWindow: this.refuseWindow && ((targets, action) => this.refuseWindow(sessionId, targets, action)),
       onStep: ({ atMs: _atMs, actor, action, ...details }) => { if (isLogged()) void this.logOf(sessionId).record({ actorId: actor, action, details }); },
     });
@@ -659,6 +661,12 @@ export class ScreenControl {
       await Promise.resolve(this.onReleased(sessionId)).catch((error) => console.warn(`[screen-control] after ${sessionId}: ${error.message}`));
       return { closed, ...(note ? { note } : {}) };
     });
+  }
+
+  // The answer typed by this agent was read on the page (comments/claim-press.js): see Tidy.confirmed.
+  async confirmWrite(sessionId, cardId) {
+    const session = this.get(sessionId);
+    if (session && !session.isClosed) await session.noted("confirmed", cardId);
   }
 
   // Whether the page in front of this window of a project's browser is one this agent opened.

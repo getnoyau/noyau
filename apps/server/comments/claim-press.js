@@ -32,8 +32,8 @@ export class ClaimPress {
   // cardOf(lease) the claimed comment; checkAccount(lease) reads the comment and the account signed in, and throws unless both are right;
   // pageOf(sessionId) the agent's page in the person's Chrome; announce(lease, "type" | "publish"): the person's 3 seconds to stop it, throws
   // when they did; notePress(lease, isPressed): kept on disk before the press; readsOnly(sessionId): the networks this agent only reads without a claim.
-  constructor({ leases, cardOf, checkAccount, pageOf, announce, notePress, readsOnly = () => [], proof = {} }) {
-    Object.assign(this, { leases, cardOf, checkAccount, pageOf, announce, notePress, readsOnly, proof: { looks: PROOF_LOOKS, everyMs: PROOF_EVERY_MS, ...proof } });
+  constructor({ leases, cardOf, checkAccount, pageOf, announce, notePress, readsOnly = () => [], onShown = () => {}, proof = {} }) {
+    Object.assign(this, { leases, cardOf, checkAccount, pageOf, announce, notePress, readsOnly, onShown, proof: { looks: PROOF_LOOKS, everyMs: PROOF_EVERY_MS, ...proof } });
     this.chains = new Map();
   }
 
@@ -224,6 +224,7 @@ export class ClaimPress {
         if (page.captcha || page.botCheck) return false;
         if (provesAnswer({ network: lease.network, page, card, own: lease.account, answer: this.answerOf(lease) })) {
           this.leases.touch(this.leases.current(lease), { shownAt: this.leases.now() });
+          await Promise.resolve(this.onShown(lease)).catch(() => {});
           return true;
         }
       } catch { /* the page is still changing: looked at again, and without an answer it stays unproven */ }
