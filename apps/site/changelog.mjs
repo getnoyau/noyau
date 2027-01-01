@@ -5,7 +5,7 @@
 // package.json's version (test/changelog.test.js). A release translates it, then takes its notes from it (scripts/release-notes.mjs).
 export const CHANGELOG = [
   {
-    from: "0.387.1", to: "0.395.1", start: "2026-12-30", end: "2027-01-01",
+    from: "0.387.1", to: "0.396.0", start: "2026-12-30", end: "2027-01-01",
     en: { title: "Latest improvements", items: [
       "Updated two build tools to versions with security fixes.",
       "\"Copy now\" between paired computers is no longer lost when memory is short or another backup is running: it runs as soon as it can start.",
@@ -103,6 +103,19 @@ export const CHANGELOG = [
       "Full autonomy: a test keeps a default mode turned on in an older version from covering terms and agreements.",
       "The browser extension's test now draws the same permission dialog as Claude Code, frame included.",
       "A permission request that Claude Code counts down can be answered again from the conversation: the seconds that pass no longer count as another question. The countdown is shown under the choices, and a long command is shown whole even when the terminal only shows its end.",
+      "Browser tests of a small change finish sooner: the tests of one file now run side by side when they share nothing.",
+      "Checks before a release are shorter: when one more change joins a batch, only the tests it can affect run again, quick checks and unit tests come first and stop everything when one fails, and the website is rebuilt only when something it shows has changed.",
+      "In the phone app's demo, only one guided tour opens instead of two on top of each other.",
+      "The installer no longer stops without a word: it names the step that failed, and says why when Noyau refuses a setting. It also skips ports that are held on the address Noyau listens on, not only those that answer on this machine.",
+      "Test machine: a lock test that waits for something that never comes now fails after 45 seconds instead of holding the machine for hours.",
+      "Tests can no longer stop the machine's own terminal server: a check refuses any command that would.",
+      "On a phone or browser too old to run Noyau, the start screen now says to update it instead of blaming a damaged cache.",
+      "When a phone cannot connect over Wi-Fi, it now says what happened instead of always pointing at the Wi-Fi, and it tries once more by itself on the computer's other port or address.",
+      "On a phone, the + menu of a conversation is quicker to read: photo, camera, file and text side by side, then what to cite, how to send and the draft tools, on half the screen. Swipe it down to close it.",
+      "Restarting Noyau while it reads a Codex quota no longer leaves that Codex process running on the machine.",
+      "Test machine: a run stuck for an hour now gives its place back, and a small run waits when a large one needs the memory.",
+      "The card of an agent that waits for you, at the bottom of the sidebar and in the inbox, now shows the exact command or question instead of the raw terminal menu.",
+      "Clearing the request of an agent that waits for you no longer hides the next requests of the same agent.",
     ] },
   },
   {

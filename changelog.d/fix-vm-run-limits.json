@@ -1,6 +1,0 @@
-{
-  "kind": "patch",
-  "en": [
-    "Test machine: a run stuck for an hour now gives its place back, and a small run waits when a large one needs the memory."
-  ]
-}

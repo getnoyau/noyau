@@ -1,6 +1,0 @@
-{
-  "kind": "patch",
-  "en": [
-    "The installer no longer stops without a word: it names the step that failed, and says why when Noyau refuses a setting. It also skips ports that are held on the address Noyau listens on, not only those that answer on this machine."
-  ]
-}

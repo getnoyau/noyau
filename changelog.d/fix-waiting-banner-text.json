@@ -1,6 +1,0 @@
-{
-  "kind": "patch",
-  "en": [
-    "The card of an agent that waits for you, at the bottom of the sidebar and in the inbox, now shows the exact command or question instead of the raw terminal menu."
-  ]
-}
