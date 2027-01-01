@@ -79,7 +79,7 @@ function fakeApp({ files, info = {}, local = {}, sign = null }) {
   const plugin = { info: async () => ({ api: 1, instance: false, root: "/lib/NoCloud/ionic_built_snapshots", path: "/bundle/public", bundled: true, failed: [], profile: { store: true }, appVersion: "0.276.3", ...info }), arm: async (options) => calls.push(["arm", options]), ready: async () => calls.push(["ready"]), pin: async (options) => { calls.push(["pin", options]); info.publicKey = options.publicKey; }, reset: async () => calls.push(["reset"]) };
   const webView = { setServerBasePath: async (options) => calls.push(["switch", options]), persistServerBasePath: async () => calls.push(["persist"]) };
   const localFetch = async (name) => (name in local ? new TextEncoder().encode(local[name]).buffer : null);
-  return { disk, calls, served, liveUi: (storage = memoryStorage()) => createLiveUi({ plugin, webView, fs: fsFake, directory: "LIBRARY", fetchImpl, localFetch, storage }) };
+  return { disk, calls, served, liveUi: (storage = memoryStorage(), options = {}) => createLiveUi({ plugin, webView, fs: fsFake, directory: "LIBRARY", fetchImpl, localFetch, storage, ...options }) };
 }
 
 test("a file that does not match its sha256 aborts the download and leaves nothing to load", async () => {
@@ -109,4 +109,18 @@ test("a downloaded UI never re-pins: a new server key sends the app back to its 
   assert.equal(app.calls.some((call) => String(call).includes("/api/mobile/ui/file")), false, "nothing downloaded under the old key");
   await result.apply();
   assert.deepEqual(app.calls.at(-1), ["reset"]);
+});
+
+test("an interface older than the app can use is neither fetched nor offered, and one already loaded is left", async () => {
+  const files = { "index.html": "x", "assets/index-a.js": "y" };
+  const asked = { serverEntry: "/assets/index-a.js", runningEntry: "/assets/index-old.js" };
+  const floor = (app) => app.liveUi(memoryStorage(), { oldestServerUi: "2.0.0" });
+  const bundled = fakeApp({ files });
+  assert.deepEqual(await floor(bundled).check(asked), { state: "current" });
+  assert.equal(bundled.disk.size, 0);
+  const downloaded = fakeApp({ files, info: { bundled: false } });
+  const result = await floor(downloaded).check(asked);
+  assert.equal(result.state, "ready");
+  await result.apply();
+  assert.deepEqual(downloaded.calls.filter(Array.isArray).map(([name]) => name), ["reset"]);
 });

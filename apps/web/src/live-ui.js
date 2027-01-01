@@ -4,7 +4,8 @@
 // Noyau Connect end-to-end tunnel), every sha256 is checked here, and NoyauLiveUi rolls back a UI that does not start.
 import { Capacitor, WebView, registerPlugin } from "@capacitor/core";
 import { Directory, Filesystem } from "@capacitor/filesystem";
-import { UI_READY_TIMEOUT_MS, UI_SIGNATURE_FILE, UI_SNAPSHOTS, canonicalUiFiles, liveUiAction, uiSignatureFile, uiSnapshotName, validateUiManifest } from "../../../packages/shared/native-ui.js";
+import { compareVersions } from "../../../packages/shared/plugin-manifest.js";
+import { OLDEST_SERVER_UI, UI_READY_TIMEOUT_MS, UI_SIGNATURE_FILE, UI_SNAPSHOTS, canonicalUiFiles, liveUiAction, uiSignatureFile, uiSnapshotName, validateUiManifest } from "../../../packages/shared/native-ui.js";
 import { cleanProfile, sameProfile, storeProfile } from "./native-profile.js";
 
 const RETURN_KEY = "noyau:live-ui-return";
@@ -44,7 +45,7 @@ export function nativeAppVersion({ bundledBuild, buildVersion, storage = globalT
   try { return storage.getItem(APP_VERSION_KEY) || buildVersion; } catch { return buildVersion; }
 }
 
-export function createLiveUi({ plugin, webView, fs, directory, fetchImpl, localFetch, sha256 = sha256Hex, storage = globalThis.localStorage, runningProfile = null, reload = () => {} }) {
+export function createLiveUi({ plugin, webView, fs, directory, fetchImpl, localFetch, sha256 = sha256Hex, storage = globalThis.localStorage, runningProfile = null, reload = () => {}, oldestServerUi = "" }) {
   let infoPromise = null;
   let preparing = null;
   const folder = (name) => `${UI_SNAPSHOTS}/${name}`;
@@ -162,6 +163,10 @@ export function createLiveUi({ plugin, webView, fs, directory, fetchImpl, localF
       if (serverEntry && runningEntry && serverEntry === runningEntry) return { state: "current" };
       const manifest = await fetchManifest();
       if (!manifest) return { state: "none" };
+      // A server too old for this app: the bundled UI stays, and one already downloaded from elsewhere is left.
+      if (oldestServerUi && compareVersions(manifest.version, oldestServerUi) < 0) {
+        return current.bundled ? { state: "current" } : { state: "ready", version: manifest.version, apply: async () => { await plugin.reset(); } };
+      }
       if (current.api >= 2) {
         // A binary that checks signatures loads nothing unsigned: an older server keeps the bundled UI.
         if (!manifest.signature || !manifest.publicKey) return { state: "none" };
@@ -214,6 +219,7 @@ export function nativeLiveUi({ fetchImpl, runningProfile }) {
     localFetch: async (path) => { const response = await fetch(`/${path}`, { cache: "no-store" }); return response.ok ? response.arrayBuffer() : null; },
     runningProfile,
     reload: () => location.replace("/"),
+    oldestServerUi: OLDEST_SERVER_UI[Capacitor.getPlatform()] || "",
   });
   return nativeInstance;
 }

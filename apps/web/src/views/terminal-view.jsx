@@ -48,6 +48,7 @@ import "../working-elapsed.css";
 import "./conversation-phone-header.css";
 import { usePhone } from "../use-phone.js";
 import { lacksAppSockets } from "../native-mobile.js";
+import { serverTypesOnce } from "../server-types-once.js";
 import { PhoneKeyBar, nextModifier } from "../terminal/phone-keys.jsx";
 import "../terminal/phone-keys.css";
 import { ContextControl, ContextPanel, contextLeft } from "./terminal/context-control.jsx";
@@ -192,8 +193,13 @@ export function LoadedTerminalView({ session, sessions, projects = [], onOpenMap
       const message = JSON.parse(item.raw);
       if (message.type !== "submit" || !message.submitId || item.isPosting) continue;
       item.isPosting = true;
-      postMessage(message.data, message.submitId, { steer: message.steer })
-        .then(() => { const at = box.items.indexOf(item); if (at >= 0) box.items.splice(at, 1); setQueued(box.items.length); })
+      // One already handed to the socket goes again only to a server that knows not to type it twice.
+      Promise.resolve(item.sentAt ? serverTypesOnce() : true)
+        .then(async (canSend) => {
+          if (!canSend) return;
+          await postMessage(message.data, message.submitId, { steer: message.steer });
+          const at = box.items.indexOf(item); if (at >= 0) box.items.splice(at, 1); setQueued(box.items.length);
+        })
         // Refused: it stays queued for the live link.
         .catch(() => { item.isPosting = false; });
     }

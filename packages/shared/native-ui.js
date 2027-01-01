@@ -11,6 +11,9 @@
 // 3: info().framesIsolated, true when a frame cannot reach native code (agent HTML previews).
 export const NATIVE_UI_API = 3;
 export const NATIVE_UI_API_REQUIRED = 1;
+// Oldest server interface an app takes in place of its own: an earlier one would cut it off from that computer.
+// Android: the first with the app's own socket, without which a computer paired by its key refuses the live link.
+export const OLDEST_SERVER_UI = { android: "0.398.0" };
 export const UI_MANIFEST_FILE = "ui-manifest.json";
 export const UI_SNAPSHOTS = "NoCloud/ionic_built_snapshots";
 // Watchdog of the native side: a new UI that has not called ready() by then is replaced by the previous one.
