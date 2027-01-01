@@ -440,7 +440,7 @@ export class AgentMemoryService {
     const conversation = await this.readConversation?.(metadata).catch(() => null);
     if (conversation?.length) {
       const items = conversation.filter(({ text }) => !SNAPSHOT_NOISE.test(String(text || "").trimStart()))
-        .map((message) => ({ text: `[${message.direction === "in" ? "user" : "assistant"}] ${fitText(redactMemory(message.text), SNAPSHOT_MESSAGE_CHARS, { keep: "both" })}` })).reverse();
+        .map((message) => ({ text: `[${message.direction === "out" ? "assistant" : message.kind === "incident" ? "Noyau" : "user"}] ${fitText(redactMemory(message.text), SNAPSHOT_MESSAGE_CHARS, { keep: "both" })}` })).reverse();
       const snapshot = packItems(items, CONTEXT_LIMIT, { separator: 2 }).kept.reverse().map((item) => item.text).join("\n\n");
       if (snapshot) await this.update(sessionId, metadata, () => ({ snapshot, snapshotAssistant: metadata.assistant, snapshotAt: new Date().toISOString() }));
       return;

@@ -25,7 +25,7 @@ async function readInput() {
 function trackable(prompt) {
   const text = String(prompt || "").trim();
   // Commands and very short messages describe neither a change nor a bug.
-  return Boolean(text) && !text.startsWith("/") && !/^(?:(?:ok|merci|oui|non|salut|bonjour|thanks|yes|no|hi|hello)[.! ]*)+$/i.test(text) && !/^tu réponds comme un modèle de complétion|^\[message inter-agent|\n\[SYSTEM\]\n/i.test(text);
+  return Boolean(text) && !text.startsWith("/") && !/^(?:(?:ok|merci|oui|non|salut|bonjour|thanks|yes|no|hi|hello)[.! ]*)+$/i.test(text) && !/^tu réponds comme un modèle de complétion|^\[(?:message inter-agent|check\]|incident\]|contrôle\])|\n\[SYSTEM\]\n/i.test(text);
 }
 
 // The line Noyau types to an agent with messages waiting: they are joined to it, whole ones only. Any failure leaves

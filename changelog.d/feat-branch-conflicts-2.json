@@ -1,6 +1,6 @@
 {
   "kind": "minor",
   "en": [
-    "When two agents have unfinished branches that conflict, Noyau tells both of them in their conversations, once, with the files. Nothing is changed in the repository."
+    "When two agents have unfinished branches that conflict, Noyau tells the one at work, once, with the files. An agent at rest is not woken. Nothing is changed in the repository."
   ]
 }

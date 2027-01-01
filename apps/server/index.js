@@ -4730,7 +4730,13 @@ const silentAgents = new SilentAgents({
 });
 outgoing.start("silent-agents", () => silentAgents.start());
 const workingAgents = (projectId) => Object.entries(store.all()).filter(([, entry]) => entry?.projectId === projectId && entry.cwd && !entry.archived && !entry.migratedTo && !["shell", "custom"].includes(entry.assistant))
-  .map(([sessionId, entry]) => ({ id: agentIdentity(sessionId, entry, store).agentId, sessionId, name: entry.name || "An agent", cwd: entry.cwd, profileId: entry.profileId || null, worktreeBranch: entry.worktree?.branch || null, isReachable: !agentStop.isHeld(sessionId) }));
+  .map(([sessionId, entry]) => ({ id: agentIdentity(sessionId, entry, store).agentId, sessionId, name: entry.name || "An agent", cwd: entry.cwd, profileId: entry.profileId || null, worktreeBranch: entry.worktree?.branch || null }));
+async function isInTurn({ sessionId }) {
+  const entry = store.get(sessionId);
+  if (!entry || entry.archived || entry.hibernatedAt || agentStop.isHeld(sessionId) || await sendPending(sessionId)) return false;
+  const pane = await tmux.capture(sessionId).catch(() => "");
+  return agentStatus(entry, entry, promptWatcher.isWaiting(sessionId), Date.now(), pane).state === "working";
+}
 const conflictWatch = new ConflictWatch({
   file: path.join(dataDir, "branch-conflicts.json"),
   isPaused: () => outgoing.held(),
@@ -4738,10 +4744,9 @@ const conflictWatch = new ConflictWatch({
   agents: workingAgents,
   callsOf: (agent) => callsOfAgent(agent.sessionId),
   scoped: (agent, task) => withGitScope(memberGitRoots(store.get(agent.sessionId)), task),
-  tell: (agentId, text) => {
-    const agent = Object.keys(projects.all()).flatMap(workingAgents).find((item) => item.id === agentId && item.isReachable);
-    return agent && tmux.submit(agent.sessionId, text, { durable: true, sender: { isNoyau: true } });
-  },
+  isWorking: isInTurn,
+  // Typed while its turn runs or not at all: the queue that keeps messages would wake it for this later.
+  tell: async (agent, text) => { if (await isInTurn(agent)) await tmux.submit(agent.sessionId, text); },
 });
 outgoing.start("branch-conflicts", () => conflictWatch.start());
 const agentProcesses = new AgentProcesses({ allPanePids: async () => (await tmux.run(["list-panes", "-a", "-F", "#{pane_pid}"])).stdout.split("\n").map(Number).filter((pid) => pid > 1) });

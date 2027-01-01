@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // @ts-check
 // Two agents whose unfinished branches contradict each other hear about it while both can still adapt, not when the
-// second one is delivered. Once per pair, in their conversations, never to the person. Where the alerts do not help,
-// they stop by themselves.
+// second one is delivered. Once per pair, in the conversation of whoever is working, never to the person. Nobody is woken
+// for it: with both at rest the alert waits for the first to start again. Where the alerts do not help, they stop.
 import { readJsonFile, writeJsonAtomic } from "../json-file.js";
 import { HOURLY, logEvent, swallow } from "../observability.js";
 import { branchAuthor } from "./authors.js";
@@ -18,43 +18,54 @@ const JUDGED_ALERTS = 20;
 const MIN_USEFUL = JUDGED_ALERTS / 2;
 const KEPT = 400;
 const SHOWN_FILES = 5;
+const NAME_CHARS = 80;
+const FILE_CHARS = 160;
 
 /** @typedef {import("./repository.js").Repository} Repository */
-/** @typedef {import("./authors.js").Agent & { name: string, profileId: string | null, isReachable: boolean }} ProjectAgent isReachable: false when its person stopped it */
+/** @typedef {import("./authors.js").Agent & { name: string, profileId: string | null }} ProjectAgent */
 /** movedAtMs 0: there before Noyau looked. isOutdated: it no longer fits on the main branch. hadConflict: that happened at some point.
  * @typedef {{ sha: string, firstAtMs: number, movedAtMs: number, agent: string | null, authoredSha?: string, landedAtMs?: number, goneAtMs?: number, isOutdated?: boolean, hadConflict?: boolean }} Branch */
-/** outcome real: the second one conflicted once the first was in. adapted: a branch changed after the alert, and both fit.
- * @typedef {{ branches: [string, string], shas: [string, string], agents: [string, string], files: string[], atMs: number, outcome?: "real" | "adapted" | "useless", settledAtMs?: number }} Alert */
+/** toldAtMs: none while it waits for one of them to work. outcome real: the second one conflicted once the first was in. adapted: a branch changed after the alert, and both fit.
+ * @typedef {{ branches: [string, string], shas: [string, string], agents: [string, string], files: string[], atMs: number, toldAtMs?: number, outcome?: "real" | "adapted" | "useless", settledAtMs?: number }} Alert */
+/** @typedef {{ alert: Alert, working: ProjectAgent[] }} Delivery */
 /** @typedef {{ mainSha: string, branches: Record<string, Branch>, alerts: Alert[] }} RepositoryRecord */
 /** @typedef {{ offAtMs?: number, repositories: Record<string, RepositoryRecord> }} ProjectRecord */
-/** @typedef {{ branch: string, otherBranch: string, otherName: string, otherId: string | null, files: string[] }} Conflict */
+/** @typedef {{ branch: string, otherBranch: string, otherName: string, otherId: string | null, isOtherWorking: boolean, files: string[] }} Conflict */
 
-/** What an agent reads, all its conflicts at once. @param {Conflict[]} conflicts */
+// Agents, branches and files are named by others, and git takes a new line in a file name: none may add a line of its own.
+const plain = (/** @type {string} */ value, maxChars = NAME_CHARS) => {
+  const text = String(value ?? "").replace(/[\p{C}\p{Zl}\p{Zp}\s]+/gu, " ").trim();
+  return text.length > maxChars ? `${text.slice(0, maxChars)}…` : text;
+};
+
+/** What an agent reads, all its conflicts at once. "[Check]" is Noyau's own mark: no reader takes it for the person. @param {Conflict[]} conflicts */
 export function conflictNotice(conflicts) {
-  const list = conflicts.map(({ branch, otherBranch, otherName, otherId, files }) => {
+  const list = conflicts.map(({ branch, otherBranch, otherName, otherId, isOtherWorking, files }) => {
+    const shown = files.slice(0, SHOWN_FILES).map((file) => plain(file, FILE_CHARS)).join(", ");
     const more = files.length > SHOWN_FILES ? ` and ${files.length - SHOWN_FILES} more` : "";
-    return `- Your branch ${branch} and ${otherBranch}, by ${otherName}${otherId ? ` (${otherId})` : ""}: ${files.slice(0, SHOWN_FILES).join(", ")}${more}`;
+    return `- Your branch ${plain(branch)} and ${plain(otherBranch)}, by ${plain(otherName)}${otherId ? ` (${otherId}, ${isOtherWorking ? "working" : "at rest"})` : ""}: ${shown}${more}`;
   });
-  return `Noyau: unfinished work of two agents does not fit together. A trial merge conflicts, and nothing was changed.\n${list.join("\n")}\nWhichever is delivered second has to adapt. If that is yours, do it once the other is in; if both change the same thing, agree with that agent now. You will not be told again about the same two branches.`;
+  return `[Check] Automatic message from Noyau, not a request from the person. Unfinished work of two agents does not fit together: a trial merge conflicts, and nothing was changed.\n${list.join("\n")}\nWhichever is delivered second has to adapt. If that is yours, do it once the other is in. If both change the same thing, agree with the other agent now if it is working; do not wake it for this. You will not be told again about the same two branches.`;
 }
 
 const isOpen = (/** @type {Branch | undefined} */ branch) => Boolean(branch && !branch.landedAtMs && !branch.goneAtMs);
 
 /** Fewer than half of the last twenty were of use. @param {ProjectRecord} project */
 export function isNoise(project) {
-  const judged = Object.values(project.repositories).flatMap((repo) => repo.alerts).filter((alert) => alert.outcome).sort((a, b) => Number(a.settledAtMs) - Number(b.settledAtMs)).slice(-JUDGED_ALERTS);
+  const judged = Object.values(project.repositories).flatMap((repo) => repo.alerts).filter((alert) => alert.outcome && alert.toldAtMs).sort((a, b) => Number(a.settledAtMs) - Number(b.settledAtMs)).slice(-JUDGED_ALERTS);
   return judged.length === JUDGED_ALERTS && judged.filter((alert) => alert.outcome !== "useless").length < MIN_USEFUL;
 }
 
 export class ConflictWatch {
   /**
    * projects(): ids. agents(id): those of a project, without terminals or archived ones. callsOf: what an agent ran.
-   * scoped(agent, task): runs task with the git rights of that agent's owner. tell(agentId, text): in its conversation.
-   * @param {{ file: string, projects: () => string[], agents: (projectId: string) => ProjectAgent[], callsOf: (agent: any) => Promise<any[]>, scoped: <T>(agent: ProjectAgent, task: () => Promise<T>) => Promise<T>, tell: (agentId: string, text: string) => unknown, isPaused?: () => boolean, now?: () => number }} deps
+   * scoped(agent, task): runs task with the git rights of that agent's owner. isWorking(agent): in a turn, and nothing else is being typed to it.
+   * tell(agent, text): in its conversation, now or never.
+   * @param {{ file: string, projects: () => string[], agents: (projectId: string) => ProjectAgent[], callsOf: (agent: any) => Promise<any[]>, scoped: <T>(agent: ProjectAgent, task: () => Promise<T>) => Promise<T>, isWorking: (agent: any) => Promise<boolean>, tell: (agent: any, text: string) => unknown, isPaused?: () => boolean, now?: () => number }} deps
    */
-  constructor({ file, projects, agents, callsOf, scoped, tell, isPaused = () => false, now = () => Date.now() }) {
+  constructor({ file, projects, agents, callsOf, scoped, isWorking, tell, isPaused = () => false, now = () => Date.now() }) {
     this.file = file;
-    this.deps = { projects, agents, callsOf, scoped, tell, isPaused };
+    this.deps = { projects, agents, callsOf, scoped, isWorking, tell, isPaused };
     this.now = now;
     /** @type {Record<string, ProjectRecord> | null} */ this.records = null;
     this.saved = "";
@@ -87,13 +98,13 @@ export class ConflictWatch {
     const records = /** @type {Record<string, ProjectRecord>} */ (this.records);
     const project = records[id] || { repositories: {} };
     const seen = new Set();
-    /** @type {Alert[]} */ const alerts = [];
+    /** @type {Delivery[]} */ const deliveries = [];
     for (const agent of new Map([...agents].reverse().map((item) => [item.cwd, item])).values()) {
       await this.deps.scoped(agent, async () => {
         const repo = await readRepository(agent.cwd);
         if (!repo || seen.has(repo.key)) return;
         seen.add(repo.key);
-        alerts.push(...await this.#checkRepository(project, repo, agents));
+        deliveries.push(...await this.#checkRepository(project, repo, agents));
       }).catch(swallow("branch-conflicts.repository", { repeatMs: HOURLY }));
     }
     if (!seen.size) return;
@@ -104,7 +115,7 @@ export class ConflictWatch {
     }
     // On disk before anyone is told: a restart in between says nothing rather than saying it twice.
     await this.#save();
-    this.#tellAll(alerts, agents);
+    this.#tellAll(deliveries, agents);
   }
 
   async #save() {
@@ -114,7 +125,7 @@ export class ConflictWatch {
     this.saved = text;
   }
 
-  /** @param {ProjectRecord} project @param {Repository} repo @param {ProjectAgent[]} agents @returns {Promise<Alert[]>} */
+  /** @param {ProjectRecord} project @param {Repository} repo @param {ProjectAgent[]} agents @returns {Promise<Delivery[]>} */
   async #checkRepository(project, repo, agents) {
     const now = this.now();
     const isFirst = !project.repositories[repo.key];
@@ -141,10 +152,32 @@ export class ConflictWatch {
       if (isGone) branch.goneAtMs = now;
     }
     for (const alert of record.alerts) if (!alert.outcome) await this.#settle(alert, record, repo);
-    const alerts = project.offAtMs ? [] : await this.#compare(authored, record, repo, agents);
+    const alerts = project.offAtMs ? [] : await this.#compare(authored, record, repo);
     record.alerts = [...record.alerts, ...alerts].slice(-KEPT);
     this.#forgetOld(record);
-    return alerts;
+    return project.offAtMs ? [] : this.#deliverable(record, repo, agents);
+  }
+
+  /** The alerts nobody has read yet, where one of the two works now. @param {RepositoryRecord} record @param {Repository} repo @param {ProjectAgent[]} agents */
+  async #deliverable(record, repo, agents) {
+    /** @type {Delivery[]} */ const deliveries = [];
+    for (const alert of record.alerts) {
+      if (alert.toldAtMs || alert.outcome) continue;
+      const pair = agents.filter((agent) => alert.agents.includes(agent.id));
+      const working = (await Promise.all(pair.map(async (agent) => ((await this.deps.isWorking(agent)) ? agent : null)))).filter((agent) => agent !== null);
+      if (!working.length) continue;
+      const [ours, theirs] = alert.branches.map((name) => record.branches[name]);
+      if (alert.atMs !== this.now()) {
+        // It waited: both moved on perhaps, and only a conflict of today is worth a word.
+        const files = ours.isOutdated || theirs.isOutdated ? [] : await conflictBetween(repo, ours.sha, theirs.sha);
+        if (!files) continue;
+        if (!files.length) { Object.assign(alert, { outcome: "useless", settledAtMs: this.now() }); continue; }
+        Object.assign(alert, { files, shas: [ours.sha, theirs.sha] });
+      }
+      alert.toldAtMs = this.now();
+      deliveries.push({ alert, working });
+    }
+    return deliveries;
   }
 
   /** The branches that moved and whose agent is known. @param {RepositoryRecord} record @param {Repository} repo @param {ProjectAgent[]} agents */
@@ -161,10 +194,9 @@ export class ConflictWatch {
     return authored;
   }
 
-  /** @param {string[]} moved @param {RepositoryRecord} record @param {Repository} repo @param {ProjectAgent[]} agents */
-  async #compare(moved, record, repo, agents) {
+  /** @param {string[]} moved @param {RepositoryRecord} record @param {Repository} repo */
+  async #compare(moved, record, repo) {
     /** @type {Alert[]} */ const alerts = [];
-    const canRead = (/** @type {string | null} */ id) => agents.some((agent) => agent.id === id && agent.isReachable);
     // An outdated branch has to be redone anyway, and often was, under another name.
     const isOngoing = (/** @type {Branch} */ branch) => isOpen(branch) && !branch.isOutdated && Boolean(branch.agent) && branch.authoredSha === branch.sha;
     for (const name of moved) {
@@ -172,10 +204,10 @@ export class ConflictWatch {
       if (!isOngoing(branch)) continue;
       for (const [otherName, other] of Object.entries(record.branches)) {
         if (otherName === name || !isOngoing(other) || other.agent === branch.agent || other.movedAtMs < this.now() - WINDOW_MS) continue;
-        if (!canRead(branch.agent) && !canRead(other.agent)) continue;
         const pair = [name, otherName].sort();
         const agentPair = [branch.agent, other.agent].sort().join();
-        const earlier = [...record.alerts, ...alerts].filter((alert) => [...alert.agents].sort().join() === agentPair);
+        // One that ended before anyone read it does not count.
+        const earlier = [...record.alerts, ...alerts].filter((alert) => (alert.toldAtMs || !alert.outcome) && [...alert.agents].sort().join() === agentPair);
         if (earlier.some((alert) => [...alert.branches].sort().join() === pair.join())) continue;
         const files = await conflictBetween(repo, branch.sha, other.sha);
         if (!files) this.#noteUnknown(repo.key);
@@ -203,22 +235,21 @@ export class ConflictWatch {
     else settle(hasOneLanded && hasChanged ? "adapted" : "useless");
   }
 
-  /** @param {Alert[]} alerts @param {ProjectAgent[]} agents */
-  #tellAll(alerts, agents) {
-    /** @type {Map<string, Conflict[]>} */ const byAgent = new Map();
-    for (const { branches, agents: pair, files } of alerts) {
+  /** @param {Delivery[]} deliveries @param {ProjectAgent[]} agents */
+  #tellAll(deliveries, agents) {
+    /** @type {Map<ProjectAgent, Conflict[]>} */ const byAgent = new Map();
+    for (const { alert: { branches, agents: pair, files }, working } of deliveries) {
       logEvent("info", "branch_conflict", { branches, files: files.length });
-      for (const index of [0, 1]) {
-        const reader = agents.find((agent) => agent.id === pair[index] && agent.isReachable);
-        if (!reader) continue;
+      for (const reader of working) {
+        const index = pair.indexOf(reader.id);
         const other = agents.find((agent) => agent.id === pair[1 - index]);
         // In a shared project, another person's conversations stay theirs.
         const isNamed = other && other.profileId === reader.profileId;
-        byAgent.set(reader.id, [...(byAgent.get(reader.id) || []), { branch: branches[index], otherBranch: branches[1 - index], otherName: isNamed ? `“${other.name}”` : "another agent", otherId: isNamed ? other.id : null, files }]);
+        byAgent.set(reader, [...(byAgent.get(reader) || []), { branch: branches[index], otherBranch: branches[1 - index], otherName: isNamed ? `“${plain(other.name)}”` : "another agent", otherId: isNamed ? other.id : null, isOtherWorking: Boolean(other && working.includes(other)), files }]);
       }
     }
     // Not awaited: an agent that is slow to take its message must not hold the next pass.
-    for (const [id, conflicts] of byAgent) Promise.resolve().then(() => this.deps.tell(id, conflictNotice(conflicts))).catch(swallow("branch-conflicts.tell", { repeatMs: HOURLY }));
+    for (const [agent, conflicts] of byAgent) Promise.resolve().then(() => this.deps.tell(agent, conflictNotice(conflicts))).catch(swallow("branch-conflicts.tell", { repeatMs: HOURLY }));
   }
 
   /** @param {string} key */

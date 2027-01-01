@@ -7,7 +7,8 @@ const STALE_REQUEST_MS = 30 * 60 * 1000;
 const APPROVAL = /^\s*(?:oui|ouais|yes|yep|ok|okay|d'?accord|dac|vas[- ]?y|go|fais|non|no|nope|laisse|valid[eé]|parfait|c'?est bon)\b/i;
 const COVERS_ALL = /\b(?:(?:les|aux|des) (?:deux|2)|tout|toutes?|tous|the two|both|all)\b/i;
 
-const isUserMessage = (message) => message.direction === "in" && !message.kind?.includes("agent");
+// Neither another agent nor Noyau's own checks answer for the person.
+const isUserMessage = (message) => message.direction === "in" && !message.kind?.includes("agent") && message.kind !== "incident";
 const clipReply = (value) => {
   const text = String(value || "");
   return text.length > 3000 ? `${text.slice(0, 1500)} … ${text.slice(-1500)}` : text;

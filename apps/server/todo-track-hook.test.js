@@ -42,6 +42,8 @@ test("the inbox is joined to the exact wake line only; a server that fails leave
   assert.deepEqual([asked[0].url, asked[0].body.by, asked[0].body.callerSessionId], ["/api/agent-tools/inbox", "hook", "noyau-agent-r"]);
 
   asked.length = 0;
+  assert.equal(await run("[Check] Automatic message from Noyau, not a request from the person. Two branches do not fit together."), "");
+  assert.deepEqual(asked, [], "Noyau's own message is nobody's request");
   assert.equal(await run(`${WAKE_LINE} and please also look at this`), "");
   assert.equal(asked.some((call) => call.url.includes("inbox")), false, "never on the person's own message");
   status = 500;

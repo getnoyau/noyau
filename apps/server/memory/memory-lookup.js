@@ -23,7 +23,7 @@ export async function searchMemory(memory, sessionId, query, metadata, { reader 
   const notes = [...activeNotes(state).map((record) => note(record, "active")), ...(state.archivedNotes || []).map((record) => note(record, "archived"))];
   const handover = state.snapshot ? [{ id: HANDOVER_ID, source: "handover", status: "conversation", at: state.snapshotAt, text: state.snapshot }] : [];
   const messages = (await listHandovers(memory.location(sessionId, metadata).directory))
-    .flatMap((packet) => packet.messages.map((message) => ({ id: `${packet.id}.${message.n}`, source: message.direction === "in" ? "request" : "reply", status: "conversation", at: message.at, text: message.text })));
+    .flatMap((packet) => packet.messages.map((message) => ({ id: `${packet.id}.${message.n}`, source: message.direction !== "in" ? "reply" : message.kind === "incident" ? "Noyau" : "request", status: "conversation", at: message.at, text: message.text })));
   const team = (await memory.team.entries(state.scope)).filter((entry) => entry.agentId !== state.agentId)
     .flatMap((entry) => entry.records.map((record) => ({ id: `${entry.agentId}~${record.id}`, source: `note of ${entry.agentId}`, status: "not verified", at: record.createdAt || new Date(entry.at).toISOString(), text: record.text })));
   const found = searchByWords(query, [...notes, ...handover, ...messages, ...team]).map(({ item, score }) => ({ ...item, score }));

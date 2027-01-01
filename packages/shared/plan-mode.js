@@ -13,12 +13,15 @@ export function planRequest(text) {
   return `${String(text || "").trim()}\n\n${PLAN_INSTRUCTION}`;
 }
 
-// The agent's last message carries the marker and nothing was sent since.
+// The agent's last message carries the marker and nobody has answered since: Noyau's own checks do not.
 export function planAwaiting(messages = []) {
   for (let index = messages.length - 1; index >= 0; index -= 1) {
     const message = messages[index];
     if (!message || message.final === false) continue;
-    if (message.direction === "in") return false;
+    if (message.direction === "in") {
+      if (message.kind === "incident") continue;
+      return false;
+    }
     if (message.direction === "out") {
       const content = String(message.text || "");
       return content.includes(PLAN_MARKER) || content.includes(LEGACY_PLAN_MARKER);
