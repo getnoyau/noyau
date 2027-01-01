@@ -15,8 +15,14 @@ export const HOOK_MAX_CHARS = 9_000;
 export const FRAME_CHARS = 180;
 const CLOSING_CHARS = 200;
 export const HOOK_TEXT_BUDGET = HOOK_MAX_CHARS - CLOSING_CHARS;
-/** What one run of the command may print: Claude cuts a longer tool output, and what is cut is not read. */
-export const INBOX_MAX_CHARS = 25_000;
+/**
+ * What one run of the command may print, in bytes: a longer output is cut, and what is cut is not read. Claude Code keeps
+ * 30,000 characters; Codex can keep 10,000 bytes, taking out the middle (seen with codex-cli 0.180.0).
+ * @param {string} [assistant]
+ */
+export const inboxMaxBytes = (assistant) => (assistant === "claude" || assistant === "claude-design" ? 25_000 : 8_000);
+/** @param {string} text */
+export const framedBytes = (text) => Buffer.byteLength(text) + FRAME_CHARS;
 
 /** One message as the hook joins it and the command prints it. The end line shows it is there whole.
  * @param {{ id: string, text: string }} message */

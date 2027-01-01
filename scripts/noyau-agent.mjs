@@ -8,7 +8,7 @@ import { resolveAgentTarget } from "../packages/shared/agent-target.js";
 import { MEMORY_ACTIONS, MEMORY_HELP, memoryAction } from "./agent-memory-cli.mjs";
 import { readCommentChange } from "./agent-changes-cli.mjs";
 import { agentContext } from "../apps/server/agent-context.js";
-import { INBOX_MAX_CHARS, messageText } from "../apps/server/sessions/inbox-line.js";
+import { messageText } from "../apps/server/sessions/inbox-line.js";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const dataDir = path.resolve(process.env.NOYAU_DATA_DIR || path.join(root, ".data"));
@@ -465,7 +465,7 @@ try {
     print(res);
   } else if (command === "inbox") {
     if (!callerSessionId || isCallerGuessed) throw new Error("inbox reads the messages of the agent that runs it: run it from a Noyau agent.");
-    const box = await api("/api/agent-tools/inbox", { method: "POST", body: JSON.stringify({ callerSessionId, maxChars: INBOX_MAX_CHARS }) });
+    const box = await api("/api/agent-tools/inbox", { method: "POST", body: JSON.stringify({ callerSessionId }) });
     if (!box.messages.length) process.stdout.write("No message waiting.\n");
     for (const message of box.messages) process.stdout.write(`${messageText(message)}\n\n`);
     if (box.left) process.stdout.write(`${box.left} more message(s) waiting: run inbox again.\n`);

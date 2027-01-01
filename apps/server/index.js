@@ -118,6 +118,7 @@ import { AgentProcesses } from "./sessions/agent-processes.js";
 import { AgentRevival } from "./sessions/agent-revival.js";
 import { UnsentDrafts } from "./sessions/unsent-drafts.js";
 import { MessageInbox } from "./sessions/message-inbox.js";
+import { inboxMaxBytes } from "./sessions/inbox-line.js";
 import { transcriptJoined } from "./sessions/transcript-joined.js";
 import { MessageOutbox, holdsMessage } from "./sessions/message-outbox.js";
 import { ConflictWatch } from "./branches/conflict-watch.js";
@@ -4693,10 +4694,11 @@ agentCommunication.inbox = new MessageInbox({
   },
   // A line pasted and drawn late is settled, or it would hold everything behind it.
   enter: (id, line) => tmux.withSubmitLock(id, () => (tmux.holdsPaste(id, line) ? tmux.settlePaste(id, line) : tmux.confirmSubmit(id, line, { delayMs: 0 }))),
-  hasProof: async (id, messageId) => {
+  maxBytes: (id) => inboxMaxBytes(store.get(id)?.assistant),
+  hasProof: async (id, messageId, text) => {
     const entry = store.get(id);
     const file = entry && await agentTranscriptFile(entry, handover).catch(() => null);
-    return Boolean(file) && await transcriptJoined(file, messageId);
+    return Boolean(file) && await transcriptJoined(file, messageId, text);
   },
 });
 // What proves that a pasted text not drawn yet was lost: the agent at rest, and a conversation that does not hold it.

@@ -4,7 +4,7 @@
 // line wakes the agent, and they leave the queue once there is proof that it has them.
 // Waiting -> given (deliveredAtMs) -> read (removed). Given and not proven for a while, it waits again.
 import { HOURLY, swallow } from "../observability.js";
-import { FRAME_CHARS, WAKE_LINE } from "./inbox-line.js";
+import { framedBytes, inboxMaxBytes, WAKE_LINE } from "./inbox-line.js";
 
 /** An agent at rest that has not shown what it was given: it is given again. */
 const PROOF_MS = 60_000;
@@ -19,15 +19,16 @@ const RESTING = ["free", "shown"];
 export class MessageInbox {
   /**
    * type(id, line): types the wake line. enter(id, line): presses Enter on a line left in the input.
-   * hasProof(id, messageId): its transcript holds the message. isInputClear(id): nothing is written in its input now.
-   * @param {{ outbox: import("./message-outbox.js").MessageOutbox, type: (id: string, line: string) => Promise<any>, enter: (id: string, line: string) => Promise<any>, hasProof: (id: string, messageId: string) => Promise<boolean>, isInputClear?: (id: string) => Promise<boolean>, isEnabled?: () => boolean, now?: () => number }} deps
+   * hasProof(id, messageId, text): its transcript holds the whole message. maxBytes(id): what its engine prints whole. isInputClear(id): nothing is written in its input now.
+   * @param {{ outbox: import("./message-outbox.js").MessageOutbox, type: (id: string, line: string) => Promise<any>, enter: (id: string, line: string) => Promise<any>, hasProof: (id: string, messageId: string, text: string) => Promise<boolean>, maxBytes?: (id: string) => number, isInputClear?: (id: string) => Promise<boolean>, isEnabled?: () => boolean, now?: () => number }} deps
    */
-  constructor({ outbox, type, enter, hasProof, isInputClear = async () => true, isEnabled = () => false, now = () => Date.now() }) {
+  constructor({ outbox, type, enter, hasProof, isInputClear = async () => true, maxBytes = () => inboxMaxBytes(), isEnabled = () => false, now = () => Date.now() }) {
     this.outbox = outbox;
     this.type = type;
     this.enter = enter;
     this.hasProof = hasProof;
     this.isInputClear = isInputClear;
+    this.maxBytes = maxBytes;
     this.isEnabled = isEnabled;
     this.now = now;
     /** Per agent, the line still to be answered: when it was typed, how often, whether it is being typed. Answered: the agent
@@ -62,10 +63,12 @@ export class MessageInbox {
     // The command also returns what was given and not proven: asking again means it was not seen.
     const held = this.#held(id).filter((item) => by === "inbox" || !item.deliveredAtMs);
     const given = [];
+    // The hook has its own, smaller limit; the command never prints more than its engine keeps.
+    const limit = by === "inbox" ? Math.min(maxChars, this.maxBytes(id)) : maxChars;
     let length = 0;
     for (const item of held) {
-      length += item.text.length + FRAME_CHARS;
-      if (length > maxChars) break;
+      length += framedBytes(item.text);
+      if (length > limit) break;
       given.push(item);
     }
     for (const item of given) Object.assign(item, { deliveredAtMs: this.now(), deliveredBy: by, deliveries: (item.deliveries || 0) + 1 });
@@ -95,10 +98,14 @@ export class MessageInbox {
 
   /** @param {string} id */
   async #follow(id) {
+    // Too long for this engine (the agent changed engine since): the queue types it, as it does the others.
+    const tooLong = this.#held(id).filter((item) => !item.deliveredAtMs && framedBytes(item.text) > this.maxBytes(id));
+    for (const item of tooLong) item.isBoxed = false;
+    if (tooLong.length) await this.outbox.persist();
     let state = null;
     const stateOfLine = async () => (state ??= await this.outbox.stateOf(id, WAKE_LINE));
     for (const item of this.#held(id).filter((held) => held.deliveredAtMs)) {
-      if (await this.hasProof(id, item.id)) { this.outbox.remove(item); continue; }
+      if (await this.hasProof(id, item.id, item.text)) { this.outbox.remove(item); continue; }
       if (this.now() - item.deliveredAtMs < PROOF_MS || !RESTING.includes(await stateOfLine())) continue;
       if ((item.deliveries || 0) >= MAX_DELIVERIES) { await this.outbox.fail(item, "it was given to the agent, but cannot be found in its conversation"); continue; }
       item.deliveredAtMs = 0;

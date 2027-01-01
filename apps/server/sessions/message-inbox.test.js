@@ -17,10 +17,10 @@ const FROM = (name) => ({ sessionId: name, profileId: "p" });
 
 async function box(t) {
   const directory = await fs.mkdtemp(path.join(os.tmpdir(), "inbox-"));
-  const world = { state: "free", typed: [], entered: 0, isClear: true, proven: new Set(), failed: [], doubtful: [], blocked: [], now: 1_000_000, on: true };
+  const world = { state: "free", typed: [], entered: 0, isClear: true, maxBytes: 25_000, proven: new Set(), failed: [], doubtful: [], blocked: [], now: 1_000_000, on: true };
   const make = async () => {
     const outbox = await new MessageOutbox({ file: path.join(directory, "outbox.json"), incoming: async () => [], stateOf: async () => world.state, send: async () => assert.fail("a boxed message is never typed"), onFailed: (item, { reason, isDoubtful }) => { world.failed.push(reason); world.doubtful.push(isDoubtful); }, onBlocked: (item, why) => world.blocked.push(why), now: () => world.now }).load();
-    const inbox = new MessageInbox({ outbox, type: async (id, line) => world.typed.push(line), enter: async () => { world.entered += 1; }, hasProof: async (id, messageId) => world.proven.has(messageId), isInputClear: async () => world.isClear, isEnabled: () => world.on, now: () => world.now });
+    const inbox = new MessageInbox({ outbox, type: async (id, line) => world.typed.push(line), enter: async () => { world.entered += 1; }, hasProof: async (id, messageId) => world.proven.has(messageId), isInputClear: async () => world.isClear, maxBytes: () => world.maxBytes, isEnabled: () => world.on, now: () => world.now });
     return { outbox, inbox };
   };
   const first = await make();
@@ -58,13 +58,13 @@ test("a hook gets whole messages only; what does not fit waits and is never mark
   const long = "x".repeat(6000);
   await it.inbox.post(ID, long, FROM("a"));
   await it.inbox.post(ID, long, FROM("b"));
-  await it.inbox.post(ID, "y".repeat(40_000), FROM("c"));
+  await it.inbox.post(ID, "y".repeat(12_000), FROM("c"));
   const taken = await it.inbox.take(ID, { by: "hook", maxChars: HOOK_TEXT_BUDGET });
   assert.deepEqual([taken.messages.length, taken.left], [1, 2]);
   assert.ok(hookContext(taken).length <= HOOK_MAX_CHARS);
   assert.deepEqual(it.outbox.items.map((item) => Boolean(item.deliveredAtMs)), [true, false, false]);
   const rest = await it.inbox.take(ID, { by: "inbox" });
-  assert.equal(rest.messages.at(-1).text.length, 40_000, "the command gives any length");
+  assert.equal(rest.messages.at(-1).text.length, 12_000, "the command gives what the hook cannot");
 });
 
 test("given by the hook, it is read only with the proof", async (t) => {
@@ -201,6 +201,27 @@ test("given and never proven, its author is told it may have arrived", async (t)
   assert.deepEqual(it.world.doubtful, [true]);
 });
 
+test("one too long for its engine to print whole leaves the box and is typed", async (t) => {
+  const it = await box(t);
+  await it.inbox.post(ID, "é".repeat(5000), FROM("a"));
+  await it.inbox.post(ID, "short", FROM("b"));
+  it.world.maxBytes = 8000;
+  await it.pass(it);
+  assert.deepEqual(it.outbox.items.map((item) => [item.text.length, item.isBoxed]), [[5000, false], [5, true]]);
+  assert.deepEqual((await it.inbox.take(ID, { by: "inbox" })).messages.map((message) => message.text), ["short"]);
+});
+
+test("an output cut in the middle proves nothing, though both its ends are there", async (t) => {
+  const directory = await fs.mkdtemp(path.join(os.tmpdir(), "inbox-"));
+  t.after(() => fs.rm(directory, { recursive: true, force: true }));
+  const file = path.join(directory, "t.jsonl");
+  const codex = (output) => `${JSON.stringify({ type: "response_item", payload: { type: "function_call_output", call_id: "c", output: `Chunk ID: 1\nOutput:\n${output}` } })}\n`;
+  await fs.writeFile(file, codex(messageText({ id: "abc", text: "first …3 tokens truncated… last" })));
+  assert.equal(await transcriptJoined(file, "abc", "first middle part last"), false);
+  await fs.appendFile(file, codex(messageText({ id: "abc", text: "first middle part last" })));
+  assert.equal(await transcriptJoined(file, "abc", "first middle part last"), true);
+});
+
 const attachment = (content) => JSON.stringify({ type: "attachment", attachment: { type: "hook_additional_context", content: [content] }, timestamp: "2027-01-01T10:00:01Z" });
 const result = (content) => JSON.stringify({ type: "user", message: { role: "user", content: [{ type: "tool_result", tool_use_id: "t", content }] }, timestamp: "2027-01-01T10:00:02Z" });
 const said = (text) => JSON.stringify({ type: "user", message: { role: "user", content: text }, timestamp: "2027-01-01T10:00:00Z" });
@@ -212,9 +233,9 @@ test("the command's own output proves a message whose acknowledgement was lost; 
   const file = path.join(directory, "t.jsonl");
   const whole = messageText({ id: "abc", text: NOTE });
   await fs.writeFile(file, result(whole.slice(0, 60)) + "\n");
-  assert.equal(await transcriptJoined(file, "abc"), false);
+  assert.equal(await transcriptJoined(file, "abc", NOTE), false);
   await fs.appendFile(file, result(whole) + "\n");
-  assert.equal(await transcriptJoined(file, "abc"), true);
+  assert.equal(await transcriptJoined(file, "abc", NOTE), true);
 });
 
 test("in the conversation each joined message is an agent's, once, and the wake line is nobody's", () => {
@@ -232,7 +253,7 @@ test("a transcript proves the message only by the context Claude attached, not b
   const file = path.join(directory, "t.jsonl");
   const whole = messageText({ id: "abc", text: "hi" });
   await fs.writeFile(file, `${JSON.stringify({ attachment: { type: "hook_success", stdout: whole } })}\n`);
-  assert.equal(await transcriptJoined(file, "abc"), false);
+  assert.equal(await transcriptJoined(file, "abc", "hi"), false);
   await fs.appendFile(file, `${attachment(whole)}\n`);
-  assert.equal(await transcriptJoined(file, "abc"), true);
+  assert.equal(await transcriptJoined(file, "abc", "hi"), true);
 });

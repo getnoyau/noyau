@@ -168,4 +168,8 @@ test("with the inbox on, a message between agents is kept and never typed; a per
   await send("from the person", { byPerson: true });
   assert.deepEqual([result.held, result.boxed, typed.length], [true, true, 2]);
   assert.deepEqual(boxed, [{ id: "noyau-agent-b1", text: "[Message inter-agent de « Writer »]:\nSTOP now", isStop: true }]);
+  // Codex cuts a long command output in the middle: what it would not print whole is typed.
+  listed[1].assistant = "codex";
+  await send("é".repeat(5000));
+  assert.deepEqual([typed.length, boxed.length], [3, 1]);
 });
