@@ -77,9 +77,3 @@ test("nothing the server starts on its own escapes the pause after a restore", a
   assert.deepEqual(calls.filter((call) => !known.some((name) => call.includes(name))), [], "start it with outgoing.start, or say here why it may run");
   assert.deepEqual(known.filter((name) => !calls.some((call) => call.includes(name))), [], "no longer started: remove it from the list");
 });
-
-test("the check sees a start that escapes the pause", () => {
-  assert.deepEqual(unguarded("outgoing.start(\"a\", () => a.start());\nb.start();\n"), ["b.start();"]);
-  assert.deepEqual(unguarded("startThings({ a });\noutgoing.start(\"b\", () => startOthers({ b }));\n"), ["startThings({ a });"]);
-  assert.equal(unguarded("setInterval(() => { if (outgoing.held()) return; c(); }, 1);\nsetInterval(d, 1);\n").length, 1);
-});

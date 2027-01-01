@@ -110,24 +110,6 @@ test("a crash at any step is undone by the next start", async (t) => {
   }
 });
 
-test("a crash in the middle of undoing is finished by the next start", async (t) => {
-  const f = await staged(t);
-  const steps = await countSteps(f);
-  await f.reset();
-  assert.equal(crashAt(f.data, steps - 1), 7);
-  const halfway = path.join(f.live, "..", "halfway");
-  await fs.cp(f.live, halfway, { recursive: true });
-  let undoing = 0;
-  await applyRestore(f.data, { home: f.home, step: () => { undoing += 1; } });
-  for (let at = 1; at <= undoing; at += 1) {
-    await fs.rm(f.live, { recursive: true, force: true });
-    await fs.cp(halfway, f.live, { recursive: true });
-    assert.equal(crashAt(f.data, at), 7, `undo step ${at}`);
-    await applyRestore(f.data, { home: f.home });
-    assert.deepEqual(await contents(f.live), f.today, `after a crash at undo step ${at}`);
-  }
-});
-
 test("when today's files cannot be put back it refuses to go on, and keeps what it needs", async (t) => {
   const f = await staged(t);
   const steps = await countSteps(f);

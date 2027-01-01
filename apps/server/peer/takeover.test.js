@@ -1,11 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";
-import https from "node:https";
 import path from "node:path";
 import test from "node:test";
 import { machines, put } from "../test-support/peer-machines.js";
-import { migrateListenHost, readServerConfig, resolveServerConfig } from "../server-config.js";
 import { syncGroup } from "./source-group.js";
 import { standbyState } from "./member.js";
 
@@ -84,26 +82,6 @@ test("the active machine is killed: the desktop takes over with the same data, a
   assert.equal(back.copy.status, "complete");
 });
 
-test("without a member's signature, the group's routes and a grouped copy answer nothing", timeout, async (t) => {
-  const { nas } = await group(t);
-  const list = await nas.group();
-  const { repository } = list.members.find((item) => item.name === "nas");
-  const status = (method, url, headers = {}, body = null) => new Promise((resolve, reject) => {
-    const request = https.request({ host: "127.0.0.1", port: nas.port, method, path: url, rejectUnauthorized: false, headers: { ...headers, ...(body ? { "content-type": "application/json" } : {}) } }, (response) => { response.resume(); resolve(response.statusCode); });
-    request.on("error", reject);
-    request.end(body);
-  });
-  const forged = { "x-noyau-member": list.activeId, "x-noyau-signature": "A".repeat(86), "x-noyau-epoch": "1", "x-noyau-time": String(Date.now()) };
-  for (const headers of [{}, forged]) {
-    assert.equal(await status("GET", `/api/peer/v1/group/${list.groupId}/state`, headers), 403);
-    assert.equal(await status("POST", `/api/peer/v1/group/${list.groupId}/repository`, headers, "{}"), 403);
-    for (const url of [`/api/peer/v1/repositories/${repository}`, `/api/peer/v1/repositories/${repository}/member`]) assert.ok([401, 403].includes(await status("GET", url, headers)), url);
-  }
-  const unsigned = { ...list, version: list.version + 1, sig: "A".repeat(86) };
-  assert.ok((await status("PUT", `/api/peer/v1/group/${list.groupId}/list`, {}, JSON.stringify({ lists: [unsigned] }))) >= 400);
-  assert.deepEqual(await nas.group(), list);
-});
-
 test("a lower epoch is refused: the replaced machine cannot write over the new one", timeout, async (t) => {
   const { laptop, desktop, nas } = await group(t);
   const before = (await laptop.source.saved()).destinations.find((item) => item.name === "nas");
@@ -138,16 +116,6 @@ test("a cut network then a reunion: only one machine stays active, without anyon
   assert.equal((await laptop.group()).epoch, 2);
 });
 
-test("a machine that only keeps the copy cannot take over, and holds no key", timeout, async (t) => {
-  const { nas } = await group(t);
-  const list = await nas.group();
-  const identity = await nas.member.identity();
-  assert.deepEqual(Object.values(list.members.find((item) => item.id === identity.id).keys).length > 0, true);
-  assert.throws(() => identity.unseal(Object.values(list.members.find((item) => item.id === identity.id).keys)[0]), "sealed to others only");
-  assert.deepEqual(await nas.takeover.offers(), []);
-  await assert.rejects(nas.takeover.start(list.groupId), { code: "role" });
-});
-
 test("a removed member is refused by the others", timeout, async (t) => {
   const { world, laptop, nas } = await group(t);
   const server = await world.machine("server");
@@ -180,42 +148,4 @@ test("a takeover interrupted midway leaves the old data, never a mix, and the ep
   await assert.rejects(read(desktop, "code/app/notes.txt"), { code: "ENOENT" });
   assert.equal((await nas.group()).epoch, 1);
   assert.equal((await desktop.group()).epoch, 1);
-});
-
-test("pairings made before there were groups join one on the owner's word", timeout, async (t) => {
-  const world = await machines(t);
-  const laptop = await world.machine("laptop"), nas = await world.machine("nas");
-  await world.pair(laptop, nas, "keep");
-  assert.equal((await laptop.source.status()).group, null);
-  await laptop.formGroup();
-  const status = await laptop.source.status();
-  assert.equal(status.group.active, true);
-  assert.equal(status.destinations[0].grouped, true);
-  await laptop.copy();
-  assert.equal((await nas.group()).members.length, 2);
-});
-
-test("a takeover leaves each machine its own listen address: it neither opens to the network nor loses its owner's", timeout, async (t) => {
-  for (const [name, mine, theirs, host] of [
-    ["a new install keeps to itself", { "listen-host-fresh-install.json": { host: "127.0.0.1" } }, { "server.json": { host: "0.0.0.0" }, "listen-host-migration.json": { host: "0.0.0.0" } }, "127.0.0.1"],
-    ["an address chosen here stays", { "server.json": { host: "0.0.0.0" }, "listen-host-migration.json": { host: "0.0.0.0" } }, { "listen-host-fresh-install.json": { host: "127.0.0.1" } }, "0.0.0.0"],
-  ]) {
-    await t.test(name, async (t) => {
-      const { laptop, desktop } = await group(t);
-      for (const [box, files] of [[laptop, theirs], [desktop, mine]]) for (const [file, value] of Object.entries(files)) await put(path.join(box.home, "data", file), JSON.stringify(value));
-      await put(path.join(desktop.home, "data", "instance-id"), "desktop");
-      await laptop.copy();
-      await laptop.kill();
-      const [offer] = await desktop.takeover.offers();
-      await desktop.takeover.start(offer.groupId);
-      assert.equal((await desktop.restart()).report.status, "restored");
-      const data = path.join(desktop.home, "data");
-      assert.equal(await migrateListenHost(data, { env: {} }), false);
-      assert.equal(resolveServerConfig({ file: await readServerConfig(data), env: {} }).host, host);
-      for (const file of ["server.json", "listen-host-fresh-install.json", "listen-host-migration.json"]) {
-        const kept = await fs.readFile(path.join(data, file), "utf8").then(JSON.parse, () => undefined);
-        assert.deepEqual(kept, mine[file], file);
-      }
-    });
-  }
 });

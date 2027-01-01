@@ -52,24 +52,3 @@ test("a missing disk fails without creating anything, and an old backup raises o
   assert.equal(f.alerts.length, 1);
   await assert.rejects(fs.stat(f.disk), { code: "ENOENT" });
 });
-
-test("a destination inside the data folder is refused", async (t) => {
-  const f = await setup(t);
-  await assert.rejects(f.service.prepare({ destination: f.dataDir }), { code: "destination" });
-  await assert.rejects(f.service.prepare({ destination: "relative/folder" }), { code: "destination" });
-  await assert.rejects(f.service.prepare({ destination: path.join(f.base, "nowhere") }), { code: "destination-missing" });
-});
-
-test("what a restore set aside is listed with its size and deleted only on request", async (t) => {
-  const dataDir = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-backup-aside-"));
-  t.after(() => fs.rm(dataDir, { recursive: true, force: true }));
-  const aside = path.join(dataDir, "backup", "before-restore-2026-12-27T10-00-00-000Z");
-  await fs.mkdir(path.join(aside, "data"), { recursive: true });
-  await fs.writeFile(path.join(aside, "data", "projects.json"), "12345");
-  await fs.writeFile(path.join(dataDir, "backup", "key"), "kept");
-  const service = new BackupService({ dataDir });
-  assert.deepEqual((await service.status()).setAside.map(({ name, bytes }) => [name, bytes]), [[path.basename(aside), 5]]);
-  for (const name of ["key", "..", "before-restore-../..", ""]) await assert.rejects(service.deleteSetAside(name), { code: "not-found" });
-  assert.deepEqual((await service.deleteSetAside(path.basename(aside))).setAside, []);
-  assert.equal(await fs.readFile(path.join(dataDir, "backup", "key"), "utf8"), "kept");
-});

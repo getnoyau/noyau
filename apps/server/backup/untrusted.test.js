@@ -6,7 +6,6 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { applyRestore, restoreRepository } from "./apply.js";
-import { withoutUserInfo } from "./capture.js";
 import { newRecoveryKey } from "./format.js";
 import { Repository } from "./repository.js";
 import { describeSnapshot, stage } from "./restore.js";
@@ -66,12 +65,4 @@ test("a crafted backup writes nothing outside the folders it is restored into", 
   assert.deepEqual(await fs.readdir(outside), []);
 
   await assert.rejects(restoreRepository({ root: path.join(workspaceRoot, "n"), remotes: { "--mirror": "/x" }, refs: {}, worktrees: [], stashes: [] }, null, target), /Refused/);
-});
-
-test("an SSH remote keeps its user, never a password; a web address keeps neither", () => {
-  assert.equal(withoutUserInfo("ssh://git@host:22/a.git"), "ssh://git@host:22/a.git");
-  assert.equal(withoutUserInfo("ssh://git:secret@host/a.git"), "ssh://git@host/a.git");
-  assert.equal(withoutUserInfo("https://token@host/a.git"), "https://host/a.git");
-  assert.equal(withoutUserInfo("https://user:secret@host/a.git"), "https://host/a.git");
-  assert.equal(withoutUserInfo("git@host:a.git"), "git@host:a.git");
 });

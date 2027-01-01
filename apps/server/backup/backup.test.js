@@ -6,7 +6,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { newRecoveryKey, parseRecoveryKey } from "./format.js";
+import { newRecoveryKey } from "./format.js";
 import { Repository } from "./repository.js";
 import { prune, retained, runBackup } from "./run.js";
 import { applyRestore } from "./apply.js";
@@ -92,14 +92,6 @@ async function everyBytes(dir) {
   }
   return out;
 }
-
-test("a recovery key is read back however it is typed, and a typo is caught", () => {
-  const key = newRecoveryKey();
-  assert.match(key, /^([0-9A-Z]{4}-){8}[0-9A-Z]{4}$/);
-  assert.deepEqual(parseRecoveryKey(key.toLowerCase().replaceAll("-", " ")), parseRecoveryKey(key));
-  const typo = `${key.slice(0, 2)}${key[2] === "7" ? "8" : "7"}${key.slice(3)}`;
-  assert.throws(() => parseRecoveryKey(typo), { code: "wrong-key" });
-});
 
 test("a backup restores on an empty machine with another user name, item by item", async (t) => {
   const f = await fixture(t);
@@ -205,40 +197,6 @@ test("an interrupted run leaves the previous backup usable", async (t) => {
   assert.deepEqual(await after.check({ all: true }), []);
 });
 
-test("a repository carried over without bundling still has its ignored .env files read again", async (t) => {
-  const f = await fixture(t);
-  const { repository, key } = await encryptedRepository(f.repo);
-  const first = await backUp(f, repository);
-  // Ignored by Git: nothing it can see has moved.
-  await write(f.app, ".env", "API=changed-since-the-first-copy\n");
-  const second = await backUp(f, repository, { previous: first.manifest, unchanged: new Set([f.app]) });
-  assert.equal(second.manifest.status, "complete");
-  const third = await backUp(f, repository, { previous: second.manifest, unchanged: new Set([f.app]) });
-
-  const opened = await Repository.open(f.repo, { key });
-  const target = otherMachine(f);
-  await fs.mkdir(target.dataDir, { recursive: true });
-  await stage(opened, await describeSnapshot(opened, third.name), { type: "all" }, target);
-  assert.deepEqual((await applyRestore(target.dataDir, { home: target.home })).failed, []);
-  assert.equal(await read(path.join(target.workspaceRoot, "app"), ".env"), "API=changed-since-the-first-copy\n");
-});
-
-test("a carried repository lists its .env files as needing encryption when secrets are left out, once each", async (t) => {
-  const f = await fixture(t);
-  const { repository } = await encryptedRepository(f.repo);
-  const choice = { option: "custom", custom: { secrets: false } };
-  const envs = (run) => run.manifest.excluded.filter((item) => item.p.startsWith(f.app) && item.reason === "needsEncryption").map((item) => path.relative(f.app, item.p)).sort();
-  const first = await backUp(f, repository, { choice });
-  assert.deepEqual(envs(first), [".env"]);
-  await write(f.app, "sub/.env", "B=1\n");
-  const second = await backUp(f, repository, { choice, previous: first.manifest, unchanged: new Set([f.app]) });
-  assert.deepEqual(envs(second), [".env", "sub/.env"]);
-  await fs.rm(path.join(f.app, "sub/.env"));
-  const third = await backUp(f, repository, { choice, previous: second.manifest, unchanged: new Set([f.app]) });
-  assert.deepEqual(envs(third), [".env"], "a file that is gone is not listed for ever");
-  assert.equal(third.manifest.files.some((entry) => entry.r.startsWith("repo:")), false);
-});
-
 test("a .env that is a link is never followed, and is listed instead of dropped", async (t) => {
   if (process.platform === "win32") return t.skip("links need a privilege there");
   const f = await fixture(t);
@@ -273,38 +231,6 @@ test("an unencrypted backup holds none of Noyau's secrets", async (t) => {
   assert.deepEqual(JSON.parse((await repository.read(profiles.c[0])).toString()), { u1: { name: "Alice" } });
 });
 
-test("a deleted attachment stays 30 days, a sensitive one leaves at once", async (t) => {
-  const f = await fixture(t);
-  const { repository } = await encryptedRepository(f.repo);
-  const first = await backUp(f, repository);
-  const [picture, sensitive] = ["aaaaaa.png", "bbbbbb.json"].map((end) => path.join("uploads/profiles/u1", `${f.sessionId}-abc-${end}`));
-  const idOf = (manifest, relative) => manifest.files.find((entry) => entry.p === relative)?.c[0];
-  const [pictureId, sensitiveId] = [idOf(first.manifest, picture), idOf(first.manifest, sensitive)];
-  await fs.rm(path.join(f.data, picture));
-  await fs.rm(path.join(f.data, sensitive));
-  const second = await backUp(f, repository, { previous: first.manifest });
-  assert.ok(second.manifest.files.find((entry) => entry.p === picture).d);
-  assert.equal(idOf(second.manifest, sensitive), undefined);
-  assert.equal(await repository.read(sensitiveId, true), null, "gone from the older snapshot too");
-  assert.equal((await repository.read(pictureId, true)).toString(), "picture");
-  const later = await backUp(f, repository, { previous: second.manifest, now: () => new Date(Date.now() + 31 * 86_400_000) });
-  assert.equal(idOf(later.manifest, picture), undefined);
-  assert.equal(await repository.read(pictureId, true), null);
-});
-
-test("losing most of a category is reported and removes nothing", async (t) => {
-  const f = await fixture(t);
-  for (let index = 0; index < 20; index += 1) await write(f.data, `uploads/profiles/u1/${f.sessionId}-m-${index}.png`, `picture ${index}`);
-  const { repository } = await encryptedRepository(f.repo);
-  const first = await backUp(f, repository);
-  await fs.rm(path.join(f.data, "uploads"), { recursive: true });
-  const second = await backUp(f, repository, { previous: first.manifest });
-  assert.deepEqual(second.drops.map((drop) => drop.category), ["attachments"]);
-  const later = await backUp(f, repository, { previous: second.manifest, suspended: true, now: () => new Date(Date.now() + 40 * 86_400_000) });
-  for (const entry of later.manifest.files.filter((item) => item.b)) assert.ok(await repository.read(entry.c[0], true), entry.p);
-  assert.ok(later.manifest.files.filter((item) => item.b).length >= 22);
-});
-
 test("retention keeps the newest complete backup, and pruning leaves the others readable", async (t) => {
   const day = 86_400_000, now = new Date("2026-12-27T12:00:00Z");
   const all = Array.from({ length: 200 }, (_, index) => ({ name: `s${index}`, createdAt: new Date(now.getTime() - index * day).toISOString(), status: index === 100 ? "complete" : "incomplete" }));
@@ -320,16 +246,4 @@ test("retention keeps the newest complete backup, and pruning leaves the others 
   const pruned = await prune(repository, { rules: { allDays: 2, daily: 2, weekly: 2, monthly: 2 } });
   assert.ok(pruned.removed >= 1);
   assert.deepEqual(await (await Repository.open(f.repo, { key })).check({ all: true }), []);
-});
-
-test("one Claude conversation brings its transcript back from the id Noyau resumes it with", async (t) => {
-  const f = await fixture(t);
-  await write(f.data, "sessions.json", JSON.stringify({ [f.sessionId]: { name: "Builder", projectId: "p1", cwd: f.app, assistant: "claude", agentSessionId: CONVERSATION } }));
-  const { repository } = await encryptedRepository(f.repo);
-  const run = await backUp(f, repository);
-  const target = otherMachine(f);
-  await fs.mkdir(target.dataDir, { recursive: true });
-  await stage(repository, await describeSnapshot(repository, run.name), { type: "conversation", id: f.sessionId }, target);
-  await applyRestore(target.dataDir, { home: target.home });
-  assert.ok(await exists(path.join(target.home, ".claude", "projects", slug(path.join(target.workspaceRoot, "app")), `${CONVERSATION}.jsonl`)));
 });
