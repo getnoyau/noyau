@@ -73,6 +73,8 @@ const MAX_UPLOAD_BYTES = 500 * 1024 * 1024;
 const MAX_OUTBOX_ITEMS = 5_000;
 const SNAPSHOT_MAX_ROWS = 600;
 
+const RESCUE_RETRY_MS = 10_000;
+
 export function LoadedTerminalView({ session, sessions, projects = [], onOpenMap, onSwitchAgent, onBack, onKilled, onMigrated, onRefresh, onEdit, quotas, assistants, voice, onVoice, onInteract, draftStore }) {
   const [forking, setForking] = useState(false);
   const [conversationMode, setConversationMode] = useState(session.assistant !== "shell");
@@ -186,6 +188,14 @@ export function LoadedTerminalView({ session, sessions, projects = [], onOpenMap
   }, [connected, session.id]);
 
   // Messages left on a link that dropped right after sending: the server types each submitId once.
+  const [rescueTurn, setRescueTurn] = useState(0);
+  const rescueTimer = useRef(0);
+  useEffect(() => {
+    const again = () => setRescueTurn((turn) => turn + 1);
+    window.addEventListener("noyau:network-return", again);
+    window.addEventListener("online", again);
+    return () => { clearTimeout(rescueTimer.current); window.removeEventListener("noyau:network-return", again); window.removeEventListener("online", again); };
+  }, []);
   useEffect(() => {
     const box = outboxRef.current;
     if (!isSocketDown || !postMessage || box?.session !== session.id) return;
@@ -194,16 +204,19 @@ export function LoadedTerminalView({ session, sessions, projects = [], onOpenMap
       if (message.type !== "submit" || !message.submitId || item.isPosting) continue;
       item.isPosting = true;
       // One already handed to the socket goes again only to a server that knows not to type it twice.
+      // No answer or a refusal: it stays queued, and is tried again even if no network event says so.
+      const later = () => { item.isPosting = false; clearTimeout(rescueTimer.current); rescueTimer.current = setTimeout(() => setRescueTurn((turn) => turn + 1), RESCUE_RETRY_MS); };
       Promise.resolve(item.sentAt ? serverTypesOnce() : true)
-        .then(async (canSend) => {
-          if (!canSend) return;
+        .then(async (once) => {
+          if (once === null) { later(); return; }
+          // A server too old: left for the live link.
+          if (!once) { item.isPosting = false; return; }
           await postMessage(message.data, message.submitId, { steer: message.steer });
           const at = box.items.indexOf(item); if (at >= 0) box.items.splice(at, 1); setQueued(box.items.length);
         })
-        // Refused: it stays queued for the live link.
-        .catch(() => { item.isPosting = false; });
+        .catch(later);
     }
-  }, [isSocketDown, postMessage, session.id]);
+  }, [isSocketDown, postMessage, session.id, rescueTurn]);
 
   useEffect(() => {
     if (!projectFilesOpen) return undefined;

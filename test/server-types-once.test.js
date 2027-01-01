@@ -7,5 +7,6 @@ test("only a server that reads submitId on both ways may be sent a message twice
   const server = (version) => async () => new Response(JSON.stringify({ version }));
   assert.equal(await serverTypesOnce(server("0.387.0")), false);
   assert.equal(await serverTypesOnce(server("0.400.1")), true);
-  assert.equal(await serverTypesOnce(async () => { throw new Error("offline"); }), false);
+  assert.equal(await serverTypesOnce(async () => { throw new Error("offline"); }), null);
+  assert.equal(await serverTypesOnce(async () => new Response("{}", { status: 502 })), null);
 });
