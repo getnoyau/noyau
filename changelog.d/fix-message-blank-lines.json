@@ -1,0 +1,6 @@
+{
+  "kind": "patch",
+  "en": [
+    "A message whose first paragraph is short, such as a greeting followed by a blank line, is sent at once. It used to stay in the agent's input, be pasted again and hold the next messages."
+  ]
+}

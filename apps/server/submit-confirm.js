@@ -140,8 +140,16 @@ export function inputRegion(screen) {
   // Line CLIs (Kiro, Noyau's ACP bridge) hide their prompt during a turn: the last prompt line is then the sent
   // message itself, followed by the spinner. That is history, not input.
   if (lines.slice(start + 1).some((line) => SPINNER_LINE.test(line))) return "";
+  // Blank lines belong to the text when the end of the input is drawn: a rule on both sides, or Codex's model line.
+  const end = lastFilled(lines);
+  let close = lines.findLastIndex((line, index) => index > start && (BORDER.test(line) || CODEX_FOOTER.test(line)));
+  while (close - 1 > start && BORDER.test(lines[close]) && BORDER.test(lines[close - 1])) close -= 1;
+  const isClosed = close > 0 && close >= end - 6 && (!BORDER.test(lines[close]) || BORDER.test(lines[start - 1] || ""));
   const region = [lines[start].replace(SHELL_PROMPT, "").replace(PROMPT, "")];
-  for (const line of lines.slice(start + 1)) { if (!line.trim() || BORDER.test(line) || /^\s*[╰└]/.test(line)) break; region.push(line.replace(BOX_EDGE, "")); }
+  for (const line of lines.slice(start + 1, isClosed ? close : undefined)) {
+    if ((!line.trim() && !isClosed) || BORDER.test(line) || /^\s*[╰└]/.test(line)) break;
+    region.push(line.replace(BOX_EDGE, ""));
+  }
   return region.join("\n").replace(/\s*[│┃]\s*$/gm, "");
 }
 
