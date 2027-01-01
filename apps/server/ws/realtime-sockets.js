@@ -19,6 +19,7 @@ import { batchTmuxCommands, literalKeyCommands, submitTextCommands } from "../tm
 import { answerPings, guardSocket, startHeartbeat } from "../websocket-guards.js";
 import { ensurePtyHelper } from "../pty-helper.js";
 import { voiceClientId } from "../voice-holder.js";
+import { readSocketCut } from "./socket-cut.js";
 import { TerminalAttachment } from "./terminal-attachment.js";
 
 // ws defaults to 100 MiB per message: a terminal prompt or an audio frame never comes near these.
@@ -365,6 +366,8 @@ export function createRealtimeSockets({
     const openedAtMs = Date.now();
     if (nativeClient) logEvent("info", "terminal_socket_open", { sessionId: request.sessionId, native: true });
     const terminalUrl = new URL(request.url, `http://${request.headers.host || "localhost"}`);
+    const cut = nativeClient && readSocketCut(terminalUrl.searchParams);
+    if (cut) logEvent("info", "terminal_socket_reopened", cut);
     const initialCols = clamp(terminalUrl.searchParams.get("cols"), MIN_COLS, MAX_COLS, DEFAULT_COLS);
     const initialRows = clamp(terminalUrl.searchParams.get("rows"), MIN_ROWS, MAX_ROWS, DEFAULT_ROWS);
     const reply = (payload) => websocket.readyState === websocket.OPEN && websocket.send(JSON.stringify(payload));

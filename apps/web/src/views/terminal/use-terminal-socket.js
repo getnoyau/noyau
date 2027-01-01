@@ -7,6 +7,7 @@ import { nativeSocketUrl, openTerminalSocket } from "../../native-mobile.js";
 import { reconnectDelay } from "../../reconnect-backoff.js";
 import { RECONNECT_NOW_EVENT } from "../../server-link.js";
 import { closedBySignOut } from "../../signed-out.js";
+import { createSocketCut } from "../../socket-cut.js";
 import { startSocketHeartbeat } from "../../socket-heartbeat.js";
 import { stripTerminalReplies } from "../../terminal-replies.js";
 import { shouldCopyTerminal } from "../../terminal-shortcuts.js";
@@ -338,6 +339,7 @@ export function useTerminalSocket({
 
     let isNativeConnecting = false;
     let reconnectAttempt = 0;
+    const cut = createSocketCut();
     const scheduleReconnect = (baseMs) => {
       if (isDisposed) return;
       clearTimeout(reconnectTimer);
@@ -349,7 +351,7 @@ export function useTerminalSocket({
       if (isDisposed || socketRef.current?.readyState === WebSocket.OPEN || socketRef.current?.readyState === WebSocket.CONNECTING || isNativeConnecting) return;
       isNativeConnecting = true;
       clearTimeout(reconnectTimer);
-      const terminalSize = new URLSearchParams({ cols: String(terminal.cols), rows: String(terminal.rows), ...(hiddenRef.current ? { hidden: "1" } : {}) });
+      const terminalSize = new URLSearchParams({ cols: String(terminal.cols), rows: String(terminal.rows), ...(hiddenRef.current ? { hidden: "1" } : {}), ...cut.query() });
       let socketUrl;
       try { socketUrl = await nativeSocketUrl(`/ws/terminal/${session.id}`, String(terminalSize)); }
       catch { isNativeConnecting = false; scheduleReconnect(3000); return; }
@@ -358,6 +360,7 @@ export function useTerminalSocket({
       const ws = openTerminalSocket(socketUrl);
       socket = ws;
       socketRef.current = ws;
+      let hasOpened = false;
       // The iOS pinned socket and the relay socket fire no "close" on close(): drop and retry here, not in the close handler.
       const connectTimer = setTimeout(() => {
         if (socketRef.current !== ws || ws.readyState !== WebSocket.CONNECTING) return;
@@ -369,8 +372,10 @@ export function useTerminalSocket({
         clearTimeout(connectTimer);
         if (socketRef.current !== ws) return;
         reconnectAttempt = 0;
+        hasOpened = true;
+        cut.end();
         heartbeat?.stop();
-        heartbeat = startSocketHeartbeat({ send: (data) => ws.send(data), onDead: () => { if (socketRef.current === ws) reconnectNow(); } });
+        heartbeat = startSocketHeartbeat({ send: (data) => ws.send(data), onDead: () => { if (socketRef.current === ws) reconnectNow("heartbeat"); } });
         snapBottomRef.current = true;
         setConnected(true);
         resize();
@@ -385,6 +390,7 @@ export function useTerminalSocket({
         clearTimeout(connectTimer);
         if (socketRef.current !== ws) return;
         heartbeat?.stop();
+        if (hasOpened) cut.begin("network");
         setConnected(false);
         setQueued(outbox.items.length);
         if (closedBySignOut(event)) return;
@@ -393,8 +399,9 @@ export function useTerminalSocket({
       ws.addEventListener("error", () => ws.close());
     };
 
-    const reconnectNow = () => {
+    const reconnectNow = (cause) => {
       const stale = socketRef.current;
+      if (cause && stale?.readyState === WebSocket.OPEN) cut.begin(cause);
       socketRef.current = null;
       heartbeat?.stop();
       setConnected(false);
@@ -405,7 +412,7 @@ export function useTerminalSocket({
 
     const watchdog = setInterval(() => {
       const first = outbox.items[0];
-      if (first?.sentAt && socketRef.current?.readyState === WebSocket.OPEN && Date.now() - first.sentAt > WATCHDOG_STALE_MS) reconnectNow();
+      if (first?.sentAt && socketRef.current?.readyState === WebSocket.OPEN && Date.now() - first.sentAt > WATCHDOG_STALE_MS) reconnectNow("unacked");
     }, WATCHDOG_INTERVAL_MS);
 
     sendQueuedRef.current = (raw, item) => {
@@ -418,8 +425,11 @@ export function useTerminalSocket({
       socketRef.current.send(raw);
     };
 
-    const resumeConnection = () => {
+    const resumeConnection = (event) => {
+      if (document.visibilityState !== "visible") cut.hidden();
       if (document.visibilityState !== "visible" || isDisposed) return;
+      if (socketRef.current?.readyState === WebSocket.OPEN) cut.begin(event.type === "online" ? "network" : "background");
+      cut.visible();
       reconnectAttempt = 0;
       clearTimeout(reconnectTimer);
       if ([WebSocket.OPEN, WebSocket.CONNECTING].includes(socketRef.current?.readyState)) reconnectNow();
