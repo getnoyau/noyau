@@ -5,7 +5,7 @@
 // package.json's version (test/changelog.test.js). A release translates it, then takes its notes from it (scripts/release-notes.mjs).
 export const CHANGELOG = [
   {
-    from: "0.387.1", to: "0.401.0", start: "2026-12-30", end: "2027-01-01",
+    from: "0.387.1", to: "0.402.0", start: "2026-12-30", end: "2027-01-01",
     en: { title: "Latest improvements", items: [
       "Updated two build tools to versions with security fixes.",
       "\"Copy now\" between paired computers is no longer lost when memory is short or another backup is running: it runs as soon as it can start.",
@@ -146,6 +146,10 @@ export const CHANGELOG = [
       "Noyau's own test suite keeps only the tests that protect something you would miss, so each new version is checked much faster.",
       "Noyau's server now has about 800 tests instead of 3,700: the ones kept are those that protect accounts, secrets, posts, messages, backups, updates, stopping an agent and screen control. New versions are checked much faster, and a check that takes more than five minutes says so.",
       "On an Android app installed before the latest one, you can write to your agents again: messages and attachments are sent even when the live terminal cannot connect, and the app says so instead of reconnecting forever.",
+      "The phone is calmer: the home lists the agents by project, with those that wait for you first, and the header of a conversation is one line with the name, the pull request and the terminal.",
+      "On Linux, tidying now also closes the agent's tabs that are behind the one in front.",
+      "In a project's own browser, a page where Noyau typed only an approved comment can be closed once the comment is seen published.",
+      "In the command palette, the keyboard stays on the same agent when its row moves to another section, and goes to the next row when it goes away.",
     ] },
   },
   {
