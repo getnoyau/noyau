@@ -5,7 +5,7 @@
 // package.json's version (test/changelog.test.js). A release translates it, then takes its notes from it (scripts/release-notes.mjs).
 export const CHANGELOG = [
   {
-    from: "0.387.1", to: "0.412.1", start: "2026-12-30", end: "2027-01-01",
+    from: "0.387.1", to: "0.412.2", start: "2026-12-30", end: "2027-01-01",
     en: { title: "Latest improvements", items: [
       "Updated two build tools to versions with security fixes.",
       "\"Copy now\" between paired computers is no longer lost when memory is short or another backup is running: it runs as soon as it can start.",
@@ -185,6 +185,7 @@ export const CHANGELOG = [
       "An administrator can turn on an agent inbox: messages between agents are kept and read from there instead of typed into the terminal. It is off by default.",
       "A reply can link to another agent's conversation. The link opens it inside Noyau, on the card that waits for you.",
       "On a Mac, the quota of a Claude account whose sign-in is kept in the Keychain no longer disappears, and it is read even when no agent uses the account.",
+      "Messages between agents read from an inbox no longer call an agent in a loop, are not sent twice by mistake, and show in the conversation as messages from their author.",
     ] },
   },
   {
