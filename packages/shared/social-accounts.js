@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+// @ts-check
 // What a change of the accounts followed in Social can name: its networks, and the services that read or publish there.
 export const SOCIAL_NETWORKS = {
   instagram: "Instagram", tiktok: "TikTok", x: "X", youtube: "YouTube", facebook: "Facebook", linkedin: "LinkedIn", threads: "Threads", telegram: "Telegram", reddit: "Reddit",
