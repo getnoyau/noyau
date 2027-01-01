@@ -56,3 +56,12 @@ test("contributes.connections: a fixed POST or PUT route, one body field, secret
   assert.equal(check([link, link]).ok, false, "two services with the same id");
   assert.equal(check(Array.from({ length: 21 }, (_, index) => ({ ...link, id: `s${index}` }))).ok, false);
 });
+
+test("contributes.changes: two different fixed POST routes, and a server", () => {
+  const change = { id: "accounts", title: "Accounts", plan: "POST /changes/accounts/plan", apply: "POST /changes/accounts" };
+  const check = (changes, extra = {}) => validateManifest({ ...base(), contributes: { changes }, ...extra });
+  assert.deepEqual([check([change]).errors, check([change]).warnings, check([change]).manifest.contributes.changes], [[], [], [change]]);
+  for (const route of ["PUT /changes/accounts", "POST /changes/:id", "POST /a/../b", "POST /a/", "POST /a//b", "POST /", "", undefined]) assert.equal(check([{ ...change, apply: route }]).ok, false, String(route));
+  assert.equal(check([{ ...change, plan: change.apply }]).ok, false);
+  assert.equal(check([change], { server: undefined }).ok, false);
+});

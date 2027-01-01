@@ -45,6 +45,12 @@ const CONTRIBUTION_CHECKS = {
   offline: (manifest, name) => (manifest.contributes.offline?.collections || []).some((item) => item.name === name),
 };
 
+// The host also accepts a trailing slash, and a route declared for every method.
+const isChangeRoute = (manifest, routePath) => {
+  const wanted = String(routePath || "").replace(/\/+$/, "");
+  return (manifest.contributes.changes || []).some(({ plan, apply }) => [plan, apply].some((route) => route.split(" ")[1] === wanted));
+};
+
 export class PluginService {
   constructor({ pluginsDir, dataDir, version, legacyModules = () => ({}), onLegacyChange = async () => {}, noyauApi = null, openProjectFile = async () => { throw fail("Project files unavailable.", 503); }, notify = async () => {}, adminIds = () => [], accounts = () => [], primaryProfileId = () => null, runtime = null, sdkDir = SDK_DIR, pinnedFetch = pinnedHttpsRequest, lookup = (host) => dns.lookup(host, { all: true }), clock = () => Date.now(), audit = async () => {}, registry = {}, videoReader = readVideo, capture = capturePage, aiComplete = null, aiEngines = async () => [], outgoingHeld = () => false }) {
     Object.assign(this, { outgoingHeld, pluginsDir, dataDir, version, legacyModules, onLegacyChange, noyauApi, openProjectFile, notify, adminIds, accounts, primaryProfileId, sdkDir, pinnedFetch, lookup, clock, audit, videoReader, capture, aiComplete, aiEngines });
@@ -385,9 +391,10 @@ export class PluginService {
     return entry;
   }
 
-  async invoke(id, kind, name, input, { profileId, admin, device = null, interactive = false }) {
+  async invoke(id, kind, name, input, { profileId, admin, device = null, interactive = false, isChange = false }) {
     const { manifest, dir } = this.runnable(id, { admin });
     if (!profileId) throw fail("Unknown account.", 401);
+    if (kind === "route" && !isChange && isChangeRoute(manifest, input?.path)) throw fail("Only Noyau calls this route, once the owner allowed the change on its card.", 403, "noyau-only");
     const check = CONTRIBUTION_CHECKS[kind];
     if (check && !check(manifest, name)) throw fail(`Unknown ${kind === "tool" ? "tool" : kind === "view" ? "view" : kind === "widget" ? "widget" : "offline collection"}.`, 404);
     if (kind === "route") this.claimReturnState(id, input?.method, input?.path, input?.query, profileId);
@@ -400,6 +407,16 @@ export class PluginService {
       const status = { "plugin-timeout": 504, "plugin-backoff": 503, "plugin-disabled": 503, "plugin-exit": 502 }[error.code] || 500;
       throw fail(error.message, status, error.code);
     }
+  }
+
+  // One step ("plan" or "apply") of a change this plugin declares, for a plugin of the signed catalogue only (change-requests.js).
+  async callChange(id, changeId, step, body, { profileId, admin }) {
+    const { manifest } = this.runnable(id, { admin });
+    if (this.state(id)?.source?.kind !== "registry") throw fail("This plugin does not come from the Noyau catalogue.", 403, "not-catalogue");
+    const change = (manifest.contributes.changes || []).find((item) => item.id === changeId);
+    if (!change) throw fail(`This version of ${manifest.name} does not let agents ask for this change. Update it first.`, 409, "not-available");
+    const [method, routePath] = change[step].split(" ");
+    return this.invoke(id, "route", null, { method, path: routePath, query: {}, body }, { profileId, admin, isChange: true });
   }
 
   // A service connected by any path (the plugin's page, an agent's card, a key Noyau delivers) is told to who waits for it.

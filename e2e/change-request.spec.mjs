@@ -35,3 +35,15 @@ test("a playbook that needs the person's browser is prepared, and opens for them
   await expect(card).toHaveCount(0);
   expect(await page.evaluate(() => window.opened)).toEqual(["/?view=playbooks&project=atlas&run=pbr-1"]);
 });
+
+test("accounts of Social: who reads and publishes, whose they are, and what a removal deletes for good", async ({ page }) => {
+  await page.goto("/e2e/change-request.html?social&full");
+  const card = page.getByTestId("change-request-card");
+  for (const text of ["@acme (Instagram) is followed in this project. Nothing is published by this.", "can go out through Zernio.", "can go out through a connected service.", "TwitterAPIs is a paid service", "perhaps by an agent", "Noyau cannot tell whether this account is yours",
+    "Its saved figures since October 3, 2026 are deleted for good, with its links to your services. That includes 12 days typed by hand.", "At least 3 planned posts for this account are not cancelled", "It has no saved figures."]) await expect(card).toContainText(text);
+  await expect(card.getByRole("button", { name: "Apply" })).toBeVisible();
+  await page.goto("/e2e/change-request.html?social=remove");
+  await card.getByRole("button", { name: "Remove and delete its figures" }).click();
+  await expect(card).toHaveCount(0);
+  expect((await posts(page)).map((call) => call.url)).toEqual(["/api/change-requests/chg-1/allow"]);
+});

@@ -1,0 +1,6 @@
+{
+  "kind": "minor",
+  "en": [
+    "An agent can ask you to add an account to Social in its project, or to remove one. A card in the conversation says what it does: who reads the account, where posts can go out, and which figures are deleted for good. Nothing changes until you allow it. This needs a version of Social that supports it."
+  ]
+}

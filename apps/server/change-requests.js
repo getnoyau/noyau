@@ -19,7 +19,7 @@ const digestOf = (project, kind, effect) => crypto.createHash("sha256").update(J
 
 export class ChangeRequests extends ApprovalQueue {
   // kinds: { id: { read(input) -> args, describe(projectId, profileId), plan(projectId, args, { profileId }) -> effect,
-  //   apply(projectId, args, { profileId, by, isExpected, language }) -> { open } | undefined } }. The closed list of what can be asked: full autonomy, permissions,
+  //   apply(projectId, args, { profileId, by, shown, isExpected, language }) -> { open } | undefined } }. The closed list of what can be asked: full autonomy, permissions,
   //   screen control, the vault, members, sign-in and payments never get a kind.
   // agentProject(profileId, agentId) -> { id, name } of a project this account owns, or throws.
   // agentKey(agentId): the agent's lasting id, which a move to another engine or account keeps.
@@ -124,7 +124,7 @@ export class ChangeRequests extends ApprovalQueue {
     if (id !== approval.project.id) throw fail("The agent changed project since it asked.", 409, "project-changed");
     const project = { id, name };
     try {
-      return await this.kindOf(kind).apply(id, args, { profileId, language, by: this.personName(profileId), isExpected: (effect) => digestOf(project, kind, effect) === approval.digest });
+      return await this.kindOf(kind).apply(id, args, { profileId, language, shown: approval.effect, by: this.personName(profileId), isExpected: (effect) => digestOf(project, kind, effect) === approval.digest });
     } catch (error) {
       // Someone made the same change meanwhile: what was asked is what the project has.
       if (error.code === "nothing-to-change") return {};

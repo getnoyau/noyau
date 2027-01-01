@@ -70,7 +70,7 @@ export const TEXT_FILE_TYPES = ["text/plain", "text/calendar", "text/csv", "text
 export const IMAGE_FILE_TYPES = ["image/png", "image/jpeg", "image/webp", "image/gif", "image/svg+xml"];
 export const DOWNLOAD_IMAGE_MAX_BYTES = 8 * 1024 * 1024;
 
-export const CONTRIBUTION_KINDS = ["tools", "views", "widgets", "panels", "commands", "slashCommands", "composer", "threadItems", "automations", "settings", "agents", "themes", "offline", "schedules", "devices", "returns", "connections", "voice"];
+export const CONTRIBUTION_KINDS = ["tools", "views", "widgets", "panels", "commands", "slashCommands", "composer", "threadItems", "automations", "settings", "agents", "themes", "offline", "schedules", "devices", "returns", "connections", "changes", "voice"];
 const SETTING_TYPES = ["text", "number", "boolean", "time", "select", "secret"];
 const NAV = ["sidebar", "more", "none"];
 const SIZES = ["small", "medium", "large"];
@@ -219,6 +219,7 @@ function validateContributes(input, errors, warnings) {
   if (input.devices !== undefined) out.devices = validateDevices(input.devices, errors);
   if (input.returns !== undefined) out.returns = validateReturns(input.returns, errors);
   if (input.connections !== undefined) out.connections = validateConnections(input.connections, errors);
+  if (input.changes !== undefined) out.changes = validateChanges(input.changes, errors);
   if (input.voice !== undefined) out.voice = validateVoice(input.voice, (out.views || []).map((view) => view.id), errors);
   for (const key of ["composer", "threadItems", "automations", "themes"]) if (input[key] !== undefined) out[key] = input[key];
   for (const key of Object.keys(out)) if (Array.isArray(out[key]) && !out[key].length && input[key] === undefined) delete out[key];
@@ -357,6 +358,17 @@ function validateVoice(input, views, errors) {
   return { links, queries };
 }
 
+// contributes.changes: what an agent may ask its owner to change in this plugin, on a card Noyau writes (docs/plugins.md).
+// Two fixed POST routes that only Noyau calls: { id: "accounts", title: "Accounts", plan: "POST /changes/accounts/plan", apply: "POST /changes/accounts" }.
+const CHANGE_ROUTE = /^POST (?:\/[a-zA-Z0-9_-]+)+$/;
+function validateChanges(input, errors) {
+  return validateList(input, "changes", errors, (item, where) => {
+    for (const step of ["plan", "apply"]) if (typeof item[step] !== "string" || !CHANGE_ROUTE.test(item[step])) errors.push(`${where}.${step} is invalid (fixed POST path, e.g. "POST /changes/accounts").`);
+    if (item.plan === item.apply) errors.push(`${where}: plan and apply are two different routes.`);
+    return idTitle(item, where, errors, { plan: item.plan, apply: item.apply });
+  });
+}
+
 // contributes.connections: services the plugin links with one secret. Noyau sends the value to this route, in this body field,
 // once the account's owner allows it: { id: "zernio", title: "Zernio", route: "PUT /connections/zernio", field: "key" }.
 const CONNECTION_ROUTE = /^(?:POST|PUT) (?:\/[a-zA-Z0-9._~-]+)+$/;
@@ -418,7 +430,7 @@ export function validateManifest(input, { bundled = false, official = false } = 
   if (!server && !bundled && contributes.voice?.queries?.length) errors.push("Voice queries require a server entry point.");
   if ((permissions || []).includes("ai:web") && !(permissions || []).includes("ai:complete")) errors.push("The ai:web permission requires the ai:complete permission.");
   if (contributes.connections?.length && !(permissions || []).includes("secrets:account")) errors.push("Connecting a service requires the secrets:account permission.");
-  if (!server && !bundled && (contributes.schedules?.length || contributes.devices || contributes.returns || contributes.connections?.length)) errors.push("Background tasks, device routes, callback routes, and connections require a server entry point.");
+  if (!server && !bundled && (contributes.schedules?.length || contributes.devices || contributes.returns || contributes.connections?.length || contributes.changes?.length)) errors.push("Background tasks, device routes, callback routes, connections, and changes require a server entry point.");
   if (!bundled && contributes.views?.some((view) => view.kind === "builtin")) errors.push("Built-in views are reserved for built-in plugins.");
   const manifest = errors.length ? null : {
     manifestVersion: MANIFEST_VERSION, id, name, version: input.version.trim(), description, author, license,

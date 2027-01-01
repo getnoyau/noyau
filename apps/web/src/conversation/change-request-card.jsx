@@ -8,14 +8,16 @@ import { Button } from "../ui/button.jsx";
 import { BrowserEffect } from "./change-browser-effect.jsx";
 import { CommentsEffect, startsPublishing } from "./change-comments-effect.jsx";
 import { PlaybookEffect } from "./change-playbook-effect.jsx";
+import { SocialEffect, socialAllowLabel } from "./change-social-effect.jsx";
 import { changeTitle } from "./change-request-title.js";
 import { useArmed } from "../views/comments/use-armed.js";
 import "./change-request-card.css";
 
-const EFFECTS = { comments: CommentsEffect, playbook: PlaybookEffect, browser: BrowserEffect };
+const EFFECTS = { comments: CommentsEffect, playbook: PlaybookEffect, browser: BrowserEffect, social: SocialEffect };
 // The button says what the tap does.
 function allowLabel({ kind, effect }) {
   if (kind === "browser") return tr("changes.createBrowser");
+  if (kind === "social") return socialAllowLabel(effect);
   if (kind === "playbook") return tr(effect.opens ? "changes.saveAndOpen" : effect.publishing.length ? "changes.startAndPublish" : "changes.startPlaybook");
   return tr(startsPublishing(effect) ? "changes.allowAndPublish" : "connect.allow");
 }

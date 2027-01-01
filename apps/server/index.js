@@ -49,6 +49,7 @@ import { ChangeRequests } from "./change-requests.js";
 import { CommentChange, publishingAlone } from "./comments/comment-change.js";
 import { PlaybookChange } from "./playbook-change.js";
 import { ProjectBrowserChange } from "./project-browser-change.js";
+import { SocialChange } from "./social-change.js";
 import { changeRequestRoutes } from "./routes/change-requests.js";
 import { PluginService } from "./plugins/service.js";
 import { legacyPluginRoutes, pluginDeviceRoutes, pluginFrameRoute, pluginReturnRoutes, pluginRoutes } from "./plugins/routes.js";
@@ -219,7 +220,7 @@ import { YouTubeCommentSender } from "./comments/youtube-sender.js";
 import { agentCommentRoutes, commentRoutes } from "./routes/comments.js";
 import { commentActionRoutes } from "./routes/comment-actions.js";
 import { COMMENT_NETWORKS, OWN_ON_COMMENT_PAGE } from "../../packages/shared/comment-networks.js";
-import { listCommentAccountCandidates } from "./comments/account-candidates.js";
+import { listCommentAccountCandidates, readPluginSocialAccounts } from "./comments/account-candidates.js";
 import { findProjectLinks } from "./projects/project-links.js";
 import { AiWorkers } from "./ai-workers.js";
 import { initializeAgentIdentities } from "./agent-identity.js";
@@ -3182,6 +3183,10 @@ const changeRequests = await new ChangeRequests({
     comments: new CommentChange({ comments, listAccounts: async (projectId, profileId) => (await commentAccounts(projectId, profileId, comments.view(projectId).senders)).accounts }),
     playbook: new PlaybookChange({ playbooks, project: (id) => projects.get(id), publishing: (projectId) => publishingAlone(comments, projectId) }),
     browser: projectBrowserChange,
+    social: new SocialChange({
+      plugins, isAdmin: (profileId) => profileService.isAdmin(profileId),
+      listAccounts: async (projectId, profileId) => (await readPluginSocialAccounts({ plugins, projectId, profileId, admin: profileService.isAdmin(profileId) })).socialAccounts,
+    }),
   },
   agentProject: (profileId, agentId) => {
     const meta = store.get(agentId);

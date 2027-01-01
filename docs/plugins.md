@@ -115,6 +115,22 @@ Noyau calls that fixed POST or PUT route with `{ "<field>": "<value>" }` after t
 
 When the agent names a project, the body also has `"project": "<project id>"`, one the account can see: keep the key for that project only. The owner's card names the project. Without it, connect as usual. A route that cannot do this may ignore it or, better, answer 4xx so that the key is not used for every project.
 
+### Changes an agent may ask for
+
+`contributes.changes` (needs a `server`) names two fixed POST routes that only Noyau calls, for a plugin of the signed catalogue. Any other call of them, your own page included, gets 403.
+
+```json
+"changes": [{ "id": "accounts", "title": "Accounts", "plan": "POST /changes/accounts/plan", "apply": "POST /changes/accounts" }]
+```
+
+Noyau writes the owner's card itself, so it only calls the changes it knows. Today: `accounts` of Social (`apps/server/social-change.js`).
+
+- `plan` gets `{ project, add, remove }`, lists of `{ network, handle }`, writes nothing and answers `{ add, remove }` in the same order, with exactly these fields:
+  - added: `{ network, handle, origin, paidBy, publishesBy }`. `origin` is `service`, `comments`, `playbook`, `folder`, `agents`, `none` or `unknown`; `paidBy` a paid service or null; `publishesBy` a service, `unknown` when its list did not answer, or null.
+  - removed: `{ network, handle, figuresSince, typedDays, plannedPosts, comments }`. `figuresSince` is `YYYY-MM-DD` or null.
+- `apply` gets the same body and `shown`, the effect the owner read. Work it out again under your own lock: write everything at once when it is the same or less, else answer 409 `{ code: "outdated", effect }`.
+- Refuse with 4xx and a `code`: `handle`, `full`, `present` (already followed) or `absent`. Your texts are not shown.
+
 ### Let an agent create the key
 
 Add `"create": "<service>"` to a connection when Noyau knows how to create that service's key (today: `zernio`, `youtube` for a key that reads public figures, `instagram` and `facebook` for tokens that read your own accounts, `linkedin` for a token that posts on your own profile, `x` for a key that reads public data once you have bought credits from X). A `frame` page can then offer "Create it for me":

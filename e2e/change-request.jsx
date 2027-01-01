@@ -40,6 +40,16 @@ if (params.has("playbook") || params.has("opens")) {
 }
 // ?browser: the project's own Chrome.
 if (params.has("browser")) request = { ...request, kind: "browser", effect: { accounts: isFull ? [{ network: "YouTube", account: "acme" }, { network: "Instagram", account: "acme.studio.international" }, { network: "X", account: "" }] : [] } };
+// ?social: an account added; ?social=remove: one removed; ?full: every case.
+if (params.has("social")) {
+  const added = { network: "instagram", handle: "acme", origin: "service", paidBy: null, publishesBy: "zernio" };
+  const removed = { network: "instagram", handle: "acme.old", figuresSince: "2026-10-03", typedDays: 12, plannedPosts: 3, comments: true };
+  const isRemoval = params.get("social") === "remove";
+  request = { ...request, kind: "social", effect: {
+    add: isRemoval ? [] : [added, ...(isFull ? [{ ...added, network: "x", handle: "acme_hq", origin: "folder", paidBy: "twitterapis", publishesBy: "unknown" }, { ...added, network: "linkedin", handle: "company/acme-international-marketing-and-partnerships-of-the-region", origin: "none", publishesBy: null }] : [])],
+    remove: isRemoval || isFull ? [removed, ...(isFull ? [{ ...removed, network: "telegram", handle: "acme_news", figuresSince: null, typedDays: 0, plannedPosts: 0, comments: false }] : [])] : [],
+  } };
+}
 window.opened = [];
 window.addEventListener("noyau:navigate", (event) => window.opened.push(event.detail.url));
 window.apiCalls = [];

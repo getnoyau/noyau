@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Options of `noyau-agent.mjs changes comments`, `changes playbook` and `changes browser`. The server checks every value again: this only reads the command line.
+// Options of `noyau-agent.mjs changes comments`, `changes playbook`, `changes browser` and `changes social`. The server checks every value again: this only reads the command line.
 const PER_NETWORK = {
   "--on": ["isOn", true], "--off": ["isOn", false], "--own-on": ["ownAnswersOn", true], "--own-off": ["ownAnswersOn", false],
 };
@@ -49,4 +49,20 @@ export function readPlaybookChange([playbook, ...args], usage) {
 export function readBrowserChange(args, usage) {
   if (args.some((name) => name !== "--no-wait")) throw new Error(usage);
   return { change: {}, isWaiting: !args.length };
+}
+
+// The first ":" separates: a handle may hold others.
+export function readSocialChange(args, usage) {
+  const change = {};
+  let isWaiting = true;
+  let field = null;
+  for (const arg of args) {
+    if (arg === "--no-wait") { isWaiting = false; field = null; continue; }
+    if (arg === "--add" || arg === "--remove") { field = arg.slice(2); continue; }
+    const at = arg.indexOf(":");
+    if (!field || at < 1 || at === arg.length - 1) throw new Error(usage);
+    (change[field] ||= []).push({ network: arg.slice(0, at).toLowerCase(), handle: arg.slice(at + 1) });
+  }
+  if (!change.add && !change.remove) throw new Error(usage);
+  return { change, isWaiting };
 }
