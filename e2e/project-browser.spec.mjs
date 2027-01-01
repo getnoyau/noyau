@@ -176,8 +176,6 @@ test("a project answers from its own browser and account, beside two others sign
 
 test("another account in the project's browser sends nothing", async ({ browser }, info) => {
   await withTwoProjects(browser, info, async ({ second, claim, site }) => {
-    const own = await claim(second, "fan_one", QUESTION, ANSWER);
-    expect(own.said, own.prepared).toContain("Our own post, proved by the server");
     await second.signIn("stranger");
     const wrong = await claim(second, "carl_two", "Good work", "Thank you, the next version is on its way.");
     expect(wrong.said).toContain("This project's browser is signed in to Instagram as stranger");
