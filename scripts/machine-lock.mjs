@@ -15,6 +15,10 @@ const LIGHT_SLOTS = 2;
 export const LIGHT_MAX_WORKERS = 2;
 const LIGHT_FLOOR_MB = 4000;
 const LIGHT_MAX_SECONDS = 600;
+const LIGHT_MOST_FILES_BESIDE = 48;
+// An agent's heavy run, never a proof or a gate: one stuck in a test once held the machine for two and a half hours.
+const HEAVY_MAX_SECONDS = 3600;
+const HEAVY_PID = "~/.suite-heavy.pid"; // the last heavy run that started, over or not
 // A light run takes its memory in its first seconds: the next one counts what is left after that.
 const LIGHT_SPACING_SECONDS = 5;
 // A proof lets the light runs under way end, this long at most.
@@ -28,7 +32,7 @@ const LOOP_WORDS = new Set(["do", "else", "if", "then", "until", "while", "{", "
 const LOOP_LINES = new Set(["done", "esac", "fi", "for", "}"]);
 const SHELLS = new Set(["bash", "dash", "sh", "zsh"]);
 const HEAVY_NPM = new Set(["test", "t", "ci", "install", "i"]);
-const HEAVY_SCRIPTS = /^(smoke|run-tests)\.mjs$/;
+const HEAVY_SCRIPTS = /^(smoke|run-tests|merge-gate)\.mjs$/;
 
 // The end of a $( or of a backquote opened just before `from`, over the quotes and the substitutions inside it.
 function endOfSubstitution(script, from, close) {
@@ -104,6 +108,7 @@ function heavyIn(words, functions = new Set()) {
     if (at < 0) return [];
     const script = baseName(args[at]);
     if (script === "smoke.mjs") return [{ tool: "smoke", args }];
+    if (script === "merge-gate.mjs") return [{ tool: "script", args }];
     return script === "run-tests.mjs" ? [{ tool: "npm", args }] : heavyIn(["playwright", ...args.slice(at + 1)]);
   }
   if (runsScript(name, args)) return [{ tool: "script", args }];
@@ -165,8 +170,8 @@ const asBash = (script, ...args) => ["exec bash -c", quoted(script), ...(args.le
 const COMMON = `said=
 alive() { [ "$(ps -o ppid= -p $$ | tr -d ' ')" = "$PPID" ]; }
 waits() {
-  [ -n "$said" ] || echo "test machine: $1" >&2
-  said=1
+  [ -z "\${1-}" ] || [ "$said" = "$1" ] || echo "test machine: $1" >&2
+  said="\${1:-$said}"
   alive || exit 1
 }
 starts() { [ -z "$said" ] || { waits; echo "test machine: starting" >&2; }; }
@@ -192,10 +197,15 @@ stops() {
 runs() {
   set -m
   "$@" <&0 6>&- 7>&- 9>&- &
-  local pid=$!
+  local pid=$! start=$SECONDS
   set +m
   while kill -0 $pid 2>/dev/null; do
     alive || { stops $pid; exit 1; }
+    if [ -n "\${most-}" ] && [ $((SECONDS - start)) -ge $most ]; then
+      echo "test machine: stopped after $((most / 60)) min, the longest a heavy run may hold the machine. If nothing was stuck, send it in smaller parts." >&2
+      stops $pid
+      exit 124
+    fi
     sleep 0.5
   done
   wait $pid
@@ -233,6 +243,8 @@ if ! { noproof -n && suite -n; }; then
 fi
 starts
 exec 7>&-
+echo $$ > ${HEAVY_PID}
+most=\${NOYAU_HEAVY_MAX_SECONDS:-${HEAVY_MAX_SECONDS}}
 runs bash -c "$1"`;
 
 const lightScript = `# noyau-run light
@@ -240,10 +252,38 @@ ${COMMON}
 exec 6>>${PROOF} 7>>${LIGHT_TURN}
 enough() { awk '/^MemAvailable/{found=1; if ($2 < ${LIGHT_FLOOR_MB} * 1024) low=1} END{exit found ? low : 0}' "\${NOYAU_MEMINFO:-/proc/meminfo}" 2>/dev/null; }
 slot() { ${Array.from({ length: LIGHT_SLOTS }, (_, i) => `{ exec 9>>${lightSlot(i + 1)}; flock -n 9; }`).join(" || ")}; }
-flock -n 7 || { waits "light run, waiting for a proof to end, a free place or memory"; inline 7; }
-until flock -n -s 6 && enough && slot; do
+# The heavy run under way tests many files at once: beside a light one it left the machine 650 MB. Read in the arguments of its processes,
+# its own command included, so that a Playwright still to come counts. No file and no search: every spec.
+crowded() {
+  local pid
+  pid=$(cat ${HEAVY_PID} 2>/dev/null) && [ -n "$pid" ] || return 1
+  { family "$pid"; echo --; ps -Ao pid=,args= -ww; } | awk '
+    !listed { if ($1 == "--") listed = 1; else mine[$1]; next }
+    $1 in mine { for (i = 2; i < NF; i++) if ($i ~ /(^|\\/)playwright$|playwright\\/cli[.]js$/ && $(i + 1) == "test") {
+      count = other = 0; split("", seen)
+      for (j = i + 2; j <= NF; j++) {
+        word = $j
+        if (word ~ /^([0-9]*[<>]|[;|&)])/) break
+        if (word ~ /^(-c|-j|--config|--workers|--project|--reporter|--retries|--repeat-each|--timeout|--output)$/) j++
+        else if (word ~ /^(-g|--grep|--list|--last-failed|--only-changed)/) other = 1
+        else if (word ~ /[.]spec[.][a-z]+(:[0-9]+)*;?$/) { sub(/(:[0-9]+)*;?$/, "", word); if (!(word in seen)) { seen[word]; count++ } }
+        else if (word !~ /^-/) other = 1
+        if (word ~ /;$/) break
+      }
+      if (count > ${LIGHT_MOST_FILES_BESIDE} || (!count && !other)) many = 1
+    } }
+    END { exit !many }'
+}
+ready() {
+  why="a proof to end"; flock -n -s 6 || return
+  why="${LIGHT_FLOOR_MB / 1000} GB of free memory"; enough || return
+  why="the heavy run under way to end: it tests more than ${LIGHT_MOST_FILES_BESIDE} files and needs the memory"; ! crowded || return
+  why="one of the ${LIGHT_SLOTS} light places"; slot
+}
+flock -n 7 || { waits "light run, waiting for the light run before it to start"; inline 7; }
+until ready; do
   flock -u 6
-  waits "light run, waiting for a proof to end, a free place or memory"
+  waits "light run, waiting for $why"
   sleep 1
 done
 starts

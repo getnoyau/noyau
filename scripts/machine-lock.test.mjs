@@ -12,6 +12,7 @@ const HEAVY = [
   "npm test -- apps/server/a.test.js",
   "cd ~/ci-x && npm run -s build",
   "{ [ -d node_modules ] || npm ci --silent; }",
+  "cd ~/ci-x-gate && timeout 1200 node bin/merge-gate.mjs '{}'",
   "tar xf - && PW_PORT=4500 npx playwright test e2e/a.spec.mjs --workers=8",
   "export PATH=$HOME/ci-node/bin:$PATH\nnode .claude/skills/verify/scripts/smoke.mjs",
   "timeout -k 5 600 xvfb-run -a npx --yes playwright test",
@@ -122,7 +123,7 @@ function fakeMachine(t) {
     await new Promise((resolve) => holder.stdout.once("data", resolve));
     return () => holder.stdin.end();
   };
-  return { home, shell, run, proof, hold, setFreeMb };
+  return { home, env, shell, run, proof, hold, setFreeMb };
 }
 
 // Node fails a test at its timeout but does not stop its loops: without a limit here the file never ends, and keeps the machine's lock.
@@ -266,6 +267,44 @@ test("light runs go beside a heavy one, two at a time, with enough memory, and n
   end(home, "three");
   await Promise.all([two, three, gate].map((run) => run.done));
   assert.deepEqual(order(home), ["heavy", "one", "two", "proof", "three"]);
+});
+
+test("a light run waits beside a heavy one that tests more than 48 files, and says why", { skip: !hasFlock, timeout: 120_000 }, async (t) => {
+  const { home, shell } = fakeMachine(t);
+  // Under its own name in the process list, as the real one, until its file is there.
+  fs.writeFileSync(path.join(home, "bin", "playwright"), `#!/bin/bash\necho up >> ${home}/order\nuntil [ -e ${home}/end ] || [ ! -d ${home} ]; do sleep 0.05; done\n`, { mode: 0o755 });
+  const files = (count) => Array.from({ length: count }, (_, index) => `e2e/s${index}.spec.mjs`).join(" ");
+  fs.writeFileSync(path.join(home, "list"), files(49));
+  for (const [args, isCrowded] of [[files(49), true], ["$(cat ~/list) --workers 8", true], ["--workers 8 > ~/log", true], [files(48), false], ["-g todo", false], ["e2e/todo", false]]) {
+    for (const name of ["order", "end"]) fs.rmSync(path.join(home, name), { force: true });
+    const heavy = shell(`playwright test ${args}`);
+    await until(() => order(home).length === 1);
+    const started = shell(["--light", "node -e 'console.log(1)'"]);
+    if (isCrowded) {
+      await until(() => started.err.includes("more than 48 files"));
+      assert.equal(started.out, "", args.slice(0, 40));
+      fs.writeFileSync(path.join(home, "end"), "");
+      await heavy.done;
+    }
+    assert.equal(await started.done, 0);
+    assert.equal(started.out, "1\n");
+    fs.writeFileSync(path.join(home, "end"), "");
+    await heavy.done;
+  }
+});
+
+test("a heavy run is stopped at its longest time, with a message; a proof is not", { skip: !hasFlock, timeout: 60_000 }, async (t) => {
+  const { home, env, shell, proof } = fakeMachine(t);
+  env.NOYAU_HEAVY_MAX_SECONDS = "2";
+  const stuck = shell(heavy(home, "stuck"));
+  assert.equal(await stuck.done, 124);
+  assert.match(stuck.err, /stopped after 0 min, the longest a heavy run may hold the machine/);
+  const gate = proof(job(home, "gate"));
+  await until(() => order(home).length === 2);
+  await new Promise((resolve) => setTimeout(resolve, 4000));
+  assert.equal(gate.child.exitCode, null);
+  end(home, "gate");
+  assert.equal(await gate.done, 0);
 });
 
 for (const [entry, isSkipped] of [["shell", false], ["run", process.platform !== "darwin" && "suites-vm.mjs runs on a Mac only"]]) {
