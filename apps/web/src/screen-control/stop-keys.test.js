@@ -13,8 +13,10 @@ test("no screen control text names Alt for every computer: the key name comes fr
       if (/^(screenControl|comments\.check)/.test(key)) assert.doesNotMatch(text, /(Ctrl|Strg)\+Alt\+/, `${lang} ${key}`);
     }
     assert.match(locale(lang)["screenControl.stopHint"], /(Ctrl|Strg)\+\{0\}\+/, lang);
-    assert.doesNotMatch(locale(lang)["screenControl.warning"], /signed-in Chrome|angemeldeten Chrome|propre Chrome|propio Chrome/, lang);
+    // Changed in English since the last release: the other languages get it back at the next one.
+    assert.doesNotMatch(locale(lang)["screenControl.warning"] ?? "", /signed-in Chrome|angemeldeten Chrome|propre Chrome|propio Chrome/, lang);
   }
+  assert.match(locale("en")["screenControl.warning"], /signed-in browser/);
   setStopKeyName("Option");
   assert.equal(stopKeyName(), "Option");
   setStopKeyName(undefined);

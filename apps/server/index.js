@@ -2917,14 +2917,15 @@ const vaultWaiting = new VaultWaiting({
   isProject: (scope) => Boolean(projects.get(vaultProject(scope))),
   isAgent: (id) => sessionIdsOfAgent(id).length > 0,
   hasWork: (scope) => accessSetups.waitingForVault().some((setup) => setup.projectId === vaultProject(scope)),
-  resume: (scope, agents) => {
+  // Opened on a restored machine that is still paused: the work goes on once outgoing actions are on.
+  resume: (scope, agents) => outgoing.start("vault-waiting", () => {
     void accessSetups.resumeVault(vaultProject(scope)).catch(swallow("access-setup.vault-resume"));
     void playbooks.vaultChanged(vaultProject(scope)).catch(swallow("playbooks.vault-unlock"));
     for (const id of agents.map((agent) => sessionIdsOfAgent(agent)[0]).filter(Boolean)) void threadService.send(vaultOwner(scope), id, { message: "[Noyau] The vault of this project is open: go on where it stopped you.", full: true, callerName: "Noyau" }).catch(swallow("vault.resume-agent"));
-  },
+  }),
 });
 // The inbox drops a tag it already holds: each request has its own, and the group keeps a single item.
-setInterval(() => vaultWaiting.remind(), 15 * 60_000).unref();
+setInterval(() => { if (!outgoing.held()) vaultWaiting.remind(); }, 15 * 60_000).unref();
 vault.onUnlock = (scope) => { if (scope.startsWith("project-")) vaultWaiting.opened(scope); };
 const vaultTransfer = new VaultTransfer({ vault, audit: ({ profileId, action, projectId, details }) => adminAudit.record({ actorId: profileId, action, targetId: projectId, details }) });
 const vaultBackup = new VaultBackup({ vault, audit: ({ profileId, action, projectId, details }) => adminAudit.record({ actorId: profileId, action, targetId: projectId, details }) });
