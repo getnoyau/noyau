@@ -122,6 +122,51 @@ test("replay: a fragment branch and an old-style one that bumped the version its
   assert.equal(git(clone, ["log", "--format=%s", `${main}..HEAD`, "--", "package.json"]), "chore: version 1.1.0");
 });
 
+test("replay: a patch branch cut from a newer main stays a patch, even with an older merged branch in its history", async (t) => {
+  const { clone, write, run, versions, changelog, commit, branch, queued, first } = origin(t);
+  branch("merged");
+  write("m.txt", "m\n"); commit("fix: m");
+  // This one landed under its own SHA, so every later branch contains it; main then went up by a minor version.
+  run("checkout", "-q", "main"); run("merge", "-q", "--ff-only", "merged");
+  versions("1.1.0"); changelog({ from: "1.1.0", to: "1.1.0", start: "x", end: "x", en: { title: "Main", items: ["Already out."] } }, first); commit("chore: version 1.1.0");
+  branch("late");
+  write("l.txt", "l\n"); write("changelog.d/late.json", '{"kind":"patch","en":"Late."}'); commit("fix: l");
+
+  resetToMain(clone);
+  const { legacyNotes, commits } = await replayBranch(clone, { sha: queued("late"), mergedShas: [queued("merged")] });
+  assert.deepEqual([legacyNotes, commits], [null, 1]);
+  assert.equal((await commitVersion(clone, [], { date: "2026-01-02" })).version, "1.1.1");
+});
+
+test("replay: a branch stacked on a merged one, with main taken in later, brings its own commits and note only", async (t) => {
+  const { clone, write, run, versions, commit, branch, queued, read } = origin(t);
+  branch("lower");
+  write("s.txt", "one\n"); write("changelog.d/lower.json", '{"kind":"minor","en":"Lower."}'); commit("feat: lower");
+  branch("upper", "lower");
+  write("s.txt", "two\n"); write("changelog.d/upper.json", '{"kind":"patch","en":"Upper."}'); commit("fix: upper");
+  // The lower branch landed under another SHA, its fragment used by the version commit.
+  run("checkout", "-q", "main"); versions("1.1.0"); write("s.txt", "one\n"); commit("feat: lower, replayed");
+  run("checkout", "-q", "upper"); run("merge", "-q", "--no-edit", "-X", "ours", "main");
+
+  resetToMain(clone);
+  const { legacyNotes, commits } = await replayBranch(clone, { sha: queued("upper"), mergedShas: [queued("lower")] });
+  assert.deepEqual([legacyNotes, commits, read("s.txt")], [null, 1, "two\n"]);
+  assert.deepEqual(fs.readdirSync(path.join(clone, "changelog.d")).sort(), ["README.md", "upper.json"]);
+});
+
+test("replay: refused and left clean when the replayed commits would not give the branch's own content", async (t) => {
+  const { clone, write, run, commit, branch, queued } = origin(t);
+  branch("inside-merge");
+  write("f.txt", "f\n"); write("changelog.d/f.json", '{"kind":"patch","en":"F."}'); commit("fix: f");
+  run("checkout", "-q", "main"); write("g.txt", "g\n"); commit("fix: g");
+  // A change made inside the merge commit itself belongs to none of the replayed commits.
+  run("checkout", "-q", "inside-merge"); run("merge", "-q", "--no-commit", "--no-ff", "main"); write("g.txt", "changed\n"); commit("merge main");
+  const main = resetToMain(clone);
+  await assert.rejects(replayBranch(clone, { sha: queued("inside-merge") }), /do not give the branch's own content in g\.txt/);
+  assert.equal(git(clone, ["rev-parse", "HEAD"]), main);
+  assert.equal(git(clone, ["status", "--porcelain"]), "");
+});
+
 test("replay: a batch gives the same tree each time and in any order, so its proof can be reused; a missing branch gives another", async (t) => {
   const { clone, write, commit, branch, queued } = origin(t);
   for (const name of ["one", "two"]) { branch(name, "main"); write(`${name}.txt`, `${name}\n`); write(`changelog.d/${name}.json`, JSON.stringify({ kind: "patch", en: name })); commit(`fix: ${name}`); }

@@ -1,0 +1,6 @@
+{
+  "kind": "patch",
+  "en": [
+    "A fix no longer raises the minor version number when its branch contains an older change that is already released."
+  ]
+}

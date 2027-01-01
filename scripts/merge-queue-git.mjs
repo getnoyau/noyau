@@ -81,31 +81,67 @@ async function changelogAt(clone, rev) {
 
 const versionAt = (clone, rev) => JSON.parse(show(clone, rev, "package.json")).version;
 
+const byVersion = (a, b) => a.localeCompare(b, "en", { numeric: true });
+
 // Checks that a branch brings a fragment. Returns the notes of an old-style branch that bumped the version itself, or null.
-async function branchNotes(clone, base, sha) {
+async function branchNotes(clone, { bases, sha, commits }) {
   const names = (rev) => (git(clone, ["ls-tree", "--name-only", rev, `${FRAGMENT_DIR}/`]) || "").split("\n").filter(isFragmentPath);
-  const before = new Set(names(base));
+  const before = new Set(bases.flatMap(names));
+  const base = [...bases].sort((a, b) => byVersion(versionAt(clone, a), versionAt(clone, b))).at(-1);
   const added = names(sha).filter((file) => !before.has(file));
   const [baseVersion, version] = [versionAt(clone, base), versionAt(clone, sha)];
   const legacy = legacyFragment({ base: { version: baseVersion, changelog: await changelogAt(clone, base) }, branch: { version, changelog: await changelogAt(clone, sha) } });
+  if (legacy && !commits.some((commit) => versionAt(clone, commit) !== versionAt(clone, `${commit}^`))) {
+    throw new BranchError(`its version is ${version} and its base ${base.slice(0, 9)} has ${baseVersion}, but none of its own commits changes the version: wrong base. Rebase the branch on origin/main`);
+  }
   const fragments = added.map((file) => parseFragment(show(clone, sha, file), file));
   if (!fragments.length && !legacy) throw new BranchError(`no changelog fragment: run node scripts/changelog-fragments.mjs new --kind patch|minor "What changes for users."`);
   return { legacyNotes: legacy?.items.length || !fragments.length ? legacy : null, isLegacy: Boolean(legacy) };
 }
 
+// Where the branch's own work starts: the newest commits it shares with main or with a branch already merged. Several when
+// it is stacked on a merged branch and took main in later.
+function basesOf(clone, sha, known) {
+  const own = git(clone, ["rev-list", "--boundary", "--stdin"], { input: [sha, "^refs/remotes/origin/main", ...known.map((other) => `^${other}`)].join("\n") });
+  const shared = own.split("\n").filter((line) => line.startsWith("-")).map((line) => line.slice(1));
+  return git(clone, ["merge-base", "--independent", ...shared]).split("\n");
+}
+
+// The same work as one three-way merge, without the list of commits: a wrong base, a commit left out or a change made
+// inside a merge commit gives another tree. Returns the files that differ, or null when that merge has conflicts.
+function unlikeMerge(clone, { start, sha, bases, isLegacy }) {
+  const merge = (base, ours, theirs) => {
+    const result = spawnSync("git", ["-c", `merge.noyau-changelog.driver=${changelogDriver(isLegacy)}`, "merge-tree", "--write-tree", "--name-only", "--no-messages", `--merge-base=${base}`, ours, theirs], { cwd: clone, encoding: "utf8" });
+    return result.status === 0 ? result.stdout.trim() : null;
+  };
+  let [base] = bases;
+  for (const other of bases.slice(1)) {
+    base = merge(git(clone, ["merge-base", base, other]), base, other);
+    if (!base) return null;
+    base = git(clone, ["commit-tree", base, "-p", bases[0], "-p", other, "-m", "base"]);
+  }
+  const expected = merge(base, start, sha);
+  if (!expected) return null;
+  const ignored = [...CATALOG_FILES, ...(isLegacy ? [CHANGELOG_FILE] : [])];
+  return git(clone, ["diff", "--name-only", "--no-renames", expected, "HEAD"]).split("\n").filter((file) => file && !ignored.includes(file)
+    && !(VERSION_FILES.includes(file) && setVersion(show(clone, expected, file), "0.0.0") === setVersion(show(clone, "HEAD", file), "0.0.0")));
+}
+
+// An old-style branch edits the changelog itself: its notes are read apart, main's file stays.
+const changelogDriver = (isLegacy) => (isLegacy ? "true" : "git merge-file --marker-size=%L %A %O %B");
+
 /** Replays a branch's own commits on HEAD (no merge commit, AI trailers removed). Returns { legacyNotes, commits }; its fragments are in the tree. */
 export async function replayBranch(clone, { sha, mergedShas = [] }) {
   const start = git(clone, ["rev-parse", "HEAD"]);
-  const base = git(clone, ["merge-base", "refs/remotes/origin/main", sha]);
   // A branch stacked on one already merged: its first commits are on main under other SHAs.
-  const known = mergedShas.filter((other) => succeeds(clone, ["cat-file", "-e", `${other}^{commit}`]));
+  const present = git(clone, ["cat-file", "--batch-check=%(objecttype)"], { input: mergedShas.join("\n") }).split("\n");
+  const known = mergedShas.filter((_, index) => present[index] === "commit");
   const commits = git(clone, ["rev-list", "--reverse", "--topo-order", "--no-merges", "--right-only", "--cherry-pick", `HEAD...${sha}`, ...known.map((other) => `^${other}`)]).split("\n").filter(Boolean);
   if (!commits.length) throw new BranchError("nothing to merge: its commits are already on main");
-  const contained = known.filter((other) => succeeds(clone, ["merge-base", "--is-ancestor", other, sha]));
-  const notesBase = contained.sort((a, b) => Number(succeeds(clone, ["merge-base", "--is-ancestor", a, b])) - Number(succeeds(clone, ["merge-base", "--is-ancestor", b, a]))).at(0) || base;
+  const bases = basesOf(clone, sha, known);
   let notes;
   try {
-    notes = await branchNotes(clone, notesBase, sha);
+    notes = await branchNotes(clone, { bases, sha, commits });
   } catch (error) {
     throw new BranchError(error.message);
   }
@@ -114,6 +150,9 @@ export async function replayBranch(clone, { sha, mergedShas = [] }) {
   try {
     for (const commit of commits) replayed += replayCommit(clone, commit, { version, isLegacy: notes.isLegacy });
     if (!replayed) throw new BranchError("nothing to merge: main already has these changes");
+    const unlike = unlikeMerge(clone, { start, sha, bases, isLegacy: notes.isLegacy });
+    if (!unlike) throw new BranchError("its replayed commits cannot be checked against a merge of the branch, which has conflicts. Rebase the branch on origin/main");
+    if (unlike.length) throw new BranchError(`its replayed commits do not give the branch's own content in ${unlike.join(", ")}: a change made inside a merge commit, or a wrong base. Put that change in a commit of its own, or rebase the branch on origin/main`);
   } catch (error) {
     git(clone, ["reset", "--quiet", "--hard", start]);
     git(clone, ["clean", "-ffdq"]);
@@ -124,9 +163,7 @@ export async function replayBranch(clone, { sha, mergedShas = [] }) {
 
 function replayCommit(clone, commit, { version, isLegacy }) {
   const subject = git(clone, ["log", "-1", "--format=%h %s", commit]);
-  // An old-style branch edits the changelog itself: its notes were read apart, main's file stays.
-  const driver = isLegacy ? "true" : "git merge-file --marker-size=%L %A %O %B";
-  const pick = spawnSync("git", ["-c", `merge.noyau-changelog.driver=${driver}`, "cherry-pick", "--no-commit", commit], { cwd: clone, encoding: "utf8" });
+  const pick = spawnSync("git", ["-c", `merge.noyau-changelog.driver=${changelogDriver(isLegacy)}`, "cherry-pick", "--no-commit", commit], { cwd: clone, encoding: "utf8" });
   const unmerged = git(clone, ["diff", "--name-only", "--diff-filter=U"]).split("\n").filter(Boolean);
   if (pick.status !== 0 || unmerged.length) throw new BranchError(`commit ${subject} does not apply on main${unmerged.length ? `, conflicts in ${unmerged.join(", ")}` : `: ${pick.stderr.trim().split("\n")[0]}`}. Rebase the branch on origin/main`);
   for (const file of VERSION_FILES) {
