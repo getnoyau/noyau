@@ -8,12 +8,24 @@ import path from "node:path";
 import { execFile } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
+import { portFree } from "../apps/server/server-config.js";
 import * as systemd from "../apps/server/platform/service-systemd.js";
 
 const run = promisify(execFile);
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const cli = path.join(root, "apps/server/bin/noyau.mjs");
-const PORTS = { port: "47311", httpsPort: "47312" };
+
+// The installer checks that a port is free: two runs of this file at once must not share any. Below the ports given to outgoing connections.
+async function freePorts(count) {
+  const ports = new Set();
+  while (ports.size < count) {
+    const port = 12_000 + Math.floor(Math.random() * 18_000);
+    if (await portFree(port)) ports.add(String(port));
+  }
+  return [...ports];
+}
+const [port, httpsPort, newPort, movedPort, movedHttpsPort] = await freePorts(5);
+const PORTS = { port, httpsPort };
 
 async function setup(t) {
   const home = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-reinstall-cli-"));
@@ -42,9 +54,9 @@ test("noyau service install: stays on the service's data folder, names what it k
   assert.deepEqual([(await variables()).NOYAU_DATA_DIR, (await variables()).PORT], [dataDir, PORTS.port]);
   assert.equal((await noyau("config", "get", "port", "--data", dataDir)).trim(), PORTS.port, "the port the service really has");
 
-  await noyau("service", "install", "--port", "47320");
+  await noyau("service", "install", "--port", newPort);
   assert.deepEqual([(await variables()).PORT, (await variables()).NOYAU_HTTPS_PORT], [undefined, PORTS.httpsPort]);
-  assert.equal((await noyau("config", "get", "port", "--data", dataDir)).trim(), "47320");
+  assert.equal((await noyau("config", "get", "port", "--data", dataDir)).trim(), newPort);
 });
 
 // The network and service part of install.sh, as it is in the file.
@@ -72,14 +84,14 @@ test("install.sh again: same data folder and ports; a port chosen now wins over 
   assert.equal((await service.variables()).PORT, PORTS.port);
   assert.equal((await service.variables()).SECRET_NOTE, "do-not-show");
 
-  assert.match(await installer(service, "PORT=47320"), /PORT=47320 /);
+  assert.match(await installer(service, `PORT=${newPort}`), new RegExp(`PORT=${newPort} `));
   assert.deepEqual([(await service.variables()).PORT, (await service.variables()).NOYAU_HTTPS_PORT], [undefined, PORTS.httpsPort]);
-  assert.equal((await service.noyau("config", "get", "port", "--data", service.dataDir)).trim(), "47320");
+  assert.equal((await service.noyau("config", "get", "port", "--data", service.dataDir)).trim(), newPort);
 });
 
 test("install.sh with --prefix: the service moves to that folder, on its ports", async (t) => {
   const service = await setup(t);
-  const output = await installer(service, 'DATA="$HOME/other/data"; PREFIX_GIVEN="$HOME/other"; PORT=47321; HTTPS_PORT=47322');
+  const output = await installer(service, `DATA="$HOME/other/data"; PREFIX_GIVEN="$HOME/other"; PORT=${movedPort}; HTTPS_PORT=${movedHttpsPort}`);
   assert.match(output, /The data folder was .*my data; it is now .*other\/data\./);
   const variables = await service.variables();
   assert.deepEqual([variables.NOYAU_DATA_DIR, variables.PORT, variables.NOYAU_HTTPS_PORT, variables.SECRET_NOTE], [path.join(service.home, "other/data"), undefined, undefined, "do-not-show"]);

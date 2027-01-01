@@ -8,6 +8,9 @@ import { writeFileAtomic } from "./json-file.js";
 // Weak references: tests and short-lived services create stores that must stay collectable.
 const openStores = new Set();
 
+/** Another owner of a file: its "queue" is waited for too, and must never reject. @param {{ queue: Promise<any> }} owner */
+export function flushAtShutdown(owner) { openStores.add(new WeakRef(owner)); }
+
 // On shutdown, waits (at most timeoutMs) for every store's queued write, so a change acknowledged to a client is not lost.
 export async function flushAllStores(timeoutMs = 3000) {
   const writes = [...openStores].map((reference) => reference.deref()?.queue).filter(Boolean);

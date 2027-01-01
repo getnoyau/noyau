@@ -4,6 +4,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
+import { flushAllStores } from "../session-store.js";
 import { MessageOutbox, holdsMessage, leavesTrace } from "./message-outbox.js";
 
 const AGENT = "noyau-agent-a";
@@ -14,16 +15,18 @@ const enter = (outbox, item) => { void outbox.entered(item); outbox.release(item
 
 async function setup(t, { arrives = () => false, state = "free", kept = undefined, takes = () => true } = {}) {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-outbox-"));
-  t.after(() => fs.rm(dir, { recursive: true, force: true }));
+  const opened = [];
+  // A write still under way would put its file back in the folder being removed.
+  t.after(async () => { await Promise.all(opened.map((outbox) => outbox.saved())); await fs.rm(dir, { recursive: true, force: true }); });
   const world = { now: 1_000_000, state, conversation: [], sent: [], failed: [], warned: [], alive: true, workedAt: 0 };
-  const open = () => new MessageOutbox({
+  const open = () => { const outbox = new MessageOutbox({
     file: path.join(dir, "message-outbox.json"), now: () => world.now, wait: async (ms) => { world.now += ms; },
     incoming: async () => (kept === null ? null : world.conversation), stateOf: async () => world.state,
     currentId: (id) => (world.alive ? id : null), ownerOf: () => "alex", onBlocked: (item) => world.warned.push(item.from),
     hasWorkedSince: async (_id, sinceMs) => world.workedAt > sinceMs,
     send: async (_id, text, isInInput, onEnter) => { world.sent.push(isInInput ? "enter" : text); if (!takes()) throw new Error("not taken"); await onEnter(); if (arrives(world.sent.length)) world.conversation.push({ text, at: world.now }); },
     onFailed: (_item, { reason, isDoubtful }) => { if (world.isDeaf) throw new Error("inbox unavailable"); world.failed.push(isDoubtful ? `doubt: ${reason}` : reason); },
-  });
+  }); opened.push(outbox); return outbox; };
   const onDisk = async () => JSON.parse(await fs.readFile(path.join(dir, "message-outbox.json"), "utf8"));
   const later = async (outbox, ms) => { world.now += ms; await outbox.tick(); await outbox.saved(); };
   return { world, open, onDisk, later };
@@ -246,4 +249,17 @@ test("the text leaves the disk once its author knows, not before", async (t) => 
   await later(outbox, 2 * 3_600_000);
   assert.deepEqual(await onDisk(), []);
   assert.equal(world.failed.length, 1);
+});
+
+test("the server waits for a message being written before it stops, and still stops when the disk refuses it", async (t) => {
+  t.mock.method(console, "error", () => {});
+  const { open, onDisk } = await setup(t);
+  open().add(AGENT, TEXT);
+  assert.equal(await flushAllStores(), true);
+  assert.equal((await onDisk())[0].text, TEXT);
+
+  const refused = new MessageOutbox({ file: path.join(import.meta.filename, "outbox.json") });
+  refused.add(AGENT, TEXT);
+  assert.equal(await flushAllStores(), true);
+  await assert.rejects(refused.saved());
 });

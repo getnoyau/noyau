@@ -6,6 +6,7 @@
 import crypto from "node:crypto";
 import { readJsonFile, writeJsonAtomic } from "../json-file.js";
 import { HOURLY, logEvent, swallow } from "../observability.js";
+import { flushAtShutdown } from "../session-store.js";
 import { stripInvisible } from "../submit-confirm.js";
 
 const TICK_MS = 5_000;
@@ -73,6 +74,8 @@ export class MessageOutbox {
     /** @type {OutboxItem[]} */ this.items = [];
     /** Being typed right now. @type {Set<string>} */ this.active = new Set();
     /** @type {Promise<any>} */ this.written = Promise.resolve();
+    /** The same, failures aside: what the server waits for before it stops. @type {Promise<any>} */ this.queue = Promise.resolve();
+    flushAtShutdown(this);
     /** @type {NodeJS.Timeout | null} */ this.timer = null;
     /** @type {Promise<void> | null} */ this.running = null;
   }
@@ -89,7 +92,7 @@ export class MessageOutbox {
   #save() {
     const write = this.written.catch(() => {}).then(() => writeJsonAtomic(this.file, this.items));
     this.written = write;
-    write.catch(swallow("message-outbox.save", { repeatMs: HOURLY }));
+    this.queue = write.catch(swallow("message-outbox.save", { repeatMs: HOURLY }));
     return write;
   }
 
