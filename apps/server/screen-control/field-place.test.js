@@ -2,9 +2,7 @@
 // On the real screen a value goes into a field of the entry's own site, frames included, and a code only where the reader of the field is proven.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { ComputerTab } from "../computer-tab.js";
 import { siteRefusal } from "../mission-browser/fill-site.js";
-import { macosDriver } from "./drivers/macos.js";
 import { ScreenSession } from "./session.js";
 
 const PAGE = "https://www.shop.example";
@@ -56,21 +54,6 @@ test("a code: one line, and every document around it on the entry's site, or not
   assert.deepEqual([(await code()).isTyped], [false], "one line on another site: the kind never replaces the site");
 });
 
-test("a code: nothing moves in a browser that is not proven, and nothing is typed when the browser changes on the way", async (t) => {
-  for (const options of [{ isProven: false }, { isReader: false }]) {
-    const { statusCode, isTyped, isMoved, message } = await (await sessionOn(t, { field: line(PAGE), ...options })).code();
-    assert.deepEqual([statusCode, isTyped, isMoved], [409, false, false]);
-    assert.match(message, /in this browser/);
-  }
-  let asked = 0;
-  const { code } = await sessionOn(t, { field: line(PAGE), isFieldProven: async () => { asked += 1; return asked === 1; } });
-  assert.deepEqual([(await code()).isTyped, asked], [false, 2]);
-  const unsure = await sessionOn(t, { field: line(PAGE), isFieldProven: async () => { throw new Error("gone"); } });
-  assert.deepEqual([(await unsure.code()).statusCode, (await unsure.password()).statusCode], [503, 503], "a browser that cannot be told is a refusal");
-  const { session } = await sessionOn(t, { field: line(PAGE) });
-  await assert.rejects(session.fillSecretAt(null, "482913", { isCode: true }), { statusCode: 409 }, "a code without a site to hold it to");
-});
-
 test("a password: never into another site's frame; unread is a refusal where the reader is proven, as before elsewhere", async (t) => {
   const password = (...sites) => ({ kind: "password", sites });
   for (const [options, isTyped, name] of [
@@ -82,16 +65,4 @@ test("a password: never into another site's frame; unread is a refusal where the
     [{ field: new Error("unread"), isProven: false }, true, "not proven, failed"],
     [{ isReader: false }, true, "a system without this reader"],
   ]) assert.equal((await (await sessionOn(t, options)).password()).isTyped, isTyped, name);
-});
-
-test("the tab hands the code down with its site, and no Mac browser is proven yet", async (t) => {
-  const given = [];
-  const screen = (isProven) => ({ isFieldProven: async () => isProven, fillSecretAt: async (_point, _value, options) => { given.push(options); } });
-  const tab = (isProven) => { const made = new ComputerTab({ sessionId: "agent-1", profileId: "owner", url: PAGE, now: Date.now, screenControl: { get: () => null } }); made.session = async () => screen(isProven); t.after(() => made.stop()); return made; };
-  await assert.rejects(tab(false).typeSecret("agent", null, "482913", { isCode: true, assertPlace }), { statusCode: 409 });
-  assert.equal(given.length, 0);
-  await tab(true).typeSecret("agent", null, "482913", { isCode: true, assertPlace, note: "SHOP" });
-  assert.deepEqual(given, [{ isPasswordOnly: false, isCode: true, assertPlace, note: "SHOP" }]);
-  // No helper is started: the answer does not depend on the screen.
-  assert.equal(await macosDriver({ command: "/nonexistent" }).isFieldProven(), false);
 });

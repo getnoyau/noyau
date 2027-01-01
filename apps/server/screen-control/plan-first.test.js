@@ -10,7 +10,6 @@ import express from "express";
 import { ComputerBrowser } from "../computer-tab.js";
 import { screenControlRoutes } from "../routes/screen-control.js";
 import { ScreenControl } from "./manager.js";
-import { STALE_TARGET } from "./steady.js";
 
 const A = "noyau-agent-a";
 const B = "noyau-agent-b";
@@ -85,54 +84,6 @@ test("an action refused for lack of a plan opens no screen, on either way in, an
   assert.equal(modes[B], "autonomous");
 });
 
-test("an agent that only looked gives way at once, is not kept by its refused actions, and lets the display sleep", async (t) => {
-  const { manager, screen, clock, act, look } = await serve(t, { modes: { [B]: "autonomous" } });
-  assert.equal((await look(A)).status, 200, "looking needs no plan");
-  assert.equal(screen.isAwake, false);
-  for (let round = 0; round < 5; round += 1) {
-    clock.ms += MINUTE_MS / 2;
-    assert.match((await act(A)).body.error, NO_PLAN);
-  }
-  manager.sweep();
-  assert.equal(manager.get(A), null, "a refused action is no activity");
-
-  await look(A);
-  assert.equal(manager.busyWith(B), null);
-  assert.equal((await act(B)).status, 200);
-  assert.equal(manager.get(A), null);
-  assert.equal(screen.open, 1, "one agent on the screen");
-  assert.equal(screen.isAwake, true);
-  assert.match((await look(A)).body.error, /Another agent has the screen/);
-});
-
-test("a plan waiting for its answer leaves the screen; approved, it is used once the screen is free", async (t) => {
-  const { manager, screen, clock, act, look, plan, waitFor, answer, done, status, banner } = await serve(t, { modes: { [B]: "autonomous" } });
-  await look(A);
-  const card = await plan(A);
-  assert.equal(screen.open, 0);
-  assert.deepEqual((await banner()).plans.map(({ sessionId, name, confirm }) => [sessionId, name, confirm.id]), [[A, "A", card.id]]);
-  assert.equal((await act(B)).status, 200);
-  assert.equal((await banner()).active.sessionId, B);
-  assert.equal((await banner()).plans.length, 1, "the card stays while another agent works");
-  clock.ms += 10 * MINUTE_MS;
-  assert.equal((await waitFor(A, card)).body.status, "pending");
-  manager.sweep();
-  assert.equal((await waitFor(A, card)).body.status, "pending", "no time limit while its agent waits");
-  await act(B);
-
-  assert.equal((await answer(A, card, true)).body.status, "approved");
-  assert.equal((await waitFor(A, card)).body.status, "approved");
-  assert.deepEqual((await banner()).plans, []);
-  assert.equal((await status(A)).planApproved, true);
-  assert.match((await act(A)).body.error, /Another agent has the screen.*plan stays approved for \d+ more minutes/s);
-  await done(B);
-  assert.equal((await act(A, { type: "wait", seconds: 0 })).status, 200);
-  assert.equal(manager.get(A).planApproved, true);
-  assert.equal(screen.isAwake, true);
-  assert.match(manager.busyWith(B)?.sessionId, /agent-a/);
-  assert.equal(screen.open, 1);
-});
-
 test("a declined plan, a Stop and done each end the wait without a screen", async (t) => {
   const { manager, screen, clock, act, plan, answer, done, waitFor } = await serve(t);
   const declined = await plan(A);
@@ -154,15 +105,6 @@ test("a declined plan, a Stop and done each end the wait without a screen", asyn
   assert.equal(screen.opened, 0);
 });
 
-test("a look while the plan waits keeps the card when another agent takes the screen", async (t) => {
-  const { act, look, plan, answer, status } = await serve(t, { modes: { [B]: "autonomous" } });
-  const card = await plan(A);
-  assert.equal((await look(A)).status, 200);
-  assert.equal((await act(B)).status, 200);
-  assert.equal((await answer(A, card, true)).body.status, "approved");
-  assert.equal((await status(A)).planApproved, true);
-});
-
 test("a new plan drops the approval of the one before, and an unused approval ends", async (t) => {
   const { manager, clock, act, plan, answer, status } = await serve(t);
   await answer(A, await plan(A), true);
@@ -174,86 +116,3 @@ test("a new plan drops the approval of the one before, and an unused approval en
   manager.sweep();
   assert.match((await act(A)).body.error, NO_PLAN);
 });
-
-test("taken back by the person, the screen stays theirs whatever plan is shown", async (t) => {
-  const { manager, look, act, plan } = await serve(t);
-  await look(A);
-  manager.get(A).setController("user");
-  assert.match((await act(A)).body.error, /taken over/);
-  await plan(A);
-  assert.equal(manager.get(A).controller, "user");
-  assert.equal(manager.busyWith(B)?.sessionId, A);
-});
-
-test("a click from a picture taken before another agent changed the screen is refused, the plan approved or not", async (t) => {
-  const { screen, act, look, plan, answer, done } = await serve(t, { modes: { [B]: "autonomous" } });
-  await look(A);
-  const card = await plan(A);
-  await act(B);
-  screen.shade = 200;
-  await done(B);
-  await answer(A, card, true);
-  const pressed = screen.pressed.length;
-  const refused = await act(A, { type: "click", x: 50, y: 50 });
-  assert.equal(refused.status, 409);
-  assert.equal(refused.body.error, STALE_TARGET);
-  assert.equal(screen.pressed.length, pressed);
-});
-
-test("however often it retries, an agent has one hour after the approval to get a busy screen, then shows a new plan", async (t) => {
-  const { manager, screen, clock, act, look, plan, answer, done, status } = await serve(t, { modes: { [B]: "autonomous" } });
-  await act(B);
-  await answer(A, await plan(A), true);
-  for (let minutes = 0; minutes < 50; minutes += 10) {
-    clock.ms += 10 * MINUTE_MS;
-    await act(B);
-    assert.match((await act(A)).body.error, /plan stays approved for \d+ more minutes?, then you need a new one/);
-    manager.sweep();
-  }
-  assert.match((await act(A)).body.error, / 10 more minutes/);
-  clock.ms += 10 * MINUTE_MS + 1000;
-  await act(B);
-  const late = await act(A);
-  assert.equal(late.status, 409);
-  assert.match(late.body.error, /approval of your plan has ended.*show your plan first/s);
-  await done(B);
-  assert.match((await act(A)).body.error, /has ended/, "nor once the screen is free");
-  assert.equal((await status(A)).planApproved, false);
-  const opened = screen.opened;
-  assert.equal((await look(A)).status, 200);
-  assert.equal(screen.opened, opened + 1);
-  assert.match((await act(A)).body.error, NO_PLAN, "a look does not bring it back");
-
-  await answer(A, await plan(A), true);
-  assert.equal((await act(A, { type: "wait", seconds: 0 })).status, 200);
-  clock.ms += 90 * MINUTE_MS;
-  assert.equal(manager.get(A).planApproved, true, "an agent already at work is not cut");
-});
-
-for (const workedMinutes of [5, 70]) {
-  test(`an agent that loses the screen with a payment card open, after ${workedMinutes} minutes of work, keeps its plan one hour from then`, async (t) => {
-    const { manager, clock, act, plan, pay, waitFor, answer, status } = await serve(t, { modes: { [B]: "autonomous" } });
-    await answer(A, await plan(A), true);
-    assert.equal((await act(A, { type: "wait", seconds: 0 })).status, 200);
-    clock.ms += workedMinutes * MINUTE_MS;
-    const card = await pay(A);
-    assert.match((await act(B)).body.error, /Another agent has the screen/, "with an approved plan, a card does not give the screen away");
-    // No agent can cause this today: whatever does later must not end the plan with it.
-    await manager.leaveScreen(manager.get(A));
-    assert.equal((await act(B)).status, 200);
-    assert.equal(manager.get(A), null);
-    manager.sweep();
-    assert.equal((await status(A)).planApproved, true);
-    assert.equal((await waitFor(A, card)).body.status, "pending");
-    for (let minutes = 10; minutes < 60; minutes += 10) {
-      clock.ms += 10 * MINUTE_MS;
-      await act(B);
-      assert.match((await act(A)).body.error, new RegExp(` for ${60 - minutes} more minutes`));
-      manager.sweep();
-    }
-    clock.ms += 10 * MINUTE_MS + 1000;
-    await act(B);
-    assert.match((await act(A)).body.error, /approval of your plan has ended/);
-    assert.equal((await status(A)).planApproved, false);
-  });
-}

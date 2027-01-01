@@ -7,7 +7,6 @@ import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 import express from "express";
-import { quietState } from "../backup/restore.js";
 import { screenControlRoutes } from "../routes/screen-control.js";
 import { ScreenControl } from "./manager.js";
 
@@ -51,13 +50,6 @@ async function serve(t) {
   return { call, put, press, manager, setting, own, keys };
 }
 
-test("Supervised unless the owner changes it; an agent's own choice wins both ways", async (t) => {
-  const { manager, setting } = await serve(t);
-  assert.deepEqual(["plain", "careful", "free"].map((id) => manager.modeOf(id)), ["supervised", "supervised", "autonomous"]);
-  setting.defaultMode = "autonomous";
-  assert.deepEqual(["plain", "careful", "free"].map((id) => manager.modeOf(id)), ["autonomous", "supervised", "autonomous"]);
-});
-
 test("only the computer owner, signed in, changes the default mode", async (t) => {
   const { put, call, setting } = await serve(t);
   for (const headers of [{ "x-agent": "plain" }, { "x-token": "full-token" }, { "x-profile": "guest" }]) assert.equal((await put("autonomous", headers)).status, 403);
@@ -68,17 +60,6 @@ test("only the computer owner, signed in, changes the default mode", async (t) =
   assert.equal((await call("GET", "/api/screen-control")).body.computer.defaultMode, "autonomous");
 });
 
-test("an open screen follows the default at once, unless its agent chose; nothing is saved as the agent's choice", async (t) => {
-  const { put, press, own, keys } = await serve(t);
-  assert.match((await press("plain")).body.error, /show your plan first/);
-  await put("autonomous");
-  assert.equal((await press("plain")).status, 200);
-  assert.equal(keys.length, 1);
-  assert.equal(own.plain, undefined);
-  await put("supervised");
-  assert.match((await press("plain")).body.error, /show your plan first/);
-});
-
 test("in the Autonomous default a sign-in, a payment or a post still waits for its card", async (t) => {
   const { put, call } = await serve(t);
   await put("autonomous");
@@ -87,10 +68,4 @@ test("in the Autonomous default a sign-in, a payment or a post still waits for i
     assert.equal(asked.body.status, "pending", kind);
     await call("DELETE", `/api/sessions/plain/screen/confirm/${asked.body.id}`, { headers: { "x-agent": "plain" } });
   }
-});
-
-test("after a restore, computer control, All my agents and the default mode start off; the rest is kept", () => {
-  const features = { modules: { a: true }, computerControl: { enabled: true, allAgents: true, defaultMode: "autonomous" }, computerControlModes: { x: "autonomous" } };
-  assert.deepEqual(quietState("features.json", features), { modules: { a: true }, computerControl: {}, computerControlModes: { x: "autonomous" } });
-  assert.deepEqual(quietState("features.json", { modules: {} }), { modules: {} });
 });

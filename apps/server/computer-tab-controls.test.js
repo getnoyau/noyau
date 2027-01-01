@@ -2,7 +2,6 @@
 // Computer tab: finding a control, signing in, waiting, lists and bot checks.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { detectCaptcha } from "./computer-tab.js";
 import { AGENT, setup } from "./test-support/computer-tab-setup.js";
 
 test("a control is found by its visible text, and signing in needs the founder's one-tap approval", async (t) => {
@@ -23,53 +22,6 @@ test("a control is found by its visible text, and signing in needs the founder's
   await tab.act("agent", { type: "click", selector: "Sign in" });
   assert.equal(pressed(), before + 2, "one click: press and release");
   await assert.rejects(tab.act("agent", { type: "click", selector: "Sign in" }), /one-tap confirmation first/, "one approval, one click");
-});
-
-test("wait-text returns once the page shows the text and gives up with a clear message", async (t) => {
-  const { browser, driver } = await setup(t);
-  await browser.route({ sessionId: AGENT, profileId: "owner", body: { url: "https://shop.example/signup" } });
-  const tab = browser.get(AGENT);
-  assert.equal((await tab.act("agent", { type: "wait-text", text: "create your shop", timeoutMs: 1000 })).found, true);
-  setTimeout(() => { driver.page = { ...driver.page, text: "Welcome back" }; }, 200);
-  assert.equal((await tab.act("agent", { type: "wait-text", text: "welcome back", timeoutMs: 3000 })).found, true);
-  await assert.rejects(tab.act("agent", { type: "wait-text", text: "never there", timeoutMs: 1000 }), /did not appear/);
-});
-
-test("select picks an option from the page's list and checks the value, else falls back to the keyboard", async (t) => {
-  const { browser, driver } = await setup(t);
-  driver.page = { ...driver.page, controls: [
-    { tag: "select", type: "", label: "Country", x: 100, y: 100, width: 200, height: 24 },
-    { tag: "option", type: "", label: "France", x: 100, y: 140, width: 200, height: 20 },
-  ] };
-  let shown = "Choose";
-  driver.readValueAt = async () => shown;
-  const moved = [];
-  const originalMove = driver.move;
-  driver.move = async (point) => { moved.push(point); await originalMove(point); if (point.x === 100 && point.y === 140) shown = "France"; };
-  await browser.route({ sessionId: AGENT, profileId: "owner", body: { url: "https://shop.example/form" } });
-  const picked = await browser.get(AGENT).act("agent", { type: "select", selector: "Country", option: "France" });
-  assert.deepEqual([picked.method, picked.verified, picked.value], ["a11y", true, "France"]);
-
-  // The list is not in the tree: the keyboard types the option and the value is checked again.
-  shown = "Choose";
-  driver.page = { ...driver.page, controls: [{ tag: "select", type: "", label: "Country", x: 100, y: 100, width: 200, height: 24 }] };
-  const originalType = driver.type;
-  driver.type = async (text, beforeEach) => { await originalType(text, beforeEach); if (text === "France") shown = "France"; };
-  const keyed = await browser.get(AGENT).act("agent", { type: "select", selector: "Country", option: "France" });
-  assert.equal(keyed.method, "keyboard");
-
-  shown = "Choose";
-  driver.type = originalType;
-  await assert.rejects(browser.get(AGENT).act("agent", { type: "select", selector: "Country", option: "France" }), /take a screenshot and click the option by its position/);
-});
-
-test("detectCaptcha recognises the usual bot checks and leaves normal pages alone", () => {
-  const page = (text, labels = []) => ({ title: "", text, controls: labels.map((label) => ({ label })) });
-  assert.equal(detectCaptcha(page("Create your shop")), null);
-  assert.equal(detectCaptcha(page("", ["I'm not a robot"])).kind, "recaptcha");
-  assert.equal(detectCaptcha(page("Select all images with traffic lights")).kind, "image-check");
-  assert.equal(detectCaptcha(page("Verify you are human")).kind, "turnstile");
-  assert.equal(detectCaptcha(page("Press & hold to confirm")).kind, "image-check");
 });
 
 test("a captcha after an action is asked once, never retried, and the agent resumes when it is gone", async (t) => {

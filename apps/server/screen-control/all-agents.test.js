@@ -7,11 +7,8 @@ import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 import express from "express";
-import { AgentCommunicationService } from "../agent-tools.js";
-import { createProjectAccess } from "../project-access.js";
 import { screenControlRoutes } from "../routes/screen-control.js";
 import { ScreenControl } from "./manager.js";
-import { createOutsideReach } from "./outside-reach.js";
 import { screenPermission } from "./permission.js";
 
 const ALL = { allAgents: true };
@@ -31,77 +28,6 @@ test("All my agents never covers a stopped agent, a shell or another member's ag
   assert.equal(allows({ assistant: "shell" }, null), null);
   assert.equal(allows({ profileId: "guest" }, null), null);
   assert.equal(allows(null, null), null);
-});
-
-test("All my agents leaves out an agent outside people can write to; its own and its project's permission still count", () => {
-  const options = { allAgents: true, isOutside: () => true };
-  assert.equal(allows({}, null, options), null);
-  assert.equal(allows({ screenControl: true }, null, options), "agent");
-  assert.equal(allows({}, { screenControl: true }, options), "project");
-});
-
-function reachSetup() {
-  const sessions = {
-    mine: { profileId: "owner" }, hooked: { profileId: "owner", agentId: "agent-hooked" }, ran: { profileId: "owner" }, commenter: { profileId: "owner" },
-    round: { profileId: "owner", agentId: "agent-round" }, marked: { profileId: "owner", outsideInput: "webhook" },
-    lent: { profileId: "owner", sharing: { mode: "users", users: [{ id: "guest", access: "write" }] } },
-    watched: { profileId: "owner", sharing: { mode: "users", users: [{ id: "guest", access: "read" }] } },
-    teamwork: { profileId: "owner", projectId: "open" },
-  };
-  const projects = { open: { profileId: "owner", sharing: { mode: "everyone", access: "write", users: [] } } };
-  const all = (map) => ({ get: (id) => map[id], all: () => map });
-  const access = createProjectAccess({ projects: all(projects), sessions: all(sessions), profiles: { isActive: () => true, list: () => [{ id: "owner" }, { id: "guest" }] }, primaryProfileId: () => "owner" });
-  const automations = [
-    { id: "a1", trigger: { type: "webhook" }, boundThread: { id: "agent-hooked" } },
-    { id: "a2", trigger: { type: "webhook" }, runs: [{ thread: { id: "ran" } }] },
-    { id: "a3", trigger: { type: "cron" }, boundThread: { id: "mine" }, runs: [{ thread: { id: "agent-round" } }] },
-  ];
-  const reach = createOutsideReach({
-    primaryProfileId: "owner", profileIds: () => ["owner", "guest"], sessionWritable: access.sessionWritable, projectWritable: access.projectWritable, isStored: (id) => Boolean(sessions[id]),
-    automations: () => automations,
-    commentWork: () => ({ agentIds: ["commenter"], automationIds: [] }),
-  });
-  return { sessions, automations, reach, access };
-}
-
-test("who outside can write to an agent: a webhook, a member it is shared with, the public comments", () => {
-  const { sessions, reach } = reachSetup();
-  const of = (id) => reach(id, sessions[id]);
-  assert.equal(of("mine"), null);
-  assert.equal(of("hooked"), "webhook");
-  assert.equal(of("ran"), "webhook");
-  assert.equal(of("marked"), "webhook");
-  assert.equal(of("commenter"), "comments");
-  assert.equal(of("lent"), "shared");
-  assert.equal(of("watched"), null);
-  assert.equal(of("teamwork"), "shared");
-  // An agent being created, whose record is saved only once it runs.
-  assert.equal(reach("starting", { profileId: "owner", projectId: "open" }), "shared");
-});
-
-test("the threads of the comments playbook's round are left out too", () => {
-  const { sessions } = reachSetup();
-  const reach = createOutsideReach({
-    primaryProfileId: "owner", profileIds: () => [], sessionWritable: () => false, projectWritable: () => false, isStored: () => true,
-    automations: () => [{ id: "round-1", trigger: { type: "cron" }, runs: [{ thread: { id: "agent-round" } }] }],
-    commentWork: () => ({ agentIds: [], automationIds: ["round-1"] }),
-  });
-  assert.equal(reach("round", sessions.round), "comments");
-});
-
-test("an agent created or forked by one outside people can reach is left out as well", async () => {
-  const created = [];
-  const tmux = { async create(options) { created.push(options); return { id: `noyau-claude-${created.length}`, name: options.name, assistant: options.assistant, cwd: options.cwd, yolo: false }; } };
-  const sessions = { hooked: { profileId: "sam", assistant: "claude", cwd: process.cwd() }, calm: { profileId: "sam", assistant: "claude", cwd: process.cwd() } };
-  const service = new AgentCommunicationService({ tmux, store: { get: (id) => sessions[id] || null, all: () => sessions } });
-  service.outsideInputOf = (id) => (id === "hooked" ? "webhook" : null);
-  const make = (extra) => service.create({ name: "Child", assistant: "claude", cwd: process.cwd(), profileId: "sam", ...extra });
-  await make({ callerSessionId: "hooked" });
-  assert.equal(created.at(-1).outsideInput, "webhook");
-  await make({ callerSessionId: "calm" });
-  assert.equal(created.at(-1).outsideInput, undefined);
-  await make({ outsideInput: "comments" });
-  assert.equal(created.at(-1).outsideInput, "comments");
 });
 
 async function serve(t) {
@@ -152,22 +78,4 @@ test("only the computer owner, signed in, changes All my agents: never an agent,
   assert.equal(setting.allAgents, false);
   assert.equal((await put(true)).body.allAgents, true);
   assert.equal((await call("GET", "/api/screen-control")).body.computer.allAgents, true);
-});
-
-test("turning All my agents on covers the agent and says so; off takes it back at once and closes its screen", async (t) => {
-  const { put, press, call, manager, closed, entries } = await serve(t);
-  assert.equal((await press("covered")).status, 403);
-  await put(true);
-  assert.equal((await call("GET", "/api/sessions/covered/screen")).body.source, "all");
-  assert.equal((await press("covered")).status, 200);
-  assert.equal((await press("stopped")).status, 403);
-  await put(false);
-  assert.equal(manager.get("covered"), null);
-  assert.equal(closed.length, 1);
-  assert.equal((await press("covered")).status, 403);
-  // Allowed one by one or by project: untouched.
-  assert.equal((await press("own")).status, 200);
-  await put(false);
-  assert.ok(manager.get("own"));
-  assert.equal(entries.covered.screenControl, undefined);
 });

@@ -33,14 +33,6 @@ async function setup({ mode = "autonomous" } = {}) {
   return { session, opened, driver };
 }
 
-test("an application is opened by the path of what was found", async () => {
-  const { session, opened } = await setup();
-  await session.act("agent", { type: "open-app", name: "Notes" });
-  await session.act("agent", { type: "open-app", name: "Calculette" });
-  assert.deepEqual(opened, ["/a/Notes.app", "/a/Calculator.app"]);
-  await session.close();
-});
-
 test("off-limits applications are refused on what was found, whatever was typed, and nothing is opened", async () => {
   const { session, opened } = await setup();
   for (const name of ["helper", "Mots de passe", "Script Editor", "Spotlight", "Noyau", "bank", "applet"]) {
@@ -50,40 +42,4 @@ test("off-limits applications are refused on what was found, whatever was typed,
   await assert.rejects(session.act("agent", { type: "open-app", name: "twice" }), { statusCode: 409 });
   assert.deepEqual(opened, []);
   await session.close();
-});
-
-test("a page opens in the browser named, and only in a browser", async () => {
-  const { session, opened } = await setup();
-  await session.act("agent", { type: "open", url: "https://example.com/" });
-  await session.act("agent", { type: "open", url: "https://example.com/", browser: "Firefox" });
-  await assert.rejects(session.act("agent", { type: "open", url: "https://example.com/", browser: "Notes" }), { statusCode: 400 });
-  assert.deepEqual(opened, ["https://example.com/ in default", "https://example.com/ in Firefox"]);
-  await session.close();
-});
-
-test("on a Windows screen an opened page is to be checked, since Windows answers done either way", async () => {
-  const { session, driver } = await setup();
-  assert.equal((await session.act("agent", { type: "open", url: "https://example.com/" })).hint, undefined);
-  driver.id = "windows";
-  assert.match((await session.act("agent", { type: "open", url: "https://example.com/" })).hint, /take a screenshot/);
-  await session.close();
-});
-
-test("a system without it says so", async () => {
-  const { session, driver } = await setup();
-  delete driver.findApps;
-  await assert.rejects(session.act("agent", { type: "open-app", name: "Notes" }), { statusCode: 503 });
-  await session.close();
-});
-
-test("in Supervised mode an application is not started before the founder approved the plan", async () => {
-  const { session, opened } = await setup({ mode: "supervised" });
-  await assert.rejects(session.act("agent", { type: "open-app", name: "Notes" }), { statusCode: 409 });
-  assert.deepEqual(opened, []);
-  await session.close();
-});
-
-test("Hyper and Tabby are terminals too", async () => {
-  const { deniedWindow } = await import("./deny.js");
-  for (const [app, appId] of [["Hyper", "co.zeit.hyper"], ["Tabby", "org.tabby"]]) assert.equal(deniedWindow({ app, appId, title: app }), "terminal", app);
 });

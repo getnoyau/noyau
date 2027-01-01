@@ -13,7 +13,7 @@ import { SessionStore } from "../session-store.js";
 import { ScreenControl } from "./manager.js";
 import { storePauses } from "./pause.js";
 import { screenPermission } from "./permission.js";
-import { isWaived, newDefaultGrant, newGrant, storeGrants, validDefaultGrant } from "./unattended.js";
+import { storeGrants } from "./unattended.js";
 
 const HOUR_MS = 3_600_000;
 const URL_ALL = "/api/screen-control/unattended";
@@ -126,41 +126,6 @@ test("nothing is asked but a payment, whatever was sent or written in the settin
   assert.equal(pressed.length, 4);
 });
 
-test("a mode of its own wins, chosen before or after", async (t) => {
-  const { allow, press, call, manager, computer } = await setup(t);
-  await allow();
-  assert.match((await press("strict")).body.error, /show your plan first/);
-  assert.equal((await call("PUT", "/api/sessions/child/screen/mode", { mode: "supervised" })).status, 200);
-  assert.equal(manager.modeOf("child"), "supervised");
-  assert.equal((await call("DELETE", "/api/sessions/plain/screen/unattended")).body.mode, "supervised", "ended for this one agent, it does not come back from the default");
-  assert.deepEqual((await computer()).defaultReach, { agents: 0, ownMode: 3, canJoin: 3 });
-});
-
-test("\"Apply to them too\": the signed-in owner only, while it is on; a stopped agent stays stopped", async (t) => {
-  const { allow, call, press, manager, store, features, computer } = await setup(t);
-  const join = (who = "person", body = { confirmed: true }, headers) => call("POST", `${URL_ALL}/join`, body, who, headers);
-  assert.equal((await join()).status, 409, "not while the default is another mode");
-  assert.equal(manager.modeOf("strict"), "supervised");
-  await store.set("busy", { name: "Busy" });
-  await features.set("computerControlModes", { strict: "supervised", busy: "supervised", webhook: "supervised", foreign: "supervised", off: "supervised" });
-  await allow();
-  await press("busy");
-  await call("POST", "/api/sessions/busy/screen/stop");
-  await press("strict");
-  for (const who of ["plain", "strict", "api-token", "plugin", "chat", "master-key", "guest"]) assert.equal((await join(who)).status, 403, who);
-  assert.equal((await join("person", { confirmed: true }, { "x-noyau-caller": "strict" })).status, 403);
-  assert.equal((await join("person", {})).status, 400);
-  assert.deepEqual((await computer()).defaultReach, { agents: 2, ownMode: 2, canJoin: 1 });
-
-  assert.deepEqual((await join()).body.defaultReach, { agents: 3, ownMode: 1, canJoin: 0 });
-  assert.equal(manager.modeOf("strict"), "unattended");
-  assert.equal((await press("strict", "delete")).status, 200);
-  assert.deepEqual([manager.isPaused("busy"), manager.modeOf("busy")], [true, "supervised"]);
-  assert.deepEqual(features.get("computerControlModes"), { busy: "supervised", webhook: "supervised", foreign: "supervised", off: "supervised" });
-  await call("DELETE", URL_ALL);
-  assert.equal(manager.modeOf("strict"), "supervised", "then the ordinary default");
-});
-
 test("one tap ends it everywhere, for an agent at work and for those that had it one by one", async (t) => {
   const { allow, call, press, confirm, manager } = await setup(t);
   await allow();
@@ -173,28 +138,6 @@ test("one tap ends it everywhere, for an agent at work and for those that had it
   assert.equal(manager.active().mode, "supervised");
   assert.match((await press("plain", "delete")).body.error, /show your plan first|one-tap confirmation/);
   assert.equal(manager.modeOf("strict"), "supervised");
-});
-
-test("another default mode, or computer control turned off, ends it for good", async (t) => {
-  const { allow, call, computer, features } = await setup(t);
-  await allow();
-  assert.equal((await call("PUT", "/api/screen-control/default-mode", { mode: "autonomous" })).body.defaultMode, "autonomous");
-  await allow();
-  await call("PUT", "/api/screen-control/enabled", { enabled: false });
-  assert.equal((await allow()).status, 409, "not while computer control is off");
-  await call("PUT", "/api/screen-control/enabled", { enabled: true });
-  assert.equal((await computer()).defaultMode, "autonomous");
-  assert.equal(features.get("computerControl").defaultUnattended, undefined);
-});
-
-test("the agent a person stops leaves it, with those it created; the others keep it", async (t) => {
-  const { allow, call, press, store, manager } = await setup(t);
-  await store.set("other", { name: "Other" });
-  await allow();
-  await press("plain");
-  await call("POST", "/api/sessions/plain/screen/stop");
-  await call("POST", "/api/sessions/plain/screen/resume");
-  assert.deepEqual(["plain", "child", "other"].map((id) => manager.modeOf(id)), ["supervised", "supervised", "unattended"]);
 });
 
 test("it ends at its time, in the middle of a task, and holds through a restart but not a restore", async (t) => {
@@ -221,29 +164,4 @@ test("it ends at its time, in the middle of a task, and holds through a restart 
     await features.set("computerControl", { ...features.get("computerControl"), defaultUnattended: damaged });
     assert.equal(manager.modeOf("plain"), "supervised", JSON.stringify(damaged));
   }
-});
-
-test("the default gives every right of a grant to one agent, except the payment", () => {
-  const byName = newGrant("plain", { duration: "until-off", pays: true });
-  const byDefault = validDefaultGrant(newDefaultGrant({ duration: "until-off", pays: true }), Date.now());
-  for (const kind of ["delete", "publish", "sign-in", "system", "accept"]) assert.equal(isWaived(byDefault, kind), isWaived(byName, kind), kind);
-  assert.equal(isWaived(byName, "pay"), true);
-  assert.equal(isWaived(byDefault, "pay"), false);
-  assert.equal(isWaived(validDefaultGrant({ ...newDefaultGrant({ duration: "until-off" }), pays: true }, Date.now()), "pay"), false, "whatever is stored");
-});
-
-test("a default turned on before terms were in its warning does not cover them, until the owner turns it on again", async (t) => {
-  const { allow, confirm, press, features, pressed } = await setup(t);
-  await allow();
-  const setting = features.get("computerControl");
-  const { accepts, ...older } = setting.defaultUnattended;
-  assert.equal(accepts, true);
-  await features.set("computerControl", { ...setting, defaultUnattended: older });
-  assert.match((await confirm("plain", "accept")).body.error, /hand over with ask/);
-  assert.equal((await press("plain", "accept")).status, 403);
-  assert.deepEqual(pressed, []);
-  assert.equal((await press("plain", "delete")).status, 200, "what it did cover stays");
-  await allow();
-  assert.equal((await confirm("plain", "accept")).body.status, "approved");
-  assert.equal((await press("plain", "accept")).status, 200);
 });

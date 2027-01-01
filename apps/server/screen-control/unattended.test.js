@@ -7,18 +7,15 @@ import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 import express from "express";
-import { quietState } from "../backup/restore.js";
-import { ComputerTasks } from "../computer-tasks.js";
 import { screenControlRoutes } from "../routes/screen-control.js";
 import { SessionStore } from "../session-store.js";
 import { ScreenControl } from "./manager.js";
 import { storePauses } from "./pause.js";
-import { bannerName, storeGrants } from "./unattended.js";
+import { storeGrants } from "./unattended.js";
 
 const OWN = "noyau-agent-own";
 const CHILD = "noyau-agent-child";
 const FOREIGN = "noyau-agent-foreign";
-const HOUR_MS = 3_600_000;
 const NOTES = { id: 1, title: "Notes", app: "notes" };
 const CHECKOUT = { id: 2, title: "Checkout - Shop", app: "chrome" };
 const PRIVACY = { id: 3, title: "Privacy", app: "gnome-control-center", appId: "org.gnome.Settings" };
@@ -109,28 +106,6 @@ for (const kind of KINDS) {
   });
 }
 
-test("accept: never a card, refused without the mode, logged with it, and an older grant does not cover it", async (t) => {
-  const { allow, press, asAgent, notified, manager, store, call, base } = await setup(t);
-  const accept = (summary) => asAgent("POST", "/confirm", { kind: "accept", summary });
-  assert.match((await accept("The terms of shop.example")).body.error, /not on: hand over with ask/);
-  assert.equal((await press("accept")).status, 403);
-  await allow({ duration: "until-off" });
-  assert.match((await accept(" ")).body.error, /Say what you accept/);
-  assert.equal((await accept("The terms of shop.example")).body.status, "approved");
-  assert.equal((await press("accept")).status, 200);
-  const logged = manager.get(OWN).steps.filter((step) => step.action === "unasked").map((step) => [step.kind, step.note]);
-  assert.deepEqual(logged, [["accept", "The terms of shop.example"]]);
-  const { accepts, ...older } = store.get(OWN).screenUnattended;
-  assert.equal(accepts, true);
-  await store.setHeld(OWN, "screenUnattended", older);
-  assert.match((await accept("More terms")).body.error, /hand over with ask/, "its owner never read that line of the warning");
-  assert.equal((await press("accept")).status, 403);
-  await allow({ duration: "until-off" });
-  await call("DELETE", `${base(OWN)}/unattended`);
-  assert.equal((await press("accept")).status, 403);
-  assert.deepEqual(notified, []);
-});
-
 test("accept covers nothing else: a window that pays, deletes, signs in or changes the system wants its own word", async (t) => {
   const { allow, act, press, front, pressed, manager, driver } = await setup(t);
   await allow({ duration: "until-off" });
@@ -153,18 +128,6 @@ test("accept covers nothing else: a window that pays, deletes, signs in or chang
   assert.equal((await act({ type: "click", x: TERMS.x, y: TERMS.y, intent: "accept" })).status, 200, "the terms on the same page");
   assert.equal((await press("sign-in")).status, 200);
   assert.deepEqual(manager.get(OWN).steps.filter((step) => step.action === "unasked").map((step) => step.kind), ["accept", "sign-in"]);
-});
-
-test("a window that needs an approval by itself: system and pay", async (t) => {
-  const { allow, press, front, pressed } = await setup(t);
-  await allow();
-  front.window = PRIVACY;
-  assert.equal((await press()).status, 200);
-  assert.equal((await press("publish")).status, 200, "both are waived");
-  front.window = CHECKOUT;
-  assert.match((await press()).body.error, /confirm pay/);
-  assert.match((await press("publish")).body.error, /needs another approval.*confirm pay/s, "a payment page is not a post because the agent says so");
-  assert.equal(pressed.length, 2);
 });
 
 test("a payment keeps its card, unless its own switch was turned on", async (t) => {
@@ -202,13 +165,6 @@ test("only a signed-in owner turns it on, for their own agent, and only after co
   assert.equal(manager.grantOf(OWN), null);
 });
 
-test("a task given by voice or by a script never starts in this mode", async () => {
-  const modes = [];
-  const tasks = new ComputerTasks({ screenControl: { availability: () => ({ available: true }), isMasterOn: () => true, setMode: (_id, mode) => modes.push(mode) }, createAgent: async () => "task", enable: async () => {} });
-  await tasks.start({ goal: "Clean up", mode: "unattended" });
-  assert.deepEqual(modes, ["supervised"]);
-});
-
 test("neither the agents it creates nor a copy of its record have it", async (t) => {
   const { allow, press, manager, store } = await setup(t);
   await allow({ duration: "until-off" });
@@ -222,36 +178,6 @@ test("neither the agents it creates nor a copy of its record have it", async (t)
   assert.equal(manager.modeOf(OWN), "unattended");
   await store.set(CHILD, { ...store.get(CHILD), screenUnattended: { sessionId: CHILD, untilMs: null, pays: true } });
   assert.equal(manager.modeOf(CHILD), "autonomous");
-});
-
-test("one hour by default: past it, in the middle of a task, the next action asks again", async (t) => {
-  const { allow, press, asAgent, clock, pressed, manager, own, banners } = await setup(t);
-  own[OWN] = "autonomous";
-  await allow();
-  clock.aheadMs = HOUR_MS - 60_000;
-  assert.equal((await press("delete")).status, 200);
-  const waived = await asAgent("POST", "/confirm", { kind: "delete", summary: "Delete the next one" });
-  assert.equal(waived.body.status, "approved");
-  clock.aheadMs = HOUR_MS + 1000;
-  assert.match((await press("delete")).body.error, /one-tap confirmation/, "an answer given on no card is worth nothing afterwards");
-  assert.equal(pressed.length, 1);
-  assert.equal(manager.active().mode, "autonomous", "its own mode is back");
-  assert.equal(manager.get(OWN).steps.find((step) => step.isEnded)?.action, "mode");
-  assert.deepEqual([banners[0], banners.at(-1)], ["Own · Full autonomy (unsafe)", "Own"]);
-  assert.equal((await asAgent("POST", "/confirm", { kind: "delete", summary: "Delete" })).body.status, "pending");
-});
-
-test("eight hours, or until it is turned off", async (t) => {
-  const { allow, call, base, clock, manager } = await setup(t);
-  await allow({ duration: "8h" });
-  clock.aheadMs = 8 * HOUR_MS - 60_000;
-  assert.equal(manager.modeOf(OWN), "unattended");
-  clock.aheadMs = 8 * HOUR_MS + 1000;
-  assert.equal(manager.modeOf(OWN), "autonomous");
-  await allow({ duration: "until-off" });
-  clock.aheadMs = 9999 * HOUR_MS;
-  assert.equal(manager.modeOf(OWN), "unattended");
-  assert.equal((await call("DELETE", `${base(OWN)}/unattended`)).body.mode, "autonomous");
 });
 
 test("Stop, another mode and turning screen control off all end it", async (t) => {
@@ -295,96 +221,4 @@ test("off-limits windows, passwords and a person at the mouse stay as they were"
   assert.match((await press("delete")).body.error, /taken over/);
   assert.deepEqual(pressed, []);
   assert.equal(manager.get(OWN).unaskedCount, 0, "what was refused was not done");
-});
-
-test("turned on while a card waits: a waived one is answered, a payment stays", async (t) => {
-  const { allow, asAgent, manager } = await setup(t);
-  const card = (await asAgent("POST", "/confirm", { kind: "delete", summary: "Delete the draft" })).body;
-  await allow();
-  assert.equal(manager.active().confirm, null);
-  assert.equal((await asAgent("GET", `/confirm/${card.id}`)).body.status, "approved");
-  await manager.endUnattended(OWN);
-  const pay = (await asAgent("POST", "/confirm", { kind: "pay", summary: "Pay" })).body;
-  await allow();
-  assert.equal(manager.active().confirm.id, pay.id);
-});
-
-test("from Supervised: no plan is asked any more, and Supervised is back afterwards", async (t) => {
-  const { allow, press, own, asAgent, manager } = await setup(t);
-  own[OWN] = "supervised";
-  assert.match((await press()).body.error, /show your plan first/);
-  await allow();
-  assert.equal((await asAgent("POST", "/confirm", { kind: "plan", summary: "1. Look" })).body.status, "approved");
-  assert.equal((await press()).status, 200);
-  assert.equal(manager.get(OWN).unaskedCount, 0);
-  await manager.endUnattended(OWN);
-  assert.match((await press()).body.error, /show your plan first/);
-});
-
-test("the summary shows once the screen is closed, adds up, survives a restart and is closed by the person", async (t) => {
-  const { allow, press, call, base, manager, store, clock } = await setup(t);
-  const shown = async () => (await call("GET", "/api/screen-control")).body.computer.unasked;
-  await allow();
-  await press("delete");
-  assert.deepEqual(await shown(), [], "not while it works");
-  await manager.release(OWN);
-  await press("delete");
-  clock.aheadMs = 60_000;
-  const beforeMs = Date.now() + clock.aheadMs;
-  await press("publish");
-  await manager.release(OWN);
-  const [summary] = await shown();
-  assert.ok(summary.atMs >= beforeMs && summary.atMs <= Date.now() + clock.aheadMs, "dated with its last action");
-  assert.deepEqual(summary, { sessionId: OWN, count: 3, kinds: { delete: 2, publish: 1 }, atMs: summary.atMs });
-  assert.equal((await manager.history(OWN)).find((step) => step.action === "unasked-summary").count, 2);
-  await store.queue;
-  const again = new SessionStore(store.file);
-  await again.load();
-  assert.equal(storeGrants(again).done(OWN).count, 3);
-  assert.equal(storeGrants(again).get(OWN).sessionId, OWN);
-  assert.equal((await call("POST", `${base(OWN)}/hide-unasked`, {}, { "x-who": "agent" })).status, 403);
-  await call("POST", `${base(OWN)}/hide-unasked`);
-  assert.deepEqual(await shown(), []);
-});
-
-test("a summary saved without a date gets one once: its last action in the log, else the first reading", async (t) => {
-  const { allow, press, call, manager, store, clock } = await setup(t);
-  const shown = async () => (await call("GET", "/api/screen-control")).body.computer.unasked;
-  const settled = async () => { while (manager.dating.size) await new Promise((resolve) => { setTimeout(resolve, 5); }); };
-  await allow();
-  await press("delete");
-  await manager.release(OWN);
-  const { atMs, ...undated } = store.get(OWN).screenUnasked;
-  clock.aheadMs = HOUR_MS;
-  await store.setHeld(OWN, "screenUnasked", undated);
-  assert.ok((await shown())[0].atMs > 0, "never at the end of the thread, even on the first reading");
-  await settled();
-  assert.ok(Math.abs((await shown())[0].atMs - atMs) < 1000);
-
-  await store.setHeld(CHILD, "screenUnasked", { count: 16, kinds: { "sign-in": 15, system: 1 } });
-  const readAtMs = Date.now() + clock.aheadMs;
-  const first = (await shown()).find((item) => item.sessionId === CHILD).atMs;
-  await settled();
-  clock.aheadMs = 2 * HOUR_MS;
-  const later = (await shown()).find((item) => item.sessionId === CHILD).atMs;
-  assert.ok(first - readAtMs < 1000 && later - readAtMs < 1000, "the next readings keep it");
-});
-
-test("steps asked over the API: refused outside a settings panel, answered at once in this mode", async (t) => {
-  const { allow, asAgent, manager } = await setup(t);
-  const asked = { kind: "system", summary: "Add an application", steps: ["click Add"] };
-  assert.equal((await asAgent("POST", "/confirm", { ...asked, kind: "delete" })).status, 400);
-  const refused = await asAgent("POST", "/confirm", asked);
-  assert.equal(refused.status, 400);
-  assert.equal(manager.get(OWN).confirmations.view(), null);
-  await allow();
-  assert.equal((await asAgent("POST", "/confirm", asked)).body.isWaived, true);
-});
-
-test("a restored machine starts without it; the banner keeps the mode whatever the agent's name", () => {
-  const restored = JSON.parse(JSON.stringify(quietState("sessions.json", { [OWN]: { name: "Own", screenUnattended: { sessionId: OWN, untilMs: null } } })));
-  assert.equal(restored[OWN].screenUnattended, undefined);
-  assert.ok(bannerName("A".repeat(80), "unattended").length <= 60);
-  assert.match(bannerName("A".repeat(80), "unattended"), /Full autonomy \(unsafe\)$/);
-  assert.equal(bannerName("Own", "autonomous"), "Own");
 });

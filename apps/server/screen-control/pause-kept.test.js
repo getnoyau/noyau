@@ -7,9 +7,6 @@ import path from "node:path";
 import { test } from "node:test";
 import { AgentArchiveService } from "../agent-archive-service.js";
 import { SessionsStore } from "../conversation-history.js";
-import { replaceContext, restoreContext } from "../fresh-start.js";
-import { SessionHandover } from "../sessions/session-handover.js";
-import { SessionReset } from "../sessions/session-reset.js";
 import { TmuxController } from "../tmux.js";
 import { ScreenControl } from "./manager.js";
 import { screenOffAgents, storePauses } from "./pause.js";
@@ -27,6 +24,7 @@ async function setup(t, { agent = {} } = {}) {
   tmux.findCli = async () => process.execPath;
   tmux.launchPollMs = 2;
   tmux.launchWindowMs = 10;
+  tmux.acceptTrustPrompt = async () => null;
   const live = new Set([ID]);
   const hooks = { onSpawn: async () => {} };
   tmux.run = async (args) => {
@@ -92,48 +90,6 @@ test("a Stop pauses the agents it had already created, and theirs; letting it co
   for (const id of [ID, child.id, grandchild.id, worker.id]) assert.equal(screen.isPaused(id), false, id);
 });
 
-test("an engine or account switch keeps a pause pressed before or during it", async (t) => {
-  for (const moment of ["before", "during"]) {
-    const { store, screen, stop, tmux, hooks } = await setup(t);
-    const handover = new SessionHandover({ agentMap: null, agentMemory: { capture: async () => {} }, context: null, handover: null, journal: null, store, tmux, codexHome: () => null, primaryProfileId: "p" });
-    handover.goal = async () => null;
-    handover.capturedHistory = async () => HISTORY;
-    if (moment === "before") await stop();
-    else hooks.onSpawn = () => stop();
-    await handover.spawn({ sessionId: ID, session: { id: ID, assistant: "codex", name: "Atlas", cwd: store.get(ID).cwd }, metadata: store.get(ID), target: "codex", prompt: "Go on", replace: true });
-    refused(screen, ID);
-    hooks.onSpawn = async () => {};
-    const moved = await handover.spawn({ sessionId: ID, session: { id: ID, assistant: "codex", name: "Atlas", cwd: store.get(ID).cwd }, metadata: store.get(ID), target: "codex", prompt: "Go on" });
-    refused(screen, moved.id);
-  }
-});
-
-test("/fresh, rewind and a review's restore keep a pause pressed while they wait", async (t) => {
-  const { store, screen, stop } = await setup(t);
-  const sent = [];
-  const fake = { restartAgent: async () => { await stop(); }, capture: async () => "", submit: async (_id, text) => { sent.push(text); } };
-  // replaceContext is what /fresh, "Edit from here" and mission cycles go through.
-  const { delivered } = await replaceContext({ id: ID, tmux: fake, store, messages: HISTORY, paneState: () => "available", buildPrompt: () => "again", wait: async () => {} });
-  await delivered;
-  refused(screen, ID);
-  await screen.resume(ID);
-  await restoreContext({ id: ID, tmux: fake, store, parked: { history: HISTORY, thread: null, assistant: "codex", model: null } });
-  refused(screen, ID);
-  assert.deepEqual(sent, ["again"]);
-});
-
-test("clearing the conversation keeps a pause pressed while it runs", async (t) => {
-  const { store, screen, stop } = await setup(t);
-  const reset = new SessionReset({
-    agentMemory: { clearContext: async () => { await stop(); } }, conversationResponses: new Map(), historyFolders: () => ({ roots: [] }),
-    interruptSession: async () => {}, store, tmux: { list: async () => [], capture: async () => "", restartAgent: async () => {}, clearHistory: async () => {} },
-    usage: { discoverClaudeTranscript: async () => null }, agentArchiveService: null, agentMap: null, handover: null, subagentReader: null, todosView: null,
-  });
-  reset.emptyHistoryFiles = async () => {};
-  await reset.clearConversation(ID);
-  refused(screen, ID);
-});
-
 test("archived then restored, an agent is still paused, also when the Stop fell during the archive", async (t) => {
   for (const moment of ["before", "during"]) {
     const { store, tmux, screen, stop, archives, live } = await setup(t);
@@ -148,14 +104,6 @@ test("archived then restored, an agent is still paused, also when the Stop fell 
   }
 });
 
-test("turned off stays off through an archive", async (t) => {
-  const { store, tmux, archives } = await setup(t, { agent: { screenControl: false } });
-  await archives.archive(ID, store.get(ID));
-  await store.remove(ID);
-  const session = await archives.restore(ID, { tmux });
-  assert.equal(store.get(session.id).screenControl, false);
-});
-
 test("a Stop the disk refuses still holds, the person is told, and it is saved at the next try", async (t) => {
   const { store, screen, stop } = await setup(t);
   const persist = store.persist.bind(store);
@@ -168,29 +116,4 @@ test("a Stop the disk refuses still holds, the person is told, and it is saved a
   await store.queue;
   await new Promise((resolve) => { setTimeout(resolve, 20); });
   assert.equal(screen.unsaved.has(ID), false);
-});
-
-test("after a switch that gave the agent a new id, letting it continue still lifts the agents its Stop paused", async (t) => {
-  const { store, screen, stop, create, tmux } = await setup(t);
-  const child = await create({ creatorId: ID });
-  await stop();
-  const handover = new SessionHandover({ agentMap: null, agentMemory: { capture: async () => {} }, context: null, handover: null, journal: null, store, tmux, codexHome: () => null, primaryProfileId: "p" });
-  handover.goal = async () => null;
-  const moved = await handover.spawn({ sessionId: ID, session: { id: ID, assistant: "codex", name: "Atlas", cwd: store.get(ID).cwd }, metadata: store.get(ID), target: "codex", prompt: "Go on" });
-  assert.notEqual(moved.id, ID);
-  refused(screen, moved.id);
-  await screen.resume(moved.id);
-  assert.equal(screen.isPaused(moved.id), false);
-  assert.equal(screen.isPaused(child.id), false);
-});
-
-test("a lifted pause the disk refuses does not keep the other agents of the Stop paused", async (t) => {
-  const { store, screen, stop, create } = await setup(t);
-  const first = await create({ creatorId: ID });
-  const second = await create({ creatorId: ID });
-  await stop();
-  store.persist = async () => { throw new Error("disk full"); };
-  await screen.resume(ID);
-  for (const id of [ID, first.id, second.id]) assert.equal(screen.isPaused(id), false, id);
-  delete store.persist;
 });

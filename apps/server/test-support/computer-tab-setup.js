@@ -38,7 +38,7 @@ export async function setup(t, { master = true, allowed = true, available = true
     ],
   });
   const state = { master, allowed, opened: [], notified: [], asked: [] };
-  const screenControl = new ScreenControl({
+  const screenControl = new ScreenControl({ tidyPacing: { lookMs: 1, settleMs: 1 },
     dataDir, presenceCheckMs: 0, isEnabled: () => state.allowed, getMode: () => state.mode || "autonomous", isMasterOn: () => state.master, canRequest: () => true,
     openPage: async (_id, url) => { state.opened.push(url); return new URL(url).origin; },
     pick: () => (available ? { driver, reason: null } : { driver: null, reason: "no-display" }),

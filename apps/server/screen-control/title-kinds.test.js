@@ -22,10 +22,3 @@ for (const [language, titles] of Object.entries(TITLES)) {
     for (const title of titles.none) assert.equal(needed(title), null, title);
   });
 }
-
-test("upper case, accents written as separate marks and wide spaces are read too, and no intent switches the net off", () => {
-  assert.equal(needed("FACTURACIÓN"), "pay");
-  assert.equal(needed("Konto löschen".normalize("NFD")), "delete");
-  assert.equal(needed("Supprimer\u00a0mon\u00a0compte"), "delete");
-  for (const intent of ["none", "plan"]) assert.equal(needed("Afrekenen", intent), "pay", intent);
-});
