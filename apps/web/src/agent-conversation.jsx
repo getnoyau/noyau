@@ -410,10 +410,10 @@ export function AgentConversation({ session, connected, onLinkLost, api, dictati
   useEffect(() => { if (!panePromptSent) return undefined; const timer = setTimeout(() => setPanePromptSent(""), 15_000); return () => clearTimeout(timer); }, [panePromptSent]);
   useEffect(() => {
     if (!toolsOpen) return undefined;
-    const onKey = (event) => { if (event.key !== "Escape" || event.defaultPrevented) return; event.preventDefault(); setToolsOpen(false); setManageToolsOpen(false); };
+    const onKey = (event) => { if (event.key !== "Escape" || event.defaultPrevented) return; event.preventDefault(); setToolsOpen(false); setManageToolsOpen(false); if (phone) composeForm.current?.querySelector(".agent-chat-more-tools")?.focus({ preventScroll: true }); };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [toolsOpen]);
+  }, [phone, toolsOpen]);
 
   useEffect(() => {
     const query = window.matchMedia?.("(max-width: 900px)");
@@ -499,7 +499,8 @@ export function AgentConversation({ session, connected, onLinkLost, api, dictati
   }, [session.id]);
   useEffect(() => { if (!localTransition) return undefined; const timer = setTimeout(() => setLocalTransition(null), 12_000); return () => clearTimeout(timer); }, [localTransition]);
   useEffect(() => {
-    if (!phone || !toolsOpen) return undefined;
+    // Known before the sheet opens, so its tiles do not move when the camera is found.
+    if (!phone) return undefined;
     let live = true;
     navigator.mediaDevices?.enumerateDevices?.().then((devices) => { if (live) setHasCamera(devices.some((device) => device.kind === "videoinput")); }).catch(() => {});
     return () => { live = false; };

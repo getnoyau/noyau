@@ -27,6 +27,7 @@ const paths = {
   home: <><path d="M3 10.8 12 3l9 7.8V20h-6v-6H9v6H3z"/></>,
   file: <><path d="M7 3h7l4 4v14H7zM14 3v5h4"/><path d="M10 12h5m-5 4h5"/></>,
   image: <><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8" cy="9" r="1.5"/><path d="m4 18 5-5 3 3 3-4 5 6"/></>,
+  camera: <><path d="M4 7.5h3.5L9 5h6l1.5 2.5H20a1 1 0 0 1 1 1V18a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8.5a1 1 0 0 1 1-1z"/><circle cx="12" cy="13" r="3.5"/></>,
   video: <><rect x="3" y="5" width="13" height="14" rx="2"/><path d="m16 10 5-3v10l-5-3z"/></>,
   audio: <><path d="M9 18V5l10-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="16" cy="16" r="3"/></>,
   archive: <><path d="M4 7h16v13H4zM3 4h18v3H3zM10 11h4"/></>,

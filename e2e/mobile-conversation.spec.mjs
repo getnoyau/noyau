@@ -99,15 +99,14 @@ test.describe("phone", () => {
 test.describe("phone composer sheet", () => {
   test.use({ serviceWorkers: "block", ...PHONE });
   for (const theme of ["noyau", "light"]) {
-    test(`plus sheet: main tiles, grouped list, explicit send-later (${theme})`, async ({ page }) => {
+    test(`plus sheet: attach tiles, grouped rows, explicit send-later (${theme})`, async ({ page }) => {
       await openDemo(page, theme);
       // A draft makes the "Mettre de côté" row appear.
       await page.locator(".agent-chat-compose textarea").fill("Relire la PR");
       await page.getByRole("button", { name: "Plus d’outils" }).click();
       const sheet = page.getByRole("dialog", { name: "Outils du message" });
       await expect(sheet).toBeVisible();
-      await expect(sheet.locator(".ny-cs-top > *")).toHaveCount(3);
-      await expect(sheet.locator(".ny-cs-top")).toContainText("Fichier");
+      await expect(sheet.locator(".ny-cs-attach")).toContainText("Fichier");
       // The old 4-column grid of identical tiles is gone.
       await expect(sheet.locator(":scope > .agent-chat-tool")).toHaveCount(0);
       for (const name of ["Taguer une tâche", "Plan d'abord", "Aperçu Markdown", "Confier à un nouvel agent", "Mettre de côté"]) {

@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import React from "react";
+import React, { useRef } from "react";
 import { createPortal } from "react-dom";
 import { AppIcon } from "../app-icon.jsx";
 import { tr } from "../i18n.js";
 import { PromptStash } from "../prompt-stash.jsx";
 import { COMPOSER_TOOL_LABELS } from "./composer-tools-config.js";
 import { toolsAnchor } from "./conversation-cache.js";
+import { useSheetSwipe } from "../mobile/use-sheet-swipe.js";
 
 // Portal sheet for "More tools": toolbar customization, phone action sheet, or desktop tools popover.
 export function ComposerToolsSheet({
@@ -40,6 +41,14 @@ export function ComposerToolsSheet({
   delegating,
   onToggleDelegate,
 }) {
+  const sheet = useRef(null);
+  const dismiss = () => {
+    setToolsOpen(false);
+    setManageToolsOpen(false);
+    if (phone) composeForm.current?.querySelector(".agent-chat-more-tools")?.focus({ preventScroll: true });
+  };
+  useSheetSwipe(sheet, phone && !manageToolsOpen, dismiss);
+
   const composerToolRow = (key, isGhost = false) => {
     const active = Boolean(visibleTools[key]);
     const label = tr(COMPOSER_TOOL_LABELS[key] || key);
@@ -58,8 +67,9 @@ export function ComposerToolsSheet({
 
   return createPortal(
     <div className={`agent-chat-tools-layer${manageToolsOpen ? " managing" : ""}`} style={toolsAnchor(composeForm.current)}>
-      <button type="button" className="agent-chat-tools-backdrop" aria-label={tr("conversation.closeTools")} onClick={() => { setToolsOpen(false); setManageToolsOpen(false); }} />
+      <button type="button" className="agent-chat-tools-backdrop" aria-label={tr("conversation.closeTools")} onClick={dismiss} />
       <div
+        ref={sheet}
         className={`agent-chat-tools-panel open${phone && !manageToolsOpen ? " ny-cs-panel" : ""}`}
         role="dialog"
         aria-label={tr("conversation.messageTools")}
@@ -95,49 +105,57 @@ export function ComposerToolsSheet({
           const fileTile = (key, icon, label, extra = {}) => (
             <label key={key} className={`ny-cs-tile${uploading ? " is-disabled" : ""}`}>
               <input type="file" multiple={!extra.capture} disabled={uploading} onChange={pickFiles} {...extra} />
-              <span className="ny-cs-tile-icon"><AppIcon name={icon} size={22} /></span>
+              <AppIcon name={icon} size={24} />
               <span>{label}</span>
             </label>
           );
-          const buttonTile = (key, icon, label, ariaLabel, onClick) => (
+          const tile = (key, icon, label, ariaLabel, onClick) => (
             <button key={key} type="button" className="ny-cs-tile" aria-label={ariaLabel} onClick={onClick}>
-              <span className="ny-cs-tile-icon">{icon}</span>
+              <AppIcon name={icon} size={24} />
               <span>{label}</span>
             </button>
           );
-          const noteTile = onCreateNote && buttonTile("note", <AppIcon name="edit" size={22} />, tr("conversation.attachedText"), tr("common.attachText"), onCreateNote);
-          const mentionTile = agentsCount > 1 && buttonTile("mention", <span className="agent-chat-at">@</span>, tr("conversation.mention"), tr("common.mentionAgent"), () => setAgentPicker((open) => !open));
-          const top = hasCamera
-            ? [fileTile("photo", "image", tr("conversation.photo"), { accept: "image/*" }), fileTile("file", "paperclip", tr("common.file")), fileTile("camera", "image", tr("conversation.cameraCamera"), { accept: "image/*", capture: "environment" })]
-            : [fileTile("file", "paperclip", tr("common.file")), noteTile, mentionTile].filter(Boolean);
-          const row = (key, icon, label, hint, { ariaLabel, onClick, pressed, disabled, expanded } = {}) => (
-            <button key={key} type="button" className={`ny-cs-row${pressed ? " on" : ""}`} aria-label={ariaLabel || label} aria-pressed={pressed} aria-expanded={expanded} disabled={disabled} onClick={onClick}>
-              <span className="ny-cs-row-icon">{icon}</span>
-              <span className="ny-cs-row-text"><span>{label}</span>{hint && <small>{hint}</small>}</span>
-              {pressed !== undefined && <span className="ny-cs-row-check" aria-hidden="true">{pressed && <AppIcon name="check" size={16} />}</span>}
+          const link = (key, icon, label, ariaLabel, onClick, expanded) => (
+            <button key={key} type="button" className="ny-cs-link" aria-label={ariaLabel} aria-expanded={expanded} onClick={onClick}>
+              {icon}<span>{label}</span>
             </button>
           );
-          const rows = [
-            hasCamera && onCreateNote && row("note", <AppIcon name="edit" size={18} />, tr("conversation.attachedText"), tr("conversation.tokenConfigLongTextFile"), { ariaLabel: tr("common.attachText"), onClick: onCreateNote }),
-            hasCamera && agentsCount > 1 && row("mention", <span className="agent-chat-at">@</span>, tr("conversation.mention"), null, { ariaLabel: tr("common.mentionAgent"), onClick: () => setAgentPicker((open) => !open) }),
-            onTagTodo && row("task", <AppIcon name="task" size={18} />, tr("common.task"), tr("conversation.referenceTextLatestComments"), { ariaLabel: tr("common.tagTask"), onClick: onTagTodo }),
-            gitRepo && row("pr", <span className="agent-chat-at">#</span>, tr("conversation.pullRequest"), null, { ariaLabel: tr("common.citePullRequest"), onClick: () => setPrPicker((open) => !open), expanded: prPicker }),
-            row("later", <AppIcon name="clock" size={18} />, tr("common.later"), tr("conversation.sentOnceAgentFinishesTask"), { ariaLabel: tr("common.queueLater"), onClick: enqueueDraft, disabled: !draft.trim() && attachments.length === 0 }),
-            row("plan", <AppIcon name="list" size={18} />, tr("common.planFirst"), tr("conversation.planApproveBeforeAnyCode"), { onClick: () => setPlanFirst(!planFirst), pressed: planFirst }),
-            row("markdown", <AppIcon name="eye" size={18} />, tr("common.markdownPreview"), null, { onClick: () => setMarkdownPreview((on) => !on), pressed: markdownPreview }),
-            row("delegate", <AppIcon name="robot" size={18} />, tr("common.newAgent"), tr("conversation.handMessageDedicatedAgent"), { ariaLabel: tr("common.handOffNewAgent"), onClick: onToggleDelegate, pressed: delegating }),
+          // pressed is undefined for an action, true or false for a mode that stays on until it is turned off here.
+          const row = (key, icon, label, hint, { ariaLabel, onClick, pressed, disabled }) => (
+            <button key={key} type="button" className={`ny-cs-row${pressed ? " on" : ""}`} aria-label={ariaLabel || label} aria-pressed={pressed} disabled={disabled} onClick={onClick}>
+              <AppIcon name={icon} size={20} />
+              <span className="ny-cs-row-text"><span>{label}</span><small>{hint}</small></span>
+              {pressed !== undefined && <span className={`nyp-switch${pressed ? " nyp-on" : ""}`} aria-hidden="true"><span className="nyp-switch-thumb" /></span>}
+            </button>
+          );
+          const links = [
+            agentsCount > 1 && link("mention", <span className="agent-chat-at" aria-hidden="true">@</span>, tr("conversation.mention"), tr("common.mentionAgent"), () => setAgentPicker((open) => !open)),
+            onTagTodo && link("task", <AppIcon name="task" size={18} />, tr("common.task"), tr("common.tagTask"), onTagTodo),
+            gitRepo && link("pr", <span className="agent-chat-at" aria-hidden="true">#</span>, tr("conversation.pullRequest"), tr("common.citePullRequest"), () => setPrPicker((open) => !open), prPicker),
           ].filter(Boolean);
           return (
             <>
-              <div className="ny-cs-top">{top}</div>
-              <div className="ny-cs-list">
-                {rows.slice(0, 2)}
-                <PromptStash formRef={composeForm} draft={draft} attachments={attachments} uploading={uploading} origin={sessionName} onRestore={restoreStashed} onStashed={onStashed} shortcut={false} />
-                {rows.slice(2)}
+              <div className="ny-cs-attach">
+                {hasCamera && fileTile("camera", "camera", tr("conversation.cameraCamera"), { accept: "image/*", capture: "environment" })}
+                {fileTile("photo", "image", tr("conversation.photo"), { accept: "image/*" })}
+                {fileTile("file", "paperclip", tr("common.file"))}
+                {onCreateNote && tile("note", "text-tool", tr("common.text2"), tr("common.attachText"), onCreateNote)}
               </div>
-              <button type="button" className="agent-chat-manage-inline ny-cs-manage" aria-label={tr("conversation.configureToolbar")} onClick={() => setManageToolsOpen(true)}>
-                <AppIcon name="sliders" size={16} /><span>{tr("conversation.customizeBar")}</span>
-              </button>
+              {links.length > 0 && <div className="ny-cs-links">{links}</div>}
+              <div className="ny-cs-send">
+                {row("later", "clock", tr("common.later"), tr("conversation.sentOnceAgentFinishesTask"), { ariaLabel: tr("common.queueLater"), onClick: enqueueDraft, disabled: !draft.trim() && attachments.length === 0 })}
+                {row("plan", "list", tr("common.planFirst"), tr("conversation.planApproveBeforeAnyCode"), { onClick: () => setPlanFirst(!planFirst), pressed: planFirst })}
+                {row("delegate", "robot", tr("common.newAgent"), tr("conversation.handMessageDedicatedAgent"), { ariaLabel: tr("common.handOffNewAgent"), onClick: onToggleDelegate, pressed: delegating })}
+              </div>
+              <div className="ny-cs-draft">
+                <PromptStash formRef={composeForm} draft={draft} attachments={attachments} uploading={uploading} origin={sessionName} onRestore={restoreStashed} onStashed={onStashed} shortcut={false} />
+                <button type="button" className={`ny-cs-quiet ny-cs-markdown${markdownPreview ? " on" : ""}`} aria-pressed={markdownPreview} aria-label={tr("common.markdownPreview")} onClick={() => setMarkdownPreview((on) => !on)}>
+                  <AppIcon name="eye" size={18} /><span>{tr("common.markdownPreview")}</span>
+                </button>
+                <button type="button" className="agent-chat-manage-inline ny-cs-quiet ny-cs-manage" aria-label={tr("conversation.configureToolbar")} title={tr("conversation.customizeBar")} onClick={() => setManageToolsOpen(true)}>
+                  <AppIcon name="sliders" size={18} />
+                </button>
+              </div>
             </>
           );
         })() : (
