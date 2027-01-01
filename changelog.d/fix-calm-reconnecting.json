@@ -1,6 +1,0 @@
-{
-  "kind": "patch",
-  "en": [
-    "A short cut of the connection no longer shows a red \"Reconnecting…\" in a conversation: nothing is said for 10 seconds, then a grey word, and red only when it lasts or when a message you sent cannot leave."
-  ]
-}

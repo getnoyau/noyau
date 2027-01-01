@@ -5,7 +5,7 @@
 // package.json's version (test/changelog.test.js). A release translates it, then takes its notes from it (scripts/release-notes.mjs).
 export const CHANGELOG = [
   {
-    from: "0.387.1", to: "0.409.0", start: "2026-12-30", end: "2027-01-01",
+    from: "0.387.1", to: "0.409.1", start: "2026-12-30", end: "2027-01-01",
     en: { title: "Latest improvements", items: [
       "Updated two build tools to versions with security fixes.",
       "\"Copy now\" between paired computers is no longer lost when memory is short or another backup is running: it runs as soon as it can start.",
@@ -175,6 +175,7 @@ export const CHANGELOG = [
       "The merge queue keeps its place on the test machine for a whole run, so finding the change that breaks a batch no longer waits behind other work at each step.",
       "Project memory keeps itself up to date: Noyau marks the facts that no longer match the repository, agents correct them as they work, and what nobody confirms after 14 days of work goes to the archive, where it can be restored. Constraints and the facts you wrote or approved are never archived this way.",
       "The time beside an agent now says when it last worked or received a message, without opening its conversation first.",
+      "A short cut of the connection no longer shows a red \"Reconnecting…\" in a conversation: nothing is said for 10 seconds, then a grey word, and red only when it lasts or when a message you sent cannot leave.",
     ] },
   },
   {
