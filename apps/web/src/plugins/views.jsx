@@ -6,8 +6,13 @@ import { NoyauLoading } from "../noyau-loader.jsx";
 import { AppIcon } from "../app-icon.jsx";
 import { tr } from "../i18n.js";
 import { createPluginCache } from "./cache.js";
-import { PluginFrame, clearAssetMemory, frameContext as buildFrameContext, prefetchPluginOffline as prefetchOffline } from "./frame.jsx";
+import { lazyComponent } from "../lazy-component.jsx";
 import "./views.css";
+
+// The sandboxed page and its bridge download once the account has a plugin with a page: ahead of its opening, and kept offline.
+let frameModule = null;
+const loadFrame = () => import("./frame.jsx").then((module) => { frameModule = module; return module; });
+const PluginFrame = lazyComponent(loadFrame, "PluginFrame", <NoyauLoading deferred size={36} className="nyplug-frame-loading" />);
 
 let request = null;
 let state = { plugins: [] };
@@ -39,8 +44,11 @@ export function configurePluginViews(api, offline = null, options = {}) {
 let deviceCache = null;
 const pluginCache = () => { if (!deviceCache && typeof indexedDB !== "undefined") deviceCache = createPluginCache(); return deviceCache; };
 
-export const frameContext = () => buildFrameContext({ host, offlineStore });
-export const prefetchPluginOffline = (api = request) => prefetchOffline(api, host, state.plugins);
+async function prefetchPlugins() {
+  if (!state.plugins.some((plugin) => plugin.offline || plugin.views?.some((view) => view.kind === "frame"))) return;
+  const { plugins } = state;
+  await (await loadFrame()).prefetchPluginOffline(request, host, plugins);
+}
 
 // Sign-out: remove all cached plugin navigation, assets, and IndexedDB data from this device.
 export async function purgePluginCaches() {
@@ -48,7 +56,7 @@ export async function purgePluginCaches() {
   state = { plugins: [] };
   forgetPluginNav();
   emit();
-  clearAssetMemory();
+  frameModule?.clearAssetMemory();
   await pluginCache()?.purge(null).catch(() => {});
 }
 
@@ -100,7 +108,7 @@ export async function refreshPluginContributions() {
     state = { scope, plugins: [], reinstall: [], loaded: true };
   }
   emit();
-  if (typeof navigator === "undefined" || navigator.onLine !== false) void prefetchPluginOffline().catch(() => {});
+  if (typeof navigator === "undefined" || navigator.onLine !== false) void prefetchPlugins().catch(() => {});
 }
 
 const subscribe = (listener) => { listeners.add(listener); return () => listeners.delete(listener); };

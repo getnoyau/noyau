@@ -4,7 +4,7 @@
 // Noyau Connect end-to-end tunnel), every sha256 is checked here, and NoyauLiveUi rolls back a UI that does not start.
 import { Capacitor, WebView, registerPlugin } from "@capacitor/core";
 import { Directory, Filesystem } from "@capacitor/filesystem";
-import { compareVersions } from "../../../packages/shared/plugin-manifest.js";
+import { compareVersions } from "../../../packages/shared/versions.js";
 import { OLDEST_SERVER_UI, UI_READY_TIMEOUT_MS, UI_SIGNATURE_FILE, UI_SNAPSHOTS, canonicalUiFiles, liveUiAction, uiSignatureFile, uiSnapshotName, validateUiManifest } from "../../../packages/shared/native-ui.js";
 import { cleanProfile, sameProfile, storeProfile } from "./native-profile.js";
 

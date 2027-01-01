@@ -303,16 +303,6 @@ export function reminderSet(plugin, data, now = Date.now(), tr = plain) {
   });
 }
 
-// Notification permission behind noyau:reminders: "granted", "denied" or "prompt" (never asked). A refusal is final
-// for the page: it is reported, never asked again; the first ask happens only when the page call allows it.
-export async function reminderPermission({ check, request, ask = true }) {
-  const known = (await check())?.display;
-  if (known === "granted" || known === "denied") return known;
-  if (!ask) return "prompt";
-  const answer = (await request())?.display;
-  return answer === "granted" || answer === "denied" ? answer : "prompt";
-}
-
 export const SHARE_MEMBERS_MAX = 50;
 // Accounts reached by a sharing setting, for a page that asked noyau:share with members: true. Only what the page may
 // show: display name and avatar link (turned into a Blob by the caller). Never an e-mail or an account id.

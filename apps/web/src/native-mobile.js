@@ -21,7 +21,7 @@ import { saveWireGuardConfiguration, validateNativeServer, wireGuardConfigured }
 import { knownServer, recoverPin, switchServerSession } from "./known-servers.js";
 import { nativePairing } from "./wifi-pairing-native.js";
 import { parseWidgetUrl } from "./widget-links.js";
-import { reminderPermission } from "./plugins/bridge.js";
+import { reminderPermission } from "./plugins/reminder-permission.js";
 import { STORE_BUILD } from "./native-store.js";
 import { homeFetch, isHomeServer, openHomeSocket } from "./noyau-home-e2e.js";
 import { desktopE2eSocket } from "./desktop-e2e-socket.js";

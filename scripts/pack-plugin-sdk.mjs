@@ -27,8 +27,11 @@ export async function sdkPackage() {
 }
 
 export async function inlinedManifest() {
-  const manifest = await fs.readFile(path.join(root, "packages", "shared", "plugin-manifest.js"), "utf8");
-  if (/^\s*import\s/m.test(manifest)) throw new Error("packages/shared/plugin-manifest.js must stay free of imports to be inlined in the SDK.");
+  const read = (name) => fs.readFile(path.join(root, "packages", "shared", name), "utf8");
+  // Version comparison has a file of its own for the web app's first load; the SDK gets a single file.
+  const versions = (await read("versions.js")).replace(/^(?:\/\/.*\n)+/, "").trim();
+  const manifest = (await read("plugin-manifest.js")).replace('import { compareVersions, parseVersion } from "./versions.js";\n\nexport { compareVersions, parseVersion };\n', () => `${versions}\n\n`);
+  if (/^\s*import\s/m.test(manifest)) throw new Error("packages/shared/plugin-manifest.js must stay free of other imports to be inlined in the SDK.");
   // The app's source carries the AGPL line in the public repository; the copy shipped in the SDK is MIT like the rest of the package.
   return `// SPDX-License-Identifier: MIT\n${manifest.replace(/^\/\/ SPDX-License-Identifier:.*\n/, "")}`;
 }

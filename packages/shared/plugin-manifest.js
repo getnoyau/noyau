@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // @ts-check
 // Single validator of the noyau-plugin.json manifest: server, SDK and registry CI (docs/plugins.md).
+import { compareVersions, parseVersion } from "./versions.js";
+
+export { compareVersions, parseVersion };
 export const MANIFEST_FILE = "noyau-plugin.json";
 export const MANIFEST_VERSION = 1;
 export const PLUGIN_ID = /^[a-z0-9][a-z0-9-]{1,40}$/;
@@ -83,20 +86,6 @@ export function permissionInfo(permission) {
 }
 
 // --- Minimal SemVer (x.y.z[-pre] versions, ranges ^ ~ >= > <= < = x and ||) ---
-export function parseVersion(text) {
-  const match = /^v?(\d{1,6})\.(\d{1,6})\.(\d{1,6})(?:-([0-9A-Za-z.-]{1,40}))?(?:\+[0-9A-Za-z.-]{1,40})?$/.exec(String(text || "").trim());
-  return match ? { major: +match[1], minor: +match[2], patch: +match[3], pre: match[4] || "" } : null;
-}
-
-export function compareVersions(a, b) {
-  const left = typeof a === "string" ? parseVersion(a) : a, right = typeof b === "string" ? parseVersion(b) : b;
-  for (const key of ["major", "minor", "patch"]) if (left[key] !== right[key]) return left[key] < right[key] ? -1 : 1;
-  if (left.pre === right.pre) return 0;
-  if (!left.pre) return 1;
-  if (!right.pre) return -1;
-  return left.pre < right.pre ? -1 : 1;
-}
-
 function partial(text) {
   const match = /^v?(\d+|[xX*])(?:\.(\d+|[xX*]))?(?:\.(\d+|[xX*]))?(?:-([0-9A-Za-z.-]+))?$/.exec(text);
   if (!match) return null;

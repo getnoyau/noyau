@@ -3,7 +3,7 @@
 // Store apps bundle their interface, so an installed app and the user's server drift apart: each side states the oldest
 // version of the other it still works with. Raise MIN_NATIVE_APP only when a server change breaks older store apps
 // (removed or renamed API), and MIN_SERVER when the app needs an API that older servers lack.
-import { compareVersions, parseVersion } from "./plugin-manifest.js";
+import { compareVersions, parseVersion } from "./versions.js";
 
 export const MIN_NATIVE_APP = "0.267.0";
 const MIN_SERVER = "0.267.0";

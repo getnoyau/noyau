@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import { compareVersions } from "../../../packages/shared/plugin-manifest.js";
+import { compareVersions } from "../../../packages/shared/versions.js";
 
 // From this version a submitId is typed once, whichever way it arrives (apps/server/submit-ids.js).
 const SINCE = "0.400.1";
