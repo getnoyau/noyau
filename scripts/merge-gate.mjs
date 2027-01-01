@@ -486,7 +486,10 @@ async function main() {
     console.error(refusal);
     process.exit(NOT_STARTED_EXIT_CODE);
   }
-  const runDir = path.join(RUNS, `${new Date().toISOString().replace(/[-:]|\.\d+/g, "")}-${request.sha.slice(0, 8)}`);
+  // Logs are appended to: two runs of one commit in one folder would read each other's counts.
+  const stamp = path.join(RUNS, `${new Date().toISOString().replace(/[-:.]/g, "")}-${request.sha.slice(0, 8)}`);
+  let runDir = stamp;
+  for (let n = 2; fs.existsSync(runDir); n += 1) runDir = `${stamp}-${n}`;
   fs.mkdirSync(runDir, { recursive: true });
   for (const old of fs.readdirSync(RUNS).sort().slice(0, -KEPT_RUNS)) fs.rmSync(path.join(RUNS, old), { recursive: true, force: true });
   killLeftovers();
