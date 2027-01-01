@@ -1,6 +1,0 @@
-{
-  "kind": "patch",
-  "en": [
-    "Behind the scenes: a test now checks when the \"Send now\" button is offered for a message sent to Codex."
-  ]
-}
