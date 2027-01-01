@@ -5,7 +5,7 @@
 // package.json's version (test/changelog.test.js). A release translates it, then takes its notes from it (scripts/release-notes.mjs).
 export const CHANGELOG = [
   {
-    from: "0.387.1", to: "0.403.0", start: "2026-12-30", end: "2027-01-01",
+    from: "0.387.1", to: "0.404.0", start: "2026-12-30", end: "2027-01-01",
     en: { title: "Latest improvements", items: [
       "Updated two build tools to versions with security fixes.",
       "\"Copy now\" between paired computers is no longer lost when memory is short or another backup is running: it runs as soon as it can start.",
@@ -154,6 +154,13 @@ export const CHANGELOG = [
       "A message whose first paragraph is short, such as a greeting followed by a blank line, is sent at once. It used to stay in the agent's input, be pasted again and hold the next messages.",
       "Social opens the post of a prepared comment on X, Instagram, Threads, Facebook, TikTok, YouTube and Reddit instead of refusing the link.",
       "French, Spanish and German translations are complete again.",
+      "Agents can prepare a change of Useful comments for you: a card in the conversation shows the exact effect, the account and what will be published, and one tap applies it.",
+      "A comment you post by hand can go before the 30 minutes between two comments end, when you choose to. Comments that leave by themselves still wait.",
+      "Modules: download a video from its window in the video gallery.",
+      "Each project page has a Project browser tab: create the project's own Google Chrome there and sign in to any of its social networks, even when the project does not comment. When this computer cannot have one yet, Noyau says what is missing.",
+      "The Reddit and Threads playbooks now need you twice at most: you sign up or join in a few taps, then press once to publish the first post. Their run screen shows these two moments first, with every value ready to copy, and folds what the agent does. Zernio is now off unless you choose it in every account playbook.",
+      "On a computer, the Terminal button is back in the bar at the top of a conversation: one click shows the terminal, one more returns to the conversation. Administration is back at the bottom of the sidebar, beside Settings, and the icons of that row are evenly spaced.",
+      "An updated Android app keeps the live terminal of a computer it was already paired with, and messages are sent even when the live link cannot open.",
     ] },
   },
   {
