@@ -128,7 +128,9 @@ export async function startSite({ front = "acme" } = {}) {
   // rewrite: a post's page rewrites its own address once shown, as Instagram does.
   const site = { front, kind: "post", answers: [], places: {}, visits: [], rewrite: false, settingsTitle: "" };
   const serve = async (network, url, request, response) => {
-    const isPost = url.pathname + url.search === new URL(POSTS[network]).pathname + new URL(POSTS[network]).search;
+    // The address the post's page rewrote serves the post again, as on the real site.
+    const isRewritten = site.rewrite && url.search === "?img_index=1" && url.pathname === new URL(POSTS[network]).pathname;
+    const isPost = isRewritten || url.pathname + url.search === new URL(POSTS[network]).pathname + new URL(POSTS[network]).search;
     const json = (value) => { response.setHeader("content-type", "application/json"); response.end(JSON.stringify(value)); };
     const html = (page) => { response.setHeader("content-type", "text/html"); response.end(page); };
     if (url.pathname === "/made-up/answer") { const { of, author, text } = await bodyOf(request); site.answers.push({ network, of, author, text }); return json(site.answers.filter((item) => item.network === network)); }
