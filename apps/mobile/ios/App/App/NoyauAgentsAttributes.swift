@@ -5,6 +5,11 @@ import Foundation
 import ActivityKit
 #endif
 
+// A project id as a file name, the same on both sides of the app group.
+func noyauImageName(_ projectId: String) -> String {
+    String(projectId.map { $0.isLetter || $0.isNumber || $0 == "-" || $0 == "_" ? $0 : "_" }.prefix(80)) + ".png"
+}
+
 #if canImport(ActivityKit)
 @available(iOS 16.2, *)
 public struct NoyauAgentsAttributes: ActivityAttributes {
@@ -19,6 +24,20 @@ public struct NoyauAgentsAttributes: ActivityAttributes {
         public var engine: String?
         // Milliseconds since 1970, as the app sends it.
         public var since: Double?
+        // Names the project's image in the app group; the image itself never travels in the payload.
+        public var projectId: String?
+
+        public init(id: String, name: String, state: String? = nil, project: String? = nil, task: String? = nil, tool: String? = nil, engine: String? = nil, since: Double? = nil, projectId: String? = nil) {
+            self.id = id
+            self.name = name
+            self.state = state
+            self.project = project
+            self.task = task
+            self.tool = tool
+            self.engine = engine
+            self.since = since
+            self.projectId = projectId
+        }
 
         public var sinceDate: Date? { since.map { Date(timeIntervalSince1970: $0 / 1000) } }
         public var detail: String {
@@ -43,6 +62,8 @@ public struct NoyauAgentsAttributes: ActivityAttributes {
         // Already translated by the app, in the app's language.
         public var labels: [String: String]?
         public var lang: String?
+        // When the app last wrote this content, in milliseconds.
+        public var at: Double?
     }
 
     public var workspaceLabel: String

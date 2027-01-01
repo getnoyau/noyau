@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { Capacitor, registerPlugin } from "@capacitor/core";
 import { LANGUAGE, tr, trCount } from "./i18n.js";
-import { buildWidgetSnapshot, widgetSnapshotKey } from "./widget-snapshot.js";
+import { buildWidgetSnapshot, widgetProjectLogos, widgetSnapshotKey } from "./widget-snapshot.js";
+import { cachedProjectImage, readProjectThumb } from "./project-image-cache.js";
+import { profileCacheKey } from "./app/profile.js";
 
 const NoyauLiveWidget = registerPlugin("NoyauLiveWidget");
 const TODOS_EVERY_MS = 3 * 60 * 1000;
@@ -61,7 +63,21 @@ function widgetLabels(counts) {
     newMessage: tr("common.message"),
     dictate: tr("common.dictate"),
     newAgent: tr("common.newAgent"),
+    reply: tr("native.reply"),
+    moreAgents: tr("native.moreAgents", "{0}"),
+    asOf: tr("native.asOf", "{0}"),
   };
+}
+
+// Thumbnails the app already keeps; a missing one is fetched for the next turn.
+function projectImages(logos) {
+  const images = {};
+  for (const [projectId, src] of Object.entries(logos)) {
+    const thumb = readProjectThumb(src);
+    if (thumb) images[projectId] = thumb;
+    else void cachedProjectImage(src, profileCacheKey("images")).catch(() => {});
+  }
+  return images;
 }
 
 async function freshTodos(loadTodos, now) {
@@ -80,13 +96,15 @@ export async function syncNativeLiveWidget({ sessions = [], quotas = {}, project
       const tasks = await freshTodos(loadTodos, now);
       const draft = buildWidgetSnapshot({ sessions, quotas, projects, todos: tasks, toolLabels: toolLabels(), since: trackedSince(sessions, now), lang: LANGUAGE, now });
       const snapshot = { ...draft, labels: widgetLabels(draft.counts) };
-      const key = widgetSnapshotKey(snapshot);
+      const images = projectImages(widgetProjectLogos(snapshot, { sessions, projects }));
+      const key = widgetSnapshotKey(snapshot) + JSON.stringify(images);
       if (key === lastKey && now - lastSentAt < RESEND_EVERY_MS) return;
       lastKey = key;
       lastSentAt = now;
       const top = snapshot.agents[0];
       await NoyauLiveWidget.syncState({
         snapshot: JSON.stringify(snapshot),
+        images,
         workingCount: snapshot.counts.working,
         waitingCount: snapshot.counts.waiting,
         totalCount: snapshot.counts.total,

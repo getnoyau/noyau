@@ -22,6 +22,7 @@ struct WidgetSnapshot: Codable {
         var task: String?
         var tool: String?
         var since: Double?
+        var projectId: String?
 
         var sinceDate: Date? { since.map { Date(timeIntervalSince1970: $0 / 1000) } }
         // "Task or tool · project", else the engine.

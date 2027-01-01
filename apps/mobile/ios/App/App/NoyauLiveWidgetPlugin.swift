@@ -19,6 +19,29 @@ public class NoyauLiveWidgetPlugin: CAPPlugin, CAPBridgedPlugin {
     ]
 
     private let appGroupId = "group.com.getnoyau.app"
+    // The app rewrites the activity every 5 minutes while it runs: past two missed turns the content is old.
+    private static let staleAfter: TimeInterval = 600
+
+    private var imagesFolder: URL? {
+        FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroupId)?.appendingPathComponent("project-images", isDirectory: true)
+    }
+
+    // One small image per project an agent works in, replaced as a whole so a removed logo disappears.
+    private func saveProjectImages(_ images: JSObject) {
+        guard let folder = imagesFolder else { return }
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        var kept = Set<String>()
+        for (projectId, value) in images.prefix(8) {
+            guard let url = value as? String, url.hasPrefix("data:image/"), url.count < 200_000,
+                  let comma = url.firstIndex(of: ","), let data = Data(base64Encoded: String(url[url.index(after: comma)...])) else { continue }
+            let name = noyauImageName(projectId)
+            try? data.write(to: folder.appendingPathComponent(name), options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+            kept.insert(name)
+        }
+        for name in (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? [] where !kept.contains(name) {
+            try? FileManager.default.removeItem(at: folder.appendingPathComponent(name))
+        }
+    }
 
     @objc func syncState(_ call: CAPPluginCall) {
         let workingCount = call.getInt("workingCount") ?? 0
@@ -32,6 +55,8 @@ public class NoyauLiveWidgetPlugin: CAPPlugin, CAPBridgedPlugin {
         let snapshot = call.getString("snapshot") ?? ""
         let labels = Self.labels(from: snapshot)
         let lang = Self.language(from: snapshot)
+
+        if let images = call.getObject("images") { saveProjectImages(images) }
 
         if let defaults = UserDefaults(suiteName: appGroupId) {
             defaults.set(workingCount, forKey: "workingCount")
@@ -69,7 +94,8 @@ public class NoyauLiveWidgetPlugin: CAPPlugin, CAPBridgedPlugin {
                 waitingLabel: labels["waiting"],
                 agents: Self.liveAgents(from: snapshot),
                 labels: Self.liveLabels(from: snapshot),
-                lang: lang
+                lang: lang,
+                at: (Date().timeIntervalSince1970 * 1000).rounded()
             )
             Task {
                 let active = workingCount > 0 || waitingCount > 0
@@ -87,7 +113,7 @@ public class NoyauLiveWidgetPlugin: CAPPlugin, CAPBridgedPlugin {
                     return
                 }
                 if let existing {
-                    await existing.update(ActivityContent(state: state, staleDate: Date().addingTimeInterval(1800)))
+                    await existing.update(ActivityContent(state: state, staleDate: Date().addingTimeInterval(Self.staleAfter)))
                     call.resolve(["live": true, "updated": true, "widgetSynced": true])
                     return
                 }
@@ -98,7 +124,7 @@ public class NoyauLiveWidgetPlugin: CAPPlugin, CAPBridgedPlugin {
                 do {
                     _ = try Activity.request(
                         attributes: NoyauAgentsAttributes(workspaceLabel: "Noyau"),
-                        content: ActivityContent(state: state, staleDate: Date().addingTimeInterval(1800)),
+                        content: ActivityContent(state: state, staleDate: Date().addingTimeInterval(Self.staleAfter)),
                         pushType: nil
                     )
                     call.resolve(["live": true, "started": true, "widgetSynced": true])
@@ -120,6 +146,7 @@ public class NoyauLiveWidgetPlugin: CAPPlugin, CAPBridgedPlugin {
                 defaults.removeObject(forKey: key)
             }
         }
+        if let folder = imagesFolder { try? FileManager.default.removeItem(at: folder) }
         #if canImport(WidgetKit)
         if #available(iOS 14.0, *) {
             WidgetCenter.shared.reloadAllTimelines()
@@ -153,7 +180,7 @@ public class NoyauLiveWidgetPlugin: CAPPlugin, CAPBridgedPlugin {
     // Only the strings the Live Activity draws: its payload must stay well under ActivityKit's 4 KB.
     private static func liveLabels(from snapshot: String) -> [String: String]? {
         guard let labels = json(snapshot)["labels"] as? [String: Any] else { return nil }
-        let keys = ["headline", "waiting", "working", "waitingState", "agentWaiting", "quotas"]
+        let keys = ["headline", "waiting", "working", "waitingState", "reply", "moreAgents", "asOf"]
         var result: [String: String] = [:]
         for key in keys { if let value = labels[key] as? String, !value.isEmpty { result[key] = value } }
         return result

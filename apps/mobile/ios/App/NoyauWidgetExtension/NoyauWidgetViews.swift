@@ -2,25 +2,29 @@
 import SwiftUI
 import WidgetKit
 
-// Noyau palette (public/icon.svg, scripts/showcase/phone.html).
+// Noyau palette, as in the approved widget mockup.
 struct NoyauTheme {
     let scheme: ColorScheme
     static let green = Color(red: 0.722, green: 1.0, blue: 0.369)        // #b8ff5e
-    static let orange = Color(red: 1.0, green: 0.624, blue: 0.039)       // #ff9f0a
-    static let tile = Color(red: 0.039, green: 0.051, blue: 0.047)       // #0a0d0c
+    static let orange = Color(red: 1.0, green: 0.671, blue: 0.290)       // #ffab4a
+    static let grey = Color(red: 0.604, green: 0.639, blue: 0.620)       // #9aa39e
+    static let tile = Color(red: 0.063, green: 0.086, blue: 0.078)       // #101614
+    static let bar = Color(red: 0.875, green: 0.902, blue: 0.886)        // #dfe6e2
     var dark: Bool { scheme == .dark }
-    var background: Color { dark ? Color(red: 0.039, green: 0.051, blue: 0.039) : Color(red: 0.965, green: 0.973, blue: 0.957) }
+    var background: Color { dark ? Self.tile : Color(red: 0.965, green: 0.973, blue: 0.957) }
     var primary: Color { dark ? .white : Color(red: 0.039, green: 0.051, blue: 0.047) }
-    var secondary: Color { dark ? Color(red: 0.604, green: 0.635, blue: 0.616) : Color(red: 0.36, green: 0.39, blue: 0.37) }
-    // The bright green is unreadable as text on a light background: a deeper green carries the brand there.
+    var secondary: Color { dark ? Self.grey : Color(red: 0.36, green: 0.39, blue: 0.37) }
+    // The bright colours are unreadable as text on a light background: deeper ones carry them there.
     var accent: Color { dark ? Self.green : Color(red: 0.24, green: 0.50, blue: 0.0) }
-    var track: Color { dark ? Color.white.opacity(0.10) : Color.black.opacity(0.08) }
+    var warning: Color { dark ? Self.orange : Color(red: 0.72, green: 0.38, blue: 0.0) }
+    var track: Color { dark ? Color.white.opacity(0.13) : Color.black.opacity(0.10) }
+    var quotaFill: Color { dark ? Self.bar : Color(red: 0.16, green: 0.20, blue: 0.18) }
     var card: Color { dark ? Color.white.opacity(0.06) : Color.black.opacity(0.04) }
 
     func stateColor(_ state: String?) -> Color {
         switch state {
-        case "working": return dark ? Self.green : Color(red: 0.30, green: 0.62, blue: 0.0)
-        case "waiting": return Self.orange
+        case "working": return accent
+        case "waiting": return warning
         case "done": return Color(red: 0.35, green: 0.70, blue: 1.0)
         case "limited": return Color(red: 1.0, green: 0.27, blue: 0.23)
         default: return secondary.opacity(0.7)
@@ -28,42 +32,121 @@ struct NoyauTheme {
     }
 
     func quotaColor(_ percent: Int) -> Color {
-        percent <= 10 ? Color(red: 1.0, green: 0.27, blue: 0.23) : percent <= 25 ? Self.orange : accent
+        percent <= 10 ? Color(red: 1.0, green: 0.27, blue: 0.23) : percent <= 25 ? warning : quotaFill
     }
 }
 
-// The "a" (core plus two orbits) from public/icon.svg, shipped as a vector template PDF so it takes any tint and stays sharp.
+// The Noyau mark: a core and two orbit arcs, drawn so it takes any colour and size.
+struct OrbitShape: Shape {
+    var core: Bool
+
+    func path(in rect: CGRect) -> Path {
+        let unit = min(rect.width, rect.height) / 336
+        let center = CGPoint(x: rect.midX, y: rect.midY)
+        var path = Path()
+        if core {
+            path.addEllipse(in: CGRect(x: center.x - 64 * unit, y: center.y - 64 * unit, width: 128 * unit, height: 128 * unit))
+        } else {
+            for start in [-125.0, 55.0] {
+                var arc = Path()
+                arc.addArc(center: center, radius: 148 * unit, startAngle: .degrees(start), endAngle: .degrees(start + 120), clockwise: false)
+                path.addPath(arc)
+            }
+        }
+        return path
+    }
+}
+
 struct NoyauLogo: View {
     var size: CGFloat
     var color: Color = NoyauTheme.green
 
     var body: some View {
-        Image("NoyauLogo")
-            .renderingMode(.template)
-            .resizable()
-            .aspectRatio(contentMode: .fit)
-            .foregroundColor(color)
-            .frame(width: size, height: size)
-            .accessibilityHidden(true)
+        ZStack {
+            OrbitShape(core: true).fill(color)
+            OrbitShape(core: false).stroke(color, style: StrokeStyle(lineWidth: size * 32 / 336, lineCap: .round))
+        }
+        .frame(width: size, height: size)
+        .accessibilityHidden(true)
+    }
+}
+
+// The small images the app leaves in the app group, one per project: never part of an activity payload.
+enum ProjectImages {
+    static func image(_ projectId: String?) -> UIImage? {
+        guard let projectId, !projectId.isEmpty,
+              let folder = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: noyauAppGroup) else { return nil }
+        return UIImage(contentsOfFile: folder.appendingPathComponent("project-images/\(noyauImageName(projectId))").path)
+    }
+}
+
+// A project's logo, else a coloured disc with its initial, inside a ring that says the agent's state.
+struct ProjectAvatar: View {
+    var projectId: String?
+    var name: String
+    var ring: Color
+    var size: CGFloat
+
+    private static let palette: [Color] = [
+        Color(red: 0.224, green: 0.349, blue: 0.788), Color(red: 0.659, green: 0.282, blue: 0.373), Color(red: 0.145, green: 0.471, blue: 0.416),
+        Color(red: 0.478, green: 0.333, blue: 0.722), Color(red: 0.604, green: 0.420, blue: 0.184), Color(red: 0.247, green: 0.478, blue: 0.247),
+    ]
+
+    var body: some View {
+        let line: CGFloat = size >= 50 ? 3.5 : size >= 38 ? 2.5 : 2
+        let gap: CGFloat = size >= 38 ? 3 : 2
+        let inner = size - 2 * (line + gap)
+        ZStack {
+            Circle().strokeBorder(ring, lineWidth: line)
+            if let image = ProjectImages.image(projectId) {
+                Image(uiImage: image).resizable().aspectRatio(contentMode: .fill).frame(width: inner, height: inner).clipShape(Circle())
+            } else {
+                Circle().fill(color).frame(width: inner, height: inner)
+                Text(String(name.trimmingCharacters(in: .whitespaces).prefix(1)).uppercased())
+                    .font(.system(size: size * 0.37, weight: .bold))
+                    .foregroundColor(.white)
+            }
+        }
+        .frame(width: size, height: size)
+        .accessibilityHidden(true)
+    }
+
+    private var color: Color {
+        // Stable across launches, unlike Swift's own hashing.
+        let hash = name.unicodeScalars.reduce(UInt32(5381)) { $0 &* 33 &+ $1.value }
+        return Self.palette[Int(hash % UInt32(Self.palette.count))]
     }
 }
 
 // Counts up from when the agent started working or waiting; WidgetKit redraws it without the app.
+struct ElapsedText: View {
+    var since: Date?
+    var color: Color
+    var size: CGFloat
+    var weight: Font.Weight = .semibold
+
+    var body: some View {
+        if let since {
+            // A timer text takes all the width it is offered: the frame keeps it to "0:00:00".
+            Text(since, style: .timer)
+                .font(.system(size: size, weight: weight))
+                .monospacedDigit()
+                .multilineTextAlignment(.trailing)
+                .foregroundColor(color)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+                .frame(maxWidth: size * 3, alignment: .trailing)
+        }
+    }
+}
+
 struct SinceTimer: View {
     var date: Date?
     var color: Color
     var size: CGFloat = 10
 
     var body: some View {
-        if let date {
-            Text(date, style: .timer)
-                .font(.system(size: size, weight: .semibold))
-                .monospacedDigit()
-                .multilineTextAlignment(.trailing)
-                .foregroundColor(color)
-                .frame(maxWidth: size * 4.4, alignment: .trailing)
-                .lineLimit(1)
-        }
+        ElapsedText(since: date, color: color, size: size)
     }
 }
 

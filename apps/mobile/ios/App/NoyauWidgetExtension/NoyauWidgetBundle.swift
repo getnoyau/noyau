@@ -26,8 +26,6 @@ struct NoyauStatusWidget: Widget {
 }
 
 #if canImport(ActivityKit)
-private let liveGrey = Color(red: 0.604, green: 0.635, blue: 0.616)
-
 @available(iOS 16.2, *)
 extension NoyauAgentsAttributes.ContentState {
     // Strings come translated by the app; the fallbacks only cover activities started by older builds.
@@ -39,12 +37,17 @@ extension NoyauAgentsAttributes.ContentState {
     var liveAgents: [NoyauAgentsAttributes.LiveAgent] { agents ?? [] }
     var lead: NoyauAgentsAttributes.LiveAgent? { liveAgents.first }
     var locale: Locale { lang.flatMap { $0.isEmpty ? nil : Locale(identifier: $0) } ?? widgetLocale() }
-    var accent: Color { waitingCount > 0 ? NoyauTheme.orange : NoyauTheme.green }
+    var isWaiting: Bool { waitingCount > 0 }
+    var accent: Color { isWaiting ? NoyauTheme.orange : NoyauTheme.green }
     var leadURL: URL { agentLink(lead?.id ?? topAgentId) }
+    var others: Int { max(0, workingCount + waitingCount - 1) }
 
-    var headline: String {
-        text("headline", "\(workingCount) active", "\(workingCount) actif(s)", "\(workingCount) activo(s)", "\(workingCount) aktiv")
+    // Activities started by an older build carry no agent list: the top agent stands for it.
+    var leadAgent: NoyauAgentsAttributes.LiveAgent {
+        lead ?? NoyauAgentsAttributes.LiveAgent(id: topAgentId, name: topAgentName.isEmpty ? "Noyau" : topAgentName, state: isWaiting ? "waiting" : "working", engine: topEngine)
     }
+
+    var reply: String { text("reply", "Reply", "Répondre", "Responder", "Antworten") }
 
     func stateText(_ agent: NoyauAgentsAttributes.LiveAgent) -> String {
         agent.state == "waiting"
@@ -56,9 +59,25 @@ extension NoyauAgentsAttributes.ContentState {
         agent.state == "waiting" ? NoyauTheme.orange : NoyauTheme.green
     }
 
-    // "Task or tool · project": what the agent is on, never what was said to it.
-    func detailLine(_ agent: NoyauAgentsAttributes.LiveAgent) -> String {
-        [agent.detail, agent.project ?? ""].filter { !$0.isEmpty }.joined(separator: " · ")
+    // What the agent is on, never what was said to it.
+    func doing(_ agent: NoyauAgentsAttributes.LiveAgent) -> String {
+        if agent.state == "waiting" { return stateText(agent) }
+        let detail = agent.detail
+        return detail.isEmpty ? (agent.project ?? stateText(agent)) : detail
+    }
+
+    var othersText: String? {
+        guard others > 0 else { return nil }
+        if let value = labels?["moreAgents"], !value.isEmpty { return value.replacingOccurrences(of: "{0}", with: String(others)) }
+        return wt("\(others) more", "\(others) autre(s)", "\(others) más", "\(others) weitere")
+    }
+
+    // Said instead of a timer once the content is old: the app has not been able to refresh it.
+    var asOfText: String {
+        guard let at else { return wt("Not up to date", "Pas à jour", "Sin actualizar", "Nicht aktuell") }
+        let time = Date(timeIntervalSince1970: at / 1000).formatted(Date.FormatStyle(date: .omitted, time: .shortened, locale: locale))
+        if let value = labels?["asOf"], !value.isEmpty { return value.replacingOccurrences(of: "{0}", with: time) }
+        return wt("as of \(time)", "à \(time)", "a las \(time)", "Stand \(time)")
     }
 }
 
@@ -66,223 +85,236 @@ extension NoyauAgentsAttributes.ContentState {
 struct NoyauLiveActivityWidget: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: NoyauAgentsAttributes.self) { context in
-            NoyauLockScreenActivity(state: context.state)
-                .activityBackgroundTint(Color(red: 0.05, green: 0.07, blue: 0.06).opacity(0.92))
+            NoyauActivityContent(state: context.state, stale: context.isStale)
+                .environment(\.locale, context.state.locale)
+                .environment(\.colorScheme, .dark)
+                .activityBackgroundTint(NoyauTheme.tile.opacity(0.93))
                 .activitySystemActionForegroundColor(NoyauTheme.green)
                 .widgetURL(context.state.leadURL)
         } dynamicIsland: { context in
-            DynamicIsland {
-                DynamicIslandExpandedRegion(.leading) {
-                    NoyauLogo(size: 24, color: context.state.accent)
-                        .padding(.leading, 4)
-                }
-                DynamicIslandExpandedRegion(.trailing) {
-                    LiveCounts(state: context.state)
-                        .padding(.trailing, 4)
-                }
-                DynamicIslandExpandedRegion(.center) {
-                    Text(context.state.headline)
-                        .font(.headline)
-                        .foregroundColor(.white)
-                        .lineLimit(1)
-                }
+            let state = context.state
+            let stale = context.isStale
+            let lead = state.leadAgent
+            return DynamicIsland {
                 DynamicIslandExpandedRegion(.bottom) {
-                    VStack(alignment: .leading, spacing: 6) {
-                        if context.state.liveAgents.isEmpty {
-                            LegacyLine(state: context.state)
-                        } else {
-                            ForEach(context.state.liveAgents.prefix(3), id: \.id) { agent in
-                                Link(destination: agentLink(agent.id)) {
-                                    LiveAgentRow(agent: agent, state: context.state)
-                                }
-                            }
-                        }
-                        QuotaLine(state: context.state)
-                    }
-                    .environment(\.locale, context.state.locale)
+                    LiveAgentList(state: state, stale: stale)
+                        .padding(.horizontal, 2)
+                        .environment(\.locale, state.locale)
                 }
             } compactLeading: {
-                NoyauLogo(size: 18, color: context.state.accent)
+                ProjectAvatar(projectId: lead.projectId, name: lead.project ?? lead.name, ring: stale ? NoyauTheme.grey : state.stateColor(lead), size: 24)
             } compactTrailing: {
-                LiveCounts(state: context.state, compact: true)
+                LiveTime(state: state, agent: lead, stale: stale, color: state.stateColor(lead), size: 14, short: true)
             } minimal: {
-                NoyauLogo(size: 16, color: context.state.accent)
+                NoyauLogo(size: 22, color: stale ? NoyauTheme.grey : state.accent)
             }
-            .widgetURL(context.state.leadURL)
-            .keylineTint(context.state.accent)
+            .widgetURL(state.leadURL)
+            .keylineTint(state.accent)
+        }
+        .noyauSmallFamily()
+    }
+}
+
+// CarPlay and the Watch draw the small family when the activity offers one (iOS 18), else the compact island views.
+@available(iOS 16.2, *)
+extension WidgetConfiguration {
+    func noyauSmallFamily() -> some WidgetConfiguration {
+        if #available(iOS 18.0, *) {
+            return supplementalActivityFamilies([.small])
+        } else {
+            return self
         }
     }
 }
 
-// Active and waiting counts: green bolt for agents at work, orange hourglass for the ones waiting for an answer.
 @available(iOS 16.2, *)
-struct LiveCounts: View {
+struct NoyauActivityContent: View {
     var state: NoyauAgentsAttributes.ContentState
-    var compact = false
+    var stale: Bool
 
     var body: some View {
-        HStack(spacing: compact ? 4 : 8) {
-            if state.workingCount > 0 || state.waitingCount == 0 {
-                HStack(spacing: 2) {
-                    Image(systemName: "bolt.fill").font(.system(size: compact ? 9 : 11, weight: .bold))
-                    Text("\(state.workingCount)").monospacedDigit()
-                }
-                .foregroundColor(NoyauTheme.green)
-            }
-            if state.waitingCount > 0 {
-                HStack(spacing: 2) {
-                    Image(systemName: "hourglass").font(.system(size: compact ? 9 : 11, weight: .bold))
-                    Text("\(state.waitingCount)").monospacedDigit()
-                }
-                .foregroundColor(NoyauTheme.orange)
-            }
+        if #available(iOS 18.0, *) {
+            NoyauFamilyContent(state: state, stale: stale)
+        } else {
+            NoyauLockScreenActivity(state: state, stale: stale)
         }
-        .font(.system(size: compact ? 13 : 15, weight: .bold))
     }
 }
 
+@available(iOS 18.0, *)
+struct NoyauFamilyContent: View {
+    var state: NoyauAgentsAttributes.ContentState
+    var stale: Bool
+    @Environment(\.activityFamily) private var family
+
+    var body: some View {
+        if family == .small {
+            NoyauSmallActivity(state: state, stale: stale)
+        } else {
+            NoyauLockScreenActivity(state: state, stale: stale)
+        }
+    }
+}
+
+// Read in one second: whose project, which agent, working or waiting, since when.
+@available(iOS 16.2, *)
+struct NoyauSmallActivity: View {
+    var state: NoyauAgentsAttributes.ContentState
+    var stale: Bool
+
+    var body: some View {
+        let lead = state.leadAgent
+        let color = stale ? NoyauTheme.grey : state.stateColor(lead)
+        HStack(spacing: 9) {
+            ProjectAvatar(projectId: lead.projectId, name: lead.project ?? lead.name, ring: color, size: 42)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(lead.name)
+                    .font(.system(size: 16, weight: .bold))
+                    .foregroundColor(.white)
+                    .lineLimit(1)
+                Text([stale ? state.asOfText : state.stateText(lead), lead.state == "waiting" ? nil : state.othersText].compactMap { $0 }.joined(separator: ", "))
+                    .font(.system(size: 12))
+                    .foregroundColor(color)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+            }
+            Spacer(minLength: 0)
+            if !stale { ElapsedText(since: lead.sinceDate, color: color, size: 16) }
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 12)
+    }
+}
+
+// The running time, "Reply" when the agent waits and there is no room for both, nothing once the content is old.
+@available(iOS 16.2, *)
+struct LiveTime: View {
+    var state: NoyauAgentsAttributes.ContentState
+    var agent: NoyauAgentsAttributes.LiveAgent
+    var stale: Bool
+    var color: Color
+    var size: CGFloat
+    var short = false
+
+    var body: some View {
+        if stale {
+            Text(short ? "…" : state.asOfText)
+                .font(.system(size: size - 1, weight: .semibold))
+                .foregroundColor(NoyauTheme.grey)
+                .lineLimit(1)
+        } else if agent.state == "waiting" {
+            Text(state.reply)
+                .font(.system(size: size, weight: .semibold))
+                .foregroundColor(color)
+                .lineLimit(1)
+        } else {
+            ElapsedText(since: agent.sinceDate, color: color, size: size)
+        }
+    }
+}
+
+// The agent that needs a look first, then up to two others, one line each.
+@available(iOS 16.2, *)
+struct LiveAgentList: View {
+    var state: NoyauAgentsAttributes.ContentState
+    var stale: Bool
+
+    var body: some View {
+        let lead = state.leadAgent
+        let color = stale ? NoyauTheme.grey : state.stateColor(lead)
+        VStack(alignment: .leading, spacing: 0) {
+            Link(destination: agentLink(lead.id)) {
+                HStack(spacing: 10) {
+                    ProjectAvatar(projectId: lead.projectId, name: lead.project ?? lead.name, ring: color, size: 42)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(lead.name)
+                            .font(.system(size: 16, weight: .bold))
+                            .foregroundColor(.white)
+                            .lineLimit(1)
+                        Text(state.doing(lead))
+                            .font(.system(size: 13))
+                            .foregroundColor(NoyauTheme.grey)
+                            .lineLimit(1)
+                    }
+                    .privacySensitive()
+                    Spacer(minLength: 6)
+                    LiveTime(state: state, agent: lead, stale: stale, color: color, size: 16)
+                }
+            }
+            ForEach(Array(state.liveAgents.dropFirst().prefix(2).enumerated()), id: \.element.id) { index, agent in
+                Link(destination: agentLink(agent.id)) {
+                    HStack(spacing: 10) {
+                        ProjectAvatar(projectId: agent.projectId, name: agent.project ?? agent.name, ring: stale ? NoyauTheme.grey : state.stateColor(agent), size: 28)
+                        HStack(alignment: .firstTextBaseline, spacing: 7) {
+                            Text(agent.name)
+                                .font(.system(size: 13, weight: .bold))
+                                .foregroundColor(.white)
+                                .lineLimit(1)
+                            Text(state.doing(agent))
+                                .font(.system(size: 13))
+                                .foregroundColor(agent.state == "waiting" && !stale ? NoyauTheme.orange : NoyauTheme.grey)
+                                .lineLimit(1)
+                        }
+                        .privacySensitive()
+                        Spacer(minLength: 4)
+                        if !stale { ElapsedText(since: agent.sinceDate, color: NoyauTheme.grey, size: 13, weight: .regular) }
+                    }
+                }
+                .padding(.top, index == 0 ? 10 : 8)
+            }
+        }
+    }
+}
+
+// Lock screen: the same list, then one quiet line of quotas.
 @available(iOS 16.2, *)
 struct NoyauLockScreenActivity: View {
     var state: NoyauAgentsAttributes.ContentState
+    var stale: Bool
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 7) {
-            HStack(spacing: 7) {
-                NoyauLogo(size: 20)
-                Text("NOYAU")
-                    .font(.system(size: 12, weight: .heavy))
-                    .tracking(0.6)
-                    .foregroundColor(NoyauTheme.green)
-                Text(state.headline)
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundColor(liveGrey)
-                    .lineLimit(1)
-                Spacer(minLength: 4)
-                LiveCounts(state: state)
-            }
-            if let lead = state.lead {
-                LeadAgentView(agent: lead, state: state)
-                ForEach(state.liveAgents.dropFirst().prefix(2), id: \.id) { agent in
-                    LiveAgentRow(agent: agent, state: state)
-                }
-            } else {
-                LegacyLine(state: state)
-            }
+        VStack(alignment: .leading, spacing: 12) {
+            LiveAgentList(state: state, stale: stale)
             QuotaLine(state: state)
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 12)
-        .environment(\.locale, state.locale)
+        .padding(14)
     }
 }
 
-// The agent that needs a look first: big name, what it is on, its state and for how long.
-@available(iOS 16.2, *)
-struct LeadAgentView: View {
-    var agent: NoyauAgentsAttributes.LiveAgent
-    var state: NoyauAgentsAttributes.ContentState
-
-    var body: some View {
-        HStack(alignment: .center, spacing: 9) {
-            Circle().fill(state.stateColor(agent)).frame(width: 9, height: 9)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(agent.name)
-                    .font(.system(size: 16, weight: .semibold))
-                    .foregroundColor(.white)
-                    .lineLimit(1)
-                let detail = state.detailLine(agent)
-                if !detail.isEmpty {
-                    Text(detail)
-                        .font(.system(size: 12))
-                        .foregroundColor(liveGrey)
-                        .lineLimit(1)
-                }
-            }
-            Spacer(minLength: 6)
-            VStack(alignment: .trailing, spacing: 2) {
-                Text(state.stateText(agent))
-                    .font(.system(size: 11, weight: .bold))
-                    .foregroundColor(state.stateColor(agent))
-                    .lineLimit(1)
-                SinceTimer(date: agent.sinceDate, color: liveGrey, size: 11)
-            }
-        }
-    }
-}
-
-@available(iOS 16.2, *)
-struct LiveAgentRow: View {
-    var agent: NoyauAgentsAttributes.LiveAgent
-    var state: NoyauAgentsAttributes.ContentState
-
-    var body: some View {
-        HStack(spacing: 7) {
-            Circle().fill(state.stateColor(agent)).frame(width: 6, height: 6)
-            Text(agent.name)
-                .font(.system(size: 12, weight: .semibold))
-                .foregroundColor(.white)
-                .lineLimit(1)
-                .layoutPriority(1)
-            Text(agent.state == "waiting" ? state.stateText(agent) : state.detailLine(agent))
-                .font(.system(size: 12))
-                .foregroundColor(agent.state == "waiting" ? NoyauTheme.orange : liveGrey)
-                .lineLimit(1)
-            Spacer(minLength: 4)
-            SinceTimer(date: agent.sinceDate, color: liveGrey, size: 11)
-        }
-    }
-}
-
-// Activities started by a build without the agent list: name and counts, as before.
-@available(iOS 16.2, *)
-struct LegacyLine: View {
-    var state: NoyauAgentsAttributes.ContentState
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(state.topAgentName.isEmpty ? "Noyau" : state.topAgentName)
-                .font(.system(size: 16, weight: .semibold))
-                .foregroundColor(.white)
-                .lineLimit(1)
-            Text(state.statusLine ?? wt("\(state.workingCount) active · \(state.waitingCount) waiting", "\(state.workingCount) actif(s) · \(state.waitingCount) en attente", "\(state.workingCount) activo(s) · \(state.waitingCount) en espera", "\(state.workingCount) aktiv · \(state.waitingCount) wartend"))
-                .font(.system(size: 12))
-                .foregroundColor(liveGrey)
-                .lineLimit(1)
-        }
-    }
-}
-
-// Quotas stay a quiet second line.
 @available(iOS 16.2, *)
 struct QuotaLine: View {
     var state: NoyauAgentsAttributes.ContentState
 
+    // The payload carries "Claude 64% · Codex 72%", which older builds also send.
+    private var rows: [(name: String, percent: Int)] {
+        state.quotaSummary.components(separatedBy: " · ").prefix(2).compactMap { part in
+            let words = part.split(separator: " ")
+            guard words.count > 1, let percent = Int(words.last!.replacingOccurrences(of: "%", with: "")) else { return nil }
+            return (words.dropLast().joined(separator: " "), percent)
+        }
+    }
+
     var body: some View {
-        if !state.quotaSummary.isEmpty {
-            HStack(spacing: 8) {
-                Text(state.quotaSummary)
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundColor(liveGrey)
-                    .lineLimit(1)
-                if let percent = state.quotaPercent {
-                    ActivityQuotaBar(percent: percent).frame(maxWidth: 70)
+        if !rows.isEmpty {
+            HStack(spacing: 14) {
+                ForEach(rows, id: \.name) { row in
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("\(row.name) \(row.percent)%")
+                            .font(.system(size: 12))
+                            .foregroundColor(NoyauTheme.grey)
+                            .lineLimit(1)
+                        GeometryReader { proxy in
+                            ZStack(alignment: .leading) {
+                                Capsule().fill(Color.white.opacity(0.13))
+                                Capsule().fill(NoyauTheme(scheme: .dark).quotaColor(row.percent))
+                                    .frame(width: max(4, proxy.size.width * CGFloat(min(max(row.percent, 0), 100)) / 100))
+                            }
+                        }
+                        .frame(height: 4)
+                    }
                 }
             }
         }
-    }
-}
-
-struct ActivityQuotaBar: View {
-    var percent: Int
-
-    var body: some View {
-        GeometryReader { proxy in
-            ZStack(alignment: .leading) {
-                Capsule().fill(Color.white.opacity(0.12))
-                Capsule().fill(NoyauTheme.green).frame(width: max(4, proxy.size.width * CGFloat(min(max(percent, 0), 100)) / 100))
-            }
-        }
-        .frame(height: 4)
     }
 }
 #endif

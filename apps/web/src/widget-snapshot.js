@@ -100,6 +100,18 @@ export function widgetTasks(todos = [], now = Date.now()) {
     }));
 }
 
+// The logo address of each project an active agent works in, for the small images the native widgets show.
+export function widgetProjectLogos(snapshot, { sessions = [], projects = [] } = {}) {
+  const logos = {};
+  for (const { projectId } of snapshot?.agents || []) {
+    if (!projectId || projectId in logos) continue;
+    const src = (projects || []).find((project) => project.id === projectId)?.logoUrl
+      || (sessions || []).find((session) => session.projectId === projectId && session.logoUrl)?.logoUrl;
+    if (src) logos[projectId] = src;
+  }
+  return logos;
+}
+
 // labels: already translated strings (the native side never translates server data).
 // toolLabels: translated text per tool kind; since(session, state): fallback start time when the server gave none.
 export function buildWidgetSnapshot({ sessions = [], quotas = {}, todos = null, projects = [], labels = {}, toolLabels = {}, since = null, lang = "", now = Date.now() } = {}) {
@@ -125,6 +137,7 @@ export function buildWidgetSnapshot({ sessions = [], quotas = {}, todos = null, 
       tool: kind ? widgetText(toolLabels[kind] || "", 40) : "",
       // A server clock slightly ahead must not show a negative timer.
       since: started !== null ? Math.min(started, now) : null,
+      projectId: session.projectId ? String(session.projectId) : "",
     };
   });
   const quotaRows = widgetQuotas(quotas);
