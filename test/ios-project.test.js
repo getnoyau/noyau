@@ -120,7 +120,7 @@ test("the pinned socket says it carries the app's other sockets and sends audio 
   const bridge = await read(`${app}/NoyauBridgeViewController.swift`);
   const plugin = bridge.slice(bridge.indexOf("class NoyauSocketPlugin"), bridge.indexOf("class WireGuardLauncherPlugin"));
   assert.match(plugin, /CAPPluginMethod\(name: "capabilities"/);
-  assert.match(plugin, /@objc func capabilities/);
+  assert.match(plugin, /@objc func capabilities[^\n]*"home": NoyauPinnedHttpHandler\.bundledOrigin\(\)/);
   for (const path of ["/ws/terminal/", "/ws/voice", "/ws/session-changes"]) assert.ok(plugin.includes(`"${path}"`), path);
   assert.match(plugin, /message = \.data\(bytes\)/);
 });

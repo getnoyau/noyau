@@ -245,7 +245,8 @@ public class NoyauSocketPlugin: CAPPlugin, CAPBridgedPlugin, URLSessionWebSocket
         task.resume(); call.resolve(); receive(task, id: id)
     }
     // Offering this method is how the web app knows that voice and session changes may come this way.
-    @objc func capabilities(_ call: CAPPluginCall) { call.resolve(["audio": true]) }
+    // `home` is the server built into this app, accepted like a pinned one; empty in a store build.
+    @objc func capabilities(_ call: CAPPluginCall) { call.resolve(["home": NoyauPinnedHttpHandler.bundledOrigin()?.absoluteString ?? ""]) }
     // The app's own sockets, the same list as NoyauWebSocket.java.
     private static func isAppPath(_ path: String) -> Bool {
         return path.hasPrefix("/ws/terminal/") || path == "/ws/voice" || path == "/ws/session-changes"
