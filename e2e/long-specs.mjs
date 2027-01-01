@@ -5,7 +5,7 @@
 // (docs/merge-queue.md). A file whose tests run in parallel counts for its longest test.
 export const LONG_SPECS = [
   ["comment-own-answers", "playbook-checkpoints", "reconnect", "server-lost"],
-  ["project-browser", "stop-agent"],
+  ["old-android-send", "project-browser", "stop-agent"],
   ["screen-control-live", "access-create-dry-run", "comment-account-lease", "device-approval-real", "setup-real", "steps-live-real", "useful-comments"],
 ].map((names) => names.map((name) => `${name}.spec.mjs`));
 
