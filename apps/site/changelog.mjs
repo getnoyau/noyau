@@ -5,7 +5,7 @@
 // package.json's version (test/changelog.test.js). A release translates it, then takes its notes from it (scripts/release-notes.mjs).
 export const CHANGELOG = [
   {
-    from: "0.387.1", to: "0.400.0", start: "2026-12-30", end: "2027-01-01",
+    from: "0.387.1", to: "0.401.0", start: "2026-12-30", end: "2027-01-01",
     en: { title: "Latest improvements", items: [
       "Updated two build tools to versions with security fixes.",
       "\"Copy now\" between paired computers is no longer lost when memory is short or another backup is running: it runs as soon as it can start.",
@@ -145,6 +145,7 @@ export const CHANGELOG = [
       "Running the test suite no longer leaves empty agent sessions in the computer's own tmux.",
       "Noyau's own test suite keeps only the tests that protect something you would miss, so each new version is checked much faster.",
       "Noyau's server now has about 800 tests instead of 3,700: the ones kept are those that protect accounts, secrets, posts, messages, backups, updates, stopping an agent and screen control. New versions are checked much faster, and a check that takes more than five minutes says so.",
+      "On an Android app installed before the latest one, you can write to your agents again: messages and attachments are sent even when the live terminal cannot connect, and the app says so instead of reconnecting forever.",
     ] },
   },
   {

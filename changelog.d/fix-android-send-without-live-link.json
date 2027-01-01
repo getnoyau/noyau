@@ -1,6 +1,0 @@
-{
-  "kind": "patch",
-  "en": [
-    "On an Android app installed before the latest one, you can write to your agents again: messages and attachments are sent even when the live terminal cannot connect, and the app says so instead of reconnecting forever."
-  ]
-}
