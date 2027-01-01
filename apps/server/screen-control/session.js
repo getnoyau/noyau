@@ -109,6 +109,9 @@ const LOOK_FIRST = "You acted and have not looked at the result yet. Take a scre
 const RESUME_FIRST = "The person had the screen since your last look, so nothing was done. Take a screenshot or read the page, then go on from what it shows: do not start over, reopen your first page or redo what they did.";
 const SCREEN_LOST = "Another agent had the screen since your last look, so nothing was done. Take a screenshot or read the page, bring your own window or page back in front, then go on from what it shows.";
 const RESUME_HINT = "The person had the screen. This is the state they left: go on from it, do not start over or redo what they did.";
+// An agent brings its own page forward. Words for a browser tab in the app's four languages; the Tab key is another thing.
+const TAB_WORDS = /\bonglets?\b|\btabs?\b(?! key)|\bpestañas?\b|\breitern?\b/iu;
+const TAB_ASK = "Never send the person to a tab: bring your page in front yourself (open <its address> shows the one already there, or click its tab), then ask only for what they have to do on it, without naming a tab. Another page is another ask.";
 const VAGUE_ASK = "Say exactly what the person has to do, in one short sentence: \"Type the code sent to your phone, then give the screen back\".";
 const LEFT_ALREADY = "The settings page is not in front any more, so the key was not pressed. Take a screenshot before acting.";
 const UNREADABLE = "The system did not say what is on the screen (window in front, lock or password field), so nothing was done. Wait two seconds and try again; if it goes on, run ask \"<what to do>\" and wait.";
@@ -351,10 +354,10 @@ export class ScreenSession {
   }
 
   // At `done`: closes what this agent opened, or keeps it. -> the sentence about what stays open, "" when nothing does by doubt.
-  async tidyUp({ isKeeping = false } = {}) {
+  async tidyUp({ isKeeping = false, why = "" } = {}) {
     if (!this.tidy || this.isClosed || this.controller !== "agent") return "";
     await this.queue;
-    if (isKeeping) { await this.noted("keep"); return ""; }
+    if (isKeeping) { await this.noted("keep", why); return ""; }
     if (this.mode === "supervised" && !this.planApproved) return leftOpenNote(await this.tidy.leave("noPlan"));
     const turn = this.turn;
     // Also stops when another session has waited long enough for the screen.
@@ -868,6 +871,12 @@ export class ScreenSession {
       // Noyau's own windows beside a page are closed by the flow that opens them.
       const isOwn = !action.isNewWindow && !action.skipsEffect;
       const url = String(action.url || "");
+      const isProjects = isOwn && Boolean(await this.browserOfPage?.(url));
+      if (isOwn && !isProjects && this.driver.newWindow) {
+        const isThere = await this.noted("openOwn", url, browser, { reason: String(action.second || "").trim(), check });
+        check();
+        if (isThere === true) return { action: "open", fields: { site: new URL(url).origin } };
+      }
       const before = isOwn ? await this.noted("front") : null;
       // noted() swallows what tidying throws: a person who took the screen meanwhile still stops the action.
       check();
@@ -1273,6 +1282,7 @@ export class ScreenSession {
     const text = String(reason || "");
     const words = text.split(/\s+/).filter((word) => /[\p{L}\p{N}]/u.test(word));
     if (words.length < MIN_ASK_WORDS && (text.match(UNSPACED) || []).length < MIN_ASK_UNSPACED_CHARS) throw httpError(VAGUE_ASK);
+    if (TAB_WORDS.test(text)) throw httpError(TAB_ASK);
     if (this.isUnseen && !await this.isUpToPerson()) throw httpError(LOOK_FIRST, 409);
   }
 

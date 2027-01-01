@@ -6,6 +6,7 @@ import { AppIcon } from "../app-icon.jsx";
 import { tr } from "../i18n.js";
 import { SettingSwitch } from "../shell/setting-switch.jsx";
 import { Button } from "../ui/button.jsx";
+import { LeftTabs } from "./left-tabs.jsx";
 import { OffAgents } from "./off-agents.jsx";
 import { ScreenHelper } from "./screen-helper.jsx";
 import { SetupDialog } from "./setup-dialog.jsx";
@@ -106,6 +107,7 @@ export function ComputerControlSettings({ api }) {
       {/* With computer control off it gives nothing; left on, it can still be turned off. */}
       <SettingSwitch checked={Boolean(computer.allAgents)} disabled={(isBlocked || !computer.enabled) && !computer.allAgents} onChange={(enabled) => save(enabled, "allAgents")} label={tr("screenControl.allAgentsTitle")} />
     </article>
+    <LeftTabs api={api} leftTabs={computer.leftTabs} onChange={(leftTabs) => setComputer((current) => ({ ...current, leftTabs }))} />
     <OffAgents api={api} agents={computer.off} onChange={(sessionId) => setComputer((current) => ({ ...current, off: current.off.filter((agent) => agent.sessionId !== sessionId) }))} />
     <article data-testid="computer-control-default-mode">
       <span className="setting-symbol"><AppIcon name="eye" /></span>

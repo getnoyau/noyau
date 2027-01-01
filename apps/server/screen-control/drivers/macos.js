@@ -6,7 +6,8 @@
 import os from "node:os";
 import fs from "node:fs";
 import { parseCombo } from "../keys.js";
-import { findApps, isAppRunning, openApp } from "./macos/apps.js";
+import { isPopup } from "../tidy.js";
+import { defaultBrowser, findApps, isAppRunning, openApp } from "./macos/apps.js";
 import { restartHelper, connectHelper, isMacScreenOff, isMacTooOld, isTestHelper, isInstalled } from "./macos/app.js";
 import { HelperClient } from "./macos/helper-client.js";
 import { CAFFEINATE, displayAwake } from "./macos/awake.js";
@@ -22,6 +23,9 @@ const IS_DOCUMENT_READER_PROVEN = false;
 // Browsers (bundle ids) where focusedField named the kind of a field and the sites of its frames right, with the signed helper.
 // One is added only after that trial: until then no code is typed in it.
 const PROVEN_FIELD_BROWSERS = [];
+// A browser brought forward, then its new window, each looked for this long.
+const WINDOW_TURNS = 20;
+const WINDOW_TURN_MS = 250;
 const PANE = "System Settings > Privacy & Security";
 const KEYS = "This computer is a Mac: use Meta (Command) where you would use Control (Meta+a, Meta+c, Meta+v, Meta+l, Meta+t, Meta+w, Meta+r). Back is Meta+ArrowLeft, except in Safari, where it is Meta+[ (forward Meta+]). open-app <name> opens an application; a minimized or hidden window is listed, and focus brings it back. In a file dialog, Meta+Shift+g then type the path.";
 
@@ -123,6 +127,28 @@ export function macosDriver({ env = process.env, command = null, args = [], isDo
     findApps,
     openApp,
     isAppRunning,
+    // The browser of this app, or the one that opens the person's links: its bundle id.
+    browserId: async (app = null) => app?.bundleId || await defaultBrowser(),
+    // A new window of that browser, in front; its id, or null. Any window already there is the person's.
+    async newWindow(app = null, check = () => {}) {
+      const bundleId = await this.browserId(app);
+      if (!bundleId) return null;
+      const wait = async (pick) => {
+        for (let turn = 0; turn < WINDOW_TURNS; turn += 1) {
+          const found = pick(await this.windows());
+          if (found) return found;
+          await new Promise((resolve) => { setTimeout(resolve, WINDOW_TURN_MS); });
+        }
+        return null;
+      };
+      check();
+      await openApp(app || { bundleId });
+      if (!await wait((list) => list.find((one) => one.isActive && one.appId === bundleId && !(one.layer > 0)))) return null;
+      const before = new Set((await this.windows()).map((one) => one.id));
+      check();
+      await this.press("Meta+n");
+      return (await wait((list) => list.find((one) => one.isActive && one.appId === bundleId && one.id && !before.has(one.id) && !isPopup(one, list))))?.id ?? null;
+    },
     personIdleMs: async () => (await result("idle")).ms,
 
     // On the screen itself: { name } while that agent controls it, null to take it down. Never throws.

@@ -300,6 +300,7 @@ import { createAddressNotice } from "./mission-browser/address-notice.js";
 import { missionBrowserRoutes } from "./routes/mission-browser.js";
 import { MissionBrowsers } from "./mission-browser/manager.js";
 import { missionBrowserUrl } from "./mission-browser/session.js";
+import { NOYAU_ADDRESS, ownAddress } from "./own-address.js";
 import { maskForAgent } from "./mission-browser/secret-mask.js";
 import { screenControlRoutes } from "./routes/screen-control.js";
 import { createRemoteControl } from "./remote-control.js";
@@ -1166,6 +1167,11 @@ const browserOfPage = async (sessionId, url) => {
 };
 const macScreenHelper = screenHelperApp({ service: { dataDir, port: serverConfig.port, host: serverConfig.host, version: appVersion } });
 const SERVICE_UPGRADE_DELAY_MS = 60_000;
+const isNoyauAddress = ownAddress({
+  ports: [port, httpsPort].filter(Boolean),
+  names: () => [...extraHosts, ...easyAddress.names(), noyauHome.publicHost()].filter((name) => name && !name.startsWith("*.")),
+  isOwnName: (host) => hostAllowed(host),
+});
 const screenControl = new ScreenControl({
   setupNeed: macScreenHelper && (() => macScreenHelper.need({ isFresh: true })),
   dataDir, isEnabled: screenControlEnabled, isMasterOn: () => featureStore.get("computerControl")?.enabled === true,
@@ -1197,11 +1203,13 @@ const screenControl = new ScreenControl({
   forgetModes: (sessionIds) => { const gone = new Set(sessionIds.flatMap(agentNames)); return featureStore.set("computerControlModes", Object.fromEntries(Object.entries(featureStore.get("computerControlModes") || {}).filter(([id]) => !gone.has(id)))); },
   saveMode: (sessionId, mode) => featureStore.set("computerControlModes", { ...(featureStore.get("computerControlModes") || {}), [sessionId]: mode }),
   chromeHolder: () => chromeLock.status(null).holder,
-  isAgentGone: (sessionId) => { const entry = store.get(sessionId); return !entry || Boolean(entry.archived) || agentStop.isHeld(sessionId); },
+  isAgentGone: (sessionId) => { const entry = store.get(sessionId); return !entry || Boolean(entry.archived || entry.hibernatedAt) || agentStop.isHeld(sessionId); },
+  isAgentWorking: async (sessionId) => { const entry = store.get(sessionId); return Boolean(entry) && !entry.hibernatedAt && await agentBusyNow(sessionId, entry); },
   nameOf: (sessionId) => store.get(sessionId)?.name,
   openPage: async (sessionId, address, browser = null, { isNewWindow = false } = {}) => {
-    const url = missionBrowserUrl(address, [port, httpsPort].filter(Boolean));
-    if (!url) throw Object.assign(new Error("Only http(s) addresses are allowed, and never Noyau itself."), { statusCode: 400 });
+    if (isNoyauAddress(address)) throw Object.assign(new Error(NOYAU_ADDRESS), { statusCode: 403 });
+    const url = missionBrowserUrl(address);
+    if (!url) throw Object.assign(new Error("Only http(s) addresses are allowed."), { statusCode: 400 });
     // A project with a browser of its own: its comments, account checks and social sites go there (everything, if set so),
     // whatever browser is named.
     const projectId = await browserOfPage(sessionId, url.toString());

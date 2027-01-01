@@ -2,6 +2,7 @@
 // What one agent's screen session opens, follows and closes (agent-windows.js holds the ledger and the rules).
 import { parseCombo } from "./keys.js";
 import { deniedWindow } from "./deny.js";
+import { OwnWindow } from "./own-window.js";
 import { isNoTitle, isSamePage, isTyped, keepReason, plainTitle, sameSite } from "./agent-windows.js";
 
 export const BROWSERS = /chrom|firefox|msedge|microsoft.edge|brave|opera|vivaldi|safari/i;
@@ -51,6 +52,7 @@ export class Tidy {
   // report(entry, reason): one line of the journal per page or window; reason null: Noyau closed it.
   constructor({ ledger, session, report = () => {}, isSweep = false, lookMs = LOOK_MS, settleMs = CLOSE_SETTLE_MS }) {
     Object.assign(this, { ledger, session, report, isSweep, lookMs, settleMs });
+    this.own = new OwnWindow(this);
   }
 
   get driver() { return this.session.driver; }
@@ -58,6 +60,8 @@ export class Tidy {
   // A computer that cannot say what its browser windows show records nothing, so closes nothing.
   get canSee() { return Boolean(this.driver.chromeWindows && this.driver.windows); }
   mine() { return this.ledger.of(this.agentId); }
+  async frontWindow() { return frontOf(await this.driver.windows()); }
+  isTitled(control, title) { return isTitled(control, title); }
 
   // Brought forward, a window may still have a popup listed over it (a tooltip under the pointer): it is in front all the same.
   async show(id) {
@@ -87,7 +91,12 @@ export class Tidy {
     return shown?.url ? { window, url: shown.url, title: shown.title } : null;
   }
 
+  // In the window of its own when the computer can open one; -> true once the page is there.
+  openOwn(url, app, options) { return this.canSee && this.driver.newWindow ? this.own.open(url, app, options) : false; }
+
   async entryInFront() {
+    const own = await this.own.inFront();
+    if (own) return { entry: own, own };
     const front = (await this.mine()).some((entry) => entry.kind === "page") ? await this.front() : null;
     const entry = front && (await this.mine()).find((one) => one.kind === "page" && isSamePage(one, front));
     return entry ? { entry, front } : null;
@@ -195,6 +204,11 @@ export class Tidy {
 
   // A link or an Enter in the agent's own page: the tab keeps being its own under its new address.
   async followed(at, action) {
+    if (at.own) {
+      await pause(this.lookMs);
+      await this.own.look(at.own);
+      return;
+    }
     if (action.type === "click" && this.session.lastPressPoint && this.session.lastPressPoint.y - at.front.window.y < CHROME_BARS_PX) return;
     await pause(this.lookMs);
     const front = await this.front();
@@ -208,6 +222,8 @@ export class Tidy {
   async typed(cardId = null) {
     const entries = await this.mine();
     if (!entries.length) return;
+    const own = await this.own.inFront().catch(() => null);
+    if (own) return this.own.typed(own);
     const front = await this.front().catch(() => null);
     const window = frontOf(await this.driver.windows?.().catch(() => []) || []);
     const app = window && entries.find((entry) => entry.kind === "window" && entry.windowId === window.id);
@@ -236,10 +252,11 @@ export class Tidy {
     for (const entry of (await this.mine()).filter((one) => one.isAsked)) await this.ledger.update(entry.id, { isAsked: false });
   }
 
-  async keep() {
+  // why: what the agent says the person needs these pages for; the app shows it.
+  async keep(why = "") {
     for (const entry of await this.mine()) {
       this.report(entry, "kept");
-      await this.ledger.update(entry.id, { isKept: true });
+      await this.ledger.update(entry.id, { isKept: true, why });
     }
   }
 
@@ -271,14 +288,33 @@ export class Tidy {
       : entry.isHeldByPage ? "leavePage" : isTyped(entry) ? "typed" : "unseen"]));
     try {
       await this.session.assertUnlocked();
+      await this.closeOwn(entries.filter((entry) => entry.kind === "own"), left, check);
       await this.closeAppWindows(entries.filter((entry) => entry.kind === "window"), left, check);
       const opened = entries.filter((entry) => entry.kind === "page");
       await this.closePages(opened, left, check);
       await this.recount(opened, left, check);
     } finally {
-      for (const entry of entries) if (left.has(entry.id)) this.report(entry, left.get(entry.id));
+      for (const entry of entries) {
+        if (!left.has(entry.id)) continue;
+        this.report(entry, left.get(entry.id));
+        // Tried again at the next pass; never for a page that may be one of the person's own tabs.
+        const isWhose = entry.isDoubtful || left.get(entry.id) === "touched" || left.get(entry.id) === "twin";
+        if (!entry.isKept && !entry.isAsked) await this.ledger.update(entry.id, { triedAt: this.ledger.now(), tries: isWhose ? 0 : (entry.tries || 0) + 1, why: left.get(entry.id) }, { isQuiet: true });
+      }
     }
     return [...left.values()];
+  }
+
+  async closeOwn(entries, left, check) {
+    const home = entries.length ? (await this.frontWindow())?.id : null;
+    for (const entry of entries.filter((one) => !one.isKept && !(one.isAsked && !this.isSweep))) {
+      check();
+      const reason = await this.own.close(entry, check);
+      if (reason === null || reason === "gone") await this.closed(entry, left, reason);
+      else left.set(entry.id, reason);
+    }
+    check();
+    if (home && await this.own.isOpen(home)) await this.session.showWindow(home).catch(() => false);
   }
 
   async closeAppWindows(entries, left, check) {
@@ -417,8 +453,7 @@ export class Tidy {
   }
 
   // What `done` says stays open comes from the tabs as they are now, not from the ledger: a tab closed by hand is gone.
-  // A browser with a window that cannot be read keeps its entries. A page with something to lose may have been renamed
-  // behind, where it cannot be seen: it is never held for gone while its browser has a window.
+  // A browser with a window that cannot be read keeps its entries.
   async recount(entries, left, check) {
     const pending = entries.filter((entry) => left.has(entry.id) && !isNoTitle(entry.title));
     if (!pending.length || !this.canSee || !this.driver.readPage) return;
@@ -440,7 +475,8 @@ export class Tidy {
       const key = `${entry.browser}\n${plainTitle(entry.title)}`;
       const open = tabs.filter((control) => [entry.title, entry.seenTitle].some((title) => title && isTitled(control, title))).length;
       if (!open) {
-        if (!browsers.has(entry.browser) || !(isTyped(entry) || entry.isHeldByPage || entry.isDoubtful)) await this.closed(entry, left, "gone");
+        // Nowhere to be found: the ledger only holds what is there.
+        await this.closed(entry, left, "gone");
         continue;
       }
       counted.set(key, (counted.get(key) || 0) + 1);

@@ -5,6 +5,7 @@ import { AppIcon } from "../app-icon.jsx";
 import { tr } from "../i18n.js";
 import { BannerStrip, FoldButton } from "./banner-strip.jsx";
 import { ConfirmCard } from "./confirm-card.jsx";
+import { LeftTabsCard } from "./left-tabs.jsx";
 import { ModeSelect, StopActionButton, supervisionLine } from "./supervision.jsx";
 import { UnattendedHost } from "./unattended.jsx";
 import { useScreenEvents } from "./use-screen-events.js";
@@ -163,7 +164,9 @@ function BannerOfNow({ api, isEnabled, onOpen }) {
   // A pending approval replaces the banner: it carries Watch, and nothing stacks over the conversation.
   if (isWatched) return card || confirmCard || null;
   if (confirmCard && !(isPlanShown && active)) return <>{card}{confirmCard}</>;
-  if (!active) return card || null;
+  const left = computer?.leftTabs;
+  const leftKey = `left-${left?.stuck.map((item) => item.sessionId).join("-")}`;
+  if (!active) return card || (left?.count > 0 && putAside !== leftKey ? <LeftTabsCard api={api} leftTabs={left} onLater={() => setPutAside(leftKey)} /> : null);
   const name = active.name || tr("common.agent");
   const isAgentDriving = active.controller === "agent";
   const title = active.ask ? tr("screenControl.bannerAsk", name) : active.isKeptWaiting ? tr("screenControl.bannerKept", name) : tr(isAgentDriving ? "screenControl.bannerAgent" : "screenControl.bannerYou", name);

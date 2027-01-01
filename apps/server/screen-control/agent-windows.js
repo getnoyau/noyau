@@ -6,6 +6,12 @@ import fs from "node:fs/promises";
 import { writeJsonAtomic } from "../json-file.js";
 
 export const FORGOTTEN_AFTER_MS = 60 * 60 * 1000;
+// Once its turn has ended, an agent has no more use for what it opened.
+export const ENDED_AFTER_MS = 10 * 60 * 1000;
+// A page that would not close is tried again at each pass, further apart once the person was told.
+export const TOLD_AFTER_TRIES = 3;
+const RETRY_MS = 5 * 60 * 1000;
+const TOLD_RETRY_MS = 60 * 60 * 1000;
 export const PERSON_IDLE_MS = 60 * 1000;
 // A page nobody found in front for a day is the person's business by now.
 const DROPPED_AFTER_MS = 24 * 60 * 60 * 1000;
@@ -43,9 +49,23 @@ export function keepReason(entry, seen) {
   return null;
 }
 
-export function isForgotten(entry, { isAgentGone, lastActiveAt, now }) {
-  if (entry.isKept || entry.isAsked) return false;
-  return isAgentGone(entry.agentId) || now - (lastActiveAt(entry.agentId) ?? entry.usedAt) >= FORGOTTEN_AFTER_MS;
+// workingIds: the agents in the middle of a turn.
+export function isForgotten(entry, { isAgentGone, workingIds = new Set(), now }) {
+  if (entry.isKept) return false;
+  if (entry.triedAt && now - entry.triedAt < ((entry.tries || 0) >= TOLD_AFTER_TRIES ? TOLD_RETRY_MS : RETRY_MS)) return false;
+  if (isAgentGone(entry.agentId)) return true;
+  // Waiting for the person, in a page they were asked to look at.
+  if (entry.isAsked) return false;
+  return now - entry.usedAt >= (workingIds.has(entry.agentId) ? FORGOTTEN_AFTER_MS : ENDED_AFTER_MS);
+}
+
+// What the app tells the person: the tabs that would not close, and those an agent keeps for them with its reason.
+export function leftOpen(entries) {
+  const sites = (entry) => [...new Set((entry.kind === "own" ? entry.tabs.filter((tab) => !tab.isPersons) : [entry]).map((one) => { try { return new URL(one.url).hostname; } catch { return ""; } }).filter(Boolean))];
+  const countOf = (entry) => (entry.kind === "own" ? entry.tabs.filter((tab) => !tab.isPersons).length : 1);
+  const view = (entry) => ({ sessionId: entry.agentId, sites: sites(entry), count: countOf(entry), why: entry.why || "" });
+  const stuck = entries.filter((entry) => !entry.isKept && !entry.isAsked && (entry.tries || 0) >= TOLD_AFTER_TRIES);
+  return { count: stuck.reduce((sum, entry) => sum + countOf(entry), 0), stuck: stuck.map(view), kept: entries.filter((entry) => entry.isKept).map(view) };
 }
 
 // What `done` tells the agent about what stays open; "" when nothing was left by doubt.
@@ -73,7 +93,8 @@ export class AgentWindows {
   change(edit) {
     const done = this.queue.then(async () => {
       const result = edit(await this.load());
-      this.entries = this.entries.filter((entry) => this.now() - entry.usedAt < DROPPED_AFTER_MS);
+      // A window of the agent's own is never the person's business: it stays known for as long as it is open.
+      this.entries = this.entries.filter((entry) => entry.kind === "own" || this.now() - entry.usedAt < DROPPED_AFTER_MS);
       await writeJsonAtomic(this.file, { windows: this.entries });
       return result;
     });
@@ -83,14 +104,19 @@ export class AgentWindows {
 
   // kind "page": a tab (url, title, browser); kind "window": an app window (windowId, appId, wasRunning).
   opened(fields) {
-    return this.change((entries) => { entries.push({ id: crypto.randomUUID(), hasTyped: false, isKept: false, openedAt: this.now(), ...fields, usedAt: this.now() }); });
+    return this.change((entries) => {
+      const entry = { id: crypto.randomUUID(), hasTyped: false, isKept: false, openedAt: this.now(), ...fields, usedAt: this.now() };
+      entries.push(entry);
+      return entry;
+    });
   }
 
   // An entry that is not in the ledger is not Noyau's and is never added here.
-  update(id, fields) {
+  // isQuiet: Noyau's own pass, which is no use of the page by its agent.
+  update(id, fields, { isQuiet = false } = {}) {
     return this.change((entries) => {
       const entry = entries.find((one) => one.id === id);
-      if (entry) Object.assign(entry, fields, { usedAt: this.now() });
+      if (entry) Object.assign(entry, fields, isQuiet ? {} : { usedAt: this.now() });
     });
   }
 

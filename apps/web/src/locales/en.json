@@ -10407,5 +10407,14 @@
   "playbooks.momentLater": "Later, if you want:",
   "playbooks.momentPicture": "Show the picture",
   "playbooks.agentWork": "What the agent does",
-  "playbooks.agentWorkDone": "{0} of {1} done"
+  "playbooks.agentWorkDone": "{0} of {1} done",
+  "screenControl.leftTabs.one": "{0} tab could not be closed",
+  "screenControl.leftTabs.many": "{0} tabs could not be closed",
+  "screenControl.leftTabs.close": "Close now",
+  "screenControl.leftTabs.kept": "Pages agents keep open for you",
+  "screenControl.leftTabs.keptForYou": "Kept open for you",
+  "screenControl.leftTabs.asksToStay": "The page asks before it closes",
+  "screenControl.leftTabs.hasText": "A text is still in a field",
+  "screenControl.leftTabs.used": "You used this page",
+  "screenControl.leftTabs.unread": "Noyau could not read the page"
 }

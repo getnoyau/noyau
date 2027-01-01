@@ -1,0 +1,258 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// An agent's pages live in a window of its own: one working tab, all closed when it is done, nothing of the person's touched.
+import assert from "node:assert/strict";
+import fs from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { test } from "node:test";
+import { ScreenControl } from "./manager.js";
+
+const A = "noyau-agent-a";
+const MINE = "https://person.example/inbox";
+const SITES = ["https://a.example/1", "https://b.example/2", "https://c.example/3", "https://d.example/4"];
+const MINUTE = 60_000;
+const page = (url, extra = {}) => ({ url, title: url ? `Title of ${url}` : "New Tab", fields: [], ...extra });
+
+// A Mac whose browser has any number of windows, in the order they were last in front.
+function computer() {
+  const state = { windows: [{ id: 1, tabs: [page(MINE)], active: 0 }], nextId: 2, pressed: [], point: null, idleMs: 10 * MINUTE };
+  const front = () => state.windows[0];
+  const shown = (window) => window.tabs[window.active];
+  const raise = (id) => { const at = state.windows.findIndex((one) => one.id === id); if (at >= 0) state.windows.unshift(...state.windows.splice(at, 1)); return at >= 0; };
+  const driver = {
+    id: "macos", hearsPerson: true, open: async (listener) => { state.input = listener; }, close: () => {}, keepAwake: () => {}, releaseAll: async () => {},
+    size: async () => ({ widthPx: 1000, heightPx: 800 }), isLocked: async () => false, pointer: async () => ({ x: 1, y: 1 }), isPasswordFocused: async () => false,
+    move: async (point) => { state.point = point; },
+    button: async (_name, isDown) => {
+      if (!isDown) return;
+      const at = Math.round((state.point.x - 20) / 50);
+      if (state.point.y === 35 && front().tabs[at]) front().active = at;
+      else if (state.point.y !== 35) state.onClick?.(front());
+    },
+    type: async () => {},
+    press: async (key) => {
+      state.pressed.push(key);
+      if (key === "Enter") state.onEnter?.(front());
+      if (key !== "Meta+w" || shown(front()).isSticky) return;
+      front().tabs.splice(front().active, 1);
+      front().active = Math.max(0, front().active - 1);
+      if (!front().tabs.length) state.windows.shift();
+    },
+    // In the Dock a window has another number, and the one behind it is in front.
+    windows: async () => state.windows.map((window) => (window.id === state.awayId
+      ? { id: 1e9, app: "Firefox", appId: "org.mozilla.firefox", title: shown(window).title, isActive: false, isMinimized: true, x: 0, y: 0, width: 0, height: 0 }
+      : { id: window.id, app: "Firefox", appId: "org.mozilla.firefox", title: shown(window).title, isActive: window === state.windows.find((one) => one.id !== state.awayId), x: 0, y: 0, width: 1000, height: 800 })),
+    focusWindow: async (id) => {
+      if (id !== 1e9) return raise(id);
+      const was = state.awayId;
+      state.awayId = null;
+      return raise(was);
+    },
+    closeWindow: async () => false,
+    chromeWindows: async () => state.windows.map((window, at) => ({ url: shown(window).url, title: shown(window).title, active: at === 0 })),
+    readDocument: async () => ({ hasGap: false, ...shown(front()) }),
+    readPage: async () => ({ controls: front().tabs.map((tab, at) => ({ tag: "input", type: "radio", label: tab.title, checked: at === front().active, x: 20 + at * 50, y: 35 })) }),
+    personIdleMs: async () => state.idleMs,
+    browserId: async () => "org.mozilla.firefox",
+    newWindow: async () => { state.windows.unshift({ id: state.nextId, tabs: [page("")], active: 0 }); state.nextId += 1; return state.windows[0].id; },
+  };
+  return { state, driver };
+}
+
+async function setup(t, more = {}) {
+  const folder = await fs.mkdtemp(path.join(os.tmpdir(), "own-window-"));
+  const { state, driver } = computer();
+  const clock = { ms: 0 };
+  const manager = new ScreenControl({
+    dataDir: folder, presenceCheckMs: 0, now: () => Date.now() + clock.ms, isEnabled: () => true, getMode: () => "autonomous",
+    tidyPacing: { lookMs: 1, settleMs: 1 }, pick: () => ({ reason: null, driver }), ...more,
+    openPage: async (_id, url) => { const [window] = state.windows; window.tabs.push(page(url)); window.active = window.tabs.length - 1; return new URL(url).origin; },
+  });
+  t.after(async () => {
+    await manager.closeAll();
+    clearInterval(manager.sweeper);
+    await fs.rm(folder, { recursive: true, force: true });
+  });
+  const act = async (action) => (await manager.acquire(A)).act("agent", action);
+  const open = (url, extra = {}) => act({ type: "open", url, ...extra });
+  const own = () => state.windows.find((window) => window.id === 2)?.tabs.map((tab) => tab.url) || [];
+  const persons = () => state.windows.find((window) => window.id === 1).tabs.map((tab) => tab.url);
+  const at = (url) => state.windows.flatMap((window) => window.tabs).find((tab) => tab.url === url);
+  // The screen given back without `done`, then a later pass.
+  const pass = async (minutes) => {
+    for (const session of [...manager.sessions.values()]) await manager.leaveScreen(session);
+    clock.ms += minutes * MINUTE;
+    // Nobody at the computer but for what the test says.
+    state.idleMs += minutes * MINUTE;
+    manager.tidiedAtMs = -Infinity;
+    await manager.tidyForgotten();
+  };
+  // The person uses the computer now.
+  const touch = () => { state.idleMs = 0; clock.ms += 1000; };
+  return { manager, state, clock, act, open, own, persons, at, pass, touch };
+}
+
+test("twelve openings on three sites are one tab in a window of its own, then none after done", async (t) => {
+  const { manager, state, open, own, persons } = await setup(t);
+  for (let turn = 0; turn < 12; turn += 1) {
+    await open(SITES[turn % 3]);
+    assert.deepEqual(own(), [SITES[turn % 3]]);
+  }
+  assert.deepEqual(persons(), [MINE]);
+  assert.deepEqual(await manager.release(A), { closed: true });
+  assert.deepEqual(state.windows.map((window) => window.id), [1]);
+  assert.deepEqual(persons(), [MINE]);
+  assert.equal((await manager.ledger.load()).length, 0);
+});
+
+test("an address already there is shown again, and nothing is loaded", async (t) => {
+  const { state, open, own } = await setup(t);
+  await open(SITES[0]);
+  await open(SITES[1], { second: "to compare" });
+  await open(SITES[0]);
+  assert.deepEqual(own(), [SITES[0], SITES[1]]);
+  assert.equal(state.windows[0].active, 0);
+});
+
+test("a page with a text still in it is not given up for the next address", async (t) => {
+  const { act, open, own, at } = await setup(t);
+  await open(SITES[0]);
+  await act({ type: "type", text: "half a reply" });
+  at(SITES[0]).fields = [{ label: "Reply", isFilled: true }];
+  await open(SITES[1]);
+  assert.deepEqual(own(), [SITES[0], SITES[1]]);
+});
+
+test("never more than three tabs: the fourth closes the oldest", async (t) => {
+  const { open, own } = await setup(t);
+  for (const url of SITES) await open(url, { second: "to compare" });
+  assert.deepEqual(own(), SITES.slice(1));
+});
+
+test("typed text keeps a tab only while it is in a field", async (t) => {
+  const filled = [{ label: "Search", isFilled: true }];
+  const cases = [
+    ["still in the field", async ({ at }) => { at(SITES[0]).fields = filled; }, 1],
+    ["the field is empty", async () => {}, 0],
+    ["the page changed address after Enter", async ({ act, state }) => {
+      state.onEnter = (window) => { window.tabs[window.active] = page("https://a.example/results", { fields: filled }); };
+      await act({ type: "press", key: "Enter" });
+    }, 0],
+  ];
+  for (const [name, change, left] of cases) {
+    const made = await setup(t);
+    await made.open(SITES[0]);
+    await made.act({ type: "type", text: "noyau" });
+    await change(made);
+    const done = await made.manager.release(A);
+    assert.equal(made.own().length, left, name);
+    assert.equal(Boolean(done.note), left > 0, name);
+  }
+});
+
+test("left without done: closed ten minutes after the turn, an hour when the agent still works", async (t) => {
+  for (const isWorking of [false, true]) {
+    const { open, own, pass } = await setup(t, { isAgentWorking: async () => isWorking });
+    await open(SITES[0]);
+    await pass(9);
+    assert.equal(own().length, 1);
+    await pass(2);
+    assert.equal(own().length, isWorking ? 1 : 0);
+    await pass(50);
+    assert.equal(own().length, 0);
+  }
+});
+
+test("in doubt for two hours, a page only the agent used is closed", async (t) => {
+  const { manager, act, open, own, at, pass } = await setup(t);
+  await open(SITES[0]);
+  await act({ type: "type", text: "half a reply" });
+  at(SITES[0]).fields = [{ label: "Reply", isFilled: true }];
+  await manager.release(A);
+  await pass(60);
+  assert.equal(own().length, 1);
+  await pass(61);
+  assert.equal(own().length, 0);
+});
+
+test("a tab the person opened in the agent's window, or went on using, is never closed nor left for another address", async (t) => {
+  const opened = await setup(t);
+  await opened.open(SITES[0]);
+  opened.touch();
+  opened.state.windows[0].tabs.push(page("https://person.example/mail"));
+  opened.state.windows[0].active = 1;
+  await opened.open(SITES[1]);
+  await opened.manager.release(A);
+  await opened.pass(180);
+  assert.deepEqual(opened.own(), ["https://person.example/mail"]);
+
+  for (const change of [{ url: "https://a.example/theirs", title: "Theirs" }, { fields: [{ label: "Reply", isFilled: true }] }]) {
+    const used = await setup(t);
+    await used.open(SITES[0]);
+    used.touch();
+    Object.assign(used.at(SITES[0]), change);
+    await used.manager.release(A);
+    await used.pass(180);
+    assert.equal(used.own().length, 1, JSON.stringify(change));
+  }
+});
+
+test("a tab that will not close is tried at each pass, said after three, and closed when the person asks", async (t) => {
+  const { manager, state, open, own, at, pass } = await setup(t);
+  await open(SITES[0]);
+  at(SITES[0]).isSticky = true;
+  await manager.release(A);
+  assert.equal((await manager.leftTabs()).count, 0);
+  await pass(11);
+  await pass(11);
+  assert.deepEqual(await manager.leftTabs(), { count: 1, stuck: [{ sessionId: A, sites: ["a.example"], count: 1, why: "leavePage" }], kept: [] });
+  assert.equal(own().length, 1);
+  at(SITES[0]).isSticky = false;
+  state.idleMs = 0;
+  assert.equal((await manager.closeLeftTabs()).count, 0);
+  assert.equal(own().length, 0);
+});
+
+test("pages kept for the person stay, and the app says why", async (t) => {
+  const { manager, open, own, pass } = await setup(t);
+  await open(SITES[0]);
+  await manager.release(A, { isKeeping: true, why: "the form to sign" });
+  await pass(600);
+  assert.deepEqual(own(), [SITES[0]]);
+  assert.deepEqual((await manager.leftTabs()).kept, [{ sessionId: A, sites: ["a.example"], count: 1, why: "the form to sign" }]);
+});
+
+test("a window the person closed leaves the ledger, one put in the Dock stays and is closed from there", async (t) => {
+  const closed = await setup(t);
+  await closed.open(SITES[0]);
+  await closed.manager.release(A, { isKeeping: true, why: "the form to sign" });
+  closed.state.windows.shift();
+  await closed.pass(1);
+  assert.equal((await closed.manager.ledger.load()).length, 0);
+
+  const away = await setup(t);
+  await away.open(SITES[0]);
+  away.state.awayId = 2;
+  await away.pass(1);
+  assert.equal((await away.manager.ledger.load()).length, 1);
+  await away.pass(10);
+  assert.deepEqual(away.state.windows.map((window) => window.id), [1]);
+  assert.equal((await away.manager.ledger.load()).length, 0);
+});
+
+test("a window id given to a window of the person's is let go, and nothing is closed", async (t) => {
+  const { manager, state, open, pass, touch } = await setup(t);
+  await open(SITES[0]);
+  touch();
+  state.windows.find((window) => window.id === 2).tabs = [page("https://person.example/other")];
+  await pass(180);
+  assert.equal(state.pressed.filter((key) => key === "Meta+w").length, 1);
+  assert.equal((await manager.ledger.load()).length, 0);
+});
+
+test("an ask that sends the person to a tab is refused; the Tab key and a plain ask are not", async (t) => {
+  const { manager } = await setup(t);
+  const session = await manager.acquire(A);
+  for (const text of ["Remets l'onglet X au premier plan dans Firefox", "Go to the Instagram tab and type the code", "Vuelve a la pestaña de X", "Wechsle bitte zum Reiter von X"]) await assert.rejects(session.assertAskable(text), /Never send the person to a tab/, text);
+  for (const text of ["Tape le code reçu par SMS", "Type your password, press the Tab key, then Enter"]) await session.assertAskable(text);
+});

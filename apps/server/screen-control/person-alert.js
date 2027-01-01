@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Whatever waits for the person while an agent drives the screen reaches them: the computer's notification at once, then, with no
-// answer, Noyau's request brought in front of them. Once per request, never while they type or hold the screen. It only shows
+// answer, a window that already shows Noyau brought in front of them. Never a new tab: it would open over the agent's page, which
+// the agent could then no longer reach. Once per request, never while they type or hold the screen. It only shows
 // the request: the answer stays theirs.
 const RAISE_DELAY_MS = 15_000;
 const RETRY_MS = 5000;
@@ -35,19 +36,19 @@ export function createPersonAlert({ notifier, text, raiseDelayMs = RAISE_DELAY_M
     return result;
   }
 
-  // The window the agent was on comes back once the person has answered; a new tab of Noyau in that same window stays.
-  async function bringForward(url, driver) {
+  // The window the agent was on comes back once the person has answered.
+  async function bringForward(driver) {
     const windows = driver?.windows ? await driver.windows().catch(() => []) : [];
     const front = windows.find((item) => item.isActive);
     const noyau = windows.find(isNoyauWindow);
-    if (!(noyau && await driver.focusWindow?.(noyau.id).catch(() => false))) await notifier.open(url);
-    return async () => { if (front && front.id !== noyau?.id) await driver.focusWindow?.(front.id); };
+    if (!noyau || !await driver.focusWindow?.(noyau.id).catch(() => false)) return null;
+    return async () => { if (front && front.id !== noyau.id) await driver.focusWindow?.(front.id); };
   }
 
   // idleMs: how long since the person touched the computer, null when unknown: then nothing is brought in front of them.
   // The request is followed from the start, whether or not anything is brought forward: however it ends, answered or given up
   // on, the notification is taken back, and only once it has been posted.
-  function watch({ key, sent, url, desktop, isPending, isHeld, idleMs, typingMs, onRestored }) {
+  function watch({ key, sent, desktop, isPending, isHeld, idleMs, typingMs, onRestored }) {
     const until = now() + GIVE_UP_MS;
     let raising = null;
     let isOver = false;
@@ -68,7 +69,7 @@ export function createPersonAlert({ notifier, text, raiseDelayMs = RAISE_DELAY_M
       const idle = await idleMs();
       if (await isHeld() || idle === null || idle < typingMs) return later(attempt, retryMs);
       if (isOver || !await stillWaits()) return;
-      raising = bringForward(url, desktop()).catch(() => null);
+      raising = bringForward(desktop()).catch(() => null);
     };
     later(follow, watchMs);
     later(attempt, raiseDelayMs);
@@ -82,7 +83,7 @@ export function createPersonAlert({ notifier, text, raiseDelayMs = RAISE_DELAY_M
       seen.add(key);
       if (seen.size > MAX_REMEMBERED) seen.delete(seen.values().next().value);
       const sent = notify({ ...text(kind, { name, detail }), url, key });
-      watch({ key, sent: sent.catch(() => {}), url, desktop, isPending, isHeld, idleMs, typingMs, onRestored });
+      watch({ key, sent: sent.catch(() => {}), desktop, isPending, isHeld, idleMs, typingMs, onRestored });
       return sent;
     },
     test: (url) => notify({ ...text("test"), url, key: "test", mayAsk: true }),

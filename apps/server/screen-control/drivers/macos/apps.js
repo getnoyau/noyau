@@ -81,6 +81,14 @@ export async function findApps(name, { roots = ROOTS, value = plistValue, shown 
   return Promise.all(matches.map(async ({ names, executable, ...app }) => ({ ...app, aliases: names.filter(Boolean), isScript: await isScript(app.path, executable) })));
 }
 
+// The bundle id of the browser that opens the person's links.
+export async function defaultBrowser({ home = os.homedir(), read = run } = {}) {
+  const file = path.join(home, "Library/Preferences/com.apple.LaunchServices/com.apple.launchservices.secure.plist");
+  const handlers = await read("/usr/bin/plutil", ["-convert", "json", "-o", "-", file]).then(({ stdout }) => JSON.parse(stdout).LSHandlers, () => null);
+  if (!Array.isArray(handlers)) return null;
+  return handlers.find((one) => one.LSHandlerURLScheme === "https")?.LSHandlerRoleAll || "com.apple.Safari";
+}
+
 // undefined is never returned: a lookup that fails throws, and the caller then quits nothing.
 export async function isAppRunning(app) {
   const { stdout } = await run("/usr/bin/lsappinfo", ["info", "-only", "pid", "-app", app.bundleId]);
@@ -88,5 +96,6 @@ export async function isAppRunning(app) {
 }
 
 export async function openApp(app, url = null) {
-  await run("/usr/bin/open", url ? ["-a", app.path, url] : [app.path]);
+  const target = app.path ? ["-a", app.path] : ["-b", app.bundleId];
+  await run("/usr/bin/open", url ? [...target, url] : app.path ? [app.path] : target);
 }

@@ -93,7 +93,9 @@ export function systemNotifier({ platform: system = process.platform, env = proc
       if (own?.reason === "denied") return { ok: false, reason: "denied" };
       try {
         await send(message);
-        return { ok: true };
+        // Nobody answered macOS's question about Noyau's helper yet: what goes out under a script's name may show nowhere, and
+        // a click on it does not open Noyau. Sent all the same, never counted on.
+        return own?.reason === "notDetermined" ? { ok: false, reason: "notDetermined" } : { ok: true };
       } catch (error) {
         return { ok: false, reason: error.code === "ENOENT" ? "missing" : oneLine(error.message) };
       }

@@ -4,7 +4,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { AdminAudit } from "../admin-audit.js";
 import { pickDriver, UNAVAILABLE, DRIVERS } from "./drivers.js";
-import { AgentWindows, canSweep, isForgotten } from "./agent-windows.js";
+import { AgentWindows, canSweep, isForgotten, leftOpen } from "./agent-windows.js";
 import { Tidy } from "./tidy.js";
 import { MODES, PLAN_NEEDED, ScreenSession } from "./session.js";
 import { memoryPauses, OFF_MESSAGE, pausedMessage } from "./pause.js";
@@ -55,7 +55,7 @@ export class ScreenControl {
   // agent may ask for it (an agent the owner stopped may not).
   // getDefaultGrant, setDefaultGrant(grant): "Full autonomy" as the default mode; isCovered(sessionId): the default may reach this agent.
   // forgetModes(sessionIds): these agents have no mode of their own any more.
-  constructor({ dataDir, isEnabled, isMasterOn = () => true, canRequest = () => true, pauses = memoryPauses(), grants = memoryGrants(), onStopped = () => {}, chromeHolder = () => null, openPage = null, browserOfPage = null, postOf = null, pick = pickDriver, nameOf = () => "", getMode = null, saveMode = () => {}, forgetModes = async () => {}, getDefaultMode = () => null, getDefaultGrant = () => null, setDefaultGrant = async () => {}, isCovered = () => false, setupNeed = null, onKept = null, onActionStopped = () => {}, markWindows = null, isOpenedAddress = (entry, shown) => entry === shown, refuseWindow = null, cardOfWrite = () => null, onReleased = () => {}, now = () => Date.now(), presenceCheckMs = PRESENCE_CHECK_MS, probeTimeoutMs = PROBE_TIMEOUT_MS, isAgentGone = () => false, tidyPacing = {}, tidyWaitMs = TIDY_WAIT_MS, tidyStopMs = TIDY_STOP_MS }) {
+  constructor({ dataDir, isEnabled, isMasterOn = () => true, canRequest = () => true, pauses = memoryPauses(), grants = memoryGrants(), onStopped = () => {}, chromeHolder = () => null, openPage = null, browserOfPage = null, postOf = null, pick = pickDriver, nameOf = () => "", getMode = null, saveMode = () => {}, forgetModes = async () => {}, getDefaultMode = () => null, getDefaultGrant = () => null, setDefaultGrant = async () => {}, isCovered = () => false, setupNeed = null, onKept = null, onActionStopped = () => {}, markWindows = null, isOpenedAddress = (entry, shown) => entry === shown, refuseWindow = null, cardOfWrite = () => null, onReleased = () => {}, now = () => Date.now(), presenceCheckMs = PRESENCE_CHECK_MS, probeTimeoutMs = PROBE_TIMEOUT_MS, isAgentGone = () => false, isAgentWorking = async () => false, tidyPacing = {}, tidyWaitMs = TIDY_WAIT_MS, tidyStopMs = TIDY_STOP_MS }) {
     Object.assign(this, { root: path.join(dataDir, "screen-control"), isEnabled, isMasterOn, canRequest, pauses, grants, onStopped, chromeHolder, openPage, browserOfPage, postOf, pick, nameOf, saveMode, forgetModes, getDefaultMode, getDefaultGrant, setDefaultGrant, isCovered, setupNeed, now, presenceCheckMs, probeTimeoutMs, onKept, onActionStopped, refuseWindow, onReleased, isOpenedAddress, cardOfWrite });
     // Every listed window says whose browser it is (project-browser.js).
     if (markWindows) this.pick = () => {
@@ -68,7 +68,7 @@ export class ScreenControl {
       return found;
     };
     this.alerted = new Set();
-    Object.assign(this, { isAgentGone, tidyPacing, tidyWaitMs, tidyStopMs, tidying: new Set(), tidiedAtMs: -Infinity, ledger: new AgentWindows({ file: path.join(this.root, "windows.json"), now }) });
+    Object.assign(this, { isAgentGone, isAgentWorking, tidyPacing, tidyWaitMs, tidyStopMs, tidying: new Set(), tidiedAtMs: -Infinity, forgotAtMs: -Infinity, ledger: new AgentWindows({ file: path.join(this.root, "windows.json"), now }) });
     // Agents whose old summary is getting its date now.
     this.dating = new Set();
     // Pauses the disk refused: they hold in memory, and the person is told until they are saved.
@@ -647,7 +647,7 @@ export class ScreenControl {
   }
 
   // The agent finished. A screen the user took back stays theirs: closing must not be a way around it.
-  async release(sessionId, { isKeeping = false } = {}) {
+  async release(sessionId, { isKeeping = false, why = "" } = {}) {
     const session = this.get(sessionId);
     if (session?.controller === "user") return { closed: false };
     // Taken while tidying: the screen stays the person's.
@@ -655,7 +655,7 @@ export class ScreenControl {
       let note = "";
       // A check's tab that was not closed by tidySession is the person's from now on: no later tidy knows it.
       if (sessionId.startsWith(ACCOUNT_CHECK)) for (const entry of await this.ledger.of(sessionId)) await this.ledger.forget(entry.id);
-      else if (session) note = await session.tidyUp({ isKeeping });
+      else if (session) note = await session.tidyUp({ isKeeping, why });
       if (this.get(sessionId)?.controller === "user") return { closed: false };
       const closed = await this.close(sessionId);
       await Promise.resolve(this.onReleased(sessionId)).catch((error) => console.warn(`[screen-control] after ${sessionId}: ${error.message}`));
@@ -708,25 +708,59 @@ export class ScreenControl {
   // The journal of what was closed and what stayed (screen-control/tidy.jsonl): the site only, never an address or a title.
   tidyReport(by) {
     return (entry, reason) => {
-      const site = entry.url ? new URL(entry.url).origin : entry.appId;
+      const address = entry.url || entry.tabs?.find((tab) => !tab.isPersons && tab.url)?.url;
+      const site = address && URL.canParse(address) ? new URL(address).origin : entry.appId;
       const action = reason === null ? "closed" : reason === "gone" ? "gone" : "kept";
       void this.logOf("tidy").record({ actorId: "noyau", action, targetId: entry.agentId, details: { by, browser: entry.browser || entry.appId, site, ...(action === "kept" ? { reason } : {}) } });
     };
   }
 
-  // What an agent that is gone, or quiet for an hour, left open: closed only on a free screen with nobody at the computer.
+  // A window the person closed leaves the ledger at once, without taking the screen. A locked screen lists nothing.
+  async forgetClosed() {
+    const own = (await this.ledger.load()).filter((entry) => entry.kind === "own");
+    const { driver } = own.length ? this.pick() : {};
+    if (!driver || await driver.isLocked()) return;
+    const tidy = new Tidy({ ledger: this.ledger, session: { driver } });
+    for (const entry of own) if (!await tidy.own.isThere(entry)) await this.ledger.forget(entry.id);
+  }
+
+  // What the app says of the pages agents left: those that would not close, those kept for the person.
+  async leftTabs() { return leftOpen(await this.ledger.load()); }
+
+  // The person asked for it: at once, whatever was tried before, and although they are at the computer.
+  async closeLeftTabs() {
+    if (this.opening || this.sessions.size || this.chromeHolder()) throw httpError("An agent has the screen. Try again when it is done.", 409);
+    const entries = (await this.ledger.load()).filter((entry) => !entry.isKept && !entry.isAsked && (entry.tries || 0) > 0);
+    if (entries.length) await this.tidyNow(entries, { isAsked: true });
+    return this.leftTabs();
+  }
+
+  // What an agent that is gone, or whose turn ended ten minutes ago, left open: closed only on a free screen with nobody
+  // at the computer, and tried again at later passes.
   async tidyForgotten() {
     if (this.opening || this.sessions.size || this.now() - this.tidiedAtMs < TIDY_RETRY_MS || !this.isMasterOn()) return;
-    const facts = { isAgentGone: this.isAgentGone, lastActiveAt: () => null, now: this.now() };
-    const entries = (await this.ledger.load()).filter((entry) => !entry.isTried && isForgotten(entry, facts) && !this.isPaused(entry.agentId));
+    if (this.now() - this.forgotAtMs >= TIDY_RETRY_MS) {
+      this.forgotAtMs = this.now();
+      await this.forgetClosed();
+    }
+    const known = await this.ledger.load();
+    if (!known.length) return;
+    const ids = [...new Set(known.map((entry) => entry.agentId))];
+    const working = await Promise.all(ids.map((id) => Promise.resolve(this.isAgentWorking(id)).catch(() => true)));
+    const facts = { isAgentGone: this.isAgentGone, workingIds: new Set(ids.filter((_id, at) => working[at])), now: this.now() };
+    const entries = known.filter((entry) => isForgotten(entry, facts) && !this.isPaused(entry.agentId));
     if (!entries.length || this.opening || this.sessions.size || this.chromeHolder()) return;
+    await this.tidyNow(entries);
+  }
+
+  async tidyNow(entries, options = {}) {
     this.tidiedAtMs = this.now();
     let isOver = false;
-    this.opening = { sessionId: TIDY, promise: this.whileTidying(() => { isOver = true; }, () => this.tidyWith(entries, () => isOver)).finally(() => { this.opening = null; }) };
+    this.opening = { sessionId: TIDY, promise: this.whileTidying(() => { isOver = true; }, () => this.tidyWith(entries, () => isOver, options)).finally(() => { this.opening = null; }) };
     await this.opening.promise;
   }
 
-  async tidyWith(entries, isOver = () => false) {
+  async tidyWith(entries, isOver = () => false, { isAsked = false } = {}) {
     const { driver } = this.pick();
     if (!driver) return;
     const session = this.newSession(TIDY, driver, { isLogged: () => false });
@@ -734,13 +768,11 @@ export class ScreenControl {
       // A driver that cannot tell how long the person has been away leaves everything open.
       if (!driver.personIdleMs) return;
       await session.start();
-      if (!canSweep({ isScreenHeld: false, personIdleMs: await driver.personIdleMs() })) return;
+      if (!isAsked && !canSweep({ isScreenHeld: false, personIdleMs: await driver.personIdleMs() })) return;
       const turn = session.turn;
       const check = () => { if (session.turn !== turn || session.controller !== "agent" || isOver()) throw new Error("The person or another session took the screen."); };
       session.showBanner("Noyau");
       await new Tidy({ ledger: this.ledger, session, report: this.tidyReport("sweep"), isSweep: true, ...this.tidyPacing }).close(entries, check);
-      // Tried once: what stays is not worth taking the front window again.
-      for (const entry of entries) await this.ledger.update(entry.id, { isTried: true });
     } finally {
       await session.close();
     }

@@ -110,11 +110,28 @@ export function screenControlRoutes({ isCreatingKey = () => false, sendGuard = n
   }
 
   // The banner of every Noyau window: which agent is on the screen now.
-  router.get("/api/screen-control", (request, response) => {
+  const namedLeft = (left) => {
+    const named = (items) => items.map((item) => ({ ...item, name: store.get(item.sessionId)?.name || "" }));
+    return { ...left, stuck: named(left.stuck), kept: named(left.kept) };
+  };
+  router.get("/api/screen-control", async (request, response) => {
+    const left = isOwner(request) ? await Promise.resolve(screenControl.leftTabs?.()).catch(() => null) : null;
     const active = isOwner(request) ? screenControl.active() : null;
     const requests = isOwner(request) ? screenControl.pendingRequests().map(({ id, sessionId, need, paused }) => ({ id, sessionId, name: store.get(sessionId)?.name || "", ...(need ? { need } : {}), ...(paused ? { paused } : {}) })) : [];
     const { available, reason, message, masterEnabled } = screenControl.availability();
-    response.set("Cache-Control", "no-store").json({ active: active && { ...active, name: store.get(active.sessionId)?.name || "" }, plans: isOwner(request) ? screenControl.waitingPlans().map((plan) => ({ ...plan, name: store.get(plan.sessionId)?.name || "" })) : [], ...(isOwner(request) ? { computer: { available, reason, message, enabled: masterEnabled, allAgents: isAllAgents(), ...defaultView(), requests, unasked: unaskedAgents(), off: screenOffAgents(store.all?.() || {}, primaryProfileId).map((agent) => (screenControl.unsaved.has(agent.sessionId) ? { ...agent, unsaved: true } : agent)), ...missingSetup({ available, reason, masterEnabled, hasRequest: requests.length > 0 }), ...(helperApp ? { hasHelperApp: true } : {}), ...(alerts?.failure() ? { alertsBroken: true } : {}) } } : {}) });
+    response.set("Cache-Control", "no-store").json({ active: active && { ...active, name: store.get(active.sessionId)?.name || "" }, plans: isOwner(request) ? screenControl.waitingPlans().map((plan) => ({ ...plan, name: store.get(plan.sessionId)?.name || "" })) : [], ...(isOwner(request) ? { computer: { available, reason, message, enabled: masterEnabled, allAgents: isAllAgents(), ...defaultView(), requests, unasked: unaskedAgents(), ...(left?.count || left?.kept.length ? { leftTabs: namedLeft(left) } : {}), off: screenOffAgents(store.all?.() || {}, primaryProfileId).map((agent) => (screenControl.unsaved.has(agent.sessionId) ? { ...agent, unsaved: true } : agent)), ...missingSetup({ available, reason, masterEnabled, hasRequest: requests.length > 0 }), ...(helperApp ? { hasHelperApp: true } : {}), ...(alerts?.failure() ? { alertsBroken: true } : {}) } } : {}) });
+  });
+
+  // "N tabs could not be closed": the person asks for another try, now.
+  router.post("/api/screen-control/left-tabs/close", async (request, response, next) => {
+    try {
+      if (!isOwner(request)) throw httpError("Screen control is reserved for the computer owner.", 403);
+      const left = await screenControl.closeLeftTabs();
+      audit("screen-control.close-left-tabs", { profileId: request.profile.id });
+      response.set("Cache-Control", "no-store").json({ leftTabs: namedLeft(left) });
+    } catch (error) {
+      next(error);
+    }
   });
 
   // The owner tries this computer's notification, from Settings.
@@ -360,7 +377,7 @@ export function screenControlRoutes({ isCreatingKey = () => false, sendGuard = n
   }));
 
   // The agent is done with the screen.
-  router.delete("/api/sessions/:id/screen", handle("agent", ({ request, sessionId }) => screenControl.release(sessionId, { isKeeping: request.query.keep === "1" })));
+  router.delete("/api/sessions/:id/screen", handle("agent", ({ request, sessionId }) => screenControl.release(sessionId, { isKeeping: request.query.keep === "1", why: String(request.query.why || "").trim().slice(0, 200) })));
 
   router.post("/api/sessions/:id/screen/action", handle(null, async ({ request, actor, sessionId }) => {
     const profileId = store.get(sessionId)?.profileId || primaryProfileId;

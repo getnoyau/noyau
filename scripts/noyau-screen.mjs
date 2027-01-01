@@ -24,12 +24,15 @@ const USAGE = `Usage: node scripts/noyau-screen.mjs <command>
   wait <seconds>           wait up to 10 seconds, stopped at once if the user takes the screen back
   windows                  the open windows, front one first: id, title, app and place
   focus <id>               bring a window to the front and give it the keyboard
-  open <url> [--browser <name>]
+  open <url> [--browser <name>] [--second "<reason>"]
                            open a page in the person's default browser, already signed in to their accounts
-                           (macOS: or in the one named)
+                           (macOS: or in the one named). On a Mac your pages have a window of their own with one working
+                           tab: a new address takes its place, an address already there is shown again. --second opens
+                           beside it, when you need both (to compare, to sign in): 3 tabs at most
   open-app <name>          macOS: open or bring up an application by its name or bundle id (off-limits ones are refused)
   ask "<what to do>" ["<second thing>" ...] [--timeout <minutes>]   (short sentences: the user reads them on a phone)
-                           do all you can first, then ask once for everything that is left
+                           do all you can first, then ask once for everything that is left on the page in front. Bring that
+                           page in front yourself: an ask that sends the person to a tab is refused
                            look at the result of your last action first, and say exactly what to do
                            hand the screen to the user (password, code, permission) and wait until they give it
                            back; exit 0 done, 2 timed out, 3 cancelled or closed
@@ -50,9 +53,10 @@ const USAGE = `Usage: node scripts/noyau-screen.mjs <command>
                            Supervised mode: the founder approves the steps once, then each action shows for 3 s.
                            --summary: the goal in one short line, shown first on the card as your summary; the full
                            plan opens with Show more
-  done ["<what you did and saw>"] [--failed] [--keep]
+  done ["<what you did and saw>"] [--failed] [--keep "<why>"]
                            you are finished with the screen (always run it at the end; the summary is the task's result).
-                           The pages and app windows you opened are closed; --keep leaves them for the person
+                           The pages and app windows you opened are closed; --keep leaves them for the person, who
+                           reads your reason in Noyau: only for a page you prepared for them
 An action refused with "taken over" means the user has the screen: stop and wait for their message.`;
 const DEFAULT_ASK_MINUTES = 30;
 
@@ -145,7 +149,7 @@ async function main([command, ...rest]) {
       return print(handBack ? { handBack, windows } : windows);
     }
     case "focus": return action({ type: "focus", id: numbers(rest, ["id"])[0] });
-    case "open": { const browser = option("--browser"); return action({ type: "open", url: rest[0], ...(browser ? { browser } : {}) }); }
+    case "open": { const browser = option("--browser"); const second = option("--second"); return action({ type: "open", url: rest[0], ...(browser ? { browser } : {}), ...(second ? { second } : {}) }); }
     case "open-app": return action({ type: "open-app", name: rest.join(" ") });
     case "ask": {
       const minutes = Number(option("--timeout")) || DEFAULT_ASK_MINUTES;
@@ -169,7 +173,12 @@ async function main([command, ...rest]) {
       process.exitCode = { approved: 0, timeout: 2 }[outcome.status] ?? 3;
       return undefined;
     }
-    case "done": return print(await screen.done(rest.filter((word) => word !== "--failed" && word !== "--keep").join(" "), rest.includes("--failed"), rest.includes("--keep")));
+    case "done": {
+      const isKeeping = rest.includes("--keep");
+      const why = option("--keep");
+      if (isKeeping && !why) throw new Error('Say why the person needs these pages: done "<summary>" --keep "<why>".');
+      return print(await screen.done(rest.filter((word) => word !== "--failed").join(" "), rest.includes("--failed"), isKeeping, why || ""));
+    }
     default: throw new Error(`Unknown command "${command}".\n${USAGE}`);
   }
 }
