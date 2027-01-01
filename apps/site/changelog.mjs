@@ -5,7 +5,7 @@
 // package.json's version (test/changelog.test.js). A release translates it, then takes its notes from it (scripts/release-notes.mjs).
 export const CHANGELOG = [
   {
-    from: "0.387.1", to: "0.412.6", start: "2026-12-30", end: "2027-01-01",
+    from: "0.387.1", to: "0.412.7", start: "2026-12-30", end: "2027-01-01",
     en: { title: "Latest improvements", items: [
       "Updated two build tools to versions with security fixes.",
       "\"Copy now\" between paired computers is no longer lost when memory is short or another backup is running: it runs as soon as it can start.",
@@ -189,6 +189,7 @@ export const CHANGELOG = [
       "When macOS shows one of its own windows, such as a permission request, a tap on it in the live screen now says so where you tapped, instead of seeming to do nothing.",
       "When the connection is cut, a page, a window or a plugin that cannot be downloaded says so, with a Retry button, instead of loading without end. It opens by itself as soon as Noyau answers again.",
       "Agents are told at launch how to split work between them: one agent and one branch by default, delivered as soon as it is ready, and when to do otherwise.",
+      "Archived agents: on a phone, the lines of the list keep their height while you scroll, without overlapping for an instant.",
     ] },
   },
   {
