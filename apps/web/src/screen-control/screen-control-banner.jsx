@@ -165,8 +165,8 @@ function BannerOfNow({ api, isEnabled, onOpen }) {
   if (isWatched) return card || confirmCard || null;
   if (confirmCard && !(isPlanShown && active)) return <>{card}{confirmCard}</>;
   const left = computer?.leftTabs;
-  const leftKey = `left-${left?.stuck.map((item) => item.sessionId).join("-")}`;
-  if (!active) return card || (left?.count > 0 && putAside !== leftKey ? <LeftTabsCard api={api} leftTabs={left} onLater={() => setPutAside(leftKey)} /> : null);
+  const leftKey = `left-${left?.stuck.map((item) => item.id).join("-")}`;
+  if (!active) return card || <LeftTabsCard api={api} leftTabs={left} isPutAside={putAside === leftKey} onLater={() => setPutAside(leftKey)} />;
   const name = active.name || tr("common.agent");
   const isAgentDriving = active.controller === "agent";
   const title = active.ask ? tr("screenControl.bannerAsk", name) : active.isKeptWaiting ? tr("screenControl.bannerKept", name) : tr(isAgentDriving ? "screenControl.bannerAgent" : "screenControl.bannerYou", name);

@@ -10416,5 +10416,21 @@
   "screenControl.leftTabs.asksToStay": "The page asks before it closes",
   "screenControl.leftTabs.hasText": "A text is still in a field",
   "screenControl.leftTabs.used": "You used this page",
-  "screenControl.leftTabs.unread": "Noyau could not read the page"
+  "screenControl.leftTabs.unread": "Noyau could not read the page",
+  "screenControl.leftTabs.unseen": "Noyau could not reach this tab",
+  "screenControl.leftTabs.mayBeYours": "This one may be yours",
+  "screenControl.leftTabs.losesText": "Closing them also drops any text an agent left in them.",
+  "screenControl.leftTabs.closing": "Closing…",
+  "screenControl.leftTabs.again": "Try again",
+  "screenControl.leftTabs.show": "Show the tab",
+  "screenControl.leftTabs.mute": "Don't tell me again",
+  "screenControl.leftTabs.none": "Tabs left by agents",
+  "screenControl.leftTabs.closedOne": "{0} tab closed",
+  "screenControl.leftTabs.closedMany": "{0} tabs closed",
+  "screenControl.leftTabs.closedNone": "No tab closed",
+  "screenControl.leftTabs.goneOne": "{0} was already closed",
+  "screenControl.leftTabs.goneMany": "{0} were already closed",
+  "screenControl.leftTabs.remaining": "{0} left: {1}. {2}.",
+  "screenControl.leftTabs.locked": "This computer's screen is locked: unlock it, then try again.",
+  "screenControl.leftTabs.taken": "Stopped because the computer was being used: try again and leave the mouse for a few seconds."
 }

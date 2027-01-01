@@ -59,13 +59,19 @@ export function isForgotten(entry, { isAgentGone, workingIds = new Set(), now })
   return now - entry.usedAt >= (workingIds.has(entry.agentId) ? FORGOTTEN_AFTER_MS : ENDED_AFTER_MS);
 }
 
+export const tabCount = (entry) => (entry.kind === "own" ? entry.tabs.filter((tab) => !tab.isPersons).length : 1);
+export const isTold = (entry) => !entry.isKept && !entry.isAsked && !entry.isMuted && (entry.tries || 0) >= TOLD_AFTER_TRIES;
+// One line of what the app shows: what stays open, where, and why.
+export function leftView(entry) {
+  const tabs = entry.kind === "own" ? entry.tabs.filter((tab) => !tab.isPersons) : [entry];
+  const sites = [...new Set(tabs.map((one) => { try { return new URL(one.url).hostname; } catch { return ""; } }).filter(Boolean))];
+  return { id: entry.id, sessionId: entry.agentId, sites, count: tabCount(entry), why: entry.why || "" };
+}
+
 // What the app tells the person: the tabs that would not close, and those an agent keeps for them with its reason.
 export function leftOpen(entries) {
-  const sites = (entry) => [...new Set((entry.kind === "own" ? entry.tabs.filter((tab) => !tab.isPersons) : [entry]).map((one) => { try { return new URL(one.url).hostname; } catch { return ""; } }).filter(Boolean))];
-  const countOf = (entry) => (entry.kind === "own" ? entry.tabs.filter((tab) => !tab.isPersons).length : 1);
-  const view = (entry) => ({ sessionId: entry.agentId, sites: sites(entry), count: countOf(entry), why: entry.why || "" });
-  const stuck = entries.filter((entry) => !entry.isKept && !entry.isAsked && (entry.tries || 0) >= TOLD_AFTER_TRIES);
-  return { count: stuck.reduce((sum, entry) => sum + countOf(entry), 0), stuck: stuck.map(view), kept: entries.filter((entry) => entry.isKept).map(view) };
+  const stuck = entries.filter(isTold);
+  return { count: stuck.reduce((sum, entry) => sum + tabCount(entry), 0), stuck: stuck.map(leftView), kept: entries.filter((entry) => entry.isKept).map(leftView) };
 }
 
 // What `done` tells the agent about what stays open; "" when nothing was left by doubt.

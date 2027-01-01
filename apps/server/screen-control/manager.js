@@ -4,7 +4,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { AdminAudit } from "../admin-audit.js";
 import { pickDriver, UNAVAILABLE, DRIVERS } from "./drivers.js";
-import { AgentWindows, canSweep, isForgotten, leftOpen } from "./agent-windows.js";
+import { AgentWindows, canSweep, isForgotten, isTold, leftOpen, leftView, tabCount, TOLD_AFTER_TRIES } from "./agent-windows.js";
 import { Tidy } from "./tidy.js";
 import { MODES, PLAN_NEEDED, ScreenSession } from "./session.js";
 import { memoryPauses, OFF_MESSAGE, pausedMessage } from "./pause.js";
@@ -20,6 +20,8 @@ const SWEEP_INTERVAL_MS = 10_000;
 // How often Noyau tries again to close what a gone agent left.
 const TIDY_RETRY_MS = 5 * 60_000;
 const TIDY = "noyau-tidy";
+const TOLD_LOOK_MS = 30_000;
+const ASKED_GRACE_MS = 2000;
 // The server's own looks at who is signed in (account-browser.js): their tab closes only when the check asks for it.
 const ACCOUNT_CHECK = "noyau-check-";
 // How long the next session waits for a tidy to end before the tidy is stopped and gives up the screen.
@@ -68,7 +70,7 @@ export class ScreenControl {
       return found;
     };
     this.alerted = new Set();
-    Object.assign(this, { isAgentGone, isAgentWorking, tidyPacing, tidyWaitMs, tidyStopMs, tidying: new Set(), tidiedAtMs: -Infinity, forgotAtMs: -Infinity, ledger: new AgentWindows({ file: path.join(this.root, "windows.json"), now }) });
+    Object.assign(this, { isAgentGone, isAgentWorking, tidyPacing, tidyWaitMs, tidyStopMs, tidying: new Set(), tidiedAtMs: -Infinity, forgotAtMs: -Infinity, toldGoneAtMs: -Infinity, ledger: new AgentWindows({ file: path.join(this.root, "windows.json"), now }) });
     // Agents whose old summary is getting its date now.
     this.dating = new Set();
     // Pauses the disk refused: they hold in memory, and the person is told until they are saved.
@@ -727,12 +729,54 @@ export class ScreenControl {
   // What the app says of the pages agents left: those that would not close, those kept for the person.
   async leftTabs() { return leftOpen(await this.ledger.load()); }
 
-  // The person asked for it: at once, whatever was tried before, and although they are at the computer.
+  // The person asked for it: at once, whatever was tried before, and although they are at the computer. -> also what came of it:
+  // tabs closed, tabs that were gone already, those left and why, and what cut it short ("locked", "taken").
   async closeLeftTabs() {
     if (this.opening || this.sessions.size || this.chromeHolder()) throw httpError("An agent has the screen. Try again when it is done.", 409);
-    const entries = (await this.ledger.load()).filter((entry) => !entry.isKept && !entry.isAsked && (entry.tries || 0) > 0);
-    if (entries.length) await this.tidyNow(entries, { isAsked: true });
-    return this.leftTabs();
+    const entries = (await this.ledger.load()).filter((entry) => !entry.isKept && !entry.isAsked && !entry.isMuted && (entry.tries || 0) > 0);
+    const counts = new Map(entries.map((entry) => [entry.id, tabCount(entry)]));
+    const gone = new Set();
+    let stopped = null;
+    if (await this.pick().driver?.isLocked()) stopped = "locked";
+    else if (entries.length) await this.tidyNow(entries, { isAsked: true, onGone: (entry) => gone.add(entry.id) }).catch((error) => { console.warn(`[screen-control] tabs the person asked to close: ${error.message}`); stopped = "taken"; });
+    const now = await this.ledger.load();
+    const result = { closed: 0, gone: 0, left: [], stopped };
+    for (const [id, count] of counts) {
+      const entry = now.find((one) => one.id === id);
+      if (!entry && gone.has(id)) result.gone += count;
+      else result.closed += Math.max(0, count - (entry ? tabCount(entry) : 0));
+      if (entry) result.left.push(entry);
+    }
+    // At least one tab is still there: said until it goes, or the person wants to hear no more of it.
+    for (const entry of result.left) if (!isTold(entry)) await this.ledger.update(entry.id, { tries: TOLD_AFTER_TRIES }, { isQuiet: true });
+    return { ...leftOpen(now), result: { ...result, left: result.left.map(leftView) } };
+  }
+
+  async leftEntry(id) {
+    const entry = (await this.ledger.load()).find((one) => one.id === id);
+    if (!entry) throw httpError("This tab is no longer open.", 404);
+    return entry;
+  }
+
+  // "Show the tab": in front of the person, on this computer.
+  async showLeftTab(id) {
+    if (this.opening || this.sessions.size || this.chromeHolder()) throw httpError("An agent has the screen. Try again when it is done.", 409);
+    const entry = await this.leftEntry(id);
+    let isShown = false;
+    await this.tidyNow([], { isAsked: true, work: async (tidy, check) => { isShown = await tidy.reveal(entry, check); if (!isShown && entry.kind === "page") await tidy.recount([entry], new Map([[entry.id, ""]]), check); } });
+    if (!isShown) throw httpError((await this.ledger.load()).includes(entry) ? "This tab could not be shown." : "This tab is no longer open.", 409);
+  }
+
+  async muteLeftTab(id) { await this.ledger.update((await this.leftEntry(id)).id, { isMuted: true }, { isQuiet: true }); return this.leftTabs(); }
+
+  // Told to the person, and gone since: seen in the window they have in front, without touching it.
+  async forgetToldGone() {
+    if (this.opening || this.sessions.size || this.now() - this.toldGoneAtMs < TOLD_LOOK_MS) return;
+    const told = (await this.ledger.load()).filter((entry) => entry.kind === "page" && isTold(entry));
+    const { driver } = told.length ? this.pick() : {};
+    if (!driver) return;
+    this.toldGoneAtMs = this.now();
+    if (!await driver.isLocked()) await new Tidy({ ledger: this.ledger, session: { driver }, report: this.tidyReport("sweep") }).forgetGone(told);
   }
 
   // What an agent that is gone, or whose turn ended ten minutes ago, left open: closed only on a free screen with nobody
@@ -760,7 +804,7 @@ export class ScreenControl {
     await this.opening.promise;
   }
 
-  async tidyWith(entries, isOver = () => false, { isAsked = false } = {}) {
+  async tidyWith(entries, isOver = () => false, { isAsked = false, onGone = () => {}, work = (tidy, check) => tidy.close(entries, check) } = {}) {
     const { driver } = this.pick();
     if (!driver) return;
     const session = this.newSession(TIDY, driver, { isLogged: () => false });
@@ -771,8 +815,12 @@ export class ScreenControl {
       if (!isAsked && (await driver.isLocked() || !canSweep({ isScreenHeld: false, personIdleMs: await driver.personIdleMs() }))) return;
       const turn = session.turn;
       const check = () => { if (session.turn !== turn || session.controller !== "agent" || isOver()) throw new Error("The person or another session took the screen."); };
+      // The hand that pressed the button is still on the mouse.
+      if (isAsked) session.graceUntilMs = this.now() + ASKED_GRACE_MS;
       session.showBanner("Noyau");
-      await new Tidy({ ledger: this.ledger, session, report: this.tidyReport("sweep"), isSweep: true, ...this.tidyPacing }).close(entries, check);
+      const write = this.tidyReport("sweep");
+      const report = (entry, reason) => { if (reason === "gone") onGone(entry); write(entry, reason); };
+      await work(new Tidy({ ledger: this.ledger, session, report, isSweep: true, isForced: isAsked, ...this.tidyPacing }), check);
     } finally {
       await session.close();
     }
@@ -787,6 +835,7 @@ export class ScreenControl {
   }
 
   sweep() {
+    void this.forgetToldGone().catch((error) => console.warn(`[screen-control] tabs already gone: ${error.message}`));
     void this.tidyForgotten().catch((error) => console.warn(`[screen-control] tidy of what agents left: ${error.message}`));
     for (const id of this.unsaved) void this.pause(id, this.pauses.get(id));
     // Also when the permission itself was taken back: given again later, it must not bring this mode with it.

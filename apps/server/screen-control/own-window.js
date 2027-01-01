@@ -30,8 +30,10 @@ export function tabLine(controls) {
 }
 
 // Why this tab stays; null when it may close. isTouched: the person used the computer since Noyau last looked at the window.
-export function tabReason(tab, seen, { isTouched, ageMs }) {
+// isForced: the person asked for it, and only what may be theirs still counts.
+export function tabReason(tab, seen, { isTouched, ageMs, isForced = false }) {
   if (tab.isPersons) return "person";
+  if (isForced) return !seen ? "unread" : isTouched && ((tab.url && tab.url !== seen.url) || (!tab.hasTyped && filledIn(seen) > (tab.filled ?? 0))) ? "used" : null;
   if (tab.isHeldByPage) return "leavePage";
   if (!seen) return "unread";
   if (isTouched && ((tab.url && tab.url !== seen.url) || filledIn(seen) > (tab.filled ?? 0))) return "used";
@@ -193,7 +195,7 @@ export class OwnWindow {
   async drop(entry, isIt, check) {
     const tab = entry.tabs.find(isIt);
     if (!tab) return null;
-    const before = { isTouched: await this.isTouchedSince(entry), ageMs: this.ledger.now() - tab.openedAt };
+    const before = { isTouched: await this.isTouchedSince(entry), ageMs: this.ledger.now() - tab.openedAt, isForced: this.tidy.isForced };
     const stay = async (reason) => {
       await this.save(entry, { tabs: entry.tabs.map((one) => (one === tab ? { ...tab, reason } : one)) });
       return reason;
@@ -204,14 +206,16 @@ export class OwnWindow {
     const reason = tab.isBlank ? null : tabReason(tab, seen, before);
     if (reason) return stay(reason);
     const count = (await this.strip(entry))?.length;
+    const buttons = this.tidy.isForced ? await this.tidy.buttons() : [];
     await this.tidy.session.assertNotDenied();
     check();
     if (!count || (await this.tidy.frontWindow())?.id !== entry.windowId) return stay("unread");
     await this.driver.press(this.tidy.chord("w"));
     await pause(this.tidy.settleMs);
-    if (await this.isOpen(entry.windowId)) {
-      const after = await this.strip(entry);
-      if (!after || after.length >= count) {
+    const after = await this.isOpen(entry.windowId) ? await this.strip(entry) : [];
+    if (!after || after.length >= count) {
+      await this.tidy.leavePage(entry.windowId, buttons, check);
+      if (await this.isOpen(entry.windowId) && ((await this.strip(entry))?.length ?? count) >= count) {
         // The page asked to stay. Escape answers "stay".
         check();
         if ((await this.tidy.frontWindow())?.id === entry.windowId) await this.driver.press("Escape");
@@ -250,6 +254,12 @@ export class OwnWindow {
     // Only the person's own tabs are left: the window is theirs now.
     if (!entry.tabs.some((tab) => !tab.isPersons)) return null;
     return reasons[0] || "unread";
+  }
+
+  async reveal(entry, check) {
+    if (!await this.isThere(entry, { isShowing: true }) || !await this.tidy.show(entry.windowId) || !await this.look(entry)) return false;
+    const tab = entry.tabs.find((one) => one.reason && !one.isPersons) || entry.tabs.find((one) => !one.isPersons);
+    return Boolean(tab && await this.show(entry, tab, check));
   }
 
   // A text went in the page in front.

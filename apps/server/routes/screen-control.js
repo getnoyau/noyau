@@ -110,10 +110,8 @@ export function screenControlRoutes({ isCreatingKey = () => false, sendGuard = n
   }
 
   // The banner of every Noyau window: which agent is on the screen now.
-  const namedLeft = (left) => {
-    const named = (items) => items.map((item) => ({ ...item, name: store.get(item.sessionId)?.name || "" }));
-    return { ...left, stuck: named(left.stuck), kept: named(left.kept) };
-  };
+  const named = (items) => items.map((item) => ({ ...item, name: store.get(item.sessionId)?.name || "" }));
+  const namedLeft = (left) => ({ ...left, stuck: named(left.stuck), kept: named(left.kept) });
   router.get("/api/screen-control", async (request, response) => {
     const left = isOwner(request) ? await Promise.resolve(screenControl.leftTabs?.()).catch(() => null) : null;
     const active = isOwner(request) ? screenControl.active() : null;
@@ -128,11 +126,26 @@ export function screenControlRoutes({ isCreatingKey = () => false, sendGuard = n
       if (!isOwner(request)) throw httpError("Screen control is reserved for the computer owner.", 403);
       const left = await screenControl.closeLeftTabs();
       audit("screen-control.close-left-tabs", { profileId: request.profile.id });
-      response.set("Cache-Control", "no-store").json({ leftTabs: namedLeft(left) });
+      const { result, ...leftTabs } = left;
+      response.set("Cache-Control", "no-store").json({ leftTabs: namedLeft(leftTabs), result: { ...result, left: named(result.left) } });
     } catch (error) {
       next(error);
     }
   });
+
+  // One of them: brought to the front, or no longer told about.
+  const leftTab = (what, act) => router.post(`/api/screen-control/left-tabs/:id/${what}`, async (request, response, next) => {
+    try {
+      if (!isOwner(request)) throw httpError("Screen control is reserved for the computer owner.", 403);
+      await act(request.params.id);
+      audit(`screen-control.${what}-left-tab`, { profileId: request.profile.id });
+      response.set("Cache-Control", "no-store").json({ leftTabs: namedLeft(await screenControl.leftTabs()) });
+    } catch (error) {
+      next(error);
+    }
+  });
+  leftTab("show", (id) => screenControl.showLeftTab(id));
+  leftTab("mute", (id) => screenControl.muteLeftTab(id));
 
   // The owner tries this computer's notification, from Settings.
   router.post("/api/screen-control/alerts/test", async (request, response, next) => {

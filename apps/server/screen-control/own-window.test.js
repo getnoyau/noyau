@@ -35,6 +35,7 @@ function computer() {
     press: async (key) => {
       state.pressed.push(key);
       if (key === "Enter") state.onEnter?.(front());
+      if (key === "Meta+w" && shown(front()).isSticky) state.onSticky?.(shown(front()));
       if (key !== "Meta+w" || shown(front()).isSticky) return;
       front().tabs.splice(front().active, 1);
       front().active = Math.max(0, front().active - 1);
@@ -268,7 +269,7 @@ test("a tab that will not close is tried at each pass, said after three, and clo
   assert.equal((await manager.leftTabs()).count, 0);
   await pass(11);
   await pass(11);
-  assert.deepEqual(await manager.leftTabs(), { count: 1, stuck: [{ sessionId: A, sites: ["a.example"], count: 1, why: "leavePage" }], kept: [] });
+  assert.deepEqual(await manager.leftTabs(), { count: 1, stuck: [{ id: (await manager.ledger.load())[0].id, sessionId: A, sites: ["a.example"], count: 1, why: "leavePage" }], kept: [] });
   assert.equal(own().length, 1);
   at(SITES[0]).isSticky = false;
   state.idleMs = 0;
@@ -303,13 +304,77 @@ test("outside a window of its own, a page is said to be left only when its tab w
   }
 });
 
+// The founder, 1 January 2027: five tabs an agent had typed in, beside Noyau in the same window, one address twice and one tab
+// closed by hand since. "Close now" did nothing and said nothing.
+test("Close now closes what agents typed in, beside Noyau in front, and says what came of each tab", async (t) => {
+  const { manager, state, persons } = await setup(t, { hasOwnWindow: false });
+  const urls = ["https://docs.example/list", "https://dev.example/enter", "https://dev.example/enter", "https://dev.example/settings", "https://gone.example/"];
+  for (const url of urls) await manager.ledger.opened({ agentId: A, kind: "page", browser: "org.mozilla.firefox", url, title: `Title of ${url}`, hasTyped: true, tries: 3, why: "typed" });
+  const [window] = state.windows;
+  window.tabs = [page(MINE, { title: "Noyau" }), ...urls.slice(0, 2).map((url) => page(url, { fields: [{ label: "x", isFilled: true }] })), page(urls[3]), page("https://person.example/mail")];
+  state.idleMs = 0;
+  const { count, result } = await manager.closeLeftTabs();
+  assert.deepEqual({ count, result }, { count: 0, result: { closed: 3, gone: 2, left: [], stopped: null } });
+  assert.deepEqual(persons(), [MINE, "https://person.example/mail"]);
+  assert.equal(window.active, 0);
+});
+
+test("Close now leaves a tab that may be the person's, says so, and it can be shown or no longer told", async (t) => {
+  const { manager, state } = await setup(t, { hasOwnWindow: false });
+  const url = "https://dev.example/enter";
+  await manager.ledger.opened({ agentId: A, kind: "page", browser: "org.mozilla.firefox", url, title: `Title of ${url}`, hasTyped: true, tries: 3 });
+  const [window] = state.windows;
+  window.tabs = [page(MINE, { title: "Noyau" }), page(url), page(url)];
+  const { result } = await manager.closeLeftTabs();
+  assert.deepEqual([result.closed, result.left.map((one) => [one.sites, one.why])], [0, [[["dev.example"], "twin"]]]);
+  assert.equal(window.tabs.length, 3);
+  await manager.showLeftTab(result.left[0].id);
+  assert.equal(window.tabs[window.active].url, url);
+  assert.equal((await manager.muteLeftTab(result.left[0].id)).count, 0);
+  await assert.rejects(manager.showLeftTab("other"), /no longer open/);
+});
+
+test("Close now answers the browser's own question, and only when it is that question", async (t) => {
+  for (const isReal of [true, false]) {
+    const { manager, state, open, own, at } = await setup(t);
+    await open(SITES[0]);
+    Object.assign(at(SITES[0]), { isSticky: true, controls: isReal ? [] : [{ tag: "button", label: "Leave", x: 500, y: 400 }] });
+    state.onSticky = (one) => { one.controls = [...one.controls, { tag: "button", label: "Leave page", x: 500, y: 400 }]; };
+    state.onClick = (one) => { one.tabs.splice(one.active, 1); if (!one.tabs.length) state.windows.shift(); };
+    const entry = (await manager.ledger.load())[0];
+    for (const session of [...manager.sessions.values()]) await manager.leaveScreen(session);
+    await manager.ledger.update(entry.id, { tries: 3 });
+    const { result } = await manager.closeLeftTabs();
+    assert.deepEqual([own().length, result.closed, result.left.length], isReal ? [0, 1, 0] : [1, 0, 1]);
+  }
+});
+
+test("Close now says it was cut short: screen locked", async (t) => {
+  const { manager, state, open } = await setup(t);
+  await open(SITES[0]);
+  for (const session of [...manager.sessions.values()]) await manager.leaveScreen(session);
+  await manager.ledger.update((await manager.ledger.load())[0].id, { tries: 3 });
+  state.isLocked = true;
+  const { result } = await manager.closeLeftTabs();
+  assert.deepEqual([result.closed, result.stopped, result.left.length], [0, "locked", 1]);
+});
+
+test("a tab the person closed after they were told is no longer told, and no window is touched for it", async (t) => {
+  const { manager, state } = await setup(t, { hasOwnWindow: false });
+  for (const url of ["https://a.example/1", "https://b.example/2"]) await manager.ledger.opened({ agentId: A, kind: "page", browser: "org.mozilla.firefox", url, title: `Title of ${url}`, hasTyped: true, tries: 3 });
+  state.windows[0].tabs = [page(MINE, { title: "Noyau" }), page("https://a.example/1")];
+  await manager.forgetToldGone();
+  assert.deepEqual((await manager.leftTabs()).stuck.map((one) => one.sites), [["a.example"]]);
+  assert.equal(state.windows[0].active, 0);
+});
+
 test("pages kept for the person stay, and the app says why", async (t) => {
   const { manager, open, own, pass } = await setup(t);
   await open(SITES[0]);
   await manager.release(A, { isKeeping: true, why: "the form to sign" });
   await pass(600);
   assert.deepEqual(own(), [SITES[0]]);
-  assert.deepEqual((await manager.leftTabs()).kept, [{ sessionId: A, sites: ["a.example"], count: 1, why: "the form to sign" }]);
+  assert.deepEqual((await manager.leftTabs()).kept, [{ id: (await manager.ledger.load())[0].id, sessionId: A, sites: ["a.example"], count: 1, why: "the form to sign" }]);
 });
 
 test("a window the person closed leaves the ledger, one put in the Dock stays and is closed from there", async (t) => {

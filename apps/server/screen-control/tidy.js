@@ -49,14 +49,18 @@ export function newWindowIn(windows, bundleId, before) {
   const front = frontOf(windows);
   return front?.appId === bundleId && front.id && !before.has(front.id) && !isPopup(front, windows) ? front : null;
 }
+// The button of a browser's own "Leave this page?", in the languages Noyau speaks.
+const LEAVE = /^(?:leave|leave page|quitter|quitter la page|salir|salir de la p[áa]gina|abandonar(?: la)? p[áa]gina|verlassen|(?:seite|website) verlassen)$/i;
 // A Mac lists a tab as a radio button; Chrome may add its state after the title.
 const isTab = (control) => control.tag === "tab" || control.type === "radio";
 const isTitled = (control, title) => plainTitle(control.label) === plainTitle(title) || plainTitle(control.label).startsWith(`${plainTitle(title)} - `);
 
 export class Tidy {
   // report(entry, reason): one line of the journal per page or window; reason null: Noyau closed it.
-  constructor({ ledger, session, report = () => {}, isSweep = false, lookMs = LOOK_MS, settleMs = CLOSE_SETTLE_MS }) {
-    Object.assign(this, { ledger, session, report, isSweep, lookMs, settleMs });
+  // isForced: the person pressed "Close now". A text an agent typed and a page that asks to stay no longer keep a tab; one that
+  // may be theirs still does.
+  constructor({ ledger, session, report = () => {}, isSweep = false, isForced = false, lookMs = LOOK_MS, settleMs = CLOSE_SETTLE_MS }) {
+    Object.assign(this, { ledger, session, report, isSweep, isForced, lookMs, settleMs });
     this.own = new OwnWindow(this);
   }
 
@@ -191,11 +195,20 @@ export class Tidy {
     return (page.controls || []).filter((control) => isTab(control) && !(control.y - window.y >= CHROME_BARS_PX));
   }
 
+  // Noyau in front of its own window's tabs is off limits for agents. The person who presses "Close now" is looking at it, and
+  // the tabs they want closed are often beside it: then, and only for a tab of that window's bar, it is no obstacle.
+  async mayClickTab(id, point) {
+    const windows = await this.driver.windows();
+    const front = frontOf(windows);
+    if (this.isForced && front?.id === id && deniedWindow(front) === "Noyau") return this.session.assertNoPasswordAsked(windows, { isShellAsked: true }).then(() => true, () => false);
+    return this.session.assertNotDenied(null, [point]).then(() => true, () => false);
+  }
+
   // Clicks one tab, only when nothing but its own window is under the point: never an alert laid over it.
   async selectTab(id, control, check) {
     const point = { x: control.x, y: control.y };
     if (!Number.isFinite(point.x) || !Number.isFinite(point.y)) return false;
-    if (!await this.session.assertNotDenied(null, [point]).then(() => true, () => false)) return false;
+    if (!await this.mayClickTab(id, point)) return false;
     const under = await this.session.windowsUnder(await this.driver.windows(), point);
     if (!under.every((window) => window?.id === id)) return false;
     check();
@@ -290,7 +303,7 @@ export class Tidy {
   async close(entries, check) {
     if (!entries.length) return [];
     const left = new Map(entries.map((entry) => [entry.id, entry.isKept ? "kept" : entry.isAsked ? "asked" : entry.isDoubtful ? "twin"
-      : entry.isHeldByPage ? "leavePage" : isTyped(entry) ? "typed" : "unseen"]));
+      : entry.isHeldByPage && !this.isForced ? "leavePage" : isTyped(entry) && !this.isForced ? "typed" : "unseen"]));
     let failed = new Set();
     try {
       await this.session.assertUnlocked();
@@ -328,7 +341,7 @@ export class Tidy {
   async closeAppWindows(entries, left, check) {
     for (const entry of entries) {
       const window = (await this.driver.windows()).find((one) => one.id === entry.windowId && one.appId === entry.appId);
-      if (window && (entry.isKept || isTyped(entry) || !this.driver.closeWindow)) { if (isTyped(entry)) left.set(entry.id, "typed"); continue; }
+      if (window && (entry.isKept || (isTyped(entry) && !this.isForced) || !this.driver.closeWindow)) { if (isTyped(entry)) left.set(entry.id, "typed"); continue; }
       if (window && deniedWindow(window)) continue;
       check();
       if (window && !await this.driver.closeWindow(entry.windowId).then(() => true, () => false)) continue;
@@ -372,6 +385,39 @@ export class Tidy {
     return tabs === null || tabs > copies ? "twin" : null;
   }
 
+  // The person asked: only a tab that may be their own stays, one more under this title than agents opened.
+  async doubtForced(entry, seen, id, check) {
+    const known = (await this.ledger.load()).filter((one) => one.kind === "page" && one.browser === entry.browser && [one.title, one.seenTitle].some((title) => title && plainTitle(title) === plainTitle(seen.title))).length;
+    const tabs = await this.tabsAcross(id, seen.title, check);
+    return tabs === null ? "unread" : tabs > Math.max(known, 1) ? "twin" : null;
+  }
+
+  // The names of the buttons now in front.
+  async buttons() {
+    const page = await this.driver.readPage?.().catch(() => null);
+    return (page?.controls || []).filter((control) => control.tag === "button");
+  }
+
+  // "Leave this page?", asked by the browser once the tab was told to close: the person already said yes. Only a button that
+  // was not there before, and the only one of its kind. -> true once it was pressed.
+  async leavePage(id, before, check) {
+    if (!this.isForced) return false;
+    const found = (await this.buttons()).filter((control) => LEAVE.test(String(control.label || "").trim()));
+    if (found.length !== 1 || before.some((control) => LEAVE.test(String(control.label || "").trim()))) return false;
+    const point = { x: found[0].x, y: found[0].y };
+    if (!Number.isFinite(point.x) || !Number.isFinite(point.y) || !await this.session.assertNotDenied(null, [point]).then(() => true, () => false)) return false;
+    const windows = await this.driver.windows();
+    const browser = browserOf(windows.find((one) => one.id === id) || {});
+    if (!(await this.session.windowsUnder(windows, point)).every((window) => window && browserOf(window) === browser)) return false;
+    check();
+    await this.driver.move(point);
+    check();
+    await this.driver.button("left", true);
+    await this.driver.button("left", false);
+    await pause(this.settleMs);
+    return true;
+  }
+
   async closePages(entries, left, check) {
     const pages = entries.filter((entry) => !entry.isKept && !entry.isAsked && !entry.isDoubtful);
     if (!pages.length || !this.canSee || !this.driver.readDocument) return;
@@ -401,7 +447,8 @@ export class Tidy {
       check();
       if (!await this.show(id)) break;
       const seen = await this.driver.readDocument().catch(() => null);
-      const entry = seen && pages.find((one) => left.has(one.id) && !seenTo.has(one.id) && one.url === seen.url);
+      const entry = seen && pages.find((one) => left.has(one.id) && !seenTo.has(one.id) && one.url === seen.url)
+        || (this.isForced && seen && pages.find((one) => left.has(one.id) && !seenTo.has(one.id) && clicked.has(one.id) && sameSite(one.url, seen.url) && plainTitle(one.title) === plainTitle(seen.title)));
       if (entry) {
         const at = (await this.strip(id))?.findIndex((control) => control.checked) ?? -1;
         if (!await this.closeFront(id, entry, seen, pages, opened, left, check)) seenTo.add(entry.id);
@@ -432,7 +479,7 @@ export class Tidy {
   // Closes the tab in front, the agent's own `entry`, unless something says to keep it. -> true once it is gone.
   async closeFront(id, entry, seen, pages, opened, left, check) {
     // Asked again before each one: a hand on the computer, or a new tab, can come at any time.
-    const reason = keepReason(entry, seen) || await this.doubt(entry, pages, opened, left, id, seen.title, check);
+    const reason = this.isForced ? await this.doubtForced(entry, seen, id, check) : keepReason(entry, seen) || await this.doubt(entry, pages, opened, left, id, seen.title, check);
     if (reason) {
       left.set(entry.id, reason);
       // For the recount only: the title it opened with stays the one that says whether a tab may be closed.
@@ -440,15 +487,19 @@ export class Tidy {
       return false;
     }
     const tabs = await this.tabsTitled(seen.title);
+    const before = this.isForced ? await this.buttons() : [];
     await this.session.assertNotDenied();
     check();
     if (frontOf(await this.driver.windows())?.id !== id) return false;
     await this.driver.press(this.chord("w"));
     await pause(this.settleMs);
-    const after = await this.front().catch(() => null);
     // A twin of the agent's own can show next: only the count says whether this one left.
-    const remaining = after?.window.id === id && isSamePage(entry, after) ? await this.tabsTitled(seen.title) : 0;
-    if (remaining === null || (remaining >= tabs && tabs > 0)) {
+    const stillThere = async () => {
+      const after = await this.front().catch(() => null);
+      const remaining = after?.window.id === id && isSamePage({ url: seen.url, title: seen.title }, after) ? await this.tabsTitled(seen.title) : 0;
+      return remaining === null || (remaining >= tabs && tabs > 0);
+    };
+    if (await stillThere() && !(await this.leavePage(id, before, check) && !await stillThere())) {
       // Still there: the page asked to stay. Escape answers "stay".
       check();
       await this.driver.press("Escape");
@@ -462,7 +513,8 @@ export class Tidy {
 
   // What `done` says stays open comes from the tabs as they are now, not from the ledger: a tab closed by hand is gone.
   // A browser with a window that cannot be read keeps its entries.
-  async recount(entries, left, check) {
+  // isPassive: nothing is brought to the front, so only the window the person is looking at can answer.
+  async recount(entries, left, check, { isPassive = false } = {}) {
     const pending = entries.filter((entry) => left.has(entry.id) && !isNoTitle(entry.title));
     const there = new Set();
     if (!pending.length || !this.canSee || !this.driver.readPage) return there;
@@ -472,11 +524,11 @@ export class Tidy {
     for (const window of windows) {
       check();
       const name = browserOf(window);
-      const tabs = !window.isMinimized && await this.show(window.id) ? await this.strip(window.id) : null;
+      const tabs = !window.isMinimized && (isPassive || await this.show(window.id)) ? await this.strip(window.id) : null;
       browsers.set(name, tabs && browsers.get(name) !== null ? [...(browsers.get(name) || []), ...tabs] : null);
     }
     check();
-    if (home) await this.session.showWindow(home).catch(() => false);
+    if (home && !isPassive) await this.session.showWindow(home).catch(() => false);
     const counted = new Map();
     for (const entry of pending) {
       const tabs = browsers.has(entry.browser) ? browsers.get(entry.browser) : [];
@@ -488,11 +540,31 @@ export class Tidy {
         await this.closed(entry, left, "gone");
         continue;
       }
-      there.add(entry.id);
       counted.set(key, (counted.get(key) || 0) + 1);
-      // More entries than tabs: the surplus is not announced, and stays in the ledger as the copy it is.
-      if (counted.get(key) > open) left.delete(entry.id);
+      if (counted.get(key) <= open) { there.add(entry.id); continue; }
+      // More entries than tabs: of two for one address, one is gone. Otherwise which one is unknown, and none is announced.
+      if (pending.some((one) => one !== entry && one.url === entry.url && one.browser === entry.browser && there.has(one.id))) await this.closed(entry, left, "gone");
+      else left.delete(entry.id);
     }
     return there;
+  }
+
+  // Of the pages the person was told about, those no longer there leave the ledger, without touching any window.
+  async forgetGone(entries) {
+    if (!(await this.driver.windows()).length) return;
+    await this.recount(entries, new Map(entries.map((entry) => [entry.id, ""])), () => {}, { isPassive: true });
+  }
+
+  // Brings this tab to the front for the person. -> false when it is not found.
+  async reveal(entry, check) {
+    if (entry.kind === "own") return this.own.reveal(entry, check);
+    if (entry.kind === "window") return this.show(entry.windowId);
+    for (const window of pageWindows(await this.driver.windows()).filter((one) => browserOf(one) === entry.browser)) {
+      check();
+      if (!await this.show(window.id)) continue;
+      const tab = (await this.strip(window.id))?.find((control) => [entry.title, entry.seenTitle].some((title) => title && isTitled(control, title)));
+      if (tab) return tab.checked === true || this.selectTab(window.id, tab, check);
+    }
+    return false;
   }
 }
