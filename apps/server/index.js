@@ -116,6 +116,9 @@ import { createKeepReason } from "./sessions/agent-keep-reasons.js";
 import { AgentProcesses } from "./sessions/agent-processes.js";
 import { AgentRevival } from "./sessions/agent-revival.js";
 import { UnsentDrafts } from "./sessions/unsent-drafts.js";
+import { messageMark } from "./sessions/inbox-line.js";
+import { MessageInbox } from "./sessions/message-inbox.js";
+import { transcriptJoined } from "./sessions/transcript-joined.js";
 import { MessageOutbox, holdsMessage } from "./sessions/message-outbox.js";
 import { SilentAgents, lastWorkAt, silenceCause, silenceNotice, silentAgentTag } from "./sessions/silent-agents.js";
 import { hasUnpushedWork } from "./sessions/unpushed-work.js";
@@ -4636,6 +4639,24 @@ const messageOutbox = tmux.outbox = new MessageOutbox({
   onFailed: (item, { reason, isDoubtful }) => (isDoubtful
     ? tellAuthor(item, "Message perhaps not received by", `${reason}. Check in the conversation before you send it again.`)
     : tellAuthor(item, "Message not delivered to", `${reason}.`)),
+});
+// Between agents, a message can be read from an inbox instead of typed: the same queue keeps it.
+agentCommunication.inbox = new MessageInbox({
+  outbox: messageOutbox,
+  isEnabled: () => featureStore.get("agentInbox")?.enabled === true,
+  type: (id, line) => tmux.submit(id, line),
+  // Only these engines draw an input Noyau can read; a sleeping agent has none yet.
+  isInputClear: async (id) => {
+    const entry = store.get(id);
+    return Boolean(entry?.hibernatedAt) || !["claude", "codex", "antigravity"].includes(entry?.assistant) || tmux.isInputEmpty(id);
+  },
+  // A line pasted and drawn late is settled, or it would hold everything behind it.
+  enter: (id, line) => tmux.withSubmitLock(id, () => (tmux.holdsPaste(id, line) ? tmux.settlePaste(id, line) : tmux.confirmSubmit(id, line, { delayMs: 0 }))),
+  hasProof: async (id, messageId) => {
+    const entry = store.get(id);
+    const file = entry && await agentTranscriptFile(entry, handover).catch(() => null);
+    return Boolean(file) && await transcriptJoined(file, messageMark(messageId));
+  },
 });
 // What proves that a pasted text not drawn yet was lost: the agent at rest, and a conversation that does not hold it.
 tmux.pasteProof = {

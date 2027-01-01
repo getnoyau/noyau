@@ -247,6 +247,27 @@ export class AgentCommunicationService {
     const sender = this.sender(callerSessionId, callerName);
     const isOtherProject = sender.isAgent && sender.projectId !== (target.projectId || null);
     const formatted = `[Message inter-agent de « ${sender.title} »]:\n${isOtherProject ? `${OTHER_PROJECT_NOTICE}\n` : ""}${text}`;
+    const answer = () => ({
+      success: true,
+      target: {
+        id: target.id,
+        sessionId: target.sessionId,
+        name: target.name,
+        assistant: target.assistant,
+        project: target.projectName,
+        cwd: target.cwd,
+      },
+      // The sender reads this too: an exact ID is delivered, even when it is the wrong agent's.
+      ...(isOtherProject ? { otherProject: `"${target.name}" works on ${target.projectName ? `project ${target.projectName}` : "no project"}, you work on ${sender.projectName ? `project ${sender.projectName}` : "no project"}. If that was not intended, tell it now to ignore this message.` } : {}),
+      ...(target.isRevived ? { revived: `"${target.name}" was archived for inactivity: it is back, under ID ${target.id}.` } : {}),
+      message: text,
+      formatted,
+    });
+    // Between agents, with the setting on: kept in the recipient's inbox and read from there, not typed.
+    if (this.inbox?.isEnabled() && !byPerson && sender.isAgent && target.assistant !== "shell") {
+      await this.inbox.post(target.sessionId, formatted, { profileId, sessionId: callerSessionId }, { isStop: /^(stop|arrête|arrete)(?![\p{L}])/iu.test(text) });
+      return { ...answer(), held: true, boxed: true };
+    }
     // The user is typing into this agent: the message goes out once they have sent their prompt,
     // the caller does not wait.
     // Draft in progress or previous send queued: the caller never waits more than a few seconds.
@@ -263,23 +284,7 @@ export class AgentCommunicationService {
     // "held" is a promise to deliver: it is on disk before anyone is told so.
     if (held) await this.tmux.outbox?.saved();
 
-    return {
-      success: true,
-      held,
-      ...(target.isRevived ? { revived: `"${target.name}" was archived for inactivity: it is back, under ID ${target.id}.` } : {}),
-      target: {
-        id: target.id,
-        sessionId: target.sessionId,
-        name: target.name,
-        assistant: target.assistant,
-        project: target.projectName,
-        cwd: target.cwd,
-      },
-      // The sender reads this too: an exact ID is delivered, even when it is the wrong agent's.
-      ...(isOtherProject ? { otherProject: `"${target.name}" works on ${target.projectName ? `project ${target.projectName}` : "no project"}, you work on ${sender.projectName ? `project ${sender.projectName}` : "no project"}. If that was not intended, tell it now to ignore this message.` } : {}),
-      message: text,
-      formatted,
-    };
+    return { ...answer(), held };
   }
 
   // Several agents at once on a subject: each knows the subject, its teammates and who to report to.

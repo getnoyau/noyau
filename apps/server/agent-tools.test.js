@@ -152,3 +152,20 @@ test("a name found only in another project is refused until the project or the I
   await send("noyau-agent-o2");
   assert.deepEqual(sent.map(({ id }) => id), ["noyau-agent-o2", "noyau-agent-o1", "noyau-agent-o2"]);
 });
+
+test("with the inbox on, a message between agents is kept and never typed; a person's and the setting off keep typing", async () => {
+  const sessions = { "noyau-agent-a1": { name: "Writer" }, "noyau-agent-b1": { name: "Reader", assistant: "claude" } };
+  const listed = Object.keys(sessions).map((id) => ({ id, managed: true, assistant: "claude", cwd: "/projects/x", activityAt: "2026-12-22T10:00:00Z" }));
+  const typed = [], boxed = [];
+  const tmux = { list: async () => listed, captureVisible: async () => "", submit: async (id, text) => { typed.push(text); return { confirmed: true }; } };
+  const service = new AgentCommunicationService({ tmux, store: { get: (id) => sessions[id] || null, all: () => sessions } });
+  let isOn = false;
+  service.inbox = { isEnabled: () => isOn, post: async (id, text, sender, options) => boxed.push({ id, text, ...options }) };
+  const send = (message, options) => service.send("noyau-agent-b1", { message, callerSessionId: "noyau-agent-a1", ...options });
+  await send("off");
+  isOn = true;
+  const result = await send("STOP now");
+  await send("from the person", { byPerson: true });
+  assert.deepEqual([result.held, result.boxed, typed.length], [true, true, 2]);
+  assert.deepEqual(boxed, [{ id: "noyau-agent-b1", text: "[Message inter-agent de « Writer »]:\nSTOP now", isStop: true }]);
+});

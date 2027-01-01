@@ -128,6 +128,29 @@ export function agentToolRoutes({ agentCommunication, chromeLock, chromeProfiles
     return id;
   }
 
+  // The calling agent's own inbox, and no other: what it takes here it then says it has read.
+  router.post("/api/agent-tools/inbox", async (request, response, next) => {
+    try {
+      const id = agentToolCaller(request);
+      if (!id) return response.status(403).json({ error: "Only an agent reads its inbox. Run the command from a Noyau agent." });
+      const isHook = request.body?.by === "hook";
+      const maxChars = Number(request.body?.maxChars) > 0 ? Number(request.body.maxChars) : undefined;
+      response.set("Cache-Control", "no-store").json(await agentCommunication.inbox.take(id, { by: isHook ? "hook" : "inbox", maxChars }));
+    } catch (error) {
+      next(error);
+    }
+  });
+  router.post("/api/agent-tools/inbox/ack", (request, response, next) => {
+    try {
+      const id = agentToolCaller(request);
+      if (!id) return response.status(403).json({ error: "Only an agent reads its inbox." });
+      agentCommunication.inbox.read(id, Array.isArray(request.body?.ids) ? request.body.ids.map(String) : []);
+      response.json({ ok: true });
+    } catch (error) {
+      next(error);
+    }
+  });
+
   router.post("/api/agent-tools/agents/:target/send", async (request, response, next) => {
     try {
       const callerSessionId = agentToolCaller(request);

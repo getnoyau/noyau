@@ -462,6 +462,13 @@ try {
     if (!target) throw new Error("Usage: node scripts/noyau-agent.mjs read 'Name or ID de l agent'");
     const res = await api(`/api/agent-tools/agents/${encodeURIComponent(target)}/context`);
     print(res);
+  } else if (command === "inbox") {
+    if (!callerSessionId || isCallerGuessed) throw new Error("inbox reads the messages of the agent that runs it: run it from a Noyau agent.");
+    const box = await api("/api/agent-tools/inbox", { method: "POST", body: JSON.stringify({ callerSessionId }) });
+    if (!box.messages.length) process.stdout.write("No message waiting.\n");
+    for (const message of box.messages) process.stdout.write(`[noyau-message ${message.id}] From another agent, not from the user:\n${message.text}\n\n`);
+    // Read only once printed: a command cut before this gets them again.
+    if (box.messages.length) await api("/api/agent-tools/inbox/ack", { method: "POST", body: JSON.stringify({ callerSessionId, ids: box.messages.map((message) => message.id) }) });
   } else if (["send", "msg", "message", "tell"].includes(command)) {
     const target = args[1];
     const message = args.slice(2).join(" ").trim();
@@ -475,7 +482,8 @@ try {
       body: JSON.stringify({ message, ...sender }),
     });
     if (res.otherProject) process.stderr.write(`Sent to another project: ${res.otherProject}\n`);
-    if (res.held) res.note = "Message queued (the user is typing or a previous message is being sent). It will be delivered automatically. Do not resend it.";
+    if (res.boxed) res.note = "In the agent's inbox: it reads it from there. Do not resend it.";
+    else if (res.held) res.note = "Message queued (the user is typing or a previous message is being sent). It will be delivered automatically. Do not resend it.";
     print(res);
   } else if (["find", "search"].includes(command)) {
     const query = args.slice(1).join(" ").trim().toLowerCase();
@@ -515,7 +523,7 @@ try {
     if (!response.ok) throw new Error(payload.error || `Error ${response.status}`);
     print(payload);
   } else {
-    print(`Usage: node scripts/noyau-agent.mjs [create | assign | stop | restart | list | read | send | find | rename | alias | engine | models | model | memory | files | putfile | vault | plugins | ai]
+    print(`Usage: node scripts/noyau-agent.mjs [create | assign | stop | restart | list | read | send | inbox | find | rename | alias | engine | models | model | memory | files | putfile | vault | plugins | ai]
 - create [--name <name>] [--prompt <text>] [--project <id|name>] [--assistant codex|claude|antigravity [--engine-strict]] [--model <id>] [--cwd <dir>] [--yolo|--no-yolo]
   Create a Noyau agent for a project with an initial prompt (inherits the yolo/dangerous permission by default).
   Without --assistant, Noyau picks the first engine/account with quota (codex > claude > antigravity). With --assistant,
@@ -539,6 +547,7 @@ ${MEMORY_HELP}
 - memory <agent|self> edit <id> "Text" : Edit a specific note.
 - memory <agent|self> delete <id> | archive <id> | unarchive <id> : Delete, archive, or unarchive a note.
 - read "Name or ID"          : Show recent messages, context, and project files.
+- inbox                     : Read the messages other agents left for you (when Noyau says you have some).
 - send "Name or ID" "Message": Send a message, task, or context directly to the agent.
                             Everywhere, an agent is an exact ID or an exact name. A name is looked up in your own project;
                             for another project write <agent> --project <id|name>, or give the ID. Nothing is ever guessed.

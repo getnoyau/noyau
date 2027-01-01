@@ -6,6 +6,7 @@ process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { agentContext } from "./agent-context.js";
+import { HOOK_TEXT_BUDGET, WAKE_LINE, hookContext } from "./sessions/inbox-line.js";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 const dataDir = path.resolve(process.env.NOYAU_DATA_DIR || path.join(root, ".data"));
@@ -27,8 +28,30 @@ function trackable(prompt) {
   return Boolean(text) && !text.startsWith("/") && !/^(?:(?:ok|merci|oui|non|salut|bonjour|thanks|yes|no|hi|hello)[.! ]*)+$/i.test(text) && !/^tu réponds comme un modèle de complétion|^\[message inter-agent|\n\[SYSTEM\]\n/i.test(text);
 }
 
+// The line Noyau types to an agent with messages waiting: they are joined to it, whole ones only. Any failure leaves
+// the line alone, and it names the command that reads them.
+async function joinInbox() {
+  const sessionId = process.env.NOYAU_SESSION_ID;
+  if (!sessionId || (process.env.CLAUDE_CODE_ENTRYPOINT && process.env.CLAUDE_CODE_ENTRYPOINT !== "cli")) return;
+  const { token, sessions } = await agentContext({ dataDir, apiUrl: BASE, masterToken: true });
+  if (!token) return;
+  const profileId = sessions[sessionId]?.profileId || "";
+  const response = await fetch(`${BASE}/api/agent-tools/inbox`, {
+    method: "POST",
+    headers: { "content-type": "application/json", authorization: `Bearer ${token}`, ...(profileId ? { "x-noyau-profile": profileId } : {}) },
+    body: JSON.stringify({ callerSessionId: sessionId, by: "hook", maxChars: HOOK_TEXT_BUDGET }),
+    signal: AbortSignal.timeout(3000),
+  });
+  if (!response.ok) return;
+  const box = await response.json();
+  if (!box.messages?.length && !box.left) return;
+  process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: "UserPromptSubmit", additionalContext: hookContext(box) } }));
+}
+
 async function main() {
   const input = await readInput();
+  // Never on the person's own message: only on the exact line.
+  if (String(input.prompt || "").trim() === WAKE_LINE) return joinInbox();
   if (!trackable(input.prompt)) return;
 
   // In the sandbox, .data is masked: the context comes from the API with the agent's own token.

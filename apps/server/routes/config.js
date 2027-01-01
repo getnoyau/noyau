@@ -58,6 +58,21 @@ export function configRoutes({ applyCoreAgent, claudeAccounts, contextAutoCompac
     }
   });
 
+  // Messages between agents read from an inbox instead of typed into the terminal. Off until tried on real agents.
+  router.get("/api/config/agent-inbox", (request, response) => {
+    response.json({ enabled: featureStore.get("agentInbox")?.enabled === true, admin: isAdminRequest(request) });
+  });
+  router.put("/api/config/agent-inbox", async (request, response, next) => {
+    try {
+      if (!isAdminRequest(request)) return response.status(403).json({ error: ADMIN_SETTING });
+      const value = { enabled: request.body?.enabled === true };
+      await featureStore.set("agentInbox", value);
+      response.json(value);
+    } catch (error) {
+      next(error);
+    }
+  });
+
   router.get("/api/config/terse-replies", (request, response) => {
     response.json({ enabled: featureStore.get("terseReplies")?.enabled === true, admin: isAdminRequest(request) });
   });

@@ -56,7 +56,7 @@ const digest = (text) => crypto.createHash("sha256").update(String(text ?? "").t
 /**
  * enters: how many times Enter was pressed on the text, seen in the input. attempts: tries where nothing was taken.
  * hasWorked: the agent worked since Enter. digest: all that is left of the text once its author knows it failed.
- * @typedef {{ id: string, sessionId: string, text: string, digest?: string, atMs: number, enteredAtMs: number, enters: number, triedAtMs: number, attempts: number, hasWorked?: boolean, pastedAtMs?: number, panePid?: number, reason?: string, from: { profileId: string | null, sessionId: string | null }, others?: string[], warnedAtMs?: number, failedAtMs?: number }} OutboxItem */
+ * @typedef {{ id: string, sessionId: string, text: string, digest?: string, atMs: number, enteredAtMs: number, enters: number, triedAtMs: number, attempts: number, hasWorked?: boolean, pastedAtMs?: number, panePid?: number, reason?: string, from: { profileId: string | null, sessionId: string | null }, isBoxed?: boolean, isStop?: boolean, deliveredAtMs?: number, deliveredBy?: string, deliveries?: number, others?: string[], warnedAtMs?: number, failedAtMs?: number }} OutboxItem */
 
 export class MessageOutbox {
   /**
@@ -89,6 +89,7 @@ export class MessageOutbox {
     flushAtShutdown(this);
     /** @type {NodeJS.Timeout | null} */ this.timer = null;
     /** @type {Promise<void> | null} */ this.running = null;
+    /** Set by the inbox, which looks after the messages that are read and not typed. @type {(() => Promise<void>) | null} */ this.onTick = null;
   }
 
   async load() {
@@ -100,6 +101,12 @@ export class MessageOutbox {
   /** Resolves once what is waiting is on disk. */
   saved() { return this.written; }
 
+  /** Writes what was changed on an item from outside. */
+  persist() { return this.#save().catch(swallow("message-outbox.save", { repeatMs: HOURLY })); }
+
+  /** @param {OutboxItem} item @param {string} reason */
+  fail(item, reason) { return this.#fail(item, reason); }
+
   #save() {
     const write = this.written.catch(() => {}).then(() => writeJsonAtomic(this.file, this.items));
     this.written = write;
@@ -107,10 +114,10 @@ export class MessageOutbox {
     return write;
   }
 
-  /** Synchronous, so that two sends keep their order. @param {string} sessionId @param {string} text @param {{ profileId?: string | null, sessionId?: string | null } | null} [sender] who hears about it if it cannot go; the owner of the agent by default @returns {OutboxItem | null} */
-  add(sessionId, text, sender = null) {
+  /** Synchronous, so that two sends keep their order. @param {string} sessionId @param {string} text @param {{ profileId?: string | null, sessionId?: string | null } | null} [sender] who hears about it if it cannot go; the owner of the agent by default @param {Partial<OutboxItem>} [extra] @returns {OutboxItem | null} */
+  add(sessionId, text, sender = null, extra = {}) {
     if (!leavesTrace(text)) return null;
-    const item = { id: crypto.randomUUID(), sessionId, text, atMs: this.now(), enteredAtMs: 0, enters: 0, triedAtMs: 0, attempts: 0, from: { profileId: sender?.profileId || this.ownerOf(sessionId), sessionId: sender?.sessionId || null } };
+    const item = { id: crypto.randomUUID(), sessionId, text, atMs: this.now(), enteredAtMs: 0, enters: 0, triedAtMs: 0, attempts: 0, from: { profileId: sender?.profileId || this.ownerOf(sessionId), sessionId: sender?.sessionId || null }, ...extra };
     this.items.push(item);
     this.active.add(item.id);
     void this.#save();
@@ -188,7 +195,7 @@ export class MessageOutbox {
     return this.tick();
   }
 
-  #find(sessionId, text) { return this.items.find((item) => !item.failedAtMs && item.sessionId === sessionId && item.text.trim() === String(text || "").trim()); }
+  #find(sessionId, text) { return this.items.find((item) => !item.failedAtMs && !item.isBoxed && item.sessionId === sessionId && item.text.trim() === String(text || "").trim()); }
 
   /** This server still answers for it. @param {string} sessionId @param {string} text */
   isKept(sessionId, text) { return Boolean(this.#find(sessionId, text)); }
@@ -259,7 +266,7 @@ export class MessageOutbox {
     const read = new Map();
     for (const item of queue) {
       const id = this.currentId(item.sessionId);
-      if (!id || this.active.has(item.id) || !this.items.includes(item)) continue;
+      if (!id || item.isBoxed || this.active.has(item.id) || !this.items.includes(item)) continue;
       if (!read.has(id)) read.set(id, await this.incoming(id).catch(() => null));
       const messages = read.get(id);
       if (messages && await this.#arrived(item, id, { messages, queue }).catch(() => false)) await this.onArrived(id, item.text);
@@ -272,6 +279,8 @@ export class MessageOutbox {
     const seen = new Set();
     for (const item of [...this.items]) {
       if (item.failedAtMs) { if (item.text) await this.#tell(item); continue; }
+      // Read from the inbox, never typed: it holds no other message back.
+      if (item.isBoxed) { await this.#watch(item).catch(swallow("message-outbox.item", { repeatMs: HOURLY })); continue; }
       // Typed one at a time per agent, oldest first: they keep their order.
       if (seen.has(item.sessionId) || !this.items.includes(item)) continue;
       const pass = this.active.has(item.id) ? this.#warn(item) : this.#follow(item);
@@ -281,6 +290,14 @@ export class MessageOutbox {
     }
     const kept = this.items.filter((item) => (item.failedAtMs ? this.now() - item.failedAtMs < (item.text ? KEEP_MS : REMEMBER_FAILED_MS) : true));
     if (kept.length < this.items.length) { this.items = kept; void this.#save(); }
+    await this.onTick?.();
+  }
+
+  /** @param {OutboxItem} item */
+  async #watch(item) {
+    if (this.now() - item.atMs > KEEP_MS) return this.#fail(item, "it waited for too long");
+    if (!this.currentId(item.sessionId)) return this.#fail(item, "the agent is gone");
+    if (!this.active.has(item.id)) await this.#warn(item);
   }
 
   /** @param {OutboxItem} item */

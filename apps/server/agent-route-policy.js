@@ -29,6 +29,7 @@ export const AGENT_ROUTES = [
   rule("GET POST", `/api/agent-tools/agents/${ID}/memory/facts`),
   rule("POST", `/api/agent-tools/agents/${ID}/memory/facts/${ID}/(?:confirm|archive)`),
   rule("POST", "/api/agent-tools/team"),
+  rule("POST", "/api/agent-tools/inbox(?:/ack)?"),
   // noyau-agent.mjs engine: the founder lets agents move an agent to another engine (routes/session-migrate.js checks access).
   rule("POST", `/api/sessions/${ID}/migrate`),
   // noyau-agent.mjs models / model: read the real model list, change an agent's model on its current engine.
