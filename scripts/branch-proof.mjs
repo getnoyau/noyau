@@ -16,6 +16,12 @@ export const GATE_SCRIPTS = ["merge-gate.mjs", "branch-proof.mjs", "suites-queue
 export const PROOF_STEPS = ["e2e", "site-build", "site"];
 // Seconds each, on the tree and on its public export: a proof runs them first and starts no spec when one is red.
 export const CHEAP_STEPS = ["checks", "export-checks"];
+// Minutes: the unit tests of the tree and of its export. A proof runs them after the cheap steps and before any spec.
+export const UNIT_STEPS = ["unit", "export"];
+const STAGES = [CHEAP_STEPS, UNIT_STEPS];
+const stageOf = (name) => { const stage = STAGES.findIndex((names) => names.includes(name)); return stage < 0 ? STAGES.length : stage; };
+/** In a proof, a red step ends the run before the next, longer stage; the steps of its own stage still run, to name all that is red. */
+export const isStoppedBy = (failed, name) => stageOf(failed) < stageOf(name);
 export const PROOF_MAX_AGE_MS = 24 * 3_600_000;
 const KEPT_PROOFS_MS = 7 * PROOF_MAX_AGE_MS;
 const SPEC_STEPS = ["e2e", "site"];
@@ -37,12 +43,13 @@ function checksumOf(proof) {
 /**
  * branches: [{ branch, sha }] as their authors pushed them. tree, environment and specs: what the run itself read.
  * releases: hash of the release list the site was built with, null when the build had to look it up alone or did not run.
+ * exported: hash of the public export its unit tests ran on, null without one.
  * Tests that only passed when run again stay named, under flaky.
  * specResults: { file: { passed, skipped, failed, at } }, at being when it really ran: a result kept from an earlier proof stays that old.
  */
-export function buildProof({ branches, main, tree, environment, specs, releases = null, specResults = {}, verdict, at = new Date().toISOString() }) {
+export function buildProof({ branches, main, tree, environment, specs, releases = null, exported = null, specResults = {}, verdict, at = new Date().toISOString() }) {
   const steps = verdict.steps.map(({ name, ok, counts, failures, flaky, durationMs }) => ({ name, ok, counts, failures, flaky: flaky || [], durationMs }));
-  const proof = { branches, sha: verdict.sha, main, tree, environment, specs, releases, specResults, status: verdict.status, steps, logDir: verdict.logDir, at };
+  const proof = { branches, sha: verdict.sha, main, tree, environment, specs, releases, exported, specResults, status: verdict.status, steps, logDir: verdict.logDir, at };
   return { ...proof, checksum: checksumOf(proof) };
 }
 
@@ -70,7 +77,7 @@ export function proofProblem(proof, { branch, sha }) {
   const failed = proof.steps.filter((step) => !step.ok);
   if (proof.status !== "pass" || failed.length) {
     const names = failed.flatMap((step) => (step.failures?.length ? step.failures.map((failure) => `${failure.id} ${failure.title}`) : [step.name]));
-    return `${name}: the specs of its batch (${proof.branches.map((entry) => entry.branch).join(", ")}) failed:\n${names.map((line) => `- ${line}`).join("\n")}\nLogs on the CI machine: ${proof.logDir}`;
+    return `${name}: the proof of its batch (${proof.branches.map((entry) => entry.branch).join(", ")}) failed:\n${names.map((line) => `- ${line}`).join("\n")}\nLogs on the CI machine: ${proof.logDir}`;
   }
   if (!passedTests(proof)) return `${name}: the proof holds no passed test: ${howTo}`;
   return null;
@@ -120,6 +127,14 @@ export function keptResults(proofs, { environment, wanted, affectedSince, now = 
     }
   }
   return kept;
+}
+
+/** Why the gate must run the unit tests (`unit`, or `export` for those of the public export), or null. On the same conditions as the e2e, and the same export. */
+export function unitReuseProblem(proof, tested, name) {
+  if (isIntact(proof) && !proof.steps.some((step) => step.name === name)) return "the proof did not run them";
+  const problem = reuseProblem(proof, tested, name);
+  if (problem || name !== "export") return problem;
+  return tested.exported && proof.exported === tested.exported ? null : "the public export is not the one of the proof";
 }
 
 /** Why the gate must build and test the site, or null. Besides the tree, the site shows the published releases: the list must be the same. */

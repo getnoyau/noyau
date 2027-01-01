@@ -1,6 +1,6 @@
 {
   "kind": "patch",
   "en": [
-    "Checks before a release are shorter: when one more change joins a batch, only the tests it can affect run again, quick checks come first and stop everything when one fails, and the website is rebuilt only when something it shows has changed."
+    "Checks before a release are shorter: when one more change joins a batch, only the tests it can affect run again, quick checks and unit tests come first and stop everything when one fails, and the website is rebuilt only when something it shows has changed."
   ]
 }

@@ -7,7 +7,7 @@ import { once } from "node:events";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { admitBranch, branchProofFile, buildProof, CHEAP_STEPS, describeSuspects, GATE_SCRIPTS, keptResults, pinReleases, PROOF_MAX_AGE_MS, PROOF_STEPS, proofProblem, RELEASES_FILE, reuseProblem, siteReuseProblem, treeProofFile, writeProof } from "./branch-proof.mjs";
+import { admitBranch, branchProofFile, buildProof, CHEAP_STEPS, describeSuspects, GATE_SCRIPTS, keptResults, pinReleases, PROOF_MAX_AGE_MS, PROOF_STEPS, proofProblem, RELEASES_FILE, reuseProblem, siteReuseProblem, treeProofFile, UNIT_STEPS, unitReuseProblem, writeProof } from "./branch-proof.mjs";
 import { isSiteInput, VERDICT_PREFIX } from "./merge-gate.mjs";
 import { describeSteps } from "./merge-queue-batch.mjs";
 import { git } from "./merge-queue-git.mjs";
@@ -60,6 +60,26 @@ test("reuse: only the same tree, main, environment and selection, green and unde
   assert.match(problem({}, { ...proofOf({ at }), at: new Date(now).toISOString() }), /edited/);
   assert.match(problem({}, proofOf({ at, status: "fail", steps: [step("e2e", { ok: false, failures: [failure] })] })), /not green/);
   assert.match(problem({}, proofOf({ at, steps: [step("site")] })), /not green/);
+});
+
+test("unit reuse: on the e2e conditions, only when the proof ran them, and for the export only when it is the same one", () => {
+  const at = new Date(Date.now() - 60_000).toISOString();
+  const all = [step("unit"), step("export"), step("e2e")];
+  const proofWith = ({ exported = "x1", steps = all, status = "pass" } = {}) => buildProof({ branches: [{ branch, sha: SHA }], ...tested, exported, at, verdict: { sha: SHA, status, steps, logDir: "/runs/1" } });
+  const problem = (name, over = {}, proof = proofWith()) => unitReuseProblem(proof, { ...tested, exported: "x1", ...over }, name);
+  for (const name of UNIT_STEPS) {
+    assert.equal(problem(name), null);
+    assert.match(problem(name, {}, null), /no proof/);
+    assert.match(problem(name, { tree: OTHER_SHA }), /another tree/);
+    assert.match(problem(name, { main: SHA }), /main moved/);
+    assert.match(problem(name, { environment: { ...tested.environment, node: "v24" } }), /another lock file, Node/);
+    assert.match(problem(name, {}, proofWith({ steps: [step("e2e")] })), /did not run them/);
+    assert.match(problem(name, {}, proofWith({ status: "fail", steps: [...all.filter((done) => done.name !== name), step(name, { ok: false })] })), /not green/);
+    assert.match(problem(name, {}, proofWith({ steps: [...all.filter((done) => done.name !== name), step(name, { counts: { passed: 0 } })] })), /not green/);
+  }
+  assert.equal(problem("unit", { exported: "x2" }), null);
+  for (const exported of ["x2", null]) assert.match(problem("export", { exported }), /public export is not the one/);
+  assert.match(problem("export", { exported: null }, proofWith({ exported: null })), /public export is not the one/);
 });
 
 test("site reuse: only with a green site in the proof and the same pinned release list, on top of the e2e conditions", () => {
@@ -369,6 +389,57 @@ test("gate: a proof runs the cheap checks first, names every red one and starts 
   assert.deepEqual(red.steps.slice(2).map((step) => step.failures.map(({ id }) => id)), [["scripts/perf/bundle-budget.mjs", "lint"], ["lint"]]);
   const full = await gate({ sha: bad, only: [...CHEAP_STEPS, ...PROOF_STEPS] });
   assert.deepEqual([full.status, e2eRuns()], ["fail", 2]);
+});
+
+test("gate: a proof runs the unit tests of the tree and of the export before any spec, and the gate takes them from it", { skip: process.platform !== "linux" && "the gate reads /proc, like the CI machine it runs on" }, async (t) => {
+  const { root, main, run, write, commit, send, gate, e2eRuns } = gateRoot(t);
+  const [runs, redUnits] = [path.join(root, "unit-runs.txt"), path.join(root, "red-units")];
+  const unit = path.join(root, "unit.cjs");
+  // The folder's name, "work" or "export", tells which of the two ran; "red-units" names the red one.
+  fs.writeFileSync(unit, `const fs = require("node:fs"); const name = require("node:path").basename(process.cwd()); fs.appendFileSync(${JSON.stringify(runs)}, name + "\\n"); const isRed = fs.existsSync(${JSON.stringify(redUnits)}) && fs.readFileSync(${JSON.stringify(redUnits)}, "utf8").includes(name); console.log(isRed ? "not ok 1 - stop keys\\n# pass 4\\n# fail 1" : "# pass 5\\n# fail 0"); process.exit(isRed ? 1 : 0);\n`);
+  const packageText = JSON.stringify({ name: "x", version: "1.0.0", scripts: { build: "true", lint: "true", test: `node ${unit}` } });
+  const exported = (text) => { fs.mkdirSync(path.join(root, "export"), { recursive: true }); fs.writeFileSync(path.join(root, "export/package.json"), packageText); fs.writeFileSync(path.join(root, "export/text.txt"), text); };
+  run("checkout", "-q", "--detach", main); write("package.json", packageText);
+  const sha = commit("chore: version"); send(sha);
+  exported("one");
+  const only = [...UNIT_STEPS, ...PROOF_STEPS];
+  const prove = (over = {}) => gate({ sha, only, proofBranches: [{ branch: "one", sha: SHA }], ...over });
+  const land = (over = {}) => gate({ sha, only, canReuse: true, ...over });
+  const names = (verdict) => verdict.steps.map((done) => `${done.name}${done.ok ? "" : " red"}${done.provenAt ? " proven" : ""}`).slice(2);
+  const ranUnits = () => { const text = fs.existsSync(runs) ? fs.readFileSync(runs, "utf8").trim().split("\n") : []; fs.rmSync(runs, { force: true }); return text; };
+
+  // Red: both are named, no spec starts, and the proof is refused.
+  for (const [red, expected] of [["work", ["unit red", "export"]], ["export", ["unit", "export red"]], ["work export", ["unit red", "export red"]]]) {
+    fs.writeFileSync(redUnits, red);
+    const stopped = await prove();
+    assert.deepEqual([stopped.status, names(stopped), e2eRuns()], ["fail", expected, 0], red);
+    ranUnits();
+  }
+  const file = path.join(root, "proofs", treeProofFile(run("rev-parse", `${sha}^{tree}`)));
+  assert.match(proofProblem(JSON.parse(fs.readFileSync(file, "utf8")), { branch: "one", sha: SHA }), /failed:\n- stop keys/);
+  fs.rmSync(redUnits);
+
+  assert.deepEqual(names(await prove()), ["unit", "export", "browsers", "e2e"]);
+  assert.deepEqual([ranUnits(), e2eRuns()], [["work", "export"], 1]);
+  const same = await land();
+  assert.deepEqual([same.status, names(same), ranUnits(), e2eRuns()], ["pass", ["unit proven", "export proven", "browsers", "e2e proven"], [], 1]);
+  assert.equal(same.steps.find((done) => done.name === "unit").counts.passed, 5);
+
+  exported("two");
+  assert.deepEqual([names(await land()), ranUnits()], [["unit proven", "export", "browsers", "e2e proven"], ["export"]]);
+  exported("one");
+  assert.deepEqual([names(await land({ canReuse: false })), ranUnits()], [["unit", "export", "browsers", "e2e"], ["work", "export"]]);
+
+  // A proof made without them: the gate runs them, and still takes the e2e.
+  await prove({ only: PROOF_STEPS });
+  assert.deepEqual([names(await land()), ranUnits()], [["unit", "export", "browsers", "e2e proven"], ["work", "export"]]);
+
+  // Unit tests that fail on a proven tree cancel its proof. A gate still runs every step.
+  await prove(); ranUnits();
+  fs.writeFileSync(redUnits, "work");
+  const failed = await land({ fullReason: "asked by the integrator" });
+  assert.deepEqual([failed.status, names(failed)], ["fail", ["unit red", "export", "browsers", "e2e"]]);
+  assert.equal(fs.existsSync(file), false);
 });
 
 test("gate: a proven site is not built and tested twice, a new release or any doubt does it again", { skip: process.platform !== "linux" && "the gate reads /proc, like the CI machine it runs on" }, async (t) => {

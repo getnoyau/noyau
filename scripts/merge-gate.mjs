@@ -9,7 +9,7 @@ import fs from "node:fs";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
-import { buildProof, CHEAP_STEPS, keptResults, pinReleases, PROOF_STEPS, PROOFS_FOLDER, readEnvironment, readProofs, RELEASES_FILE, reuseProblem, siteReuseProblem, treeProofFile, writeProof } from "./branch-proof.mjs";
+import { buildProof, isStoppedBy, keptResults, pinReleases, PROOF_STEPS, PROOFS_FOLDER, readEnvironment, readProofs, RELEASES_FILE, reuseProblem, siteReuseProblem, treeProofFile, UNIT_STEPS, unitReuseProblem, writeProof } from "./branch-proof.mjs";
 import { loadQuarantine, onlyFailed, parsePlaywrightReport, parseTap, resultsBySpec, splitQuarantined } from "./suites-queue.mjs";
 import { checkTmpSpace, createRunTmpDir, GATE_TMP_PREFIX, processesIn, readProcesses, removeDeadRunTmpDirs, removeRunTmpDir } from "./suites-tmp.mjs";
 import { isMainScript } from "./main-script.mjs";
@@ -294,6 +294,7 @@ function prepareExport() {
   fs.appendFileSync(path.join(EXPORT, ".git", "info", "exclude"), "node_modules\ndist\n");
   git(["add", "-A"], EXPORT);
   git(["-c", "user.name=merge-gate", "-c", "user.email=merge-gate@localhost", "commit", "--quiet", "-m", "export"], EXPORT);
+  return git(["rev-parse", "HEAD^{tree}"], EXPORT);
 }
 
 // The run's own reading of what it tests, never the caller's. Null when a part cannot be read: nothing is then reused or proven.
@@ -341,14 +342,14 @@ function changedSince(proven, readAffected) {
 }
 
 // only and onlySpecs: the steps and spec files to repeat on main, to tell a broken main from a broken branch.
-// proofBranches: this run makes a proof for them. canReuse: a proof of the same tree may stand for the e2e and site passes.
-// fullReason: why the caller wants both passes in any case, for the verdict.
+// proofBranches: this run makes a proof for them. canReuse: a proof of the same tree may stand for the unit, e2e and site passes.
+// fullReason: why the caller wants all of them in any case, for the verdict.
 // canKeep: the specs that earlier proofs ran, and that nothing changed since can touch, are not run again.
 async function gate({ sha, base, isFailFast = false, only = null, onlySpecs = null, proofBranches = null, canReuse = false, canKeep = false, fullReason = null }, runDir) {
   const steps = [];
   const step = async (name, action, { isFatal = false } = {}) => {
     if (only && !isFatal && !only.includes(name)) return;
-    if (steps.some((done) => !done.ok && (done.isFatal || isFailFast || (proofBranches && CHEAP_STEPS.includes(done.name) && !CHEAP_STEPS.includes(name))))) return;
+    if (steps.some((done) => !done.ok && (done.isFatal || isFailFast || (proofBranches && isStoppedBy(done.name, name))))) return;
     process.stderr.write(`${new Date().toISOString().slice(11, 19)} ${name}\n`);
     const started = Date.now();
     const outcome = await action(path.join(runDir, `${name}.txt`));
@@ -366,11 +367,9 @@ async function gate({ sha, base, isFailFast = false, only = null, onlySpecs = nu
   await step("install", install, { isFatal: true });
   await step("build", command(["npm", "run", "build", "--", "--manifest"]), { isFatal: true });
   const isExported = fs.existsSync(path.join(EXPORT, "package.json"));
-  if (isExported) prepareExport();
+  const exported = isExported ? prepareExport() : null;
   await step("checks", (log) => runChecks(CHECKS, { cwd: WORK, log }));
   if (isExported) await step("export-checks", (log) => runChecks(EXPORT_CHECKS, { cwd: EXPORT, log }));
-  await step("unit", (log) => runUnit({ cwd: WORK, log }));
-  if (isExported) await step("export", () => runUnit({ cwd: EXPORT, log: path.join(runDir, "export-unit.txt") }));
 
   // The last commit is the queue's version bump: it must not select the site suite (changelog) on every merge.
   const readAffected = (...from) => (exists("scripts/affected-specs.mjs") ? parseAffected(spawnSync("node", ["scripts/affected-specs.mjs", ...from, "--head", `${sha}^`], { cwd: WORK, encoding: "utf8" })) : null);
@@ -380,9 +379,16 @@ async function gate({ sha, base, isFailFast = false, only = null, onlySpecs = nu
   const isSiteChanged = changed.some((file) => isSiteInput(file, manifest));
   const siteSpecs = SITE_SPECS.filter((file) => specs === "all" || specs.includes(file) || (file === SITE_SPEC && isSiteChanged));
   const appSpecs = specs === "all" ? [] : specs.filter((file) => !SITE_SPECS.includes(file));
-  await step("browsers", command(["npx", "playwright", "install", "chromium", "webkit"]), { isFatal: true });
   const tested = readTested(sha, base, specs);
+  if (tested) tested.exported = exported;
   const isReuseAllowed = canReuse && !fullReason;
+  const runUnits = { unit: (log) => runUnit({ cwd: WORK, log }), export: () => runUnit({ cwd: EXPORT, log: path.join(runDir, "export-unit.txt") }) };
+  for (const name of UNIT_STEPS.filter((name) => name !== "export" || isExported)) {
+    const provenUnits = isReuseAllowed ? findProven(tested, [name], (proof) => unitReuseProblem(proof, tested, name)) : { problem: fullReason };
+    if (provenUnits.problem) console.error(`${name} tests run: ${provenUnits.problem}`);
+    await step(name, (log) => provenUnits.steps?.[name] ?? runUnits[name](log));
+  }
+  await step("browsers", command(["npx", "playwright", "install", "chromium", "webkit"]), { isFatal: true });
   const proven = isReuseAllowed ? findProven(tested, ["e2e"], reuseProblem) : { problem: fullReason };
   if (proven.problem) console.error(`e2e runs in full: ${proven.problem}`);
   const wanted = specs === "all" ? fs.readdirSync(path.join(WORK, "e2e")).filter((name) => name.endsWith(".spec.mjs")).map((name) => `e2e/${name}`).filter((file) => file !== SITE_SPEC) : specs.filter((file) => file !== SITE_SPEC);
@@ -409,7 +415,7 @@ async function gate({ sha, base, isFailFast = false, only = null, onlySpecs = nu
   }
   const verdict = { sha, status: steps.every((done) => done.ok) ? "pass" : "fail", specs: specs === "all" ? "all" : specs.length, steps, logDir: runDir, ...(proven.problem ? { notReused: proven.problem } : {}), ...(provenSite.problem ? { siteNotReused: provenSite.problem } : {}) };
   // A pass that fails here contradicts any proof of this tree: the next run must not reuse it.
-  if (tested && steps.some((done) => PROOF_STEPS.includes(done.name) && !done.ok)) fs.rmSync(path.join(ROOT, PROOFS_FOLDER, treeProofFile(tested.tree)), { recursive: true, force: true });
+  if (tested && steps.some((done) => [...UNIT_STEPS, ...PROOF_STEPS].includes(done.name) && !done.ok)) fs.rmSync(path.join(ROOT, PROOFS_FOLDER, treeProofFile(tested.tree)), { recursive: true, force: true });
   if (proofBranches && tested) writeProof(path.join(ROOT, PROOFS_FOLDER), buildProof({ branches: proofBranches, ...tested, specResults, verdict }));
   return verdict;
 }

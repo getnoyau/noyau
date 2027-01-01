@@ -9,7 +9,7 @@ import os from "node:os";
 import path from "node:path";
 import { parseArgs } from "node:util";
 import { tryLock } from "../apps/server/check-lock.js";
-import { admitBranch, branchProofFile, CHEAP_STEPS, describeSuspects, GATE_SCRIPTS, pinReleases, PROOF_STEPS, proofProblem, PROOFS_FOLDER, RELEASES_FILE } from "./branch-proof.mjs";
+import { admitBranch, branchProofFile, CHEAP_STEPS, describeSuspects, GATE_SCRIPTS, pinReleases, PROOF_STEPS, proofProblem, PROOFS_FOLDER, RELEASES_FILE, UNIT_STEPS } from "./branch-proof.mjs";
 import { asProofRun } from "./machine-lock.mjs";
 import { parseAffected, VERDICT_PREFIX } from "./merge-gate.mjs";
 import { describeSteps, failureReason, isConfirmedFailure, isSameFailure, landBatch, QueueStop } from "./merge-queue-batch.mjs";
@@ -84,7 +84,7 @@ async function prove(...branches) {
     const exportProblem = exportTree();
     if (exportProblem) throw new BranchError(`not proven, no spec was run: ${exportProblem}`);
     // The clone and the export are free again once sent: the machine may be busy for long.
-    verdict = await gateOn(prepared.tip, { base: prepared.main, only: [...CHEAP_STEPS, ...PROOF_STEPS], proofBranches: entries, canKeep: true }, { onSent: release });
+    verdict = await gateOn(prepared.tip, { base: prepared.main, only: [...CHEAP_STEPS, ...UNIT_STEPS, ...PROOF_STEPS], proofBranches: entries, canKeep: true }, { onSent: release });
   } finally {
     release();
   }
