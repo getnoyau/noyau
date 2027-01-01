@@ -1,49 +1,54 @@
-# Essai de l'app sur un vrai téléphone
+# Trying the app on a real phone
 
-Cinq minutes de gestes, sur iPhone puis sur Android. L'attente de la veille longue ne compte pas.
+Five minutes of actions, on an iPhone and then on Android. The wait during the long lock does not count. On-screen texts are quoted in English; a phone set to French shows their translation.
 
-## Avant de commencer
+## Before starting
 
-- Aucune compilation signée ni envoi à un store sans l'accord du fondateur.
-- Le Mac et l'app du téléphone sont en 0.398.0 ou plus.
-- Le Mac et le téléphone sont sur le même Wi-Fi, VPN coupé sur le téléphone.
-- Noyau démarre avec la session du Mac (`noyau service status`) et la dictée est installée.
-- Android : si la nouvelle app est signée par une autre clé que l'app installée, il faut désinstaller, ce qui efface les notes et tâches pas encore envoyées.
-- L'étape 1 demande une app pas encore reliée. Sur une app déjà reliée, la noter « non essayée ».
+- No signed build and no store upload without the founder's agreement.
+- The Mac and the phone app run 0.398.0 or later.
+- The Mac and the phone are on the same Wi-Fi, with the VPN off on the phone.
+- Noyau starts with the Mac session (`noyau service status`) and dictation is installed.
+- Create a trial agent on the Mac. Steps 2, 4 and 7 use only that agent: anywhere else, dictation and `pwd` arrive as real instructions to an agent at work.
+- Android: uninstall nothing until we know where the installed app comes from and its notes and tasks have been sent. An update signed by another key would require uninstalling.
+- Step 1 needs an app that is not linked yet. On a linked app, record it as "not tried".
 
-## Les étapes
+## Steps
 
-| # | Geste | Ce que tu dois voir |
+| # | Action | What you must see |
 |---|---|---|
-| 1 | Ouvre l'app, accepte l'accès au réseau local, touche la ligne de ton Mac. Sur le Mac : Réglages, Mon compte, Connecter un téléphone, saisis les 3 derniers chiffres. | « Autorise ce téléphone sur ton Noyau » avec 6 chiffres, puis l'app est connectée, agents visibles. |
-| 2 | Ouvre un agent, touche le micro, accepte la demande, dis une phrase. | « À l'écoute… », puis tes mots. Arrête la dictée. |
-| 3 | Dans les réglages du téléphone, refuse le micro à Noyau, rouvre l'app, touche le micro. | Un message d'erreur, aucune écoute, l'app reste utilisable. Note le texte exact : il n'a pas été vérifié. Remets l'accès. |
-| 4 | Affiche le terminal de l'agent, ouvre le clavier, tape `pwd` puis Entrée. | La commande part et la réponse de l'agent s'affiche. |
-| 5 | Redémarre le Mac et ouvre la session. Laisse l'app ouverte. | « Noyau ne répond pas », puis retour tout seul, sans nouvel appairage. Les agents arrêtés par le redémarrage peuvent rester à relancer. |
-| 6 | Passe le téléphone en 4G (ou sur un autre Wi-Fi), attends 20 s, reviens au Wi-Fi. | Hors du réseau : « Noyau ne répond pas » ou « Serveur injoignable ». Au retour : reconnexion seule en moins de 30 s. |
-| 7 | Verrouille le téléphone au moins 30 minutes, déverrouille, retape `pwd`. | L'app revient sur le même écran et répond en moins de 30 s. |
+| 1 | Open the app, allow local network access, tap your Mac's line. On the Mac: Settings, My account, Connect a phone, type the last 3 digits. | "Allow this phone on your Noyau" with 6 digits, then the app is connected and shows the agents. |
+| 2 | Open the trial agent, tap the microphone, allow it, say a sentence. | "Listening…", then your words. Stop dictation. |
+| 3 | In the phone settings, deny Noyau the microphone, reopen the app, tap the microphone. | An error message, no listening, the app stays usable. Write down the exact text: it has not been checked. Allow access again. |
+| 4 | Show the trial agent's terminal, open the keyboard, type `pwd` and Enter. | The command is sent and the agent's answer appears. |
+| 5 | Leave the app open. On the Mac, restart only the server: `noyau service restart`. | "Noyau is not answering" may appear, then the app comes back on its own, without pairing again. |
+| 6 | Switch the phone to mobile data (or another Wi-Fi), wait 20 s, come back. | Away: "Noyau is not answering" or "Server unreachable". Back: it reconnects on its own within 30 s. |
+| 7 | On the trial agent, lock the phone for at least 30 minutes, unlock, type `pwd` again. | The app returns to the same screen and answers within 30 s. |
 
-À aucune étape l'écran ne doit dire que l'identité de l'ordinateur a changé (« This computer's identity has changed » ou « identité différente »). Si c'est le cas, arrête-toi et ne réappaire pas avant d'avoir envoyé la capture.
+## Optional, at a chosen time
 
-## Si une étape échoue
+Restarting the Mac stops the work of all its agents. When the moment suits: restart it, open the session, leave the app open. It must come back on its own, without pairing again.
 
-Relève toujours le numéro de l'étape, l'heure à la minute, une capture d'écran, le modèle du téléphone, sa version du système et celle de Noyau.
+At no step may the screen say that the computer's identity changed ("This computer's identity has changed" or "identity changed"). If it does, stop and do not pair again before sending the screenshot.
 
-| Étape | À relever en plus |
+## When a step fails
+
+Always record the step number, the time to the minute, a screenshot, the phone model, its system version and the Noyau version.
+
+| Step | Also record |
 |---|---|
-| 1 | L'adresse affichée sur la ligne du Mac, le message du téléphone, et si la demande est apparue sur le Mac. |
-| 2, 3 | L'état de l'autorisation Micro dans les réglages du téléphone. |
-| 4 | Si la conversation du même agent répond encore. |
-| 5 | La sortie de `noyau doctor` et l'adresse IP du Mac avant et après. |
-| 6 | Le réseau quitté et rejoint, et le temps attendu. |
-| 7 | La durée de la veille et le mode économie d'énergie. |
+| 1 | The address shown on the Mac's line, the phone's message, and whether the request appeared on the Mac. |
+| 2, 3 | The state of the microphone permission in the phone settings. |
+| 4 | Whether the same agent's conversation still answers. |
+| 5, optional | The output of `noyau doctor` and the Mac's IP address before and after. |
+| 6 | The network left and joined, and how long you waited. |
+| 7 | How long it stayed locked and the battery saver mode. |
 
-Journaux, avec l'heure relevée :
+Logs, with the recorded time:
 
-| Où | Comment |
+| Where | How |
 |---|---|
-| Mac | `~/Library/Logs/noyau.log` |
-| iPhone, branché au Mac | app Console, choisir l'iPhone, filtrer le processus `App` |
-| Android, branché avec le débogage USB | `adb logcat -d -s Capacitor Capacitor/Plugin` |
+| Mac | `launchctl print gui/$(id -u)/dev.noyau.server \| grep "stdout path"` gives the file (`~/Library/Logs/noyau.log` on a standard install; an existing setup may differ) |
+| iPhone, plugged into the Mac | Console app, select the iPhone, filter on the `App` process |
+| Android, plugged in with USB debugging | `adb logcat -d -s Capacitor Capacitor/Plugin` |
 
-Avant d'envoyer un extrait de journal, retire tout jeton ou code d'appairage.
+Before sending a log extract, remove any token or pairing code.
