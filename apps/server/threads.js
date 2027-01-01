@@ -38,6 +38,7 @@ export class ThreadService {
       statusLabel: agent.statusLabel || null,
       supervised: !(stored.yolo ?? stored.runningYolo ?? true),
       activityAt: agent.activityAt || null,
+      workedAt: agent.workedAt || null,
     };
   }
 

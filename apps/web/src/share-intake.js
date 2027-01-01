@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Content shared into Noyau from the OS share sheet (Android intent, iOS extension, PWA share target).
 // Pure helpers: the same shape whatever the source, so the sheet and the tests never see platform details.
+import { workedTime } from "../../../packages/shared/thread-lanes.js";
+
 export const SHARE_MAX_FILES = 20;
 export const SHARE_MAX_FILE_BYTES = 500 * 1024 * 1024;
 
@@ -68,7 +70,7 @@ export function shareTargets(sessions, { recent = {}, query = "", projects = [] 
   return (Array.isArray(sessions) ? sessions : [])
     .filter((session) => session?.id && session.assistant !== "shell" && session.canDrive !== false && session.archived !== true)
     .filter((session) => !needle || [session.name, session.assistant, session.project?.name, projectName(session.projectId)].some((value) => String(value || "").toLocaleLowerCase().includes(needle)))
-    .map((session, index) => ({ session, index, at: Number(recent?.[session.id]) || Date.parse(session.lastActivityAt || session.updatedAt || "") || 0 }))
+    .map((session, index) => ({ session, index, at: Number(recent?.[session.id]) || workedTime(session) }))
     .sort((a, b) => b.at - a.at || a.index - b.index)
     .map(({ session }) => session);
 }

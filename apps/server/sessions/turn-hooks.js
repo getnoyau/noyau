@@ -153,6 +153,7 @@ export class TurnHooks {
       ...(source === "claude" && existing.accountSessionGuard ? { accountSessionGuard: false } : {}),
       agentState,
       agentStateUpdatedAt: completion || attention || idleNotice ? now : existing.agentStateUpdatedAt,
+      ...(completion || attention ? { workedAt: now } : {}),
       ...(source === "claude" && completion && sameClaudeSession ? { lastClaudeTurnCompletedAt: now } : {}),
     };
     await this.deps.store.set(sessionId, metadata);

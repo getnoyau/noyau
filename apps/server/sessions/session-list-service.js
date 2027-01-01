@@ -77,6 +77,7 @@ export function createSessionsView({
   threadPins,
   tmux,
   usage,
+  workClock,
 }) {
   async function enrichSession(session, profileId) {
     const metadata = await syncSessionIdentifiers(session, store, usage);
@@ -98,6 +99,7 @@ export function createSessionsView({
       project: project ? { id: session.projectId, name: project.name } : null,
       logoUrl: logoUrl(session, profileId),
       agentStatus: baseStatus,
+      workedAt: workClock.read(session.id, baseStatus, pane),
       usage: await usage.get({ ...session, ...metadata }, pane),
     };
     const updateEngine = engineOf(session.assistant);

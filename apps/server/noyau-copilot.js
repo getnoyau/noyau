@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Natural-language action planner to drive Noyau (Ctrl+K / dictation).
+import { workedTime } from "../../packages/shared/thread-lanes.js";
 
 const ENGINES = [
   ["codex", /\bcodex\b/i],
@@ -60,7 +61,7 @@ export function deterministicCopilotPlan({ prompt, sessions = [], activeSessionI
     const candidates = (sessions || []).filter((s) => {
       if (s.canEdit === false || s.favorite) return false;
       if (["working", "limited"].includes(s.agentStatus?.state)) return false;
-      const ts = Date.parse(s.activityAt || s.createdAt || "") || 0;
+      const ts = workedTime(s) || Date.parse(s.createdAt || "") || 0;
       return ts > 0 && ts <= cutoff;
     });
     return {

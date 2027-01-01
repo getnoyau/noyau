@@ -2,6 +2,7 @@
 import { groupByTeam } from "../../../../packages/shared/agent-teams.js";
 import { AppIcon } from "../app-icon.jsx";
 import { tr } from "../i18n.js";
+import { workedTime } from "../../../../packages/shared/thread-lanes.js";
 
 export const AGENT_SORT_TOOLTIPS = {
   recent: tr("app.sortMostRecentActivityFavorites"),
@@ -10,8 +11,8 @@ export const AGENT_SORT_TOOLTIPS = {
 };
 
 function getAgentTimestamp(session, lastInteractedMap = {}) {
-  // The terminal counts too: message from another agent, finished sub-agent, autonomous cycle. It stays still when idle.
-  return Math.max(Number(lastInteractedMap?.[session.id]) || 0, Date.parse(session.activityAt || "") || 0, Date.parse(session.createdAt || "") || 0);
+  // Its work counts too: message from another agent, finished sub-agent, autonomous cycle. It stays still when idle.
+  return Math.max(Number(lastInteractedMap?.[session.id]) || 0, workedTime(session), Date.parse(session.createdAt || "") || 0);
 }
 
 export function sortAgents(sessions, mode = "recent", lastInteractedMap = {}) {

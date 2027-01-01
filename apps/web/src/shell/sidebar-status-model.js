@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { bestProviderQuota } from "../app/quotas.js";
 import { sessionState } from "./relative-time.js";
+import { workedTime } from "../../../../packages/shared/thread-lanes.js";
 
 const ENGINES = ["claude", "codex", "antigravity"];
 const ASKS = new Set(["prompt", "plan", "question"]);
@@ -25,4 +26,4 @@ export function waitingAsks(needs, sessions, activeId) {
 }
 
 // "Done just now": idle, with activity in the last minutes.
-export const isJustDone = (session, now) => sessionState(session) === "available" && now - (Date.parse(session.activityAt || "") || 0) < DONE_WINDOW_MS;
+export const isJustDone = (session, now) => sessionState(session) === "available" && now - workedTime(session) < DONE_WINDOW_MS;

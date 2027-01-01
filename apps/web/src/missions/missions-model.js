@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Missions: what each agent is carrying, from three sources the app already has —
 // live sessions (status), board tasks linked to them (origin, progress, lifecycle notes) and the inbox (last output).
+import { workedTime } from "../../../../packages/shared/thread-lanes.js";
+
 const DAY_MS = 24 * 3600 * 1000;
 export const MISSION_STEPS = ["todo", "doing", "review", "done"];
 const OPEN_RANK = { doing: 0, review: 1, todo: 2, done: 3 };
@@ -79,7 +81,7 @@ export function buildMissions({ sessions = [], todos = [], inbox = [], now = Dat
     const tasks = tasksBySession.get(session.id) || [];
     const task = mainTask(tasks);
     const state = session.agentStatus?.state;
-    const recent = now - time(session.activityAt) < DAY_MS;
+    const recent = now - workedTime(session) < DAY_MS;
     if (!task && !session.mission && !session.autonomous && !recent && !["working", "waiting", "limited"].includes(state)) continue;
     const output = outputBySession.get(session.id) || null;
     const step = task ? taskStep(task) : null;
@@ -93,7 +95,7 @@ export function buildMissions({ sessions = [], todos = [], inbox = [], now = Dat
       status: missionStatus(session, task),
       progress: step ? { step, index: MISSION_STEPS.indexOf(step) + 1, total: MISSION_STEPS.length } : null,
       output,
-      activityAt: Math.max(time(session.activityAt), time(output?.at), time(task?.activityAt)),
+      activityAt: Math.max(workedTime(session), time(output?.at), time(task?.activityAt)),
       timeline: missionTimeline({ session, task, output }),
     });
   }

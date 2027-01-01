@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { trKey } from "../i18n.js";
 import { sessionState, ATTENTION_STATES } from "../shell/relative-time.js";
-import { threadLane } from "../../../../packages/shared/thread-lanes.js";
+import { threadLane, workedTime } from "../../../../packages/shared/thread-lanes.js";
 
 export const NO_PROJECT = "__none__";
-export const threadTime = (session) => Math.max(Date.parse(session.activityAt || "") || 0, Date.parse(session.createdAt || "") || 0);
+export const threadTime = (session) => Math.max(workedTime(session), Date.parse(session.createdAt || "") || 0);
 const recent = (a, b) => (Number(Boolean(b.favorite)) - Number(Boolean(a.favorite))) || (threadTime(b) - threadTime(a)) || String(a.name || "").localeCompare(String(b.name || ""), "fr");
 
 export function filterThreads(sessions, { query = "", filter = "all", project = "", locale = "fr" } = {}) {

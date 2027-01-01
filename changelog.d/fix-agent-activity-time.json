@@ -1,0 +1,6 @@
+{
+  "kind": "patch",
+  "en": [
+    "The time beside an agent now says when it last worked or received a message, without opening its conversation first."
+  ]
+}

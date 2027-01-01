@@ -11,6 +11,10 @@ export const SNOOZE_INDEFINITE = "indefinite";
 export const isSnoozedIndefinitely = (value) => value === SNOOZE_INDEFINITE;
 const time = (value) => (typeof value === "number" ? value : Date.parse(value || "")) || 0;
 
+// When the agent last worked or received a message, in ms; 0 when nothing says it. activityAt only tells of visits to its
+// terminal: it serves where no work date comes with the agent (an older server, sample data).
+export const workedTime = (session) => time(session?.workedAt === undefined ? session?.activityAt : session.workedAt);
+
 function threadState(session) {
   const status = session?.agentStatus || {};
   if (status.subagents) return "working";
@@ -31,7 +35,7 @@ export function threadLane(session, { now = Date.now(), interactedAt = 0, workin
   return "active";
 }
 
-const recency = (session, interactions) => Math.max(time(interactions?.[session.id]), time(session.activityAt), time(session.createdAt));
+const recency = (session, interactions) => Math.max(time(interactions?.[session.id]), workedTime(session), time(session.createdAt));
 
 export function groupThreadLanes(sessions = [], { now = Date.now(), interactions = {}, workingSection = true } = {}) {
   const lanes = Object.fromEntries(LANES.map((lane) => [lane, []]));
@@ -95,7 +99,7 @@ export function autoSettleCandidates(sessions = [], { days = 7, now = Date.now()
     const state = threadState(session);
     if (state === "working" || ATTENTION.includes(state)) return false;
     if (session.autonomy?.enabled) return false;
-    return Math.max(time(session.activityAt), time(session.createdAt)) < limit;
+    return Math.max(workedTime(session), time(session.activityAt), time(session.createdAt)) < limit;
   }).map((session) => session.id);
 }
 

@@ -252,6 +252,8 @@ export class TmuxController {
     /** @type {Promise<any> | undefined} */ this.socketDirReady;
     /** @type {Map<string, any> | undefined} */ this.readCache;
     /** @type {Map<string, number> | undefined} */ this.outputAt;
+    /** @type {((id: string) => void) | null} a message reached this agent */
+    this.onDelivered = null;
     /** @type {Map<string, Promise<any>> | undefined} */ this.launches;
     /** @type {Map<string, Promise<any>> | undefined} */ this.submitQueues;
     /** @type {Map<string, Promise<any>> | undefined} */ this.automaticQueues;
@@ -1280,6 +1282,7 @@ export class TmuxController {
       if (item && onSaved) { await this.outbox.saved(); await onSaved(); }
       const outcome = await this.submitAnywhere(id, data, item ? { ...options, onEnter: () => this.outbox.entered(item), onPaste: (paste) => this.outbox.pasted(item, paste), onLost: () => this.outbox.lost(item) } : options);
       this.outbox?.release(item);
+      this.onDelivered?.(id);
       if (!item) return outcome;
       const arrival = this.outbox.settle(item, { isConfirmed: outcome?.confirmed !== false });
       if (awaitArrival) return { ...outcome, arrived: await arrival };

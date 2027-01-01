@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Phone home (mockups 01/02): which agents show, the one-line status and the launch request built from the composer.
 import { ATTENTION_STATES as ATTENTION, sessionState } from "../shell/relative-time.js";
+import { workedTime } from "../../../../packages/shared/thread-lanes.js";
 
 const stateOf = (session) => session?.agentStatus?.blocked ? "waiting" : sessionState(session);
-const timeOf = (session) => Math.max(...[session?.activityAt, session?.lastActivityAt, session?.updatedAt, session?.createdAt].map((value) => Date.parse(value || "") || 0));
+const timeOf = (session) => Math.max(workedTime(session), ...[session?.lastActivityAt, session?.updatedAt, session?.createdAt].map((value) => Date.parse(value || "") || 0));
 
 export const HOME_ENGINE_KEY = "noyau:home-engine";
 export const HOME_PROJECT_KEY = "noyau:home-project";

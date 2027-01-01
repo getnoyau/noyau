@@ -78,7 +78,7 @@ export const TOOLS = [
       return {
         agents: (sessions.sessions || []).map((s) => ({
           name: s.name, assistant: s.assistant, project: s.project?.name ?? null,
-          state: s.agentStatus?.state ?? null, label: s.agentStatus?.label ?? null, activityAt: s.activityAt ?? null,
+          state: s.agentStatus?.state ?? null, label: s.agentStatus?.label ?? null, activityAt: s.workedAt ?? s.activityAt ?? null,
         })),
         inbox: (inbox.items || []).map((item) => ({ kind: item.kind, agent: item.name, text: clip(item.text, 240), at: item.at ?? null })),
         power: power && { sleeping: power.sleeping, workingAgents: power.workingAgents, canSleep: power.canSleep },

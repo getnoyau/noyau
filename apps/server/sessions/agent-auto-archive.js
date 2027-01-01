@@ -27,7 +27,7 @@ export function autoArchiveDays(entry, choice) {
 
 /** Null when a date is missing or cannot be read: unknown is not "inactive". @param {any} entry @param {{ activityAt?: string }} [session] @param {number} [outputAtSeconds] */
 export function lastActivityMs(entry, session = {}, outputAtSeconds = 0) {
-  const stamps = ["agentStateUpdatedAt", "lastClaudeTurnCompletedAt", "switchedAt", "createdAt"].map((key) => entry?.[key]).filter(Boolean).map((value) => Date.parse(value));
+  const stamps = ["workedAt", "agentStateUpdatedAt", "lastClaudeTurnCompletedAt", "switchedAt", "createdAt"].map((key) => entry?.[key]).filter(Boolean).map((value) => Date.parse(value));
   // Asleep, only its screen lives in tmux: recreated after a restart, it says nothing about the agent.
   if (!entry?.hibernatedAt) {
     if (session.activityAt) stamps.push(Date.parse(session.activityAt));

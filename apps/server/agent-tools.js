@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import { workedTime } from "../../packages/shared/thread-lanes.js";
 import { publicError } from "./http-error.js";
 import { PERMISSION_MODES, permissionModeOf, validPermissionMode } from "../../packages/shared/permission-modes.js";
 import { PLAN_INSTRUCTION } from "../../packages/shared/plan-mode.js";
@@ -55,7 +56,8 @@ const PROGRESS_HINT = "Saved, but this reads like progress: it will archive itse
 
 export class AgentCommunicationService {
   // access: server sharing rules (read, write, ownership, folders). The server always provides it.
-  constructor({ tmux, store, projects = null, handover = null, agentStatus = null, workspaceRoot = process.cwd(), projectFiles = null, memory = null, projectSetup = null, access = null, engineQuota = null, modelCatalog = null } = {}) {
+  constructor({ tmux, store, projects = null, handover = null, agentStatus = null, workspaceRoot = process.cwd(), projectFiles = null, memory = null, projectSetup = null, access = null, engineQuota = null, modelCatalog = null, workClock = null } = {}) {
+    this.workClock = workClock;
     this.tmux = tmux;
     /** @type {((sessionId: string) => string | null) | null} who outside the owner can write to that agent */
     this.outsideInputOf = null;
@@ -98,9 +100,10 @@ export class AgentCommunicationService {
       const stored = this.store ? this.store.get(session.id) : null;
       const project = stored?.projectId && this.projects ? this.projects.get(stored.projectId) : null;
       let status = { state: "available", label: "Disponible" };
+      let visibleText = "";
       if (this.agentStatus && withStatus) {
         try {
-          const visibleText = await this.tmux.captureVisible(session.id).catch(() => "");
+          visibleText = await this.tmux.captureVisible(session.id).catch(() => "");
           status = this.agentStatus.status(session.id, visibleText, session, stored || {});
         } catch { /* fallback status */ }
       }
@@ -120,13 +123,14 @@ export class AgentCommunicationService {
         status: status.state || "available",
         statusLabel: status.label || "Disponible",
         activityAt: session.activityAt,
+        workedAt: this.workClock ? this.workClock.read(session.id, status, visibleText) : stored?.workedAt || null,
         favorite: this.access?.pinned && profileId ? Boolean(this.access.pinned(profileId, session.id, stored || {})) : Boolean(stored?.favorite),
         description: stored?.description || session.description || null,
         ...(stored?.launchError ? { launchError: stored.launchError.message } : {}),
       };
     }));
 
-    return enriched.sort((a, b) => (b.favorite ? 1 : 0) - (a.favorite ? 1 : 0) || b.activityAt.localeCompare(a.activityAt));
+    return enriched.sort((a, b) => (b.favorite ? 1 : 0) - (a.favorite ? 1 : 0) || workedTime(b) - workedTime(a));
   }
 
   // callerSessionId: the calling agent, whose project a name is looked up in. project: the project the caller named.

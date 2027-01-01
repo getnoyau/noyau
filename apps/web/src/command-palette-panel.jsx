@@ -12,6 +12,7 @@ import { useSpeechDictation } from "./use-speech-dictation.js";
 import { AGENT_ASKS, askText } from "./inbox-model.js";
 import { fold, itemKey, clearRecentSearches, readRecentSearches, saveRecentSearch, dismissInboxItem, useInbox, isCopilotEnabled, setCopilotEnabled, isCopilotAutoDictate, setCopilotAutoDictate } from "./command-palette.jsx";
 import { openRemoteControl } from "./remote-control/open.js";
+import { workedTime } from "../../../packages/shared/thread-lanes.js";
 
 export default function CommandPalettePanel({ open, setOpen, aiMode, setAiMode, api, activeSessionId = null, sessions = [], projects = [], renderProjectIcon, onOpenAgent, onOpenProject, onView, onCreate, isAdmin = false, isOwner = false }) {
   const [newMode, setNewMode] = useState(false);
@@ -156,7 +157,7 @@ export default function CommandPalettePanel({ open, setOpen, aiMode, setAiMode, 
     } else {
       // Idle: ways to act without typing anything.
       const blocking = new Set(inboxRows.map((item) => item.sessionId));
-      const recent = [...sessions].filter((item) => !blocking.has(item.id)).sort((a, b) => (Date.parse(b.activityAt || "") || 0) - (Date.parse(a.activityAt || "") || 0)).slice(0, 5);
+      const recent = [...sessions].filter((item) => !blocking.has(item.id)).sort((a, b) => workedTime(b) - workedTime(a)).slice(0, 5);
       out.push(...actions.map(actionRow), ...recent.map((session) => agentRow(session, tr("common.recent"))), ...views.map(viewRow));
     }
     return out;

@@ -6,7 +6,7 @@ import { Mark } from "../noyau-mark.jsx";
 import { EngineLogo, hasEngineLogo } from "../engine-logo.jsx";
 import { tr, LOCALE } from "../i18n.js";
 import { compactRelativeTime, sessionState, ATTENTION_STATES } from "./relative-time.js";
-import { groupThreadLanes } from "../../../../packages/shared/thread-lanes.js";
+import { groupThreadLanes, workedTime } from "../../../../packages/shared/thread-lanes.js";
 import { wakeLabel } from "../../../../packages/shared/snooze-time.js";
 import { useThreadSettings, openThreadMenu, runThreadAction } from "../threads/thread-actions.js";
 import { useThreadRowPrefs } from "../thread-row-prefs.js";
@@ -25,7 +25,7 @@ import "../core-agent.css";
 const NO_PROJECT = "__none__";
 const DRAG_TYPE = "application/x-noyau-agent";
 const time = (value) => Date.parse(value || "") || 0;
-const timestamp = (session, interactions = {}) => Math.max(Number(interactions?.[session.id]) || 0, time(session.activityAt), time(session.createdAt));
+const timestamp = (session, interactions = {}) => Math.max(Number(interactions?.[session.id]) || 0, workedTime(session), time(session.createdAt));
 const byName = (a, b) => (a.name || "").localeCompare(b.name || "", "fr", { sensitivity: "base" });
 const UNITS = { now: tr("common.now"), minute: tr("common.min"), hour: tr("common.h"), day: tr("common.d") };
 const PILLS = { waiting: tr("shell.waiting"), limited: tr("common.limit"), error: tr("common.error") };
@@ -69,7 +69,7 @@ const isShown = (item) => (item.checkVisibility ? item.checkVisibility() : item.
 function isUnread(session, { seen, interactions, activeId }) {
   if (session.id === activeId || sessionState(session) === "working") return false;
   const last = Math.max(Number(seen[session.id]) || 0, Number(interactions?.[session.id]) || 0);
-  return last > 0 && time(session.activityAt) > last + 2000;
+  return last > 0 && workedTime(session) > last + 2000;
 }
 
 // One line per agent: state dot, optional project mark, name, unread dot, engine, time or attention pill.
@@ -115,7 +115,7 @@ const ThreadRow = React.memo(function ThreadRow({ session, lane, active, now, at
           ? <span className={`ny-row-pill ${state}`}>{PILLS[state]}</span>
           : rowPrefs.showTime && (lane === "snoozed"
             ? <time className="ny-thread-time ny-wake-time" dateTime={session.snoozedUntil} title={tr("common.wakes", wake)}>{wake}</time>
-            : <time className="ny-thread-time" dateTime={session.activityAt || undefined}>{compactRelativeTime(at, now, LOCALE, UNITS)}</time>)}
+            : <time className="ny-thread-time" dateTime={session.workedAt || session.activityAt || undefined}>{compactRelativeTime(at, now, LOCALE, UNITS)}</time>)}
       </button>
       <ThreadRowActions session={session} lane={lane} sessionsById={sessionsById} />
     </div>
