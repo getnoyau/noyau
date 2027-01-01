@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // The real api.js (loaded through Vite) in front of a fake server that a proxy can hide behind an HTML page.
 import assert from "node:assert/strict";
+import fs from "node:fs/promises";
+import os from "node:os";
 import path from "node:path";
 import test, { after, afterEach, before, beforeEach, mock } from "node:test";
 import { createServer } from "vite";
@@ -8,6 +10,7 @@ import { createServer } from "vite";
 const SIGN_IN_PAGE = "<!doctype html><title>Sign in</title><p>Sign in to continue.</p>";
 const storage = new Map([["noyau:profile", "alex"]]);
 let vite;
+let viteCache;
 let server;
 let client;
 let api;
@@ -45,9 +48,11 @@ function fakeServer() {
 before(async () => {
   Object.defineProperty(globalThis, "navigator", { configurable: true, value: { language: "en", get onLine() { return isOnline; } } });
   Object.defineProperty(globalThis, "localStorage", { configurable: true, value: { getItem: (key) => storage.get(key) ?? null, setItem: (key, value) => storage.set(key, String(value)), removeItem: (key) => storage.delete(key) } });
-  vite = await createServer({ root: path.resolve(import.meta.dirname, ".."), configFile: path.resolve(import.meta.dirname, "../vite.config.js"), appType: "custom", logLevel: "error", server: { middlewareMode: true, hmr: false, ws: false, watch: null }, optimizeDeps: { noDiscovery: true, include: [] } });
+  // A cache of its own: the checkout's may be in use by the dev server of the screen tests, which then loses its modules.
+  viteCache = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-vite-"));
+  vite = await createServer({ cacheDir: viteCache, root: path.resolve(import.meta.dirname, ".."), configFile: path.resolve(import.meta.dirname, "../vite.config.js"), appType: "custom", logLevel: "error", server: { middlewareMode: true, hmr: false, ws: false, watch: null }, optimizeDeps: { noDiscovery: true, include: [] } });
 });
-after(() => vite.close());
+after(async () => { await vite.close(); await fs.rm(viteCache, { recursive: true, force: true }); });
 
 // A new module each time: an empty queue and nothing saved yet.
 beforeEach(async () => {
