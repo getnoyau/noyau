@@ -768,7 +768,7 @@ export class ScreenControl {
       // A driver that cannot tell how long the person has been away leaves everything open.
       if (!driver.personIdleMs) return;
       await session.start();
-      if (!isAsked && !canSweep({ isScreenHeld: false, personIdleMs: await driver.personIdleMs() })) return;
+      if (!isAsked && (await driver.isLocked() || !canSweep({ isScreenHeld: false, personIdleMs: await driver.personIdleMs() }))) return;
       const turn = session.turn;
       const check = () => { if (session.turn !== turn || session.controller !== "agent" || isOver()) throw new Error("The person or another session took the screen."); };
       session.showBanner("Noyau");

@@ -23,7 +23,7 @@ function computer() {
   const raise = (id) => { const at = state.windows.findIndex((one) => one.id === id); if (at >= 0) state.windows.unshift(...state.windows.splice(at, 1)); return at >= 0; };
   const driver = {
     id: "macos", hearsPerson: true, open: async (listener) => { state.input = listener; }, close: () => {}, keepAwake: () => {}, releaseAll: async () => {},
-    size: async () => ({ widthPx: 1000, heightPx: 800 }), isLocked: async () => false, pointer: async () => ({ x: 1, y: 1 }), isPasswordFocused: async () => false,
+    size: async () => ({ widthPx: 1000, heightPx: 800 }), isLocked: async () => Boolean(state.isLocked), pointer: async () => ({ x: 1, y: 1 }), isPasswordFocused: async () => false,
     move: async (point) => { state.point = point; },
     button: async (_name, isDown) => {
       if (!isDown) return;
@@ -45,6 +45,7 @@ function computer() {
       ? { id: 1e9, app: "Firefox", appId: "org.mozilla.firefox", title: shown(window).title, isActive: false, isMinimized: true, x: 0, y: 0, width: 0, height: 0 }
       : { id: window.id, app: "Firefox", appId: "org.mozilla.firefox", title: shown(window).title, isActive: window === state.windows.find((one) => one.id !== state.awayId), x: 0, y: 0, width: 1000, height: 800 })),
     focusWindow: async (id) => {
+      state.onRead?.();
       if (id !== 1e9) return raise(id);
       const was = state.awayId;
       state.awayId = null;
@@ -53,7 +54,7 @@ function computer() {
     closeWindow: async () => false,
     chromeWindows: async () => state.windows.map((window, at) => ({ url: shown(window).url, title: shown(window).title, active: at === 0 })),
     readDocument: async () => ({ hasGap: false, ...shown(front()) }),
-    readPage: async () => ({ controls: [...front().tabs.map((tab, at) => ({ tag: "input", type: "radio", label: tab.title, checked: at === front().active, x: 20 + at * 50, y: 35 })), ...(shown(front()).controls || [])] }),
+    readPage: async () => ({ isPartial: Boolean(state.isUnread), controls: [...front().tabs.map((tab, at) => ({ tag: "input", type: "radio", label: tab.title, checked: at === front().active, x: 20 + at * 50, y: 35 })), ...(shown(front()).controls || [])] }),
     personIdleMs: async () => state.idleMs,
     browserId: async () => "org.mozilla.firefox",
     newWindow: async () => { state.windows.unshift({ id: state.nextId, tabs: [page("")], active: 0 }); state.nextId += 1; return state.windows[0].id; },
@@ -64,6 +65,7 @@ function computer() {
 async function setup(t, more = {}) {
   const folder = await fs.mkdtemp(path.join(os.tmpdir(), "own-window-"));
   const { state, driver } = computer();
+  if (more.hasOwnWindow === false) delete driver.newWindow;
   const clock = { ms: 0 };
   const manager = new ScreenControl({
     dataDir: folder, presenceCheckMs: 0, now: () => Date.now() + clock.ms, isEnabled: () => true, getMode: () => "autonomous",
@@ -272,6 +274,33 @@ test("a tab that will not close is tried at each pass, said after three, and clo
   state.idleMs = 0;
   assert.equal((await manager.closeLeftTabs()).count, 0);
   assert.equal(own().length, 0);
+});
+
+test("a pass that could not look says nothing of a tab that would not close: screen locked, or taken by the person", async (t) => {
+  for (const stop of ["isLocked", "isTaken"]) {
+    const { manager, state, open, pass } = await setup(t);
+    await open(SITES[0]);
+    await pass(1);
+    if (stop === "isLocked") state.isLocked = true;
+    else state.onRead = () => { for (const session of manager.sessions.values()) session.controller = "user"; if (manager.opening) throw new Error("taken"); };
+    for (let turn = 0; turn < 5; turn += 1) await pass(61);
+    assert.deepEqual(await manager.leftTabs(), { count: 0, stuck: [], kept: [] }, stop);
+    Object.assign(state, { isLocked: false, onRead: null });
+    await pass(61);
+    assert.equal((await manager.ledger.load()).length, 0, stop);
+  }
+});
+
+test("outside a window of its own, a page is said to be left only when its tab was seen still there", async (t) => {
+  for (const isReadable of [true, false]) {
+    const { manager, state, act, open, pass } = await setup(t, { hasOwnWindow: false });
+    await open(SITES[0]);
+    await act({ type: "type", text: "half a reply" });
+    await pass(1);
+    state.isUnread = !isReadable;
+    for (let turn = 0; turn < 4; turn += 1) await pass(61);
+    assert.equal((await manager.leftTabs()).count, isReadable ? 1 : 0);
+  }
 });
 
 test("pages kept for the person stay, and the app says why", async (t) => {

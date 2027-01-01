@@ -291,20 +291,23 @@ export class Tidy {
     if (!entries.length) return [];
     const left = new Map(entries.map((entry) => [entry.id, entry.isKept ? "kept" : entry.isAsked ? "asked" : entry.isDoubtful ? "twin"
       : entry.isHeldByPage ? "leavePage" : isTyped(entry) ? "typed" : "unseen"]));
+    let failed = new Set();
     try {
       await this.session.assertUnlocked();
       await this.closeOwn(entries.filter((entry) => entry.kind === "own"), left, check);
       await this.closeAppWindows(entries.filter((entry) => entry.kind === "window"), left, check);
       const opened = entries.filter((entry) => entry.kind === "page");
       await this.closePages(opened, left, check);
-      await this.recount(opened, left, check);
+      // A failure is a tab or a window seen still there once the pass is over: one cut short, or that could not look, proves nothing.
+      const there = await this.recount(opened, left, check);
+      failed = new Set(entries.filter((entry) => entry.kind !== "page" || there.has(entry.id)).map((entry) => entry.id));
     } finally {
       for (const entry of entries) {
         if (!left.has(entry.id)) continue;
         this.report(entry, left.get(entry.id));
         // Tried again at the next pass; never for a page that may be one of the person's own tabs.
         const isWhose = entry.isDoubtful || left.get(entry.id) === "touched" || left.get(entry.id) === "twin";
-        if (!entry.isKept && !entry.isAsked) await this.ledger.update(entry.id, { triedAt: this.ledger.now(), tries: isWhose ? 0 : (entry.tries || 0) + 1, why: left.get(entry.id) }, { isQuiet: true });
+        if (!entry.isKept && !entry.isAsked) await this.ledger.update(entry.id, { triedAt: this.ledger.now(), tries: isWhose ? 0 : (entry.tries || 0) + (failed.has(entry.id) ? 1 : 0), why: left.get(entry.id) }, { isQuiet: true });
       }
     }
     return [...left.values()];
@@ -324,8 +327,8 @@ export class Tidy {
 
   async closeAppWindows(entries, left, check) {
     for (const entry of entries) {
-      if (entry.isKept || isTyped(entry) || !this.driver.closeWindow) { if (isTyped(entry)) left.set(entry.id, "typed"); continue; }
       const window = (await this.driver.windows()).find((one) => one.id === entry.windowId && one.appId === entry.appId);
+      if (window && (entry.isKept || isTyped(entry) || !this.driver.closeWindow)) { if (isTyped(entry)) left.set(entry.id, "typed"); continue; }
       if (window && deniedWindow(window)) continue;
       check();
       if (window && !await this.driver.closeWindow(entry.windowId).then(() => true, () => false)) continue;
@@ -461,7 +464,8 @@ export class Tidy {
   // A browser with a window that cannot be read keeps its entries.
   async recount(entries, left, check) {
     const pending = entries.filter((entry) => left.has(entry.id) && !isNoTitle(entry.title));
-    if (!pending.length || !this.canSee || !this.driver.readPage) return;
+    const there = new Set();
+    if (!pending.length || !this.canSee || !this.driver.readPage) return there;
     const windows = pageWindows(await this.driver.windows());
     const home = frontOf(await this.driver.windows())?.id;
     const browsers = new Map();
@@ -484,9 +488,11 @@ export class Tidy {
         await this.closed(entry, left, "gone");
         continue;
       }
+      there.add(entry.id);
       counted.set(key, (counted.get(key) || 0) + 1);
       // More entries than tabs: the surplus is not announced, and stays in the ledger as the copy it is.
       if (counted.get(key) > open) left.delete(entry.id);
     }
+    return there;
   }
 }
