@@ -578,7 +578,7 @@ export class ScreenControl {
     const left = this.unread.get(sessionId);
     this.unread.delete(sessionId);
     if (left && this.now() - left.handBack.atMs < HAND_BACK_KEPT_MS) Object.assign(session, left);
-    session.tidy = new Tidy({ ledger: this.ledger, session, ...this.tidyPacing });
+    session.tidy = new Tidy({ ledger: this.ledger, session, report: this.tidyReport("done"), ...this.tidyPacing });
     this.sessions.set(sessionId, session);
     session.showBanner(this.nameOf(sessionId) || "");
     return session;
@@ -634,6 +634,15 @@ export class ScreenControl {
     return { closed: await this.close(sessionId), ...(note ? { note } : {}) };
   }
 
+  // The journal of what was closed and what stayed (screen-control/tidy.jsonl): the site only, never an address or a title.
+  tidyReport(by) {
+    return (entry, reason) => {
+      const site = entry.url ? new URL(entry.url).origin : entry.appId;
+      const action = reason === null ? "closed" : reason === "gone" ? "gone" : "kept";
+      void this.logOf("tidy").record({ actorId: "noyau", action, targetId: entry.agentId, details: { by, browser: entry.browser || entry.appId, site, ...(action === "kept" ? { reason } : {}) } });
+    };
+  }
+
   // What an agent that is gone, or quiet for an hour, left open: closed only on a free screen with nobody at the computer.
   async tidyForgotten() {
     if (this.opening || this.sessions.size || this.now() - this.tidiedAtMs < TIDY_RETRY_MS || !this.isMasterOn()) return;
@@ -657,7 +666,7 @@ export class ScreenControl {
       const turn = session.turn;
       const check = () => { if (session.turn !== turn || session.controller !== "agent") throw new Error("The person took the screen."); };
       session.showBanner("Noyau");
-      await new Tidy({ ledger: this.ledger, session, ...this.tidyPacing }).close(entries, check);
+      await new Tidy({ ledger: this.ledger, session, report: this.tidyReport("sweep"), ...this.tidyPacing }).close(entries, check);
       // Tried once: what stays is not worth taking the front window again.
       for (const entry of entries) await this.ledger.update(entry.id, { isTried: true });
     } finally {

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // What one agent's screen session opens, follows and closes (agent-windows.js holds the ledger and the rules).
 import { deniedWindow } from "./deny.js";
-import { isSamePage, keepReason, sameSite } from "./agent-windows.js";
+import { isSamePage, keepReason, plainTitle, sameSite } from "./agent-windows.js";
 
 export const BROWSERS = /chrom|firefox|msedge|microsoft.edge|brave|opera|vivaldi|safari/i;
 const LOOK_TRIES = 12;
@@ -15,8 +15,9 @@ const pause = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
 const isBrowser = (window) => BROWSERS.test(`${window.app} ${window.appId || ""}`);
 
 export class Tidy {
-  constructor({ ledger, session, lookMs = LOOK_MS, settleMs = CLOSE_SETTLE_MS }) {
-    Object.assign(this, { ledger, session, lookMs, settleMs });
+  // report(entry, reason): one line of the journal per page or window; reason null: Noyau closed it.
+  constructor({ ledger, session, report = () => {}, lookMs = LOOK_MS, settleMs = CLOSE_SETTLE_MS }) {
+    Object.assign(this, { ledger, session, report, lookMs, settleMs });
   }
 
   get driver() { return this.session.driver; }
@@ -43,10 +44,12 @@ export class Tidy {
   // Goes back to the agent's own tab when it is the one in front on this site: the address is typed in its bar.
   async goBack(url, check) {
     const at = await this.entryInFront();
-    if (!at || !sameSite(at.entry.url, url) || at.entry.hasTyped || at.entry.isKept || at.entry.isAsked) return false;
+    if (!at || !sameSite(at.entry.url, url) || at.entry.hasTyped || at.entry.isKept || at.entry.isAsked || at.entry.isDoubtful) return false;
+    check();
     await this.driver.press(this.chord("l"));
     check();
     await this.driver.type(url, check);
+    check();
     await this.driver.press("Enter");
     const shown = await this.settled((front) => front.url !== at.entry.url || url === at.entry.url);
     if (shown) await this.ledger.update(at.entry.id, { url: shown.url, title: shown.title });
@@ -69,11 +72,23 @@ export class Tidy {
 
   async opened(url, before) {
     const shown = await this.settled((front) => sameSite(front.url, url) || front.url !== before?.url);
-    // The same address as before may be the person's own tab brought in front: then nothing is recorded.
-    if (!shown || (before && before.window.id === shown.window.id && before.url === shown.url && before.title === shown.title)) return;
+    if (!shown) return;
+    // The page asked for was already in front: it may be the person's tab, or a twin of it.
+    const wasInFront = Boolean(before) && (before.url === shown.url || before.url === new URL(url).href);
     // Another site than asked (a sign-in redirect) is still the new page; an address the browser already showed is not.
     if (!sameSite(shown.url, url) && (await this.mine()).some((entry) => isSamePage(entry, shown))) return;
-    await this.ledger.opened({ agentId: this.agentId, kind: "page", browser: shown.window.appId || shown.window.app, url: shown.url, title: shown.title });
+    await this.ledger.opened({ agentId: this.agentId, kind: "page", browser: shown.window.appId || shown.window.app, url: shown.url, title: shown.title, isDoubtful: wasInFront || !await this.isOnlyTab(shown.title) });
+  }
+
+  // Two tabs under one title cannot be told apart at `done`. A list that shows none, or was read in part, proves nothing.
+  async isOnlyTab(title) {
+    const page = await this.driver.readPage?.().catch(() => null);
+    if (!page || page.isPartial) return false;
+    const wanted = plainTitle(title);
+    // A Mac lists a tab as a radio button; Chrome may add its state after the title.
+    const tabs = (page.controls || []).filter((control) => (control.tag === "tab" || control.type === "radio")
+      && (plainTitle(control.label) === wanted || plainTitle(control.label).startsWith(`${wanted} - `)));
+    return tabs.length === 1;
   }
 
   // A link or an Enter in the agent's own page: the tab keeps being its own under its new address.
@@ -103,7 +118,21 @@ export class Tidy {
   }
 
   async keep() {
-    for (const entry of await this.mine()) await this.ledger.update(entry.id, { isKept: true });
+    for (const entry of await this.mine()) {
+      this.report(entry, "kept");
+      await this.ledger.update(entry.id, { isKept: true });
+    }
+  }
+
+  // Nothing is touched; -> the reason for each, as the journal says it.
+  async leave(reason) {
+    return (await this.mine()).map((entry) => { this.report(entry, reason); return reason; });
+  }
+
+  async closed(entry, left, reason = null) {
+    left.delete(entry.id);
+    this.report(entry, reason);
+    await this.ledger.forget(entry.id);
   }
 
   async openedApp(app, before, wasRunning) {
@@ -119,10 +148,14 @@ export class Tidy {
   // Closes what is this agent's (or the entries given) and nothing else; -> why each of the others stays.
   async close(entries, check) {
     if (!entries.length) return [];
-    await this.session.assertUnlocked();
-    const left = new Map(entries.map((entry) => [entry.id, entry.isKept ? "kept" : entry.isAsked ? "asked" : "unseen"]));
-    await this.closeAppWindows(entries.filter((entry) => entry.kind === "window"), left, check);
-    await this.closePages(entries.filter((entry) => entry.kind === "page"), left, check);
+    const left = new Map(entries.map((entry) => [entry.id, entry.isKept ? "kept" : entry.isAsked ? "asked" : entry.isDoubtful ? "twin" : "unseen"]));
+    try {
+      await this.session.assertUnlocked();
+      await this.closeAppWindows(entries.filter((entry) => entry.kind === "window"), left, check);
+      await this.closePages(entries.filter((entry) => entry.kind === "page"), left, check);
+    } finally {
+      for (const entry of entries) if (left.has(entry.id)) this.report(entry, left.get(entry.id));
+    }
     return [...left.values()];
   }
 
@@ -133,8 +166,7 @@ export class Tidy {
       if (window && deniedWindow(window)) continue;
       check();
       if (window && !await this.driver.closeWindow(entry.windowId).then(() => true, () => false)) continue;
-      left.delete(entry.id);
-      await this.ledger.forget(entry.id);
+      await this.closed(entry, left, window ? null : "gone");
       if (window && entry.wasRunning === false && !ALWAYS_RUNNING.has(entry.appId)) await this.quit(entry.appId, check);
     }
   }
@@ -150,7 +182,7 @@ export class Tidy {
   }
 
   async closePages(entries, left, check) {
-    const pages = entries.filter((entry) => !entry.isKept && !entry.isAsked);
+    const pages = entries.filter((entry) => !entry.isKept && !entry.isAsked && !entry.isDoubtful);
     if (!pages.length || !this.canSee || !this.driver.readDocument) return;
     const browsers = (await this.driver.windows()).filter((window) => isBrowser(window) && !window.isMinimized);
     const home = (await this.driver.windows()).find((window) => window.isActive)?.id;
@@ -169,18 +201,19 @@ export class Tidy {
         if ((await this.driver.windows()).find((window) => window.isActive)?.id !== id) break;
         await this.driver.press(this.chord("w"));
         await pause(this.settleMs);
-        const after = await this.front();
+        const after = await this.front().catch(() => null);
         if (after?.window.id === id && isSamePage(entry, after)) {
           // Still there: the page asked to stay. Escape answers "stay".
+          check();
           await this.driver.press("Escape");
           left.set(entry.id, "leavePage");
           await this.ledger.update(entry.id, { isHeldByPage: true });
           break;
         }
-        left.delete(entry.id);
-        await this.ledger.forget(entry.id);
+        await this.closed(entry, left);
       }
     }
+    check();
     if (home) await this.session.showWindow(home).catch(() => false);
   }
 }

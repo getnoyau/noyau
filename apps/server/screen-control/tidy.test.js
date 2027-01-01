@@ -22,6 +22,7 @@ function computer() {
     move: async () => {}, button: async () => {}, type: async (text) => { state.typed = text; },
     press: async (key) => {
       state.pressed.push(key);
+      if (key === state.takenAt) state.input("key");
       if (key === "Meta+w" && !state.tabs[state.active].isSticky) {
         state.tabs.splice(state.active, 1);
         state.active = Math.max(0, state.active - 1);
@@ -34,6 +35,7 @@ function computer() {
     chromeWindows: async () => (state.tabs.length ? [{ ...state.tabs[state.active], active: state.front === 1 }] : []),
     readDocument: async () => ({ ...state.tabs[state.active], hasGap: false }),
     personIdleMs: async () => state.idleMs,
+    readPage: async () => ({ controls: state.tabs.map((tab) => ({ tag: "input", type: "radio", label: tab.title })) }),
     findApps: async () => [{ bundleId: "com.apple.calculator", name: "Calculator" }],
     openApp: async () => { state.apps.push({ id: 7, app: "Calculator", appId: "com.apple.calculator", title: "Calculator", x: 0, y: 0, width: 200, height: 300 }); state.front = 7; },
     isAppRunning: async () => state.wasRunning === true,
@@ -163,4 +165,52 @@ test("after a restart nothing is closed until the agent is gone and the person i
   again.clock.ms += FORGOTTEN_AFTER_MS;
   await again.manager.tidyForgotten();
   assert.deepEqual(again.urls(), [MINE]);
+});
+
+const journal = async (manager) => {
+  await manager.logOf("tidy").queue;
+  return (await fs.readFile(path.join(manager.root, "tidy.jsonl"), "utf8")).trim().split("\n").map((line) => JSON.parse(line));
+};
+
+test("a person who takes the screen while the agent goes back to its tab stops the opening", async (t) => {
+  const { state, open, urls } = await setup(t);
+  await open("https://a.example/1");
+  // Past the grace given to the person's hand.
+  await new Promise((resolve) => { setTimeout(resolve, 20); });
+  state.takenAt = "Meta+l";
+  state.typed = "";
+  await assert.rejects(open("https://a.example/2"), /taken over/);
+  assert.deepEqual(urls(), [MINE, "https://a.example/1"]);
+  assert.equal(state.typed, "");
+  assert.equal(state.pressed.includes("Enter"), false);
+});
+
+test("a page that was already in front, or whose title another tab has, is never closed", async (t) => {
+  const first = await setup(t);
+  await first.open(MINE);
+  const done = await first.manager.release(A);
+  assert.deepEqual(first.urls(), [MINE, MINE]);
+  assert.ok(done.note);
+
+  const second = await setup(t);
+  second.state.tabs.unshift({ url: "https://person.example/other", title: `Title of ${THREE[0]}`, fields: [] });
+  second.state.active = 1;
+  await second.open(THREE[0]);
+  await second.manager.release(A);
+  assert.equal(second.urls().length, 3);
+  assert.equal(second.state.pressed.includes("Meta+w"), false);
+});
+
+test("the journal says what was closed and why the rest stayed, with the site only", async (t) => {
+  const { manager, state, open } = await setup(t);
+  await open("https://a.example/secret?token=abc");
+  await open(THREE[1]);
+  state.tabs[1].fields = [{ label: "Reply", isFilled: true }];
+  await manager.release(A);
+  const lines = await journal(manager);
+  assert.deepEqual(lines.map(({ action, targetId, details }) => [action, targetId, details.site, details.reason, details.by, details.browser]), [
+    ["closed", A, "https://b.example", undefined, "done", "org.mozilla.firefox"],
+    ["kept", A, "https://a.example", "filled", "done", "org.mozilla.firefox"],
+  ]);
+  assert.doesNotMatch(JSON.stringify(lines), /secret|token|Title of/);
 });

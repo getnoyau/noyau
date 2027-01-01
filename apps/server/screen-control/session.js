@@ -355,7 +355,7 @@ export class ScreenSession {
     if (!this.tidy || this.isClosed || this.controller !== "agent") return "";
     await this.queue;
     if (isKeeping) { await this.noted("keep"); return ""; }
-    if (this.mode === "supervised" && !this.planApproved) return leftOpenNote((await this.tidy.mine()).map(() => "unseen"));
+    if (this.mode === "supervised" && !this.planApproved) return leftOpenNote(await this.tidy.leave("noPlan"));
     const turn = this.turn;
     const check = () => { if (this.turn !== turn || this.isClosed) throw httpError(TAKEN_OVER, 409); };
     const reasons = await this.tidy.close(await this.tidy.mine(), check).catch((error) => { console.warn(`[screen-control] tidy of ${this.sessionId}: ${error.message}`); return null; });
@@ -862,8 +862,12 @@ export class ScreenSession {
       // Noyau's own windows beside a page are closed by the flow that opens them.
       const isOwn = !action.isNewWindow && !action.skipsEffect;
       const url = String(action.url || "");
-      if (isOwn && !browser && await this.noted("goBack", url, check)) return { action: "open", fields: { site: new URL(url).origin } };
+      const isBack = isOwn && !browser && await this.noted("goBack", url, check);
+      // noted() swallows what tidying throws: a person who took the screen meanwhile still stops the action.
+      check();
+      if (isBack) return { action: "open", fields: { site: new URL(url).origin } };
       const before = isOwn ? await this.noted("front") : null;
+      check();
       const site = await this.openPage(url, browser, { isNewWindow: action.isNewWindow === true });
       if (isOwn) await this.noted("opened", url, before);
       return { action: "open", fields: { site }, ...(this.driver.id === "windows" ? { result: { hint: OPEN_UNCHECKED } } : {}) };

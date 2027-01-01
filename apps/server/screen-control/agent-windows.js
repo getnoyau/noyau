@@ -22,6 +22,7 @@ export function keepReason(entry, seen) {
   if (entry.isKept) return "kept";
   if (entry.isAsked) return "asked";
   if (entry.isHeldByPage) return "leavePage";
+  if (entry.isDoubtful) return "twin";
   if (entry.hasTyped) return "typed";
   if (!seen) return "unread";
   if (!isSamePage(entry, seen)) return "address";
@@ -40,7 +41,7 @@ export function isForgotten(entry, { isAgentGone, lastActiveAt, now }) {
 export function leftOpenNote(reasons) {
   const count = reasons.filter((reason) => reason && !["kept", "asked"].includes(reason)).length;
   if (!count) return "";
-  return `${count === 1 ? "One page or window you opened stays open" : `${count} pages or windows you opened stay open`}: Noyau could not see that closing loses nothing (typed in, filled, changed, or behind another tab).`;
+  return `${count === 1 ? "One page or window you opened stays open" : `${count} pages or windows you opened stay open`}: Noyau could not see that closing loses nothing (typed in, filled, changed, behind another tab, or like one of the person's).`;
 }
 
 // Tidying never takes the screen from an agent at work or from the person.
