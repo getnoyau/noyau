@@ -5,7 +5,7 @@
 // package.json's version (test/changelog.test.js). A release translates it, then takes its notes from it (scripts/release-notes.mjs).
 export const CHANGELOG = [
   {
-    from: "0.387.1", to: "0.405.0", start: "2026-12-30", end: "2027-01-01",
+    from: "0.387.1", to: "0.406.0", start: "2026-12-30", end: "2027-01-01",
     en: { title: "Latest improvements", items: [
       "Updated two build tools to versions with security fixes.",
       "\"Copy now\" between paired computers is no longer lost when memory is short or another backup is running: it runs as soon as it can start.",
@@ -163,6 +163,8 @@ export const CHANGELOG = [
       "An updated Android app keeps the live terminal of a computer it was already paired with, and messages are sent even when the live link cannot open.",
       "Internal working rules: a finished change no longer waits for unfinished ones before it is tested and delivered.",
       "In the sidebar, each project now always shows its arrow: down when the project is open, right when it is closed.",
+      "Agents that hand over a large or sensitive change now say what happens when an answer is missing, when the state changes meanwhile, and for other people or devices.",
+      "A message sent to a busy agent is typed only once: it waits until the agent reads it, and is never glued to the next one.",
     ] },
   },
   {
