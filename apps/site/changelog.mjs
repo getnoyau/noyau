@@ -5,7 +5,7 @@
 // package.json's version (test/changelog.test.js). A release translates it, then takes its notes from it (scripts/release-notes.mjs).
 export const CHANGELOG = [
   {
-    from: "0.387.1", to: "0.416.1", start: "2026-12-30", end: "2027-01-01",
+    from: "0.387.1", to: "0.417.0", start: "2026-12-30", end: "2027-01-01",
     en: { title: "Latest improvements", items: [
       "Updated two build tools to versions with security fixes.",
       "\"Copy now\" between paired computers is no longer lost when memory is short or another backup is running: it runs as soon as it can start.",
@@ -217,6 +217,7 @@ export const CHANGELOG = [
       "Agents can ask to start a playbook: a card shows what it starts and what it will publish, and one tap starts it, or opens it when it needs your browser.",
       "Agents can ask for a Google Chrome of the project's own: one tap on the card creates it, and you sign in to its accounts yourself.",
       "A Codex agent put to sleep keeps its conversation when it wakes, even if nobody had opened it in Noyau.",
+      "An agent can ask you to add an account to Social in its project, or to remove one. A card in the conversation says what it does: who reads the account, where posts can go out, and which figures are deleted for good. Nothing changes until you allow it. This needs a version of Social that supports it.",
     ] },
   },
   {
