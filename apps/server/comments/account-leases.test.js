@@ -102,6 +102,16 @@ test("an account that is not signed in is never chosen: the comment stays in the
   assert.equal(comments.view("p1").networks.find(({ id }) => id === "x").setup.code, "signedOut");
 });
 
+test("a click that changed nothing, and a Chrome that closes, both leave the comment in the list", async (t) => {
+  const { comments, leases, world, card, statusOf } = await start(t);
+  const acme = await card("p1", "acme", ONE, 1);
+  world.isStuck = true;
+  await assert.rejects(comments.claimCard("p1", acme.id, ONE), refusedWith("accountMissing"));
+  world.breaks = true;
+  await assert.rejects(comments.claimCard("p1", acme.id, ONE), /Chrome closed/);
+  assert.deepEqual([statusOf(comments, "p1", acme.id), leases.active("me", "x")], ["ready", null]);
+});
+
 test("nothing is typed or sent before the server read the account, and one reading serves one step", async (t) => {
   const { comments, clock, card, act, visit } = await start(t);
   const acme = await card("p1", "acme", ONE, 1);
