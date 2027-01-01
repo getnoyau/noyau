@@ -2,7 +2,7 @@
 // The whole chain on a private virtual screen (Xvfb), never a real one: a launched agent gets the desktop tools, opens
 // Chrome, answers a native file picker, and Stop in Noyau ends it. Needs a built dist/, Xvfb and Chrome.
 import { test, expect } from "@playwright/test";
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
 import fs from "node:fs/promises";
 import http from "node:http";
@@ -12,6 +12,7 @@ import { startIsolatedNoyau } from "./isolated-noyau.mjs";
 import { auditUi } from "./ui-audit.mjs";
 import { shotPath } from "./helpers/shots.mjs";
 
+const has = (binary) => { try { execFileSync("which", [binary], { stdio: "ignore" }); return true; } catch { return false; } };
 const EMAIL = "founder@example.com";
 const STOP_LIMIT_MS = 1000;
 // Stands in for Claude: keeps what Noyau launched it with, so the test starts the very MCP server it was given.
@@ -23,6 +24,8 @@ setInterval(() => {}, 1000);`;
 const BUS_CONFIG = `<busconfig><type>session</type><listen>unix:tmpdir=/tmp</listen><policy context="default"><allow send_destination="*" eavesdrop="true"/><allow eavesdrop="true"/><allow own="*"/></policy></busconfig>`;
 const PAGE = `<title>Upload</title><body style="margin:0;font:32px sans-serif"><label style="display:grid;place-items:center;height:100vh;background:#dfe9ff"><span id="name">Choose a file</span>
 <input type="file" hidden onchange="document.getElementById('name').textContent=this.files[0].name;fetch('/chosen?'+encodeURIComponent(this.files[0].name))"></label>`;
+
+test.skip(process.platform !== "linux" || !["Xvfb", "google-chrome", "dbus-daemon"].every(has), "needs Xvfb, Chrome and D-Bus");
 
 function mcpClient({ command, args }, env) {
   const child = spawn(command, args, { env, stdio: ["pipe", "pipe", "inherit"] });
