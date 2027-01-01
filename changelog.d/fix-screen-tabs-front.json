@@ -1,0 +1,6 @@
+{
+  "kind": "patch",
+  "en": [
+    "Agents now close the pages they opened even when another tab sits in front of them, including in Chrome, and only announce as still open the tabs that really are."
+  ]
+}

@@ -11,8 +11,16 @@ export const PERSON_IDLE_MS = 60 * 1000;
 const DROPPED_AFTER_MS = 24 * 60 * 60 * 1000;
 
 const originOf = (address) => { try { const url = new URL(address); return /^https?:$/.test(url.protocol) ? url.origin : ""; } catch { return ""; } };
-// "(3) Home" and "Home" are the same page with another counter.
-export const plainTitle = (title) => String(title || "").replace(/^\(\d+\+?\)\s*/, "").trim();
+const BROWSER_NAME = "(?:google chrome|chromium|mozilla firefox|firefox(?: developer edition| nightly)?|microsoft\\u200b? edge|brave(?: browser)?|opera|vivaldi|safari)";
+// What a browser adds to a window's title and never to its tab: its name, with a profile before or after, or the private mode.
+const BROWSER_SUFFIX = new RegExp(`(?:\\s+[-\\u2013\\u2014]\\s+(?:personal|personnel|work|professionnel|profile \\d+|profil \\d+))?\\s+[-\\u2013\\u2014]\\s+${BROWSER_NAME}(?:\\s+\\([^()]*\\)|\\s+[-\\u2013\\u2014]\\s+[^-\\u2013\\u2014]+)?$`, "i");
+const PRIVATE_SUFFIX = /\s+[-\u2013\u2014]\s+(?:private browsing|navigation priv\u00e9e)$/i;
+const NO_TITLE_YET = new RegExp(`^(?:${BROWSER_NAME})?$`, "i");
+
+// One form for a title read on a window and on a tab. "(3) Home" and "Home" are the same page with another counter.
+export const plainTitle = (title) => String(title || "").replace(PRIVATE_SUFFIX, "").replace(BROWSER_SUFFIX, "").replace(/^\(\d+\+?\)\s*/, "").trim();
+// A page still loading shows the browser's own name: nothing to know it by.
+export const isNoTitle = (title) => NO_TITLE_YET.test(plainTitle(title));
 export const isSamePage = (entry, seen) => Boolean(seen?.url) && entry.url === seen.url && plainTitle(entry.title) === plainTitle(seen.title);
 export const sameSite = (a, b) => Boolean(originOf(a)) && originOf(a) === originOf(b);
 

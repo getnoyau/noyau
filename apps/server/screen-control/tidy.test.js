@@ -6,7 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { ScreenControl } from "./manager.js";
-import { FORGOTTEN_AFTER_MS } from "./agent-windows.js";
+import { FORGOTTEN_AFTER_MS, isNoTitle, plainTitle } from "./agent-windows.js";
 
 const A = "noyau-agent-a";
 const MINE = "https://person.example/inbox";
@@ -14,14 +14,23 @@ const page = (url, extra = {}) => ({ url, title: `Title of ${url}`, fields: [], 
 
 // A Mac with one Firefox window holding the person's tab; apps open as windows of their own.
 function computer() {
-  const state = { tabs: [page(MINE)], active: 0, front: 1, apps: [], pressed: [], idleMs: 10 * 60_000, isClosed: false, fail: null };
+  const state = { tabs: [page(MINE)], active: 0, front: 1, apps: [], pressed: [], clicked: [], point: null, suffix: "", idleMs: 10 * 60_000, isClosed: false, fail: null };
+  // A window is titled after its tab, plus what the browser adds (nothing for Firefox on a Mac).
+  const titled = (tab) => ({ ...tab, title: `${tab.title}${state.suffix}` });
   const shownTabs = () => (state.front === 2 ? [state.other] : state.tabs);
   const second = () => ({ id: 2, app: "Firefox", appId: "org.mozilla.firefox", title: state.other.title, isActive: state.front === 2, x: 0, y: 0, width: 1000, height: 800 });
-  const browser = () => ({ id: 1, app: "Firefox", appId: "org.mozilla.firefox", title: state.tabs[state.active]?.title || "", isActive: state.front === 1, x: 0, y: 0, width: 1000, height: 800 });
+  const browser = () => ({ id: 1, app: "Firefox", appId: "org.mozilla.firefox", title: state.tabs[state.active] ? titled(state.tabs[state.active]).title : "", isActive: state.front === 1, x: 0, y: 0, width: 1000, height: 800 });
   const driver = {
     id: "macos", hearsPerson: true, open: async (listener) => { state.input = listener; }, close: () => {}, keepAwake: () => {}, releaseAll: async () => {},
     size: async () => ({ widthPx: 1000, heightPx: 800 }), isLocked: async () => false, pointer: async () => ({ x: 1, y: 1 }), isPasswordFocused: async () => false,
-    move: async () => {}, button: async () => {}, type: async (text) => { state.typed = text; },
+    move: async (point) => {
+      state.point = point;
+      if (state.takenAt === "move") state.input("mouse");
+    },
+    button: async (_name, isDown) => {
+      const index = Math.round((state.point.x - 20) / 50);
+      if (isDown && state.point.y === 35 && state.tabs[index]) { state.active = index; state.clicked.push(state.tabs[index].url); }
+    }, type: async (text) => { state.typed = text; },
     press: async (key) => {
       state.pressed.push(key);
       if (key === state.takenAt) state.input("key");
@@ -34,10 +43,10 @@ function computer() {
     windows: async () => [...state.apps.map((app) => ({ ...app, isActive: state.front === app.id })), browser(), ...(state.other ? [second()] : [])],
     focusWindow: async (id) => { state.front = id; return true; },
     closeWindow: async (id) => { state.apps = state.apps.filter((app) => app.id !== id); state.front = 1; return true; },
-    chromeWindows: async () => [...(state.tabs.length ? [{ ...state.tabs[state.active], active: state.front === 1 }] : []), ...(state.other ? [{ ...state.other, active: state.front === 2 }] : [])],
-    readDocument: async () => ({ ...(state.front === 2 ? state.other : state.tabs[state.active]), hasGap: false }),
+    chromeWindows: async () => [...(state.tabs.length ? [{ ...titled(state.tabs[state.active]), active: state.front === 1 }] : []), ...(state.other ? [{ ...state.other, active: state.front === 2 }] : [])],
+    readDocument: async () => ({ ...(state.front === 2 ? state.other : titled(state.tabs[state.active])), hasGap: false }),
     personIdleMs: async () => state.idleMs,
-    readPage: async () => ({ controls: shownTabs().map((tab) => ({ tag: "input", type: "radio", label: tab.title })) }),
+    readPage: async () => ({ controls: shownTabs().map((tab, index) => ({ tag: "input", type: "radio", label: tab.title, checked: state.front === 2 || index === state.active, x: 20 + index * 50, y: 35 })) }),
     findApps: async () => [{ bundleId: "com.apple.calculator", name: "Calculator" }],
     openApp: async () => { state.apps.push({ id: 7, app: "Calculator", appId: "com.apple.calculator", title: "Calculator", x: 0, y: 0, width: 200, height: 300 }); state.front = 7; },
     isAppRunning: async () => state.wasRunning === true,
@@ -96,14 +105,13 @@ test("a page the agent typed in stays, and --keep keeps everything", async (t) =
   assert.equal(second.state.pressed.includes("Meta+w"), false);
 });
 
-test("the person's tab in front is never closed", async (t) => {
+test("the person's tab in front is never closed: the agent's behind it closes, and theirs is in front again", async (t) => {
   const { manager, state, open, urls } = await setup(t);
   await open(THREE[0]);
   state.active = 0;
-  const done = await manager.release(A);
-  assert.deepEqual(urls(), [MINE, THREE[0]]);
-  assert.ok(done.note);
-  assert.equal(state.pressed.includes("Meta+w"), false);
+  assert.deepEqual(await manager.release(A), { closed: true });
+  assert.deepEqual(urls(), [MINE]);
+  assert.equal(state.active, 0);
 });
 
 test("a second address on the same site goes into the agent's tab", async (t) => {
@@ -279,7 +287,7 @@ test("copies of a page all stay once the person used the computer", async (t) =>
   state.idleMs = 10;
   await manager.release(A);
   assert.equal(urls().length, 4);
-  assert.equal((await journal(manager)).filter((line) => line.details.reason === "touched").length, 1);
+  assert.equal((await journal(manager)).filter((line) => line.details.reason === "touched").length, 3);
 });
 
 test("a tab of the agent closed by hand, then opened again, never costs the person theirs", async (t) => {
@@ -303,4 +311,156 @@ test("the sweep still asks that nobody touched the computer since the page opene
   state.idleMs = 5 * 60_000;
   await manager.tidyForgotten();
   assert.equal(urls().length, 2);
+});
+
+// Read on the founder's Mac on 2027-01-01 (0.397.0): the title of the window, then the label of its tab.
+const MEASURED = [
+  ["IANA-managed Reserved Domains - Google Chrome", "IANA-managed Reserved Domains"],
+  ["Search - Wiktionary, the free dictionary - Google Chrome", "Search - Wiktionary, the free dictionary"],
+  ["IANA-managed Reserved Domains", "IANA-managed Reserved Domains"],
+  ["rfc-editor.org/rfc/rfc2606.html", "rfc-editor.org/rfc/rfc2606.html"],
+];
+// Not measured there: what other browsers, profiles and private windows are documented to add.
+const DOCUMENTED = [
+  "Inbox - Google Chrome \u2013 Alex", "Inbox - Google Chrome (Incognito)", "Inbox - Google Chrome (Navigation priv\u00e9e)",
+  "Inbox \u2014 Mozilla Firefox", "Inbox \u2014 Private Browsing", "Inbox \u2014 Navigation priv\u00e9e", "Inbox - Brave",
+  "Inbox - Personal - Microsoft\u200b Edge", "Inbox - Profile 2 - Microsoft Edge", "(3) Inbox - Chromium",
+];
+
+test("a window's title and its tab's compare, whatever the browser adds to the first", () => {
+  for (const [window, tab] of MEASURED) assert.equal(plainTitle(window), plainTitle(tab), window);
+  for (const window of DOCUMENTED) assert.equal(plainTitle(window), "Inbox", window);
+  // A page's own dashes stay.
+  assert.equal(plainTitle("Search - Wiktionary, the free dictionary"), "Search - Wiktionary, the free dictionary");
+  for (const title of ["Mozilla Firefox", "Google Chrome", ""]) assert.equal(isNoTitle(title), true, title);
+  assert.equal(isNoTitle("Example Domains"), false);
+});
+
+test("Chrome: its window is titled with its name, its tabs are not, and the pages close", async (t) => {
+  const { manager, state, open, urls } = await setup(t);
+  state.suffix = " - Google Chrome";
+  for (const url of THREE) await open(url);
+  assert.deepEqual(await manager.release(A), { closed: true });
+  assert.deepEqual(urls(), [MINE]);
+});
+
+test("a page kept in front hides none behind it, and the tab in front at the start is in front again", async (t) => {
+  for (const front of ["typed", "person"]) {
+    const { manager, state, act, open, urls } = await setup(t);
+    await open(THREE[0]);
+    await open(THREE[1]);
+    await act({ type: "type", text: "noyau trial text" });
+    if (front === "person") state.active = 0;
+    const shown = state.tabs[state.active].url;
+    const done = await manager.release(A);
+    assert.deepEqual(urls(), [MINE, THREE[1]], front);
+    assert.equal(state.tabs[state.active].url, shown, front);
+    assert.match(done.note, /^One page or window you opened stays open/, front);
+  }
+});
+
+test("the trial of 2027-01-01: a read page closes behind a filled one and a copy of the person's page", async (t) => {
+  const { manager, state, act, open, urls } = await setup(t);
+  state.tabs.push(page("https://person.example/rfc"));
+  await open(THREE[0]);
+  await open(THREE[1]);
+  await act({ type: "type", text: "noyau trial text" });
+  await open("https://person.example/rfc");
+  await manager.release(A);
+  assert.deepEqual(urls(), [MINE, "https://person.example/rfc", THREE[1], "https://person.example/rfc"]);
+  assert.equal(state.clicked.includes("https://person.example/rfc"), true);
+});
+
+test("an alert over the tab strip is never clicked: the page behind stays", async (t) => {
+  const { manager, state, act, open, urls } = await setup(t);
+  await open(THREE[0]);
+  await open(THREE[1]);
+  await act({ type: "type", text: "noyau trial text" });
+  state.apps = [{ id: 9, app: "UserNotificationCenter", appId: "com.apple.UserNotificationCenter", title: "UserNotificationCenter", x: 0, y: 0, width: 1000, height: 100 }];
+  await manager.release(A);
+  assert.equal(state.clicked.length, 0);
+  assert.equal(urls().length, 3);
+});
+
+test("a person who takes the screen during the walk stops it", async (t) => {
+  const { manager, state, act, open, urls } = await setup(t);
+  await open(THREE[0]);
+  await open(THREE[1]);
+  await act({ type: "type", text: "noyau trial text" });
+  state.takenAt = "move";
+  assert.deepEqual(await manager.release(A), { closed: false });
+  assert.equal(state.clicked.length, 0);
+  assert.equal(urls().length, 3);
+});
+
+test("done counts the tabs still there, not the ledger: one closed by hand is not announced", async (t) => {
+  const { manager, state, act, open } = await setup(t);
+  await open(THREE[0]);
+  await open(THREE[1]);
+  await act({ type: "type", text: "noyau trial text" });
+  // By hand: the first page goes, the filled one stays in front.
+  state.tabs.splice(1, 1);
+  state.active = 1;
+  const done = await manager.release(A);
+  assert.match(done.note, /^One page or window you opened stays open/);
+  assert.deepEqual((await journal(manager)).map((line) => line.action).sort(), ["gone", "kept"]);
+});
+
+// Firefox on a Mac keeps the window titled "Mozilla Firefox" for a page without a title, whose tab shows the address.
+test("a page the window never names stays, and done says so", async (t) => {
+  const made = computer();
+  const { chromeWindows } = made.driver;
+  made.driver.chromeWindows = async () => (await chromeWindows()).map((window) => ({ ...window, title: "Mozilla Firefox" }));
+  const { manager, open, urls } = await setup(t, { made });
+  await open(THREE[0]);
+  assert.match((await manager.release(A)).note, /^One page or window you opened stays open/);
+  assert.equal(urls().length, 2);
+});
+
+// Measured on the founder's Mac on 2027-01-01: the window list leaves Notification Center out, the hit test names it.
+test("a notification banner over the tab, which only the system's hit test names, is never clicked", async (t) => {
+  const made = computer();
+  made.driver.windowAt = async () => ({ id: 27, app: "Notification Center", appId: "com.apple.notificationcenterui", title: "Notification Center" });
+  const { manager, state, act, open, urls } = await setup(t, { made });
+  await open(THREE[0]);
+  await open(THREE[1]);
+  await act({ type: "type", text: "noyau trial text" });
+  await manager.release(A);
+  assert.equal(state.clicked.length, 0);
+  assert.equal(urls().length, 3);
+});
+
+// Measured on the founder's Mac on 2027-01-01: Chrome's autofill window (180x67) was named active over a filled field.
+test("a popup of the browser over the page stops neither the walk nor the tab put back", async (t) => {
+  const made = computer();
+  const { windows } = made.driver;
+  made.driver.windows = async () => {
+    const list = await windows();
+    if (!made.state.popup) return list;
+    return [{ id: 42, app: "Firefox", appId: "org.mozilla.firefox", title: "", isActive: true, x: 600, y: 400, width: 180, height: 67 }, ...list.map((window) => ({ ...window, isActive: false }))];
+  };
+  const { manager, state, act, open, urls } = await setup(t, { made });
+  await open(THREE[0]);
+  await open(THREE[1]);
+  await act({ type: "type", text: "noyau trial text" });
+  state.popup = true;
+  await manager.release(A);
+  assert.deepEqual(urls(), [MINE, THREE[1]]);
+  assert.equal(state.tabs[state.active].url, THREE[1]);
+  assert.equal((await journal(manager)).find((line) => line.action === "kept").details.reason, "typed");
+});
+
+// Measured there too: Firefox's tooltip (187x31) under the tab just clicked stays named active whatever is focused.
+test("a tooltip that stays over the browser does not stop the other window from being counted", async (t) => {
+  const made = computer();
+  const { windows } = made.driver;
+  made.driver.windows = async () => {
+    const list = (await windows()).map((window) => ({ ...window, isActive: false })).sort((a, b) => (b.id === made.state.front) - (a.id === made.state.front));
+    return [{ id: 42, app: "Firefox", appId: "org.mozilla.firefox", title: "Firefox", isActive: true, x: 700, y: 300, width: 187, height: 31 }, ...list];
+  };
+  made.state.other = page("https://person.example/other");
+  const { manager, open, urls } = await setup(t, { made });
+  await open(THREE[0]);
+  assert.deepEqual(await manager.release(A), { closed: true });
+  assert.deepEqual(urls(), [MINE]);
 });

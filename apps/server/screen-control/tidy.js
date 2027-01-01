@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // What one agent's screen session opens, follows and closes (agent-windows.js holds the ledger and the rules).
 import { deniedWindow } from "./deny.js";
-import { isSamePage, keepReason, plainTitle, sameSite } from "./agent-windows.js";
+import { isNoTitle, isSamePage, keepReason, plainTitle, sameSite } from "./agent-windows.js";
 
 export const BROWSERS = /chrom|firefox|msedge|microsoft.edge|brave|opera|vivaldi|safari/i;
 const LOOK_TRIES = 12;
@@ -9,11 +9,27 @@ const LOOK_MS = 500;
 const CLOSE_SETTLE_MS = 700;
 // A click higher than this in the window may be on the tab strip, which leads to a tab of the person.
 const CHROME_BARS_PX = 260;
+// How far `done` goes looking for the agent's tabs behind the one in front, in one window.
+const MAX_TAB_VISITS = 12;
+const WALK_MS = 30_000;
+// A browser's own small windows over a page (autofill, suggestions): a Mac names one active while the page keeps the keyboard.
+const POPUP_MAX_PX = 150;
 // Never quit, whatever the list said before.
 const ALWAYS_RUNNING = new Set(["com.apple.finder"]);
 const pause = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
 const isCopy = (one, entry) => one.kind !== "window" && one.browser === entry.browser && plainTitle(one.title) === plainTitle(entry.title);
 const isBrowser = (window) => BROWSERS.test(`${window.app} ${window.appId || ""}`);
+const isPopup = (window) => isBrowser(window) && window.height > 0 && window.height < POPUP_MAX_PX;
+const pageWindows = (windows) => windows.filter((window) => window.id && isBrowser(window) && !isPopup(window));
+// The window the agent works in: the active one, or the browser window under a popup of its own.
+function frontOf(windows) {
+  const active = windows.find((window) => window.isActive);
+  if (!active || !isPopup(active)) return active;
+  return windows.find((window) => window.appId === active.appId && !isPopup(window) && !window.isMinimized) || active;
+}
+// A Mac lists a tab as a radio button; Chrome may add its state after the title.
+const isTab = (control) => control.tag === "tab" || control.type === "radio";
+const isTitled = (control, title) => plainTitle(control.label) === plainTitle(title) || plainTitle(control.label).startsWith(`${plainTitle(title)} - `);
 
 export class Tidy {
   // report(entry, reason): one line of the journal per page or window; reason null: Noyau closed it.
@@ -26,6 +42,12 @@ export class Tidy {
   // A computer that cannot say what its browser windows show records nothing, so closes nothing.
   get canSee() { return Boolean(this.driver.chromeWindows && this.driver.windows); }
   mine() { return this.ledger.of(this.agentId); }
+
+  // Brought forward, a window may still have a popup listed over it (a tooltip under the pointer): it is in front all the same.
+  async show(id) {
+    const isFront = async () => frontOf(await this.driver.windows())?.id === id;
+    return await isFront() || await this.session.showWindow(id) || await isFront();
+  }
 
   // Which entries are surely still the tabs the agent opened: a tab has no id, and by hand the person may have closed one
   // and opened the same page. Only asked of copies of a page, and by the sweep. A computer that cannot tell vouches for none.
@@ -43,7 +65,7 @@ export class Tidy {
   // The browser window in front, with the address and title it shows.
   async front() {
     if (!this.canSee) return null;
-    const window = (await this.driver.windows()).find((one) => one.isActive);
+    const window = frontOf(await this.driver.windows());
     if (!window || !isBrowser(window)) return null;
     const shown = (await this.driver.chromeWindows()).find((one) => one.active);
     return shown?.url ? { window, url: shown.url, title: shown.title } : null;
@@ -72,16 +94,21 @@ export class Tidy {
 
   chord(key) { return `${this.driver.id === "macos" ? "Meta" : "Control"}+${key}`; }
 
-  // The front page once it reads the same twice; null when it never does.
+  // The front page once it reads the same twice; null when it never does. A window still titled after the browser is
+  // waited for, and given as it is when no title ever comes (Firefox does so for a page without one): it stays, and is said.
   async settled(isWanted) {
     let last = null;
+    let untitled = null;
     for (let turn = 0; turn < LOOK_TRIES; turn += 1) {
       await pause(this.lookMs);
       const front = await this.front().catch(() => null);
-      if (front && isWanted(front) && last && last.url === front.url && last.title === front.title) return front;
+      if (front && isWanted(front) && last && last.url === front.url && last.title === front.title) {
+        if (!isNoTitle(front.title)) return front;
+        untitled = front;
+      }
       last = front;
     }
-    return null;
+    return untitled;
   }
 
   // since: when the opening began, so that a hand on the computer meanwhile counts too.
@@ -107,10 +134,31 @@ export class Tidy {
   async tabsTitled(title) {
     const page = await this.driver.readPage?.().catch(() => null);
     if (!page || page.isPartial) return null;
-    const wanted = plainTitle(title);
-    // A Mac lists a tab as a radio button; Chrome may add its state after the title.
-    return (page.controls || []).filter((control) => (control.tag === "tab" || control.type === "radio")
-      && (plainTitle(control.label) === wanted || plainTitle(control.label).startsWith(`${wanted} - `))).length;
+    return (page.controls || []).filter((control) => isTab(control) && isTitled(control, title)).length;
+  }
+
+  // The tabs of the strip of the window in front, in order (a radio button of the page itself is lower).
+  async strip(id) {
+    const window = (await this.driver.windows()).find((one) => one.id === id);
+    const page = window && frontOf(await this.driver.windows())?.id === id ? await this.driver.readPage?.().catch(() => null) : null;
+    if (!page || page.isPartial) return null;
+    return (page.controls || []).filter((control) => isTab(control) && !(control.y - window.y >= CHROME_BARS_PX));
+  }
+
+  // Clicks one tab, only when nothing but its own window is under the point: never an alert laid over it.
+  async selectTab(id, control, check) {
+    const point = { x: control.x, y: control.y };
+    if (!Number.isFinite(point.x) || !Number.isFinite(point.y)) return false;
+    if (!await this.session.assertNotDenied(null, [point]).then(() => true, () => false)) return false;
+    const under = await this.session.windowsUnder(await this.driver.windows(), point);
+    if (!under.every((window) => window?.id === id)) return false;
+    check();
+    await this.driver.move(point);
+    check();
+    await this.driver.button("left", true);
+    await this.driver.button("left", false);
+    await pause(this.settleMs);
+    return true;
   }
 
   // A link or an Enter in the agent's own page: the tab keeps being its own under its new address.
@@ -176,6 +224,7 @@ export class Tidy {
       await this.closeAppWindows(entries.filter((entry) => entry.kind === "window"), left, check);
       const opened = entries.filter((entry) => entry.kind === "page");
       await this.closePages(opened, left, check);
+      await this.recount(opened, left, check);
     } finally {
       for (const entry of entries) if (left.has(entry.id)) this.report(entry, left.get(entry.id));
     }
@@ -209,12 +258,12 @@ export class Tidy {
     const windows = await this.driver.windows();
     const appId = windows.find((window) => window.id === id)?.appId;
     let total = 0;
-    for (const window of windows.filter((one) => one.appId === appId)) {
-      const count = !window.isMinimized && await this.session.showWindow(window.id) ? await this.tabsTitled(title) : null;
+    for (const window of windows.filter((one) => one.appId === appId && !isPopup(one))) {
+      const count = !window.isMinimized && await this.show(window.id) ? await this.tabsTitled(title) : null;
       if (count === null) return null;
       total += count;
     }
-    return await this.session.showWindow(id) ? total : null;
+    return await this.show(id) ? total : null;
   }
 
   // Why copies, or a single page, stay beyond what the page itself says. opened: every page entry, as `done` began.
@@ -231,40 +280,112 @@ export class Tidy {
   async closePages(entries, left, check) {
     const pages = entries.filter((entry) => !entry.isKept && !entry.isAsked && !entry.isDoubtful);
     if (!pages.length || !this.canSee || !this.driver.readDocument) return;
-    const browsers = (await this.driver.windows()).filter((window) => isBrowser(window) && !window.isMinimized);
-    const home = (await this.driver.windows()).find((window) => window.isActive)?.id;
+    const browsers = pageWindows(await this.driver.windows()).filter((window) => !window.isMinimized);
+    const home = frontOf(await this.driver.windows())?.id;
     for (const { id } of browsers) {
-      // The tab in front, then the one the browser shows once it is closed, as long as it is the agent's.
-      while (pages.some((entry) => left.has(entry.id))) {
-        check();
-        if (!await this.session.showWindow(id)) break;
-        const seen = await this.driver.readDocument().catch(() => null);
-        const entry = seen && pages.find((one) => left.has(one.id) && one.url === seen.url);
-        if (!entry) break;
-        // Asked again before each one: a hand on the computer, or a new tab, can come at any time.
-        const reason = keepReason(entry, seen) || await this.doubt(entry, pages, entries, left, id, seen.title);
-        const tabs = reason ? 0 : await this.tabsTitled(seen.title);
-        if (reason) { left.set(entry.id, reason); break; }
-        await this.session.assertNotDenied();
-        check();
-        if ((await this.driver.windows()).find((window) => window.isActive)?.id !== id) break;
-        await this.driver.press(this.chord("w"));
-        await pause(this.settleMs);
-        const after = await this.front().catch(() => null);
-        // A twin of the agent's own can show next: only the count says whether this one left.
-        const remaining = after?.window.id === id && isSamePage(entry, after) ? await this.tabsTitled(seen.title) : 0;
-        if (remaining === null || remaining >= tabs && tabs > 0) {
-          // Still there: the page asked to stay. Escape answers "stay".
-          check();
-          await this.driver.press("Escape");
-          left.set(entry.id, "leavePage");
-          await this.ledger.update(entry.id, { isHeldByPage: true });
-          break;
-        }
-        await this.closed(entry, left);
-      }
+      if (!pages.some((entry) => left.has(entry.id))) break;
+      check();
+      if (await this.show(id)) await this.closeIn(id, pages, entries, left, check);
     }
     check();
     if (home) await this.session.showWindow(home).catch(() => false);
+  }
+
+  // One browser window: the tab in front, then each other tab that goes by the title of a page still to close, then
+  // the tab that was in front again. A window that cannot say which tab that is gets no walk.
+  async closeIn(id, pages, opened, left, check) {
+    const first = await this.strip(id);
+    let homeAt = first ? first.findIndex((control) => control.checked) : -1;
+    const homeLabel = first?.[homeAt]?.label;
+    const canWalk = homeAt >= 0;
+    const seenTo = new Set();
+    const clicked = new Set();
+    const until = Date.now() + WALK_MS;
+    let visits = 0;
+    while (pages.some((entry) => left.has(entry.id)) && Date.now() < until) {
+      check();
+      if (!await this.show(id)) break;
+      const seen = await this.driver.readDocument().catch(() => null);
+      const entry = seen && pages.find((one) => left.has(one.id) && !seenTo.has(one.id) && one.url === seen.url);
+      if (entry) {
+        const at = (await this.strip(id))?.findIndex((control) => control.checked) ?? -1;
+        if (!await this.closeFront(id, entry, seen, pages, opened, left, check)) seenTo.add(entry.id);
+        else if (at >= 0 && at <= homeAt) homeAt = at === homeAt ? -1 : homeAt - 1;
+        continue;
+      }
+      if (!canWalk || visits >= MAX_TAB_VISITS) break;
+      const tabs = await this.strip(id);
+      if (!tabs) break;
+      const next = pages.find((one) => left.has(one.id) && !seenTo.has(one.id) && !clicked.has(one.id)
+        && tabs.some((control) => !control.checked && isTitled(control, one.title)));
+      if (!next) break;
+      clicked.add(next.id);
+      const matches = tabs.filter((control) => isTitled(control, next.title));
+      // A page opened once with two tabs under its title: one of them is the person's, neither is tried.
+      if (matches.length > 1 && opened.filter((one) => isCopy(one, next)).length === 1) { left.set(next.id, "twin"); continue; }
+      visits += 1;
+      if (!await this.selectTab(id, matches.filter((control) => !control.checked).at(-1), check)) break;
+    }
+    check();
+    if (!canWalk || homeAt < 0 || !await this.show(id)) return;
+    const tabs = await this.strip(id);
+    const named = (tabs || []).filter((control) => control.label === homeLabel);
+    const back = tabs?.[homeAt]?.label === homeLabel ? tabs[homeAt] : named.length === 1 ? named[0] : null;
+    if (back && !back.checked) await this.selectTab(id, back, check);
+  }
+
+  // Closes the tab in front, the agent's own `entry`, unless something says to keep it. -> true once it is gone.
+  async closeFront(id, entry, seen, pages, opened, left, check) {
+    // Asked again before each one: a hand on the computer, or a new tab, can come at any time.
+    const reason = keepReason(entry, seen) || await this.doubt(entry, pages, opened, left, id, seen.title);
+    if (reason) { left.set(entry.id, reason); return false; }
+    const tabs = await this.tabsTitled(seen.title);
+    await this.session.assertNotDenied();
+    check();
+    if (frontOf(await this.driver.windows())?.id !== id) return false;
+    await this.driver.press(this.chord("w"));
+    await pause(this.settleMs);
+    const after = await this.front().catch(() => null);
+    // A twin of the agent's own can show next: only the count says whether this one left.
+    const remaining = after?.window.id === id && isSamePage(entry, after) ? await this.tabsTitled(seen.title) : 0;
+    if (remaining === null || (remaining >= tabs && tabs > 0)) {
+      // Still there: the page asked to stay. Escape answers "stay".
+      check();
+      await this.driver.press("Escape");
+      left.set(entry.id, "leavePage");
+      await this.ledger.update(entry.id, { isHeldByPage: true });
+      return false;
+    }
+    await this.closed(entry, left);
+    return true;
+  }
+
+  // What `done` says stays open comes from the tabs as they are now, not from the ledger: a tab closed by hand is gone.
+  // A browser with a window that cannot be read keeps its entries.
+  async recount(entries, left, check) {
+    const pending = entries.filter((entry) => left.has(entry.id) && !isNoTitle(entry.title));
+    if (!pending.length || !this.canSee || !this.driver.readPage) return;
+    const windows = pageWindows(await this.driver.windows());
+    const home = frontOf(await this.driver.windows())?.id;
+    const browsers = new Map();
+    for (const window of windows) {
+      check();
+      const name = window.appId || window.app;
+      const tabs = !window.isMinimized && await this.show(window.id) ? await this.strip(window.id) : null;
+      browsers.set(name, tabs && browsers.get(name) !== null ? [...(browsers.get(name) || []), ...tabs] : null);
+    }
+    check();
+    if (home) await this.session.showWindow(home).catch(() => false);
+    const counted = new Map();
+    for (const entry of pending) {
+      const tabs = browsers.has(entry.browser) ? browsers.get(entry.browser) : [];
+      if (tabs === null) continue;
+      const key = `${entry.browser}\n${plainTitle(entry.title)}`;
+      const open = tabs.filter((control) => isTitled(control, entry.title)).length;
+      if (!open) { await this.closed(entry, left, "gone"); continue; }
+      counted.set(key, (counted.get(key) || 0) + 1);
+      // More entries than tabs: the surplus is not announced, and stays in the ledger as the copy it is.
+      if (counted.get(key) > open) left.delete(entry.id);
+    }
   }
 }
