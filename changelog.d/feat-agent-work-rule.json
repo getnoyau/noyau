@@ -1,0 +1,6 @@
+{
+  "kind": "patch",
+  "en": [
+    "Agents are told at launch how to split work between them: one agent and one branch by default, delivered as soon as it is ready, and when to do otherwise."
+  ]
+}

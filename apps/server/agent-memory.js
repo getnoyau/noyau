@@ -50,6 +50,16 @@ export function redactMemory(text) {
 const SCREEN_IS_FALLBACK = "It is the fallback, not the first choice: web pages go through the browser tools; use the screen only for what they cannot see (file pickers, system dialogs and permission prompts, other apps).";
 const SCREEN_IS_FIRST = "It is the first choice for the founder's browser and apps: noyau-browser open <url> --chrome drives their own browser with the mouse and keyboard, and the noyau-desktop tools reach what it misses (popups, dropdown menus, file pickers, system dialogs, other apps).";
 
+const WORK_RULE = "How to split work: by default one agent, one branch, delivered as soon as it is ready.";
+// Advice, for a project where several agents work. Exceptions to the default line, nothing else.
+const WORK_RULE_SHARED = [
+  "- An agent already has the subject open: give the request to that agent, for the same branch if it is not delivered yet, else for a new one.",
+  "- Several unrelated requests: one agent each, in parallel. One request in several parts: one agent; several only if each part can be delivered and checked without the others, with a written plan.",
+  "- Two fixes ready at different times: deliver the first now, it does not wait for the second.",
+  "- Rights, secrets, payments, user data or anything public: the same way, plus the review this project asks for.",
+  "- Deliver means the project's merge queue if it has one, else push the branch or open the merge request. The checks are the project's own.",
+];
+
 export class AgentMemoryService {
   constructor({ root, store, handover = null, claudeRoot = path.join(os.homedir(), ".claude", "projects"), script = path.resolve("scripts/noyau-agent.mjs"), compactor = null, terse = () => false, googleTools = () => false, screenControl = () => false, screenRequestable = () => false, replacesChrome = () => false, lacksChrome = async () => false, missionProgress = null, facts = null, budgets = () => memoryBudgets(), readConversation = null, isLegacy = () => process.env.NOYAU_LEGACY_CONTEXT === "1" }) {
     // facts: ProjectFacts. budgets: token budgets of the level chosen in Settings. isLegacy: the context of 0.363 and before.
@@ -603,6 +613,14 @@ export class AgentMemoryService {
     return { instructions: await this.launchText(sessionId, metadata, state, data), file: state.file, directory: path.dirname(state.file) };
   }
 
+  /** How to share work between agents. Alone in its project, an agent needs the default line only. */
+  workRule(sessionId, metadata) {
+    const { agentId } = agentIdentity(sessionId, metadata, this.store);
+    const hasOthers = Boolean(metadata?.projectId) && Object.entries(this.store.all()).some(([id, entry]) => entry?.projectId === metadata.projectId && !entry.archived && !entry.migratedTo
+      && !["shell", "custom"].includes(entry.assistant) && agentIdentity(id, entry, this.store).agentId !== agentId);
+    return [WORK_RULE, ...(hasOthers ? WORK_RULE_SHARED : [])].join("\n");
+  }
+
   async launchText(sessionId, metadata, state, data) {
     const command = this.command(state.agentId);
     const script = (name) => JSON.stringify(path.join(path.dirname(this.script), name));
@@ -613,6 +631,7 @@ export class AgentMemoryService {
       `Excerpt below. After compaction or context loss run: ${command} read (or search, recall). Before finishing, record what code and Git do not say, no secrets. Yours: note "text" = still true in a month; the rest = work --doing "…" --next "…". The project's: project set <subject.key> "fact" --kind constraint|state|decision|howto (replaces the old one).`,
       "Before ending your turn, continue any work, tests and deliveries you can complete without further authorization: nobody may be there to tell you to go on. If something blocks you, say what is missing instead of working around it.",
       `Agents: node ${JSON.stringify(this.script)} create picks an engine and account with quota; add --engine-strict to --assistant only when the founder chose the engine. Model ids change: list them with models <engine>. Once their work is merged or delivered, stop the agents you created. help lists the rest.`,
+      this.workRule(sessionId, metadata),
       `Replies are read in Noyau chat: put each text the founder copies verbatim in its own \`\`\`copy block. They cannot open local paths: send files with node ${script("noyau-file.mjs")} put <file> and name them in the reply. To send them to another agent's conversation, link the words that say what to do: [words](/?session=<id>), id from list.`,
       "For something interactive (animation, chart, mockup), reply with a self-contained ```html-preview block, rendered live.",
       `Long work (more than a day): write SPEC.md (goal, scope, acceptance criteria), post a short summary in your reply and build only once the founder says go there. Keep each mission's features current with node ${script("noyau-board.mjs")} progress <mission> set "<feature>" --status ... and a proof (--test, --commit or --capture): the Missions view shows them. To wait for the founder, set the feature --status blocked --question "the exact question" (--choices "A|B" for buttons): the answer comes back in your conversation. The same script publishes figures (kpi) and dated reports (report) in the project Dashboard.`,

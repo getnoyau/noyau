@@ -38,6 +38,23 @@ test("durable notes survive engine changes, service reload and runtime replaceme
   assert.equal((await fresh.read("noyau-agent-restored-abcd")).notes, "Production interdite sans validation.");
 });
 
+test("the rule on sharing work reaches every engine, and is one line for an agent alone in its project", async (t) => {
+  const { memory, store, metadata } = await fixture(t);
+  const other = "noyau-agent-other-abcd";
+  const ruleFor = async (assistant) => (await memory.prepare(id, { ...metadata, assistant })).instructions;
+  const isShared = /An agent already has the subject open/;
+  // Neither a terminal, an archived agent, another project's agent nor this agent's own former session is someone to share with.
+  for (const entry of [{ assistant: "shell" }, { archived: true }, { projectId: "project-two" }, { agentId: id }]) {
+    await store.set(other, { ...metadata, agentId: other, ...entry });
+    const text = await ruleFor("claude");
+    assert.match(text, /by default one agent, one branch/);
+    assert.doesNotMatch(text, isShared);
+  }
+  await store.set(other, { ...metadata, agentId: other });
+  for (const assistant of ["claude", "codex", "antigravity", "opencode"]) assert.match(await ruleFor(assistant), isShared);
+  assert.doesNotMatch((await memory.prepare(id, { ...metadata, projectId: null })).instructions, isShared);
+});
+
 test("memory is isolated by agent, project, workspace and owner profile", async (t) => {
   const { memory, store, metadata } = await fixture(t);
   await memory.writeNotes(id, { text: "private state" });
