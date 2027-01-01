@@ -5,7 +5,7 @@
 // package.json's version (test/changelog.test.js). A release translates it, then takes its notes from it (scripts/release-notes.mjs).
 export const CHANGELOG = [
   {
-    from: "0.387.1", to: "0.395.0", start: "2026-12-30", end: "2027-01-01",
+    from: "0.387.1", to: "0.395.1", start: "2026-12-30", end: "2027-01-01",
     en: { title: "Latest improvements", items: [
       "Updated two build tools to versions with security fixes.",
       "\"Copy now\" between paired computers is no longer lost when memory is short or another backup is running: it runs as soon as it can start.",
@@ -102,6 +102,7 @@ export const CHANGELOG = [
       "The browser tests free their memory as they go, so more of them can run side by side without crashing a page.",
       "Full autonomy: a test keeps a default mode turned on in an older version from covering terms and agreements.",
       "The browser extension's test now draws the same permission dialog as Claude Code, frame included.",
+      "A permission request that Claude Code counts down can be answered again from the conversation: the seconds that pass no longer count as another question. The countdown is shown under the choices, and a long command is shown whole even when the terminal only shows its end.",
     ] },
   },
   {
