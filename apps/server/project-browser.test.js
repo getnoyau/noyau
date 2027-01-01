@@ -8,6 +8,7 @@ import test from "node:test";
 import express from "express";
 import { ACCOUNT_READERS } from "./comments/account-readers.js";
 import { ProjectBrowsers, UNKNOWN, dataFolderOf, isChromeInstalled } from "./project-browser.js";
+import { ProjectBrowserChange } from "./project-browser-change.js";
 import { projectBrowserRoutes } from "./routes/project-browser.js";
 import { ANOTHER_PROJECT, NOT_YOUR_PAGE, OWN_ONLY, UNPROVEN, refusedInBrowser } from "./project-browser-rules.js";
 
@@ -103,11 +104,12 @@ test("the section lists every network for a project without comments, says what 
   let isInstalled = true;
   let computer = null;
   browsers.isInstalled = async () => isInstalled;
+  const comments = { state: (id) => ({ networks: id === "coin" ? { instagram: { handle: "coin", accountCheck: { outcome: "match", handle: "coin", at: 1 } } } : {} }), forgetAccountChecks: async () => {} };
   const app = express();
   app.use((request, _response, next) => { Object.assign(request, JSON.parse(request.get("x-caller") || "{}")); next(); });
   app.use("/api", projectBrowserRoutes({
-    browsers, ownerProject: (request) => request.params.id, projectName: () => "New", computerMissing: () => computer,
-    comments: { state: (id) => ({ networks: id === "coin" ? { instagram: { handle: "coin", accountCheck: { outcome: "match", handle: "coin", at: 1 } } } : {} }), forgetAccountChecks: async () => {} },
+    browsers, comments, ownerProject: (request) => request.params.id,
+    change: new ProjectBrowserChange({ browsers, comments, projectName: () => "New", computerMissing: () => computer, isOwner: () => true }),
   }));
   app.use((error, _request, response, _next) => response.status(error.statusCode || 500).json({ error: error.message }));
   const server = await new Promise((resolve) => { const started = app.listen(0, "127.0.0.1", () => resolve(started)); });

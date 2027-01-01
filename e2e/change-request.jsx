@@ -38,6 +38,8 @@ if (params.has("playbook") || params.has("opens")) {
     publishing: opens ? [] : [{ network: "youtube", account: "acme", others: 3, own: isFull ? 20 : 0 }],
   } };
 }
+// ?browser: the project's own Chrome.
+if (params.has("browser")) request = { ...request, kind: "browser", effect: { accounts: isFull ? [{ network: "YouTube", account: "acme" }, { network: "Instagram", account: "acme.studio.international" }, { network: "X", account: "" }] : [] } };
 window.opened = [];
 window.addEventListener("noyau:navigate", (event) => window.opened.push(event.detail.url));
 window.apiCalls = [];

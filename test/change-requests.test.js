@@ -6,12 +6,14 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { readCommentChange, readPlaybookChange } from "../scripts/agent-changes-cli.mjs";
+import { readBrowserChange, readCommentChange, readPlaybookChange } from "../scripts/agent-changes-cli.mjs";
 import { ChangeRequests } from "../apps/server/change-requests.js";
 import { CommentChange, publishingAlone } from "../apps/server/comments/comment-change.js";
 import { CommentService } from "../apps/server/comments/comment-service.js";
 import { PlaybookChange } from "../apps/server/playbook-change.js";
 import { PlaybookService } from "../apps/server/playbooks.js";
+import { ProjectBrowsers } from "../apps/server/project-browser.js";
+import { ProjectBrowserChange } from "../apps/server/project-browser-change.js";
 
 const AGENT = { id: "s1", name: "Publisher" };
 const SECOND = { id: "s2", name: "Helper" };
@@ -36,9 +38,12 @@ async function bench(t) {
     },
   });
   await playbooks.load();
+  const browsers = new ProjectBrowsers({ dataDir: dir, platformName: "linux", binary: "/opt/chrome", listCommands: async () => [], spawn: () => assert.fail("no Chrome is started by a tap") });
+  browsers.isInstalled = async () => world.isChromeInstalled !== false;
+  const browser = new ProjectBrowserChange({ browsers, comments, projectName: () => "Atlas", computerMissing: () => world.missing || null, isOwner: (_projectId, profileId) => profileId === (world.computerOwner || "alex") });
   const create = () => new ChangeRequests({
     file: path.join(dir, "change-requests.json"), now,
-    kinds: { playbook: new PlaybookChange({ playbooks, project: () => ({ rootPath: world.folder }), publishing: (projectId) => publishingAlone(comments, projectId) }), comments: new CommentChange({ comments, listAccounts: async () => ({ youtube: [{ handle: "acme", source: "social", verified: false }, { handle: "acme-labs", source: "api", verified: true }] }) }) },
+    kinds: { browser, playbook: new PlaybookChange({ playbooks, project: () => ({ rootPath: world.folder }), publishing: (projectId) => publishingAlone(comments, projectId) }), comments: new CommentChange({ comments, listAccounts: async () => ({ youtube: [{ handle: "acme", source: "social", verified: false }, { handle: "acme-labs", source: "api", verified: true }] }) }) },
     agentProject: (profileId, id) => {
       if (profileId !== "alex" || !world.projects[id]) throw Object.assign(new Error("Not a project of its owner."), { statusCode: 403 });
       return world.projects[id];
@@ -50,7 +55,7 @@ async function bench(t) {
   const card = () => requests.list("alex").find((item) => item.status === "pending");
   const allow = (shown = card()) => requests.decide("alex", shown.id, true, { digest: shown.digest });
   const youtube = () => comments.view("p1").networks.find(({ id }) => id === "youtube");
-  return { requests, comments, playbooks, started, world, clock, audits, notices, ask, card, allow, youtube, create };
+  return { requests, browsers, comments, playbooks, started, world, clock, audits, notices, ask, card, allow, youtube, create };
 }
 const refused = (code) => (error) => { assert.equal(error.code, code, error.message); return true; };
 
@@ -206,4 +211,36 @@ test("playbooks an agent cannot ask for: a form, a missing key or folder, a paus
   assert.equal(card(), undefined);
   assert.throws(() => readPlaybookChange(["connect-social", "--set", "networks"], "usage"), /usage/);
   assert.deepEqual(readPlaybookChange(["connect-social", "--set", "networks=zernio,x", "--no-wait"], "usage"), { change: { playbook: "connect-social", settings: { networks: "zernio,x" } }, isWaiting: false });
+});
+
+test("the project's own browser: created by the tap alone, for the computer owner, and with no account taken as checked", async (t) => {
+  const { ask, card, allow, browsers, comments, world } = await bench(t);
+  const create = (change = {}) => ask(change, AGENT, "browser");
+  await assert.rejects(create({ allPages: true }), refused("invalid-change"));
+  world.computerOwner = "sam";
+  await assert.rejects(create(), refused("not-computer-owner"));
+  world.computerOwner = "alex";
+  world.isChromeInstalled = false;
+  await assert.rejects(create(), refused("not-available"));
+  world.isChromeInstalled = true;
+  world.missing = { code: "screenUnavailable", message: "No screen.", isUnavailable: true };
+  await assert.rejects(create(), refused("not-available"));
+  world.missing = { code: "screenOff", message: "Off.", isUnavailable: false };
+  await create();
+  const first = card();
+  assert.deepEqual([first.effect, browsers.has("p1")], [{ accounts: [] }, false]);
+  await comments.setNetwork("p1", "youtube", { handle: "acme", isOn: true }, "Alex");
+  await comments.change("p1", (state) => { state.networks.youtube.accountCheck = { outcome: "match", handle: "acme", at: 1 }; });
+  await assert.rejects(allow(first), refused("outdated"), "an account to sign in to came meanwhile");
+  assert.deepEqual([card().effect, browsers.has("p1")], [{ accounts: [{ network: "YouTube", account: "acme" }] }, false]);
+  world.computerOwner = "sam";
+  assert.equal((await allow()).status, "failed", "no longer theirs to give");
+  assert.equal(browsers.has("p1"), false);
+  world.computerOwner = "alex";
+  await create();
+  assert.equal((await allow()).status, "done");
+  assert.deepEqual([browsers.has("p1"), comments.state("p1").networks.youtube.accountCheck], [true, null]);
+  await assert.rejects(create(), refused("nothing-to-change"));
+  assert.throws(() => readBrowserChange(["--all-pages"], "usage"), /usage/);
+  assert.deepEqual(readBrowserChange(["--no-wait"], "usage"), { change: {}, isWaiting: false });
 });

@@ -48,6 +48,7 @@ import { ConnectRequests } from "./plugins/connect-requests.js";
 import { ChangeRequests } from "./change-requests.js";
 import { CommentChange, publishingAlone } from "./comments/comment-change.js";
 import { PlaybookChange } from "./playbook-change.js";
+import { ProjectBrowserChange } from "./project-browser-change.js";
 import { changeRequestRoutes } from "./routes/change-requests.js";
 import { PluginService } from "./plugins/service.js";
 import { legacyPluginRoutes, pluginDeviceRoutes, pluginFrameRoute, pluginReturnRoutes, pluginRoutes } from "./plugins/routes.js";
@@ -3131,20 +3132,26 @@ app.use("/api/comment-actions", commentActionRoutes({
   notices: sendNotices,
   mayComment: (profileId) => Object.entries(projects.all()).some(([id, project]) => (project.profileId || primaryProfileId) === profileId && comments.answersAlone(id)),
 }));
-app.use("/api", projectBrowserRoutes({
-  browsers: projectBrowsers, comments,
-  ownerProject: (request) => {
-    ownerAccess.requireOwner(request);
-    const projectId = request.params.id;
-    const project = projects.get(projectId);
-    if (!project || (project.profileId || primaryProfileId) !== primaryProfileId || request.profile.id !== primaryProfileId) throw Object.assign(new Error("A project's browser is reserved for the computer owner."), { statusCode: 403 });
-    return projectId;
-  },
+const ownsProjectBrowser = (projectId, profileId) => {
+  const project = projects.get(projectId);
+  return Boolean(project) && (project.profileId || primaryProfileId) === primaryProfileId && profileId === primaryProfileId;
+};
+const projectBrowserChange = new ProjectBrowserChange({
+  browsers: projectBrowsers, comments, isOwner: ownsProjectBrowser,
   projectName: (projectId) => projects.get(projectId)?.name || "",
   computerMissing: () => {
     const availability = screenControl.availability();
     const missing = missingPiece({ availability, isOwner: true, isAllowed: true, permissions: helperPermissions?.current() });
     return missing && { ...missing, reason: availability.reason || null, isUnavailable: !availability.available };
+  },
+});
+app.use("/api", projectBrowserRoutes({
+  browsers: projectBrowsers, comments, change: projectBrowserChange,
+  ownerProject: (request) => {
+    ownerAccess.requireOwner(request);
+    const projectId = request.params.id;
+    if (!ownsProjectBrowser(projectId, request.profile.id)) throw Object.assign(new Error("A project's browser is reserved for the computer owner."), { statusCode: 403 });
+    return projectId;
   },
 }));
 const commentAccounts = (projectId, profileId, senders) => listCommentAccountCandidates({
@@ -3163,6 +3170,7 @@ const changeRequests = await new ChangeRequests({
   kinds: {
     comments: new CommentChange({ comments, listAccounts: async (projectId, profileId) => (await commentAccounts(projectId, profileId, comments.view(projectId).senders)).accounts }),
     playbook: new PlaybookChange({ playbooks, project: (id) => projects.get(id), publishing: (projectId) => publishingAlone(comments, projectId) }),
+    browser: projectBrowserChange,
   },
   agentProject: (profileId, agentId) => {
     const meta = store.get(agentId);
