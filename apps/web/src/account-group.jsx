@@ -5,7 +5,7 @@ import React, { useState } from "react";
 import "./account-group.css";
 import { AppIcon } from "./app-icon.jsx";
 import { tr } from "./i18n.js";
-import { Chip } from "./setup-accounts.jsx";
+import { Chip } from "./ui/setup-chip.jsx";
 
 export function AccountsSection({ children }) {
   return <article className="setting-select-row module-settings engine-settings nyaccts" id="comptes"><span className="setting-symbol"><AppIcon name="settings"/></span><div>{children}</div></article>;

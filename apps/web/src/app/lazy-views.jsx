@@ -2,6 +2,7 @@
 import React, { useEffect, useState } from "react";
 import { tr } from "../i18n.js";
 import { isNative } from "../native-mobile.js";
+import { HelpPanel } from "../guide/help-center.jsx";
 import { lazyView, reloadForStaleChunk, ViewLoadError } from "../view-skeleton.jsx";
 import { leavingMsLeft } from "../stale-chunk.js";
 import { SettingsView } from "../views/settings-view-lazy.js";
@@ -21,7 +22,7 @@ function loadAgentView() {
 export let markAgentListLoaded = () => {};
 const agentListLoaded = new Promise((resolve) => { markAgentListLoaded = resolve; });
 export function preloadAgentViewWhenIdle() {
-  const start = () => { loadAgentView().catch(() => {}).finally(() => { for (const load of [...OFFLINE_VIEW_LOADERS, loadSessionModals, SettingsView.preload, UsageDialog.preload, QuotaStatsDialog.preload]) load().catch(() => {}); }); };
+  const start = () => { loadAgentView().catch(() => {}).finally(() => { for (const load of [...OFFLINE_VIEW_LOADERS, loadSessionModals, SettingsView.preload, HelpPanel.preload, UsageDialog.preload, QuotaStatsDialog.preload]) load().catch(() => {}); }); };
   const idle = () => { if (typeof window.requestIdleCallback === "function") window.requestIdleCallback(start, { timeout: 8000 }); else setTimeout(start, 3000); };
   Promise.race([agentListLoaded, new Promise((resolve) => setTimeout(resolve, 15_000))]).then(idle);
 }

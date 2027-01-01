@@ -159,22 +159,6 @@ export function chipLabel(call, technical) {
   return name || tr(KIND_CHIPS[call.kind] || "tool.chip.other");
 }
 
-// One chip per tool, in first-use order: "Read ✓ ×3", "Edit ✓", "Bash ✕".
-export function toolChips(calls, technical, waitingId = null) {
-  const chips = new Map();
-  for (const call of calls) {
-    const label = chipLabel(call, technical);
-    const chip = chips.get(label) || { label, kind: call.kind, count: 0, failed: 0, running: 0, background: 0, waiting: 0 };
-    chip.count += 1;
-    if (call.status === "error" || call.status === "interrupted") chip.failed += 1;
-    if (call.id === waitingId) chip.waiting += 1;
-    else if (call.status === "running") chip.running += 1;
-    if (call.status === "background") chip.background += 1;
-    chips.set(label, chip);
-  }
-  return [...chips.values()];
-}
-
 // The kind that says most about a group: what it changed, then what it ran, then what it only looked at.
 const mainKind = (summary) => ["edit", "command"].find((kind) => summary.parts.some((part) => part.kind === kind)) || summary.parts[0]?.kind;
 

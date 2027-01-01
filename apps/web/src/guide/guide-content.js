@@ -32,29 +32,3 @@ export function stepCopy(id, { phone = false, anchor = "" } = {}) {
 
 // Message when the step targets a thread but no agent exists yet.
 export const NO_THREAD_TEXT = () => tr("guide.screenAppearsOnceHaveStarted");
-
-// Help center articles; tour = mini tour started by "Show me".
-export function helpTopics() {
-  return [
-    { id: "agents", icon: "robot", tour: "agents", title: tr("common.launchAgent"), text: tr("guide.newAgentEngineFolderInstruction"), keywords: ["nouvel", "session", "claude", "codex", "antigravity"] },
-    { id: "conversation", icon: "chat", tour: "conversation", title: tr("guide.talkAgent"), text: tr("guide.writeConversationMentionsAgentNote"), keywords: ["message", "prompt", "composer", "mention"] },
-    { id: "terminal", icon: "terminal", tour: "terminal", title: tr("guide.terminalView"), text: tr("guide.sameSessionRawTerminalHandy"), keywords: ["console", "tmux", "shell"] },
-    { id: "files", icon: "folder", tour: "files", title: tr("common.projectFiles"), text: tr("guide.dropDocumentsIntoProjectAgents"), keywords: ["document", "upload", "partage", "livrable"] },
-    { id: "quotas", icon: "gauge", tour: "quotas", title: tr("guide.subscriptionQuotas"), text: tr("guide.whatLeftEachSubscriptionOver"), keywords: ["limite", "abonnement", "usage"] },
-    { id: "projects", icon: "folder", tour: "projects", title: tr("common.projects"), text: tr("guide.codeFolderAgentsFilesTasks"), keywords: ["dossier", "équipe", "carte"] },
-    { id: "search", icon: "robot", tour: "search", title: tr("guide.aiCopilotSearchCommands"), text: tr("guide.ctrlKCtrlJDirect"), keywords: ["palette", "ctrl", "ia", "copilote", "voix", "raccourci", "clavier"] },
-    { id: "settings", icon: "settings", tour: "settings", title: tr("common.settings"), text: tr("guide.appearanceNotificationsEngineAccountsRemote"), keywords: ["thème", "notifications", "profil"] },
-    { id: "phone", icon: "phone", title: tr("guide.phone"), text: tr("guide.installAppOpenNoyauPhones"), keywords: ["mobile", "android", "iphone", "application"], action: "phone" },
-    { id: "team", icon: "people", title: tr("guide.agentTeams"), text: tr("guide.launchTeamStartsSeveralAgents"), keywords: ["plusieurs", "mission", "équipe"] },
-  ];
-}
-
-export function checklistCopy(id) {
-  return {
-    engine: [tr("common.connectEngine"), tr("guide.claudeCodeCodexAntigravitySigned")],
-    project: [tr("guide.createFirstProject"), tr("guide.codeFolderAgentsShare")],
-    agent: [tr("guide.startFirstAgent"), tr("guide.oneTaskOneAgentProject")],
-    tour: [tr("common.takeGuidedTour"), tr("guide.twoMinutesFindWayAround")],
-    phone: [tr("guide.openNoyauPhone"), tr("guide.appBrowserReplyAnywhere")],
-  }[id];
-}

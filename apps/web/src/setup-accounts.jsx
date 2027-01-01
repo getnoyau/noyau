@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import { tr, trCount } from "./i18n.js";
 import { planLabel } from "./plan-badge.jsx";
 import { CopyButton } from "./ui/copy-button.jsx";
+import { Chip } from "./ui/setup-chip.jsx";
 import { useEngineLogin } from "./use-engine-login.js";
 
 // Engines offered even if not installed; the others are grouped under "Other engines".
@@ -25,8 +26,6 @@ export function loginMessage(error) {
 export function Code({ children }) {
   return <div className="setup-command"><code>{children}</code><CopyButton className="ghost setup-copy" value={children} /></div>;
 }
-
-export const Chip = ({ ok, warn, danger, children }) => <span className={`setup-chip${ok ? " ok" : warn ? " warn" : danger ? " danger" : ""}`}>{children}</span>;
 
 function InstallEngine({ api, engine, onInstalled }) {
   const [job, setJob] = useState(null);
