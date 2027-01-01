@@ -1,6 +1,0 @@
-{
-  "kind": "minor",
-  "en": [
-    "An administrator can turn on an agent inbox: messages between agents are kept and read from there instead of typed into the terminal. It is off by default."
-  ]
-}
