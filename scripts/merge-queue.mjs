@@ -10,9 +10,10 @@ import path from "node:path";
 import { parseArgs } from "node:util";
 import { tryLock } from "../apps/server/check-lock.js";
 import { branchProofFile, CHEAP_STEPS, GATE_SCRIPTS, pinReleases, PROOF_STEPS, proofProblem, PROOFS_FOLDER, RELEASES_FILE, UNIT_STEPS } from "./branch-proof.mjs";
+import { GateSession } from "./gate-session.mjs";
 import { asProofRun } from "./machine-lock.mjs";
 import { RED_PREFIX, SITE_SPEC, VERDICT_PREFIX } from "./merge-gate.mjs";
-import { describeRed, describeSteps, eachLine, failureKeys, failureReason, isConfirmedFailure, landBatch, QueueStop } from "./merge-queue-batch.mjs";
+import { describeRed, describeSteps, failureKeys, failureReason, isConfirmedFailure, landBatch, QueueStop } from "./merge-queue-batch.mjs";
 import { BranchError, commitVersion, git, openClone, replayBranch, resetToMain } from "./merge-queue-git.mjs";
 import { readyProblem } from "./ready.mjs";
 import { agentsForBranch, connectSeconds, parseLsRemote, parseWorktreeList, shortSha } from "./suites-queue.mjs";
@@ -32,6 +33,9 @@ const DATA_DIR = process.env.NOYAU_DATA_DIR || path.join(MAIN_REPO, ".data");
 const REMOTE_ROOT = "noyau-merge-queue"; // relative to the remote home
 const REMOTE_PATH = "$HOME/ci-node/bin:$HOME/bin:$PATH";
 const SSH_OPTIONS = ["-i", CONFIG.sshKey || path.join(os.homedir(), ".ssh", "id_ed25519"), "-o", "BatchMode=yes", "-o", `ConnectTimeout=${connectSeconds(CONFIG)}`, "-o", "ServerAliveInterval=15", "-o", "ServerAliveCountMax=8"];
+const GATE_LINE = "gate-line.mjs";
+// One place in the line for the whole command, the search for a red branch included.
+const SESSION = new GateSession(connectToGates);
 const LISTED_HISTORY = 5;
 const MS_PER_MINUTE = 60_000;
 
@@ -66,6 +70,8 @@ try {
 } catch (error) {
   console.error(error instanceof BranchError || error instanceof QueueStop ? error.message : error.stack);
   process.exitCode = 1;
+} finally {
+  SESSION.end();
 }
 
 // --- Commands -------------------------------------------------------------
@@ -299,33 +305,32 @@ function sendReleases(target, rsyncSsh) {
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 }
 
-// The export and the scripts are copied aside, then swapped in under the lock: another gate may still use the previous ones.
-function remoteGate(sha, request, incoming, { onSent, onRed }) {
+// The export and the scripts are copied aside, then swapped in under the lock (gate-line.mjs): another gate may still use the previous ones.
+async function remoteGate(sha, request, incoming, { onSent, onRed }) {
   const rsyncSsh = ["ssh", ...SSH_OPTIONS].join(" ");
   execFileSync("rsync", ["-a", "--delete", "-e", rsyncSsh, `${EXPORT_DIR}/`, `${CONFIG.host}:${REMOTE_ROOT}/${incoming}/export/`], { stdio: ["ignore", "ignore", "pipe"] });
   onSent();
   execFileSync("rsync", ["-a", "-e", rsyncSsh, ...GATE_SCRIPTS.map((file) => path.join(import.meta.dirname, file)), `${CONFIG.host}:${REMOTE_ROOT}/${incoming}/bin/`], { stdio: ["ignore", "ignore", "pipe"] });
+  execFileSync("rsync", ["-a", "-e", rsyncSsh, path.join(import.meta.dirname, GATE_LINE), `${CONFIG.host}:${REMOTE_ROOT}/`], { stdio: ["ignore", "ignore", "pipe"] });
   sendReleases(`${CONFIG.host}:${REMOTE_ROOT}/${incoming}/bin/${RELEASES_FILE}`, rsyncSsh);
-  const script = `cd ~/${REMOTE_ROOT} && rm -rf export bin && mv ${incoming}/export ${incoming}/bin . && rmdir ${incoming} && PATH="${REMOTE_PATH}" exec node bin/merge-gate.mjs "$1"`;
-  return new Promise((resolve, reject) => {
-    // stdin stays open while the gate runs: the remote side stops when it closes.
-    const child = spawn("ssh", [...SSH_OPTIONS, CONFIG.host, asProofRun(script, JSON.stringify({ sha, ...request }))], { stdio: ["pipe", "pipe", "pipe"] });
-    let [output, errors] = ["", ""];
-    child.stdout.setEncoding("utf8");
-    child.stdout.on("data", (chunk) => { output += chunk; });
-    child.stdout.on("data", eachLine((line) => {
+  let verdict = null;
+  const ended = await SESSION.run({ incoming, request: { sha, ...request } }, {
+    onLine: (line) => {
+      if (line.startsWith(VERDICT_PREFIX)) verdict = JSON.parse(line.slice(VERDICT_PREFIX.length));
       if (!line.startsWith(RED_PREFIX)) return;
       // Telling is a service: it never changes the run.
       try { onRed(JSON.parse(line.slice(RED_PREFIX.length))); } catch (error) { log(`a confirmed failure could not be told: ${error.message}`); }
-    }));
-    child.stderr.on("data", (chunk) => { errors = `${errors}${chunk}`.slice(-4000); process.stderr.write(chunk); });
-    child.on("error", reject);
-    child.on("close", (code) => {
-      const line = output.split("\n").findLast((text) => text.startsWith(VERDICT_PREFIX));
-      if (line) resolve(JSON.parse(line.slice(VERDICT_PREFIX.length)));
-      else reject(new Error(`exit ${code}: ${errors.trim() || "no verdict"}`));
-    });
+    },
+    onError: (chunk) => process.stderr.write(chunk),
   });
+  if (!verdict) throw new Error(`exit ${ended.code}: ${ended.errors || "no verdict"}`);
+  return verdict;
+}
+
+// stdin stays open for the whole run: the remote side ends, and gives its place back, when it closes.
+function connectToGates({ sha }) {
+  const script = `cd ~/${REMOTE_ROOT} && PATH="${REMOTE_PATH}" exec node ${GATE_LINE} serve`;
+  return spawn("ssh", [...SSH_OPTIONS, CONFIG.host, asProofRun(script, JSON.stringify({ sha }))], { stdio: ["pipe", "pipe", "pipe"] });
 }
 
 // A build, a crash or a timeout may come from the machine: the whole gate runs once more before anything is blamed.

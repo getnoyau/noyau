@@ -37,7 +37,7 @@ This machine has no job queue: `suites.mjs status`, `enqueue`, `cancel`, `result
 
 `node scripts/suites.mjs line` shows what runs, what waits and since when, at once and without starting a stopped machine.
 
-The places are kernel locks in the account's home (`scripts/machine-lock.mjs`): they go with their process, so a killed proof blocks nobody. Ending a command on this side (Ctrl+C, a closed terminal, a killed task) also ends it in the machine, waiting or running. A command that takes `~/.suite.lock` from a script file, or over its own ssh connection, does not let a proof pass.
+The places are kernel locks in the account's home (`scripts/machine-lock.mjs`): they go with their process, so a killed proof blocks nobody. A run of the merge queue holds one place for all its gates. Ending a command on this side (Ctrl+C, a closed terminal, a killed task) also ends it in the machine, waiting or running. A command that takes `~/.suite.lock` from a script file, or over its own ssh connection, does not let a proof pass.
 
 ## Workers
 

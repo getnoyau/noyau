@@ -1,0 +1,6 @@
+{
+  "kind": "patch",
+  "en": [
+    "The merge queue keeps its place on the test machine for a whole run, so finding the change that breaks a batch no longer waits behind other work at each step."
+  ]
+}
