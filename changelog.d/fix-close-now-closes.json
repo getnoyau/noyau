@@ -1,6 +1,0 @@
-{
-  "kind": "patch",
-  "en": [
-    "Close now closes the tabs agents left, even with a text typed by an agent or with Noyau in front, and always says what was closed, what is left and why. A tab that may be yours stays, and can be shown or no longer announced."
-  ]
-}

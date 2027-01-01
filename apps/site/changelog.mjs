@@ -5,7 +5,7 @@
 // package.json's version (test/changelog.test.js). A release translates it, then takes its notes from it (scripts/release-notes.mjs).
 export const CHANGELOG = [
   {
-    from: "0.387.1", to: "0.413.5", start: "2026-12-30", end: "2027-01-01",
+    from: "0.387.1", to: "0.413.6", start: "2026-12-30", end: "2027-01-01",
     en: { title: "Latest improvements", items: [
       "Updated two build tools to versions with security fixes.",
       "\"Copy now\" between paired computers is no longer lost when memory is short or another backup is running: it runs as soon as it can start.",
@@ -199,6 +199,8 @@ export const CHANGELOG = [
       "Noyau no longer says a tab could not be closed when the screen was locked or the tab was already gone.",
       "Two short checks can now run side by side on the development test machine, so they wait less for each other.",
       "Behind the scenes: a test now checks when the \"Send now\" button is offered for a message sent to Codex.",
+      "Close now closes the tabs agents left, even with a text typed by an agent or with Noyau in front, and always says what was closed, what is left and why. A tab that may be yours stays, and can be shown or no longer announced.",
+      "An agent that gave the screen back can still keep its pages open for you, and Noyau then shows its reason.",
     ] },
   },
   {
