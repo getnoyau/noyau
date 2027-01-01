@@ -146,3 +146,53 @@ test("a driver that never answers: the next session is refused after the two bou
   assert.equal(urls().length, 2);
   await manager.acquire("noyau-agent-b");
 });
+
+const later = () => new Promise((resolve) => { setTimeout(resolve, 30); });
+const sameAsFirst = () => ({ url: THREE[0], title: `Title of ${THREE[0]}`, fields: [] });
+// The same page each time in a new tab: the person's tab is in front between two openings.
+const openThrice = async (state, open) => {
+  for (let turn = 0; turn < 3; turn += 1) {
+    state.active = 0;
+    await open(THREE[0]);
+  }
+};
+const journal = async (manager) => {
+  await manager.logOf("tidy").queue;
+  return (await fs.readFile(path.join(manager.root, "tidy.jsonl"), "utf8")).trim().split("\n").map((line) => JSON.parse(line));
+};
+
+test("a tab of the agent closed by hand, then opened again, never costs the person theirs", async (t) => {
+  const { manager, state, open } = await setup(t);
+  await open(THREE[0]);
+  await later();
+  state.tabs[1] = { ...sameAsFirst(), isPersons: true };
+  state.idleMs = 10;
+  state.active = 0;
+  await open(THREE[0]);
+  await manager.release(A);
+  assert.equal(state.tabs.length, 3);
+  assert.equal(state.pressed.includes("Meta+w"), false);
+});
+
+test("copies of a page all stay once the person used the computer", async (t) => {
+  const { manager, state, open, urls } = await setup(t);
+  await openThrice(state, open);
+  await later();
+  state.idleMs = 10;
+  await manager.release(A);
+  assert.equal(urls().length, 4);
+  assert.equal((await journal(manager)).filter((line) => line.details.reason === "touched").length, 3);
+});
+
+test("a single page stays when another tab of its title is there at the close, in any window", async (t) => {
+  for (const isOtherWindow of [false, true]) {
+    const { manager, state, open } = await setup(t);
+    await open(THREE[0]);
+    if (isOtherWindow) state.other = sameAsFirst();
+    else state.tabs.splice(1, 0, sameAsFirst());
+    state.active = state.tabs.length - 1;
+    const done = await manager.release(A);
+    assert.equal(state.pressed.includes("Meta+w"), false);
+    assert.ok(done.note);
+  }
+});
