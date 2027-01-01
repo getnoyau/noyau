@@ -81,7 +81,8 @@ test("after a restore, outgoing actions wait for the person and what was replace
   await first.section.getByLabel("Search a file").fill("profiles.json");
   await first.section.getByRole("button", { name: "Preview" }).click();
   await first.section.getByRole("button", { name: "Restore", exact: true }).click();
-  await expect(first.section.getByText("Restore ready")).toBeVisible();
+  // The test before left a restore of every file ready: its message is on the page until this one replaces it.
+  await expect(first.section.getByText("1 file will be put in place when Noyau restarts.")).toBeVisible();
   await first.context.close();
   await noyau.halt();
   await noyau.start();
