@@ -23,6 +23,9 @@ async function hasNewIdentity() {
   return Boolean(pin) && await certificateProblem({ origin, pin, pairing: nativePairing() }) === "changed";
 }
 
+// The warning about another key is dropped once it no longer describes what answers.
+const withoutIdentity = (current) => (current.state === "identity" ? { state: "idle", message: "" } : current);
+
 // Leaving the offline mode: by the « Retry » button, or on its own when the network comes back.
 export function useReconnect({ offlineMode, setOfflineMode, setAuth, refresh, nativeOfflineExplicitRef }) {
   const [reconnect, setReconnect] = useState({ state: "idle", message: "" });
@@ -31,6 +34,8 @@ export function useReconnect({ offlineMode, setOfflineMode, setAuth, refresh, na
     setReconnect({ state: "expired", message: tr("app.sessionExpiredPleaseSignAgain") });
     if (isNative) setAuth(false);
   }, []);
+  // Whatever brought the app back online (this hook or the startup retries), the next cut is a new story.
+  useEffect(() => { if (!offlineMode) setReconnect(withoutIdentity); }, [offlineMode]);
   // Edits made offline are sent before the fresh lists are loaded.
   const resumeOnline = useCallback(async (session) => {
     rememberSessionToken(session?.token, localStorage, isNative);
@@ -69,6 +74,7 @@ export function useReconnect({ offlineMode, setOfflineMode, setAuth, refresh, na
         // No alert on an automatic attempt: only an expired session is worth saying.
         if (error.status === 401) sessionExpired();
         else if (await hasNewIdentity()) setReconnect({ state: "identity", message: tr("offline.identityChanged") });
+        else setReconnect(withoutIdentity);
       } finally {
         isPending = false;
       }

@@ -209,16 +209,25 @@ async function openPaired(page, measured) {
   await page.setViewportSize({ width: 390, height: 844 });
   await mockNative(page, { cached: true, connected: true, measured });
   // Paired over the Wi-Fi: a private address with the key compared at pairing. Nothing answers there over HTTP.
-  await page.addInitScript((pin) => {
+  await page.addInitScript(({ pin, measured }) => {
+    // What answers at the paired address, changed by a test: the key it shows, and whether it serves the app.
+    window.__computer = { spki: measured, up: false };
     const origin = "https://192.168.50.20:4243";
     localStorage.setItem("noyau:native-server", origin);
     localStorage.setItem("noyau:known-servers", JSON.stringify([{ origin, name: "Desk", pin }]));
     const send = window.Capacitor.nativePromise;
     window.Capacitor.nativePromise = async (plugin, method, options) => {
-      if (plugin === "CapacitorHttp" && method === "request") { window.__requests = (window.__requests || 0) + 1; throw Error("TLS"); }
+      if (plugin === "NoyauPairing" && method === "probe") { if (!window.__computer.spki) throw Error("offline"); return { spki: window.__computer.spki }; }
+      if (plugin === "CapacitorHttp" && method === "request") {
+        window.__requests = (window.__requests || 0) + 1;
+        if (!window.__computer.up) throw Error("TLS");
+        // No version in the answer: nothing to update, so the page is not reloaded under the test.
+        const data = { "/version.json": {}, "/api/auth/session": { authenticated: true, profile: { id: "owner" } } }[new URL(options.url).pathname];
+        return { status: data ? 200 : 503, headers: { "content-type": "application/json" }, data: data || {} };
+      }
       return send(plugin, method, options);
     };
-  }, PAIRED);
+  }, { pin: PAIRED, measured });
   await page.route("https://192.168.50.20:4243/**", (route) => route.abort("connectionfailed"));
   await openApp(page);
 }
@@ -245,4 +254,26 @@ test("a silent computer with the paired key keeps being retried", async ({ page 
   const sent = await page.evaluate(() => window.__requests || 0);
   await expect.poll(() => page.evaluate(() => window.__requests || 0)).toBeGreaterThan(sent);
   await expect(page.getByText("This computer's identity has changed")).toHaveCount(0);
+});
+
+const answer = (page, computer) => page.evaluate((next) => { window.__computer = next; window.dispatchEvent(new Event("noyau:network-return")); }, computer);
+const identity = (page) => page.getByText("This computer's identity has changed");
+
+test("once the paired computer answers again, the next cut is an ordinary one", async ({ page }) => {
+  await openPaired(page, `${"B".repeat(43)}=`);
+  await expect(identity(page)).toBeVisible();
+  await answer(page, { spki: PAIRED, up: true });
+  await expect(home(page)).toHaveCount(0);
+  await page.evaluate(() => { window.__computer.up = false; window.dispatchEvent(new Event("focus")); });
+  // The probe waits for several failures over 12 s before it calls the server lost.
+  await expect(page.locator(".nysl")).toBeVisible({ timeout: 60_000 });
+  await expect(identity(page)).toHaveCount(0);
+});
+
+test("leaving the other computer's network brings the ordinary offline screen back", async ({ page }) => {
+  await openPaired(page, `${"B".repeat(43)}=`);
+  await expect(identity(page)).toBeVisible();
+  await answer(page, { spki: "", up: false });
+  await expect(identity(page)).toHaveCount(0);
+  await expect(page.getByText(/Nouvel essai automatique/)).toBeVisible();
 });
