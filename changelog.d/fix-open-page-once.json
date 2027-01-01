@@ -1,0 +1,6 @@
+{
+  "kind": "patch",
+  "en": [
+    "On a Mac, a page an agent opens no longer appears twice when its window cannot be read just after it loads."
+  ]
+}

@@ -159,6 +159,22 @@ test("an address already there is shown again, and nothing is loaded", async (t)
   assert.equal(state.windows[0].active, 0);
 });
 
+test("a page that loaded is not opened a second time when the window cannot be read after", async (t) => {
+  const { manager, state, open } = await setup(t);
+  await open(SITES[0]);
+  const { ledger } = manager;
+  const update = ledger.update.bind(ledger);
+  ledger.update = async (...args) => {
+    if (state.windows.some((window) => window.tabs.some((tab) => tab.url === SITES[1]))) throw new Error("no answer");
+    return update(...args);
+  };
+  await open(SITES[1]);
+  ledger.update = update;
+  assert.equal(state.windows.flatMap((window) => window.tabs).filter((tab) => tab.url === SITES[1]).length, 1);
+  await manager.release(A);
+  assert.deepEqual(state.windows.map((window) => window.id), [1]);
+});
+
 test("a page with a text still in it is not given up for the next address", async (t) => {
   const { act, open, own, at } = await setup(t);
   await open(SITES[0]);

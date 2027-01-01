@@ -132,6 +132,13 @@ export class OwnWindow {
     if (!await this.tidy.show(entry.windowId)) return false;
     check();
     await this.tidy.session.openPage(url, app);
+    // The page is there: whatever fails from here on, it is not opened a second time. The caller checks who holds the screen.
+    await this.settle(entry, url, before, { reason, check }).catch(() => {});
+    return true;
+  }
+
+  // The tab the address just loaded in is written down, and the one it replaces is closed.
+  async settle(entry, url, before, { reason, check }) {
     const count = entry.tabs.length;
     const shown = await this.tidy.settled((front) => front.window.id === entry.windowId && (sameSite(front.url, url) || front.url !== before?.url));
     check();
@@ -140,7 +147,7 @@ export class OwnWindow {
     if (added !== 1 && !(added === 0 && before?.isBlank)) {
       // It went to another window, or cannot be read: recorded as a page opened anywhere else.
       if (!shown) await this.tidy.opened(url, null, this.ledger.now());
-      return true;
+      return;
     }
     // A page that loads in the tab Noyau just opened is the agent's, whoever moved the mouse meanwhile.
     const fresh = entry.tabs.find((tab) => tab.isFront);
@@ -153,7 +160,6 @@ export class OwnWindow {
     }
     const last = entry.tabs.find((tab) => tab.url === shown.url && !tab.isPersons);
     if (last && !last.isFront) await this.show(entry, last, check);
-    return true;
   }
 
   async create(app, browser, check) {
