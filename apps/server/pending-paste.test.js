@@ -121,8 +121,8 @@ test("a message the conversation already holds is never typed again, however lon
 
 test("the outbox keeps a waiting message across a restart: one paste, no failure", { timeout: 30_000 }, async (t) => {
   const directory = await fs.mkdtemp(path.join(os.tmpdir(), "pending-paste-"));
-  t.after(() => fs.rm(directory, { recursive: true, force: true }));
   const { controller, state, wake } = terminal();
+  t.after(async () => { await controller.outbox?.queue; await fs.rm(directory, { recursive: true, force: true }); });
   const failed = [];
   const deps = {
     file: path.join(directory, "outbox.json"), incoming: async () => state.sent.map((text) => ({ text, at: null })), stateOf: async () => "typed", onFailed: (item) => failed.push(item),
@@ -144,11 +144,17 @@ test("the outbox keeps a waiting message across a restart: one paste, no failure
   assert.deepEqual([state.sent, state.pastes, restarted.items.length, failed.length], [[LONG], 1, 0, 0]);
 });
 
-test("after a try that was not taken, the outbox looks for the arrival before typing again", async (t) => {
+const outboxIn = async (t, deps) => {
   const directory = await fs.mkdtemp(path.join(os.tmpdir(), "pending-paste-"));
-  t.after(() => fs.rm(directory, { recursive: true, force: true }));
+  const outbox = new MessageOutbox({ file: path.join(directory, "outbox.json"), ...deps });
+  // A write still under way would put its file back in the folder being removed.
+  t.after(async () => { await outbox.queue; await fs.rm(directory, { recursive: true, force: true }); });
+  return outbox;
+};
+
+test("after a try that was not taken, the outbox looks for the arrival before typing again", async (t) => {
   let typed = 0;
-  const outbox = new MessageOutbox({ file: path.join(directory, "outbox.json"), incoming: async () => [{ text: NEXT, at: null }], stateOf: async () => "free", send: async () => { typed += 1; } });
+  const outbox = await outboxIn(t, { incoming: async () => [{ text: NEXT, at: null }], stateOf: async () => "free", send: async () => { typed += 1; } });
   const item = outbox.add(ID, NEXT);
   item.attempts = 1;
   outbox.release(item);
@@ -156,11 +162,6 @@ test("after a try that was not taken, the outbox looks for the arrival before ty
   assert.deepEqual([outbox.items.length, typed], [0, 0]);
 });
 
-const outboxIn = async (t, deps) => {
-  const directory = await fs.mkdtemp(path.join(os.tmpdir(), "pending-paste-"));
-  t.after(() => fs.rm(directory, { recursive: true, force: true }));
-  return new MessageOutbox({ file: path.join(directory, "outbox.json"), ...deps });
-};
 const queued = (outbox, ...texts) => texts.map((text) => { const item = outbox.add(ID, text); outbox.release(item); return item; });
 
 test("the arrival of every message is looked for, not only the oldest one's", async (t) => {

@@ -78,7 +78,8 @@ test("swallowed enter, automatic: once", { timeout: 60_000 }, async () => {
 
 const withOutbox = async (t, { controller, state }) => {
   const directory = await fs.mkdtemp(path.join(os.tmpdir(), "typed-once-"));
-  t.after(() => fs.rm(directory, { recursive: true, force: true }));
+  // A write still under way would put its file back in the folder being removed.
+  t.after(async () => { await controller.outbox.queue; await fs.rm(directory, { recursive: true, force: true }); });
   controller.outbox = new MessageOutbox({
     file: path.join(directory, "outbox.json"), incoming: async () => state.sent.map((text) => ({ text, at: null })), stateOf: async () => "typed",
     send: (id, text, isInInput, onEnter, onPaste, onLost) => controller.sendKept(id, text, { onEnter, onPaste, onLost }),
