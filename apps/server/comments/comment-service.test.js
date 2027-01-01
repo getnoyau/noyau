@@ -85,7 +85,7 @@ test("daily limit and spacing hold over 24 rolling hours and a restart", async (
   await comments.openCard("p1", cards[0].id);
   await comments.settleCard("p1", cards[0].id, "sent");
   await assert.rejects(comments.openCard("p1", cards[1].id), refusedWith("wait"));
-  assert.deepEqual(comments.view("p1").queue[0].wait, { code: "wait", until: START + 30 * MINUTE });
+  assert.deepEqual(comments.view("p1").queue[0].wait, { code: "wait", until: START + 30 * MINUTE, reason: "spacing", canPostAnyway: true });
   clock.now += 30 * MINUTE;
   await comments.openCard("p1", cards[1].id);
   clock.now += 10 * HOUR;
@@ -95,6 +95,25 @@ test("daily limit and spacing hold over 24 rolling hours and a restart", async (
   await assert.rejects(again.openCard("p1", third.id), refusedWith("wait"), "past midnight is not a new day");
   clock.now = START + DAY;
   assert.equal((await again.openCard("p1", third.id)).queue.find((card) => card.id === third.id).status, "opened");
+});
+
+test("a person who posts by hand may pass the spacing, never the other limits; what leaves by itself never does", async (t) => {
+  const { comments, clock } = await setup(t);
+  await on(comments, "youtube");
+  const [first, second] = [await propose(comments, post("youtube", { text: TEXTS[0] })), await propose(comments, post("youtube", { text: TEXTS[1] }))];
+  await comments.openCard("p1", first.id);
+  clock.now += 5 * MINUTE;
+  const setMode = (mode) => comments.change("p1", (state) => { state.cards.find((card) => card.id === second.id).mode = mode; });
+  await setMode("browserAuto");
+  await assert.rejects(comments.openCard("p1", second.id, { anyway: true }), refusedWith("wait"));
+  assert.equal(comments.view("p1").queue.find((card) => card.id === second.id).wait.canPostAnyway, false);
+  await setMode("copy");
+  await comments.openCard("p1", second.id, { anyway: true });
+  await comments.settleCard("p1", first.id, "sent");
+  // Two a day on this network: the third waits for the day, and "anyway" changes nothing.
+  const third = await propose(comments, post("youtube", { text: TEXTS[2] }));
+  assert.deepEqual(comments.view("p1").queue.find((card) => card.id === third.id).wait, { code: "wait", until: START + DAY, reason: "daily", canPostAnyway: false });
+  await assert.rejects(comments.openCard("p1", third.id, { anyway: true }), refusedWith("wait"));
 });
 
 test("two taps at the same moment take one slot", async (t) => {

@@ -5,7 +5,7 @@ import crypto from "node:crypto";
 import { COMMENT_NETWORKS, MOST_BY_SPACING, OWN_ANSWER_ADVICE, OWN_ANSWER_DEFAULT, OWN_ON_COMMENT_PAGE, OWN_ON_COMPUTER, READY_COMMENT_MODES, adviceDailyMax, defaultDailyMax, parsePostUrl } from "../../../packages/shared/comment-networks.js";
 import { SessionStore } from "../session-store.js";
 import {
-  CARD_LIFE_MS, DAY_MS, LIMITS_VERSION, REFUSAL_PAUSE_MS, SENDING_LIFE_MS, bareName, checkOwnAnswerProposal, checkOwnAnswerText, checkProposal, checkText, communityBlock, consentLimitOf, dailyMaxOf, freezeOldLimits, isSameName, networkBlock, nextOwnAnswerSlotAt, nextSlotAt, ownAnswerBlock, ownConsentLimitOf, ownDailyMaxOf, proposalRoomOf, refusal,
+  CARD_LIFE_MS, DAY_MS, LIMITS_VERSION, REFUSAL_PAUSE_MS, SENDING_LIFE_MS, bareName, checkOwnAnswerProposal, checkOwnAnswerText, checkProposal, checkText, communityBlock, consentLimitOf, dailyMaxOf, freezeOldLimits, isSameName, networkBlock, nextOwnAnswerSlotAt, nextSlot, nextSlotAt, ownAnswerBlock, ownConsentLimitOf, ownDailyMaxOf, proposalRoomOf, refusal,
 } from "./comment-rules.js";
 import { classifyOwnComment } from "./own-answer-check.js";
 import { sanitizePreparedText } from "./send-guard.js";
@@ -78,6 +78,8 @@ function claimRefusal(card, settings) {
   if (card.needsPerson || (isOwn && card.checkVerdict !== "yes")) return refusal("needsPerson", "This one waits for a person.");
   return null;
 }
+// Nothing leaves without the person's own hand on the site.
+const isByHand = (card) => card.mode === "copy";
 const slotOf = (card, settings, cards, now) => (card.kind === "ownAnswer" ? nextOwnAnswerSlotAt : nextSlotAt)({ network: card.network, settings, cards, card, now });
 
 // A way chosen before it was withdrawn: what waits is posted by the person, and the page says why.
@@ -1492,7 +1494,8 @@ export class CommentService {
   }
 
   // Taking the slot before the person leaves for the site: two tabs, or two people, cannot both pass the limit.
-  openCard(projectId, cardId) {
+  // `anyway`: the person posts by hand before the spacing ends. The comment takes its slot all the same, so the next ones are spaced from it.
+  openCard(projectId, cardId, { anyway = false } = {}) {
     return this.changeCard(projectId, cardId, ["ready"], (card, state) => {
       const now = this.now();
       const settings = state.networks[card.network];
@@ -1503,7 +1506,7 @@ export class CommentService {
       if (blocked) throw fail(blocked.message, 409, blocked.code);
       const freeAt = isOwn
         ? nextOwnAnswerSlotAt({ network: card.network, settings, cards: state.cards, card, now })
-        : nextSlotAt({ network: card.network, settings, cards: state.cards, card, now });
+        : nextSlotAt({ network: card.network, settings, cards: state.cards, card, now, withoutSpacing: anyway === true && isByHand(card) });
       if (freeAt > now) throw fail("The limit of this network is reached: this comment has to wait.", 409, "wait");
       Object.assign(card, { status: "opened", openedAt: now, account: card.account || settings.handle });
     });
@@ -1668,9 +1671,11 @@ export class CommentService {
       const isOwn = card.kind === "ownAnswer";
       const needsSender = (card.mode === "tap" || card.mode === "auto") && !this.senders[card.network]?.status(projectId).connected;
       const blocked = (isOwn ? ownAnswerBlock({ settings, runStatus, now }) : networkBlock({ settings, runStatus, now })) || (!isOwn && card.community ? communityBlock(state.communities[card.community], now) : null) || (needsSender ? refusal("senderMissing", `Connect ${COMMENT_NETWORKS[card.network].label} API to send through the server.`) : null);
-      const freeAt = settings ? (isOwn ? nextOwnAnswerSlotAt({ network: card.network, settings, cards: state.cards, card, now }) : nextSlotAt({ network: card.network, settings, cards: state.cards, card, now })) : 0;
-      const wait = blocked ? { code: blocked.code, until: blocked.until || null } : freeAt > now ? refusal("wait", "", { until: freeAt }) : null;
-      return { ...card, expiresAt: (card.openedAt || card.createdAt) + CARD_LIFE_MS, wait: card.status === "ready" && wait ? { code: wait.code, until: wait.until || null } : null };
+      const slot = { network: card.network, settings, cards: state.cards, card, now };
+      const { at: freeAt, reason } = !settings ? { at: 0 } : isOwn ? { at: nextOwnAnswerSlotAt(slot), reason: "daily" } : nextSlot(slot);
+      const canPostAnyway = reason === "spacing" && isByHand(card) && nextSlotAt({ ...slot, withoutSpacing: true }) <= now;
+      const wait = blocked ? { code: blocked.code, until: blocked.until || null } : freeAt > now ? refusal("wait", "", { until: freeAt, reason, canPostAnyway }) : null;
+      return { ...card, expiresAt: (card.openedAt || card.createdAt) + CARD_LIFE_MS, wait: card.status === "ready" && wait ? { code: wait.code, until: wait.until || null, ...(wait.reason ? { reason: wait.reason, canPostAnyway: wait.canPostAnyway } : {}) } : null };
     });
     const lockedTabs = state.cards
       .filter((card) => card.preparedTabUnclosed === true)

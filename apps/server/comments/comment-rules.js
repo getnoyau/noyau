@@ -131,18 +131,21 @@ export function networkBlock({ settings, runStatus, now }) {
   return null;
 }
 
-// First moment a comment may leave on this network, for this author and community: spacing and rolling limits, so no time zone matters.
-export function nextSlotAt({ network, settings, cards, card, now }) {
+// First moment a comment may leave on this network, for this author and community, and the rule that holds it the longest: spacing and rolling limits, so no time zone matters.
+// `withoutSpacing`: a person who posts by hand may go before the spacing ends, never past the other limits.
+export function nextSlot({ network, settings, cards, card, now, withoutSpacing = false }) {
   const used = cards.filter((item) => item.id !== card?.id && item.kind !== "ownAnswer" && item.network === network && USES_SLOT.has(item.status)).sort((a, b) => a.openedAt - b.openedAt);
   const freeAfter = (items, max, windowMs) => {
     const recent = items.filter((item) => now - item.openedAt < windowMs);
     return recent.length >= max ? recent[recent.length - max].openedAt + windowMs : 0;
   };
-  const times = [freeAfter(used, dailyMaxOf(network, settings), DAY_MS), freeAfter(used, 1, COMMENT_SPACING_MS)];
-  if (card) times.push(freeAfter(used.filter((item) => isSameName(network, item.author, card.author)), 1, WEEK_MS));
-  if (card?.community) times.push(freeAfter(used.filter((item) => item.community === card.community), 1, WEEK_MS));
-  return Math.max(0, ...times);
+  const slots = [{ at: freeAfter(used, dailyMaxOf(network, settings), DAY_MS), reason: "daily" }];
+  if (!withoutSpacing) slots.push({ at: freeAfter(used, 1, COMMENT_SPACING_MS), reason: "spacing" });
+  if (card) slots.push({ at: freeAfter(used.filter((item) => isSameName(network, item.author, card.author)), 1, WEEK_MS), reason: "author" });
+  if (card?.community) slots.push({ at: freeAfter(used.filter((item) => item.community === card.community), 1, WEEK_MS), reason: "community" });
+  return slots.reduce((last, slot) => (slot.at > last.at ? slot : last));
 }
+export const nextSlotAt = (input) => nextSlot(input).at;
 
 export function communityBlock(community, now) {
   if (!community?.rules) return refusal("rulesMissing", "The rules of this subreddit are not known: a person has to paste them.");

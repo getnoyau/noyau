@@ -176,7 +176,7 @@ export const NOYAU_CALLS = {
   "comments.openCard": {
     permission: "projects:comments",
     interactiveOnly: true,
-    request: (args) => ["POST", `/api/projects/${validProjectId(args.projectId)}/comments/cards/${validCardId(args.cardId)}/open`, {}],
+    request: (args) => ["POST", `/api/projects/${validProjectId(args.projectId)}/comments/cards/${validCardId(args.cardId)}/open`, args?.anyway === true ? { anyway: true } : {}],
   },
   "comments.sendCard": {
     permission: "projects:comments",

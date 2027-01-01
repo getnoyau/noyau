@@ -87,7 +87,7 @@ export function commentRoutes({ comments, readProject, ownerProject, listAccount
   router.put(`${P}/communities/:name`, handler((request) => comments.setCommunityRules(owner(request), request.params.name, request.body?.rules)));
   router.delete(`${P}/communities/:name`, handler((request) => comments.removeCommunity(owner(request), request.params.name)));
   router.patch(`${P}/cards/:card`, handler((request) => comments.editCard(owner(request), request.params.card, request.body?.text)));
-  router.post(`${P}/cards/:card/open`, handler((request) => comments.openCard(owner(request), request.params.card)));
+  router.post(`${P}/cards/:card/open`, handler((request) => comments.openCard(owner(request), request.params.card, { anyway: request.body?.anyway === true })));
   router.post(`${P}/cards/:card/send`, handler((request) => comments.sendCard(owner(request), request.params.card, person(request))));
   router.post(`${P}/cards/:card/outcome`, handler((request) => comments.settleCard(owner(request), request.params.card, String(request.body?.outcome || ""), person(request))));
   router.post(`${P}/cards/:card/tab-closed`, handler((request) => comments.confirmTabClosed(owner(request), request.params.card, person(request))));
