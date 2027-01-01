@@ -377,7 +377,7 @@ export function useTerminalSocket({
         ws.send(JSON.stringify({ type: "resize", cols: terminal.cols, rows: terminal.rows }));
         ws.send(JSON.stringify({ type: "view", hidden: hiddenRef.current }));
         const now = Date.now();
-        for (const item of outbox.items) { item.sentAt = now; ws.send(item.raw); }
+        for (const item of outbox.items) { if (item.isHeld) continue; item.sentAt = now; ws.send(item.raw); }
         if (!captureMode && !coarsePointer && document.activeElement !== keyboardRef.current) terminal.focus();
       });
       ws.addEventListener("message", (event) => { if (socketRef.current === ws) handleMessage(event); });

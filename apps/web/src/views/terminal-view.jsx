@@ -49,6 +49,7 @@ import "./conversation-phone-header.css";
 import { usePhone } from "../use-phone.js";
 import { lacksAppSockets } from "../native-mobile.js";
 import { serverTypesOnce } from "../server-types-once.js";
+import { rescueOutbox } from "../outbox-rescue.js";
 import { PhoneKeyBar, nextModifier } from "../terminal/phone-keys.jsx";
 import "../terminal/phone-keys.css";
 import { ContextControl, ContextPanel, contextLeft } from "./terminal/context-control.jsx";
@@ -199,23 +200,9 @@ export function LoadedTerminalView({ session, sessions, projects = [], onOpenMap
   useEffect(() => {
     const box = outboxRef.current;
     if (!isSocketDown || !postMessage || box?.session !== session.id) return;
-    for (const item of box.items) {
-      const message = JSON.parse(item.raw);
-      if (message.type !== "submit" || !message.submitId || item.isPosting) continue;
-      item.isPosting = true;
-      // One already handed to the socket goes again only to a server that knows not to type it twice.
-      // No answer or a refusal: it stays queued, and is tried again even if no network event says so.
-      const later = () => { item.isPosting = false; clearTimeout(rescueTimer.current); rescueTimer.current = setTimeout(() => setRescueTurn((turn) => turn + 1), RESCUE_RETRY_MS); };
-      Promise.resolve(item.sentAt ? serverTypesOnce() : true)
-        .then(async (once) => {
-          if (once === null) { later(); return; }
-          // A server too old: left for the live link.
-          if (!once) { item.isPosting = false; return; }
-          await postMessage(message.data, message.submitId, { steer: message.steer });
-          const at = box.items.indexOf(item); if (at >= 0) box.items.splice(at, 1); setQueued(box.items.length);
-        })
-        .catch(later);
-    }
+    // No answer or a refusal is tried again even if no network event says so.
+    const later = () => { clearTimeout(rescueTimer.current); rescueTimer.current = setTimeout(() => setRescueTurn((turn) => turn + 1), RESCUE_RETRY_MS); };
+    void rescueOutbox(box, { post: postMessage, typesOnce: serverTypesOnce, later, changed: setQueued, release: (item) => sendQueuedRef.current(item.raw, item) });
   }, [isSocketDown, postMessage, session.id, rescueTurn]);
 
   useEffect(() => {
