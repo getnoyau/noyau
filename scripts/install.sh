@@ -408,7 +408,7 @@ CHOSEN=""
 choose() { # choose <setting> <value>: writes it, and notes it when it is not what Noyau already runs with
   [ "$(noyau_cli config get "$1")" = "$2" ] || CHOSEN="$CHOSEN${CHOSEN:+,}$1"
   local answer
-  answer="$(noyau_cli config set "$1" "$2" --no-restart)" || die "$1 $2 was not saved${answer:+: $answer} Fix this, then run the installer again."
+  answer="$(noyau_cli config set "$1" "$2" --no-restart)" || die "$1 $2 was not saved.${answer:+ $answer} Fix this, then run the installer again."
 }
 if [ "$DRY_RUN" = 0 ]; then
   # A reinstall stays on the data folder of the service, unless another place is asked for.

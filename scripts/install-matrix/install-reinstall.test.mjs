@@ -122,7 +122,7 @@ test("a setting that Noyau refuses stops the installer with the reason", async (
   // The port is taken after the check: here the check sees nothing.
   const { code, errors } = await runNetworkPart(t, { settings, variables: { PORT: taken }, before: "port_used() { return 1; }" });
   assert.equal(code, 1);
-  assert.match(errors, new RegExp(`port ${taken} was not saved.*already in use`, "i"));
+  assert.match(errors, new RegExp(`port ${taken} was not saved\\. .*already in use`, "i"));
 });
 
 test("the installer never stops without a word", async () => {
