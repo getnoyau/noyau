@@ -1,6 +1,0 @@
-{
-  "kind": "patch",
-  "en": [
-    "Noyau no longer says a tab could not be closed when the screen was locked or the tab was already gone."
-  ]
-}
