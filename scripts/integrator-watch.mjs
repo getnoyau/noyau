@@ -7,7 +7,7 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { dependencyHash } from "./deploy-live.mjs";
+import { dependencyHash } from "./dependency-hash.mjs";
 import { isMainScript } from "./main-script.mjs";
 
 const MINUTE_MS = 60_000;
