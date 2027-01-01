@@ -101,7 +101,14 @@ BIN_DIR="$HOME/.local/bin"
 
 say() { printf '\033[1m==> %s\033[0m\n' "$*"; }
 warn() { printf 'Warning: %s\n' "$*" >&2; }
-die() { printf 'Error: %s\n' "$*" >&2; exit 1; }
+EXPLAINED=0
+die() { EXPLAINED=1; printf 'Error: %s\n' "$*" >&2; exit 1; }
+# "set -e" stops at a failed command without a word: name that command. Above 128 a signal stopped us, usually Ctrl-C.
+on_exit() {
+  if [ "$1" = 0 ] || [ "$1" -gt 128 ] || [ "$EXPLAINED" = 1 ]; then return 0; fi
+  printf 'Error: the installation stopped (code %s) at: %s\n' "$1" "$2" >&2
+}
+trap 'on_exit "$?" "$BASH_COMMAND"' EXIT
 run() {
   if [ "$DRY_RUN" = 1 ]; then printf '+ %s\n' "$*"; else "$@"; fi
 }
@@ -385,15 +392,23 @@ ask() { # ask <question> <default> -> answer
   read -r answer </dev/tty || answer=""
   printf '%s' "${answer:-$2}"
 }
-port_used() { (exec 3<>"/dev/tcp/127.0.0.1/$1") 2>/dev/null; }
+port_answers() { (exec 3<>"/dev/tcp/127.0.0.1/$1") 2>/dev/null; }
+port_held() { "$NODE_BIN" -e 'const s = require("net").createServer(); s.once("error", (e) => process.exit(e.code === "EADDRINUSE" ? 0 : 1)); s.listen(Number(process.argv[1]), process.argv[2], () => process.exit(1))' "$1" "$HOST_ADDR" 2>/dev/null; }
+# A new port must also be one Noyau can listen on, as "config set" requires: a port can be held without answering on 127.0.0.1.
+port_used() {
+  if port_answers "$1"; then return 0; fi
+  case "$1" in "$CURRENT_PORT"|"$CURRENT_HTTPS_PORT") return 1 ;; esac
+  port_held "$1"
+}
 # -L: a running Noyau answers plain HTTP with a 308 to HTTPS on the same port.
-port_is_noyau() { curl -fsSkL --max-time 3 "http://127.0.0.1:$1/api/auth/profiles" 2>/dev/null | grep -q '"profiles"\|setupNeeded'; }
-free_port() { local candidate=$(( $1 + 1 )); while [ "$candidate" -lt $(( $1 + 50 )) ]; do if [ "$candidate" != "$2" ] && ! port_used "$candidate"; then echo "$candidate"; return; fi; candidate=$(( candidate + 1 )); done; }
+port_is_noyau() { local page; page="$(curl -fsSkL --max-time 3 "http://127.0.0.1:$1/api/auth/profiles" 2>/dev/null)" || return 1; case "$page" in *'"profiles"'*|*setupNeeded*) return 0 ;; esac; return 1; }
+free_port() { local candidate=$(( $1 + 1 )); while [ "$candidate" -lt $(( $1 + 50 )) ] && [ "$candidate" -le 65535 ]; do if [ "$candidate" != "$2" ] && ! port_used "$candidate"; then echo "$candidate"; return; fi; candidate=$(( candidate + 1 )); done; }
 # Settings chosen now: a variable for them in the service file would win over server.json, so "service install" removes it.
 CHOSEN=""
 choose() { # choose <setting> <value>: writes it, and notes it when it is not what Noyau already runs with
   [ "$(noyau_cli config get "$1")" = "$2" ] || CHOSEN="$CHOSEN${CHOSEN:+,}$1"
-  noyau_cli config set "$1" "$2" --no-restart >/dev/null
+  local answer
+  answer="$(noyau_cli config set "$1" "$2" --no-restart)" || die "$1 $2 was not saved${answer:+: $answer} Fix this, then run the installer again."
 }
 if [ "$DRY_RUN" = 0 ]; then
   # A reinstall stays on the data folder of the service, unless another place is asked for.
@@ -457,6 +472,7 @@ if [ "$WITH_SERVICE" = 1 ]; then
       say "Enabling systemd in WSL (/etc/wsl.conf)"
       printf '[boot]\nsystemd=true\n' | $SUDO tee -a /etc/wsl.conf >/dev/null
       warn "restart WSL (\"wsl --shutdown\" from Windows), then run this script again."
+      EXPLAINED=1
       exit "$EXIT_WSL_RESTART"
     fi
     warn "systemd --user unavailable (container, session without systemd): Noyau starts in the background, without automatic restart."
