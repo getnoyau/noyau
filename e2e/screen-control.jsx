@@ -14,7 +14,7 @@ import "../apps/web/src/projects-workspace.css";
 async function api(path, options = {}) {
   const response = await fetch(path, { ...options, headers: { ...(options.headers || {}), "content-type": "application/json" } });
   const body = await response.json().catch(() => ({}));
-  if (!response.ok) throw Object.assign(new Error(body.error || `Error ${response.status}`), { status: response.status });
+  if (!response.ok) throw Object.assign(new Error(body.error || `Error ${response.status}`), { status: response.status, body });
   return body;
 }
 

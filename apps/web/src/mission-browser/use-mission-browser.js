@@ -166,7 +166,7 @@ export function useMissionBrowser({ api, sessionId, path = "/browser" }) {
       setTapNote("");
       return result;
     } catch (failure) {
-      if (failure.code === "consent") setTapNote(tr("screenControl.macDialog"));
+      if (failure.body?.code === "consent") setTapNote(tr("screenControl.macDialog"));
       else if (failure.status === 503) setIsUnavailable(true);
       else setError(failure.message);
       return null;
