@@ -114,11 +114,14 @@ test("the person's tab in front is never closed: the agent's behind it closes, a
   assert.equal(state.active, 0);
 });
 
-test("a second address on the same site goes into the agent's tab", async (t) => {
-  const { open, urls } = await setup(t);
+test("a second address on the same site opens its own tab: two opened, two closed", async (t) => {
+  const { manager, state, open, urls } = await setup(t);
   await open("https://a.example/1");
   await open("https://a.example/2");
-  assert.deepEqual(urls(), [MINE, "https://a.example/2"]);
+  assert.deepEqual(urls(), [MINE, "https://a.example/1", "https://a.example/2"]);
+  assert.deepEqual(state.pressed, []);
+  await manager.release(A);
+  assert.deepEqual(urls(), [MINE]);
 });
 
 test("a page that asks to stay is answered Escape and kept", async (t) => {
@@ -181,19 +184,6 @@ const journal = async (manager) => {
   await manager.logOf("tidy").queue;
   return (await fs.readFile(path.join(manager.root, "tidy.jsonl"), "utf8")).trim().split("\n").map((line) => JSON.parse(line));
 };
-
-test("a person who takes the screen while the agent goes back to its tab stops the opening", async (t) => {
-  const { state, open, urls } = await setup(t);
-  await open("https://a.example/1");
-  // Past the grace given to the person's hand.
-  await new Promise((resolve) => { setTimeout(resolve, 20); });
-  state.takenAt = "Meta+l";
-  state.typed = "";
-  await assert.rejects(open("https://a.example/2"), /taken over/);
-  assert.deepEqual(urls(), [MINE, "https://a.example/1"]);
-  assert.equal(state.typed, "");
-  assert.equal(state.pressed.includes("Enter"), false);
-});
 
 test("a page that was already in front, or whose title another tab has, is never closed", async (t) => {
   const first = await setup(t);
@@ -479,4 +469,44 @@ test("a page that stays and changed its title is still announced and still in th
     assert.deepEqual(windows.map((entry) => [entry.url, entry.title]), [[THREE[0], `Title of ${THREE[0]}`]], name);
     assert.deepEqual((await journal(manager)).map((line) => line.action), ["kept"], name);
   }
+});
+
+// Two sessions back to back: the server releases one without waiting, and the next one asks for the screen at once.
+test("the next session waits for the tidy to end, and only then acts", async (t) => {
+  const { manager, state, open, urls } = await setup(t);
+  for (const url of THREE) await open(url);
+  const released = manager.release(A);
+  const next = await manager.acquire("noyau-agent-b");
+  assert.deepEqual(urls(), [MINE]);
+  const pressed = state.pressed.length;
+  await next.act("agent", { type: "press", key: "Tab" });
+  assert.deepEqual(state.pressed.slice(pressed), ["Tab"]);
+  assert.deepEqual(await released, { closed: true });
+});
+
+test("a tidy that lasts too long stops and leaves the screen to the next session", async (t) => {
+  const made = computer();
+  const { readDocument } = made.driver;
+  let isSlow = false;
+  made.driver.readDocument = async () => {
+    if (isSlow) await new Promise((resolve) => { setTimeout(resolve, 60); });
+    return readDocument();
+  };
+  const { manager, state, open, urls } = await setup(t, { made });
+  manager.tidyWaitMs = 20;
+  await open(THREE[0]);
+  isSlow = true;
+  const released = manager.release(A);
+  await manager.acquire("noyau-agent-b");
+  assert.equal(state.pressed.includes("Meta+w"), false);
+  assert.equal(urls().length, 2);
+  assert.match((await released).note, /stays open/);
+});
+
+test("the server's account check keeps its tabs", async (t) => {
+  const { manager, urls } = await setup(t);
+  const check = await manager.acquire("noyau-check-1f2e");
+  await check.act("agent", { type: "open", url: THREE[0] });
+  await manager.release("noyau-check-1f2e");
+  assert.deepEqual(urls(), [MINE, THREE[0]]);
 });

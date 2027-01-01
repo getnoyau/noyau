@@ -357,7 +357,9 @@ export class ScreenSession {
     if (isKeeping) { await this.noted("keep"); return ""; }
     if (this.mode === "supervised" && !this.planApproved) return leftOpenNote(await this.tidy.leave("noPlan"));
     const turn = this.turn;
-    const check = () => { if (this.turn !== turn || this.isClosed) throw httpError(TAKEN_OVER, 409); };
+    this.isTidyOver = false;
+    // Also stops when another session has waited long enough for the screen.
+    const check = () => { if (this.turn !== turn || this.isClosed || this.isTidyOver) throw httpError(TAKEN_OVER, 409); };
     const reasons = await this.tidy.close(await this.tidy.mine(), check).catch((error) => { console.warn(`[screen-control] tidy of ${this.sessionId}: ${error.message}`); return null; });
     return leftOpenNote(reasons || (await this.tidy.mine()).map(() => "unseen"));
   }
@@ -862,11 +864,8 @@ export class ScreenSession {
       // Noyau's own windows beside a page are closed by the flow that opens them.
       const isOwn = !action.isNewWindow && !action.skipsEffect;
       const url = String(action.url || "");
-      const isBack = isOwn && !browser && await this.noted("goBack", url, check);
-      // noted() swallows what tidying throws: a person who took the screen meanwhile still stops the action.
-      check();
-      if (isBack) return { action: "open", fields: { site: new URL(url).origin } };
       const before = isOwn ? await this.noted("front") : null;
+      // noted() swallows what tidying throws: a person who took the screen meanwhile still stops the action.
       check();
       const since = this.now();
       const site = await this.openPage(url, browser, { isNewWindow: action.isNewWindow === true });

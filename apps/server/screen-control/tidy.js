@@ -77,21 +77,6 @@ export class Tidy {
     return entry ? { entry, front } : null;
   }
 
-  // Goes back to the agent's own tab when it is the one in front on this site: the address is typed in its bar.
-  async goBack(url, check) {
-    const at = await this.entryInFront();
-    if (!at || !sameSite(at.entry.url, url) || at.entry.hasTyped || at.entry.isKept || at.entry.isAsked || at.entry.isDoubtful || !(await this.isOwnTab(at.entry, at.front.title))) return false;
-    check();
-    await this.driver.press(this.chord("l"));
-    check();
-    await this.driver.type(url, check);
-    check();
-    await this.driver.press("Enter");
-    const shown = await this.settled((front) => front.url !== at.entry.url || url === at.entry.url);
-    if (shown) await this.ledger.update(at.entry.id, { url: shown.url, title: shown.title });
-    return true;
-  }
-
   chord(key) { return `${this.driver.id === "macos" ? "Meta" : "Control"}+${key}`; }
 
   // The front page once it reads the same twice; null when it never does. A window still titled after the browser is
