@@ -9,6 +9,7 @@ Finished work reaches `main` without waiting for unfinished work, several branch
 1. Leave `package.json`, `package-lock.json` and `apps/site/changelog.mjs` alone. Add a fragment: `node scripts/changelog-fragments.mjs new --kind patch|minor|major "What changes for users."` (`changelog.d/README.md`).
 2. Run the spec of the screen you changed, if it has one, in a light run (`docs/test-vm.md`), and name it with its result.
 3. `npm run ready`, on the Mac, on the final commit ("The quick checks", below); push, and send the SHA to the integrator with its last line. Leave the complete `npm test` to the gate, which runs it anyway. Sensitive work (list in `AGENTS.md`, Review) goes to the coordinator first.
+   Then `node scripts/integrator-watch.mjs ready <branch>` (below).
 4. Merged: your commits are on main under new SHAs and the remote branch is deleted; start the next work from `origin/main`. Ejected: you get the reason; fix, push, ask to be queued again.
 
 A branch older than the queue, which bumped the version itself, needs no change: its version is ignored and its English notes become the fragment.
@@ -41,6 +42,10 @@ The result is kept for the exact commit, in `~/.local/state/noyau-merge-queue/re
 | `node scripts/merge-queue.mjs add <branch> --agent <author>` | Queue the approved head, once `npm run ready` is green on it. A later push is not taken: add it again. A run under way takes it next. |
 | `node scripts/merge-queue.mjs run` | When none is under way: land every waiting branch, then those added meanwhile, until nothing waits. `--dry-run` gates the batch and pushes nothing. `--full-e2e` runs the e2e and the site even when a proof covers them, also in a dry run. |
 | `node scripts/merge-queue.mjs status` / `remove <branch>` | Waiting branches and last results / take one out. |
+
+### When the integrator does not answer
+
+`suites.mjs watch`, a permanent service, looks every minute at two delays: a branch marked `ready` or queued while the CI machine runs no proof and no gate, and a version on main that is not in service. In service means that the live folder is on main and that no file the server loads changed since its process started: an interface needs no restart, and a version of texts alone is never late. An installation is not late either within an hour of the last restart when it needs one, nor for 15 minutes after `integrator-watch.mjs hold`, which announces a vault session. A reading that fails alerts nobody. After 10 minutes the coordinator gets a message and may run the queue and install in the integrator's place. After 20 the founder gets a question in the Missions view, board `integration`, which does not go through the agents' messages. Each is told once. `~/.config/noyau/suites.json` names the coordinator: `"coordinator": "<agent id>"`.
 
 The review stays manual (diff and commit bodies go public), and so do the public push and its CI.
 

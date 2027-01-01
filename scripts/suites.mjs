@@ -9,6 +9,7 @@ import path from "node:path";
 import { asBatchRun, asLightRun, withMachineLock } from "./machine-lock.mjs";
 import { isRunning } from "./suites-vm.mjs";
 import { runTied } from "./tied-process.mjs";
+import { watchIntegrator } from "./integrator-watch.mjs";
 import { agentsForBranch, connectSeconds, failureKeys, formatStatusLine, formatSummary, INTEGRATE_PREFIX, MAIN_BRANCH, parseLsRemote, parseWorktreeList } from "./suites-queue.mjs";
 
 const REPO_ROOT = path.resolve(import.meta.dirname, "..");
@@ -125,6 +126,7 @@ async function watch(...watchArgs) {
     } catch (error) {
       log(`poll failed: ${error.message.split("\n")[0]}`);
     }
+    await watchIntegrator({ coordinator: CONFIG.coordinator, log }).catch((error) => log(`integrator watch failed: ${error.message.split("\n")[0]}`));
     await new Promise((resolve) => setTimeout(resolve, intervalMs));
   }
 }
