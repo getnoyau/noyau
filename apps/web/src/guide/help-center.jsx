@@ -7,6 +7,7 @@ import { GUIDE_CHANGED_EVENT, HELP_EVENT, TOUR_EVENT, autoTour, checklist, filte
 import { checklistCopy, helpTopics } from "./guide-content.js";
 import { TourHost, startTour } from "./tour.jsx";
 import "./guide.css";
+import { nativeDemoActive } from "../native-store.js";
 
 export const openHelp = () => window.dispatchEvent(new Event(HELP_EVENT));
 export const openSetup = (step) => window.dispatchEvent(new CustomEvent("noyau:open-setup", { detail: { step: step || null } }));
@@ -120,7 +121,7 @@ export function GuideHost({ api, setupCompleted, view, projects, sessions, prepa
   useEffect(() => {
     if (started.current || setupCompleted == null || view === "setup") return undefined;
     started.current = true;
-    const id = autoTour({ search: location.search, setupCompleted, guide: readGuide(localStorage), webdriver: navigator.webdriver });
+    const id = autoTour({ search: location.search, setupCompleted, guide: readGuide(localStorage), webdriver: navigator.webdriver, hasOwnTour: nativeDemoActive() });
     if (!id) return undefined;
     let cancelled = false;
     let timer = null;

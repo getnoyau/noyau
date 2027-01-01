@@ -52,6 +52,7 @@ test("guide state persists and auto start happens only once", () => {
   assert.equal(autoTour({ setupCompleted: true, guide: readGuide(storage) }), null);
   assert.equal(autoTour({ setupCompleted: false, guide: {} }), null);
   assert.equal(autoTour({ setupCompleted: true, guide: {}, webdriver: true }), null);
+  assert.equal(autoTour({ setupCompleted: true, guide: {}, hasOwnTour: true }), null);
   assert.equal(autoTour({ search: "?demo=1&tour=welcome", webdriver: true, guide: { tourSeen: true } }), "welcome");
   const broken = { getItem: () => "{oups", setItem: () => { throw new Error("plein"); } };
   assert.deepEqual(readGuide(broken), {});

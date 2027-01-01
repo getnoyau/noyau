@@ -97,10 +97,11 @@ export function writeGuide(storage, patch) {
 }
 
 // Tour offered only once, after onboarding; never under an automated browser, unless ?tour= is explicit.
-export function autoTour({ search = "", setupCompleted, guide = {}, webdriver = false }) {
+// The phone app's demo runs its own tour (demo/demo-tour.js): a second one would cover it.
+export function autoTour({ search = "", setupCompleted, guide = {}, webdriver = false, hasOwnTour = false }) {
   const forced = new URLSearchParams(search).get("tour");
   if (forced) return forced;
-  if (webdriver || setupCompleted === false) return null;
+  if (hasOwnTour || webdriver || setupCompleted === false) return null;
   return guide.tourSeen ? null : "welcome";
 }
 
