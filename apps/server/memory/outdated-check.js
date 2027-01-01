@@ -35,19 +35,21 @@ const correctionRequest = (found) => [
 ].join("\n");
 
 export class OutdatedCheck {
-  /** sent: when each folder was last written to, { get, set }. isAwake(session): an agent at work, not a sleeping one. */
-  constructor({ facts, folderOf, isAwake = () => true, list, send, sent, now = () => Date.now() }) {
-    Object.assign(this, { facts, folderOf, isAwake, list, send, sent, now });
+  /** sent: when each folder was last written to, { get, set }. workedAt(session): when the agent last worked, null when unknown. */
+  constructor({ facts, folderOf, workedAt, list, send, sent, now = () => Date.now() }) {
+    Object.assign(this, { facts, folderOf, workedAt, list, send, sent, now });
   }
 
-  // Projects where an agent worked in the last day, each with its most recent agent. The others wait: nobody reads their facts.
+  // Projects where an agent worked in the last day, asleep since or not, each with the last one that did. tmux's own date is not
+  // used: it says when a terminal was opened.
   async projectsAtWork() {
     const found = new Map();
     for (const session of await this.list()) {
-      if (!session.projectId || session.assistant === "shell" || !this.isAwake(session)) continue;
-      if (!(this.now() - Date.parse(session.activityAt) < DAY_MS)) continue;
+      if (!session.projectId || session.assistant === "shell") continue;
+      const at = Date.parse(this.workedAt(session) || "");
+      if (!(this.now() - at < DAY_MS)) continue;
       const known = found.get(session.projectId);
-      if (!known || session.activityAt > known.activityAt) found.set(session.projectId, session);
+      if (!known || at > known.at) found.set(session.projectId, { at, session });
     }
     return found;
   }
@@ -69,7 +71,7 @@ export class OutdatedCheck {
   }
 
   async run() {
-    for (const [projectId, session] of await this.projectsAtWork()) {
+    for (const [projectId, { session }] of await this.projectsAtWork()) {
       await this.checkProject(projectId, session).catch((error) => console.warn(`[memory-check] ${projectId}: ${error.message}`));
     }
   }

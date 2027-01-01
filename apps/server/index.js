@@ -4566,7 +4566,7 @@ setInterval(() => { threads.sweep().catch((error) => console.warn(`[fils] balaya
 app.use(engineRoutes({ engineProviders, engineUpdates, isAdminRequest, outdatedAgents, relaunchBlocker, relaunchAgent }));
 
 outgoing.start("memory-check", () => new OutdatedCheck({
-  facts: projectFacts, folderOf: (projectId) => projects.get(projectId)?.rootPath || null, list: () => tmux.list(), isAwake: ({ id }) => !store.get(id)?.hibernatedAt,
+  facts: projectFacts, folderOf: (projectId) => projects.get(projectId)?.rootPath || null, list: () => tmux.list(), workedAt: ({ id }) => store.get(id)?.workedAt || null,
   send: (session, message) => agentCommunication.send(session.id, { message, callerName: "Noyau" }),
   sent: { get: () => featureStore.get("agentsMdRefresh"), set: (value) => featureStore.set("agentsMdRefresh", value) },
 }).start());

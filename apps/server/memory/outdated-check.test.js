@@ -39,11 +39,11 @@ async function fixture(t) {
   git("rm", "-q", "scripts/old.sh");
   await commit("scripts/new.sh", "new", "replace the script");
   const facts = new ProjectFacts({ root: path.join(directory, "facts") });
-  const sessions = [{ id: "noyau-a", projectId: "p1", assistant: "antigravity", activityAt: new Date().toISOString() }];
+  const sessions = [{ id: "noyau-a", projectId: "p1", assistant: "antigravity", activityAt: "2020-01-01T00:00:00Z", workedAt: new Date().toISOString() }];
   const messages = [];
   let sent = {};
   const check = new OutdatedCheck({
-    facts, folderOf: () => root, isAwake: (session) => !session.isAsleep, list: async () => sessions,
+    facts, folderOf: () => root, workedAt: (session) => session.workedAt, list: async () => sessions,
     send: async (session, text) => { messages.push([session.id, text]); }, sent: { get: () => sent, set: async (value) => { sent = value; } },
   });
   return { check, facts, landed, messages, root, sessions };
@@ -67,12 +67,14 @@ test("a deleted file and a merged change are marked; what is open, elsewhere or 
   assert.doesNotMatch(messages[0][1], /AGENTS\.md:2/);
 });
 
-test("a sleeping project or a folder without Git marks nothing", async (t) => {
+test("a project nobody worked on or a folder without Git marks nothing", async (t) => {
   const { check, facts, messages, root, sessions } = await fixture(t);
   await facts.set("p1", { key: "deleted", text: "Copy the database with scripts/old.sh." }, agent);
-  sessions[0].isAsleep = true;
+  // A terminal opened today is not work.
+  Object.assign(sessions[0], { activityAt: new Date().toISOString(), workedAt: new Date(Date.now() - 2 * 86_400_000).toISOString() });
   await check.run();
-  sessions[0].isAsleep = false;
+  assert.equal((await facts.list("p1", "owner"))[0].status, "current");
+  sessions[0].workedAt = new Date().toISOString();
   await fs.rename(path.join(root, ".git"), path.join(root, "git-away"));
   await check.run();
   assert.equal((await facts.list("p1", "owner"))[0].status, "current");
