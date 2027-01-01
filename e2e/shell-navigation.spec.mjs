@@ -43,7 +43,7 @@ test("a person chooses the views of the sidebar, and the agents keep their place
   expect(await agentsTop()).toBe(before);
   await edit.getByRole("button", { name: "Garder « Missions » dans la barre latérale" }).click();
   await edit.getByRole("button", { name: "Garder « Accueil » dans la barre latérale" }).click();
-  await edit.getByRole("button", { name: "Déplacer Missions" }).press("ArrowUp");
+  await edit.getByRole("button", { name: "Déplacer « Missions »" }).press("ArrowUp");
   await edit.getByRole("radio", { name: "Icônes" }).click();
   await page.keyboard.press("Escape");
   await expect(edit).toBeHidden();

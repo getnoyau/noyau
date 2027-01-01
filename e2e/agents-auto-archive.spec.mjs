@@ -55,7 +55,7 @@ test("the setting is kept by the account, the archived list says why, and a draf
       const { context, page } = await open(width, height, "/?lang=en");
       if (width < 760) await page.locator('.workspace-dock button[aria-label^="Agents"]').click();
       else {
-        await page.getByRole("navigation", { name: "Views" }).getByRole("button").click();
+        await page.getByRole("button", { name: "Agent filters" }).click();
         await page.getByRole("menuitem", { name: "Archived agents" }).click();
       }
       const list = page.locator(width < 760 ? ".agent-archives" : ".agent-archives.is-flat").filter({ visible: true }).first();
