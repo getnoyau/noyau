@@ -4,7 +4,7 @@ import { pendingAfterRefresh } from "../../../../packages/shared/pending-prompts
 import { newMessageCount } from "../../../../packages/shared/resync.js";
 import { countFreshChecks } from "../../../../packages/shared/submit-watch.js";
 import { tr } from "../i18n.js";
-import { QUIET_MS } from "../link-notice.js";
+import { ALARM_AFTER_MS } from "../link-notice.js";
 import { activeIds, createRunningWatch, remember, withLatest } from "./running-watch.js";
 import {
   FEED_PAGE,
@@ -197,8 +197,8 @@ export function useConversationFeed({ session, api, scrollRef, stickRef, answere
         failures += 1;
         failingSinceMs ||= Date.now();
         const isTimeout = reason?.name === "TimeoutError" || reason?.name === "AbortError" || /timed out|aborted/i.test(reason?.message || "");
-        // A restart refuses every read at once: it gets the same silence as the word of the header.
-        const isQuiet = reason?.network && Date.now() - failingSinceMs < QUIET_MS;
+        // A restart refuses every read at once: red waits as long here as for the word of the header.
+        const isQuiet = reason?.network && Date.now() - failingSinceMs < ALARM_AFTER_MS;
         if (isAlive && failures >= FAILURES_BEFORE_ERROR && !isQuiet) {
           setError(isTimeout ? tr("conversation.slowConnectionConversationUpdatesSoon") : reason.message);
         }
