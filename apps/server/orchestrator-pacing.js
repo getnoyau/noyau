@@ -50,11 +50,16 @@ function resetOf(quota, reserve) {
   return times.length ? Math.max(...times) : null;
 }
 
+// Every quota an engine can draw on: its usual account, then the other connected ones.
+export function accountQuotas(quotas, engine, model) {
+  const primary = engine === "antigravity" ? antigravityFamily(quotas?.[engine], model) : quotas?.[engine];
+  return [primary, ...(quotas?.[ACCOUNTS[engine]] || []).filter((account) => account?.connected !== false && !account?.duplicateOf).map((account) => account.quota)].filter(Boolean);
+}
+
 // Capacity of one engine over all its connected accounts: the quota switch moves an agent to the roomiest one.
 export function engineCapacity(quotas, engine, { model, now = Date.now(), reservePercent = PACING.reservePercent } = {}) {
   if (!QUOTA_ENGINES.includes(engine)) return { engine, available: true, known: false, remainingPercent: null, resetsAt: null };
-  const primary = engine === "antigravity" ? antigravityFamily(quotas?.[engine], model) : quotas?.[engine];
-  const candidates = [primary, ...(quotas?.[ACCOUNTS[engine]] || []).filter((account) => account?.connected !== false && !account?.duplicateOf).map((account) => account.quota)].filter(Boolean);
+  const candidates = accountQuotas(quotas, engine, model);
   // A reading up to 6 h old still says whether a window ran dry: overnight, pollers slow down.
   const recent = (quota) => { const updated = Date.parse(quota.updatedAt || ""); return Number.isFinite(updated) && now - updated <= 6 * 3_600_000; };
   const confirmed = candidates.filter((quota) => quotaWindows(quota).length && recent(quota));

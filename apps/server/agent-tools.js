@@ -64,6 +64,8 @@ export class AgentCommunicationService {
     this.outsideInputOf = null;
     /** @type {((sessionId: string, details: any) => Promise<any>) | null} archives then stops (SessionReset.archive), set by the server */
     this.closeAgent = null;
+    /** @type {import("./agent-count/trial.js").AgentCountTrial | null} notes what Noyau would have decided, set by the server */
+    this.countTrial = null;
     /** @type {import("./sessions/agent-revival.js").AgentRevival | null} */
     this.revival = null;
     // modelCatalog(engine) -> { models }: the engine's real model list, so an agent cannot launch an invented model.
@@ -247,6 +249,9 @@ export class AgentCommunicationService {
 
     const sender = this.sender(callerSessionId, callerName);
     const isOtherProject = sender.isAgent && sender.projectId !== (target.projectId || null);
+    if (sender.isAgent && callerSessionId && !byPerson && target.projectId && target.assistant !== "shell") {
+      this.countTrial?.observe({ kind: "message", projectId: target.projectId, profileId, callerSessionId, engine: target.assistant, agentId: target.sessionId, text })(target.sessionId);
+    }
     const formatted = `[Message inter-agent de « ${sender.title} »]:\n${isOtherProject ? `${OTHER_PROJECT_NOTICE}\n` : ""}${text}`;
     const answer = () => ({
       success: true,
@@ -537,6 +542,8 @@ export class AgentCommunicationService {
       // Its consumption counts toward the cap of the mission that created it.
       ...(caller?.missionParent || missionActive(caller?.autonomy) ? { missionParent: caller.missionParent || callerSessionId } : {}),
     });
+    const noteCreated = caller && callerSessionId && targetProjectId && prompt
+      ? this.countTrial?.observe({ kind: "create", projectId: targetProjectId, profileId, callerSessionId, engine: targetAssistant, text: String(prompt) }) : null;
     let session = await launch();
     // Answer only once the CLI really runs, or died: a dead launch is never reported as a success.
     let outcome = this.tmux.launchOutcome ? await this.tmux.launchOutcome(session.id) : null;
@@ -551,6 +558,7 @@ export class AgentCommunicationService {
       session = await launch();
       outcome = this.tmux.launchOutcome ? await this.tmux.launchOutcome(session.id) : null;
     }
+    if (!outcome?.failed) noteCreated?.(session.id);
     const launchError = outcome?.failed ? { engine: session.assistant, message: outcome.error } : null;
     if (isolated && this.projectSetup) {
       this.projectSetup.adopt(isolated.scope, session.id);

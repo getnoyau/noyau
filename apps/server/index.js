@@ -94,6 +94,7 @@ import { agentMemoryRoutes } from "./routes/agent-memory.js";
 import { projectMemoryRoutes } from "./routes/project-memory.js";
 import { FactProposals } from "./memory/fact-proposals.js";
 import { factLine, isUsable, ProjectFacts } from "./memory/project-facts.js";
+import { createAgentCountTrial } from "./agent-count/trial-wiring.js";
 import { OutdatedCheck } from "./memory/outdated-check.js";
 import { createEvidenceCheck } from "./memory/fact-evidence.js";
 import { memoryBudgets } from "../../packages/shared/memory-levels.js";
@@ -4580,6 +4581,11 @@ outgoing.start("memory-check", () => new OutdatedCheck({
   send: (session, message) => agentCommunication.send(session.id, { message, callerName: "Noyau" }),
   sent: { get: () => featureStore.get("agentsMdRefresh"), set: (value) => featureStore.set("agentsMdRefresh", value) },
 }).start());
+agentCommunication.countTrial = createAgentCountTrial({
+  file: path.join(dataDir, "agent-count-trial.json"), agentCommunication, heavyReads, memoryGuard, projects, sessionVisible, sessionWritable, store, systemResources,
+  hostQuotas: (profileId) => quotaSwitchService.hostQuotas(profileId || primaryProfileId, providerState.get("codex")), transcriptFile: (entry) => agentTranscriptFile(entry, handover),
+});
+outgoing.start("agent-count-trial", () => agentCommunication.countTrial.start());
 outgoing.start("engine-maintenance", () => startEngineMaintenance({ claudeAccountHandover, engineUpdates, outdatedAgents, promptWatcher, relaunchAgent, store, tmux }));
 
 const historyFolders = createHistoryFolders({

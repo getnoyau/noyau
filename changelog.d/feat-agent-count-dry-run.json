@@ -1,0 +1,6 @@
+{
+  "kind": "patch",
+  "en": [
+    "Noyau can note, without acting on it, how many agents it would have started for each request. Off unless it is turned on for a trial."
+  ]
+}

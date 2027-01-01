@@ -40,6 +40,8 @@ const DATA = new Map([
   // Messages on their way: restored later, they would be sent to agents a second time.
   ["message-outbox.json", "never"],
   ["submitted-ids.json", "never"],
+  // Notes of a trial about the agents of this very machine.
+  ["agent-count-trial.json", "never"],
   // What macOS allowed on this very machine: another one has its own answers.
   ["mac-permissions.json", "never"],
   // Pairings, their tokens and keys, and the copies received from other Noyau: never in a copy, so that a restore cannot
