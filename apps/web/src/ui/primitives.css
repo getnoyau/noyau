@@ -18,7 +18,9 @@
 .nyp-danger:not(:disabled):hover { background: var(--ny-error-surface); }
 .nyp-button:disabled { opacity: .5; cursor: default; }
 .nyp-button.nyp-busy { opacity: .75; cursor: progress; }
-.nyp-spin { display: inline-flex; animation: nyp-rotate 800ms linear infinite; }
+/* The one turning mark (Spinner). The drawing turns, not its box: a box stretched by its button would turn off centre. */
+.nyp-spin { display: inline-grid; place-items: center; flex: none; line-height: 0; }
+.nyp-spin > svg { display: block; animation: nyp-rotate 900ms linear infinite; }
 @keyframes nyp-rotate { to { transform: rotate(360deg); } }
 .nyp-icon { padding: 0; width: var(--ny-control-md); color: var(--ny-text-muted); }
 .nyp-icon:not(:disabled):hover { color: var(--ny-text); }
@@ -159,7 +161,7 @@
   .nyp-switch::before { content: ""; position: absolute; inset: 50% auto auto 50%; width: var(--ny-touch-target); height: var(--ny-touch-target); transform: translate(-50%, -50%); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .nyp-spin { animation: none; }
+  .nyp-spin > svg { animation: none; }
 }
 .nyp-filepick { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ny-space-2); min-width: 0; }
 .nyp-filepick-name { min-width: 0; overflow: hidden; color: var(--ny-text-muted); font-size: var(--ny-text-sm); text-overflow: ellipsis; white-space: nowrap; }

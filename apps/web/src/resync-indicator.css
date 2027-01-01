@@ -10,7 +10,7 @@
   animation: ny-resync-pop 160ms ease forwards;
 }
 .agent-chat-resync.syncing .agent-chat-resync-pill { animation-delay: 800ms; }
-.agent-chat-resync-pill i { width: 10px; height: 10px; border-radius: 50%; border: 2px solid color-mix(in srgb, var(--ny-accent) 30%, transparent); border-top-color: var(--ny-accent); animation: ny-resync-spin .8s linear infinite; }
+.agent-chat-resync-pill i { width: 10px; height: 10px; border-radius: 50%; border: 2px solid color-mix(in srgb, var(--ny-accent) 30%, transparent); border-top-color: var(--ny-accent); animation: nyp-rotate .8s linear infinite; }
 .agent-chat-resync.done .agent-chat-resync-pill { color: var(--ny-text-muted); }
 /* A clickable pill is readable from its first frame: only its position animates, never its opacity. */
 .agent-chat-resync.new .agent-chat-resync-pill { opacity: 1; animation-name: ny-resync-drop; cursor: pointer; color: var(--ny-accent); border-color: color-mix(in srgb, var(--ny-accent) 40%, transparent); transition: background 140ms ease; }
@@ -20,7 +20,6 @@
 @keyframes ny-resync-pop { to { opacity: 1; transform: none; } }
 @keyframes ny-resync-drop { to { transform: none; } }
 @keyframes ny-resync-slide { from { transform: translateX(-100%); } to { transform: translateX(300%); } }
-@keyframes ny-resync-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) {
   .agent-chat-resync-bar::after { animation: none; width: 100%; opacity: .6; }
   .agent-chat-resync-pill i { animation: none; }

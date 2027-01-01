@@ -129,12 +129,11 @@
 /* Agent state as a ring: turning while it works, ring and dot when it waits, full ring when it just finished, small dot when idle. */
 .ny-sidebar .ny-agent-nav .ny-thread .ny-state-dot { box-sizing: border-box; width: var(--ny-space-3); height: var(--ny-space-3); clip-path: circle(3.5px); }
 .ny-sidebar .ny-agent-nav .ny-thread .ny-state-dot:is(.working, .waiting, .limited, .error, .done) { --ring: var(--ny-state-working); border: 2px solid var(--ring); background: transparent; clip-path: none; }
-.ny-sidebar .ny-agent-nav .ny-thread .ny-state-dot.working { border-color: color-mix(in srgb, var(--ring) 25%, transparent); border-top-color: var(--ring); border-right-color: var(--ring); animation: nysb-turn 1.2s linear infinite; }
+.ny-sidebar .ny-agent-nav .ny-thread .ny-state-dot.working { border-color: color-mix(in srgb, var(--ring) 25%, transparent); border-top-color: var(--ring); border-right-color: var(--ring); animation: nyp-rotate 1.2s linear infinite; }
 .ny-sidebar .ny-agent-nav .ny-thread .ny-state-dot.waiting { --ring: var(--ny-state-waiting); }
 .ny-sidebar .ny-agent-nav .ny-thread .ny-state-dot:is(.limited, .error) { --ring: var(--ny-state-error); }
 .ny-sidebar .ny-agent-nav .ny-thread .ny-state-dot:is(.waiting, .limited, .error) { background: radial-gradient(circle, var(--ring) 0 2px, transparent 2.5px); }
 .ny-sidebar .ny-agent-nav .ny-thread .ny-state-dot.done { --ring: var(--ny-state-available); }
-@keyframes nysb-turn { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .ny-sidebar .ny-agent-nav .ny-thread .ny-state-dot.working { animation: none; } }
 
 /* Titles, rows, counts and the gauge share the same left and right edges. */

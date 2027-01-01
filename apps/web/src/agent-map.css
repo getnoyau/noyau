@@ -80,8 +80,7 @@
 .amap-node.archived.dim { opacity: .15; }
 .amap-node:focus-visible .amap-hit { stroke: var(--am-agent); stroke-width: 1.5; }
 .amap-hit { fill: transparent; }
-.amap-selection { fill: none; stroke: var(--am-agent); stroke-width: 1.4; stroke-dasharray: 5 4; animation: amap-spin 12s linear infinite; transform-box: fill-box; transform-origin: center; }
-@keyframes amap-spin { to { transform: rotate(360deg); } }
+.amap-selection { fill: none; stroke: var(--am-agent); stroke-width: 1.4; stroke-dasharray: 5 4; animation: nyp-rotate 12s linear infinite; transform-box: fill-box; transform-origin: center; }
 .amap-pulse { fill: none; stroke-width: 2; animation: amap-pulse 2.2s ease-out infinite; transform-box: fill-box; transform-origin: center; }
 .amap-pulse.run { stroke: var(--am-run); }
 .amap-pulse.err { stroke: var(--am-err); }
@@ -363,8 +362,7 @@
 .amap-diff-body i.tone-module { background: var(--am-module); }
 .amap-diff-body i.tone-api { background: var(--am-api); }
 .amap-scan-progress { display: flex; align-items: center; gap: 10px; color: var(--am-run); font-size: 12.5px; margin: 10px 18px; }
-.amap-scan-progress i { width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--am-run); border-right-color: transparent; animation: amap-spin .8s linear infinite; }
-@keyframes amap-spin { to { transform: rotate(360deg); } }
+.amap-scan-progress i { width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--am-run); border-right-color: transparent; animation: nyp-rotate .8s linear infinite; }
 @media (max-width: 900px) {
   .amap-diff-kpis { grid-template-columns: repeat(2, 1fr); }
   .amap-explore { margin-left: 0; }

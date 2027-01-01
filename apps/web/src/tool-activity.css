@@ -8,7 +8,7 @@
 .tool-group-head { display: flex; align-items: center; gap: 6px; width: 100%; min-height: 28px; padding: 2px 4px 2px 0; border: 0; border-radius: var(--ny-radius-sm, 6px); background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .tool-group-head:focus-visible { outline: 2px solid var(--ny-accent); outline-offset: 1px; }
 .tool-chip { display: inline-flex; align-items: center; gap: 5px; height: 22px; padding: 0 8px; border: 1px solid var(--ny-border-subtle, var(--line)); border-radius: var(--ny-radius-sm, 6px); background: var(--ny-surface, transparent); color: var(--ny-text-muted, var(--muted)); font: 500 11px/1 var(--ny-font-mono, ui-monospace, SFMono-Regular, Menlo, monospace); white-space: nowrap; transition: border-color var(--ny-duration, 150ms); }
-.tool-chip-spin { width: 9px; height: 9px; border-radius: 50%; border: 1.5px solid var(--ny-state-working, var(--blue)); border-right-color: transparent; animation: tool-spin .8s linear infinite; }
+.tool-chip-spin { width: 9px; height: 9px; border-radius: 50%; border: 1.5px solid var(--ny-state-working, var(--blue)); border-right-color: transparent; animation: nyp-rotate .8s linear infinite; }
 .tool-group-delta { gap: 4px; font-variant-numeric: tabular-nums; }
 .tool-group-delta .add { color: var(--green); font-weight: 500; }
 .tool-group-delta .del { color: var(--ny-state-error, var(--red)); font-weight: 500; }
@@ -48,8 +48,7 @@
 .tool-run-said { flex: 1 1 0; font-family: var(--ny-font-mono); opacity: .8; }
 .tool-run-none { flex: 1 1 0; opacity: .7; }
 .tool-run-line.is-lost { overflow: hidden; color: var(--ny-state-waiting); text-overflow: ellipsis; }
-.tool-status.running i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; border: 2px solid var(--ny-state-working, var(--blue)); border-right-color: transparent; animation: tool-spin .8s linear infinite; vertical-align: -1px; }
-@keyframes tool-spin { to { transform: rotate(360deg); } }
+.tool-status.running i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; border: 2px solid var(--ny-state-working, var(--blue)); border-right-color: transparent; animation: nyp-rotate .8s linear infinite; vertical-align: -1px; }
 .tool-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 .tool-row.error .tool-row-main > svg { color: var(--ny-state-error, var(--red)); opacity: 1; }
 .tool-diff-btn { flex: none; border: 1px solid var(--ny-border, var(--line)); border-radius: 6px; background: transparent; color: var(--ny-text-muted, var(--muted)); font: inherit; font-size: 11px; padding: 1px 7px; cursor: pointer; }

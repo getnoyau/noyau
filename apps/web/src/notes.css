@@ -374,8 +374,7 @@ body:has(.nyn-phone .nyn-rich:focus-within) .ny-dock { visibility: hidden; }
 .nyn-ai-status { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ny-space-2); min-height: 28px; margin: 0; padding-left: 23px; color: var(--ny-text-muted); font-size: var(--ny-text-xs); }
 .nyn-ai-error { color: var(--ny-state-error); }
 .nyn .nyn-ai-link { height: 28px; padding: 0 var(--ny-space-2); border: 0; background: none; color: var(--ny-accent); font: inherit; text-decoration: underline; cursor: pointer; }
-.nyn-ai-spinner { width: 12px; height: 12px; border: 2px solid var(--ny-border); border-top-color: var(--ny-accent); border-radius: 50%; animation: nyn-ai-spin .8s linear infinite; }
-@keyframes nyn-ai-spin { to { transform: rotate(360deg); } }
+.nyn-ai-spinner { width: 12px; height: 12px; border: 2px solid var(--ny-border); border-top-color: var(--ny-accent); border-radius: 50%; animation: nyp-rotate .8s linear infinite; }
 @media (prefers-reduced-motion: reduce) { .nyn-ai-spinner { animation: none; } }
 .nyn-phone .nyn-ai-row { flex-wrap: wrap; }
 .nyn-phone .nyn-ai-row input { flex-basis: calc(100% - 72px); height: 40px; }

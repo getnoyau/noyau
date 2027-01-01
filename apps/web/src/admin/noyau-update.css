@@ -37,10 +37,9 @@ p.nyupd-muted.nyupd-pad { padding-bottom: 0; }
 .nyupd-steps li small { grid-column: 2; color: var(--ny-text-muted); font-size: var(--ny-text-xs); overflow-wrap: anywhere; }
 .nyupd-steps li.pending { color: var(--ny-text-muted); }
 .nyupd-step-mark { width: 10px; height: 10px; justify-self: center; border-radius: 50%; border: 2px solid var(--ny-border-strong, var(--ny-border)); }
-.nyupd-steps li.running .nyupd-step-mark { border-color: var(--ny-state-working); border-top-color: transparent; animation: nyupd-spin .9s linear infinite; }
+.nyupd-steps li.running .nyupd-step-mark { border-color: var(--ny-state-working); border-top-color: transparent; animation: nyp-rotate .9s linear infinite; }
 .nyupd-steps li.done .nyupd-step-mark { border-color: var(--ny-state-available); background: var(--ny-state-available); }
 .nyupd-steps li.failed .nyupd-step-mark { border-color: var(--ny-state-error); background: var(--ny-state-error); }
-@keyframes nyupd-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .nyupd-steps li.running .nyupd-step-mark { animation: none; border-top-color: var(--ny-state-working); } }
 
 .nyupd-outcome { display: grid; gap: var(--ny-space-1); justify-items: start; margin-top: var(--ny-space-4); padding: var(--ny-space-3) var(--ny-space-4); border-radius: var(--ny-radius-md); font-size: var(--ny-text-sm); line-height: 1.5; }

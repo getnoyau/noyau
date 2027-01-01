@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import React, { forwardRef } from "react";
-import { AppIcon } from "../app-icon.jsx";
+import { Spinner } from "./spinner.jsx";
 import "./primitives.css";
 
 // The one button of Noyau (docs/ui-norms.md). variant: primary | secondary | ghost | danger; size: sm | md | lg.
@@ -8,7 +8,7 @@ import "./primitives.css";
 export const Button = forwardRef(function Button({ variant = "secondary", size = "md", icon = null, iconEnd = null, busy = false, block = false, href, type = "button", className = "", disabled = false, children, ...rest }, ref) {
   const classes = ["nyp", "nyp-button", `nyp-${variant}`, `nyp-${size}`, block && "nyp-block", busy && "nyp-busy", className].filter(Boolean).join(" ");
   const body = <>
-    {busy ? <span className="nyp-spin"><AppIcon name="spinner" size={14} /></span> : icon}
+    {busy ? <Spinner /> : icon}
     {children && <span className="nyp-label">{children}</span>}
     {iconEnd}
   </>;

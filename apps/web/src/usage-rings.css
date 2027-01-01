@@ -25,7 +25,6 @@
 .nyq-head b { flex: 1; font-size: 14px; font-weight: 600; }
 .nyq-icon { display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: var(--ny-radius-md); background: transparent; color: var(--ny-text-muted); cursor: pointer; }
 .nyq-icon:hover { background: var(--ny-surface-hover); color: var(--ny-text); }
-.nyq-icon.is-busy svg { animation: nyq-spin 900ms linear infinite; }
 
 .nyq-accounts { display: grid; margin: 0; padding: var(--ny-space-1) 0; list-style: none; }
 .nyq-account { display: grid; grid-template-columns: 30px minmax(0, 1fr); gap: var(--ny-space-3); padding: var(--ny-space-3) var(--ny-space-4); }
@@ -71,8 +70,7 @@
 
 @keyframes nyq-in { from { transform: translateY(-4px); opacity: 0; } }
 @keyframes nyq-up { from { transform: translateY(24px); opacity: 0; } }
-@keyframes nyq-spin { to { transform: rotate(360deg); } }
-@media (prefers-reduced-motion: reduce) { .nyq-panel, .nyq-icon.is-busy svg, .nyq-account.is-reading * { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .nyq-panel, .nyq-account.is-reading * { animation: none; } }
 /* Phone home header: a pill matching the round new button. */
 .ny-home-top-end .nyq-trigger.nyq-trigger { height: 48px; min-height: 48px; padding: 0 12px 0 10px; border-color: var(--ny-border-subtle); border-radius: var(--ny-radius-pill); background: var(--ny-surface-raised); color: var(--ny-text); }
 @media (max-width: 759px) { .ny-topbar .ny-topbar-actions > .nyq-anchor > .nyq-trigger, .nyq-trigger { height: 40px; min-height: 40px; } }

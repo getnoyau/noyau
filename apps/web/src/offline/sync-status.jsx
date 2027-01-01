@@ -2,6 +2,7 @@
 import React, { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import { usePhone } from "../use-phone.js";
 import { AppIcon } from "../app-icon.jsx";
+import { Spinner } from "../ui/spinner.jsx";
 import { tr, trKey } from "../i18n.js";
 import { openNotificationTarget } from "../notification-center.jsx";
 import { conflictChoices } from "./adapters.js";
@@ -71,7 +72,19 @@ function statusLabel(status) {
   if (status.state === "pending") return tr(status.pending > 1 ? "{0} changes pending" : "{0} change pending", status.pending);
   return tr("offline.synced");
 }
-const ICON = { offline: "cloud-off", syncing: "refresh", pending: "refresh", conflict: "alert", synced: "cloud-check" };
+// A change is usually saved in far less than a second: "pending" and "syncing" show only once they have lasted this long.
+const LONG_SYNC_MS = 1000;
+function useShownStatus(status) {
+  const [shown, setShown] = useState(status);
+  const isLate = status.state !== shown.state && (status.state === "pending" || status.state === "syncing");
+  useEffect(() => {
+    if (!isLate) { setShown(status); return undefined; }
+    const timer = setTimeout(() => setShown(client.status()), LONG_SYNC_MS);
+    return () => clearTimeout(timer);
+  }, [isLate, isLate ? status.state : status]);
+  return isLate ? shown : status;
+}
+const ICON = { offline: "cloud-off", pending: "refresh", conflict: "alert", synced: "cloud-check" };
 
 function ConflictCard({ conflict, onDone }) {
   const [busy, setBusy] = useState("");
@@ -113,9 +126,11 @@ export function SyncStatus({ compact = false }) {
     document.addEventListener("pointerdown", onDown, true);
     return () => { document.removeEventListener("keydown", onKey, true); document.removeEventListener("pointerdown", onDown, true); };
   }, [open, close]);
+  const shown = useShownStatus(status);
   if (!client) return null;
   const label = statusLabel(status);
-  const count = status.state === "conflict" ? status.conflicts : status.pending;
+  const count = shown.state === "conflict" ? shown.conflicts : shown.pending;
+  const shownLabel = statusLabel(shown);
   const pending = open ? pendingChanges(client.engine.pending()) : [];
   const conflicts = open ? client.engine.conflicts() : [];
   const groups = [
@@ -123,12 +138,12 @@ export function SyncStatus({ compact = false }) {
     { title: "offline.toCheck", hint: "offline.unconfirmedCheckRetryDiscard", items: conflicts.filter((conflict) => conflict.kind === "unconfirmed") },
   ].filter((group) => group.items.length);
   const syncNow = async () => { setBusy(true); try { await client.sync(); } catch { /* the displayed state is enough */ } finally { setBusy(false); } };
-  const showText = !compact && !phone && (status.state === "offline" || status.state === "conflict");
+  const showText = !compact && !phone && (shown.state === "offline" || shown.state === "conflict");
   return <div className="nyc-anchor nys-anchor">
-    <button ref={button} type="button" className={`ghost nys-button nys-${status.state}${showText ? " nys-with-text" : ""}`} aria-label={tr("offline.sync", label)} title={label} aria-expanded={open} aria-controls={open ? panelId : undefined} onClick={() => setOpen((value) => !value)}>
-      <span className={status.state === "syncing" ? "nys-spin" : undefined}><AppIcon name={status.state === "syncing" ? "spinner" : ICON[status.state] || "cloud"} size={16}/></span>
-      {showText && <span className="nys-text">{status.state === "offline" ? tr("common.offline") : status.conflicts === status.unconfirmed ? tr("offline.toCheck") : tr("common.conflict")}</span>}
-      {count > 0 && <b aria-hidden="true">{count > 99 ? "99+" : count}</b>}
+    <button ref={button} type="button" className={`ghost nys-button nys-${shown.state}${showText ? " nys-with-text" : ""}`} aria-label={tr("offline.sync", shownLabel)} title={shownLabel} aria-expanded={open} aria-controls={open ? panelId : undefined} onClick={() => setOpen((value) => !value)}>
+      {shown.state === "syncing" ? <Spinner size={16}/> : <AppIcon name={ICON[shown.state] || "cloud"} size={16}/>}
+      {showText && <span className="nys-text">{shown.state === "offline" ? tr("common.offline") : shown.conflicts === shown.unconfirmed ? tr("offline.toCheck") : tr("common.conflict")}</span>}
+      {count > 0 && shown.state !== "syncing" && <b aria-hidden="true">{count > 99 ? "99+" : count}</b>}
     </button>
     {open && <>
       {phone && <div className="nyc-scrim" aria-hidden="true"/>}

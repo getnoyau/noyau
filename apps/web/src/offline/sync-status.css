@@ -9,7 +9,7 @@
 .nys-with-text.nys-offline { background: var(--ny-warning-surface); }
 .nys-with-text.nys-conflict { background: var(--ny-error-surface); }
 .nys-text { font-size: var(--ny-text-xs); font-weight: var(--ny-weight-medium); white-space: nowrap; }
-.nys-button > span:first-child { display: inline-grid; place-items: center; width: 16px; height: 16px; line-height: 0; transform-origin: 50% 50%; }
+.nys-button > svg, .nys-button > .nyp-spin { flex: none; }
 .nys-button { --nys-tone: var(--ny-text-muted); }
 .nys-button.nys-offline { --nys-tone: var(--orange); }
 .nys-button.nys-conflict { --nys-tone: var(--red); }
@@ -18,9 +18,6 @@
 /* The count stays readable on the colored badge. */
 .nys-button b { color: var(--ny-canvas); }
 .nys-with-text b { position: static; box-shadow: none; }
-.nys-spin { animation: nys-spin 1s linear infinite; }
-@keyframes nys-spin { to { transform: rotate(360deg); } }
-@media (prefers-reduced-motion: reduce) { .nys-spin { animation: none; } }
 
 .nys-panel { width: 400px; }
 .nys-head { display: flex; align-items: flex-start; gap: var(--ny-space-2); padding: var(--ny-space-3); border-bottom: 1px solid var(--ny-border-subtle); }
@@ -70,5 +67,3 @@
 .nys-head { align-items: center; }
 .nys-head .nys-dot { align-self: flex-start; margin-top: 6px; }
 .nyc-sheet .nys-head .nyc-btn { flex: 0 0 auto; padding-inline: var(--ny-space-4); }
-/* The phone dashboard row turns button spans into text; keep the icon box so it stays centred. */
-.ny-home-intro .nys-button > span:first-child { display: inline-flex !important; }

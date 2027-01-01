@@ -229,8 +229,7 @@
 .pb-live-chip { display: inline-flex; align-items: center; gap: 4px; flex: none; padding: 0 6px; border-radius: var(--ny-radius-pill); background: var(--ny-surface); color: var(--ny-text); font-size: var(--ny-text-2xs); }
 .pb-live li.is-failed .pb-live-chip { color: var(--ny-state-error); }
 .pb-live-now { font-style: italic; }
-.pb-spin { width: 14px; height: 14px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: pb-spin 0.8s linear infinite; }
-@keyframes pb-spin { to { transform: rotate(360deg); } }
+.pb-spin { width: 14px; height: 14px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: nyp-rotate 0.8s linear infinite; }
 .pb-recheck { align-self: center; color: var(--ny-text-muted); font-size: var(--ny-text-xs); }
 .pb-browser-activity { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ny-text-muted); font-size: var(--ny-text-xs); }
 .pb-step-paused { display: inline-flex; align-items: flex-start; gap: var(--ny-space-1); color: var(--ny-text); font-size: var(--ny-text-xs); }
@@ -568,9 +567,6 @@
 .pb-rh-head > div { display: grid; gap: var(--ny-space-1); min-width: 0; flex: 1 1 260px; }
 .pb-rh-head button { flex: none; display: inline-flex; align-items: center; gap: var(--ny-space-2); min-height: 36px; }
 .pb-rh-status { display: inline-flex; align-items: center; gap: var(--ny-space-2); margin: 0; font-size: var(--ny-text-sm); }
-.pb-rh-spin { display: inline-flex; animation: pb-rh-spin 1s linear infinite; }
-@keyframes pb-rh-spin { to { transform: rotate(360deg); } }
-@media (prefers-reduced-motion: reduce) { .pb-rh-spin { animation: none; } }
 .pb-rh-result { display: flex; align-items: center; gap: var(--ny-space-2) var(--ny-space-3); flex-wrap: wrap; }
 .pb-rh-score { font-size: var(--ny-text-md, 1rem); }
 .pb-rh-badge { display: inline-flex; align-items: center; min-height: 24px; padding: 0 var(--ny-space-2); border-radius: var(--ny-radius-pill); font-size: var(--ny-text-xs); font-weight: var(--ny-weight-medium); }

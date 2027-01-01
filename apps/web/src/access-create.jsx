@@ -3,6 +3,7 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import { AccessBefore } from "./access-before.jsx";
 import { PausedCard } from "./screen-control/paused-card.jsx";
 import { AppIcon } from "./app-icon.jsx";
+import { Spinner } from "./ui/spinner.jsx";
 import { openChromeSettings } from "./chrome-agents.jsx";
 import { LANGUAGE, tr } from "./i18n.js";
 import { openConversation } from "./playbook-run-agent-live.jsx";
@@ -147,7 +148,7 @@ export function AccessCreate({ api, project, serviceId, origin, logins = [], unl
   </span></Banner>;
 
   if (setup?.status === "working") return <div className="nykey" data-testid="access-create" data-status="working">
-    <p className="nykey-now" role="status"><AppIcon name="spinner" size={16} /><span><strong>{tr("accessCreate.working", service.name)}</strong><small>{tr("accessCreate.workingHint")}</small></span></p>
+    <p className="nykey-now" role="status"><Spinner size={16} /><span><strong>{tr("accessCreate.working", service.name)}</strong><small>{tr("accessCreate.workingHint")}</small></span></p>
     {screenOff}
     {setup.agentId && <PausedCard api={api} sessionId={setup.agentId} />}
     {failure}

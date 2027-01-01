@@ -3,6 +3,7 @@ import React, { useEffect, useId, useMemo, useRef, useState } from "react";
 import { usePhone } from "./use-phone.js";
 import { createPortal } from "react-dom";
 import { AppIcon } from "./app-icon.jsx";
+import { Spinner } from "./ui/spinner.jsx";
 import { EngineLogo, hasEngineLogo } from "./engine-logo.jsx";
 import { LOCALE, tr } from "./i18n.js";
 import { PlanBadge } from "./plan-badge.jsx";
@@ -176,7 +177,7 @@ export function UsageRings({ api }) {
     <div ref={panel} id={panelId} className={`nyq-panel${phone ? " is-sheet" : ""}`} role="dialog" aria-label={title}>
       <header className="nyq-head">
         <b>{title}</b>
-        {refresh && <button type="button" className={`nyq-icon${refreshing ? " is-busy" : ""}`} disabled={refreshing} aria-label={tr("app.refreshQuotas")} title={tr("app.refreshQuotas")} onClick={reload}><AppIcon name="refresh" size={14}/></button>}
+        {refresh && <button type="button" className="nyq-icon" disabled={refreshing} aria-label={tr("app.refreshQuotas")} title={tr("app.refreshQuotas")} onClick={reload}>{refreshing ? <Spinner/> : <AppIcon name="refresh" size={14}/>}</button>}
         {phone && <button type="button" className="nyq-icon" aria-label={tr("common.close")} onClick={() => setOpen(false)}><AppIcon name="close" size={15}/></button>}
       </header>
       <ul className="nyq-accounts">{rows.map((row) => <AccountRow key={row.key} row={row} technical={technical}/>)}</ul>

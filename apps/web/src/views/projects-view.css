@@ -393,7 +393,7 @@ button.tracker-tag.current[style] { border: 1px solid color-mix(in srgb, var(--t
 .module-device-build-status.installed { color: var(--green); border-color: var(--c-4d6b33); background: var(--c-b8ff5e-0c); }
 .module-device-build-status.error { color: var(--c-df8087); border-color: var(--c-583034); }
 .module-device-build-status.running { color: var(--module-accent); border-color: color-mix(in srgb,var(--module-accent) 35%,var(--c-253029)); display: flex; align-items: center; gap: 7px; }
-.module-build-spinner { width: 9px; height: 9px; border-radius: 50%; border: 1.5px solid var(--module-accent); border-top-color: transparent; animation: spin 0.75s linear infinite; flex: none; }
+.module-build-spinner { width: 9px; height: 9px; border-radius: 50%; border: 1.5px solid var(--module-accent); border-top-color: transparent; animation: nyp-rotate 0.75s linear infinite; flex: none; }
 .module-build-timer { margin-left: auto; font-family: "JetBrains Mono", ui-monospace, monospace; font-size: 7.5px; opacity: .85; background: var(--c-ffffff-08); padding: 1px 5px; border-radius: 3px; }
 .module-device-build-head button.secondary { border-color: #3b4252; background: var(--c-171c19); color: #88c0d0; font-size: 8px; font-weight: 650; cursor: pointer; }
 .module-build-list { display: grid; gap: 5px; margin-top: 4px; }

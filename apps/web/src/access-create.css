@@ -10,7 +10,6 @@
 .nykey-about { display: flex; align-items: center; gap: var(--ny-space-2); margin: 0; color: var(--ny-text-muted); font-size: var(--ny-text-sm); }
 .nykey-about svg { flex: none; }
 .nykey-browsers { display: flex; flex-wrap: wrap; gap: var(--ny-space-2); margin-top: var(--ny-space-3); }
-.nykey-now svg { animation: nykey-turn 1s linear infinite; }
 .nykey-actions { display: flex; align-items: center; justify-content: flex-end; gap: var(--ny-space-2); flex-wrap: wrap; }
 .nykey-note { margin-right: auto; }
 .nykey-share { display: grid; gap: var(--ny-space-2); }
@@ -31,8 +30,6 @@
 .nykey-choice small { color: var(--ny-text-muted); font-size: var(--ny-text-sm); }
 .nykey-lock { min-height: 0; }
 .nykey-lock .vault-lock { margin-top: 0; }
-@keyframes nykey-turn { to { transform: rotate(360deg); } }
-@media (prefers-reduced-motion: reduce) { .nykey-now svg { animation: none; } }
 @media (max-width: 600px) {
   .nykey-parts { grid-template-columns: minmax(0, 1fr); }
   .nykey-share .nykey-actions > * { flex: 1; }

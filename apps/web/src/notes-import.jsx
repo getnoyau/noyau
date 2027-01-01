@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { AppIcon } from "./app-icon.jsx";
+import { Spinner } from "./ui/spinner.jsx";
 import { tr, trCount, trKey } from "./i18n.js";
 import { relativeDate } from "./relative-date.js";
 import { forgetVaultHandle, localVaultSupported, pickVault, saveVaultHandle, syncLocalVault, vaultPermission, loadVaultHandle } from "./obsidian-local.js";
@@ -149,7 +150,7 @@ function OneNote({ api, notebooks, defaultNotebook, onImported, flash }) {
         {status.links.map((link) => <li key={link.id}>
           <div className="nyi-link-head">
             <span><b>{link.notebookName ? `${link.notebookName} › ` : ""}{link.sectionName}</b><small>{tr("notes.into", nameOf(link.noyauNotebookId))} · {link.lastSync ? tr("notes.syncedFeminine", relativeDate(link.lastSync)) : tr("notes.neverSyncedFeminine")}{link.pageCount ? ` · ${trCount(link.pageCount, "notes.page", "notes.pages")}` : ""}</small></span>
-            <button type="button" className="nyn-icon" aria-label={tr("notes.sync", link.sectionName)} title={tr("notes.syncNow")} disabled={busy === link.id} onClick={() => act(link.id, async () => { const value = await api(`/api/notes-sync/onenote/links/${link.id}/sync`, { method: "POST", body: "{}" }); setResult(value); onImported(); await load(); })}><span className={busy === link.id ? "nyi-spin" : undefined}><AppIcon name="refresh" size={14}/></span></button>
+            <button type="button" className="nyn-icon" aria-label={tr("notes.sync", link.sectionName)} title={tr("notes.syncNow")} disabled={busy === link.id} onClick={() => act(link.id, async () => { const value = await api(`/api/notes-sync/onenote/links/${link.id}/sync`, { method: "POST", body: "{}" }); setResult(value); onImported(); await load(); })}>{busy === link.id ? <Spinner/> : <AppIcon name="refresh" size={14}/>}</button>
             <button type="button" className="nyn-icon" aria-label={tr("notes.unlink", link.sectionName)} title={tr("notes.unlinkNotesStayNoyau")} onClick={() => act(`rm-${link.id}`, async () => setStatus({ ...status, ...(await api(`/api/notes-sync/onenote/links/${link.id}`, { method: "DELETE" })) }))}><AppIcon name="trash" size={13}/></button>
           </div>
           <div className="nyi-link-opts">
@@ -266,7 +267,7 @@ function VaultSync({ api, notebooks, defaultNotebook, onImported }) {
         return <li key={link.id}>
           <div className="nyi-link-head">
             <span><b>{link.name}</b><small>{link.mode === "server" ? tr("notes.server") : tr("notes.computer")} · {tr("notes.into", nameOf(link.notebookId))} · {link.lastSync ? tr("notes.synced", relativeDate(link.lastSync)) : tr("notes.neverSynced")}{link.noteCount ? ` · ${trCount(link.noteCount, "notes.note", "notes.notes")}` : ""}</small></span>
-            {(link.mode === "server" || supported) && <button type="button" className="nyn-icon" aria-label={tr("notes.sync", link.name)} title={tr("notes.syncNow")} disabled={Boolean(busy)} onClick={() => (lost ? repick(link) : sync(link))}><span className={busy === link.id ? "nyi-spin" : undefined}><AppIcon name="refresh" size={14}/></span></button>}
+            {(link.mode === "server" || supported) && <button type="button" className="nyn-icon" aria-label={tr("notes.sync", link.name)} title={tr("notes.syncNow")} disabled={Boolean(busy)} onClick={() => (lost ? repick(link) : sync(link))}>{busy === link.id ? <Spinner/> : <AppIcon name="refresh" size={14}/>}</button>}
             <button type="button" className="nyn-icon" aria-label={tr("notes.unlink", link.name)} title={tr("notes.unlinkNotesVaultStayIntact")} disabled={Boolean(busy)} onClick={() => act(`rm-${link.id}`, async () => { setStatus({ ...status, ...(await api(`/api/notes-sync/obsidian/links/${link.id}`, { method: "DELETE" })) }); await forgetVaultHandle(link.id); })}><AppIcon name="trash" size={13}/></button>
           </div>
           {link.mode === "server" && link.path && <code className="nyi-path">{link.path}</code>}

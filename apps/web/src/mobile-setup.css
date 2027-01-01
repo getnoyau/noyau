@@ -77,8 +77,7 @@
 .native-welcome__inline.native-welcome__discover-link { justify-self: center; font-size: var(--ny-text-sm); }
 .native-welcome__inline { min-height: 44px; padding: 0; border: 0; background: none; color: var(--ny-accent); font: inherit; font-weight: var(--ny-weight-medium); cursor: pointer; }
 .native-wifi__status { display: flex; align-items: center; justify-content: center; gap: var(--ny-space-2); margin: 0; font-size: var(--ny-text-xs); line-height: 1.45; color: var(--ny-text-muted); }
-.native-wifi__spinner { width: 14px; height: 14px; flex: none; border-radius: 50%; border: 2px solid var(--ny-accent-soft); border-top-color: var(--ny-accent); animation: native-wifi-spin .9s linear infinite; }
-@keyframes native-wifi-spin { to { transform: rotate(360deg); } }
+.native-wifi__spinner { width: 14px; height: 14px; flex: none; border-radius: 50%; border: 2px solid var(--ny-accent-soft); border-top-color: var(--ny-accent); animation: nyp-rotate .9s linear infinite; }
 @media (prefers-reduced-motion: reduce) { .native-wifi__spinner { animation: none; } }
 .native-pair__code span { opacity: .55; }
 .native-pair__code mark { padding: 0 .12em; border-radius: var(--ny-radius-sm); background: transparent; color: inherit; border-bottom: 4px solid var(--ny-accent); }

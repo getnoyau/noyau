@@ -6,8 +6,7 @@
 .nyim-error ul { margin: 6px 0 0; padding-left: 18px; }
 .nyim-actions { display: flex; flex-wrap: wrap; gap: var(--ny-space-2); align-items: center; }
 .nyim .nyim-actions button { min-height: 40px; display: inline-flex; align-items: center; gap: 8px; }
-.nyim-spinner { width: 14px; height: 14px; flex: none; border-radius: 50%; border: 2px solid currentColor; border-top-color: transparent; animation: nyim-spin .8s linear infinite; }
-@keyframes nyim-spin { to { transform: rotate(1turn); } }
+.nyim-spinner { width: 14px; height: 14px; flex: none; border-radius: 50%; border: 2px solid currentColor; border-top-color: transparent; animation: nyp-rotate .8s linear infinite; }
 @media (prefers-reduced-motion: reduce) { .nyim-spinner { animation-duration: 2.4s; } }
 
 .nyim-tools { display: flex; flex-wrap: wrap; gap: 10px; }

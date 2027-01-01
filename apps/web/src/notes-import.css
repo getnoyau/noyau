@@ -53,9 +53,6 @@
 @media (max-width: 759px) { .nyi-link-head .nyn-icon { width: 40px; height: 40px; } }
 .nyi-link-opts { display: flex; flex-wrap: wrap; gap: var(--ny-space-2) var(--ny-space-5); }
 .nyi-links .nyn-error { margin: 0; }
-.nyi-spin { display: inline-grid; animation: nyi-spin 900ms linear infinite; }
-@keyframes nyi-spin { to { transform: rotate(360deg); } }
-@media (prefers-reduced-motion: reduce) { .nyi-spin { animation: none; } }
 
 .nyi-toggle { display: flex; align-items: flex-start; gap: var(--ny-space-2); cursor: pointer; }
 .nyi-toggle input { position: absolute; opacity: 0; pointer-events: none; }

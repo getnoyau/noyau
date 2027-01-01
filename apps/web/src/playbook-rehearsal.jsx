@@ -3,6 +3,7 @@
 // and each plan is checked. Constant success (pass^3) says the playbook leads an agent the right way every time.
 import React, { useCallback, useEffect, useState } from "react";
 import { AppIcon } from "./app-icon.jsx";
+import { Spinner } from "./ui/spinner.jsx";
 import { tr } from "./i18n.js";
 
 const POLL_MS = 4000;
@@ -11,7 +12,7 @@ const list = (value) => (Array.isArray(value) ? value : []);
 
 function Outcome({ record }) {
   if (record.status === "running") {
-    return <p className="pb-rh-status" role="status"><span className="pb-rh-spin"><AppIcon name="spinner" size={14} /></span>{tr("playbooks.rehearsalRunning", record.done, record.trials)}</p>;
+    return <p className="pb-rh-status" role="status"><Spinner />{tr("playbooks.rehearsalRunning", record.done, record.trials)}</p>;
   }
   if (record.status === "failed" || record.status === "interrupted") {
     return <p className="pb-error" role="alert">{record.status === "interrupted" ? tr("playbooks.rehearsalInterrupted") : tr("playbooks.rehearsalFailed", record.error || "")}</p>;
