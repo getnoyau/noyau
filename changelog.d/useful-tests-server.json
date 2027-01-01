@@ -1,6 +1,0 @@
-{
-  "kind": "patch",
-  "en": [
-    "Noyau's server now has about 800 tests instead of 3,700: the ones kept are those that protect accounts, secrets, posts, messages, backups, updates, stopping an agent and screen control. New versions are checked much faster, and a check that takes more than five minutes says so."
-  ]
-}

@@ -1,6 +1,0 @@
-{
-  "kind": "patch",
-  "en": [
-    "The app downloads less before it first appears: the help window and the account screens load when they are needed."
-  ]
-}

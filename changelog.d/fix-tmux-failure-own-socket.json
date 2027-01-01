@@ -1,6 +1,0 @@
-{
-  "kind": "patch",
-  "en": [
-    "Running the test suite no longer leaves empty agent sessions in the computer's own tmux."
-  ]
-}

@@ -5,7 +5,7 @@
 // package.json's version (test/changelog.test.js). A release translates it, then takes its notes from it (scripts/release-notes.mjs).
 export const CHANGELOG = [
   {
-    from: "0.387.1", to: "0.399.0", start: "2026-12-30", end: "2027-01-01",
+    from: "0.387.1", to: "0.400.0", start: "2026-12-30", end: "2027-01-01",
     en: { title: "Latest improvements", items: [
       "Updated two build tools to versions with security fixes.",
       "\"Copy now\" between paired computers is no longer lost when memory is short or another backup is running: it runs as soon as it can start.",
@@ -137,6 +137,14 @@ export const CHANGELOG = [
       "Groundwork for a browser of its own per project: nothing changes until one is created.",
       "Noyau closes the tab it opened to check which account is signed in, once the right account is confirmed, and no longer leaves other agents waiting when tidying stalls.",
       "When tidying, Noyau now recognizes browser popups on any screen scale and keeps every page an agent may have typed or pasted in.",
+      "The sidebar, the side panel and the agent's work are calmer: one button opens the views, agents are listed by project, the side panel opens on the branch, quota, context and machine, and each group of actions reads as one line.",
+      "The app downloads less before it first appears: the help window and the account screens load when they are needed.",
+      "The dot on the Views button no longer speaks of plugin updates when a new version of Noyau is what waits.",
+      "The Markdown preview now takes the place of the message field, never shows as an empty box, and the \"Text\" tile of the + menu is now called \"Write a file\".",
+      "Your own messages show the same Markdown formatting as replies, keeping exactly what you typed.",
+      "Running the test suite no longer leaves empty agent sessions in the computer's own tmux.",
+      "Noyau's own test suite keeps only the tests that protect something you would miss, so each new version is checked much faster.",
+      "Noyau's server now has about 800 tests instead of 3,700: the ones kept are those that protect accounts, secrets, posts, messages, backups, updates, stopping an agent and screen control. New versions are checked much faster, and a check that takes more than five minutes says so.",
     ] },
   },
   {
