@@ -1,6 +1,0 @@
-{
-  "kind": "patch",
-  "en": [
-    "Restarting Noyau waits for the last change of the messages kept for agents to be written, like its other files."
-  ]
-}

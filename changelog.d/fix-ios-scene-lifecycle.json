@@ -1,6 +1,0 @@
-{
-  "kind": "patch",
-  "en": [
-    "The iOS app built with Xcode 27 opens again instead of closing at launch."
-  ]
-}

@@ -1,6 +1,0 @@
-{
-  "kind": "patch",
-  "en": [
-    "A phone now reaches a paired computer after its address changed, and says so when the computer's identity changed instead of retrying forever."
-  ]
-}

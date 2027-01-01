@@ -1,6 +1,0 @@
-{
-  "kind": "patch",
-  "en": [
-    "A conversation opens on its last message and stays there when a font or the text size changes its height, on an iPhone in particular."
-  ]
-}

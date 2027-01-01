@@ -5,7 +5,7 @@
 // package.json's version (test/changelog.test.js). A release translates it, then takes its notes from it (scripts/release-notes.mjs).
 export const CHANGELOG = [
   {
-    from: "0.387.1", to: "0.397.0", start: "2026-12-30", end: "2027-01-01",
+    from: "0.387.1", to: "0.398.0", start: "2026-12-30", end: "2027-01-01",
     en: { title: "Latest improvements", items: [
       "Updated two build tools to versions with security fixes.",
       "\"Copy now\" between paired computers is no longer lost when memory is short or another backup is running: it runs as soon as it can start.",
@@ -120,6 +120,16 @@ export const CHANGELOG = [
       "On iPhone, the terminal of a server with a public certificate, such as a tunnel or an https address, opens again.",
       "Agents now close the browser tabs and app windows they opened once they are done with the screen, and say what stays open. Anything you opened, typed in or left a form in is never closed.",
       "When speech recognition cannot start, or the computer has no microphone, the device that is listening now stops and says why instead of showing that it listens. A phone no longer switches to the computer's microphone on its own. The voice install script works on macOS for recognition and replaces libraries built for another system.",
+      "Documentation: a short checklist for trying the phone app on real phones.",
+      "Android phones paired with a computer by its key now get live conversations, terminal and voice from the new app build.",
+      "Browser tests whose steps depend on each other are recognised by themselves, so a new one no longer has to be declared.",
+      "The resources card always shows what the agents use, even when three other programs use more memory.",
+      "Restarting Noyau waits for the last change of the messages kept for agents to be written, like its other files.",
+      "On an iPhone paired with a computer by its key, the next app build keeps the list of conversations live.",
+      "The iOS app built with Xcode 27 opens again instead of closing at launch.",
+      "A phone now reaches a paired computer after its address changed, and says so when the computer's identity changed instead of retrying forever.",
+      "Agents now close the pages they opened even when another tab sits in front of them, including in Chrome, and only announce as still open the tabs that really are.",
+      "A conversation opens on its last message and stays there when a font or the text size changes its height, on an iPhone in particular.",
     ] },
   },
   {
