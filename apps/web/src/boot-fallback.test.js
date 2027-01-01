@@ -15,6 +15,7 @@ function panel(userAgent, { controller = null, failedTag = "" } = {}) {
   const host = element("SPAN");
   const status = element("SMALL");
   host.querySelector = () => status;
+  host.parentNode = element("DIV");
   let onError; let render;
   vm.runInNewContext(source, {
     window: { addEventListener: (type, listener) => { onError = listener; } },

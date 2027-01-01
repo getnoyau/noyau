@@ -54,9 +54,10 @@
     if (window.__noyauMounted) return;
     var host = document.querySelector(".preboot span");
     if (!host) return;
-    // Engines without CSS grid (before Chrome 57) would leave the panel in the top left corner.
+    // Old engines know neither `inset` (before Chrome 87) nor CSS grid (before 57): the panel would sit in a corner.
+    var screen = host.parentNode;
+    screen.style.top = screen.style.right = screen.style.bottom = screen.style.left = "0";
     if (window.CSS && !window.CSS.supports("display", "grid")) {
-      var screen = host.parentNode;
       screen.style.display = host.style.display = "flex";
       screen.style.alignItems = screen.style.justifyContent = host.style.alignItems = "center";
       host.style.flexDirection = "column";
