@@ -87,6 +87,7 @@ export function sessionRoutes({
   sessionVisible,
   signInScreen,
   submitIds,
+  onPersonMessage = () => {},
   store,
   taskLifecycle,
   ticketToStart,
@@ -166,6 +167,7 @@ export function sessionRoutes({
       // The same submitId as on the live link: a message that reached both ways is typed once.
       const claim = await submitIds.claim(id, request.body?.submitId);
       if (claim) {
+        onPersonMessage(request, id, request.profile.id);
         try {
           await tmux.submit(id, text, { force: true, byPerson: true, durable: true, sender: { profileId: request.profile.id }, steer: request.body?.steer === true, onSaved: claim.keep });
           await claim.settle(true);

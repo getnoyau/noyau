@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import React, { useRef, useState } from "react";
+import { planRequest } from "../../../../../packages/shared/comment-request.js";
 import { LANGUAGE, tr } from "../../i18n.js";
 import { Banner } from "../../ui/banner.jsx";
 import { Modal } from "../../ui/modal.jsx";
 import { AccountCheckDialog } from "./account-check-dialog.jsx";
 import { AccountField, sameHandle, useAccountChoice } from "./account-field.jsx";
-import { planRequest, requestBody } from "./comment-request.js";
+import { requestBody } from "./comment-request.js";
 import { MODE_LABEL } from "./comment-texts.js";
 import { ConsentBox, consentKind, ownConsentKind } from "./consent-box.jsx";
 import { DailyField, isDailyNumber } from "./daily-field.jsx";

@@ -12,7 +12,7 @@ const names = (text) => text.split(/\s+/).filter(Boolean);
 /** First segment of a path in the data folder → category. */
 const DATA = new Map([
   ...names(`TO~DO.md acp-usage admin-audit.jsonl agent-archives.json agent-memory agent-settings agent-skills ai auth-settings.json
-    automations.json autonomy-yields.json avatars background-alerts.json chrome-allowed-sites.json claude-accounts.json
+    automations.json autonomy-yields.json avatars background-alerts.json change-requests.json chrome-allowed-sites.json claude-accounts.json
     codex-accounts.json comment-account-leases.json comments comments.json engine-accounts.json engine-enablement.json
     engine-privacy engine-switches enable-banking.json features.json file-deliveries finance-banks.json finance-categories.json
     finance.json folder-sharing.json gateway git-links.json git-providers groceries-prices.json groceries-region.json

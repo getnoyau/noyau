@@ -45,6 +45,9 @@ import { agentPluginRoutes } from "./plugins/agent-routes.js";
 import { connectedAiEngines } from "./plugins/ai-engines.js";
 import { proxyComplete, proxyWebEngines } from "./plugins/ai-proxy.js";
 import { ConnectRequests } from "./plugins/connect-requests.js";
+import { ChangeRequests } from "./change-requests.js";
+import { CommentChange } from "./comments/comment-change.js";
+import { changeRequestRoutes } from "./routes/change-requests.js";
 import { PluginService } from "./plugins/service.js";
 import { legacyPluginRoutes, pluginDeviceRoutes, pluginFrameRoute, pluginReturnRoutes, pluginRoutes } from "./plugins/routes.js";
 import { agentsStatus, engineSignedIn, remoteStatus, reachableLanAddresses, systemStatus, findBinary } from "./setup-status.js";
@@ -3119,19 +3122,35 @@ app.use("/api", projectBrowserRoutes({
     return missing && { ...missing, reason: availability.reason || null, isUnavailable: !availability.available };
   },
 }));
+const commentAccounts = (projectId, profileId, senders) => listCommentAccountCandidates({
+  projectId, profileId: profileId || primaryProfileId, admin: profileService.isAdmin(profileId), senders, plugins,
+  findLinks: (id, hosts) => findProjectLinks(projectImages.roots(id), hosts),
+});
 app.use("/api", commentRoutes({
   comments,
   readProject: (request) => requireProject(request, "read"),
   ownerProject: (request) => ownerAccess.requireOwner(request),
-  listAccounts: (projectId, request, senders) => listCommentAccountCandidates({
-    projectId,
-    profileId: request.profile?.id || primaryProfileId,
-    admin: profileService.isAdmin(request.profile?.id),
-    senders,
-    plugins,
-    findLinks: (id, hosts) => findProjectLinks(projectImages.roots(id), hosts),
-  }),
+  listAccounts: (projectId, request, senders) => commentAccounts(projectId, request.profile?.id, senders),
 }));
+// An agent prepares a change of settings, its owner applies it with one tap in the conversation.
+const changeRequests = await new ChangeRequests({
+  file: path.join(dataDir, "change-requests.json"),
+  kinds: { comments: new CommentChange({ comments, listAccounts: async (projectId, profileId) => (await commentAccounts(projectId, profileId, comments.view(projectId).senders)).accounts }) },
+  agentProject: (profileId, agentId) => {
+    const meta = store.get(agentId);
+    const project = ownerAccess.callerProject({ profile: { id: profileId } }, meta, "This agent is not attached to a project of its owner: it can only ask to change its own project.");
+    return { id: meta.projectId, name: project.name || meta.projectId };
+  },
+  agentKey: (id) => store.get(id)?.agentId || id,
+  personName: (profileId) => profileService.get(profileId)?.name || "",
+  audit: pluginAgentDeps.audit, notify: pluginAgentDeps.notify,
+}).load();
+app.use(changeRequestRoutes({ requests: changeRequests, store }));
+// The owner's own words in the app, in this agent's conversation: what another person or agent sends there counts for nothing.
+const onPersonMessage = (request, sessionId, profileId) => {
+  if (!isSignedInPerson(request) || (store.get(sessionId)?.profileId || primaryProfileId) !== profileId) return;
+  void changeRequests.personWrote(sessionId).catch(swallow("change-requests.message"));
+};
 app.use("/api/agent/reviews", agentReviewRoutes({
   reviews, callerProject: playbookCaller,
   linkStep: ({ projectId, runId, stepId }) => playbooks.setStep(projectId, runId, stepId, { state: "waiting", by: "agent" }),
@@ -4037,7 +4056,7 @@ function browserAskOf(id) {
 const conversationService = new ConversationService({ permissionWaits, browserAsk: browserAskOf, CONTEXT_TRANSITION_MAX_MS, agentMap, autonomousAgents, dataDir, handover, mcpSignInPending, personalClaude, projectVisible, projects, promptWatcher, providerState, recoverExpiredClaude: (id) => claudeSignInRecovery.recoverExpired(id), restartHelpsClaude: (id) => claudeSignInRecovery.restartHelps(id), store, subagentReader, tmux, usage });
 const buildSessionsResponse = createSessionsView({ adminDisabledEngines, engineUpdates, hostQuotas: (profileId, codexState) => quotaSwitchService.hostQuotas(profileId, codexState), installedAssistants, logoUrl, missionOf: async (profileId, session, metadata) => (projectVisible(profileId, session.projectId) ? trackingService.missionOf(session.projectId, [metadata.agentId, session.id]).catch(() => null) : null), primaryProfileId, profileService, projects, promptWatcher, providerState, screenControlEnabled, sessionVisible, sessionWritable, store, subagentReader, subscriptions, threadPins, tmux, usage });
 const submitIds = new SubmitIds({ file: path.join(dataDir, "submitted-ids.json") });
-app.use(sessionRoutes({ reviveAgent, FULL_ACCESS_REFUSAL, assertDirectoryAllowed, assertProfileLimits, assertSessionOwned, assertSessionWritable, buildSessionsResponse, conversationService, dataDir, engineEntry, heavyReads, installedAssistants, agentStop, localLlm, logoUrl, profileService, projectImages, projectLogos, projectSetup, projectVisible, projectWritable, projects, refusal, scratchDirectory, sessionHandover, sessionOwned, sessionVisible, signInScreen, submitIds, store, taskLifecycle, ticketToStart, tmux, usage, workspaceRoot }));
+app.use(sessionRoutes({ reviveAgent, FULL_ACCESS_REFUSAL, assertDirectoryAllowed, assertProfileLimits, assertSessionOwned, assertSessionWritable, buildSessionsResponse, conversationService, dataDir, engineEntry, heavyReads, installedAssistants, agentStop, localLlm, logoUrl, profileService, projectImages, projectLogos, projectSetup, projectVisible, projectWritable, projects, refusal, scratchDirectory, sessionHandover, sessionOwned, sessionVisible, signInScreen, submitIds, onPersonMessage, store, taskLifecycle, ticketToStart, tmux, usage, workspaceRoot }));
 
 // One person's "not a question" choices: the primary keeps the legacy file, others their profile folder.
 const notQuestionStores = new Map();
@@ -4696,7 +4715,7 @@ const realtimeSockets = createRealtimeSockets({
   heavyReads, hostAllowed, inputGate, instanceId, isProbeAllowed, listModules, liveConnections, nativeWebSocketTickets, noteRefusedHost, noyauHome,
   primaryProfileId, profileService, profileUploadDir, projectOrderStore, promptTriage, promptWatcher,
   recordContextMarker, runnerHub, scopedProjects, sendLedger, serverConfig, sessionVisible, sessionWritable,
-  messageOutbox, setAgentState, signInScreen, submitIds, skillsManager, snapshotSessionTurn, store, terminalClients, terminalPtys,
+  messageOutbox, onPersonMessage, setAgentState, signInScreen, submitIds, skillsManager, snapshotSessionTurn, store, terminalClients, terminalPtys,
   textOnScreen, tmux, uploadsDir, voiceEvents, voiceHolder, voiceService, workspaceRoot,
 });
 const { sockets, voiceSockets, sessionChangeSockets } = realtimeSockets;

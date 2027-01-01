@@ -9,7 +9,7 @@ import { BROWSER_AUTO_RISK, BROWSER_PREPARED_RISK, OWN_COMPUTER_RISK } from "./c
 export const consentKind = (mode) => (CONSENT_MODES.includes(mode) ? mode : null);
 export const ownConsentKind = (mode) => (mode === "browserAuto" ? "ownComputer" : "own");
 
-const textsOf = (kind, network) => ({
+export const consentTexts = (kind, network) => ({
   auto: { tone: "info", title: tr("comments.autoConsentTitle"), body: tr("comments.autoConsentBody"), check: tr("comments.autoConsentCheck") },
   browser: { tone: "warning", title: tr("comments.browserRiskTitle"), body: BROWSER_PREPARED_RISK[network.id], check: tr("comments.confirmBrowserRisk") },
   browserAuto: { tone: "warning", title: tr("comments.browserAutoRiskTitle"), body: BROWSER_AUTO_RISK[network.id], check: tr("comments.confirmRisk") },
@@ -20,7 +20,7 @@ const textsOf = (kind, network) => ({
 // What an automatic mode does, and the box a person ticks to allow it. The same words in the playbook and over a plugin.
 export function ConsentBox({ network, kind, asks, checked, onCheck, error = "" }) {
   const id = useId();
-  const { tone, title, body, check } = textsOf(kind, network);
+  const { tone, title, body, check } = consentTexts(kind, network);
   return <>
     {body && <Banner tone={tone} title={title}>{body}</Banner>}
     {asks && <div className="cmt-consent">

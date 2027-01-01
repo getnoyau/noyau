@@ -17,6 +17,7 @@ const REFUSED = {
   "plugin setting and approvals": [
     ["GET", "/api/plugins/agent-access"], ["PUT", "/api/plugins/agent-access"], ["GET", "/api/plugins/updates"], ["PUT", "/api/plugins/updates"], ["GET", "/api/plugin-connections"], ["POST", "/api/plugin-connections/pcon-1/allow"], ["POST", "/api/plugin-connections/pcon-1/refuse"],
     ["POST", "/api/agent/plugin-connections/pcon-1"], ["POST", "/api/agent/plugin-connections/pcon-1/allow"],
+    ["GET", "/api/change-requests"], ["POST", "/api/change-requests/chg-1/allow"], ["POST", "/api/change-requests/chg-1/refuse"], ["POST", "/api/agent/changes/chg-1"], ["POST", "/api/agent/changes/chg-1/allow"],
   ],
   "plugin administration": [
     ["POST", "/api/plugins/install/preview"], ["POST", "/api/plugins/install/confirm"], ["PATCH", "/api/plugins/social"], ["DELETE", "/api/plugins/social"], ["PUT", "/api/plugins/social/settings"],
@@ -77,7 +78,7 @@ test("S-6 / S-7 on a real server", { timeout: 120_000 }, async (t) => {
   await t.test("the plugin setting and the approval card: a signed-in person only, never an agent nor the machine key", async () => {
     assert.equal((await alex("POST", "/api/profiles/alex/password", { json: { password: "motdepasse-test-1" } })).status, 200);
     const person = anyone((await anyone("")("POST", "/api/auth", { json: { profileId: "alex", password: "motdepasse-test-1" } })).data.token);
-    const routes = [["GET", "/api/plugins/agent-access"], ["PUT", "/api/plugins/agent-access", { enabled: true }], ["GET", "/api/plugins/updates"], ["PUT", "/api/plugins/updates", { automatic: true }], ["GET", "/api/plugin-connections"], ["POST", "/api/plugin-connections/pcon-1/allow", {}], ["POST", "/api/plugin-connections/pcon-1/refuse", {}]];
+    const routes = [["GET", "/api/plugins/agent-access"], ["PUT", "/api/plugins/agent-access", { enabled: true }], ["GET", "/api/plugins/updates"], ["PUT", "/api/plugins/updates", { automatic: true }], ["GET", "/api/plugin-connections"], ["POST", "/api/plugin-connections/pcon-1/allow", {}], ["POST", "/api/plugin-connections/pcon-1/refuse", {}], ["GET", "/api/change-requests"], ["POST", "/api/change-requests/chg-1/allow", {}], ["POST", "/api/change-requests/chg-1/refuse", {}]];
     for (const [method, url, json] of routes) {
       for (const [who, call, headers] of [["agent token", agent, {}], ["machine key", alex, {}], ["named agent", person, { "x-noyau-caller": "alex-agent" }]]) {
         const res = await call(method, url, { json, headers });

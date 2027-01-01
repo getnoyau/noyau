@@ -1,46 +1,20 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // An agent asks to connect a service of a plugin with a value of the project's vault: what will be used, never the value.
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useState } from "react";
 import { AppIcon } from "../app-icon.jsx";
 import { tr } from "../i18n.js";
+import { useAgentRequests } from "./use-agent-requests.js";
 import "../google-approvals.css";
-
-const REFRESH_MS = 10_000;
 
 export const connectTitle = (request) => tr("plugins.connectTitle", request.agent.name, request.service.title);
 
-// This agent's requests waiting for the owner, polled while visible. One that failed stays until the owner closes it.
-export function usePluginConnections(api, sessionId, { enabled = true } = {}) {
-  const [requests, setRequests] = useState([]);
-  const [failed, setFailed] = useState([]);
-  const [deciding, setDeciding] = useState("");
-  const [errors, setErrors] = useState({});
-  const load = useCallback(() => api(`/api/plugin-connections?session=${encodeURIComponent(sessionId)}`).then((data) => setRequests((data?.requests || []).filter((item) => item.status === "pending"))).catch(() => {}), [api, sessionId]);
-  useEffect(() => {
-    if (!enabled) return undefined;
-    const refresh = () => { if (document.visibilityState === "visible") void load(); };
-    refresh();
-    const timer = setInterval(refresh, REFRESH_MS);
-    document.addEventListener("visibilitychange", refresh);
-    return () => { clearInterval(timer); document.removeEventListener("visibilitychange", refresh); };
-  }, [load, enabled]);
-
-  // password: opens the project's vault first when it is locked.
-  const decide = async (request, isAllowed, password = "") => {
-    setDeciding(request.id);
-    setErrors((all) => ({ ...all, [request.id]: "" }));
-    try {
-      if (password) await api(`/api/projects/${encodeURIComponent(request.project.id)}/vault/unlock`, { method: "POST", body: JSON.stringify({ password }) });
-      const { request: next } = await api(`/api/plugin-connections/${encodeURIComponent(request.id)}/${isAllowed ? "allow" : "refuse"}`, { method: "POST", body: "{}" });
-      setRequests((list) => list.filter((item) => item.id !== next.id));
-      if (next.status === "failed") setFailed((list) => [...list, next]);
-    } catch (failure) {
-      setErrors((all) => ({ ...all, [request.id]: failure.message }));
-      await load();
-    } finally { setDeciding(""); }
-  };
-  const close = (id) => setFailed((list) => list.filter((item) => item.id !== id));
-  return { pending: requests, failed, decide, deciding, errors, close };
+// password: opens the project's vault first when it is locked.
+export function usePluginConnections(api, sessionId, options) {
+  const requests = useAgentRequests(api, "/api/plugin-connections", sessionId, options);
+  const decide = (request, isAllowed, password = "") => requests.decide(request, isAllowed, {
+    prepare: password ? () => api(`/api/projects/${encodeURIComponent(request.project.id)}/vault/unlock`, { method: "POST", body: JSON.stringify({ password }) }) : null,
+  });
+  return { ...requests, decide };
 }
 
 function ConnectFields({ request }) {

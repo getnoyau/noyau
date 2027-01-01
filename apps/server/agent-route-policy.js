@@ -121,6 +121,9 @@ export const AGENT_ROUTES = [
   rule("GET", "/api/agent/plugins"),
   rule("POST", `/api/agent/plugins/${ID}/(?:install|update|enable|disable|connect)`),
   rule("GET", `/api/agent/plugin-connections/${ID}`),
+  // noyau-agent.mjs changes: asking for a change of its project's settings (routes/change-requests.js). The answer stays with a person.
+  rule("GET POST", "/api/agent/changes"),
+  rule("GET", `/api/agent/changes/${ID}`),
   // scripts/noyau-board.mjs.
   rule("GET", `/api/projects/${ID}/tracking`),
   rule("GET PUT", `/api/projects/${ID}/tracking/${ID}`),

@@ -6,6 +6,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { resolveAgentTarget } from "../packages/shared/agent-target.js";
 import { MEMORY_ACTIONS, MEMORY_HELP, memoryAction } from "./agent-memory-cli.mjs";
+import { readCommentChange } from "./agent-changes-cli.mjs";
 import { agentContext } from "../apps/server/agent-context.js";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -388,6 +389,21 @@ try {
       }
       print(request);
     } else throw new Error(usage);
+  } else if (command === "changes" || command === "change") {
+    const usage = "Usage: changes list | changes comments --network <name> [--on|--off] [--mode <mode>] [--daily-max <n>] [--account <name>] [--own-on|--own-off] [--own-mode <mode>] [--own-daily-max <n>] [--network <name> ...] [--topics \"a, b\"] [--no-wait] | changes request <request id>";
+    const action = (args[1] || "list").toLowerCase();
+    if (action === "list") print(await api("/api/agent/changes"));
+    else if (action === "request" && args[2]) print((await api(`/api/agent/changes/${encodeURIComponent(args[2])}`)).request);
+    else if (action === "comments") {
+      const { change, isWaiting } = readCommentChange(args.slice(2), usage);
+      let { request } = await api("/api/agent/changes", { method: "POST", body: JSON.stringify({ kind: "comments", change }) });
+      if (isWaiting) {
+        process.stderr.write(`Waiting for your owner to allow it on the card in this conversation (request ${request.id}).\n`);
+        while (request.status === "waiting") ({ request } = await api(`/api/agent/changes/${encodeURIComponent(request.id)}?wait=50000`));
+        if (request.status !== "allowed") process.exitCode = 2;
+      }
+      print(request);
+    } else throw new Error(usage);
   } else if (command === "ai" || command === "ia") {
     // Shared AI jobs: Noyau picks the worker (GPU PC, local, then agy as fallback) and keeps a single task per worker.
     const action = (args[1] || "workers").toLowerCase();
@@ -540,6 +556,12 @@ ${MEMORY_HELP}
                               in this conversation; you only learn allowed, refused, failed or expired, never the value.
                               --project asks the plugin to keep the key for that project only; without it, the plugin's usual connection.
 - plugins request <request id> : Read the outcome of a connect request again.
+- changes list              : Settings of your project you can ask your owner to change, as they are now, with the modes and accounts to choose from.
+- changes comments --network <name> [--on|--off] [--mode <mode>] [--daily-max <n>] [--account <name>] [--own-on|--own-off] [--own-mode <mode>] [--own-daily-max <n>] [--network <name> ...] [--topics "a, b"] [--no-wait]
+                            : Ask for a change of Useful comments; the options after a --network are for that network, --own-... for the answers under your own posts.
+                              Your owner reads the exact effect on a card in this conversation and allows or refuses it: never send them to the settings.
+                              After a refusal, do not ask again until they write to you here.
+- changes request <request id> : Read the outcome of a change request again.
 - ai workers                : List AI workers (GPU PC, local, and agy as fallback), their status, and capabilities.
 - ai run <capability> [--input img] [--mask img] [--prompt "..."] [--param key=value] [--out file|directory] [--priority high|normal|low] [--worker name] [--no-fallback] [--no-wait]
                             : Start an AI job (image.generate, image.edit, image.text-remove, image.inpaint, image.upscale, and more) and download the result.

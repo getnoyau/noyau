@@ -1,0 +1,21 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* A change of settings an agent asks for: before and after, then the full text of what the tap allows. */
+.chg-card { min-width: 0; }
+.chg-part { display: grid; gap: var(--ny-space-3); min-width: 0; padding-top: var(--ny-space-3); border-top: 1px solid var(--ny-border); }
+.chg-part h3 { margin: 0; font-size: var(--ny-text-md); font-weight: var(--ny-weight-strong); }
+.chg-rows { display: grid; gap: var(--ny-space-1); margin: 0; font-size: var(--ny-text-sm); line-height: 1.5; }
+.chg-rows > div { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: var(--ny-space-3); }
+.chg-rows dt { color: var(--ny-text-muted); }
+.chg-rows dd { margin: 0; min-width: 0; color: var(--ny-text); overflow-wrap: anywhere; }
+.chg-rows dd > s { color: var(--ny-text-muted); }
+.chg-rows dd > svg { vertical-align: middle; }
+.chg-note, .chg-effect p { margin: 0; font-size: var(--ny-text-sm); line-height: 1.5; color: var(--ny-text-muted); overflow-wrap: anywhere; }
+.chg-effect { display: grid; gap: var(--ny-space-1); }
+.chg-effect strong { color: var(--ny-text); font-weight: var(--ny-weight-medium); }
+.chg-agree { display: block; color: var(--ny-text); margin-top: var(--ny-space-2); font-weight: var(--ny-weight-medium); }
+.chg-actions { display: flex; justify-content: flex-end; gap: var(--ny-space-2); }
+@media (max-width: 759px) {
+  .chg-rows { gap: var(--ny-space-2); }
+  .chg-rows > div { grid-template-columns: 1fr; gap: 0; }
+  .chg-actions > button { flex: 1 1 0; }
+}

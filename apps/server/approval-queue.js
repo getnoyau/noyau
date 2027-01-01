@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Requests an agent makes and only its owner decides: one use, 30 minutes, kept in memory so a restart forgets them.
+// Requests an agent makes and only its owner decides: one use, 30 minutes by default, kept in memory so a restart forgets them.
 import crypto from "node:crypto";
 import { httpError as fail } from "./http-error.js";
 
@@ -8,8 +8,8 @@ const KEPT_PER_PROFILE = 50;
 const MAX_WAIT_MS = 55_000;
 
 export class ApprovalQueue {
-  constructor({ prefix, now = () => Date.now(), onApproval = null }) {
-    Object.assign(this, { prefix, now, onApproval });
+  constructor({ prefix, ttlMs = APPROVAL_TTL_MS, now = () => Date.now(), onApproval = null }) {
+    Object.assign(this, { prefix, ttlMs, now, onApproval });
     this.approvals = new Map();
     this.waiters = new Map();
   }
@@ -22,7 +22,7 @@ export class ApprovalQueue {
     this.prune();
     const approval = {
       id: `${this.prefix}-${crypto.randomBytes(8).toString("hex")}`, profileId, ...fields,
-      status: "pending", createdAt: this.now(), expiresAt: this.now() + APPROVAL_TTL_MS,
+      status: "pending", createdAt: this.now(), expiresAt: this.now() + this.ttlMs,
     };
     this.approvals.set(approval.id, approval);
     const own = [...this.approvals.values()].filter((item) => item.profileId === profileId);

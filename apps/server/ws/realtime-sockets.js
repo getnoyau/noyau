@@ -105,6 +105,7 @@ export function createRealtimeSockets({
   messageOutbox,
   sendLedger,
   submitIds,
+  onPersonMessage = () => {},
   serverConfig,
   sessionVisible,
   sessionWritable,
@@ -481,6 +482,8 @@ export function createRealtimeSockets({
             continue;
           }
         }
+
+        if ((message.type === "submit" || message.type === "force-submit") && typeof message.data === "string" && message.data.trim()) onPersonMessage(request, request.sessionId, request.profileId);
 
         if (message.type === "input" && typeof message.data === "string") {
           let data = message.data.slice(0, MAX_INPUT_CHARS);

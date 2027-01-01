@@ -116,9 +116,9 @@ export function PlanPane({ planSteps }) {
 }
 
 // Everything that blocks the agent until the founder answers. The answer itself stays in the conversation card.
-export function PendingPane({ prompt, onTerminal = null, secretRequest, googleApprovals = [], pluginConnections = [], memoryRequests = [], questions, onShowPrompt, onReply, onLocate, onDismiss }) {
+export function PendingPane({ prompt, onTerminal = null, secretRequest, googleApprovals = [], pluginConnections = [], changeRequests = [], memoryRequests = [], questions, onShowPrompt, onReply, onLocate, onDismiss }) {
   const card = prompt ? describePrompt(prompt) : null;
-  if (!card && !secretRequest && !googleApprovals.length && !pluginConnections.length && !memoryRequests.length && !questions.length) return <Empty icon="check">{tr("workbench.nothingPending")}</Empty>;
+  if (!card && !secretRequest && !googleApprovals.length && !pluginConnections.length && !changeRequests.length && !memoryRequests.length && !questions.length) return <Empty icon="check">{tr("workbench.nothingPending")}</Empty>;
   return (
     <ul className="agent-workbench-pending">
       {card && (
@@ -146,6 +146,13 @@ export function PendingPane({ prompt, onTerminal = null, secretRequest, googleAp
         <li key={request.id} className="agent-workbench-pending-item is-secret">
           <small>{tr("plugins.connectBadge")}</small>
           <p>{connectTitle(request)}</p>
+          <button type="button" onClick={onShowPrompt}>{tr("workbench.answer")}</button>
+        </li>
+      ))}
+      {changeRequests.map((request) => (
+        <li key={request.id} className="agent-workbench-pending-item is-secret">
+          <small>{tr("changes.badge")}</small>
+          <p>{tr("changes.commentsTitle", request.agent.name)}</p>
           <button type="button" onClick={onShowPrompt}>{tr("workbench.answer")}</button>
         </li>
       ))}

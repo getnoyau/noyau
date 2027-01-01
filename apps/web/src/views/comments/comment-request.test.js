@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import assert from "node:assert/strict";
 import test from "node:test";
-import { planRequest, requestBody } from "./comment-request.js";
+import { planRequest } from "../../../../../packages/shared/comment-request.js";
+import { requestBody } from "./comment-request.js";
 
 const network = { isOn: false, mode: "copy", dailyMax: 2, ownAnswersOn: false, ownMode: "copy", ownDailyMax: 20 };
 const bodyOf = (change, saved = {}) => {
