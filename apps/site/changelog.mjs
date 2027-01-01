@@ -5,7 +5,7 @@
 // package.json's version (test/changelog.test.js). A release translates it, then takes its notes from it (scripts/release-notes.mjs).
 export const CHANGELOG = [
   {
-    from: "0.387.1", to: "0.408.0", start: "2026-12-30", end: "2027-01-01",
+    from: "0.387.1", to: "0.409.0", start: "2026-12-30", end: "2027-01-01",
     en: { title: "Latest improvements", items: [
       "Updated two build tools to versions with security fixes.",
       "\"Copy now\" between paired computers is no longer lost when memory is short or another backup is running: it runs as soon as it can start.",
@@ -170,6 +170,11 @@ export const CHANGELOG = [
       "A contributor checks a finished change with one quick command, npm run ready, and the merge queue refuses a change that did not pass it.",
       "A fix no longer raises the minor version number when its branch contains an older change that is already released.",
       "The type check of the public source code reads every file that asks for it again, instead of a single one.",
+      "Archived agents have a window of their own: search by name, project, engine or description, groups by project with their logos or by date, and a click shows what the agent was before you restore it. An agent whose conversation was not kept says so.",
+      "Phone widgets are redesigned on iPhone and Android: each agent shows its project's logo inside a ring that tells whether it works or waits for you, with how long, and old information is marked as such instead of looking current.",
+      "The merge queue keeps its place on the test machine for a whole run, so finding the change that breaks a batch no longer waits behind other work at each step.",
+      "Project memory keeps itself up to date: Noyau marks the facts that no longer match the repository, agents correct them as they work, and what nobody confirms after 14 days of work goes to the archive, where it can be restored. Constraints and the facts you wrote or approved are never archived this way.",
+      "The time beside an agent now says when it last worked or received a message, without opening its conversation first.",
     ] },
   },
   {

@@ -1,6 +1,0 @@
-{
-  "kind": "minor",
-  "en": [
-    "Archived agents have a window of their own: search by name, project, engine or description, groups by project with their logos or by date, and a click shows what the agent was before you restore it. An agent whose conversation was not kept says so."
-  ]
-}
