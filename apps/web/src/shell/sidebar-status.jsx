@@ -5,7 +5,7 @@ import { tr, LOCALE } from "../i18n.js";
 import { Button } from "../ui/button.jsx";
 import { IconButton } from "../ui/icon-button.jsx";
 import { AppIcon } from "../app-icon.jsx";
-import { dismissInboxItem } from "../inbox-model.js";
+import { askText, dismissInboxItem } from "../inbox-model.js";
 import { useQuotaState } from "../quota-store.js";
 import { quotaTone } from "../quota-tone.js";
 import { QuotaStatsDialog } from "../usage-dialogs.js";
@@ -29,14 +29,15 @@ export function SidebarStatus({ api, asks, onOpen }) {
 function WaitingCard({ ask, count, onOpen }) {
   const [expanded, setExpanded] = useState(false);
   const textId = useId();
+  const text = askText(ask);
   return <section className={`nysb-waiting${expanded ? " is-expanded" : ""}`} aria-label={tr("inbox.waitingForYou")} data-testid="sidebar-waiting">
     {expanded && <h4 className="nysb-title"><span>{tr("inbox.waitingForYou")}</span><b>{count}</b></h4>}
-    <button type="button" className="nysb-ask" aria-expanded={expanded} aria-controls={expanded ? textId : undefined} title={expanded ? undefined : [ask.name, ask.text].filter(Boolean).join(" · ")} onClick={() => setExpanded((value) => !value)}>
+    <button type="button" className="nysb-ask" aria-expanded={expanded} aria-controls={expanded ? textId : undefined} title={expanded ? undefined : [ask.name, text].filter(Boolean).join(" · ")} onClick={() => setExpanded((value) => !value)}>
       <i className="ny-state-dot waiting" aria-hidden="true" />
       <strong>{ask.name}</strong>
-      {expanded ? <time dateTime={ask.at || undefined}>{compactRelativeTime(ask.at, Date.now(), LOCALE, UNITS)}</time> : <span>{ask.text}</span>}
+      {expanded ? <time dateTime={ask.at || undefined}>{compactRelativeTime(ask.at, Date.now(), LOCALE, UNITS)}</time> : <span>{text}</span>}
     </button>
-    {expanded && ask.text && <p id={textId}>{ask.text}</p>}
+    {expanded && text && <p id={textId}>{text}</p>}
     <span className="nysb-actions">
       <Button variant="primary" size="sm" onClick={() => onOpen(ask.sessionId)} aria-label={`${tr(ACTIONS[ask.kind])}: ${ask.name}`}>{tr(ACTIONS[ask.kind])}</Button>
       {/* Clears this request from the card and the inbox; the agent's next request shows again. */}

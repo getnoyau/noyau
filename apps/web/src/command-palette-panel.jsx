@@ -9,7 +9,7 @@ import { openSettingsSection, openAdminSection, SETTINGS_SECTION_LINKS, ADMIN_SE
 import { usePluginNav } from "./plugins/views.jsx";
 import { requestThreadFind } from "./thread-find.jsx";
 import { useSpeechDictation } from "./use-speech-dictation.js";
-import { AGENT_ASKS } from "./inbox-model.js";
+import { AGENT_ASKS, askText } from "./inbox-model.js";
 import { fold, itemKey, clearRecentSearches, readRecentSearches, saveRecentSearch, dismissInboxItem, useInbox, isCopilotEnabled, setCopilotEnabled, isCopilotAutoDictate, setCopilotAutoDictate } from "./command-palette.jsx";
 import { openRemoteControl } from "./remote-control/open.js";
 
@@ -104,8 +104,8 @@ export default function CommandPalettePanel({ open, setOpen, aiMode, setAiMode, 
     const close = () => setOpen(false);
     const newRows = newMenuGroups().flatMap((group) => group.items.map((item) => ({ section: newMode ? group.label : tr("common.new"), key: `new-${item.id}`, icon: item.icon, title: item.label, detail: item.hint, run: () => { close(); onCreate(item.id); } })));
     if (newMode) return newRows.filter((row) => !words.length || match(`${row.title} ${row.detail}`));
-    const inboxRows = inbox.filter((item) => !words.length || match(`${item.name} ${item.text} ${projectName(item.projectId)}`));
-    for (const item of inboxRows.slice(0, words.length ? 5 : 30)) out.push({ section: tr("inbox.needsYou"), key: `inbox-${itemKey(item)}`, icon: AGENT_ASKS[item.kind].icon, title: item.name, sessionId: item.sessionId, inboxItem: item, project: projectOf(item.projectId), badge: tr(AGENT_ASKS[item.kind].label), kind: item.kind, detail: item.text, at: item.at, run: () => { onOpenAgent(item.sessionId); close(); } });
+    const inboxRows = inbox.filter((item) => !words.length || match(`${item.name} ${askText(item)} ${projectName(item.projectId)}`));
+    for (const item of inboxRows.slice(0, words.length ? 5 : 30)) out.push({ section: tr("inbox.needsYou"), key: `inbox-${itemKey(item)}`, icon: AGENT_ASKS[item.kind].icon, title: item.name, sessionId: item.sessionId, inboxItem: item, project: projectOf(item.projectId), badge: tr(AGENT_ASKS[item.kind].label), kind: item.kind, detail: askText(item), at: item.at, run: () => { onOpenAgent(item.sessionId); close(); } });
     const agentRow = (session, section) => ({ section, key: `${section}-${session.id}`, icon: "robot", project: projectOf(session.projectId), title: session.name, detail: [session.project?.name, tr(session.agentStatus?.label || "")].filter(Boolean).join(" · "), run: () => { onOpenAgent(session.id); close(); } });
     const toggleFullscreen = () => { if (document.fullscreenElement) document.exitFullscreen?.(); else document.documentElement.requestFullscreen?.().catch?.(() => {}); };
     const actions = [

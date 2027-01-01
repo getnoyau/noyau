@@ -1967,7 +1967,6 @@
   "api.voiceControlAlreadyUseAnother": "Otra cuenta ya está usando el control por voz en esta máquina.",
   "api.vsCodeUsrBinCopilot": "El relé /usr/bin/copilot de VS Code solo cuenta como instalado si responde a --version.",
   "api.waitingReply": "Esperando respuesta",
-  "api.waitingReplyTerminal": "Esperando tu respuesta en el terminal.",
   "api.waitingSubagents": "Espera a sus subagentes",
   "api.wakesUpNextMessage": "Se despierta con el próximo mensaje.",
   "api.wasUploadedFounderCanOnly": "{0} fue subido por el fundador y solo se puede eliminar si es un duplicado exacto (--duplicate-of).",

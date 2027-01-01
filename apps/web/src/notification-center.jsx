@@ -8,7 +8,7 @@ import { relativeDate, upcomingDate } from "./relative-date.js";
 import { SwipeRow } from "./mobile/swipe-row.jsx";
 import "./notification-center.css";
 import { runTarget } from "./playbook-links.js";
-import { AGENT_ASKS, dismissInboxItem, inboxSections, levelOf, readDismissed, supersededBy } from "./inbox-model.js";
+import { AGENT_ASKS, askText, dismissInboxItem, inboxSections, levelOf, readDismissed, supersededBy } from "./inbox-model.js";
 
 const POLL = 30_000;
 
@@ -180,7 +180,7 @@ function InboxRow({ entry, onOpen, onClear }) {
   const ask = agent ? AGENT_ASKS[item.kind] : null;
   const state = !agent && item.target?.kind === "session" ? (item.target.ask === "question" ? "inbox.asksYou" : AGENT_STATE[item.target.state]) : null;
   const label = ask ? tr(ask.label) : state ? tr(state) : null;
-  const body = agent ? item.text : item.target?.excerpt || item.body;
+  const body = agent ? askText(item) : item.target?.excerpt || item.body;
   const urgent = agent || (!item.readAt && levelOf(item) !== "info");
   const at = agent ? (item.at ? Date.parse(item.at) : null) : item.at;
   return (

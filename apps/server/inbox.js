@@ -2,11 +2,34 @@
 // Inbox: what agents expect from the founder, all projects combined.
 import { echoesBefore, extractQuestions } from "../../packages/shared/conversation-timeline.js";
 import { planAwaiting } from "../../packages/shared/plan-mode.js";
+import { askedAbout } from "./permission-subject.js";
 
 const EXCERPT = 220;
+const UNKNOWN_ASK = "Waiting for your answer.";
+// The cursor of a terminal menu: a text that holds one is the menu itself, or an older one still on the screen.
+const MENU_CURSOR = /(?:^|\s)[❯›]\s/;
+
+const oneLine = (text) => String(text || "").replace(/\s+/g, " ").trim();
+
+// Between two words when there is one near the end, never inside a character, and always said.
+function cut(text) {
+  const chars = [...text];
+  if (chars.length <= EXCERPT) return text;
+  const start = chars.slice(0, EXCERPT - 1).join("");
+  const space = start.lastIndexOf(" ");
+  return `${(space > EXCERPT / 2 ? start.slice(0, space) : start).trimEnd()}…`;
+}
 
 function excerpt(text) {
-  return String(text || "").replace(/```[\s\S]*?```/g, " ").replace(/[*_`#>]/g, "").replace(/\s+/g, " ").trim().slice(0, EXCERPT);
+  return cut(oneLine(String(text || "").replace(/```[\s\S]*?```/g, " ").replace(/[*_`#>]/g, "")));
+}
+
+// What the agent waits for, from the same source as the card. A command keeps every character: it is not Markdown.
+function askText(prompt, calls) {
+  const asked = askedAbout(prompt, calls);
+  if (asked?.source === "call") return cut(oneLine(asked.text));
+  const known = (asked ? [asked.text] : [prompt?.question, prompt?.screen?.text]).find((text) => text?.trim() && !MENU_CURSOR.test(text));
+  return known ? cut(oneLine(known)) : null;
 }
 
 // The agent's last final reply, if nothing has been sent to it since.
@@ -20,9 +43,12 @@ function lastReply(messages = []) {
   return null;
 }
 
-export function inboxItem({ state, panePrompt = null, messages = [], ignored = null }) {
+export function inboxItem({ state, panePrompt = null, calls = [], messages = [], ignored = null }) {
   if (state === "limited") return { kind: "limit", text: "Usage limit reached." };
-  if (state === "waiting") return { kind: "prompt", text: excerpt(panePrompt?.question) || "Waiting for your reply in the terminal." };
+  if (state === "waiting") {
+    const text = askText(panePrompt, calls);
+    return text ? { kind: "prompt", text } : { kind: "prompt", text: UNKNOWN_ASK, isUnknown: true };
+  }
   if (state === "working") return null;
   const reply = lastReply(messages);
   if (!reply) return null;

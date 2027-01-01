@@ -1967,7 +1967,6 @@
   "api.voiceControlAlreadyUseAnother": "La commande vocale est déjà utilisée par un autre compte sur cette machine.",
   "api.vsCodeUsrBinCopilot": "Le relais /usr/bin/copilot de VS Code n'est compté comme installé que s'il répond à --version.",
   "api.waitingReply": "Attend réponse",
-  "api.waitingReplyTerminal": "Attend ta réponse dans le terminal.",
   "api.waitingSubagents": "Attend ses sous-agents",
   "api.wakesUpNextMessage": "Se réveille au prochain message.",
   "api.wasUploadedFounderCanOnly": "{0} a été uploadé par le fondateur : suppression seulement si doublon exact (--duplicate-of).",

@@ -7,7 +7,7 @@ import { InboxService, inboxItem } from "../inbox.js";
 import { parsePanePrompt } from "../pane-prompt.js";
 
 // /api/inbox and /api/search/conversations : one read of each visible agent's recent conversation serves both.
-export function inboxRoutes({ tmux, store, handover, agentMap, promptWatcher, heavyReads, sessionVisible, notQuestionsFor }) {
+export function inboxRoutes({ tmux, store, handover, agentMap, promptWatcher, heavyReads, sessionVisible, notQuestionsFor, toolCalls = async () => [] }) {
   const router = express.Router();
   // Inbox and search: a single read of each agent's recent conversations.
   const inbox = new InboxService({ read: async (metadata, state) => (await readAgentConversation(metadata, { handover, agentMap, working: state === "working" })).messages || [] });
@@ -30,10 +30,11 @@ export function inboxRoutes({ tmux, store, handover, agentMap, promptWatcher, he
   });
   async function inboxView(request) {
     {
-      const items = (await inboxEntries(request.profile.id)).map(({ session, status, pane, messages }) => {
-        const item = inboxItem({ state: status.state, panePrompt: status.state === "waiting" ? parsePanePrompt(pane) : null, messages, ignored: notQuestionsFor(request.profile.id).ignored() });
+      const items = (await Promise.all((await inboxEntries(request.profile.id)).map(async ({ session, status, pane, messages }) => {
+        const panePrompt = status.state === "waiting" ? parsePanePrompt(pane) : null;
+        const item = inboxItem({ state: status.state, panePrompt, calls: panePrompt ? await toolCalls(session.id) : [], messages, ignored: notQuestionsFor(request.profile.id).ignored() });
         return item && { ...item, sessionId: session.id, name: session.name || session.assistant, assistant: session.assistant, projectId: session.projectId || null, canEdit: session.profileId === request.profile.id };
-      }).filter(Boolean);
+      }))).filter(Boolean);
       const rank = { prompt: 0, plan: 1, question: 2, limit: 3, reply: 4 };
       items.sort((a, b) => rank[a.kind] - rank[b.kind] || String(b.at || "").localeCompare(String(a.at || "")));
       return items;

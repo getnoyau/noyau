@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import { tr } from "./i18n.js";
+
 // The inbox: what needs the founder first (live agent states, then alerts), then a short list of recent results.
 
 // Agent states read live from /api/inbox; a plain reply is a result, not something to handle.
@@ -8,6 +10,8 @@ export const AGENT_ASKS = {
   question: { label: "inbox.asksYou", icon: "chat" },
   limit: { label: "inbox.limitReached", icon: "lock" },
 };
+// What the agent asks, or that it waits when nobody knows for what.
+export const askText = (item) => (item.isUnknown ? tr("api.waitingAnswer") : item.text);
 export const RECENT_LIMIT = 20;
 
 export const agentKey = (item) => `${item.sessionId}|${item.kind}|${item.at || ""}`;

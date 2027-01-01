@@ -1968,7 +1968,7 @@
   "api.voiceControlAlreadyUseAnother": "Voice control is already in use by another account on this machine.",
   "api.vsCodeUsrBinCopilot": "The VS Code /usr/bin/copilot shim only counts as installed if it answers --version.",
   "api.waitingReply": "Waiting for reply",
-  "api.waitingReplyTerminal": "Waiting for your reply in the terminal.",
+  "api.waitingAnswer": "Waiting for your answer.",
   "api.waitingSubagents": "Waiting for its subagents",
   "api.wakesUpNextMessage": "Wakes up on the next message.",
   "api.wasUploadedFounderCanOnly": "{0} was uploaded by the founder and can only be deleted if it is an exact duplicate (--duplicate-of).",

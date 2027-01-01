@@ -4152,7 +4152,7 @@ setupLogins.onConnected = ({ engine }) => { if (engine === "claude") claudeAccou
 outgoing.start("claude-account-switch", () => claudeAccountSwitchService.start());
 
 app.use(sessionClaudeAccountRoutes({ canUseSubscription, claudeAccountQuotas, claudeAccounts, claudeAccountsStore, primaryProfileId, sessionOwned, store, subscriptions, switchClaudeAccountInPlace, tmux }));
-app.use(inboxRoutes({ tmux, store, handover, agentMap, promptWatcher, heavyReads, sessionVisible, notQuestionsFor }));
+app.use(inboxRoutes({ tmux, store, handover, agentMap, promptWatcher, heavyReads, sessionVisible, notQuestionsFor, toolCalls: callsOfAgent }));
 
 // Review an agent's work by showing a diff, merging into its source branch, or opening a PR.
 function changesSession(request) {
