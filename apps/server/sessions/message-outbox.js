@@ -39,6 +39,15 @@ export function holdsMessage(held, text) {
   return all.includes(body.slice(0, HEAD_CHARS)) && all.includes(body.slice(-TAIL_CHARS));
 }
 
+/** A short message at one end of a received text whose rest is another queued message of the same agent. */
+function isGluedTo(held, item, queue) {
+  const body = squash(item.text.replace(HEADER, ""));
+  const all = squash(String(held).replace(HEADER, ""));
+  if (!body || body.length >= SHORT_CHARS || all === body) return false;
+  const rests = [...(all.startsWith(body) ? [all.slice(body.length)] : []), ...(all.endsWith(body) ? [all.slice(0, -body.length)] : [])];
+  return queue.some((other) => other !== item && other.sessionId === item.sessionId && other.text && rests.some((rest) => holdsMessage(rest, other.text)));
+}
+
 /** Commands ("/compact", "!ls") leave no message in the conversation: there is nothing to wait for. @param {string} text */
 export const leavesTrace = (text) => /\S/.test(text) && !/^\s*[/!]/.test(text);
 
@@ -47,18 +56,18 @@ const digest = (text) => crypto.createHash("sha256").update(String(text ?? "").t
 /**
  * enters: how many times Enter was pressed on the text, seen in the input. attempts: tries where nothing was taken.
  * hasWorked: the agent worked since Enter. digest: all that is left of the text once its author knows it failed.
- * @typedef {{ id: string, sessionId: string, text: string, digest?: string, atMs: number, enteredAtMs: number, enters: number, triedAtMs: number, attempts: number, hasWorked?: boolean, reason?: string, from: { profileId: string | null, sessionId: string | null }, others?: string[], warnedAtMs?: number, failedAtMs?: number }} OutboxItem */
+ * @typedef {{ id: string, sessionId: string, text: string, digest?: string, atMs: number, enteredAtMs: number, enters: number, triedAtMs: number, attempts: number, hasWorked?: boolean, pastedAtMs?: number, panePid?: number, reason?: string, from: { profileId: string | null, sessionId: string | null }, others?: string[], warnedAtMs?: number, failedAtMs?: number }} OutboxItem */
 
 export class MessageOutbox {
   /**
    * incoming(id): messages the conversation received, [{ text, at }], or null when this engine keeps none that can be read.
    * stateOf(id, text): "free" | "typed" (still in the input) | "shown" (on screen) | "working" | "busy" (someone types) |
-   * "menu" (only its person can go on) | "stopped".
+   * "menu" (only its person can go on) | "draft" (the person's unsent text is in the input) | "stopped".
    * hasWorkedSince(id, ms): its conversation or its state tells of work after that time.
    * send(id, text, isInInput, onEnter): types it again; onEnter just before Enter. currentId(id): the agent's id now, null when it is gone.
-   * @param {{ file: string, incoming: (id: string) => Promise<{ text: string, at: number | null }[] | null>, stateOf: (id: string, text: string) => Promise<string>, send: (id: string, text: string, isInInput: boolean, onEnter: () => Promise<void>) => Promise<any>, hasWorkedSince?: (id: string, sinceMs: number) => Promise<boolean>, currentId?: (id: string) => string | null, ownerOf?: (id: string) => string | null, onBlocked?: (item: OutboxItem) => any, onFailed?: (item: OutboxItem, failure: { reason: string, isDoubtful: boolean }) => any, isPaused?: () => boolean, now?: () => number, wait?: (ms: number) => Promise<any> }} deps
+   * @param {{ file: string, incoming: (id: string) => Promise<{ text: string, at: number | null }[] | null>, stateOf: (id: string, text: string) => Promise<string>, send: (id: string, text: string, isInInput: boolean, onEnter: () => Promise<void>, onPaste: (paste: { pastedAtMs: number, panePid: number }) => Promise<void>, onLost: () => Promise<void>) => Promise<any>, hasWorkedSince?: (id: string, sinceMs: number) => Promise<boolean>, currentId?: (id: string) => string | null, ownerOf?: (id: string) => string | null, onBlocked?: (item: OutboxItem, why: "menu" | "draft") => any, onArrived?: (id: string, text: string) => any, isAside?: (id: string, text: string) => boolean, onFailed?: (item: OutboxItem, failure: { reason: string, isDoubtful: boolean }) => any, isPaused?: () => boolean, now?: () => number, wait?: (ms: number) => Promise<any> }} deps
    */
-  constructor({ file, incoming, stateOf, send, hasWorkedSince = async () => false, currentId = (id) => id, ownerOf = () => null, onBlocked = () => {}, onFailed = () => {}, isPaused = () => false, now = () => Date.now(), wait = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); }) }) {
+  constructor({ file, incoming, stateOf, send, hasWorkedSince = async () => false, currentId = (id) => id, ownerOf = () => null, onBlocked = () => {}, onFailed = () => {}, onArrived = () => {}, isAside = () => false, isPaused = () => false, now = () => Date.now(), wait = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); }) }) {
     this.file = file;
     this.incoming = incoming;
     this.stateOf = stateOf;
@@ -68,6 +77,8 @@ export class MessageOutbox {
     this.onFailed = onFailed;
     this.ownerOf = ownerOf;
     this.onBlocked = onBlocked;
+    this.onArrived = onArrived;
+    this.isAside = isAside;
     this.isPaused = isPaused;
     this.now = now;
     this.wait = wait;
@@ -114,8 +125,29 @@ export class MessageOutbox {
     if (!item || !this.items.includes(item)) return;
     item.enteredAtMs = this.now();
     item.enters += 1;
+    item.pastedAtMs = 0;
     await this.#save().catch(() => {});
   }
+
+  /**
+   * Pasted, and the CLI has not drawn it: on disk, so that a restart does not paste it again.
+   * @param {OutboxItem | null} item @param {{ pastedAtMs: number, panePid: number }} paste @returns {Promise<void>}
+   */
+  async pasted(item, { pastedAtMs, panePid }) {
+    if (!item || !this.items.includes(item)) return;
+    Object.assign(item, { pastedAtMs, panePid });
+    await this.#save().catch(() => {});
+  }
+
+  /** Proven lost: the next pass may paste it again. @param {OutboxItem | null} item @returns {Promise<void>} */
+  async lost(item) {
+    if (!item || !this.items.includes(item)) return;
+    item.pastedAtMs = 0;
+    await this.#save().catch(() => {});
+  }
+
+  /** Pasted and neither sent nor proven lost, as read from disk. @returns {OutboxItem[]} */
+  pastedItems() { return this.items.filter((item) => item.pastedAtMs && !item.enters && !item.failedAtMs); }
 
   /** No longer being typed: the next pass looks after it. @param {OutboxItem | null} item */
   release(item) { if (item) this.active.delete(item.id); }
@@ -151,14 +183,20 @@ export class MessageOutbox {
   /** An open app has it typed again: this counts as one of its tries. @param {string} sessionId @param {string} text */
   touch(sessionId, text) { const item = this.#find(sessionId, text); if (item) void this.entered(item); }
 
-  /** @param {OutboxItem} item @param {string} id @returns {Promise<boolean | null>} null: this engine keeps nothing to look into */
-  async #arrived(item, id) {
-    const messages = await this.incoming(id);
+  /**
+   * @param {OutboxItem} item @param {string} id
+   * @param {{ messages?: { text: string, at: number | null }[] | null, queue?: OutboxItem[] }} [read] already read by this pass
+   * @returns {Promise<boolean | null>} null: this engine keeps nothing to look into
+   */
+  async #arrived(item, id, { messages: known = undefined, queue = this.items } = {}) {
+    const messages = known === undefined ? await this.incoming(id) : known;
     if (!messages) return null;
     const key = (message) => `${id}|${message.at}|${squash(message.text).slice(0, HEAD_CHARS)}`;
     // Never an earlier identical message: only a date rounded to the second may seem to come before.
     const isLater = (at) => !at || (at % 1_000 ? at > item.atMs : at >= item.atMs - (item.atMs % 1_000));
-    const found = messages.find((message) => isLater(message.at) && !item.others?.includes(key(message)) && holdsMessage(message.text, item.text));
+    const found = messages.find((message) => isLater(message.at) && !item.others?.includes(key(message)) && holdsMessage(message.text, item.text))
+      // A few words glued to another queued message: they are never the whole message.
+      || messages.find((message) => message.at !== null && message.at > item.atMs && !item.others?.includes(key(message)) && isGluedTo(message.text, item, queue));
     if (!found) return false;
     // Sent twice on purpose: this arrival is not the other one's. Written with it, so that a restart does not forget.
     for (const other of this.items) if (other !== item && other.sessionId === item.sessionId && other.text === item.text && !other.failedAtMs) other.others = [...(other.others || []), key(found)];
@@ -192,16 +230,31 @@ export class MessageOutbox {
     return this.running;
   }
 
+  // Every message is looked for, not only the oldest: one that cannot be typed must not hide the arrival of the others.
+  async #collect() {
+    const queue = this.items.filter((item) => !item.failedAtMs);
+    const read = new Map();
+    for (const item of queue) {
+      const id = this.currentId(item.sessionId);
+      if (!id || this.active.has(item.id) || !this.items.includes(item)) continue;
+      if (!read.has(id)) read.set(id, await this.incoming(id).catch(() => null));
+      const messages = read.get(id);
+      if (messages && await this.#arrived(item, id, { messages, queue }).catch(() => false)) await this.onArrived(id, item.text);
+    }
+  }
+
   async #tick() {
     if (this.isPaused()) return;
+    await this.#collect();
     const seen = new Set();
     for (const item of [...this.items]) {
       if (item.failedAtMs) { if (item.text) await this.#tell(item); continue; }
-      // One message at a time per agent, oldest first: they keep their order.
+      // Typed one at a time per agent, oldest first: they keep their order.
       if (seen.has(item.sessionId) || !this.items.includes(item)) continue;
-      seen.add(item.sessionId);
       const pass = this.active.has(item.id) ? this.#warn(item) : this.#follow(item);
       await pass.catch(swallow("message-outbox.item", { repeatMs: HOURLY }));
+      const id = this.currentId(item.sessionId);
+      if (!id || !this.isAside(id, item.text)) seen.add(item.sessionId);
     }
     const kept = this.items.filter((item) => (item.failedAtMs ? this.now() - item.failedAtMs < (item.text ? KEEP_MS : REMEMBER_FAILED_MS) : true));
     if (kept.length < this.items.length) { this.items = kept; void this.#save(); }
@@ -210,10 +263,17 @@ export class MessageOutbox {
   /** @param {OutboxItem} item */
   async #warn(item) {
     const id = this.currentId(item.sessionId);
-    if (item.warnedAtMs || !id || this.now() - item.atMs < WARN_AFTER_MS || await this.stateOf(id, item.text) !== "menu") return;
+    if (item.warnedAtMs || !id || this.now() - item.atMs < WARN_AFTER_MS) return;
+    const state = await this.stateOf(id, item.text);
+    if (state === "menu" || state === "draft") await this.#block(item, state);
+  }
+
+  /** Its author hears once that it waits. @param {OutboxItem} item @param {"menu" | "draft"} why */
+  async #block(item, why) {
+    if (item.warnedAtMs || this.now() - item.atMs < WARN_AFTER_MS) return;
     item.warnedAtMs = this.now();
     void this.#save();
-    await this.onBlocked(item);
+    await this.onBlocked(item, why);
   }
 
   /** @param {OutboxItem} item */
@@ -221,10 +281,10 @@ export class MessageOutbox {
     if (this.now() - item.atMs > KEEP_MS) return this.#fail(item, "it waited for too long");
     const id = this.currentId(item.sessionId);
     if (!id) return this.#fail(item, "the agent is gone");
-    if (item.enters) {
+    if (item.enters || item.attempts || item.pastedAtMs) {
       const arrived = await this.#arrived(item, id);
-      if (arrived) return undefined;
-      if (arrived === null) return this.remove(item);
+      if (arrived) return this.onArrived(id, item.text);
+      if (arrived === null && item.enters) return this.remove(item);
     }
     const tries = item.enters || item.attempts;
     const triedAtMs = Math.max(item.enteredAtMs, item.triedAtMs);
@@ -237,7 +297,7 @@ export class MessageOutbox {
     if (state === "shown" && item.enters && this.now() - item.enteredAtMs <= SHOWN_IS_DOUBT_MS) return undefined;
     // It may be there without being found. Doing the work twice is worse than asking its author to look.
     if (item.enters && (state === "shown" || item.enters >= MAX_ENTERS || item.hasWorked || await this.hasWorkedSince(id, item.enteredAtMs))) return this.#fail(item, "it was sent, but cannot be found in the conversation");
-    if (state === "menu") return this.#warn(item);
+    if (state === "menu" || state === "draft") return this.#block(item, state);
     if (item.attempts >= RETRY_MS.length) return this.#fail(item, "the agent never took it");
     return this.#sendAgain(item, id, state === "typed");
   }
@@ -246,17 +306,23 @@ export class MessageOutbox {
   async #sendAgain(item, id, isInInput) {
     const { enters } = item;
     this.active.add(item.id);
+    let isWaiting = false;
+    let isDraft = false;
     try {
-      await this.send(id, item.text, isInInput, () => this.entered(item));
+      const outcome = await this.send(id, item.text, isInInput, () => this.entered(item), (paste) => this.pasted(item, paste), () => this.lost(item));
+      isWaiting = Boolean(outcome?.isWaiting);
+      isDraft = Boolean(outcome?.isDraft);
       logEvent("warn", "message_sent_again", { sessionId: id, enters: item.enters, attempts: item.attempts });
     } finally {
       this.active.delete(item.id);
-      if (item.enters === enters) {
+      // A CLI that has not read yet is not a try.
+      if (item.enters === enters && !isWaiting) {
         item.attempts += 1;
         item.triedAtMs = this.now();
         void this.#save();
       }
     }
+    if (isDraft) return this.#block(item, "draft");
     await this.settle(item);
   }
 

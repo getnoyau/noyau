@@ -11,6 +11,8 @@ const TRACE_MS = 8000;
 export function UnstickBar({ sessionId, pending, queued = 0, working = false, onUnstick, onAutoUnstick }) {
   const [now, setNow] = useState(Date.now());
   const [unconfirmed, setUnconfirmed] = useState("");
+  // Why the server keeps the message: "busy" or "draft" (unsent text in the terminal).
+  const [held, setHeld] = useState("");
   const [tracks, setTracks] = useState({});
   const [trace, setTrace] = useState(null);
   const [sentAt, setSentAt] = useState(0);
@@ -19,7 +21,12 @@ export function UnstickBar({ sessionId, pending, queued = 0, working = false, on
   const fired = useRef(new Set());
   useEffect(() => { idleSince.current = working ? 0 : Date.now(); }, [working]);
   useEffect(() => {
-    const onUnconfirmed = (event) => { if (event.detail?.sessionId === sessionId) setUnconfirmed(event.detail.text || " "); };
+    const onUnconfirmed = (event) => {
+      if (event.detail?.sessionId !== sessionId) return;
+      // Kept by the server, which sends it once the agent reads: nothing to unblock.
+      if (event.detail.waiting) setHeld(event.detail.draft ? "draft" : "busy");
+      else setUnconfirmed(event.detail.text || " ");
+    };
     const onResult = (event) => {
       const detail = event.detail || {};
       if (detail.sessionId !== sessionId || !detail.submitId) return;
@@ -31,7 +38,7 @@ export function UnstickBar({ sessionId, pending, queued = 0, working = false, on
     window.addEventListener("noyau:unstick-result", onResult);
     return () => { window.removeEventListener("noyau:submit-unconfirmed", onUnconfirmed); window.removeEventListener("noyau:unstick-result", onResult); };
   }, [sessionId]);
-  useEffect(() => { setUnconfirmed(""); setSentAt(0); setTracks({}); setTrace(null); setBanner({ visible: false, stuckSince: 0, clearSince: 0 }); fired.current = new Set(); }, [sessionId]);
+  useEffect(() => { setUnconfirmed(""); setHeld(""); setSentAt(0); setTracks({}); setTrace(null); setBanner({ visible: false, stuckSince: 0, clearSince: 0 }); fired.current = new Set(); }, [sessionId]);
   const waiting = (pending || []).some((item) => !item.queuedItem);
   const tracing = Boolean(trace && now - trace.at < TRACE_MS);
   useEffect(() => {
@@ -40,7 +47,7 @@ export function UnstickBar({ sessionId, pending, queued = 0, working = false, on
     return () => clearInterval(timer);
   }, [waiting, unconfirmed, tracing]);
   // Before anything else runs: cleared later, it would also erase the report of a message sent right after.
-  useLayoutEffect(() => { if (!waiting) setUnconfirmed(""); }, [waiting]);
+  useLayoutEffect(() => { if (!waiting) { setUnconfirmed(""); setHeld(""); } }, [waiting]);
 
   const decision = submitWatch(pending, { now, working, idleSince: idleSince.current, tracks, unconfirmed: Boolean(unconfirmed) });
   const { item } = decision;
@@ -58,6 +65,7 @@ export function UnstickBar({ sessionId, pending, queued = 0, working = false, on
   const stuck = decision.stuck || ((!onAutoUnstick || queued > 0) && decision.auto);
   useEffect(() => { setBanner((old) => { const next = bannerHysteresis(old, { stuck, hasItem: Boolean(item), now }); return next.visible === old.visible && next.stuckSince === old.stuckSince && next.clearSince === old.clearSince ? old : next; }); }, [stuck, item?.id, now]);
 
+  if (held && waiting) return <div className="agent-chat-unstick-trace" role="status"><AppIcon name="refresh" size={12}/><span>{held === "draft" ? tr("unstick.waitingUnsentText") : tr("unstick.waitingAgentBusy")}</span></div>;
   if (banner.visible && item) {
     const text = item.sent || item.text || unconfirmed.trim();
     const justSent = now - sentAt < 6000;

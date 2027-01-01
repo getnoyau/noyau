@@ -21,7 +21,8 @@ import { agentIdentity } from "./agent-identity.js";
 import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
 import { CLAUDE_ACCOUNT_PROVIDER_ENV } from "./claude-account-env.js";
-import { confirmSubmitted, endsWithText, inputHolds, inputIsEmpty } from "./submit-confirm.js";
+import { confirmSubmitted, endsWithText, hasInput, inputHolds, inputIsEmpty } from "./submit-confirm.js";
+import { PendingPastes } from "./pending-paste.js";
 import { parsePanePrompt } from "./pane-prompt.js";
 import { publicError } from "./http-error.js";
 import { returnToComposer } from "./terminal-overlay.js";
@@ -42,10 +43,9 @@ export { batchTmuxCommands, literalKeyCommands, submitTextCommands };
 // How long an automatic message waits for a menu to close, as long as it waits for a draft (InputGate.waitFree).
 const COMPOSER_WAIT_MS = 30 * 60_000;
 const COMPOSER_POLL_MS = 2000;
-// How long typed text may take to show in the input, and how many times a message is typed when it never does.
+// How long typed text may take to show in the input.
 const TAKEN_WAIT_MS = 2500;
 const TAKEN_POLL_MS = 150;
-const TYPE_ATTEMPTS = 3;
 const KNOWN_INPUTS = new Set(["claude", "claude-design", "codex", "antigravity"]);
 // A question that stays open while an agent wakes up needs its person: no need to wait the whole start.
 const QUESTION_WAIT_MS = 8000;
@@ -58,6 +58,8 @@ const composerCovered = (kind) => publicError(COMPOSER_COVERED, kind === "blank"
   ? "Message not sent: the agent's terminal shows nothing yet. Send again in a moment."
   : "Message not sent: a menu or a question is open in the agent's terminal. Close or answer it, then send again.", 409);
 const notTaken = () => publicError(NOT_TAKEN, "Message not sent: the agent's terminal did not take it. Send again in a moment.", 409);
+// Pasted and not drawn yet, or another text still ahead of it: kept, never typed again on top.
+const stillWaiting = (paste) => Object.assign(publicError(NOT_TAKEN, "Waiting: the agent is busy and has not read the message yet. It goes out by itself.", 409), { isWaiting: true, isDraft: Boolean(paste?.isDraft), paste });
 
 // Runs an agent's operations one after the other; a failed one does not stop the next.
 function inTurn(queues, id, operation) {
@@ -178,6 +180,9 @@ function claudeChromeArgs({ isReplaced = false, isUnsupported = false } = {}, en
 const screenMcpArgs = () => [`--mcp-config=${JSON.stringify({ mcpServers: { "noyau-desktop": { command: process.execPath, args: [SCREEN_MCP] } } })}`];
 
 export class TmuxController {
+  /** @type {PendingPastes | undefined} */ pendingPastes;
+  /** What the server knows of an agent, to tell a lost paste. @type {import("./pending-paste.js").PasteProof | undefined} */ pasteProof;
+
   constructor({ binary = "tmux", store, workspaceRoot, codexBinary = "codex", claudeBinary = "claude", antigravityBinary = "antigravity", antigravityArgs = [], codexSessionsRoot = path.join(os.homedir(), ".codex", "sessions"), agentSettingsRoot = null, memory = null, launchRoot = null, claudeConfigForAccount = null, codexConfigFile = path.join(process.env.CODEX_HOME || path.join(os.homedir(), ".codex"), "config.toml"), serverScope = null, agentSlice = null, acpStateRoot = null, agentToken = null, fullAccessAllowed = null, agentsAllowed = null, terminalAllowed = null, launchAllowed = null, sandbox = null, ownIsolation = null, agentEnv = {}, isolation = null, guardrailsFor = null, claudeAutoMode = null }) {
     this.binary = binary;
     // Isolated agent user ({ tmuxSocket, runnerSocket }): agents live in a tmux server owned by that user, reached by socket path.
@@ -1273,7 +1278,7 @@ export class TmuxController {
     const item = durable && this.outbox && this.store?.get(id)?.assistant !== "shell" ? this.outbox.add(id, data, sender) : null;
     try {
       if (item && onSaved) { await this.outbox.saved(); await onSaved(); }
-      const outcome = await this.submitAnywhere(id, data, item ? { ...options, onEnter: () => this.outbox.entered(item) } : options);
+      const outcome = await this.submitAnywhere(id, data, item ? { ...options, onEnter: () => this.outbox.entered(item), onPaste: (paste) => this.outbox.pasted(item, paste), onLost: () => this.outbox.lost(item) } : options);
       this.outbox?.release(item);
       if (!item) return outcome;
       const arrival = this.outbox.settle(item, { isConfirmed: outcome?.confirmed !== false });
@@ -1281,6 +1286,8 @@ export class TmuxController {
       arrival.catch(swallow("message-outbox.settle", { repeatMs: HOURLY }));
       return outcome;
     } catch (error) {
+      // Kept: the outbox sends it once the CLI reads, and nobody is told that it failed.
+      if (item && error.isWaiting) { this.outbox.release(item); return { confirmed: false, isWaiting: true, arrived: false, ...(error.isDraft ? { isDraft: true } : {}) }; }
       if (item && isAnswered?.()) {
         if ([COMPOSER_COVERED, NOT_TAKEN].includes(error.publicCode)) { this.outbox.release(item); return { arrived: false }; }
         await this.outbox.giveUp(item, error.message);
@@ -1299,19 +1306,19 @@ export class TmuxController {
     }
   }
 
-  async submitTo(id, text, { force = false, steer = false, byPerson = false, onEnter = undefined } = {}) {
+  async submitTo(id, text, { force = false, steer = false, byPerson = false, onEnter = undefined, onPaste = undefined, onLost = undefined } = {}) {
     const data = String(text || "").trim().slice(0, MAX_MESSAGE_CHARS);
     if (!data) throw new Error("Empty message.");
     if (byPerson) this.releaseHold?.(id);
     // Nothing is awaited before the queue: two sends started together keep their order whatever tmux answers first.
-    if (!force) return inTurn(this.automaticQueues ||= new Map(), id, () => this.submitWhenFree(id, data, { steer, byPerson, onEnter }));
+    if (!force) return inTurn(this.automaticQueues ||= new Map(), id, () => this.submitWhenFree(id, data, { steer, byPerson, onEnter, onPaste, onLost }));
     return this.withSubmitLock(id, async () => {
       await this.assertWritable(byPerson);
       await this.assertExists(id);
       await this.wakeIfAsleep(id);
       const composer = await this.returnToComposer(id);
       if (!composer.ok) throw composerCovered(composer.kind);
-      return this.typeMessage(id, data, { steer, onEnter });
+      return this.typeMessage(id, data, { steer, onEnter, onPaste, onLost });
     });
   }
 
@@ -1327,10 +1334,11 @@ export class TmuxController {
   }
 
   // Each attempt takes the lock only to check and type; while the composer is covered, the lock stays free in between.
-  async submitWhenFree(id, data, { steer = false, byPerson = false, onEnter = undefined } = {}) {
+  async submitWhenFree(id, data, { steer = false, byPerson = false, onEnter = undefined, onPaste = undefined, onLost = undefined } = {}) {
     const deadline = Date.now() + COMPOSER_WAIT_MS;
     await this.assertExists(id);
     let isTyped = false;
+    let paste = null;
     for (;;) {
       await this.inputGate?.waitFree(id);
       const isLastTry = Date.now() >= deadline;
@@ -1341,14 +1349,18 @@ export class TmuxController {
         await this.wakeIfAsleep(id);
         // The person may have started a draft while this message queued for the lock.
         if (!isLastTry && this.inputGate?.busy(id)) return HELD;
+        // Sent meanwhile by whoever found it in the input.
+        if (paste?.isSent) return paste.confirmation;
         const composer = await this.returnToComposer(id);
         // Typed once already and not seen anywhere: it may be in the input, unreadable. Only an empty input takes it again.
-        if (composer.ok && isTyped && !await this.isInputEmpty(id)) {
+        if (composer.ok && isTyped && !this.holdsPaste(id, data) && !await this.isInputEmpty(id)) {
           if (isLastTry) throw notTaken();
           return HELD;
         }
         if (composer.ok) {
-          return this.typeMessage(id, data, { steer, onEnter }).catch((error) => {
+          return this.typeMessage(id, data, { steer, own: paste, onEnter, onPaste, onLost }).catch((error) => {
+            // This call's own paste only: someone else's identical words are another message.
+            if (error.isOwn) paste = error.paste;
             if (isLastTry || error.publicCode !== NOT_TAKEN) throw error;
             isTyped = true;
             return HELD;
@@ -1363,17 +1375,21 @@ export class TmuxController {
   }
 
   // Under the submit lock, on a free composer. onEnter: told once the input holds the text, just before Enter.
-  async typeMessage(id, data, { steer = false, onEnter = undefined } = {}) {
+  async typeMessage(id, data, { steer = false, own = null, onEnter = undefined, onPaste = undefined, onLost = undefined } = {}) {
     const assistant = this.store?.get(id)?.assistant;
+    // What was pasted before goes first.
+    const held = await this.settlePaste(id, data);
+    // Settling just sent what this same call had pasted.
+    if (own?.isSent) return own.confirmation;
+    if (held.state === "waiting") throw stillWaiting(held.paste);
+    if (await this.holdsDraft(id, data)) throw Object.assign(stillWaiting(), { isDraft: true });
     const startedAt = Date.now();
-    for (let attempt = 1; ; attempt += 1) {
-      for (const args of batchTmuxCommands(submitTextCommands(id, assistant, data))) await this.run(args);
-      await wait(data.length > 200 ? 600 : 350);
-      const input = await this.readInput(id, data);
-      if (input === "taken") break;
-      // Typed again only into an input seen empty. Anything else is a menu, known or not: Enter would answer it.
-      if (input !== "empty" || attempt >= TYPE_ATTEMPTS || !(await this.returnToComposer(id)).ok) throw notTaken();
-    }
+    for (const args of batchTmuxCommands(submitTextCommands(id, assistant, data))) await this.run(args);
+    await wait(data.length > 200 ? 600 : 350);
+    const input = await this.checkTyped(id, data, { onEnter, onPaste, onLost });
+    if (input === "waiting") throw Object.assign(stillWaiting(this.pending.get(id, data)), { isOwn: true });
+    // Anything else is a menu, known or not: Enter would answer it.
+    if (input !== "taken") throw notTaken();
     await onEnter?.();
     await this.run(["send-keys", "-t", id, "C-m"]);
     const keys = steer && steerKeys(assistant);
@@ -1381,7 +1397,9 @@ export class TmuxController {
       await wait(STEER_SETTLE_MS);
       await this.run(["send-keys", "-t", id, ...keys]);
     }
-    return this.confirmSubmit(id, data, { startedAt });
+    const confirmation = await this.confirmSubmit(id, data, { startedAt });
+    this.holdIfStuck(id, data, confirmation, { onEnter, sinceMs: startedAt });
+    return confirmation;
   }
 
   /**
@@ -1398,6 +1416,96 @@ export class TmuxController {
       if (waited >= TAKEN_WAIT_MS) return inputIsEmpty(styled) ? "empty" : "unknown";
       await wait(TAKEN_POLL_MS);
     }
+  }
+
+  get pending() {
+    return this.pendingPastes ||= new PendingPastes({
+      screen: (id) => { this.invalidateReads(["capture-pane", "-t", id]); return this.captureStyled(id); },
+      panePid: (id) => this.panePid(id),
+      proof: () => this.pasteProof || {},
+    });
+  }
+
+  // Enter swallowed and the text still there: nothing else is typed to this agent until it has gone.
+  /** @param {string} id @param {string} text @param {{ confirmed: boolean, retries: number, blocked?: boolean }} check @param {{ onEnter?: () => unknown, sinceMs?: number }} [options] */
+  holdIfStuck(id, text, { confirmed, retries, blocked }, { onEnter = undefined, sinceMs = undefined } = {}) {
+    if (!KNOWN_INPUTS.has(this.store?.get(id)?.assistant) || confirmed || !retries || blocked) return;
+    this.pending.note(id, { text, isEntered: true, pastedAtMs: sinceMs, onEnter });
+  }
+
+  /** Something pasted is ahead of `text`. */
+  holdsPaste(id, text = undefined) { return Boolean(this.pendingPastes?.holds(id, text)); }
+
+  /** Its CLI reads but this text does not show: the messages behind it no longer wait. */
+  isPasteAside(id, text) { return Boolean(this.pendingPastes?.get(id, text)?.isAside); }
+
+  // The person's unsent text is on screen: typing after it would send both.
+  async holdsDraft(id, data) {
+    if (!this.inputGate?.hasDraft?.(id) || !KNOWN_INPUTS.has(this.store?.get(id)?.assistant)) return false;
+    this.invalidateReads(["capture-pane", "-t", id]);
+    const styled = String(await this.captureStyled(id).catch(() => "") || "");
+    return hasInput(styled) && !inputIsEmpty(styled) && !inputHolds(styled, data);
+  }
+
+  async panePid(id) {
+    const { stdout } = await this.run(["list-panes", "-t", id, "-F", "#{pane_pid}"]).catch(() => ({ stdout: "" }));
+    return Number(String(stdout).trim().split("\n")[0]) || 0;
+  }
+
+  /**
+   * What became of the text just pasted. "waiting": the input is still empty, the text is noted and will not be pasted
+   * again on that sight. "unknown": no key is safe.
+   * @returns {Promise<"taken" | "waiting" | "unknown">}
+   */
+  async checkTyped(id, data, { onEnter = undefined, onPaste = undefined, onLost = undefined } = {}) {
+    const input = await this.readInput(id, data);
+    if (input !== "empty") return input;
+    const screen = String(await this.captureStyled(id).catch(() => "") || "");
+    const paste = this.pending.note(id, { text: data, panePid: await this.panePid(id), screen, onEnter, onLost });
+    await onPaste?.({ pastedAtMs: paste.pastedAtMs, panePid: paste.panePid });
+    return "waiting";
+  }
+
+  // Under the submit lock: a text pasted earlier gets its Enter, once, as soon as the input shows it. "waiting": it, or
+  // `data` itself, is still ahead.
+  async settlePaste(id, data = undefined) {
+    let sent = null;
+    for (const paste of this.pendingPastes?.list(id) || []) {
+      const startedAt = Date.now();
+      const state = await this.pending.resolve(id, paste);
+      if (state === "lost") continue;
+      if (state === "waiting") {
+        if (!paste.isAside || paste.text === data) return { state, paste };
+        continue;
+      }
+      if (state === "done") paste.confirmation = { confirmed: true, retries: 0 };
+      else {
+        await paste.onEnter?.();
+        await this.run(["send-keys", "-t", id, "C-m"]);
+        const confirmation = await this.confirmSubmit(id, paste.text, { startedAt });
+        // Still in the input: it goes first, whatever comes after.
+        if (!confirmation.confirmed) { paste.isEntered = true; return { state: "waiting", paste }; }
+        this.pending.forget(id, paste.text);
+        paste.confirmation = confirmation;
+      }
+      paste.isSent = true;
+      if (paste.text === data || !sent) sent = paste;
+    }
+    return sent ? { state: "sent", paste: sent } : { state: "none" };
+  }
+
+  // The outbox types a message it kept. If that was pasted before and only waits for its Enter, it is not typed again;
+  // a new message with the same words is.
+  async sendKept(id, text, options = {}) {
+    const data = String(text).trim();
+    if (this.holdsPaste(id, data)) {
+      const found = await this.withSubmitLock(id, () => this.settlePaste(id, data));
+      if (found.state === "sent" && found.paste.text === data) return found.paste.confirmation;
+    }
+    return this.submit(id, data, { ...options, force: true }).catch((error) => {
+      if (error.isWaiting) return { isWaiting: true, isDraft: Boolean(error.isDraft) };
+      throw error;
+    });
   }
 
   async isInputEmpty(id) {

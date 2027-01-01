@@ -91,7 +91,10 @@ export function LoadedTerminalView({ session, sessions, projects = [], onOpenMap
   // The safety net whatever keeps the live link shut: a message goes by HTTP while the server answers. Null while the
   // link is open, so it never takes both ways; the submitId covers the one resent after a cut.
   const postMessage = useMemo(() => (!connected && !isLinkLost
-    ? (text, submitId, { steer = false } = {}) => api(`/api/sessions/${encodeURIComponent(session.id)}/message`, { method: "POST", body: JSON.stringify({ text, submitId, steer }) })
+    ? (text, submitId, { steer = false } = {}) => api(`/api/sessions/${encodeURIComponent(session.id)}/message`, { method: "POST", body: JSON.stringify({ text, submitId, steer }) }).then((result) => {
+        if (result?.waiting) window.dispatchEvent(new CustomEvent("noyau:submit-unconfirmed", { detail: { sessionId: session.id, text, waiting: true, draft: Boolean(result.draft) } }));
+        return result;
+      })
     : null), [connected, isLinkLost, session.id, api]);
   const [queued, setQueued] = useState(0);
   const [scrollAway, setScrollAway] = useState(false);

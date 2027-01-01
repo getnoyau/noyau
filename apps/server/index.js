@@ -4591,6 +4591,9 @@ const messageOutbox = tmux.outbox = new MessageOutbox({
     const [screen, history, styled] = await Promise.all([tmux.captureVisible(id), tmux.capture(id, 500), tmux.captureStyled(id)]);
     const { state } = agentStatus(entry, entry, promptWatcher.isWaiting(id), Date.now(), history);
     if (parsePanePrompt(screen) || terminalOverlay(screen, entry.assistant)) return "menu";
+    // Pasted and not drawn yet: it is looked at again, even while the agent works.
+    if (tmux.holdsPaste(id, text.trim())) return "typed";
+    if (await tmux.holdsDraft(id, text)) return "draft";
     // An agent that ended with a question takes a message; a menu does not.
     // Only its screen counts: our own send is what stored "working", and a message lost since would pass for work done.
     if (paneAgentState(history) === "working") return "working";
@@ -4607,19 +4610,35 @@ const messageOutbox = tmux.outbox = new MessageOutbox({
     const file = entry && await agentTranscriptFile(entry, handover).catch(() => null);
     return Boolean(file) && (await transcriptEntries(file, entry.assistant, agentMap, { depth: 50 })).some((message) => message.role !== "user" && message.at > sinceMs);
   },
-  send: async (id, text, isInInput, onEnter) => {
+  send: async (id, text, isInInput, onEnter, onPaste, onLost) => {
     sendLedger.start(id, text);
     try {
-      if (isInInput) await tmux.withSubmitLock(id, async () => { await onEnter(); await tmux.confirmSubmit(id, text, { delayMs: 0 }); });
-      else await tmux.submit(id, text, { force: true, onEnter });
+      if (isInInput && !tmux.holdsPaste(id, text.trim())) await tmux.withSubmitLock(id, async () => { await onEnter(); await tmux.confirmSubmit(id, text, { delayMs: 0 }); });
+      else return await tmux.sendKept(id, text, { onEnter, onPaste, onLost });
     } finally { sendLedger.settle(id); }
   },
   ownerOf: (id) => store.get(id)?.profileId || null,
-  onBlocked: (item) => tellAuthor(item, "Message waiting for", "a menu or a question is open in its terminal. It goes out once that is closed, so do not send it again."),
+  onArrived: (id, text) => tmux.pendingPastes?.forget(id, text.trim()),
+  isAside: (id, text) => tmux.isPasteAside(id, text.trim()),
+  onBlocked: (item, why) => tellAuthor(item, "Message waiting for", why === "draft"
+    ? "a text typed and not sent is in its terminal. Send or clear it there: the message goes out after that, so do not send it again."
+    : "a menu or a question is open in its terminal. It goes out once that is closed, so do not send it again."),
   onFailed: (item, { reason, isDoubtful }) => (isDoubtful
     ? tellAuthor(item, "Message perhaps not received by", `${reason}. Check in the conversation before you send it again.`)
     : tellAuthor(item, "Message not delivered to", `${reason}.`)),
 });
+// What proves that a pasted text not drawn yet was lost: the agent at rest, and a conversation that does not hold it.
+tmux.pasteProof = {
+  hasDraft: (id) => inputGate.hasDraft(id),
+  isAtRest: async (id) => {
+    const entry = store.get(id);
+    if (!entry) return false;
+    const history = await tmux.capture(id, 500);
+    return paneAgentState(history) !== "working" && ["available", "waiting"].includes(agentStatus(entry, entry, promptWatcher.isWaiting(id), Date.now(), history).state);
+  },
+  hasEndedTurnSince: async (id, sinceMs) => Date.parse(store.get(id)?.lastClaudeTurnCompletedAt || "") > sinceMs,
+  hasArrived: async (id, text, sinceMs) => Boolean((await messageOutbox.incoming(id))?.some((message) => (!message.at || message.at >= sinceMs - (sinceMs % 1000)) && holdsMessage(message.text, text))),
+};
 /** Its author hears about a message that does not go: the account that wrote it, and the agent if it was one. */
 async function tellAuthor({ sessionId, text, from }, title, why) {
   const name = store.get(sessionId)?.name || "an agent";
@@ -4629,6 +4648,7 @@ async function tellAuthor({ sessionId, text, from }, title, why) {
   if (from?.sessionId && store.get(from.sessionId)) void tmux.submit(from.sessionId, `Noyau: ${title.toLowerCase()} ${name}: ${why}\n“${text.replace(/\s+/g, " ").slice(0, 160)}”`).catch(swallow("message-outbox.tell-agent", { repeatMs: HOURLY }));
 }
 await messageOutbox.load().catch(swallow("message-outbox.load"));
+for (const item of messageOutbox.pastedItems()) tmux.pending.note(item.sessionId, { text: item.text.trim(), pastedAtMs: item.pastedAtMs, panePid: item.panePid, onEnter: () => messageOutbox.entered(item), onLost: () => messageOutbox.lost(item) });
 outgoing.start("message-outbox", () => messageOutbox.start());
 const agentProcesses = new AgentProcesses({ allPanePids: async () => (await tmux.run(["list-panes", "-a", "-F", "#{pane_pid}"])).stdout.split("\n").map(Number).filter((pid) => pid > 1) });
 const agentAutoArchive = new AgentAutoArchive({

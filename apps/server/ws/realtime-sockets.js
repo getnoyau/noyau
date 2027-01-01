@@ -531,6 +531,10 @@ export function createRealtimeSockets({
           working = true;
           inputGate.typed(request.sessionId, false);
           acks.push({ type: "key-ack", key: "force-submit" });
+        } else if (message.type === "force-submit" && tmux.holdsPaste?.(request.sessionId, String(message.data || "").trim())) {
+          await flush();
+          await tmux.withSubmitLock(request.sessionId, () => tmux.settlePaste(request.sessionId));
+          acks.push({ type: "key-ack", key: "force-submit" });
         } else if (
           message.type === "force-submit"
           && typeof message.data === "string"
@@ -604,7 +608,8 @@ export function createRealtimeSockets({
           const screen = await tmux.captureVisible(request.sessionId).catch(() => null);
           const busy = typeof pane === "string"
             && agentStatus(meta, meta, promptWatcher.isWaiting(request.sessionId), Date.now(), pane).state === "working";
-          const outcome = unstickPlan({
+          // A paste still to be drawn: typing it again now would double it.
+          const outcome = tmux.holdsPaste?.(request.sessionId, data.trim()) ? "busy" : unstickPlan({
             screen,
             history: typeof pane === "string" ? pane : "",
             text: data,
@@ -654,6 +659,17 @@ export function createRealtimeSockets({
               await messageOutbox.saved();
               await claim.keep();
             }
+            // An earlier paste is not drawn yet: this one waits behind it, in the outbox.
+            const isDraft = Boolean(sentItem) && Boolean(await tmux.holdsDraft?.(request.sessionId, data));
+            if (sentItem && (isDraft || tmux.holdsPaste?.(request.sessionId))) {
+              messageOutbox.release(sentItem);
+              await claim.settle(true);
+              lastSubmitText = "";
+              reply({ type: "submit-unconfirmed", text: data.slice(0, PREVIEW_TEXT_CHARS), waiting: true, ...(isDraft ? { draft: true } : {}) });
+              acks.push({ type: "key-ack", key: "Enter" });
+              if (ack) acks.push(ack);
+              continue;
+            }
             commands.push(...submitTextCommands(request.sessionId, assistant, data));
             working = true;
             inputGate.typed(request.sessionId, false);
@@ -667,15 +683,16 @@ export function createRealtimeSockets({
           // Same pause as handover: let the agent finish absorbing pasted text before Enter.
           await wait(data.length > PASTE_LONG_THRESHOLD_CHARS ? PASTE_LONG_DELAY_MS : PASTE_SHORT_DELAY_MS);
           // Not in the input: Enter would answer a menu. The outbox types it again once the input is back.
-          if (sentItem && await tmux.readInput(request.sessionId, data) !== "taken") {
+          const typed = sentItem && await tmux.checkTyped(request.sessionId, data.trim(), { onEnter: () => messageOutbox.entered(sentItem), onPaste: (paste) => messageOutbox.pasted(sentItem, paste), onLost: () => messageOutbox.lost(sentItem) });
+          if (sentItem && typed !== "taken") {
             messageOutbox.release(sentItem);
             // Still in the outbox, which types it once the input is back.
             await claim.settle(true);
             lastSubmitText = "";
             working = false;
             void setAgentState(request.sessionId, "available");
-            reply({ type: "submit-unconfirmed", text: data.slice(0, PREVIEW_TEXT_CHARS), blocked: true });
-            acks.push({ type: "key-ack", key: "Enter", blocked: true });
+            reply({ type: "submit-unconfirmed", text: data.slice(0, PREVIEW_TEXT_CHARS), ...(typed === "waiting" ? { waiting: true } : { blocked: true }) });
+            acks.push({ type: "key-ack", key: "Enter", ...(typed === "waiting" ? {} : { blocked: true }) });
             if (ack) acks.push(ack);
             continue;
           }
@@ -705,6 +722,7 @@ export function createRealtimeSockets({
       }
       if (lastSubmitText && !socketClosed) {
         const check = await tmux.confirmSubmit(request.sessionId, lastSubmitText, { startedAt: submitStartedAt });
+        tmux.holdIfStuck?.(request.sessionId, lastSubmitText.trim(), check, { sinceMs: submitStartedAt });
         if (!check.confirmed && (check.retries || check.blocked)) {
           reply({ type: "submit-unconfirmed", text: lastSubmitText.slice(0, PREVIEW_TEXT_CHARS) });
         }

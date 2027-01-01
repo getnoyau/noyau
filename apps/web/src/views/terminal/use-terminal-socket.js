@@ -313,7 +313,7 @@ export function useTerminalSocket({
       if (message.type === "input-error") { window.dispatchEvent(new CustomEvent("noyau:submit-failed", { detail: { sessionId: session.id, text: message.text || "", message: message.message || "" } })); return; }
       if (message.type === "scroll-state") { setScrollAway(Boolean(message.away)); return; }
       if (message.type === "unstick-result") { window.dispatchEvent(new CustomEvent("noyau:unstick-result", { detail: { sessionId: session.id, submitId: message.submitId || "", outcome: message.outcome || "busy" } })); return; }
-      if (message.type === "submit-unconfirmed") { window.dispatchEvent(new CustomEvent("noyau:submit-unconfirmed", { detail: { sessionId: session.id, text: message.text || "" } })); return; }
+      if (message.type === "submit-unconfirmed") { window.dispatchEvent(new CustomEvent("noyau:submit-unconfirmed", { detail: { sessionId: session.id, text: message.text || "", waiting: Boolean(message.waiting), draft: Boolean(message.draft) } })); return; }
       if (message.type === "skill-added" && message.skill) { window.dispatchEvent(new CustomEvent("noyau:skill-added", { detail: { sessionId: session.id, skill: message.skill } })); return; }
       if (message.type === "waking") { terminal.write(`\r\n\x1b[2m  ${tr("terminal.wakingAgentUpMessageGoes")}\x1b[0m\r\n`); return; }
       if (message.type === "held") { setHeld(Number(message.pending) || 0); return; }

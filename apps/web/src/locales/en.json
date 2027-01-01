@@ -8474,6 +8474,8 @@
   "unstick.pressesEnterAgainAgentResends": "Presses Enter again for the agent, or resends the message if it never got it, without interrupting its work",
   "unstick.reconnecting": "Reconnecting.",
   "unstick.unblock": "Unblock",
+  "unstick.waitingAgentBusy": "Waiting, the agent is busy. Your message is kept and goes out by itself.",
+  "unstick.waitingUnsentText": "There is unsent text in the terminal. Send or erase it: your message is kept and goes out after.",
   "usage.activeWindows": "Active windows",
   "usage.agent": "By agent →",
   "usage.backPublicPrice": "Back to public price",

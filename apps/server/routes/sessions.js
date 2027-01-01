@@ -166,17 +166,21 @@ export function sessionRoutes({
       if (await signInScreen?.(id)) return response.status(409).json({ error: "Finish signing in to the agent before sending a message." });
       // The same submitId as on the live link: a message that reached both ways is typed once.
       const claim = await submitIds.claim(id, request.body?.submitId);
+      let isWaiting = false;
+      let isDraft = false;
       if (claim) {
         onPersonMessage(request, id, request.profile.id);
         try {
-          await tmux.submit(id, text, { force: true, byPerson: true, durable: true, sender: { profileId: request.profile.id }, steer: request.body?.steer === true, onSaved: claim.keep });
+          const outcome = await tmux.submit(id, text, { force: true, byPerson: true, durable: true, sender: { profileId: request.profile.id }, steer: request.body?.steer === true, onSaved: claim.keep });
+          isWaiting = Boolean(outcome?.isWaiting);
+          isDraft = Boolean(outcome?.isDraft);
           await claim.settle(true);
         } catch (error) {
           await claim.settle(false);
           throw error;
         }
       }
-      response.set("Cache-Control", "no-store").json({ ok: true, ...(id === request.params.id ? {} : { sessionId: id }) });
+      response.set("Cache-Control", "no-store").json({ ok: true, ...(isWaiting ? { waiting: true } : {}), ...(isDraft ? { draft: true } : {}), ...(id === request.params.id ? {} : { sessionId: id }) });
     } catch (error) {
       next(error);
     }
