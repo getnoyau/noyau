@@ -123,7 +123,7 @@ function rememberDismissedSecret(id) {
 }
 const COMPOSER_PILLS = new Set(["engine", "permissions"]);
 
-export function AgentConversation({ session, connected, onLinkLost, api, dictating = false, quotaAlternatives = [], onQuotaMigrate, engineCards = [], onSubmit, onForceSubmit, onAutoUnstick, onTerminal, onOpenChanges, agents = [], renderAgentIcon, onTagTodo, onCreateNote, onDictation, insertRequest, onInsertConsumed, draftStore, held = 0, queued = 0, onClear, gitRepo = false, onOpenTodoRef, workbenchSlots = EMPTY_ARRAY, project = null, contextPercent = null, contextPanel = null, onSidePanelChange, branch = null, changeCount = 0, contextControl = null, variant = "page", postMessage = null }) {
+export function AgentConversation({ session, connected, onLinkLost, api, dictating = false, quotaAlternatives = [], onQuotaMigrate, engineCards = [], onSubmit, onForceSubmit, onAutoUnstick, onTerminal, onOpenChanges, agents = [], renderAgentIcon, onTagTodo, onCreateNote, onDictation, insertRequest, onInsertConsumed, draftStore, held = 0, queued = 0, onClear, gitRepo = false, onOpenTodoRef, workbenchSlots = EMPTY_ARRAY, project = null, contextPercent = null, contextPanel = null, onSidePanelChange, branch = null, changeCount = 0, contextControl = null, variant = "page", postMessage = null, isOldAndroidApp = false }) {
   // "cell": one tile of the Multichat grid, without the side panel.
   const cell = variant === "cell";
   const [accountSwitch, setAccountSwitch] = useState({ busy: false, error: "" });
@@ -1029,7 +1029,7 @@ export function AgentConversation({ session, connected, onLinkLost, api, dictati
     try { setLeftRunning((await stopAgentWork(api, session.id, { background: true }))?.background || 0); } catch (error) { setSubmitError(error.message); }
   };
   // Typing Enter or Escape for a waiting message needs the live link.
-  const needsLiveLink = !connected && Boolean(postMessage);
+  const needsLiveLink = isOldAndroidApp && !connected && Boolean(postMessage);
   const handleForceSend = (msg) => { if (needsLiveLink) { setSubmitError(tr("terminal.needsLiveLink")); return; } if (!msg?.id || forcedIds.has(msg.id)) return; setForcedIds((prev) => new Set([...prev, msg.id])); onForceSubmit?.(msg.sent || msg.text); };
   const replyToQuestion = (question) => { setReplyTo(question); if (window.innerWidth <= 800) setTimelineOpen(false); input.current?.focus(); };
   const answerQuestion = (question, answer) => { if (!canSend) return; stick.current = true; registerPendingPrompt(quoteReply(question, answer)); };

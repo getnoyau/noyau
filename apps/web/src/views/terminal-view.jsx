@@ -84,10 +84,11 @@ export function LoadedTerminalView({ session, sessions, projects = [], onOpenMap
   // The server answers but the live link does not open: nothing to announce as lost, messages go by HTTP.
   const isWithoutLiveLink = isOldAndroidApp && isSocketDown && !isLinkLost;
   const isUnreachable = offline && !isWithoutLiveLink;
-  // Null while the live link is open, so a message never takes both ways; the submitId covers the one resent after a cut.
-  const postMessage = useMemo(() => (isOldAndroidApp && !connected
+  // The safety net whatever keeps the live link shut: a message goes by HTTP while the server answers. Null while the
+  // link is open, so it never takes both ways; the submitId covers the one resent after a cut.
+  const postMessage = useMemo(() => (!connected && !isLinkLost
     ? (text, submitId, { steer = false } = {}) => api(`/api/sessions/${encodeURIComponent(session.id)}/message`, { method: "POST", body: JSON.stringify({ text, submitId, steer }) })
-    : null), [isOldAndroidApp, connected, session.id, api]);
+    : null), [connected, isLinkLost, session.id, api]);
   const [queued, setQueued] = useState(0);
   const [scrollAway, setScrollAway] = useState(false);
   const [held, setHeld] = useState(0);
@@ -186,7 +187,7 @@ export function LoadedTerminalView({ session, sessions, projects = [], onOpenMap
   // Messages left on a link that dropped right after sending: the server types each submitId once.
   useEffect(() => {
     const box = outboxRef.current;
-    if (!isWithoutLiveLink || !postMessage || box?.session !== session.id) return;
+    if (!isSocketDown || !postMessage || box?.session !== session.id) return;
     for (const item of box.items) {
       const message = JSON.parse(item.raw);
       if (message.type !== "submit" || !message.submitId || item.isPosting) continue;
@@ -196,7 +197,7 @@ export function LoadedTerminalView({ session, sessions, projects = [], onOpenMap
         // Refused: it stays queued for the live link.
         .catch(() => { item.isPosting = false; });
     }
-  }, [isWithoutLiveLink, postMessage, session.id]);
+  }, [isSocketDown, postMessage, session.id]);
 
   useEffect(() => {
     if (!projectFilesOpen) return undefined;
@@ -809,6 +810,7 @@ export function LoadedTerminalView({ session, sessions, projects = [], onOpenMap
               connected={connected}
               onLinkLost={setLinkLost}
               postMessage={postMessage}
+              isOldAndroidApp={isOldAndroidApp}
               api={api}
               onOpenTodoRef={openTodoByRef}
               onOpenChanges={(options) => setChangesOpen({ tab: "changes", ...options })}

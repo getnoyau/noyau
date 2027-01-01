@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import assert from "node:assert/strict";
 import test from "node:test";
-import { forgetServer, switchServerSession } from "../apps/web/src/known-servers.js";
+import { forgetServer, knownServer, recoverPin, switchServerSession } from "../apps/web/src/known-servers.js";
 import { certificateProblem, createNativePairing } from "../apps/web/src/wifi-pairing-native.js";
 
 const PIN = "q1w2e3r4t5y6u7i8o9p0a1s2d3f4g5h6j7k8l9z0x1c=";
@@ -39,4 +39,18 @@ test("switching servers never carries a session to the other one, and coming bac
   forgetServer(home, storage);
   switchServerSession(laptop, home, storage);
   assert.equal(storage.getItem("noyau:token"), null, "a forgotten server's session is gone");
+});
+
+test("a pin kept natively only is copied back, without pinning or measuring anything", async () => {
+  const storage = memory();
+  const asked = []; const never = async () => { throw new Error("must not be called"); };
+  const pairing = createNativePairing({ pinned: async ({ origin }) => { asked.push(origin); return origin === "https://192.168.1.5:4243" ? { spki: OTHER } : {}; }, probe: never, pin: never });
+  assert.equal(await recoverPin("https://192.168.1.9:4243", pairing, storage), false);
+  assert.equal(knownServer("https://192.168.1.9:4243", storage), null);
+  assert.equal(await recoverPin("https://192.168.1.5:4243", pairing, storage), true);
+  assert.equal(knownServer("https://192.168.1.5:4243", storage).pin, OTHER);
+  assert.equal(await recoverPin("https://192.168.1.5:4243", pairing, storage), false);
+  assert.equal(asked.length, 2);
+  const older = createNativePairing({ pinned: async () => { throw new Error("not implemented"); } });
+  assert.equal(await recoverPin("https://192.168.1.6:4243", older, storage), false);
 });

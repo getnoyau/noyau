@@ -18,7 +18,8 @@ import { Preferences } from "@capacitor/preferences";
 import { PushNotifications } from "@capacitor/push-notifications";
 import { Filesystem, Directory } from "@capacitor/filesystem";
 import { saveWireGuardConfiguration, validateNativeServer, wireGuardConfigured } from "./native-connection.js";
-import { knownServer, switchServerSession } from "./known-servers.js";
+import { knownServer, recoverPin, switchServerSession } from "./known-servers.js";
+import { nativePairing } from "./wifi-pairing-native.js";
 import { parseWidgetUrl } from "./widget-links.js";
 import { reminderPermission } from "./plugins/bridge.js";
 import { STORE_BUILD } from "./native-store.js";
@@ -39,6 +40,7 @@ export function saveNativeServer(value, { wireGuard } = {}) {
   const origin = validateNativeServer(value);
   switchServerSession(nativeServer(), origin);
   localStorage.setItem("noyau:native-server", origin);
+  void recoverPin(origin, nativePairing());
   if (!STORE_BUILD && typeof wireGuard === "boolean") saveWireGuardConfiguration(origin, wireGuard);
 }
 
@@ -70,6 +72,7 @@ const isPinned = (url) => { try { return Boolean(knownServer(new URL(String(url)
 const needsNativeSocket = (url) => usesNativeSocket(url, { platform: Capacitor.getPlatform(), hasAndroidSocket: hasAndroidSocket(), iosCarriesAppSockets: iosCarriesAppSockets(), pinned: isPinned(url), bundledHome, refused: refusedByPlugin.has(originOf(url)) });
 // An Android app from before that socket: its live link may never open (a computer paired by its key), so messages
 // then go by HTTP.
+if (isNative && Capacitor.getPlatform() === "android") void recoverPin(nativeServer(), nativePairing());
 export const lacksAppSockets = () => isNative && Capacitor.getPlatform() === "android" && !hasAndroidSocket();
 function deviceSocket(url) {
   if (!isNative || demoActive() || !needsNativeSocket(url)) return new WebSocket(url);

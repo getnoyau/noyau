@@ -67,6 +67,10 @@ export function createNativePairing(native = plugin) {
     },
     // TLS handshake only, to tell an untrusted certificate from a server that is away.
     measure: async (origin) => (await native.probe({ url: origin })).spki,
+    async pinned(origin) {
+      const { spki } = await native.pinned({ origin });
+      return isSpkiPin(spki) ? spki : null;
+    },
     // Native only stores a pin it measured itself on this origin during this session.
     pin: (origin, spki) => native.pin({ origin, spki }),
     // QR path: measure the key now, pin only if it matches what the computer screen showed.

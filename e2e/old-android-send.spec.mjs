@@ -63,14 +63,14 @@ function mockOldAndroid() {
 
 // link: "never" closes every terminal socket; "cut" lets it open and drops it on the first message, which never reaches the server;
 // "unacked" delivers that message to the server and drops the link before its answer comes back.
-async function open(browser, { link = "never", theme = "dark" } = {}) {
+async function open(browser, { link = "never", theme = "dark", isOldApp = true } = {}) {
   const context = await browser.newContext({ ignoreHTTPSErrors: true, serviceWorkers: "block", viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, colorScheme: theme });
   await noyau.login(context);
   await context.addInitScript(() => { localStorage.setItem("noyau:lang", "en"); localStorage.setItem("noyau:onboarding-dismissed", "1"); localStorage.setItem("noyau:native-server", location.origin); localStorage.setItem("noyau:signed-in", "1"); localStorage.setItem("noyau:profile", "admin"); });
   // The server's profile keeps the dark theme: the light one is painted over it for the screenshot and the audit.
   const paint = () => page.evaluate((name) => { document.documentElement.dataset.theme = name; }, theme === "light" ? "light" : "noyau");
   const id = await noyau.createSession(context, `Old app ${link}`);
-  await context.addInitScript(mockOldAndroid);
+  if (isOldApp) await context.addInitScript(mockOldAndroid);
   const page = await context.newPage();
   const posts = [];
   page.on("request", (request) => { if (request.method() === "POST" && request.url().endsWith(`/api/sessions/${id}/message`)) posts.push(request.postDataJSON()); });
@@ -140,6 +140,20 @@ test("a refused message stays in the field", async ({ browser }) => {
   await expect(page.getByText("The agent could not take it.")).toBeVisible({ timeout: 20_000 });
   await expect(field).toHaveValue("keep these words");
   expect(await received("keep these words")).toBe(0);
+  await context.close();
+});
+
+test("a message leaves by HTTP whatever keeps the live link shut", async ({ browser }) => {
+  const { context, page, posts, field, send } = await open(browser, { isOldApp: false });
+  const text = `no live link ${Date.now()}`;
+  await field.fill(text);
+  await send();
+  await expect.poll(() => received(text)).toBe(1);
+  await expect(field).toHaveValue("");
+  await expect(page.getByRole("status").filter({ hasText: "Messages work." })).toHaveCount(0);
+  await page.waitForTimeout(4000);
+  expect(posts.map((post) => post.text)).toEqual([text]);
+  expect(await received(text)).toBe(1);
   await context.close();
 });
 

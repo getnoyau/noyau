@@ -31,6 +31,17 @@ export function rememberServer(value, { name, pin } = {}, storage = globalThis.l
   return entry;
 }
 
+// Android apps up to 0.3xx kept a paired computer's pin natively only. Unless it is copied back, the live link of an
+// updated app takes the WebView's socket, which refuses that certificate.
+export async function recoverPin(origin, pairing, storage = globalThis.localStorage) {
+  if (!origin || !pairing?.pinned || knownServer(origin, storage)?.pin) return false;
+  try {
+    const pin = await pairing.pinned(origin);
+    if (pin) rememberServer(origin, { pin }, storage);
+    return Boolean(pin);
+  } catch { return false; } // an app without that method, or an address that cannot be kept
+}
+
 export function forgetServer(origin, storage = globalThis.localStorage) {
   storage.setItem(SERVERS_KEY, JSON.stringify(knownServers(storage).filter((item) => item.origin !== origin)));
   const sessions = readJson(storage, SERVER_SESSIONS_KEY, {});

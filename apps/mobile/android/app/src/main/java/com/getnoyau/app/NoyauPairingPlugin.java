@@ -161,6 +161,16 @@ public class NoyauPairingPlugin extends Plugin {
         return out.toByteArray();
     }
 
+    // Read only: the key already pinned for this exact origin, for an interface that did not record it itself.
+    @PluginMethod
+    public void pinned(PluginCall call) {
+        URI uri = target(call.getString("origin", ""), false);
+        JSObject result = new JSObject();
+        String spki = uri == null ? null : NoyauPins.pinned(NoyauPins.origin(uri.getHost(), uri.getPort()));
+        if (spki != null) result.put("spki", spki);
+        call.resolve(result);
+    }
+
     @PluginMethod
     public void probe(PluginCall call) {
         URI uri = target(call.getString("url", ""), false);
