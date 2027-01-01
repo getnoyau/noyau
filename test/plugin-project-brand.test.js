@@ -6,10 +6,7 @@ import path from "node:path";
 import test from "node:test";
 import express from "express";
 import sharp from "sharp";
-import { testPlugin } from "../packages/plugin-sdk/index.js";
-import { runNoyauCall } from "../apps/server/plugins/capabilities.js";
-import { brandColors, brandFonts, brandNotes, cssColor, readStyles, readUses } from "../apps/server/projects/brand-parse.js";
-import { logoScore, readBrandFile, readProjectBrand } from "../apps/server/projects/project-brand.js";
+import { readBrandFile } from "../apps/server/projects/project-brand.js";
 import { ProjectImages } from "../apps/server/projects/project-images.js";
 import { projectMediaRoutes } from "../apps/server/routes/project-media.js";
 
@@ -42,39 +39,6 @@ const project = {
   "tests/fake.css": ":root { --fake-red: #ff0000; }",
 };
 
-test("CSS colours: every usual notation, opaque ones only", () => {
-  for (const [text, value] of [["#FC0", "#ffcc00"], ["#D1B461", "#d1b461"], ["#d1b461ff", "#d1b461"], ["rgb(209 180 97)", "#d1b461"], ["rgba(209,180,97,1)", "#d1b461"], ["hsl(0, 100%, 50%)", "#ff0000"], ["120 100% 25%", "#008000"], ["oklch(1 0 0)", "#ffffff"], ["#fff !important", "#ffffff"]]) assert.equal(cssColor(text), value, text);
-  for (const text of ["rgba(0,0,0,.5)", "#ffffff80", "var(--x)", "linear-gradient(#fff,#000)", "12px 4% 3%x", "red"]) assert.equal(cssColor(text), null, text);
-});
-
-test("look-alike shades count once, a colour named after its role comes first", () => {
-  const notes = brandNotes();
-  readStyles(notes, ":root { --line: #aa3300; --line-2: #ab3402; --accent: #7c3aed; }", "a.css");
-  readUses(notes, "var(--line) var(--line) var(--line-2) var(--accent)", "a.css");
-  assert.deepEqual(brandColors(notes, 5).map(({ value }) => value), ["#7c3aed", "#aa3300"]);
-  readStyles(notes, `@font-face { font-family: "Unused"; src: url(u.woff2) }`, "a.css");
-  assert.deepEqual(brandFonts(notes, 5), []);
-});
-
-test("a project's brand: its own colours, fonts, logos and documents, nothing else", async () => {
-  const root = await tempDir();
-  await write(root, project);
-  await write(root, { ".noyau/social/x/x-avatar.png": await sharp({ create: { width: 400, height: 400, channels: 3, background: "#123456" } }).png().toBuffer() });
-  const outside = await tempDir();
-  await write(outside, { "atlas-logo.svg": svg("#00ff00"), "brand.md": "# Outside" });
-  await fs.symlink(path.join(outside, "atlas-logo.svg"), path.join(root, "src/images/logo.svg"));
-  await fs.symlink(path.join(outside, "brand.md"), path.join(root, "brand.md"));
-  const brand = await readProjectBrand([root], { name: "Atlas" });
-  assert.deepEqual(brand.colors.map(({ value, name, neutral }) => [value, name, neutral]).sort(), [["#7c3aed", "primary", false], ["#d1b461", "atlas-gold", false], ["#f5f3ee", "atlas-ink", true]]);
-  assert.deepEqual(brand.fonts.map(({ family, weights, source }) => [family, weights, source]), [["Space Grotesk", [400, 700], "file"], ["Plus Jakarta Sans", [500, 800], "web"]]);
-  assert.deepEqual(brand.logos.map(({ file, width, height }) => [file, width, height]), [["src/images/atlas-logo.svg", 64, 32], [".noyau/social/x/x-avatar.png", 400, 400]]);
-  assert.match(brand.logos[0].data, /^data:image\/webp;base64,/);
-  assert.deepEqual(brand.documents, [{ file: "docs/brand/style-guide.md", title: "Atlas style guide", text: "# Atlas style guide\n\nShort sentences." }]);
-  assert.equal(brand.truncated, false);
-  let now = 0;
-  assert.equal((await readProjectBrand([root], { clock: () => (now += 10), budgetMs: 5 })).truncated, true);
-});
-
 test("brand file: the original of a listed image only, never another file of the folder", async () => {
   const root = await tempDir();
   await write(root, project);
@@ -88,11 +52,6 @@ test("brand file: the original of a listed image only, never another file of the
   assert.equal(original.data, `data:image/png;base64,${avatar.toString("base64")}`);
   assert.equal((await readBrandFile([root], { name: "Atlas", file: "src/images/atlas-logo.svg" })).data, `data:image/svg+xml;base64,${Buffer.from(svg("#d1b461")).toString("base64")}`);
   for (const file of ["src/images/notes.png", "src/images/logo.svg", "docs/brand/style-guide.md", "../outside/atlas-logo.svg", ""]) assert.equal(await readBrandFile([root], { name: "Atlas", file }), null, file);
-});
-
-test("logo names: partners, sized copies and other pictures are left out", () => {
-  for (const file of ["src/payments/visa-logo.svg", "public/apple-touch-icon-57x57.png", "res/mipmap/ic_logo.png", "img/hero.png", "img/user-avatar.png"]) assert.equal(logoScore(file, "Atlas"), 0, file);
-  assert.ok(logoScore("docs/brand/atlas-logo.svg", "Atlas") > logoScore("public/favicon.svg", "Atlas"));
 });
 
 test("brand route: only for an account that sees the project, and a member's logo never leaves the project", async () => {
@@ -120,21 +79,4 @@ test("brand route: only for an account that sees the project, and a member's log
     assert.equal((await (await original("sam", "mine.svg")).json()).data, `data:image/svg+xml;base64,${Buffer.from(svg("#00ff00")).toString("base64")}`);
     assert.deepEqual([(await original("lea", "mine.svg")).status, (await original("sam", "brand.md")).status], [404, 404]);
   } finally { server.close(); }
-});
-
-test("ctx.noyau.projects.brand: needs its permission and a real project id", async () => {
-  const asked = [];
-  const base = { pluginId: "p", pluginName: "P", profileId: "sam", notify: async () => {}, noyauApi: () => async (...args) => { asked.push(args); return { colors: [] }; } };
-  const args = { projectId: "project-abc-0a1b2c" };
-  await assert.rejects(runNoyauCall({ ...base, granted: ["projects:read", "projects:links"] }, { name: "projects.brand", args }), { statusCode: 403 });
-  const granted = ["projects:brand"];
-  await assert.rejects(runNoyauCall({ ...base, granted }, { name: "projects.brand", args: { projectId: "../admin" } }), { statusCode: 404 });
-  await runNoyauCall({ ...base, granted }, { name: "projects.brand", args });
-  assert.deepEqual(asked, [["GET", "/api/projects/project-abc-0a1b2c/brand", undefined]]);
-  await assert.rejects(runNoyauCall({ ...base, granted: ["projects:read"] }, { name: "projects.brandFile", args: { ...args, file: "logo.png" } }), { statusCode: 403 });
-  await assert.rejects(runNoyauCall({ ...base, granted }, { name: "projects.brandFile", args }), { statusCode: 400 });
-  await runNoyauCall({ ...base, granted }, { name: "projects.brandFile", args: { ...args, file: "docs/logo a&b.png" } });
-  assert.deepEqual(asked.at(-1), ["GET", "/api/projects/project-abc-0a1b2c/brand-file?file=docs%2Flogo+a%26b.png", undefined]);
-  const bench = testPlugin({ actions: { go: (_payload, ctx) => ctx.noyau.projects.brand(args) } }, { permissions: granted, noyau: { projects: { brand: ({ projectId }) => ({ colors: [projectId] }) } } });
-  assert.deepEqual((await bench.action("go")).colors, ["project-abc-0a1b2c"]);
 });

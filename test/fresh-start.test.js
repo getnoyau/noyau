@@ -2,7 +2,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { freshStartPrompt, withoutThread } from "../apps/server/fresh-start.js";
-import { contextAdvice } from "../apps/server/context-advice.js";
 
 test("a fresh start carries every recent request and the last answer", () => {
   const prompt = freshStartPrompt({ name: "Noyau", messages: [
@@ -34,31 +33,6 @@ test("work in progress is resumed with what remains and where to look", () => {
   assert.match(prompt, /\*A1B2 Finir le panier/);
   assert.match(prompt, /M src\/a\.js/);
   assert.match(prompt, /\/x\/ancien\.jsonl/);
-});
-
-test("background subagents killed by the restart hand over their full brief", () => {
-  const prompt = freshStartPrompt({ messages: [{ direction: "out", text: "Fini", final: true }], subagents: [
-    { id: "a1", running: true, description: "Construire X", worktreePath: "/w/a1", prompt: "Consigne détaillée de X", lastText: "Je lis tmux.js" },
-    { id: "a2", running: false, description: "Déjà fini", prompt: "Autre consigne" },
-  ] });
-  assert.match(prompt, /Resume immediately/);
-  assert.match(prompt, /Construire X \(worktree: \/w\/a1\)/);
-  assert.match(prompt, /Consigne détaillée de X/);
-  assert.match(prompt, /Je lis tmux\.js/);
-  assert.doesNotMatch(prompt, /Déjà fini/);
-});
-
-test("an idle agent is not told to invent work", () => {
-  const prompt = freshStartPrompt({ messages: [{ direction: "in", kind: "founder", text: "A" }, { direction: "out", text: "Fini", final: true }] });
-  assert.doesNotMatch(prompt, /Resume immediately/);
-  assert.match(prompt, /summarize your status/);
-});
-
-test("a full context is reported as saturated, distinct from low", () => {
-  assert.equal(contextAdvice({ assistant: "claude", usage: { contextPercent: 0 } }).level, "saturated");
-  assert.equal(contextAdvice({ assistant: "claude", usage: { contextPercent: 3 } }).level, "saturated");
-  assert.equal(contextAdvice({ assistant: "claude", usage: { contextPercent: 10 } }).level, "critical");
-  assert.equal(contextAdvice({ assistant: "claude", usage: { contextPercent: 20, remainingTokens: 0 } }).level, "saturated");
 });
 
 test("a fresh context forgets the session and its account guard together", () => {

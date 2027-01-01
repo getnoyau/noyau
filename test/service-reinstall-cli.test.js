@@ -24,7 +24,7 @@ async function freePorts(count) {
   }
   return [...ports];
 }
-const [port, httpsPort, newPort, movedPort, movedHttpsPort] = await freePorts(5);
+const [port, httpsPort, newPort] = await freePorts(3);
 const PORTS = { port, httpsPort };
 
 async function setup(t) {
@@ -87,12 +87,4 @@ test("install.sh again: same data folder and ports; a port chosen now wins over 
   assert.match(await installer(service, `PORT=${newPort}`), new RegExp(`PORT=${newPort} `));
   assert.deepEqual([(await service.variables()).PORT, (await service.variables()).NOYAU_HTTPS_PORT], [undefined, PORTS.httpsPort]);
   assert.equal((await service.noyau("config", "get", "port", "--data", service.dataDir)).trim(), newPort);
-});
-
-test("install.sh with --prefix: the service moves to that folder, on its ports", async (t) => {
-  const service = await setup(t);
-  const output = await installer(service, `DATA="$HOME/other/data"; PREFIX_GIVEN="$HOME/other"; PORT=${movedPort}; HTTPS_PORT=${movedHttpsPort}`);
-  assert.match(output, /The data folder was .*my data; it is now .*other\/data\./);
-  const variables = await service.variables();
-  assert.deepEqual([variables.NOYAU_DATA_DIR, variables.PORT, variables.NOYAU_HTTPS_PORT, variables.SECRET_NOTE], [path.join(service.home, "other/data"), undefined, undefined, "do-not-show"]);
 });

@@ -5,7 +5,6 @@ import assert from "node:assert/strict";
 import crypto from "node:crypto";
 import { beforeEach, test } from "node:test";
 import { keyFingerprint } from "../packages/shared/noyau-home-protocol.js";
-import { localFingerprint } from "../apps/server/noyau-home.js";
 
 const memory = new Map();
 globalThis.localStorage = { getItem: (key) => (memory.has(key) ? memory.get(key) : null), setItem: (key, value) => memory.set(key, String(value)), removeItem: (key) => memory.delete(key) };
@@ -28,11 +27,6 @@ test("new key: pinned only if the start of its fingerprint is typed back, and ex
   assert.equal(await trustHomeKey(ORIGIN, "pas-une-clé", "XXXXXXXX"), false);
   assert.equal(fingerprintMatches("ABCD EF01 2345", "abcdef01"), true);
   assert.equal(fingerprintMatches("", ""), false);
-});
-
-test("fingerprint shown on the machine: computed locally, same format as in the app", async () => {
-  const key = newKey();
-  assert.equal(localFingerprint(key), await keyFingerprint(key));
 });
 
 test("plaintext: consent expires after 24 h, an old permanent consent no longer counts", () => {

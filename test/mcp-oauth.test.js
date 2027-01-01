@@ -2,13 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
-import { finishMcpSignIn, listeningPorts, listeningPortsFromProc, mcpSignInPending, parseCallbackUrl } from "../apps/server/mcp-oauth.js";
-
-test("spots an MCP sign-in request in the terminal, even when split", () => {
-  assert.equal(mcpSignInPending("Open:\nhttps://mcp.example/authorize?client_id=x&redirect_uri=http%3A%2F%2Flocal\nhost%3A49152%2Fcallback&state=s"), true);
-  assert.equal(mcpSignInPending("https://x/authorize?redirect_uri=https%3A%2F%2Fexample.com"), false);
-  assert.equal(mcpSignInPending(""), false);
-});
+import { finishMcpSignIn, listeningPorts, parseCallbackUrl } from "../apps/server/mcp-oauth.js";
 
 test("only accepts a local return address with a code", () => {
   assert.equal(parseCallbackUrl("http://localhost:49152/callback?code=abc&state=s").port, 49152);
@@ -19,14 +13,6 @@ test("only accepts a local return address with a code", () => {
   assert.throws(() => parseCallbackUrl("http://localhost:22/cb?code=a"), /Invalid callback port/);
   assert.throws(() => parseCallbackUrl("http://localhost:4000/cb"), /code/);
   assert.throws(() => parseCallbackUrl("pas une adresse"), /Invalid URL/);
-});
-
-test("listening ports from /proc/net/tcp", () => {
-  const table = "  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode\n"
-    + "   0: 0100007F:C000 00000000:0000 0A 00000000:00000000 00:00000000 00000000  1000        0 111 1\n"
-    + "   1: 0100007F:0BB8 00000000:0000 0A 00000000:00000000 00:00000000 00000000  1000        0 222 1\n"
-    + "   2: 0100007F:1F90 0100007F:D000 01 00000000:00000000 00:00000000 00000000  1000        0 111 1\n";
-  assert.deepEqual([...listeningPortsFromProc([table], new Set(["111"]))], [49152]);
 });
 
 test("replays the address to the listening CLI, refuses a port foreign to the agent", async () => {

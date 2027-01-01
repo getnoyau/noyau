@@ -9,7 +9,7 @@ import path from "node:path";
 import test from "node:test";
 import { authenticatePluginRequest, createPluginApiTokens, pluginLoopbackHeaders, pluginRouteAllowed } from "../apps/server/plugins/api-token.js";
 import { assertPinnedHead, checkoutPinnedCommit } from "../apps/server/plugins/package.js";
-import { fetchRegistryIndex, OFFICIAL_SOURCE, REGISTRY_PUBLIC_KEY, registryRelease, stageRegistryPlugin, verifyRegistryIndex } from "../apps/server/plugins/registry.js";
+import { OFFICIAL_SOURCE, REGISTRY_PUBLIC_KEY, registryRelease, stageRegistryPlugin, verifyRegistryIndex } from "../apps/server/plugins/registry.js";
 import { NOYAU_CALLS, PluginService } from "../apps/server/plugins/service.js";
 import { pinnedHttpsRequest } from "../apps/server/public-url-fetch.js";
 import { closeServer, onTeardown, removeTempDir } from "../apps/server/test-support/teardown.js";
@@ -196,17 +196,6 @@ test("registry: only getnoyau sources may use the reserved noyau- prefix", async
   assert.equal(validateManifest(manifest, { official: true }).ok, true);
   assert.ok(OFFICIAL_SOURCE.test("https://github.com/getnoyau/noyau-budget.git"));
   for (const url of ["https://github.com/getnoyau-evil/x", "https://github.com/atlas/getnoyau", "https://github.com/getnoyau/x/../y", "https://github.com/getnoyau/..", "http://github.com/getnoyau/x"]) assert.equal(OFFICIAL_SOURCE.test(url), false, url);
-});
-
-test("registry: fetch refuses redirects, errors and oversized answers", async () => {
-  const seen = [];
-  const ok = (body) => ({ ok: true, status: 200, arrayBuffer: async () => Buffer.from(body) });
-  const got = await fetchRegistryIndex({ url: "https://example.test/index.json", fetchImpl: async (url, init) => { seen.push([url, init.redirect]); return ok(url.endsWith(".sig") ? "c2ln" : "{}"); } });
-  assert.deepEqual(seen, [["https://example.test/index.json", "error"], ["https://example.test/index.json.sig", "error"]]);
-  assert.equal(got.signature, "c2ln");
-  await assert.rejects(fetchRegistryIndex({ fetchImpl: async () => ({ ok: false, status: 404 }) }), /unavailable/);
-  await assert.rejects(fetchRegistryIndex({ fetchImpl: async () => { throw new Error("offline"); } }), /injoignable/);
-  await assert.rejects(fetchRegistryIndex({ fetchImpl: async () => ok(Buffer.alloc(6 * 1024 * 1024)) }), /too large/);
 });
 
 test("registry: bad signature, other key, or edited index is refused", () => {

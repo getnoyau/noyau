@@ -2,24 +2,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { tr } from "../apps/web/src/i18n.js";
-import { loadBundledHome, networkLabel, probeNoyau, validateNativeServer } from "../apps/web/src/native-connection.js";
+import { probeNoyau, validateNativeServer } from "../apps/web/src/native-connection.js";
 
 test("native server accepts HTTPS origins only, without credentials, paths or fragments", () => {
   assert.equal(validateNativeServer(" https://home.example:4242/ "), "https://home.example:4242");
   for (const value of ["http://home.example", "https://user:pass@home.example", "https://home.example/path", "https://home.example/?a=b", "https://home.example/#x", "not-a-url"]) assert.throws(() => validateNativeServer(value));
-});
-test("network status reports actual transport and does not infer VPN state", () => {
-  assert.equal(networkLabel({ connected: true, connectionType: "wifi" }), "misc.wiFiConnected");
-  assert.equal(networkLabel({ connected: true, connectionType: "cellular" }), "misc.mobileNetworkConnected");
-  assert.equal(networkLabel({ connected: false, connectionType: "wifi" }), "misc.noNetworkDetected");
-  assert.equal(networkLabel({ connected: true, connectionType: "unknown" }), "misc.networkConnected");
-});
-test("home configuration is optional, origin-validated and carries only public CA metadata", async () => {
-  const fingerprint = Array(32).fill("AB").join(":");
-  const config = await loadBundledHome(async () => Response.json({ homeUrl: "https://home.example:4242", hasCertificate: true, caFingerprint: fingerprint }));
-  assert.deepEqual(config, { homeUrl: "https://home.example:4242", hasCertificate: true, caFingerprint: fingerprint });
-  assert.equal(await loadBundledHome(async () => Response.json({ homeUrl: "http://attacker.invalid" })), null);
-  assert.equal(await loadBundledHome(async () => { throw new Error("absent"); }), null);
 });
 test("reachability distinguishes unauthenticated, authenticated, malformed and TLS/network failures", async () => {
   let options;

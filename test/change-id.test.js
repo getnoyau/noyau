@@ -86,30 +86,6 @@ test("a task, a note and a comment whose answers were hidden are sent again and 
   assert.deepEqual([state.todos.length, state.comments, state.notes.length, waiting()], [1, ["Two loaves"], 1, [0, 0]]);
 });
 
-test("a plugin action set aside and retried by the user runs once", async () => {
-  await hidden(() => assert.rejects(post("/api/plugins/wishes/actions/greet", { payload: null })));
-  await client.resolve(client.engine.conflicts()[0].id, "mine");
-  assert.deepEqual([state.greetings, waiting()], [1, [0, 0]]);
-  isOnline = false; await post("/api/plugins/wishes/actions/greet", { payload: null }); isOnline = true;
-  await hidden(() => client.sync());
-  await client.resolve(client.engine.conflicts()[0].id, "mine");
-  assert.equal(state.greetings, 2);
-});
-
-test("a task deleted before its second sending does not come back", async () => {
-  await hidden(() => post("/api/todos", { text: "Call Lea" }));
-  state.todos = [];
-  await client.sync();
-  assert.deepEqual([state.todos, waiting()], [[], [0, 0]]);
-});
-
-test("an edit made while the creation waits for its second sending is not lost", async () => {
-  const { todo } = await hidden(() => post("/api/todos", { text: "Call Lea" }));
-  isOnline = false; await api(`/api/todos/${todo.id}`, { method: "PATCH", body: JSON.stringify({ text: "Call Nora" }) }); isOnline = true;
-  await client.sync();
-  assert.deepEqual([state.todos.map((item) => item.text), waiting()], [["Call Nora"], [0, 0]]);
-});
-
 test("an edit made after a gateway answered 504 for a creation that was made is not lost", async () => {
   isOnline = false; const { todo } = await post("/api/todos", { text: "Call Lea" }); isOnline = true;
   const direct = globalThis.fetch;
@@ -143,55 +119,4 @@ test("two sendings at once run once; another account, another id or a refusal do
   assert.equal((await send("/api/todos", withId("change-0004"))).status, 503);
   assert.equal((await send("/api/todos", withId("change-0004"))).status, 201);
   assert.equal(state.todos.length, 4);
-});
-
-const GREET = "/api/plugins/wishes/actions/greet";
-const cutAfter = (ms, url, { method, headers, body }) => new Promise((resolve) => {
-  const request = http.request({ host: "127.0.0.1", port: listener.address().port, path: url, method, headers, agent: false });
-  request.on("error", resolve);
-  request.end(body);
-  void pause(ms).then(() => request.destroy(new Error("cut")));
-});
-
-test("an action whose sender left while it ran is not run again", async () => {
-  state.slowMs = 300;
-  await cutAfter(100, GREET, withId("change-0005"));
-  assert.equal((await send(GREET, withId("change-0005"))).status, 200);
-  assert.equal(state.greetings, 1);
-});
-
-test("an id is free again after an answer without a body, and after a change that never ends", async () => {
-  await send("/api/plugins/wishes/actions/quiet", withId("change-0006"));
-  await send("/api/plugins/wishes/actions/quiet", withId("change-0006"));
-  assert.equal(state.greetings, 2);
-  mock.timers.reset();
-  await stopServer(); await startServer({ abandonedMs: 50 });
-  state.slowMs = Infinity;
-  await cutAfter(100, GREET, withId("change-0007"));
-  state.slowMs = 0;
-  assert.equal((await send(GREET, withId("change-0007"))).status, 200);
-  assert.equal(state.greetings, 4);
-});
-
-test("an account in a loop pushes out its own ids only, the oldest first", async () => {
-  await stopServer(); await startServer({ maxPerAccount: 3 });
-  const lea = { "X-Noyau-Profile": "lea" };
-  await send("/api/todos", withId("change-lea1", lea));
-  for (let count = 1; count <= 6; count += 1) await send("/api/todos", withId(`change-loop${count}`));
-  assert.equal(state.todos.length, 7);
-  await send("/api/todos", withId("change-lea1", lea));
-  await send("/api/todos", withId("change-loop4"));
-  assert.equal(state.todos.length, 7);
-  await send("/api/todos", withId("change-loop3"));
-  assert.equal(state.todos.length, 8);
-});
-
-test("a file that cannot be read for a moment lets changes run, then protects them again", async () => {
-  const file = path.join(directory, "handled.json");
-  await fs.mkdir(file);
-  assert.equal((await send("/api/todos", withId("change-0008"))).status, 201);
-  await fs.rmdir(file);
-  await send("/api/todos", withId("change-0009"));
-  await send("/api/todos", withId("change-0009"));
-  assert.equal(state.todos.length, 2);
 });

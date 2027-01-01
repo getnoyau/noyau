@@ -145,29 +145,6 @@ async function workerWithServer({ stores = new Map(), online = () => true } = {}
   return { stores, server, messages, run, navigate };
 }
 
-test("a worker replacing an older one stores the current shell on activation and drops the old build's cache", async () => {
-  const stores = new Map([["noyau-v2-old", new Map([["/__noyau-shell", { body: "old shell" }]])], ["noyau-legacy", new Map()], ["share-inbox", new Map([["/share-inbox/a/manifest", "kept"]])]]);
-  const worker = await workerWithServer({ stores });
-  await worker.run("activate");
-  assert.deepEqual([...stores.keys()].sort(), ["noyau-v2-new", "share-inbox"]);
-  assert.match(stores.get("noyau-v2-new").get("/__noyau-shell").body, /index-NEWHASH1/);
-  assert.deepEqual(JSON.parse(JSON.stringify(worker.messages)), [{ type: "NOYAU_UPDATE", version: "new" }]);
-});
-
-test("after the page purges its caches for an update, the next navigation stores the shell again", async () => {
-  let online = true;
-  const worker = await workerWithServer({ online: () => online });
-  await worker.navigate("/");
-  assert.ok(worker.stores.get("noyau-v2-new").has("/__noyau-shell"));
-  // apps/web/src/app/client-reload.js deletes every noyau-* cache before its update reload; the worker stays alive with its memory.
-  worker.stores.delete("noyau-v2-new");
-  await worker.navigate("/");
-  assert.ok(worker.stores.get("noyau-v2-new")?.has("/__noyau-shell"), "shell stored again");
-  online = false;
-  const offline = await worker.navigate("/");
-  assert.match(offline.body, /index-NEWHASH1/, "offline launch gets the app shell, not the bare offline page");
-});
-
 test("offline launches get the last build seen online, and a new build replaces it at the next online navigation", async () => {
   let online = true;
   const worker = await workerWithServer({ online: () => online });

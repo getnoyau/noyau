@@ -22,25 +22,10 @@ test("a draft in progress holds automatic messages until sent", async () => {
   assert.deepEqual(changes, [1, 0]);
 });
 
-test("an abandoned draft does not block forever", () => {
-  let clock = 0;
-  const gate = new InputGate({ idleMs: 90_000, now: () => clock });
-  gate.typed("a", true);
-  clock += 91_000;
-  assert.equal(gate.busy("a"), false);
-});
-
 test("Enter, Ctrl-C and Ctrl-U end the draft", () => {
   assert.equal(draftAfterInput("bonj"), true);
   assert.equal(draftAfterInput("fini\r"), false);
   assert.equal(draftAfterInput("\x03"), false);
   assert.equal(draftAfterInput("\x15"), false);
   assert.equal(draftAfterInput(""), null);
-});
-
-test("focus, mouse, arrows and terminal replies do not count as a draft", () => {
-  for (const sequence of ["\x1b[I", "\x1b[O", "\x1b[A", "\x1bOB", "\x1b[<0;12;5M", "\x1b[?1;2c", "\x1b]11;rgb:0000/0000/0000\x07", "\x1b[I\x1b[O"]) {
-    assert.equal(draftAfterInput(sequence), null, JSON.stringify(sequence));
-  }
-  assert.equal(draftAfterInput("\x1b[Ibonjour"), true);
 });

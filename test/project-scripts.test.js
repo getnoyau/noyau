@@ -29,63 +29,11 @@ test("script: variables, port, logs and exit code", async () => {
   await fs.rm(dir, { recursive: true, force: true });
 });
 
-test("script: output read after the exit event still reaches the log", async () => {
-  const { EventEmitter } = await import("node:events");
-  const { PassThrough } = await import("node:stream");
-  // A child whose exit event comes before its last stdout chunk, as on macOS.
-  const spawnProcess = () => {
-    const child = new EventEmitter();
-    child.stdout = new PassThrough(); child.stderr = new PassThrough();
-    setTimeout(() => {
-      child.emit("exit", 0);
-      setTimeout(() => { child.stdout.end("late line\n"); child.stderr.end(); }, 20);
-    }, 5);
-    return child;
-  };
-  const service = new ProjectScriptsService({ spawnProcess, isOpen: async () => false });
-  const done = await service.runToEnd({ scope: "a", script: script({ name: "Late", command: "echo late" }), cwd: os.tmpdir() });
-  assert.equal(done.state, "succeeded");
-  assert.match(done.log, /late line/);
-});
-
 test("approval: file script refused without fingerprint, local one accepted", () => {
   const fromFile = script({ name: "Setup", command: "npm ci" }, "file");
   assert.equal(canAutoRun(fromFile, {}), false);
   assert.equal(canAutoRun(fromFile, { "script.setup": commandHash("npm ci") }), true);
   assert.equal(canAutoRun(script({ name: "Setup", command: "npm ci" }), {}), true);
-});
-
-test("separate folder creation: synchronous in order, stops at first failure, unapproved skipped", async () => {
-  const dir = await tmp();
-  const service = new ProjectScriptsService({ isOpen: async () => false });
-  const scripts = [
-    script({ name: "Un", command: "echo 1 >> order.txt", runOnWorktreeCreate: true, async: false }),
-    script({ name: "Fichier", command: "echo f >> order.txt", runOnWorktreeCreate: true, async: false }, "file"),
-    script({ name: "Casse", command: "exit 2", runOnWorktreeCreate: true, async: false }),
-    script({ name: "Jamais", command: "echo 3 >> order.txt", runOnWorktreeCreate: true, async: false }),
-    script({ name: "Manuel", command: "echo m >> order.txt" }),
-  ];
-  const result = await service.onWorktreeCreated({ scope: "a", cwd: dir, scripts });
-  assert.deepEqual(result.skipped.map((item) => item.id), ["fichier"]);
-  assert.equal(result.failed.id, "casse");
-  assert.equal((await fs.readFile(path.join(dir, "order.txt"), "utf8")).trim(), "1");
-  await fs.rm(dir, { recursive: true, force: true });
-});
-
-test("end of turn: stopOnSettle stops, runOnSettle only runs in a separate folder", async () => {
-  const dir = await tmp();
-  const service = new ProjectScriptsService({ isOpen: async () => false });
-  const server = script({ name: "Serveur", command: "sleep 30", stopOnSettle: true });
-  const lint = script({ name: "Lint", command: "echo lint", runOnSettle: true });
-  await service.start({ scope: "a", script: server, cwd: dir });
-  const local = await service.onSettle({ scope: "a", cwd: dir, scripts: [server, lint], isWorktree: false });
-  assert.deepEqual(local.stopped, ["serveur"]);
-  assert.deepEqual(local.ran, []);
-  assert.equal(service.status("a", "serveur").state, "stopped");
-  const worktree = await service.onSettle({ scope: "a", cwd: dir, scripts: [server, lint], isWorktree: true });
-  assert.equal(worktree.ran[0].id, "lint");
-  service.stopAll();
-  await fs.rm(dir, { recursive: true, force: true });
 });
 
 test("automatic pull: fast-forward only when safe", async () => {

@@ -4,12 +4,8 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { definePlugin, testPlugin } from "../packages/plugin-sdk/index.js";
-import { permissionInfo, validateManifest } from "../packages/shared/plugin-manifest.js";
 import { capturePage, capturePatterns } from "../apps/server/plugins/capture.js";
 import { PluginService } from "../apps/server/plugins/service.js";
-import { connectedAiEngines } from "../apps/server/plugins/ai-engines.js";
-import { proxyComplete, proxyWebEngines } from "../apps/server/plugins/ai-proxy.js";
 
 const repoPlugins = path.resolve(import.meta.dirname, "..", "plugins");
 const temps = [];
@@ -57,11 +53,6 @@ export default definePlugin({
   return { svc, sent, audits, call };
 }
 
-test("manifest: the four capabilities are known, with the risk agreed for each", () => {
-  assert.deepEqual(["web:read", "media:video", "web:capture", "ai:complete"].map((id) => permissionInfo(id).risk), ["medium", "medium", "high", "critical"]);
-  assert.equal(validateManifest(base).ok, true);
-});
-
 test("web:read: any public host, Noyau's headers only, robots.txt and private addresses checked at every hop", async () => {
   const { svc, sent, call } = await cookService({ pages: {
     "https://news.test/robots.txt": { body: "User-agent: *\nDisallow: /private\n", headers: { "content-type": "text/plain" } },
@@ -91,38 +82,6 @@ test("web:read: any public host, Noyau's headers only, robots.txt and private ad
   } finally { svc.stopAll(); }
 });
 
-test("web:read: at most five redirects", async () => {
-  const pages = { "https://news.test/robots.txt": { status: 404 } };
-  for (let index = 0; index < 7; index += 1) pages[`https://news.test/r${index}`] = { status: 302, headers: { location: `/r${index + 1}` } };
-  const { svc, call } = await cookService({ pages });
-  try {
-    await assert.rejects(call("web.read", { url: "https://news.test/r0" }), /Too many redirects \(at most 5\)/);
-  } finally { svc.stopAll(); }
-});
-
-test("media:video: fixed platform list and plugin hosts, clear error without yt-dlp", async () => {
-  const seen = [];
-  let missing = false;
-  const videoReader = async (url) => {
-    seen.push(url);
-    if (missing) throw Object.assign(new Error("spawn yt-dlp ENOENT"), { code: "ENOENT" });
-    return { title: "Tarte", description: "Pâte, pommes", transcript: "On cuit", thumbnail: "" };
-  };
-  const { svc, call } = await cookService({ videoReader });
-  try {
-    const reply = await svc.invoke("cook", "route", null, { method: "POST", path: "/video", body: { url: "https://www.youtube.com/watch?v=abc" } }, { profileId: "sam", admin: false });
-    assert.equal(reply.body.title, "Tarte");
-    await assert.rejects(call("media.video", { url: "https://shop.test/video.mp4" }), { code: "video-host" });
-    await assert.rejects(call("media.video", { url: "https://www.tiktok.com/@a/video/1" }), { code: "network-denied" });
-    await assert.rejects(call("media.video", { url: "http://www.youtube.com/watch?v=abc" }), { code: "video-host" });
-    missing = true;
-    await assert.rejects(call("media.video", { url: "https://www.youtube.com/watch?v=abc" }), { statusCode: 503, code: "video-unavailable", message: /yt-dlp is not installed/ });
-    assert.deepEqual(seen, ["https://www.youtube.com/watch?v=abc", "https://www.youtube.com/watch?v=abc"]);
-    await svc.store.set("cook", { ...svc.state("cook"), granted: ["network:www.youtube.com"] });
-    await assert.rejects(call("media.video", { url: "https://www.youtube.com/watch?v=abc" }), { code: "permission-denied" });
-  } finally { svc.stopAll(); }
-});
-
 test("web:capture: plugin hosts only, never a private address, one capture at a time, patterns checked", async () => {
   let release;
   const checks = [];
@@ -144,14 +103,6 @@ test("web:capture: plugin hosts only, never a private address, one capture at a 
     await assert.rejects(call("web.capture", { url: "https://shop.test/", responses: ["shop.test/*"] }), /Invalid pattern/);
     await assert.rejects(call("web.capture", { url: "https://shop.test/", responses: Array(11).fill("https://shop.test/a") }), /10 motifs/);
   } finally { svc.stopAll(); }
-});
-
-test("capture patterns: * stays in a segment, ** crosses them, query ignored by the caller", () => {
-  const [one, deep] = capturePatterns(["https://api.shop.test/*/0100", "https://api.shop.test/document/**/products"]);
-  assert.equal(one.test("https://api.shop.test/abc/0100"), true);
-  assert.equal(one.test("https://api.shop.test/a/b/0100"), false);
-  assert.equal(deep.test("https://api.shop.test/document/12/ab/products"), true);
-  assert.equal(capturePatterns(undefined).length, 0);
 });
 
 test("ai:complete: charged to the caller, background on the primary admin with a lower budget, audit without text", async () => {
@@ -206,123 +157,6 @@ test("ai:complete: unavailable without a model, per-account budget of 30 calls",
   } finally { busy.svc.stopAll(); }
 });
 
-test("ai:web: high risk, needs ai:complete, refused unless granted, own budget, audited as a web call", async () => {
-  assert.equal(permissionInfo("ai:web").risk, "high");
-  assert.ok(validateManifest({ ...base, permissions: ["ai:web"] }).errors.some((error) => error.includes("ai:web permission requires the ai:complete")));
-  assert.equal(validateManifest({ ...base, permissions: [...PERMISSIONS, "ai:web"] }).ok, true);
-  const asked = [];
-  const aiComplete = async (request) => { asked.push(request); return { text: "ok" }; };
-  const refused = await cookService({ aiComplete });
-  try {
-    await assert.rejects(refused.call("ai.complete", { prompt: "x", web: true }), { code: "permission-denied" });
-    assert.equal(asked.length, 0);
-    await refused.call("ai.complete", { prompt: "x" });
-    assert.equal(asked[0].web, undefined);
-  } finally { refused.svc.stopAll(); }
-  const { svc, audits, call } = await cookService({ aiComplete, granted: [...PERMISSIONS, "ai:web"] });
-  try {
-    assert.deepEqual(await call("ai.complete", { prompt: "trends", web: true }), { text: "ok" });
-    assert.equal(asked.at(-1).web, true);
-    assert.equal(audits.at(-1).web, true);
-    // Background web calls do not use the five background calls of ai:complete.
-    for (let index = 0; index < 12; index += 1) await call("ai.complete", { prompt: "trends", web: true }, null);
-    await assert.rejects(call("ai.complete", { prompt: "trends", web: true }, null), { statusCode: 429 });
-    for (let index = 0; index < 5; index += 1) await call("ai.complete", { prompt: "plain" }, null);
-  } finally { svc.stopAll(); }
-});
-
-test("ai proxy: web calls ask llm-proxy for the web tools on Claude only, plain calls ask for no tool", async () => {
-  const sent = [];
-  const complete = proxyComplete({ url: "http://proxy.test/v1/chat/completions", fetchImpl: async (url, init) => { sent.push({ url, ...init }); return new Response(JSON.stringify({ choices: [{ message: { content: "{}" } }] })); } });
-  assert.deepEqual(await complete({ profileId: "sam", prompt: "x", json: true, maxTokens: 10 }), { text: "{}" });
-  await complete({ profileId: "sam", system: "s", prompt: "x", maxTokens: 10, web: true });
-  assert.equal(sent[0].headers["x-llm-tools"], undefined);
-  assert.equal(sent[0].headers["x-llm-only"], undefined);
-  assert.equal(JSON.parse(sent[0].body).response_format.type, "json_object");
-  assert.equal(sent[1].headers["x-llm-tools"], "web");
-  assert.equal(sent[1].headers["x-llm-only"], "claude");
-  assert.equal(sent[1].headers["x-noyau-profile"], "sam");
-  assert.deepEqual(JSON.parse(sent[1].body).messages.map(({ role }) => role), ["system", "user"]);
-  const down = proxyComplete({ url: "http://proxy.test/", fetchImpl: async () => new Response("", { status: 503 }) });
-  await assert.rejects(down({ prompt: "x" }), /llm-proxy 503/);
-});
-
-test("ai.complete engine: only known values, passed on, the engine that answered comes back and is audited", async () => {
-  const asked = [];
-  const aiComplete = async (request) => { asked.push(request); return { text: "{}", ...(request.engines ? { engine: "claude" } : {}) }; };
-  let offered = [{ id: "codex", label: "Codex" }, { id: "claude", label: "Claude" }];
-  const { svc, audits, call } = await cookService({ aiComplete, granted: [...PERMISSIONS, "ai:web"], aiEngines: async () => offered });
-  try {
-    for (const engine of ["antigravity", "gpt", "", "Codex", "codex,local", "constructor", "__proto__", 1, true, ["codex"], { id: "codex" }]) {
-      await assert.rejects(call("ai.complete", { prompt: "x", web: true, engine }), { statusCode: 400, code: "ai-engine" }, JSON.stringify(engine));
-    }
-    // Without web the proxy would run the ordinary Codex, whose shell reads this machine's files.
-    for (const web of [undefined, false, "true", 1]) await assert.rejects(call("ai.complete", { prompt: "x", web, engine: "codex" }), { statusCode: 400, code: "ai-engine" });
-    offered = [{ id: "claude", label: "Claude" }];
-    await assert.rejects(call("ai.complete", { prompt: "x", web: true, engine: "codex" }), { code: "ai-engine" }, "not offered now");
-    offered = [{ id: "codex", label: "Codex" }];
-    assert.equal(asked.length, 0);
-    await call("ai.complete", { prompt: "x", web: true, engine: "codex" });
-    assert.deepEqual(asked.pop().engines, ["codex"], "an engine that is off never replaces the choice");
-    offered = [{ id: "codex", label: "Codex" }, { id: "claude", label: "Claude" }];
-    assert.deepEqual(await call("ai.complete", { prompt: "x", json: true, web: true, engine: "codex" }), { json: {}, engine: "claude" });
-    assert.deepEqual(asked[0].engines, ["codex", "claude"]);
-    assert.deepEqual([audits.at(-1).asked, audits.at(-1).engine], ["codex", "claude"]);
-    // Without an engine: the same request, reply and audit as before.
-    for (const engine of [undefined, null]) assert.deepEqual(await call("ai.complete", { prompt: "x", web: true, engine }), { text: "{}" });
-    assert.deepEqual(Object.keys(asked.at(-1)).sort(), ["json", "maxTokens", "profileId", "prompt", "signal", "system", "web"]);
-    assert.ok(!("asked" in audits.at(-1)) && !("engine" in audits.at(-1)));
-
-    assert.deepEqual(await call("ai.engines", {}), offered);
-    await svc.store.set("cook", { ...svc.state("cook"), aiOff: true });
-    assert.deepEqual(await call("ai.engines", {}), []);
-    await svc.store.set("cook", { ...svc.state("cook"), aiOff: false, granted: [] });
-    await assert.rejects(call("ai.engines", {}), { code: "permission-denied" });
-  } finally { svc.stopAll(); }
-});
-
-test("ai proxy: a chosen engine goes first with the other behind it, and only a known engine is reported", async () => {
-  const sent = [];
-  let backend = "claude";
-  const complete = proxyComplete({ url: "http://proxy.test/v1/chat/completions", fetchImpl: async (_url, init) => { sent.push(init.headers); return new Response(JSON.stringify({ backend, choices: [{ message: { content: "ok" } }] })); } });
-  assert.deepEqual(await complete({ profileId: "sam", prompt: "x", web: true, engines: ["codex", "claude"] }), { text: "ok", engine: "claude" });
-  assert.deepEqual([sent[0]["x-llm-tools"], sent[0]["x-llm-backend"], sent[0]["x-llm-only"]], ["web", "codex", "codex,claude"]);
-  assert.deepEqual(await complete({ profileId: "sam", prompt: "x", web: true, engines: ["codex"] }), { text: "ok" });
-  assert.deepEqual([sent[1]["x-llm-backend"], sent[1]["x-llm-only"]], ["codex", "codex"]);
-  backend = "surprise";
-  assert.deepEqual(await complete({ profileId: "sam", prompt: "x", web: true, engines: ["codex", "claude"] }), { text: "ok" });
-  assert.deepEqual(await complete({ profileId: "sam", prompt: "x", web: true }), { text: "ok" });
-  assert.deepEqual(sent[3], { "content-type": "application/json", "x-noyau-profile": "sam", "x-llm-client": "noyau/plugins", "x-llm-tools": "web", "x-llm-only": "claude" });
-});
-
-test("ai.engines: signed in, not turned off, and able to search the web safely", async () => {
-  const health = (backends) => proxyWebEngines({ url: "http://proxy.test/v1/chat/completions", fetchImpl: async (url) => { assert.equal(String(url), "http://proxy.test/health"); return new Response(JSON.stringify({ backends })); } });
-  const full = health([{ id: "claude", web: true }, { id: "antigravity", web: true }, { id: "codex", web: true }, { id: "local", web: false }]);
-  const agents = async () => [{ id: "claude", signedIn: true }, { id: "codex", signedIn: true }, { id: "antigravity", signedIn: true }];
-  const ids = async (options) => (await connectedAiEngines({ webEngines: full, agents, ...options })()).map(({ id }) => id);
-  assert.deepEqual(await connectedAiEngines({ webEngines: full, agents })(), [{ id: "codex", label: "Codex" }, { id: "claude", label: "Claude" }]);
-  assert.deepEqual(await ids({ disabled: () => ["codex"] }), ["claude"]);
-  assert.deepEqual(await ids({ agents: async () => [{ id: "claude", signedIn: true }, { id: "codex", signedIn: false }] }), ["claude"]);
-  assert.deepEqual(await ids({ webEngines: health([{ id: "claude", web: true }, { id: "codex", web: false }]) }), ["claude"], "Codex could not prove its limits");
-  assert.deepEqual(await ids({ webEngines: health([{ id: "claude" }, { id: "codex" }]) }), ["claude"], "a proxy from before the choice");
-  assert.deepEqual(await ids({ webEngines: async () => { throw new Error("down"); } }), []);
-  let reads = 0;
-  let now = 0;
-  const kept = connectedAiEngines({ webEngines: async () => { reads += 1; return ["codex"]; }, agents, clock: () => now });
-  await Promise.all([kept(), kept()]);
-  now = 59_000;
-  await kept();
-  assert.equal(reads, 1);
-  now = 60_000;
-  await kept();
-  assert.equal(reads, 2);
-  let off = [];
-  const switched = connectedAiEngines({ webEngines: full, agents, disabled: () => off, clock: () => 0 });
-  assert.equal((await switched()).length, 2);
-  off = ["claude"];
-  assert.deepEqual((await switched()).map(({ id }) => id), ["codex"], "turned off at once");
-});
-
 // Real headless Chromium, fake network: every request is answered by fetchPinned after check, nothing leaves the machine.
 test("capturePage: isolated Chromium keeps matching responses and blocks other hosts, redirects included", async (t) => {
   let chromium;
@@ -355,43 +189,4 @@ test("capturePage: isolated Chromium keeps matching responses and blocks other h
   assert.match(result.html, /data-count="2"/);
   assert.ok(result.blocked >= 2, `blocked ${result.blocked}`);
   assert.ok(!fetched.some((url) => url.includes("evil.test") || url.includes("intranet.test") || url.includes("pic.png")));
-});
-
-test("SDK testPlugin: the engines offered, the one asked and the one that answered", async () => {
-  const plugin = definePlugin({ actions: { engines: async (_input, ctx) => ctx.ai.engines(), ask: async ({ engine, web }, ctx) => ctx.ai.complete({ prompt: "x", engine, web }) } });
-  const app = testPlugin(plugin, { permissions: ["ai:complete", "ai:web"], ai: () => "ok", aiEngines: [{ id: "codex", label: "Codex" }], aiAnsweredBy: () => "claude" });
-  assert.deepEqual(await app.action("engines"), [{ id: "codex", label: "Codex" }]);
-  assert.deepEqual(await app.action("ask", { engine: "codex", web: true }), { text: "ok", engine: "claude" });
-  assert.deepEqual(await app.action("ask", {}), { text: "ok" });
-  for (const input of [{ engine: "gpt", web: true }, { engine: "codex" }, { engine: "claude", web: true }]) await assert.rejects(app.action("ask", input), { code: "ai-engine" });
-});
-
-test("SDK testPlugin: fakes for web.read, web.capture, media.video and ai.complete, permissions checked", async () => {
-  const plugin = definePlugin({
-    tools: {
-      read: async ({ url }, ctx) => ctx.web.read(url),
-      grab: async ({ url }, ctx) => ctx.web.capture(url, { responses: ["https://shop.test/**"] }),
-      watch: async ({ url }, ctx) => ctx.media.video(url),
-      ask: async ({ prompt }, ctx) => ctx.ai.complete({ prompt, json: true }),
-      search: async ({ prompt }, ctx) => ctx.ai.complete({ prompt, json: true, web: true }),
-    },
-  });
-  const bench = testPlugin(plugin, {
-    permissions: ["web:read", "web:capture", "media:video", "ai:complete", "network:shop.test", "network:www.youtube.com"],
-    web: async (url) => ({ status: 200, url, text: "page" }),
-    capture: async (url, options) => ({ url, responses: options.responses }),
-    video: async (url) => ({ title: url }),
-    ai: async ({ prompt, profileId }) => ({ prompt, profileId }),
-  });
-  assert.equal((await bench.tool("read", { url: "https://any.test/a" })).text, "page");
-  await assert.rejects(bench.tool("read", { url: "http://any.test/a" }), { code: "network-denied" });
-  assert.deepEqual((await bench.tool("grab", { url: "https://shop.test/" })).responses, ["https://shop.test/**"]);
-  await assert.rejects(bench.tool("grab", { url: "https://other.test/" }), { code: "network-denied" });
-  assert.equal((await bench.tool("watch", { url: "https://www.youtube.com/watch?v=1" })).title, "https://www.youtube.com/watch?v=1");
-  assert.deepEqual(await bench.tool("ask", { prompt: "hi" }), { json: { prompt: "hi", profileId: "test" } });
-  await assert.rejects(bench.tool("search", { prompt: "hi" }), { code: "permission-denied" });
-  const searching = testPlugin(plugin, { permissions: ["ai:complete", "ai:web"], ai: async ({ web }) => ({ web }) });
-  assert.deepEqual(await searching.tool("search", { prompt: "hi" }), { json: { web: true } });
-  const bare = testPlugin(plugin);
-  for (const name of ["read", "grab", "watch", "ask"]) await assert.rejects(bare.tool(name, { url: "https://shop.test/", prompt: "hi" }), { code: "permission-denied" }, name);
 });

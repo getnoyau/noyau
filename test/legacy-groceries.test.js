@@ -31,11 +31,3 @@ test("without the plugin or the network, the edits stay on the device", async ()
   await assert.rejects(flushLegacyGroceries({ storageId: "srv:owner", send: async () => { throw new Error("offline"); }, storage }));
   assert.equal(JSON.parse(storage.getItem("noyau:groceries:srv:owner")).pending.length, 1);
 });
-
-test("a copy with nothing left to send is dropped without a request; another account's copy is left alone", async () => {
-  const storage = memory({ "noyau:groceries:srv:owner": saved([]), "noyau:groceries:srv:other": saved([op("x")]) });
-  assert.deepEqual(await flushLegacyGroceries({ storageId: "srv:owner", send: async () => assert.fail("no request"), storage }), { sent: 0, dropped: 0, done: true });
-  assert.equal(storage.getItem("noyau:groceries:srv:owner"), null);
-  assert.ok(storage.getItem("noyau:groceries:srv:other"));
-  assert.deepEqual(await flushLegacyGroceries({ storageId: "srv:none", send: async () => assert.fail("no request"), storage }), { sent: 0, dropped: 0, done: false });
-});

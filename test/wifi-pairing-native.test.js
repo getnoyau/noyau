@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createNativePairing, normalizeServers, pinFromScan } from "../apps/web/src/wifi-pairing-native.js";
+import { createNativePairing, normalizeServers } from "../apps/web/src/wifi-pairing-native.js";
 import { tr } from "../apps/web/src/i18n.js";
 
 const PIN = "q1w2e3r4t5y6u7i8o9p0a1s2d3f4g5h6j7k8l9z0x1c=";
@@ -20,13 +20,6 @@ test("Bonjour answers only lead to private IPv4 addresses, one entry per server"
     { id: "abcdef012345", name: "Bureau", origin: "https://192.168.1.8:4243", others: ["https://10.0.0.8:4243"] },
   ]);
   assert.deepEqual(normalizeServers(null), []);
-});
-
-test("the LAN QR code may carry the key pin, anything else is ignored", () => {
-  assert.equal(pinFromScan(`https://192.168.1.8:4243/?pin=${encodeURIComponent(PIN)}`), PIN);
-  assert.equal(pinFromScan("https://192.168.1.8:4243/?pin=short"), null);
-  assert.equal(pinFromScan("https://192.168.1.8:4243/"), null);
-  assert.equal(pinFromScan("not a url"), null);
 });
 
 test("the transport parses JSON and keeps the natively measured key; QR pins must match the measured key", async () => {

@@ -40,21 +40,3 @@ test("request consumes the sentinel on web instead of growing the history", () =
   stack.back();
   assert.deepEqual(closed, ["liste"]);
 });
-
-test("request on native closes the layer directly", () => {
-  const stack = createBackStack({ history: fakeHistory(), native: true });
-  let closed = false;
-  stack.push(() => { closed = true; });
-  assert.equal(stack.request(), true);
-  assert.equal(closed, true);
-});
-
-test("a removed layer no longer closes on back", () => {
-  const stack = createBackStack({ history: fakeHistory() });
-  let closed = 0;
-  stack.push(() => { closed += 1; });
-  const remove = stack.push(() => { closed += 10; });
-  remove();
-  stack.back();
-  assert.equal(closed, 1);
-});

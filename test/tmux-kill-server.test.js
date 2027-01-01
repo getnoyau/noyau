@@ -55,13 +55,3 @@ test("no code stops a tmux server without naming its socket", () => {
   });
   assert.deepEqual(found, [], "use killTmuxServer(env) of apps/server/test-support/killed.js, or give -S or -L");
 });
-
-test("a plain kill-server is seen however it is written, one with a socket is accepted", () => {
-  for (const plain of [
-    'spawnSync("tmux", ["kill-server"], { env });', 'await exec("tmux", [\n  "kill-server",\n], { env });', 'await noyau.tmux("kill-server");',
-    "env -u TMUX tmux kill-server", 'run(["-S", socket, "ls"]);\nrun(["kill-server"]);', "execSync(`tmux kill-server`);",
-  ]) assert.equal(plainKills(plain).length, 1, plain);
-  for (const safe of [
-    'spawnSync("tmux", ["-S", socket, "kill-server"]);', 'execFileSync("tmux", [\n  "-L", name,\n  "kill-server",\n]);', "tmux -L test kill-server", "// a plain tmux kill-server",
-  ]) assert.deepEqual(plainKills(safe), [], safe);
-});

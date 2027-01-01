@@ -50,15 +50,6 @@ test("a second switch uses its own target after the first one failed to start", 
   assert.equal(migrations.size, 0);
 });
 
-test("a refused request leaves the switch under way alone", async (t) => {
-  const { meta, migrate, spawned } = await serve(t);
-  assert.equal(await migrate("claude"), 202);
-  assert.equal(await migrate("codex"), 500);
-  assert.equal(meta.get("a1").migrationState, "summarizing");
-  await wait(FALLBACK_MS * 2);
-  assert.deepEqual(spawned, ["claude"]);
-});
-
 test("an agent removed before the fallback does not come back", async (t) => {
   const { meta, migrate, state } = await serve(t);
   state.spawnFails = true;

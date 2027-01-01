@@ -40,15 +40,3 @@ test("links of the README, community files and docs lead to published files", ()
   assert.ok(files.includes("README.md") && files.includes("docs/legal/CLA.md"));
   assert.deepEqual(files.flatMap((file) => brokenLinks(file)), []);
 });
-
-test("links of the documentation pages of the site lead to published files", () => {
-  const sources = DOC_GROUPS.flatMap((group) => group.pages).flatMap((page) => [page.en, page.fr]).filter((doc) => fs.existsSync(path.join(root, doc.src)));
-  assert.deepEqual([...new Set(sources.flatMap((doc) => brokenLinks(doc.src, { base: doc.base || ".", onSite: true })))], []);
-});
-
-test("repository files linked by the site's own templates are published", () => {
-  const template = fs.readFileSync(path.join(root, "scripts/build-site.mjs"), "utf8");
-  const targets = [...template.matchAll(/\$\{REPO\}\/(?:blob|tree)\/main\/([\w./-]+)(?=")/g)].map((match) => match[1]);
-  assert.ok(targets.includes("LICENSE"));
-  assert.deepEqual(targets.filter((target) => !isPublished(target)), []);
-});

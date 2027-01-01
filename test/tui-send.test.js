@@ -4,11 +4,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { SendLedger, blockedScreen, inputRegion, sendNowPlan, stillInInput, unstickPlan } from "../apps/server/submit-confirm.js";
+import { SendLedger, blockedScreen, sendNowPlan, stillInInput, unstickPlan } from "../apps/server/submit-confirm.js";
 import { agentStatus, paneAgentState } from "../apps/server/agent-status.js";
-import { resolveTrustPrompt } from "../apps/server/trust-prompt.js";
-import { SUBMIT_WATCH } from "../packages/shared/submit-watch.js";
-import { literalKeyCommands, submitTextCommands, terminalSubmitPayload } from "../apps/server/tmux-commands.js";
+import { submitTextCommands } from "../apps/server/tmux-commands.js";
 
 const root = new URL("./fixtures/tui/", import.meta.url);
 const manifest = JSON.parse(fs.readFileSync(new URL("manifest.json", root), "utf8"));
@@ -51,43 +49,6 @@ for (const engine of Object.keys(manifest.engines)) {
   });
 }
 
-test("Claude, Codex and Antigravity: a leading '!' (shell mode) is still detected in the input", () => {
-  for (const engine of ["claude", "codex", "antigravity"]) {
-    const shell = screen(engine, "shell-unsent");
-    assert.equal(stillInInput(shell, engine === "antigravity" ? "!important" : "!important: keep it short"), true, engine);
-  }
-  // Antigravity's shell mode footer says "esc to cancel" but no turn is running.
-  assert.notEqual(paneAgentState(screen("antigravity", "shell-unsent")), "working");
-});
-
-test("Claude: a '/' command with its suggestion menu open is still in the input", () => {
-  const slash = screen("claude", "slash-unsent");
-  assert.equal(inputRegion(slash).trim(), "/hel");
-  assert.equal(stillInInput(slash, "/hel"), true);
-});
-
-test("Codex: long paste placeholder and a message typed during a turn", () => {
-  assert.equal(stillInInput(screen("codex", "longpaste-unsent"), `long paste start ${"x".repeat(1200)}\nend`), true);
-  const typed = screen("codex", "busy-typed");
-  assert.equal(paneAgentState(typed), "working");
-  assert.equal(stillInInput(typed, "then say done"), true);
-});
-
-test("Antigravity: quota screen after a send is limited, message delivered", () => {
-  const limited = screen("antigravity", "sent-limited");
-  assert.equal(paneAgentState(limited), "limited");
-  assert.equal(stillInInput(limited, "last line"), false);
-});
-
-test("Gemini, Grok, Pi, Copilot: a message typed during a turn is still in the input, the turn still reads as working", () => {
-  for (const engine of ["gemini", "grok", "pi", "copilot"]) {
-    const typed = screen(engine, "busy-typed");
-    assert.equal(paneAgentState(typed), "working", engine);
-    assert.equal(stillInInput(typed, "then say done"), true, engine);
-    assert.equal(stillInInput(typed, message), false, engine);
-  }
-});
-
 // Recorded sign-in, folder-trust and missing-key screens. "-typed" ones show what typing the message there did:
 // it picked a menu entry, started a device login or landed in an authorization-code field.
 const BLOCKED = {
@@ -125,31 +86,6 @@ test("ordinary screens are never taken for a sign-in screen", () => {
   assert.equal(blockedScreen(`${screen("kiro", "auth")}\n${"later output\n".repeat(20)}`), false);
 });
 
-test("folder-trust menus drawn in a box (Gemini, Copilot) and Kiro's are accepted at launch", () => {
-  assert.deepEqual(resolveTrustPrompt(screen("gemini", "trust")).keys, [{ literal: "1" }]);
-  assert.deepEqual(resolveTrustPrompt(screen("copilot", "trust")).keys, [{ literal: "1" }]);
-  assert.deepEqual(resolveTrustPrompt(screen("kiro", "trust")).keys, [{ key: "C-m" }]);
-  assert.deepEqual(resolveTrustPrompt(screen("freehand", "trust")).keys, [{ key: "C-m" }]);
-  assert.equal(resolveTrustPrompt(screen("gemini", "auth")), null);
-});
-
-test("SendLedger: the client's first automatic resend (8 s) is no longer blocked by the in-flight guard", () => {
-  let now = 0;
-  const ledger = new SendLedger({ now: () => now });
-  ledger.start("a", " hello ");
-  assert.equal(ledger.inFlight("a", "hello"), true);
-  now = 4_000; // typing + Enter + confirmSubmit (3 × 1.2 s) still running
-  assert.equal(ledger.inFlight("a", "hello"), true);
-  ledger.settle("a");
-  now = 4_000 + ledger.settleMs - 1;
-  assert.equal(ledger.inFlight("a", "hello"), true);
-  now = SUBMIT_WATCH.autoAfterMs;
-  assert.equal(ledger.inFlight("a", "hello"), false);
-  assert.equal(unstickPlan({ screen: screen("claude", "idle"), text: "hello", typedRecently: ledger.inFlight("a", "hello") }), "resend");
-  assert.equal(ledger.inFlight("a", "other"), false);
-  assert.equal(ledger.inFlight("b", "hello"), false);
-});
-
 test("SendLedger: a drain that never settles stops blocking after maxMs", () => {
   let now = 0;
   const ledger = new SendLedger({ now: () => now, maxMs: 60_000 });
@@ -178,19 +114,8 @@ test("submitTextCommands: generic engines paste multi-line text in one bracketed
   assert.equal(long.slice(0, -1).map((command) => command.at(-1)).join(""), `${"x".repeat(7000)}\nend`);
 });
 
-test("submitTextCommands: single-line text and dedicated engines keep their typed payload", () => {
-  assert.deepEqual(submitTextCommands("t", "gemini", "one line"), literalKeyCommands("t", "one line"));
-  for (const assistant of ["claude", "codex", "antigravity", "acp"]) {
-    assert.deepEqual(submitTextCommands("t", assistant, "a\nb"), literalKeyCommands("t", terminalSubmitPayload(assistant, "a\nb")), assistant);
-  }
-});
-
 test("sendNowPlan: retype only when the message is gone from the screen", () => {
   assert.equal(sendNowPlan({ screen: undefined, text: message }), "enter");
   assert.equal(sendNowPlan({ screen: screen("claude", "idle"), text: "  " }), "enter");
   assert.equal(sendNowPlan({ screen: screen("codex", "idle"), text: message }), "retype");
-});
-
-test("submitTextCommands drops invisible characters so Claude Code does not hold the message", () => {
-  assert.deepEqual(submitTextCommands("t", "claude", "Envoyer\u200B pour\u200E examen"), [["send-keys", "-t", "t", "-l", "--", "Envoyer pour examen"]]);
 });

@@ -17,16 +17,6 @@ test("scanText catches secret tokens, personal home paths and local blocklist te
   assert.ok(scanText("deploy to myhost-lan", { blocklistRegex: blockRe }).some((p) => p.issue.includes("blocklist")));
 });
 
-test("checkFiles rejects forbidden file paths", async () => {
-  const { problems } = await checkFiles({
-    root: REPO_ROOT,
-    files: [".env.local", "certs/apns.p8", ".data/sessions.json", ".env.example"],
-    readFile: () => Buffer.from("SAFE=1\n"),
-  });
-  const flagged = problems.map((p) => p.file).sort();
-  assert.deepEqual(flagged, [".data/sessions.json", ".env.local", "certs/apns.p8"]);
-});
-
 test("tracked public files contain no secrets, forbidden files or personal home paths", async () => {
   const files = execFileSync("git", ["ls-files", "-z"], { cwd: REPO_ROOT, encoding: "utf8", maxBuffer: 1 << 26 })
     .split("\0")

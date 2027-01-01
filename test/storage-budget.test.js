@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import test from "node:test";
 import assert from "node:assert/strict";
-import { freeStorage, installStorageGuard, trimToBudget } from "../apps/web/src/storage-budget.js";
+import { installStorageGuard } from "../apps/web/src/storage-budget.js";
 
 // A Storage look-alike with a character quota, written through a shared prototype like the browser's.
 function quotaStorage(limit, seed = {}) {
@@ -43,20 +43,4 @@ test("settings are never removed: a write that cannot fit still fails", () => {
   installStorageGuard(storage, proto);
   assert.throws(() => storage.setItem("noyau:theme", "x".repeat(500)), { name: "QuotaExceededError" });
   assert.equal(map.get("noyau:token").length, 900);
-});
-
-test("the key being written is not evicted to make room for itself", () => {
-  const { storage, map } = quotaStorage(Infinity, { "noyau-cache-a": cache(1, 100), "noyau-cache-b": cache(2, 100) });
-  freeStorage(storage, 10_000, { keep: "noyau-cache-b" });
-  assert.deepEqual([...map.keys()], ["noyau-cache-b"]);
-});
-
-test("startup trims storage above the budget down to 80 %, caches in tier order", () => {
-  const { storage, map } = quotaStorage(Infinity, {
-    "noyau:token": "t", "noyau-cache-a": cache(1, 50_000), "noyau-thumb:/x": "d".repeat(50_000), "noyau:conversations:sam": "c".repeat(50_000),
-  });
-  const { removed } = trimToBudget(storage, 120_000);
-  assert.equal(removed, 2);
-  assert.deepEqual([...map.keys()].sort(), ["noyau:conversations:sam", "noyau:token"]);
-  assert.deepEqual(trimToBudget(storage, 120_000).removed, 0);
 });

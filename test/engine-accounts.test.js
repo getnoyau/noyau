@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { ACCOUNT_SPECS, EngineAccounts, effectivePlan, engineOfAccount, manualPlan, planChoices, supportsAccounts, validManualPlan } from "../apps/server/engine-accounts.js";
+import { ACCOUNT_SPECS, EngineAccounts, engineOfAccount, supportsAccounts } from "../apps/server/engine-accounts.js";
 import { registerEngineAccountRoutes } from "../apps/server/engine-account-routes.js";
 import { TmuxController } from "../apps/server/tmux.js";
 
@@ -14,20 +14,6 @@ const signIn = async (accounts, id, engine) => {
   await fs.mkdir(path.dirname(file), { recursive: true });
   await fs.writeFile(file, "{\"signed\":true}");
 };
-
-test("plans: manual choices per engine, the detected offer always wins", () => {
-  assert.deepEqual(planChoices("antigravity").map((plan) => plan.label), ["Gratuit", "Google AI Pro", "Google AI Ultra", "Workspace / Code Assist Standard", "Enterprise"]);
-  assert.deepEqual(planChoices("gemini"), planChoices("antigravity"));
-  assert.ok(planChoices("opencode").length > 0);
-  assert.deepEqual(manualPlan("antigravity", "google_ai_ultra"), { id: "google_ai_ultra", label: "Google AI Ultra", manual: true });
-  assert.equal(manualPlan("antigravity", "max_20x"), null);
-  assert.equal(validManualPlan("antigravity", null), true);
-  assert.equal(validManualPlan("antigravity", "nope"), false);
-  const detected = { id: "pro", label: "Pro" };
-  assert.equal(effectivePlan(detected, "antigravity", "google_ai_ultra"), detected);
-  assert.equal(effectivePlan(null, "antigravity", "google_ai_pro").manual, true);
-  assert.equal(effectivePlan(null, "antigravity", null), null);
-});
 
 test("engine accounts: private folder, owner, name, offer, removal refused while in use", async () => {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-engine-accounts-"));

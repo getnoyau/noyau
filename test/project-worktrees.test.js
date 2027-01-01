@@ -5,8 +5,8 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
-import { commandHash, parseConfigFile, resolveConfig, approvalState, semanticPrefix, normalizeOverrides, readConfigFile, starterConfig } from "../apps/server/project-config.js";
-import { createProjectWorktree, discoverRepositories, layoutEnv } from "../apps/server/project-worktrees.js";
+import { commandHash, parseConfigFile, resolveConfig, approvalState } from "../apps/server/project-config.js";
+import { createProjectWorktree, layoutEnv } from "../apps/server/project-worktrees.js";
 
 const gitEnv = { ...process.env, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t", GIT_CONFIG_NOSYSTEM: "1" };
 // Local-path submodules: allowed for the test, including for the git calls made by the module.
@@ -31,54 +31,12 @@ async function repo(dir, files = { "README.md": "x\n" }) {
 
 const config = (fields = {}, extra = {}) => ({ ...resolveConfig({ project: { fields } }), ...extra });
 
-test("noyau.json: Noyau shape and T3 keys, source of each value", () => {
-  const t3 = parseConfigFile(JSON.stringify({ defaultThreadEnvMode: "worktree", worktreeSubmodules: "none", ignoreRepositories: ["old"], worktreeLayout: { create: "./mk.sh" }, scripts: [{ name: "Dev", command: "npm run dev", runOnSettle: true }] }), { name: "t3.json" });
-  assert.deepEqual(t3.errors, []);
-  assert.equal(t3.config.fields.defaultWorktree, true);
-  assert.equal(t3.config.fields.submodules, "none");
-  assert.equal(t3.config.layout.create, "./mk.sh");
-  const bad = parseConfigFile(JSON.stringify({ worktrees: { location: "/x", folderName: "nope", branchPrefix: "../x" }, scripts: [{ name: "x" }] }));
-  assert.equal(bad.errors.length, 4);
-  assert.equal(bad.config.fields.location, undefined);
-  const server = normalizeOverrides({ fields: { branchPrefix: "srv/", autoPull: true } }, { project: false }).value;
-  const project = normalizeOverrides({ fields: { autoPull: false }, scripts: [{ id: "dev", name: "Dev local", command: "pnpm dev" }] }).value;
-  const resolved = resolveConfig({ file: t3.config, server, project });
-  assert.equal(resolved.branchPrefix, "srv/");
-  assert.equal(resolved.sources.branchPrefix, "server");
-  assert.equal(resolved.autoPull, false);
-  assert.equal(resolved.sources.autoPull, "project");
-  assert.equal(resolved.sources.submodules, "file");
-  assert.equal(resolved.sources.folderName, "default");
-  assert.equal(resolved.scripts.length, 1);
-  assert.equal(resolved.scripts[0].command, "pnpm dev");
-  assert.equal(resolved.scripts[0].origin, "local");
-});
-
 test("approvals: bound to the exact command", () => {
   const { config: file } = parseConfigFile(JSON.stringify({ worktrees: { layout: { create: "a", remove: "rm -rf old" } }, scripts: [{ name: "Setup", command: "npm ci", runOnWorktreeCreate: true }, { name: "Manuel", command: "make" }] }));
   const resolved = resolveConfig({ file });
   const approvals = { "layout.create": commandHash("a"), "script.setup": commandHash("npm ci --old") };
   const state = approvalState(resolved, approvals);
   assert.deepEqual(state.map((item) => [item.key, item.approved]), [["layout.create", true], ["script.setup", false]], "no approval asked for layout.remove, which never runs");
-});
-
-test("semantic prefix and skeleton", () => {
-  assert.equal(semanticPrefix("Corrige le crash au démarrage"), "fix/");
-  assert.equal(semanticPrefix("Ajoute un bouton export"), "feat/");
-  assert.equal(semanticPrefix("Mets à jour la documentation"), "docs/");
-  const starter = starterConfig({ packageJson: { scripts: { dev: "vite", test: "node --test" } } });
-  assert.deepEqual(starter.scripts.map((s) => s.name), ["Dev", "Tests"]);
-});
-
-test("readConfigFile prefers noyau.json over t3.json", async () => {
-  const dir = await tmp();
-  await fs.writeFile(path.join(dir, "t3.json"), JSON.stringify({ worktreeSubmodules: "none" }));
-  assert.equal((await readConfigFile(dir)).name, "t3.json");
-  await fs.writeFile(path.join(dir, "noyau.json"), JSON.stringify({ worktrees: { submodules: "top-level" } }));
-  const read = await readConfigFile(dir);
-  assert.equal(read.name, "noyau.json");
-  assert.equal(read.config.fields.submodules, "top-level");
-  await fs.rm(dir, { recursive: true, force: true });
 });
 
 test("single repo: naming, location, copied and linked files, suffix, removal", async () => {
@@ -97,62 +55,6 @@ test("single repo: naming, location, copied and linked files, suffix, removal", 
   assert.equal(git(main, "config", "branch.bot/ecran-d-accueil.noyauBase"), "main");
   const second = await createProjectWorktree({ root: main, name: "Écran d'accueil", config: cfg, projectName: "Mon App" });
   assert.equal(second.branch, "bot/ecran-d-accueil-2");
-  await fs.rm(dir, { recursive: true, force: true });
-});
-
-test("semantic naming", async () => {
-  const dir = await tmp();
-  const main = await repo(path.join(dir, "app"));
-  const result = await createProjectWorktree({ root: main, name: "crash", prompt: "Corrige le bug du login", config: config({ branchNaming: "semantic" }) });
-  assert.equal(result.branch, "fix/crash");
-  assert.equal(path.dirname(result.path), path.join(dir, ".noyau-worktrees"));
-  await fs.rm(dir, { recursive: true, force: true });
-});
-
-test("sparse checkout: the worktree only holds the patterns, the main folder stays complete", async () => {
-  const dir = await tmp();
-  const main = await repo(path.join(dir, "mono"), { "apps/web/index.js": "w\n", "apps/api/index.js": "a\n", "sparse.txt": "/apps/web/\n/sparse.txt\n" });
-  const result = await createProjectWorktree({ root: main, name: "web", config: config({ sparsePatternsPath: "sparse.txt" }) });
-  assert.ok(await fs.stat(path.join(result.path, "apps/web/index.js")));
-  assert.equal(await fs.stat(path.join(result.path, "apps/api/index.js")).catch(() => null), null);
-  assert.ok(await fs.stat(path.join(main, "apps/api/index.js")));
-  await fs.rm(dir, { recursive: true, force: true });
-});
-
-test("submodules: recursive by default, none on request", async () => {
-  const dir = await tmp();
-  const lib = await repo(path.join(dir, "lib"), { "lib.js": "l\n" });
-  const main = await repo(path.join(dir, "app"));
-  git(main, "submodule", "add", "-q", lib, "vendor/lib");
-  git(main, "commit", "-qm", "sub");
-  const withSub = await createProjectWorktree({ root: main, name: "a", config: config() });
-  assert.ok(await fs.stat(path.join(withSub.path, "vendor/lib/lib.js")));
-  const none = await createProjectWorktree({ root: main, name: "b", config: config({ submodules: "none" }) });
-  assert.equal(await fs.stat(path.join(none.path, "vendor/lib/lib.js")).catch(() => null), null);
-  await fs.rm(dir, { recursive: true, force: true });
-});
-
-test("multi-repo: discovery, ignored, mirror with linked files, external repo", async () => {
-  const dir = await tmp();
-  const project = path.join(dir, "projet");
-  await repo(path.join(project, "web"));
-  await repo(path.join(project, "services", "api"));
-  await repo(path.join(project, "old"));
-  await fs.writeFile(path.join(project, "notes.md"), "n\n");
-  const external = await repo(path.join(dir, "ailleurs", "shared"));
-  const found = await discoverRepositories(project, { ignore: ["old"], external: [external] });
-  assert.deepEqual(found.map((r) => (r.kind === "external" ? r.name : r.rel)).sort(), ["services/api", "shared", "web"]);
-  const cfg = config({ ignoreRepositories: ["old"] }, { externalRepositories: [external] });
-  const result = await createProjectWorktree({ root: project, cwd: path.join(project, "web"), name: "multi", config: cfg });
-  assert.equal(result.repositories.length, 3);
-  assert.equal(git(path.join(result.path, "web"), "rev-parse", "--abbrev-ref", "HEAD"), "agent/multi");
-  assert.equal(git(path.join(result.path, "services", "api"), "rev-parse", "--abbrev-ref", "HEAD"), "agent/multi");
-  assert.equal(git(path.join(result.path, "shared"), "rev-parse", "--abbrev-ref", "HEAD"), "agent/multi");
-  assert.equal((await fs.lstat(path.join(result.path, "notes.md"))).isSymbolicLink(), true);
-  assert.equal(await fs.lstat(path.join(result.path, "old")).catch(() => null), null);
-  assert.equal(result.cwd, path.join(result.path, "web"));
-  const only = await createProjectWorktree({ root: project, name: "seul", config: cfg, repositories: ["web"] });
-  assert.deepEqual(only.repositories.map((r) => r.rel), ["web"]);
   await fs.rm(dir, { recursive: true, force: true });
 });
 

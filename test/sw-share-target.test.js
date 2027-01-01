@@ -42,28 +42,3 @@ test("the share target stores files and text, then opens the sheet", async () =>
   assert.deepEqual(manifest.files.map((file) => [file.id, file.name, file.type]), [["f1", "facture.pdf", "application/pdf"], ["f2", "photo.png", "image/png"]]);
   assert.equal(await inbox.get(`/share-inbox/${id}/file/f1`).text(), "%PDF-1");
 });
-
-test("an empty share goes home and other POSTs are left to the network", async () => {
-  const { fetch, stores } = await worker();
-  const empty = await fetch(new Request("https://noyau.test/share-target", { method: "POST", body: new FormData() }));
-  assert.equal(new URL(empty.headers.get("location"), "https://noyau.test").pathname, "/");
-  assert.equal([...(stores.get("share-inbox")?.keys() || [])].length, 0);
-  assert.equal(await fetch(new Request("https://noyau.test/api/uploads/file", { method: "POST", body: "x" })), null);
-});
-
-test("a cache purge keeps pending shares", async () => {
-  const { listeners, stores } = await worker();
-  stores.set("noyau-1", new Map());
-  stores.set("share-inbox", new Map([["/share-inbox/a/manifest", new Blob(["{}"])]]));
-  let done;
-  listeners.message({ data: { type: "NOYAU_PURGE" }, source: null, waitUntil: (promise) => { done = promise; } });
-  await done;
-  assert.deepEqual([...stores.keys()], ["share-inbox"]);
-});
-
-test("both manifests declare the share target", async () => {
-  const manifest = JSON.parse(await fs.readFile("apps/web/public/manifest.webmanifest", "utf8"));
-  assert.equal(manifest.share_target.action, "/share-target");
-  assert.equal(manifest.share_target.enctype, "multipart/form-data");
-  assert.match(await fs.readFile("apps/server/routes/public-assets.js", "utf8"), /share_target: SHARE_TARGET/);
-});

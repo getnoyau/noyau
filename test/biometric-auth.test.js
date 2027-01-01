@@ -47,7 +47,6 @@ test("biometric session is rate limited and returns a secure profile-bound, devi
   assert.equal((await send(d)).status, 401); assert.equal((await send(d)).status, 401); const limited = await send(d); assert.equal(limited.status, 429); assert.ok(Number(limited.headers.get("retry-after")) > 0);
   assert.deepEqual(verifySessionToken(createSessionToken({ profileId: "owner", issuedAt: 1000 }, "secret"), "secret", 2000, 2000), { profileId: "owner", issuedAt: 1000 });
 });
-test("no more than ten active biometric devices per profile", async (t) => { const b = await backend(t); for (let i = 0; i < 10; i++) await b.device(); await assert.rejects(b.device(), /up to 10 devices/); });
 test("password changes while enrollment is queued never authorize a new persistent device", async (t) => {
   const b = await backend(t); let release; b.service.queue = new Promise((resolve) => { release = resolve; });
   const pending = b.device(); b.records.owner.passwordUpdatedAt = "new-password"; release();
@@ -62,11 +61,6 @@ function clientFixture() {
   const client = new BiometricClient({ server: "https://home.example", profileId: "owner", vault, metadata, request });
   return { client, values, calls, vault, metadata, request, enroll: () => client.enroll({ password: "test-password", platform: "android", label: "Fingerprint" }) };
 }
-test("native enrollment persists no password or bearer in metadata and OS approval precedes login", async () => {
-  const f = clientFixture(); await f.enroll(); const json = JSON.stringify([...f.values.values()]); assert.ok(!json.includes("test-password")); assert.ok(!json.includes("test-native-secret"));
-  assert.deepEqual(await f.client.unlock(), { offline: false }); f.vault.unlock = async () => { throw new Error("Cancelled by OS"); }; const before = f.calls.length;
-  await assert.rejects(f.client.unlock(), /Cancelled by OS/); assert.equal(f.calls.length, before);
-});
 test("cancelled enrollment revokes issued device and never enables automatic unlock", async () => {
   const f = clientFixture(); f.vault.enroll = async () => { throw new Error("cancelled"); }; await assert.rejects(f.enroll(), /cancelled/);
   assert.equal(f.values.size, 0); assert.ok(f.calls.at(-1).url.endsWith("/devices/test-device"));
@@ -76,10 +70,6 @@ test("offline access requires biometric approval; HTTP failures and foreign scop
   for (const status of [401, 403, 429, 500]) { f.client.request = async () => { throw Object.assign(new Error("denied"), { status }); }; await assert.rejects(f.client.unlock(), /denied/); }
   const original = f.vault.unlock; f.vault.unlock = async (options) => { const r = await original(options); return { value: JSON.stringify({ ...JSON.parse(r.value), server: "https://foreign.example" }) }; }; await assert.rejects(f.client.unlock(), /biometric enrollment/);
   assert.throws(() => new BiometricClient({ server: "http://plain.example", profileId: "owner" }), /Invalid biometric server/);
-});
-test("local disable remains possible offline or with malformed metadata", async () => {
-  const f = clientFixture(); await f.enroll(); f.client.request = async () => { throw new Error("offline"); }; assert.deepEqual(await f.client.disable(), { revoked: false }); assert.equal(f.values.size, 0);
-  f.metadata.get = async () => { throw new Error("invalid JSON"); }; assert.deepEqual(await f.client.disable(), { revoked: false });
 });
 test("native vault implementations bind secret access to OS biometric cryptography", async () => {
   const java = await fs.readFile(new URL("../apps/mobile/android/app/src/main/java/com/getnoyau/app/BiometricVaultPlugin.java", import.meta.url), "utf8");

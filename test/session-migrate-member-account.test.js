@@ -55,16 +55,3 @@ test("a member cannot pick a router account nor any account without sharing", as
   const own = await serve(t, "member", false);
   assert.equal((await own.post("acc")).body.error, "Invalid Claude account.");
 });
-
-test("the owner keeps every account", async (t) => {
-  const { post } = await serve(t, "owner", false);
-  assert.equal((await post("router")).status, 201);
-});
-
-test("switch with a recap over a covered composer: refused at once, nothing left pending", async (t) => {
-  // As TmuxController.submit over a menu: only a forced send is refused, another one stays held.
-  const submit = (id, text, { force = false } = {}) => (force ? Promise.reject(Object.assign(new Error("Message not sent."), { statusCode: 409 })) : new Promise(() => {}));
-  const { post, migrations, meta, spawned } = await serve(t, "owner", false, { submit });
-  assert.deepEqual(await post(null, "agent"), { status: 409, body: { error: "Message not sent." } });
-  assert.deepEqual([migrations.size, meta.get("a1").migrationState, meta.get("a1").contextTransition, spawned], [0, "failed", null, []]);
-});

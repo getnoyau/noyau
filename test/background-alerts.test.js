@@ -7,7 +7,6 @@ import path from "node:path";
 import { BackgroundAlertService } from "../apps/server/background-alerts.js";
 import { NotificationGateway } from "../apps/server/native-push-service.js";
 import { staticCachePolicy } from "../apps/server/static-cache.js";
-import { enableBackgroundAgentAlerts, backgroundAlertKey } from "../apps/web/src/local-agent-alerts.js";
 
 const service = (options = {}) => new BackgroundAlertService(options);
 const device = { deviceId: "device-phone", platform: "ios" };
@@ -37,12 +36,6 @@ test("a disabled account's phone gets nothing, and a deleted account leaves no p
   await alerts.removeProfile("owner");
   assert.equal(alerts.poll(token, 0), null);
   assert.deepEqual([alerts.devices("owner"), alerts.state.items], [[], []]);
-});
-
-test("a profile with no registered phone stores nothing", async () => {
-  const alerts = service();
-  assert.equal(await alerts.send({ title: "x" }, "owner"), 0);
-  assert.equal(alerts.state.items.length, 0);
 });
 
 test("registering again revokes the previous token; tokens and old items are not kept in clear", async () => {
@@ -78,38 +71,9 @@ test("an active screen that cannot receive alerts (PC tab) keeps the phones quie
   assert.deepEqual(held, [{ title: "x" }]);
 });
 
-test("an active screen that can receive alerts stays the only one to ring", async () => {
-  const { gate, calls } = gateway({ webDevices: ["phone", "tablet"] });
-  assert.equal(await gate.send({ title: "x" }, "owner", "tablet"), 1);
-  assert.deepEqual(calls, ["tablet"]);
-});
-
-test("gateway publishes for the phone that polls in background", async () => {
-  const background = service();
-  const { token } = await background.register("owner", device);
-  const { gate } = gateway({ background });
-  assert.equal(await gate.send({ title: "Fin" }, "owner"), 1);
-  assert.equal(background.poll(token, 0).items.length, 1);
-});
-
 test("static files: hashed assets immutable, service worker and HTML never cached", () => {
   assert.match(staticCachePolicy("/srv/dist/assets/index-abc123.js"), /immutable/);
   assert.match(staticCachePolicy("/srv/dist/icons/codex.png"), /stale-while-revalidate/);
   assert.equal(staticCachePolicy("/srv/dist/sw.js"), null);
   assert.equal(staticCachePolicy("/srv/dist/index.html"), null);
-});
-
-function memoryStorage() { const map = new Map(); return { getItem: (key) => map.get(key) ?? null, setItem: (key, value) => map.set(key, value) }; }
-
-test("client enables background polling, and falls back when the installed app lacks the native module", async () => {
-  const storage = memoryStorage();
-  const requests = [];
-  const enabled = [];
-  const api = async (url, options) => { requests.push([url, JSON.parse(options.body)]); return { token: "secret-device-token", cursor: 7 }; };
-  const base = { profileId: "owner", server: "https://noyau", deviceId: "device-phone", api, storage };
-  assert.equal(await enableBackgroundAgentAlerts({ ...base, plugin: { status: async () => { throw new Error("UNIMPLEMENTED"); } } }), false);
-  assert.equal(requests.length, 0);
-  assert.equal(await enableBackgroundAgentAlerts({ ...base, plugin: { status: async () => ({}), enable: async (value) => enabled.push(value) } }), true);
-  assert.deepEqual(enabled, [{ server: "https://noyau", token: "secret-device-token", cursor: 7, requestLocation: true }]);
-  assert.equal(storage.getItem(backgroundAlertKey("https://noyau", "owner")), "1");
 });

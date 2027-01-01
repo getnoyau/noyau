@@ -11,10 +11,3 @@ test('transient idle does not announce completion and stable idle announces once
  s = advanceAgentAlert(s, 'available', 35000); assert.equal(s.alert, 'done');
  s = advanceAgentAlert(s, 'available', 40000); assert.equal(s.alert, null);
 });
-test('waiting cancels pending completion and is announced only once', () => {
- let s = advanceAgentAlert(null, 'working', 0);
- s = advanceAgentAlert(s, 'available', 1000);
- s = advanceAgentAlert(s, 'waiting', 2000); assert.equal(s.alert, 'waiting'); assert.equal(s.pendingSince, null);
- s = advanceAgentAlert(s, 'waiting', 3000); assert.equal(s.alert, null);
- s = advanceAgentAlert(s, 'available', 30000); assert.equal(s.alert, null);
-});

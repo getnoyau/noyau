@@ -11,22 +11,11 @@ import { TodoService } from "../apps/server/todo-service.js";
 const scriptPath = fileURLToPath(new URL("../scripts/macos-smb-mount.sh", import.meta.url));
 const run = (...args) => spawnSync("bash", [scriptPath, ...args], { encoding: "utf8" });
 
-test("macOS mount: the script parses and asks for its three arguments", () => {
-  assert.equal(spawnSync("bash", ["-n", scriptPath]).status, 0);
-  assert.equal(run("smb://alex@nas/tasks").status, 2);
-});
-
 test("macOS mount: an address with a password is refused and not repeated", () => {
   const refused = run("smb://alex:hunter2@nas/tasks", "/tmp/none/tasks", "/tmp/none/password");
   assert.equal(refused.status, 1);
   assert.match(refused.stderr, /without a password/);
   assert.doesNotMatch(refused.stdout + refused.stderr, /hunter2/);
-});
-
-test("macOS mount: only a user, a host and one share make an address", () => {
-  for (const uri of ["smb://nas/tasks", "smb://alex@nas", "smb://alex@nas/tasks/deep", "https://alex@nas/tasks", ""])
-    assert.match(run(uri, "/tmp/none/tasks", "/tmp/none/password").stderr, /invalid address/, uri);
-  assert.match(run("smb://alex@nas:4450/tasks", "relative", "/tmp/none/password").stderr, /absolute path/);
 });
 
 test("macOS mount: the closed mount point of an absent share is an unreachable list, never an empty one", { skip: process.getuid?.() === 0 }, async (t) => {

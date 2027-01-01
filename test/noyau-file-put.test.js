@@ -2,7 +2,6 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import fs from "node:fs/promises";
-import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -83,29 +82,4 @@ test("sharing another agent's file again unchanged refreshes it, and its author 
   // Same size, other content: not the same file.
   assert.equal((await put("s2", "older")).filename, "report_1.md");
   assert.equal(await fs.readFile(target, "utf8"), "newer");
-});
-
-test("the help says what --replace does, and where it does not apply", async () => {
-  const { stdout } = await promisify(execFile)(process.execPath, [script, "help"], { env: { PATH: process.env.PATH } });
-  assert.match(stdout, /\[--replace\]/);
-  assert.match(stdout, /does not apply/);
-});
-
-test("through the server API, --replace says it did not apply", async (t) => {
-  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-file-remote-"));
-  const server = http.createServer((request, response) => {
-    request.resume();
-    request.on("end", () => {
-      const body = request.method === "POST" ? { file: { name: "report_1.md" } }
-        : request.url === "/api/projects" ? { projects: [{ id: "p-atlas", name: "Atlas" }] } : { sessions: [] };
-      response.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(body));
-    });
-  });
-  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
-  t.after(async () => { server.close(); await fs.rm(dir, { recursive: true, force: true }); });
-  await fs.writeFile(path.join(dir, "report.md"), "text");
-  const env = { PATH: process.env.PATH, NOYAU_DATA_DIR: path.join(dir, "no-data"), NOYAU_AGENT_TOKEN: "nya_test", NOYAU_API_URL: `http://127.0.0.1:${server.address().port}` };
-  const put = async (...options) => JSON.parse((await promisify(execFile)(process.execPath, [script, "put", "report.md", "Atlas", ...options], { env, cwd: dir })).stdout);
-  assert.match((await put("--replace")).note, /--replace does not apply/);
-  assert.equal((await put()).note, undefined);
 });

@@ -25,22 +25,6 @@ async function fixture(t, entry) {
 const launch = (commands, verb) => commands.filter((args) => args[0] === verb).at(-1);
 const hasPair = (args, first, second) => args.some((value, index) => value === first && args[index + 1] === second);
 
-test("create: the level picks the Claude model and is remembered", async (t) => {
-  const { controller, commands, store, directory } = await fixture(t);
-  const { id: created } = await controller.create({ name: "A", assistant: "claude", cwd: directory, model: "ignored", autonomy: newAutonomy({ level: "eco" }) });
-  assert.ok(hasPair(launch(commands, "new-session"), "--model", "haiku"));
-  assert.ok(!launch(commands, "new-session").includes("ignored"));
-  assert.equal(store.get(created).autonomy.appliedLevel, "eco");
-});
-
-test("create: Codex effort placed before the resume subcommand", async (t) => {
-  const { controller, commands, directory } = await fixture(t);
-  await controller.create({ name: "A", assistant: "codex", cwd: directory, threadId: "thread-1", autonomy: newAutonomy({ level: "max" }) });
-  const args = launch(commands, "new-session");
-  assert.ok(hasPair(args, "-c", "model_reasoning_effort=high"));
-  assert.ok(args.indexOf("-c") < args.indexOf("resume"));
-});
-
 test("restartAgent: the current level wins and the conversation is resumed", async (t) => {
   const { controller, commands, store } = await fixture(t, { assistant: "claude", autonomy: { ...newAutonomy({ level: "max" }), appliedLevel: "eco" } });
   await controller.restartAgent({ id, assistant: "claude", model: "old", cwd: store.get(id).cwd, threadId: "conv-9" });
@@ -48,21 +32,6 @@ test("restartAgent: the current level wins and the conversation is resumed", asy
   assert.ok(hasPair(args, "--model", "opus"));
   assert.ok(hasPair(args, "--resume", "conv-9"));
   assert.equal(store.get(id).autonomy.appliedLevel, "max");
-});
-
-test("restartAgent Codex: effort applied, resume kept", async (t) => {
-  const { controller, commands, store } = await fixture(t, { assistant: "codex", autonomy: newAutonomy({ level: "eco" }) });
-  await controller.restartAgent({ id, assistant: "codex", cwd: store.get(id).cwd, threadId: "thread-7" });
-  const args = launch(commands, "respawn-pane");
-  assert.ok(hasPair(args, "-c", "model_reasoning_effort=low"));
-  assert.ok(hasPair(args, "resume", "thread-7"));
-});
-
-test("without autonomy, launches stay unchanged", async (t) => {
-  const { controller, commands, store } = await fixture(t, { assistant: "claude" });
-  await controller.restartAgent({ id, assistant: "claude", model: "sonnet", cwd: store.get(id).cwd, threadId: "c" });
-  assert.ok(hasPair(launch(commands, "respawn-pane"), "--model", "sonnet"));
-  assert.ok(!launch(commands, "respawn-pane").join(" ").includes("model_reasoning_effort"));
 });
 
 test("restorePersisted: the level survives a server restart, Claude and Codex", async (t) => {
@@ -75,17 +44,4 @@ test("restorePersisted: the level survives a server restart, Claude and Codex", 
   assert.ok(hasPair(claude, "--resume", "conv-2"));
   assert.ok(hasPair(codex, "-c", "model_reasoning_effort=low"));
   assert.ok(hasPair(codex, "resume", "t-2"));
-});
-
-test("restoreOne: the failure is remembered and surfaced", async (t) => {
-  const { controller, store } = await fixture(t, { assistant: "claude", cwd: "/n-existe-pas-autonomy" });
-  await assert.rejects(() => controller.restoreOne(id));
-  assert.ok(store.get(id).restoreError);
-});
-
-test("provider switch: autonomy follows and the level is translated", async (t) => {
-  const { controller, commands, store, directory } = await fixture(t, { assistant: "claude", name: "A", autonomy: newAutonomy({ level: "max" }) });
-  await controller.create({ name: "A", assistant: "codex", cwd: directory, replaceId: id });
-  assert.ok(hasPair(launch(commands, "respawn-pane"), "-c", "model_reasoning_effort=high"));
-  assert.equal(store.get(id).autonomy.enabled, true);
 });

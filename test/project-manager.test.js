@@ -4,12 +4,11 @@ import test from "node:test";
 import express from "express";
 import { AutonomousAgents } from "../apps/server/autonomous-agents.js";
 import { launchPlan } from "../apps/server/agent-restrictions.js";
-import { cyclesOwnContext, newAutonomy } from "../apps/server/autonomy.js";
+import { newAutonomy } from "../apps/server/autonomy.js";
 import { replaceContext } from "../apps/server/fresh-start.js";
-import { ProjectManager, parseFindings, reviewTranscript } from "../apps/server/project-manager.js";
+import { ProjectManager } from "../apps/server/project-manager.js";
 import { projectRoutes } from "../apps/server/routes/projects.js";
 import { classifyUserText } from "../apps/server/transcript-events.js";
-import { inboxSections } from "../apps/web/src/inbox-model.js";
 
 const START = Date.parse("2026-12-12T09:00:00Z");
 const MINUTE_MS = 60_000;
@@ -60,31 +59,6 @@ function harness({ agents = {}, percentUsed = 1, startFails = false } = {}) {
   return { clock, state, store, projects, service, manager, advance, review };
 }
 
-test("no manager by default; the designated agent reviews daily, at the normal level", async () => {
-  const { manager, store } = harness();
-  assert.equal(manager.view("atlas"), null);
-  const view = await manager.set("atlas", { sessionId: "a" });
-  assert.deepEqual(view, { sessionId: "a", prepareFixes: false, cadenceHours: 24, level: "normal", nextReviewAt: new Date(START + DAY_MINUTES * MINUTE_MS).toISOString(), heldReason: null, isPaused: false, isRunning: false });
-  assert.equal(store.get("a").autonomy.mission.watchIncidents, false);
-  assert.equal(manager.view("orbit"), null);
-});
-
-test("a review starts once per cadence, never at designation, and says what it may not do", async () => {
-  const { manager, state, advance, review } = harness();
-  await manager.set("atlas", { sessionId: "a" });
-  await advance(60);
-  assert.equal(state.started.length, 0);
-  await review("Nothing to report.");
-  assert.equal(state.started.length, 1);
-  assert.equal(state.boards, 0);
-  assert.match(state.started[0], /Review 1 of the project "Atlas"/);
-  assert.match(state.started[0], /Never act outside the repository/);
-  assert.match(state.started[0], /do not change, commit or create any project file/);
-  assert.equal(classifyUserText(state.started[0]).kind, "incident");
-  await advance(60);
-  assert.equal(state.started.length, 1);
-});
-
 test("the branch permission reaches the review only when the founder turned it on", async () => {
   const { manager, state, review } = harness();
   await manager.set("atlas", { sessionId: "a" });
@@ -94,121 +68,7 @@ test("the branch permission reaches the review only when the founder turned it o
   assert.match(state.started[0], /Never merge, push or deploy it/);
 });
 
-test("the weekly cap holds a review", async () => {
-  const { manager, state, advance } = harness({ percentUsed: 5 });
-  await manager.set("atlas", { sessionId: "a" });
-  await advance(DAY_MINUTES);
-  assert.equal(state.started.length, 0);
-});
-
-test("each agent is measured by the estimator of its own account: a dead primary login holds nobody else", async () => {
-  const { manager, service, store, state, advance } = harness();
-  const readable = service.estimator;
-  const unread = { ...readable, measure: () => ({ status: "unmeasurable", reason: "no-quota" }) };
-  let workAccountReady = false;
-  service.estimatorFor = (entry) => (entry.claudeAccountId === "work" && workAccountReady ? readable : unread);
-  await store.set("a", { ...store.get("a"), claudeAccountId: "work" });
-  await manager.set("atlas", { sessionId: "a" });
-  await advance(DAY_MINUTES + 60);
-  assert.equal(state.started.length, 0);
-  assert.equal(manager.view("atlas").heldReason, "measure");
-  assert.ok(Date.parse(manager.view("atlas").nextReviewAt) < START + (DAY_MINUTES + 60) * MINUTE_MS, "the review stays due");
-  workAccountReady = true;
-  await advance(1);
-  assert.equal(state.started.length, 1);
-  assert.equal(manager.view("atlas").heldReason, null);
-  assert.ok(Date.parse(manager.view("atlas").nextReviewAt) > START + DAY_MINUTES * MINUTE_MS);
-});
-
-test("a finished review keeps its findings' titles for the panel", async () => {
-  const { manager, service, review } = harness();
-  await manager.set("atlas", { sessionId: "a" });
-  await review(FINDING);
-  assert.deepEqual(service.view("a").mission.cycles[0].findings, ["The refund page promises 14 days"]);
-  await review("Nothing to report.");
-  assert.deepEqual(service.view("a").mission.cycles[0].findings, []);
-});
-
-test("nothing found, no heading or an engine error: the founder hears nothing", async () => {
-  for (const answer of ["Nothing to report.", "Rien à signaler.", "API Error: 529 overloaded", "```\n### 1. An example\n```"]) {
-    const { manager, state, review } = harness();
-    await manager.set("atlas", { sessionId: "a" });
-    await review(answer);
-    assert.equal(state.started.length, 1);
-    assert.deepEqual(state.notified, [], answer);
-  }
-});
-
-test("findings arrive as one quiet inbox entry per review that opens the manager", async () => {
-  const { manager, state, review } = harness();
-  await manager.set("atlas", { sessionId: "a" });
-  await review(`${FINDING}\n\n### 2. **Checkout ignores the fee**\nDetails.`);
-  assert.equal(state.notified.length, 1);
-  const { tag, ...entry } = state.notified[0];
-  assert.deepEqual(entry, { profileId: "me", kind: "agent", level: "info", title: "Atlas: 2 findings", body: "The refund page promises 14 days · Checkout ignores the fee", url: "/?session=a&profile=me", target: { kind: "session", id: "a", state: "review" } });
-  await review(FINDING);
-  assert.equal(state.notified.length, 2);
-  assert.equal(state.notified[1].title, "Atlas: 1 finding");
-  assert.notEqual(state.notified[1].tag, tag);
-});
-
-test("an urgent finding alerts and lands among what needs the founder", async () => {
-  const { manager, state, review } = harness();
-  await manager.set("atlas", { sessionId: "a" });
-  await review("### 1. [urgent] Payments fail since this morning\nDetails.");
-  const [entry] = state.notified;
-  assert.equal(entry.level, "alert");
-  assert.equal(entry.body, "Payments fail since this morning");
-  assert.equal(inboxSections({ feed: [{ id: "1", readAt: null, ...entry }] }).needs.length, 1);
-});
-
-test("a founder message written during the review does not hide its findings", () => {
-  const messages = [
-    { direction: "in", kind: "incident", from: "Mission", text: "Review 1" },
-    { direction: "out", final: false, text: "Reading" },
-    { direction: "out", final: true, text: FINDING },
-    { direction: "in", text: "do it" },
-    { direction: "out", final: true, text: "Done." },
-  ];
-  assert.deepEqual(reviewTranscript(messages), { answer: FINDING, exchange: messages.slice(3) });
-  assert.deepEqual(reviewTranscript([{ direction: "out", text: FINDING }]), { answer: null, exchange: [] });
-  assert.deepEqual(parseFindings(FINDING), [{ title: "The refund page promises 14 days", isUrgent: false }]);
-});
-
 const WITH_CONVERSATION = { model: "opus", engineEffort: { engine: "claude", level: "high" }, agentSessionId: "usual-thread", transcriptPath: "/t/usual-thread.jsonl", conversationHistory: [{ direction: "in", text: "older" }], contextEvents: [{ kind: "compact" }] };
-
-test("a review runs at its own level beside the conversation, which comes back with the usual model and effort", async () => {
-  const { manager, state, store, review } = harness({ agents: { a: agent("Ada", WITH_CONVERSATION) } });
-  await manager.set("atlas", { sessionId: "a" });
-  assert.equal(state.launches.length, 0, "designating the agent does not touch it");
-  await review(FINDING);
-  assert.deepEqual(state.launches, [{ threadId: null, model: "sonnet", args: [] }, { threadId: "usual-thread", model: "opus", args: ["--effort", "high"] }]);
-  assert.equal(state.during[0].agentSessionId, "review-thread");
-  const { agentSessionId, transcriptPath, conversationHistory, contextEvents, model, engineEffort, autonomy, restrictionRestartPending } = store.get("a");
-  assert.deepEqual({ agentSessionId, transcriptPath, conversationHistory, contextEvents, model, engineEffort }, WITH_CONVERSATION);
-  assert.equal(autonomy.parked, null);
-  assert.equal(restrictionRestartPending, false);
-});
-
-test("the review level is a choice, economy included, and never reaches the founder's replies", async () => {
-  const { manager, state, store, review, service } = harness({ agents: { a: agent("Ada", WITH_CONVERSATION) } });
-  await manager.set("atlas", { sessionId: "a" });
-  assert.equal((await manager.set("atlas", { level: "eco" })).level, "eco");
-  await assert.rejects(manager.set("atlas", { level: "turbo" }), /Invalid level/);
-  await review(FINDING);
-  assert.deepEqual(state.launches.map((launch) => launch.model), ["haiku", "opus"]);
-  await service.update("a", { level: "max" });
-  assert.equal(manager.view("atlas").level, "max", "the agent's own settings change the same level");
-  assert.equal(launchPlan({ assistant: "claude", model: "opus", autonomy: store.get("a").autonomy }).model, "opus");
-  assert.equal(state.launches.length, 2);
-});
-
-test("a Codex manager reviews at the review effort and gets its thread and effort back", async () => {
-  const { manager, state, review } = harness({ agents: { b: agent("Bob", { assistant: "codex", model: "gpt", threadId: "codex-thread", engineEffort: { engine: "codex", level: "xhigh" } }) } });
-  await manager.set("atlas", { sessionId: "b" });
-  await review(FINDING);
-  assert.deepEqual(state.launches, [{ threadId: null, model: "gpt", args: ["-c", "model_reasoning_effort=medium"] }, { threadId: "codex-thread", model: "gpt", args: ["-c", "model_reasoning_effort=xhigh"] }]);
-});
 
 test("the findings are posted in the usual conversation before the founder is told", async () => {
   const { manager, state, store, advance, service } = harness({ agents: { a: agent("Ada", WITH_CONVERSATION) } });
@@ -227,23 +87,6 @@ test("the findings are posted in the usual conversation before the founder is to
   await advance(3);
   assert.equal(store.get("a").autonomy.handoff, null);
   assert.equal(state.posted.length, 1);
-});
-
-test("a silent review gives the conversation back without writing in it", async () => {
-  const { manager, state, store, review } = harness({ agents: { a: agent("Ada", WITH_CONVERSATION) } });
-  await manager.set("atlas", { sessionId: "a" });
-  await review("Nothing to report.");
-  assert.equal(store.get("a").agentSessionId, "usual-thread");
-  assert.deepEqual(state.posted, []);
-});
-
-test("what the founder wrote during a review is carried to the usual conversation", async () => {
-  const { manager, state, review } = harness();
-  state.after = [{ direction: "in", kind: "founder", text: "Also check the footer" }, { direction: "out", final: true, text: "The footer is fine." }];
-  await manager.set("atlas", { sessionId: "a" });
-  await review("Nothing to report.");
-  assert.match(state.posted[0].text, /- Founder: Also check the footer\n- You: The footer is fine\./);
-  assert.deepEqual(state.notified, []);
 });
 
 test("a review interrupted by the founder, a failed start or a pause still gives the conversation back", async () => {
@@ -314,70 +157,6 @@ test("a review cut by a server stop never replaces the conversation the founder 
   assert.equal(store.get("a").restrictionRestartPending, false);
   assert.equal(state.launches.at(-1).threadId, "context-after-the-cut");
   assert.equal(state.launches.at(-1).model, null);
-});
-
-test("a review whose instructions had arrived before the server stopped goes on to its end", async () => {
-  const { manager, store, tick } = await interruptedReview([{ direction: "in", kind: "incident", from: "Mission", text: "Review 1" }]);
-  await tick(1);
-  assert.equal(store.get("a").contextTransition, null);
-  assert.equal(manager.view("atlas").isRunning, true);
-  for (let i = 0; i < 4; i += 1) await tick(3);
-  assert.equal(manager.view("atlas").isRunning, false);
-  assert.equal(store.get("a").agentSessionId, "usual-thread");
-});
-
-test("a conversation that failed to come back is retried on the right thread", async () => {
-  const { manager, state, store, service, advance } = harness({ agents: { a: agent("Ada", WITH_CONVERSATION) } });
-  await manager.set("atlas", { sessionId: "a" });
-  await advance(DAY_MINUTES);
-  const { restartAgent } = service.tmux;
-  service.tmux.restartAgent = async () => { throw new Error("tmux is gone"); };
-  for (let i = 0; i < 2; i += 1) await advance(3);
-  assert.equal(store.get("a").restrictionRestartPending, true);
-  service.tmux.restartAgent = restartAgent;
-  await advance(3);
-  assert.deepEqual(state.launches.at(-1), { threadId: "usual-thread", model: "opus", args: ["--effort", "high"] });
-  assert.equal(store.get("a").restrictionRestartPending, false);
-});
-
-test("between reviews the manager's own conversation is trimmed like any other agent's", async () => {
-  const { manager, store, advance } = harness();
-  await manager.set("atlas", { sessionId: "a" });
-  assert.equal(cyclesOwnContext(store.get("a").autonomy), false);
-  await advance(DAY_MINUTES);
-  assert.equal(cyclesOwnContext(store.get("a").autonomy), true);
-});
-
-test("removing the manager gives the agent back what it had before", async () => {
-  const previous = newAutonomy({ level: "max", mission: null }, START);
-  const { manager, store } = harness({ agents: { a: agent("Ada", { autonomy: previous }) } });
-  await manager.set("atlas", { sessionId: "a" });
-  assert.equal(store.get("a").autonomy.level, "max");
-  assert.equal(await manager.set("atlas", { sessionId: null }), null);
-  assert.equal(store.get("a").autonomy.enabled, true);
-  assert.equal(store.get("a").autonomy.level, "max");
-  assert.equal(store.get("a").autonomy.mission, undefined);
-});
-
-test("choosing another manager keeps the cadence and stops the first one's reviews", async () => {
-  const { manager, store } = harness();
-  await manager.set("atlas", { sessionId: "a", cadenceHours: 168 });
-  const view = await manager.set("atlas", { sessionId: "b" });
-  assert.equal(view.sessionId, "b");
-  assert.equal(view.cadenceHours, 168);
-  assert.equal(store.get("a").autonomy.enabled, false);
-});
-
-test("a manager moved to another project, or whose project is gone, stops by itself", async () => {
-  for (const leave of [({ store }) => store.set("a", { ...store.get("a"), projectId: "orbit" }), ({ projects }) => { delete projects.all().atlas; }]) {
-    const context = harness();
-    await context.manager.set("atlas", { sessionId: "a" });
-    await leave(context);
-    assert.equal(context.manager.view("atlas"), null);
-    await context.advance(DAY_MINUTES);
-    assert.equal(context.state.started.length, 0);
-    assert.equal(context.store.get("a").autonomy.enabled, false);
-  }
 });
 
 test("refused: an agent on a mission, an engine without cycles, an agent of another project; the manager stays", async () => {

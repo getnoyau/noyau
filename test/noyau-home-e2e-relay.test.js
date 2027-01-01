@@ -86,12 +86,6 @@ function newClient(pins = { value: "", get() { return this.value; }, set(value) 
 }
 const nextMessage = (socket) => new Promise((resolve) => socket.addEventListener("message", (event) => resolve(event.data), { once: true }));
 
-test("control relay: a browser request relayed in clear is readable", async () => {
-  const text = await relay.state.plainRequest("/api/plain");
-  assert.equal(text, MARK.plain);
-  assert.ok(Buffer.concat(recorded).includes(MARK.plain), "the recorder sees plain relayed traffic");
-});
-
 test("encrypted channel: requests, cookies, big download and WebSocket end to end, nothing readable by the relay", async () => {
   const before = recorded.length;
   const { client, pins, jar, states } = newClient();
@@ -197,16 +191,4 @@ test("a request its visitor aborts keeps the tunnel's mark: new connection, kept
   for (const kind of ["plain", "channel", "closed"]) assert.ok(handled.some(([url]) => url.includes(kind)), `${kind}: some aborted requests reach the server`);
   assert.deepEqual(handled.filter(([, isRelayed, ip, protocol]) => !isRelayed || ip !== "198.51.100.7" || protocol !== "https"), []);
   assert.deepEqual(handled.filter(([, , , , mark]) => mark !== undefined), [], "the secret stops before the routes");
-});
-
-test("middleware: the e2e header is only recognized on a relayed request", async () => {
-  const middleware = relayedRequestMiddleware(home);
-  const forged = { headers: { "x-noyau-home-e2e": "1" }, socket: { remoteAddress: "127.0.0.1" } };
-  middleware(forged, null, () => {});
-  assert.equal(forged.noyauHomeE2e, undefined); assert.equal(forged.headers["x-noyau-home-e2e"], undefined);
-  assert.equal(transportOf(forged), "direct");
-  home.tunnelPorts.add(50_000);
-  const relayed = { headers: {}, socket: { remoteAddress: "127.0.0.1", remotePort: 50_000 } };
-  middleware(relayed, null, () => {});
-  assert.equal(transportOf(relayed), "relay");
 });

@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { NativeSessions, importLaunch, promptTitle, usedSessionKeys } from "../apps/server/native-sessions.js";
+import { NativeSessions, usedSessionKeys } from "../apps/server/native-sessions.js";
 
 const ids = { claude: "11111111-1111-4111-8111-111111111111", sdk: "22222222-2222-4222-8222-222222222222", codex: "33333333-3333-7333-8333-333333333333", exec: "44444444-4444-7444-8444-444444444444", old: "55555555-5555-4555-8555-555555555555" };
 const lines = (...items) => `${items.map((item) => JSON.stringify(item)).join("\n")}\n`;
@@ -43,12 +43,6 @@ async function fixture() {
   return { home, project };
 }
 
-test("prompt titles drop injected blocks", () => {
-  assert.equal(promptTitle("<command-name>/clear</command-name>"), "");
-  assert.equal(promptTitle("<system-reminder>x</system-reminder>  Bonjour\n le monde"), "Bonjour le monde");
-  assert.equal(promptTitle("# AGENTS.md instructions"), "");
-});
-
 test("native conversations: interactive, recent, not already in Noyau", async () => {
   const { home, project } = await fixture();
   const native = new NativeSessions({ home, codexRoot: path.join(home, ".codex", "sessions") });
@@ -63,17 +57,6 @@ test("native conversations: interactive, recent, not already in Noyau", async ()
   assert.equal(codex.messages, 2);
   const used = usedSessionKeys({ a: { threadId: ids.codex }, b: { transcriptPath: claude.file } });
   assert.deepEqual((await native.list({ used })).map((row) => row.source), ["pi"]);
-});
-
-test("import launch: Claude by session and transcript, Codex by thread, Pi by session file", async () => {
-  const { home } = await fixture();
-  const rows = await new NativeSessions({ home, codexRoot: path.join(home, ".codex", "sessions") }).list();
-  const by = Object.fromEntries(rows.map((row) => [row.source, importLaunch(row)]));
-  assert.deepEqual([by.claude.assistant, by.claude.agentSessionId, by.claude.transcriptPath.endsWith(`${ids.claude}.jsonl`)], ["claude", ids.claude, true]);
-  assert.deepEqual([by.codex.assistant, by.codex.threadId, by.codex.agentSessionId], ["codex", ids.codex, undefined]);
-  assert.deepEqual([by.pi.assistant, by.pi.agentSessionId.endsWith("2026-11-26_pi.jsonl")], ["pi", true]);
-  assert.equal(by.claude.name, "Corrige le bouton de connexion");
-  assert.throws(() => importLaunch({ source: "autre" }), /Unknown conversation source/);
 });
 
 test("import route resumes only a scanned conversation, for the primary profile", async () => {

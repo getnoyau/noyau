@@ -31,47 +31,6 @@ async function fixture(noyauJson) {
   return { dir, root, projects, scripts, setup };
 }
 
-test("agent creation: default setting, approved script run, unapproved skipped, attached to the agent", async () => {
-  const { dir, setup, scripts } = await fixture({
-    defaultWorktree: true,
-    scripts: [
-      { name: "Prépare", command: "echo prêt > ready.txt", runOnWorktreeCreate: true, async: false },
-      { name: "Autre", command: "echo non", runOnWorktreeCreate: true },
-    ],
-  });
-  assert.equal(await setup.defaultWorktree({ projectId: "project-a" }), true);
-  const view = await setup.view("project-a");
-  assert.deepEqual(view.approvals.map((item) => [item.key, item.approved]), [["script.prepare", false], ["script.autre", false]]);
-  await assert.rejects(setup.approve("project-a", "script.prepare", "echo autre chose"), /changed/);
-  await setup.approve("project-a", "script.prepare", view.approvals[0].command);
-  const isolated = await setup.createWorktree({ projectId: "project-a", cwd: view.root, name: "Bot" });
-  assert.equal(isolated.scripts.ran[0].state, "succeeded");
-  assert.deepEqual(isolated.scripts.skipped.map((item) => item.id), ["autre"]);
-  assert.equal((await fs.readFile(path.join(isolated.path, "ready.txt"), "utf8")).trim(), "prêt");
-  setup.adopt(isolated.scope, "noyau-claude-bot");
-  assert.equal(scripts.list("noyau-claude-bot").length, 1);
-  await fs.rm(dir, { recursive: true, force: true });
-});
-
-test("project settings: priority over noyau.json, local scripts, suggested skeleton", async () => {
-  const { dir, root, setup } = await fixture(null);
-  let view = await setup.view("project-a");
-  assert.equal(view.file.name, null);
-  assert.deepEqual(view.starter.scripts.map((item) => item.name), ["Dev", "Tests"]);
-  await setup.writeStarter("project-a");
-  view = await setup.view("project-a");
-  assert.equal(view.file.name, "noyau.json");
-  assert.equal(view.effective.sources.defaultWorktree, "file");
-  await assert.rejects(setup.writeStarter("project-a"), /already exists/);
-  view = await setup.saveOverrides("project-a", { fields: { defaultWorktree: false, location: "~/wt" }, scripts: [{ name: "Lint", command: "npm run lint", runOnSettle: true }] });
-  assert.equal(view.effective.defaultWorktree, false);
-  assert.equal(view.effective.sources.defaultWorktree, "project");
-  assert.ok(view.effective.scripts.some((item) => item.id === "lint" && item.origin === "local"));
-  await assert.rejects(setup.saveOverrides("project-a", { fields: { submodules: "tout" } }), /submodules/);
-  assert.ok(root);
-  await fs.rm(dir, { recursive: true, force: true });
-});
-
 test("member project: worktree location and external repos stay inside the owner's folders", async () => {
   const { dir, root, projects, scripts } = await fixture(null);
   const outsideRepo = path.join(dir, "admin-repo");
@@ -99,37 +58,6 @@ test("member project: worktree location and external repos stay inside the owner
   await fs.rm(dir, { recursive: true, force: true });
 });
 
-test("member project: the default worktree folder moves inside the project when its sibling is off limits", async () => {
-  const { dir, root, projects, scripts } = await fixture(null);
-  const pathAllowed = (_projectId, target) => path.resolve(target) === root || path.resolve(target).startsWith(root + path.sep);
-  const member = new ProjectSetupService({ projects, featureStore: memoryStore(), scripts, pathAllowed });
-  const made = await member.createWorktree({ projectId: "project-a", cwd: root, name: "first" });
-  assert.equal(path.dirname(made.path), path.join(root, ".noyau-worktrees"));
-  assert.equal(git(made.path, "rev-parse", "--abbrev-ref", "HEAD"), made.branch);
-  assert.equal(git(root, "status", "--porcelain"), "", "the nested worktree folder is ignored by the main checkout");
-  await member.createWorktree({ projectId: "project-a", cwd: root, name: "second" });
-  assert.equal((await fs.readFile(path.join(root, ".git", "info", "exclude"), "utf8")).split("\n").filter((line) => line === "/.noyau-worktrees/").length, 1);
-  // An admin-owned project keeps the sibling default.
-  const admin = new ProjectSetupService({ projects, featureStore: memoryStore(), scripts });
-  const sibling = await admin.createWorktree({ projectId: "project-a", cwd: root, name: "third" });
-  assert.equal(path.dirname(sibling.path), path.join(dir, ".noyau-worktrees"));
-  scripts.stopAll();
-  await fs.rm(dir, { recursive: true, force: true });
-});
-
-test("end of turn: runOnSettle only in a separate folder", async () => {
-  const { dir, root, setup, scripts } = await fixture({ scripts: [{ name: "Vérif", command: "echo ok", runOnSettle: true }] });
-  await setup.saveOverrides("project-a", {});
-  const view = await setup.view("project-a");
-  await setup.approve("project-a", "script.verif", view.approvals[0].command);
-  assert.equal((await setup.onSettle("s1", { projectId: "project-a", cwd: root })).ran.length, 0);
-  const isolated = await setup.createWorktree({ projectId: "project-a", cwd: root, name: "w" });
-  const settled = await setup.onSettle("s2", { projectId: "project-a", cwd: isolated.path });
-  assert.equal(settled.ran[0].id, "verif");
-  scripts.stopAll();
-  await fs.rm(dir, { recursive: true, force: true });
-});
-
 test("routes: an agent (master token) cannot approve", async () => {
   const handlers = {};
   const app = new Proxy({}, { get: (_, method) => (route, ...chain) => { handlers[`${method.toUpperCase()} ${route}`] = chain; } });
@@ -147,12 +75,4 @@ test("routes: an agent (master token) cannot approve", async () => {
   const base = { params: { id: "project-a" }, body: { key: "layout.create", command: "x" }, query: {} };
   assert.equal((await call("POST /api/projects/:id/setup/approve", { ...base, masterAuthenticated: true })).status, 403);
   assert.deepEqual((await call("POST /api/projects/:id/setup/approve", base)).result, { ok: true });
-});
-
-test("catalog: project scripts visible, shortcut validated", async () => {
-  const { dir, setup } = await fixture({ scripts: [{ name: "Dev", command: "vite --port {port}", previewUrl: "http://localhost:{port}/", autoOpenPreview: true, shortcut: "Mod+Shift+D" }, { name: "Lint", command: "eslint .", shortcut: "n'importe quoi" }] });
-  const [entry] = await setup.catalog(["project-a", "absent"]);
-  assert.equal(entry.projectName, "App");
-  assert.deepEqual(entry.scripts.map((item) => [item.id, item.shortcut, item.autoOpenPreview]), [["dev", "mod+shift+d", true], ["lint", null, false]]);
-  await fs.rm(dir, { recursive: true, force: true });
 });

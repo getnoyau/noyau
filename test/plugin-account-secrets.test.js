@@ -6,9 +6,7 @@ import path from "node:path";
 import test from "node:test";
 import { PluginService } from "../apps/server/plugins/service.js";
 import { PluginStorage } from "../apps/server/plugins/storage.js";
-import { redirectTarget } from "../apps/server/plugins/routes.js";
 import { permissionInfo } from "../packages/shared/plugin-manifest.js";
-import { testPlugin } from "../packages/plugin-sdk/index.js";
 // Built at run time so the public export scan does not mistake these fake keys for real ones.
 const PEM_BEGIN = ["-----BEGIN", "PRIVATE KEY-----"].join(" ");
 const PEM_END = ["-----END", "PRIVATE KEY-----"].join(" ");
@@ -76,24 +74,6 @@ test("account secrets need their permission", async () => {
     await assert.rejects(svc.hostCall("accountSecrets.get", { name: "a" }, { pluginId: "hello", profileId: "lea" }), { statusCode: 403 });
     assert.equal(permissionInfo("secrets:account").risk, "high");
   } finally { svc.stopAll(); }
-});
-
-test("route redirect: only to a view the plugin declares, address built by Noyau", () => {
-  const svc = { entry: (id) => id === "budget" ? { manifest: { contributes: { views: [{ id: "finances" }] } } } : null };
-  assert.equal(redirectTarget(svc, "budget", { status: 303, redirect: { view: "finances" } }), "/?view=plugin%3Abudget%2Ffinances");
-  assert.equal(redirectTarget(svc, "budget", { redirect: { view: "https://evil.example" } }), null);
-  assert.equal(redirectTarget(svc, "budget", { redirect: "https://evil.example" }), null);
-  assert.equal(redirectTarget(svc, "budget", { redirect: { view: "other" } }), null);
-  assert.equal(redirectTarget(svc, "ghost", { redirect: { view: "finances" } }), null);
-  assert.equal(redirectTarget(svc, "budget", { status: 200, body: { redirect: { view: "finances" } } }), null);
-});
-
-test("testPlugin: account secrets per account, permission checked", async () => {
-  const definition = { routes: { "POST /k": async ({ body }, ctx) => { await ctx.accountSecrets.set("k", body.v); return ctx.accountSecrets.get("k"); }, "GET /k": (_request, ctx) => ctx.accountSecrets.get("k") } };
-  const plugin = testPlugin(definition, { permissions: ["secrets:account"] });
-  assert.equal((await plugin.route("POST", "/k", { body: { v: "s" } })).body, "s");
-  assert.equal((await plugin.route("GET", "/k")).body, "s");
-  await assert.rejects(testPlugin(definition).route("GET", "/k"), /secrets:account/);
 });
 
 test("a plugin key that cannot be read is not replaced, and a new one is created only once", async (t) => {

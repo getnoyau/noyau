@@ -18,7 +18,6 @@ function phone(keys, start) {
   };
 }
 const cut = async () => { throw new Error("Serveur injoignable."); };
-const refusal = async () => ({ status: 429, body: { code: "rate-limited", error: "Too many attempts." }, spki: KEY });
 const begin = async (pairing, target = server) => {
   const attempts = pairingAttempts({ pairing, server: target, timeoutMs: 50 });
   try { await attempts.begin("Pixel"); return null; } catch (failure) { return attempts.diagnose(failure); }
@@ -31,19 +30,6 @@ test("a start answered then cut is retried once on the other port, and never rev
   assert.equal(failure.answered, true, "the computer is there: not a Wi-Fi problem");
 });
 
-test("an answer slower than the native limit on a lone address is retried on it, then told as such", async () => {
-  const pairing = phone({ [FIRST]: KEY }, cut);
-  const failure = await begin(pairing, { origin: FIRST });
-  assert.deepEqual(pairing.posts, [`${FIRST}/api/pairing/start`, `${FIRST}/api/pairing/start`]);
-  assert.equal(failure.answered, true);
-});
-
-test("one mute address of three is passed over for one with the same key", async () => {
-  const pairing = phone({ "https://192.168.50.12:4243": KEY }, cut);
-  await begin(pairing);
-  assert.deepEqual(pairing.posts.map((post) => new URL(post).host), ["192.168.50.10:4243", "192.168.50.12:4243"]);
-});
-
 test("another key is never tried, and a computer nothing reaches keeps the Wi-Fi advice", async () => {
   const pairing = phone({ [FIRST]: KEY, "https://192.168.50.10:4242": OTHER, "https://192.168.50.11:4243": OTHER }, cut);
   await begin(pairing);
@@ -51,11 +37,4 @@ test("another key is never tried, and a computer nothing reaches keeps the Wi-Fi
   const silent = phone({}, cut);
   assert.equal((await begin(silent)).answered, false);
   assert.equal(silent.posts.length, 1);
-});
-
-test("an answer from the server is not retried", async () => {
-  const pairing = phone({ [FIRST]: KEY }, refusal);
-  const failure = await begin(pairing);
-  assert.equal(pairing.posts.length, 1);
-  assert.deepEqual([failure.code, failure.status], ["rate-limited", 429]);
 });

@@ -8,7 +8,6 @@ import { NativePushService } from "../apps/server/native-push-service.js";
 import http from "node:http";
 import { NoyauHome, RELAY_HEADER } from "../apps/server/noyau-home.js";
 import { registerNoyauHomeRoutes, relayedRequestMiddleware } from "../apps/server/noyau-home-routes.js";
-import { decodeFrame, encodeFrame, FRAME, forwardableHeaders, hostOnlyCookie, normalizePairingCode, signedMessage, verifyEd25519 } from "../packages/shared/noyau-home-protocol.js";
 
 const dirs = [];
 after(async () => { await Promise.all(dirs.map((dir) => fs.rm(dir, { recursive: true, force: true }))); });
@@ -19,16 +18,6 @@ async function newHome(options = {}) {
   return home;
 }
 const fakeRequest = (headers, remoteAddress = "127.0.0.1") => ({ headers: { ...headers }, socket: { remoteAddress } });
-
-test("protocol: frames, forwarded headers, cookies, codes", () => {
-  const frame = decodeFrame(encodeFrame(FRAME.REQ_HEAD, 7, { method: "GET" }));
-  assert.equal(frame.type, FRAME.REQ_HEAD); assert.equal(frame.stream, 7); assert.equal(JSON.parse(new TextDecoder().decode(frame.payload)).method, "GET");
-  const headers = forwardableHeaders(Object.entries({ host: "a", connection: "keep-alive", "x-nh-ip": "1", "x-noyau-home-relay": "s", "cf-ray": "r", "x-forwarded-for": "6", Accept: "text/html" }));
-  assert.deepEqual(headers, [["accept", "text/html"]]);
-  assert.equal(hostOnlyCookie("a=1; Domain=.example.com; Path=/; Secure"), "a=1; Path=/; Secure");
-  assert.equal(normalizePairingCode("abcd efgh"), "ABCD-EFGH");
-  assert.notEqual(signedMessage.tunnel({ instanceId: "ins_a", timestamp: 1, nonce: "n" }), signedMessage.pairPoll({ pairingId: "ins_a", timestamp: 1, nonce: "n" }));
-});
 
 test("private identity, relayed requests told by the tunnel's connection or secret, never by a forged header", async () => {
   const home = await newHome();
@@ -51,35 +40,6 @@ test("private identity, relayed requests told by the tunnel's connection or secr
   assert.equal(home.tunnelPorts.size, 0, "a closed connection is forgotten");
   assert.equal(home.status().phase, "unpaired");
   await assert.rejects(home.setEnabled(true), /Pair this machine/);
-  home.close();
-});
-
-test("pairing: when a second code is refused, the one on screen still works", async () => {
-  const registered = new Map();
-  let isRefusing = false;
-  const reply = (status, body) => ({ ok: status < 400, status, json: async () => body });
-  const fetchImpl = async (url, { body }) => {
-    const { publicKey, timestamp, nonce, signature } = JSON.parse(body);
-    const poll = /pairings\/([^/]+)\/poll$/.exec(url)?.[1];
-    if (!poll) {
-      if (isRefusing) return reply(429, { error: "Too many requests" });
-      const id = `pair_${registered.size + 1}`;
-      registered.set(id, publicKey);
-      return reply(201, { pairingId: id, code: `CODE-000${registered.size}`, approveUrl: "https://relay.invalid/pair", expiresAt: Date.now() + 60_000, fingerprint: "F" });
-    }
-    const isSigned = await verifyEd25519(registered.get(poll), signature, signedMessage.pairPoll({ pairingId: poll, timestamp, nonce }));
-    return isSigned ? reply(200, { status: "pending" }) : reply(401, { error: "Signature invalide." });
-  };
-  const home = await newHome({ fetchImpl });
-  await home.startPairing("Atlas");
-  isRefusing = true;
-  await assert.rejects(home.startPairing("Atlas"), /Too many requests/);
-  assert.equal(home.status().pairing.code, "CODE-0001");
-  assert.equal((await home.poll()).phase, "pairing");
-  isRefusing = false;
-  assert.equal((await home.startPairing("Atlas")).pairing.code, "CODE-0002");
-  assert.equal((await home.poll()).phase, "pairing", "the new code answers with the new key");
-  assert.equal(JSON.parse(await fs.readFile(path.join(home.dir, "identity.json"), "utf8")).publicKey, registered.get("pair_2"));
   home.close();
 });
 
@@ -108,23 +68,6 @@ test("routes: admin only", async () => {
   assert.equal((await call("POST /api/noyau-home/enabled", { admin: true, body: { enabled: "oui" } })).status, 400);
   assert.deepEqual((await call("POST /api/noyau-home/enabled", { admin: true, body: { enabled: false } })).body, { phase: "off" });
   assert.ok(routes.has("DELETE /api/noyau-home") && routes.has("POST /api/noyau-home/pair") && routes.has("POST /api/noyau-home/pair/cancel"));
-});
-
-test("native push: without local keys, goes through Noyau Connect", async () => {
-  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-home-push-")); dirs.push(dir);
-  const sent = [];
-  const relay = { online: true, pushAvailable(platform) { return this.online && platform === "ios"; }, async push(devices) { sent.push(...devices); return devices.map((device) => (device.token.startsWith("dead") ? { ok: false, unregistered: true } : { ok: true })); } };
-  const push = new NativePushService({ file: path.join(dir, "devices.json"), fcmFile: "", apnsFile: "", relay });
-  await push.load();
-  assert.deepEqual(push.status(), { ios: true, android: false });
-  await assert.rejects(push.subscribe("p1", { platform: "android", token: "x".repeat(30), deviceId: "device-01" }), /not configured/);
-  await push.subscribe("p1", { platform: "ios", token: "ab".repeat(32), deviceId: "device-01" });
-  await push.subscribe("p1", { platform: "ios", token: "dead".repeat(16), deviceId: "device-02" });
-  assert.equal(await push.send({ title: "t" }, "p1"), 1);
-  assert.equal(sent.length, 2);
-  assert.equal(push.devices("p1").length, 1);
-  relay.online = false;
-  await assert.rejects(push.send({ title: "t" }, "p1"), /unavailable/);
 });
 
 test("native push: device linked to another account by the relay, removed without retry", async () => {

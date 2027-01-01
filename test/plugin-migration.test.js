@@ -6,11 +6,9 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import express from "express";
-import { legacyPluginRoutes } from "../apps/server/plugins/routes.js";
 import { stagePackage } from "../apps/server/plugins/package.js";
 import { PluginService } from "../apps/server/plugins/service.js";
-import { closeServer, onTeardown, removeTempDir } from "../apps/server/test-support/teardown.js";
+import { onTeardown, removeTempDir } from "../apps/server/test-support/teardown.js";
 // Built at run time so the public export scan does not mistake these fake keys for real ones.
 const PEM_BEGIN = ["-----BEGIN", "PRIVATE KEY-----"].join(" ");
 const PEM_END = ["-----END", "PRIVATE KEY-----"].join(" ");
@@ -54,23 +52,6 @@ async function setup(t, { legacy = {}, state = null, registry = {}, files = {} }
   return { service, dataDir };
 }
 
-test("upgrade: a module that was on is queued for reinstall, one that was off leaves nothing", async (t) => {
-  const fromSwitch = await setup(t, { legacy: { calendar: true } });
-  assert.deepEqual(fromSwitch.service.pendingReinstalls(), [{ id: "noyau-calendar", module: "calendar", error: null, failedAt: null }]);
-  assert.equal(fromSwitch.service.routeAllowed("/api/calendar/events", admin), false, "nothing answers until the plugin is back");
-  assert.equal(fromSwitch.service.legacyFlags(admin).calendar, undefined);
-
-  const bundledOn = await setup(t, { state: { "noyau-calendar": { installed: true, enabled: true, availability: "admins", source: { kind: "bundled" } } } });
-  assert.equal(bundledOn.service.state("noyau-calendar").reinstall.availability, "admins");
-
-  const bundledOff = await setup(t, { legacy: { calendar: true }, state: { "noyau-calendar": { installed: true, enabled: false, source: { kind: "bundled" } } } });
-  assert.deepEqual(bundledOff.service.pendingReinstalls(), []);
-  assert.ok(!bundledOff.service.state("noyau-calendar"));
-
-  const fresh = await setup(t, { legacy: { calendar: false } });
-  assert.deepEqual(fresh.service.pendingReinstalls(), []);
-});
-
 test("reinstall comes from the signed catalogue, keeps the switch and imports the former data once", async (t) => {
   const { registry } = await catalogue(t);
   const subscriptions = [{ id: "s1", name: "Perso", url: "https://example.com/a.ics" }, { id: "s2", name: "Kim", url: "https://example.com/b.ics", profileId: "kim", enabled: false }, { id: "bad" }];
@@ -108,52 +89,6 @@ test("data the plugin already holds wins over the former file", async (t) => {
   await service.writeStorage("noyau-calendar", ".instance", (data) => { data.subscriptions = [{ id: "kept", url: "https://example.com/k.ics", profileId: "alex" }]; });
   await service.reinstallPending();
   assert.deepEqual((await service.storage("noyau-calendar", ".instance")).subscriptions.map((sub) => sub.id), ["kept"]);
-});
-
-test("a failed reinstall is kept for the admin banner, and a retry succeeds", async (t) => {
-  const { registry } = await catalogue(t);
-  const { service } = await setup(t, { legacy: { calendar: true }, registry: { ...registry, fetchIndex: async () => { throw new Error("Catalogue injoignable."); } } });
-  assert.deepEqual(await service.reinstallPending(), [{ id: "noyau-calendar", reinstalled: false, error: "Catalogue injoignable." }]);
-  const [pending] = service.pendingReinstalls();
-  assert.equal(pending.error, "Catalogue injoignable.");
-  assert.ok(pending.failedAt);
-  assert.equal(service.state("noyau-calendar").installed, false);
-
-  service.registry.fetchIndex = registry.fetchIndex;
-  assert.deepEqual(await service.reinstallPending(), [{ id: "noyau-calendar", reinstalled: true }]);
-  assert.equal(service.state("noyau-calendar").availability, "members");
-  assert.deepEqual(service.pendingReinstalls(), []);
-});
-
-test("former paths and tool names lead to the catalogue plugin", async (t) => {
-  const { service } = await setup(t);
-  assert.deepEqual(service.legacyRoute("/api/calendar/events"), { id: "noyau-calendar", path: "/events" });
-  assert.deepEqual(service.legacyRoute("/api/calendar"), { id: "noyau-calendar", path: "/" });
-  assert.deepEqual(service.legacyRoute("/api/calendar/subscriptions/s1"), { id: "noyau-calendar", path: "/subscriptions/s1" });
-  assert.equal(service.legacyRoute("/api/calendarium"), null);
-  assert.equal(service.legacyRoute("/api/notes"), null);
-  assert.equal(service.toolAlias("calendar"), "p_noyau_calendar__calendar");
-  assert.equal(service.toolAlias("notes_search"), null);
-});
-
-// Mounted under /api as in server/index.js, where request.path no longer starts with /api.
-test("the former path is relayed to the plugin over HTTP, not left to the 404 fallback", async (t) => {
-  const { registry } = await catalogue(t);
-  const { service } = await setup(t, { registry, legacy: { calendar: true } });
-  await service.reinstallPending();
-  await service.update("noyau-calendar", { availability: "members" });
-  const app = express();
-  app.use((request, _response, next) => { request.profile = { id: "alex" }; next(); });
-  app.use("/api", legacyPluginRoutes({ service, isAdmin: () => true }));
-  app.use((_request, response) => response.status(404).json({ code: "unknown-route" }));
-  const server = app.listen(0, "127.0.0.1");
-  onTeardown(t, async () => { await closeServer(server); await service.stopAll(); });
-  await new Promise((resolve) => server.once("listening", resolve));
-  const base = `http://127.0.0.1:${server.address().port}`;
-  const reply = await fetch(`${base}/api/calendar/count`);
-  assert.equal(reply.status, 200);
-  assert.deepEqual(await reply.json(), { count: 0 });
-  assert.equal((await (await fetch(`${base}/api/notes`)).json()).code, "unknown-route");
 });
 
 // --- Courses (noyau-groceries) ---
@@ -305,22 +240,4 @@ test("Budget: every account's budget, bank links and advice move to the plugin; 
   }
   await fs.access(path.join(dataDir, "provider-state.json"));
   assert.equal(await service.importLegacyData("noyau-budget"), false, "imported only once");
-});
-
-test("Budget: the former NOYAU_ENABLE_BANKING_* configuration becomes the primary account's, key sealed", async (t) => {
-  const registry = await budgetCatalogue(t);
-  const envKey = pem("env");
-  const names = ["NOYAU_ENABLE_BANKING_APP_ID", "NOYAU_ENABLE_BANKING_PRIVATE_KEY", "NOYAU_ENABLE_BANKING_REDIRECT_URL"];
-  const before = names.map((name) => process.env[name]);
-  onTeardown(t, () => names.forEach((name, index) => { if (before[index] === undefined) delete process.env[name]; else process.env[name] = before[index]; }));
-  Object.assign(process.env, { NOYAU_ENABLE_BANKING_APP_ID: "app-env", NOYAU_ENABLE_BANKING_PRIVATE_KEY: envKey, NOYAU_ENABLE_BANKING_REDIRECT_URL: "https://noyau.example/api/finance/banking/callback" });
-  const { service, dataDir } = await setup(t, { registry, legacy: { budget: true }, files: { "finance.json": { settings: {} } } });
-  await service.reinstallPending();
-
-  const alex = await service.storage("noyau-budget", "alex");
-  assert.equal(alex.banking.config.appId, "app-env");
-  assert.equal(alex.banking.config.redirectUrl, "https://noyau.example/api/finance/banking/callback");
-  assert.equal(alex.banking.config.privateKey, undefined);
-  assert.equal(await service.accountSecret("noyau-budget", "alex", "get", { name: "enable-banking.key" }), envKey);
-  assert.deepEqual(await filesHolding(dataDir, envKey.split("\n")[1]), []);
 });

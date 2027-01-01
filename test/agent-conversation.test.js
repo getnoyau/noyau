@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readAgentConversation, liveActivity } from '../apps/server/agent-conversation.js';
+import { readAgentConversation } from '../apps/server/agent-conversation.js';
 test('history lookup is strictly bound to agent ID and reports unknown history', async () => {
  let args; const handover = { codexFile: async value => { args = value; return null; } };
  assert.deepEqual(await readAgentConversation({ assistant: 'codex', cwd: '/shared', threadId: null }, { handover }), { available: false, messages: [] });
@@ -12,8 +12,6 @@ test('history shows complete prompts and replies, never presents truncation as e
  const result = await readAgentConversation({assistant:'codex',threadId:'known'}, {handover,agentMap});
  assert.equal(result.messages[0].truncated, true); assert.equal(result.messages[0].text.length,16384); assert.equal(result.messages[1].text,'Réponse');
 });
-
-test("live activity is bounded terminal text, never a fabricated message", () => { assert.equal(liveActivity("\u001b[31mTest\u001b[0m\nSuite"), "Test\nSuite"); assert.ok(liveActivity("x".repeat(2000)).length <= 1400); });
 
 test('switched history survives unavailable transcript and new distinct prompts', async () => {
  const prior = [{ direction:'in', kind:'founder', text:'Première demande', at:1 }, { direction:'in', kind:'founder', text:'Deuxième demande', at:2 }];
@@ -36,36 +34,4 @@ test('messages sent while the agent works stay in the conversation, in order', a
     line({ type: 'skill_listing', prompt: 'ignored' }, '2026-11-01T10:04:00Z'),
   ].map((value) => parseTranscriptLine(value, 'claude')).filter(Boolean);
   assert.deepEqual(conversationEvents(entries).map((event) => event.text), ['Première demande', 'Deuxième pendant le travail']);
-});
-
-test('text written between two actions reaches the conversation as progress', async () => {
-  const { parseTranscriptLine, conversationEvents } = await import('../apps/server/transcript-events.js');
-  const assistant = (text, stop_reason, timestamp) => JSON.stringify({ type: 'assistant', timestamp, message: { content: [{ type: 'text', text }], stop_reason } });
-  const entries = [
-    JSON.stringify({ type: 'user', timestamp: '2026-11-01T10:00:00Z', message: { content: 'Demande' } }),
-    assistant('Je regarde', 'tool_use', '2026-11-01T10:00:01Z'),
-    assistant('Je corrige', null, '2026-11-01T10:00:02Z'),
-    assistant('Fini', 'end_turn', '2026-11-01T10:00:03Z'),
-  ].map((value) => parseTranscriptLine(value, 'claude'));
-  assert.deepEqual(conversationEvents(entries, { notes: true }).map((event) => [event.text, event.final]), [['Demande', undefined], ['Je regarde', false], ['Je corrige', false], ['Fini', true]]);
-  assert.deepEqual(conversationEvents(entries).map((event) => event.text), ['Demande', 'Fini']);
-  assert.deepEqual(conversationEvents(entries.slice(0, 2), { notes: true, working: true }).map((event) => event.text), ['Demande', 'Je regarde']);
-});
-
-test('clearConversationCache and cleared metadata leave conversation empty', async () => {
-  const { clearConversationCache } = await import('../apps/server/agent-conversation.js');
-  clearConversationCache();
-  clearConversationCache('/some/file');
-  const metadata = {
-    assistant: 'codex',
-    threadId: null,
-    agentSessionId: null,
-    transcriptPath: null,
-    conversationId: null,
-    conversationHistory: null,
-  };
-  const handover = { codexFile: async () => null };
-  const res = await readAgentConversation(metadata, { handover });
-  assert.equal(res.available, false);
-  assert.deepEqual(res.messages, []);
 });

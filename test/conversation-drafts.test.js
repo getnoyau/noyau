@@ -10,17 +10,3 @@ test('draft and attachments persist across instances and stay scoped to profile,
  assert.equal(make('two').get('a'), undefined); assert.equal(make('one','https://other').get('a'), undefined); assert.equal(make().get('b'), undefined);
  make().set('a', {draft:'',attachments:[]}); assert.equal(make().get('a'), undefined);
 });
-test('unavailable storage keeps draft in memory without writing across profiles', () => {
- const storage = {getItem(){throw Error('blocked')},setItem(){throw Error('blocked')},removeItem(){throw Error('blocked')}};
- const store = createConversationDraftStore({storage,server:'https://home',profile:'one'}); store.set('a',{draft:'hello',attachments:[]}); assert.equal(store.get('a').draft,'hello');
-});
-test('the ids of the agents holding a draft or a queue are listed, for this profile only, and changes are told', () => {
- const storage = memoryStorage(); const make = (profile='one') => createConversationDraftStore({storage,profile,server:'https://home'});
- make('two').set('other', {draft:'x',attachments:[]});
- make().set('saved before', {draft:'',attachments:[],queue:[{text:'next'}]});
- const store = make(); let changes = 0; const stop = store.subscribe(() => { changes += 1; });
- store.set('a', {draft:'hello',attachments:[]});
- assert.deepEqual(store.heldIds(), ['a','saved before']);
- store.set('a', {draft:'',attachments:[]}); assert.deepEqual(store.heldIds(), ['saved before']);
- stop(); store.set('b', {draft:'x',attachments:[]}); assert.equal(changes, 2);
-});

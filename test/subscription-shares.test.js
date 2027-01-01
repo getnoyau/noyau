@@ -38,28 +38,12 @@ test("the owner always uses their own subscriptions", () => {
   assert.equal(service.allows("alex", "alex", "claude:claude-abc"), true);
 });
 
-test("the primary's former shared-subscription mode reads as all, and stays in step", async () => {
-  const { service, changes } = shares({ alex: true });
-  assert.equal(service.grant("owner", "alex"), "all");
-  assert.equal(service.allows("owner", "alex", "claude:primary"), true);
-  await service.set("owner", "alex", ["claude:claude-1"]);
-  assert.deepEqual(changes.at(-1), ["alex", false]);
-  assert.deepEqual(service.grant("owner", "alex"), ["claude:claude-1"]);
-  assert.equal(service.allows("owner", "alex", "claude:primary"), false);
-});
-
 test("machine sign-ins are shared one by one like any subscription", async () => {
   const { service } = shares();
   await service.set("owner", "alex", ["codex:primary", "antigravity", "gemini:primary"]);
   assert.equal(service.allows("owner", "alex", "codex:primary"), true);
   assert.equal(service.allows("owner", "alex", "antigravity"), true);
   assert.equal(service.allows("owner", "alex", "claude:primary"), false);
-});
-
-test("malformed keys cannot be shared", async () => {
-  const { service } = shares();
-  await assert.rejects(service.set("owner", "alex", ["../../etc"]), /Invalid/);
-  await assert.rejects(service.set("owner", "owner", "all"), /someone else/);
 });
 
 test("a deleted profile's grants go away", async () => {

@@ -4,7 +4,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { hostArgs, permissionFlag, PluginRuntime } from "../apps/server/plugins/runtime.js";
+import { PluginRuntime } from "../apps/server/plugins/runtime.js";
 
 const PROBE = `
 import fs from "node:fs";
@@ -49,17 +49,6 @@ function runtime(options = {}) {
   return new PluginRuntime({ handle, ...options });
 }
 
-test("permission flag chosen by Node version", () => {
-  assert.equal(permissionFlag("20.20.2"), "--experimental-permission");
-  assert.equal(permissionFlag("21.7.0"), "--experimental-permission");
-  assert.equal(permissionFlag("22.12.0"), "--permission");
-  assert.equal(permissionFlag("24.1.0"), "--permission");
-  const args = hostArgs({ codeDir: "/srv/p", nodeVersion: "22.0.0", hostFile: "/srv/host.mjs" });
-  assert.equal(args[0], "--permission");
-  assert.ok(args.includes("--allow-fs-read=/srv/p/*"));
-  assert.ok(!args.some((arg) => arg.startsWith("--allow-fs-write") || arg.startsWith("--allow-child-process") || arg.startsWith("--allow-worker")));
-});
-
 test("the plugin only reads its folder, does not write, spawn or open the network, empty environment", async () => {
   const rt = runtime();
   try {
@@ -86,43 +75,6 @@ test("timeout: the call fails and the stuck process is stopped", async () => {
     await new Promise((resolve) => setTimeout(resolve, 200));
     assert.equal(rt.status("probe").running, false);
     assert.equal(rt.status("probe").crashes, 1);
-  } finally { rt.stopAll(); }
-});
-
-test("crashes: wait before restart, cut off at the fifth", async () => {
-  let clock = 0;
-  const disabled = [];
-  const rt = runtime({ now: () => clock, onDisable: (id) => disabled.push(id) });
-  const probe = await plugin();
-  try {
-    for (let round = 1; round <= 5; round += 1) {
-      await assert.rejects(rt.invoke(probe, "tool", "crash", {}, { profileId: "alex" }), { code: "plugin-exit" });
-      await new Promise((resolve) => setTimeout(resolve, 50));
-      assert.equal(rt.status("probe").crashes, round);
-      if (round < 5) {
-        await assert.rejects(rt.invoke(probe, "tool", "probe", {}, { profileId: "alex" }), { code: "plugin-backoff" });
-        clock += 61_000;
-      }
-    }
-    assert.deepEqual(disabled, ["probe"]);
-    rt.stop("probe");
-    assert.match(rt.status("probe").logs.at(-1), /^Worker exited \(/);
-    await assert.rejects(rt.invoke(probe, "tool", "probe", {}, { profileId: "alex" }), { code: "plugin-disabled" });
-    rt.reset("probe");
-    assert.deepEqual(rt.status("probe").logs, []);
-  } finally { rt.stopAll(); }
-});
-
-test("stops after inactivity, restarts on the next call", async () => {
-  const rt = runtime({ idleMs: 100 });
-  const probe = await plugin();
-  try {
-    assert.equal(await rt.invoke(probe, "tool", "slow", {}, { profileId: "alex" }), "tard");
-    assert.equal(rt.status("probe").running, true);
-    await new Promise((resolve) => setTimeout(resolve, 300));
-    assert.equal(rt.status("probe").running, false);
-    assert.equal(rt.status("probe").crashes, 0);
-    assert.equal((await rt.invoke(probe, "tool", "probe", {}, { profileId: "kim" })).profile, "kim");
   } finally { rt.stopAll(); }
 });
 

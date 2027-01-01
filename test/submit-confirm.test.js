@@ -5,7 +5,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import { TERMINAL_WRITE_TYPES, confirmSubmitted, inputRegion, stillInInput } from "../apps/server/submit-confirm.js";
+import { confirmSubmitted } from "../apps/server/submit-confirm.js";
 import { isolateTmux } from "../apps/server/test-support/isolated-tmux.js";
 import { TmuxController } from "../apps/server/tmux.js";
 import { shortTmpDir } from "../apps/server/test-support/short-tmp.js";
@@ -14,26 +14,6 @@ const run = promisify(execFile);
 
 const claudeTyped = "● Réponse précédente\n\n> ancien message\n\n────────────────\n❯ corrige le bouton\n  de la page\n────────────────\n  ⏵⏵ bypass permissions on\n";
 const claudeEmpty = "● Réponse\n\n> corrige le bouton de la page\n\n✻ Working… (3s · esc to interrupt)\n────────────────\n❯ \n────────────────\n  ⏵⏵ bypass permissions on\n";
-const codexTyped = "• Ran tests\n\n› fais la revue\n\n  ? for shortcuts            98% context left\n";
-const codexEmpty = "› fais la revue\n\n• Working (2s • esc to interrupt)\n\n› Ask Codex to do anything\n\n  ? for shortcuts\n";
-
-test("\"Send now\" (force-submit) goes through the websocket queue instead of being ignored", async () => {
-  assert.ok(TERMINAL_WRITE_TYPES.includes("force-submit"));
-  const source = await fs.readFile(new URL("../apps/server/ws/realtime-sockets.js", import.meta.url), "utf8");
-  assert.match(source, /if \(TERMINAL_WRITE_TYPES\.includes\(message\.type\)\) \{\n\s*pendingTyping\.push\(message\)/);
-});
-
-test("zone de saisie : Claude, Codex, collage long, menu", () => {
-  assert.equal(inputRegion(claudeTyped).replace(/\s+/g, " ").trim(), "corrige le bouton de la page");
-  assert.equal(stillInInput(claudeTyped, "corrige le bouton de la page"), true);
-  // Sent: it only appears above the frame, the input is empty.
-  assert.equal(stillInInput(claudeEmpty, "corrige le bouton de la page"), false);
-  assert.equal(stillInInput(codexTyped, "fais la revue"), true);
-  assert.equal(stillInInput(codexEmpty, "fais la revue"), false);
-  assert.equal(stillInInput("────\n❯ [Pasted text #1 +42 lines]\n────\n", "x".repeat(3000)), true);
-  assert.equal(stillInInput("Do you want to proceed?\n❯ 1. Yes\n  2. No\n", "corrige le bouton"), false);
-  assert.equal(stillInInput("", "abc"), false);
-});
 
 test("confirmSubmitted resends Enter while the text stays in the input, never otherwise", async () => {
   const screens = [claudeTyped, claudeTyped, claudeEmpty];

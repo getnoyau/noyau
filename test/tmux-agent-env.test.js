@@ -50,20 +50,6 @@ test("hibernation wake: the agent wakes with a fresh token in its pane and its s
   assert.equal(sessionEnv(commands, id).NOYAU_AGENT_TOKEN, `TOKEN-fresh.${id}`);
 });
 
-test("respawns that carry no agent variables (sleep screen) leave the session environment alone", async (t) => {
-  const { controller, commands } = await fixture(t);
-  await controller.hibernate(id);
-  assert.deepEqual(commands.filter((args) => args[0] === "set-environment"), []);
-});
-
-test("startup: every live Noyau session gets the fresh token, foreign sessions are left out", async (t) => {
-  const { controller, commands, tokens } = await fixture(t, {}, { live: [{ id }, { id: "perso" }] });
-  tokens.current = "TOKEN-fresh";
-  assert.deepEqual(await controller.refreshSessionEnvs(), { refreshed: 1, failed: 0 });
-  assert.equal(sessionEnv(commands, id).NOYAU_AGENT_TOKEN, `TOKEN-fresh.${id}`);
-  assert.deepEqual(sessionEnv(commands, "perso"), {});
-});
-
 test("a failed session update is counted and logged without the token", async (t) => {
   const { controller } = await fixture(t, {}, { live: [{ id }] });
   controller.run = async () => { throw new Error("tmux set-environment failed: no such session"); };

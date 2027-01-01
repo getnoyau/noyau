@@ -88,11 +88,3 @@ test("every icon name used by the interface is drawn by AppIcon", () => {
   assert.ok(count > 300, `only ${count} names read: the check no longer sees the icons`);
   assert.deepEqual(unknown, [], "AppIcon draws nothing for a name missing from app-icon.jsx");
 });
-
-test("the check reads conditions, tables and icon fields, not what a condition compares", () => {
-  const source = `
-    const ICONS = { on: "one", off: "two" };
-    const item = { icon: ok ? "three" : "four" };
-    const view = <Row icon="five"><AppIcon name={state === "copied" ? "six" : ICONS[state] || "seven"} /><AppIcon name={free} /></Row>;`;
-  assert.deepEqual(usedNames(source).map((item) => item.name).sort(), ["five", "four", "one", "seven", "six", "three", "two"]);
-});

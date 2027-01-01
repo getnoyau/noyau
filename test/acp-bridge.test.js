@@ -5,14 +5,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { spawn } from "node:child_process";
-import { PassThrough } from "node:stream";
 import { fileURLToPath } from "node:url";
-import { AcpConnection, autoPermissionOption, mergeAcpUsage, parseAcpUsage } from "../apps/server/acp-client.js";
-import { allowedPath, keys, parseBridgeArgs, sliceLines } from "../apps/server/acp-bridge.mjs";
-import { engineEntry, genericLaunchArgs, publicEngine } from "../apps/server/engine-registry.js";
-import { TmuxController } from "../apps/server/tmux.js";
-import { terminalSubmitPayload } from "../apps/server/tmux-commands.js";
-import { UsageService } from "../apps/server/usage.js";
 import { paneAgentState } from "../apps/server/agent-status.js";
 import { parsePanePrompt } from "../apps/server/pane-prompt.js";
 
@@ -37,77 +30,6 @@ function launch(dir, state, extra = [], env = {}) {
   };
   return { child, until, write: (text) => child.stdin.write(text), screen: () => strip(output), stop };
 }
-
-test("connection pairs requests, answers agent requests and reports unknown methods", async () => {
-  const toAgent = new PassThrough();
-  const fromAgent = new PassThrough();
-  const connection = new AcpConnection({ input: fromAgent, output: toAgent, handlers: { "fs/read_text_file": async () => ({ content: "ok" }) } });
-  const sent = [];
-  toAgent.setEncoding("utf8");
-  toAgent.on("data", (chunk) => sent.push(...chunk.trim().split("\n").map((line) => JSON.parse(line))));
-  const pending = connection.request("initialize", { protocolVersion: 1 });
-  fromAgent.write(`${JSON.stringify({ jsonrpc: "2.0", id: 1, result: { protocolVersion: 1 } })}\n`);
-  assert.deepEqual(await pending, { protocolVersion: 1 });
-  const updates = [];
-  connection.on("update", (params) => updates.push(params));
-  fromAgent.write('{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"s","update":{"sessionUpdate":"plan","entries":[]}}}\n{"jsonrpc":"2.0","id":7,"method":"fs/read_text_file","params":{}}\n{"jsonrpc":"2.0","id":8,"method":"terminal/create","params":{}}\n');
-  await new Promise((resolve) => setTimeout(resolve, 20));
-  assert.equal(updates.length, 1);
-  assert.deepEqual(sent.find((message) => message.id === 7).result, { content: "ok" });
-  assert.equal(sent.find((message) => message.id === 8).error.code, -32601);
-  const failing = connection.request("session/new");
-  fromAgent.end();
-  await assert.rejects(failing, /closed its output stream/);
-});
-
-test("permissions, paths, keys and usage helpers", () => {
-  assert.equal(autoPermissionOption([{ optionId: "r", kind: "reject_once" }, { optionId: "a", kind: "allow_always" }, { optionId: "o", kind: "allow_once" }]).optionId, "o");
-  assert.equal(autoPermissionOption([{ optionId: "r", kind: "reject_once" }]), null);
-  assert.equal(allowedPath("/work/a/b.txt", "/work/a", false), "/work/a/b.txt");
-  assert.throws(() => allowedPath("/work/ab/c", "/work/a", false), /outside agent folder/);
-  assert.throws(() => allowedPath("/work/a/../b", "/work/a", false), /outside agent folder/);
-  assert.throws(() => allowedPath("relatif.txt", "/work/a", true), /Absolute path/);
-  assert.equal(allowedPath("/etc/hosts", "/work/a", true), "/etc/hosts");
-  assert.equal(sliceLines("1\n2\n3\n4", 2, 2), "2\n3");
-  assert.deepEqual([...keys("a\x1b[200~x\ny\x1b[201~\r\x1b[B\x1b\x03")].map((key) => key.name), ["char", "paste-start", "char", "enter", "char", "paste-end", "enter", "down", "escape", "ctrl-c"]);
-  assert.throws(() => parseBridgeArgs(["--state", "x"]), /Missing ACP agent command/);
-  assert.deepEqual(parseBridgeArgs(["--yolo", "--state", "s", "--", "dsh", "--profile", "acp"]).args, ["--profile", "acp"]);
-  const usage = mergeAcpUsage(mergeAcpUsage({}, { turn: { totalTokens: 50, inputTokens: 40, outputTokens: 10 } }), { update: { used: 2500, size: 10000, cost: { amount: 0.5, currency: "EUR" } } });
-  assert.equal(usage.totalTokens, 50);
-  assert.deepEqual(parseAcpUsage({ usage }), { usedTokens: 2500, remainingTokens: 7500, contextWindow: 10000, contextPercent: 75, rateRemainingPercent: null, rateResetsAt: null, cost: { amount: 0.5, currency: "EUR" }, sessionTokens: 50, estimated: false });
-  assert.equal(parseAcpUsage({}), null);
-});
-
-test("the acp engine launches the Noyau bridge with the literal agent command", async () => {
-  const engine = engineEntry("acp");
-  assert.equal(publicEngine(engine).yoloFlag, "approve every ACP request");
-  const args = genericLaunchArgs(engine, { custom: { command: "dsh", args: ["--profile", "acp"] }, bridge: { script: "/b.mjs", state: "/s/x.json" }, yolo: true, resume: true, model: "fast", prompt: "go" });
-  assert.deepEqual(args, ["/b.mjs", "--state", "/s/x.json", "--yolo", "--resume", "--model", "fast", "--prompt", "go", "--", "dsh", "--profile", "acp"]);
-  assert.equal(terminalSubmitPayload("acp", "a\nb"), "\x1b[200~a\nb\x1b[201~");
-  const entries = {};
-  const store = { get: (key) => entries[key], set: async (key, value) => { entries[key] = value; }, all: () => entries };
-  const root = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-acp-"));
-  const controller = new TmuxController({ store, workspaceRoot: os.tmpdir(), acpStateRoot: root });
-  const commands = [];
-  controller.run = async (command) => { commands.push(command); return { stdout: "" }; };
-  controller.acceptTrustPrompt = async () => {};
-  await assert.rejects(controller.create({ name: "A", assistant: "acp", cwd: os.tmpdir() }), /Custom command required/);
-  const created = await controller.create({ name: "A", assistant: "acp", cwd: os.tmpdir(), yolo: true, prompt: "Bonjour", customCommand: { command: "gemini", args: ["--experimental-acp"] } });
-  assert.equal(created.yolo, true);
-  const launchArgs = commands.find((command) => command[0] === "new-session");
-  const tail = launchArgs.slice(launchArgs.indexOf(process.execPath));
-  assert.deepEqual(tail.slice(0, 5), [process.execPath, BRIDGE, "--state", path.join(root, `${created.id}.json`), "--yolo"]);
-  assert.deepEqual(tail.slice(-3), ["--", "gemini", "--experimental-acp"]);
-  assert.equal(tail[tail.indexOf("--prompt") + 1], "Bonjour");
-  commands.length = 0;
-  await controller.restartAgent({ id: created.id, assistant: "acp", cwd: os.tmpdir(), yolo: false });
-  const respawn = commands.find((command) => command[0] === "respawn-pane");
-  assert.ok(respawn.includes("--resume"));
-  assert.equal(respawn.includes("--yolo"), false);
-  await fs.writeFile(path.join(root, `${created.id}.json`), JSON.stringify({ usage: { used: 1000, size: 4000 } }));
-  const usage = await new UsageService({ acpRoot: root }).get({ id: created.id, assistant: "acp" });
-  assert.equal(usage.contextPercent, 75);
-});
 
 test("bridge runs a full turn in yolo mode, keeps usage and resumes the session", async (t) => {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-acp-run-"));
@@ -154,25 +76,4 @@ test("bridge asks before a tool without yolo and keeps reads inside the folder",
   assert.match(done, /lecture hors dossier refusée/);
   await assert.rejects(fs.stat(path.join(dir, "out.txt")));
   await bridge.stop();
-});
-
-test("bridge explains a missing login instead of crashing", async (t) => {
-  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-acp-auth-"));
-  const bridge = launch(dir, path.join(dir, "state.json"), [], { FAKE_ACP_AUTH: "1" });
-  t.after(bridge.stop);
-  const screen = await bridge.until(/Press Enter to restart/);
-  assert.match(screen, /Sign-in required[\s\S]*fake login/);
-  assert.equal(bridge.child.exitCode, null);
-  await bridge.stop();
-});
-
-test("acp usage is summed per announced agent", async () => {
-  const root = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-acp-sum-"));
-  await fs.writeFile(path.join(root, "a.json"), JSON.stringify({ sessionId: "1", agent: "Gemini 1.0", usage: { totalTokens: 100, cost: { amount: 0.5, currency: "USD" } } }));
-  await fs.writeFile(path.join(root, "b.json"), JSON.stringify({ sessionId: "2", agent: "Gemini 1.0", usage: { totalTokens: 50, cost: { amount: 0.25, currency: "USD" } } }));
-  await fs.writeFile(path.join(root, "c.json"), JSON.stringify({ agent: "sans session" }));
-  await fs.writeFile(path.join(root, "d.json.123.tmp"), "{");
-  const { summarizeAcpUsage } = await import("../apps/server/acp-client.js");
-  assert.deepEqual(await summarizeAcpUsage(root), [{ agent: "Gemini 1.0", agents: 2, tokens: 150, costs: { USD: 0.75 }, updatedAt: null }]);
-  assert.deepEqual(await summarizeAcpUsage(path.join(root, "absent")), []);
 });

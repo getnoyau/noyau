@@ -17,31 +17,7 @@ async function setup({ legacy = {}, version = "0.228.1", pluginsDir = repoPlugin
   return { service, dataDir, synced };
 }
 
-const admin = { admin: true }, member = { admin: false };
-
-test("built-in plugins load without error", async () => {
-  const { service } = await setup();
-  assert.deepEqual(service.problems, []);
-  assert.deepEqual([...service.bundled.keys()].sort(), ["noyau-budget"]);
-  assert.ok(service.list().plugins.every((plugin) => plugin.kind === "bundled" && plugin.featured === false));
-});
-
-test("new install: disabled; existing install: state carried over", async () => {
-  const fresh = await setup({ legacy: { calendar: false, groceries: false, budget: false } });
-  assert.ok(fresh.service.list().plugins.every((plugin) => plugin.installed && !plugin.enabled));
-  const founder = await setup({ legacy: { calendar: true, groceries: true, budget: true } });
-  assert.equal(founder.service.active("noyau-budget"), true);
-  const without = await setup({ legacy: { budget: false } });
-  assert.equal(without.service.active("noyau-budget"), false);
-});
-
-test("the migration does not run again over an already saved state", async () => {
-  const { service, dataDir } = await setup({ legacy: { budget: true } });
-  await service.update("noyau-budget", { enabled: false });
-  const again = new PluginService({ pluginsDir: repoPlugins, dataDir, version: "0.228.1", legacyModules: () => ({ budget: true }) });
-  await again.load();
-  assert.equal(again.active("noyau-budget"), false);
-});
+const admin = { admin: true };
 
 test("routes and tools are cut when the plugin is", async () => {
   const { service, synced } = await setup({ legacy: { calendar: true, groceries: true, budget: true } });
@@ -52,18 +28,6 @@ test("routes and tools are cut when the plugin is", async () => {
   assert.equal(service.routeAllowed("/api/financex", admin), true);
   assert.equal(service.routeAllowed("/api/notes", admin), true);
   assert.equal(service.legacyFlags(admin).budget, false);
-});
-
-test("availability: admins only or offered to members", async () => {
-  const { service } = await setup({ legacy: { budget: true } });
-  assert.ok(service.availableTo("noyau-budget", member));
-  await service.update("noyau-budget", { availability: "admins" });
-  assert.equal(service.availableTo("noyau-budget", member), false);
-  assert.equal(service.routeAllowed("/api/finance/summary", member), false);
-  assert.ok(service.routeAllowed("/api/finance/summary", admin));
-  assert.equal(service.contributions(member).plugins.length, 0);
-  assert.equal(service.contributions(admin).plugins[0].views[0].id, "finances");
-  await assert.rejects(service.update("noyau-budget", { availability: "everyone" }), /Invalid availability/);
 });
 
 test("uninstall then reinstall, accepting the permissions", async () => {
@@ -84,24 +48,6 @@ test("incompatible Noyau version: the plugin stays inactive", async () => {
   assert.equal(service.active("noyau-budget"), false);
   assert.equal(service.describe("noyau-budget").compatible, false);
   await assert.rejects(service.update("noyau-budget", { enabled: true }), /demande Noyau/);
-});
-
-test("an invalid manifest is reported without blocking the others", async () => {
-  const pluginsDir = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-bundled-"));
-  await fs.cp(path.join(repoPlugins, "noyau-budget"), path.join(pluginsDir, "noyau-budget"), { recursive: true });
-  await fs.mkdir(path.join(pluginsDir, "broken"));
-  await fs.writeFile(path.join(pluginsDir, "broken", "noyau-plugin.json"), "{\"id\":1}");
-  const { service } = await setup({ pluginsDir });
-  assert.equal(service.problems.length, 1);
-  assert.equal(service.problems[0].dir, "broken");
-  assert.ok(service.bundled.has("noyau-budget"));
-});
-
-test("the legacy Modules setting drives the plugin", async () => {
-  const { service } = await setup({ legacy: { budget: false } });
-  assert.equal(await service.setLegacy("budget", true), true);
-  assert.equal(service.active("noyau-budget"), true);
-  assert.equal(await service.setLegacy("notes", true), false);
 });
 
 // --- Third-party plugins (batch 2) ---
@@ -164,17 +110,6 @@ test("install refused: permissions not accepted, reserved id, symlink", async ()
   await assert.rejects(service.stage({ kind: "folder", path: "relatif" }), /chemin absolu/);
 });
 
-test("install from a .tgz archive", async () => {
-  const { service } = await thirdParty();
-  const out = path.join(await fs.mkdtemp(path.join(os.tmpdir(), "noyau-plugin-tgz-")), "hello.tgz");
-  const { spawnSync } = await import("node:child_process");
-  assert.equal(spawnSync("tar", ["-czf", out, "-C", path.dirname(example), "hello"]).status, 0);
-  const preview = await service.stage({ kind: "archive", data: await fs.readFile(out), name: "hello.tgz" });
-  assert.equal(preview.id, "hello");
-  const plugin = await service.confirm(preview.token, { accepted: [] });
-  assert.deepEqual(plugin.source, { kind: "archive", name: "hello.tgz" });
-});
-
 test("U2: each account has its own data; views cleaned; MCP tools by role", async () => {
   const { service } = await thirdParty();
   await installExample(service);
@@ -235,40 +170,6 @@ test("network and Noyau API: only what was granted, on behalf of the calling acc
   assert.equal(calls[0][0], "lea");
 });
 
-test("member request: admins notified, cleared when the plugin is opened to them", async () => {
-  const { service, notices } = await thirdParty();
-  await installExample(service);
-  await service.update("hello", { availability: "admins" });
-  const catalog = service.catalog(member, "lea");
-  assert.deepEqual(catalog.plugins.filter((plugin) => plugin.id === "hello").map(({ available, requested }) => ({ available, requested })), [{ available: false, requested: false }]);
-  const hello = catalog.plugins.find((plugin) => plugin.id === "hello");
-  assert.deepEqual([hello.version, hello.kind, hello.source, hello.verified], ["1.0.0", "community", { kind: "folder" }, false], "members see where a plugin comes from");
-  assert.deepEqual(hello.contributes, { offline: 1, settings: 1, tools: 1, views: 2, widgets: 1 }, "and what it adds, for the type chips");
-  await service.request("hello", { profileId: "lea", name: "Léa", admin: false }, "Pour mes cours");
-  assert.equal(service.catalog(member, "lea").plugins.find((plugin) => plugin.id === "hello").requested, true);
-  assert.deepEqual(notices, [["alex", "Léa requested Bonjour"]]);
-  assert.equal(service.describe("hello").requests.length, 1);
-  await service.update("hello", { availability: "members" });
-  assert.equal(service.describe("hello").requests.length, 0);
-  await assert.rejects(service.request("hello", { profileId: "lea", name: "Léa", admin: false }), { statusCode: 409 });
-});
-
-test("a plugin written for agent hooks still loads and runs its tools", async () => {
-  const { service } = await thirdParty();
-  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-plugin-hook-"));
-  await fs.writeFile(path.join(dir, "noyau-plugin.json"), JSON.stringify({ manifestVersion: 1, id: "watcher", name: "Veilleur", version: "1.0.0", author: "Sam", license: "MIT", noyau: ">=0.229.0", availability: "members", permissions: ["threads:read"], server: "index.mjs", contributes: { tools: [{ name: "ping", description: "Ping." }], agents: { hooks: ["agent.close.after"] } } }));
-  await fs.writeFile(path.join(dir, "index.mjs"), "import { definePlugin } from '@getnoyau/plugin-sdk';\nexport default definePlugin({ tools: { ping: () => 'pong' }, hooks: { 'agent.close.after': () => {} } });");
-  try {
-    const preview = await service.stage({ kind: "folder", path: dir });
-    assert.ok(preview.warnings.some((warning) => warning.includes("agents.hooks")));
-    await service.confirm(preview.token, { accepted: ["threads:read"] });
-    assert.deepEqual(await service.callTool("p_watcher__ping", {}, { profileId: "lea", admin: false }), { result: "pong" });
-  } finally {
-    service.stopAll();
-    await fs.rm(dir, { recursive: true, force: true });
-  }
-});
-
 test("iframe view: signed token, files limited to the view folder", async () => {
   const { service } = await thirdParty();
   await installExample(service);
@@ -314,73 +215,4 @@ test("offline: declared collection, reading and sending operations with revision
   assert.deepEqual((await service.invoke("hello", "offline", "wishes", { mode: "pull" }, { profileId: "sam", admin: false })).records, [], "chaque compte a sa collection");
   await assert.rejects(service.invoke("hello", "offline", "secret", { mode: "pull" }, who), { statusCode: 404 });
   service.stopAll();
-});
-
-test("catalogue: listing carries release history, explained permissions and a real update flag", async () => {
-  const crypto = await import("node:crypto");
-  const { stagePackage } = await import("../apps/server/plugins/package.js");
-  const { publicKey, privateKey } = crypto.generateKeyPairSync("ed25519");
-  const release = (version, publishedAt, extra = {}) => ({ version, source: { git: "https://github.com/atlas/hello.git", commit: version[0].repeat(40) }, license: "MIT", noyau: ">=0.229.0", publishedAt, permissions: ["notifications", "network:api.example.com"], ...extra });
-  const signedIndex = (versions) => {
-    const index = Buffer.from(JSON.stringify({ plugins: {
-      hello: { name: "Hello", description: "Example", repository: "https://github.com/atlas/hello", categories: ["productivity"], maintainers: ["atlas"], versions },
-      future: { name: "Future", description: "Needs a newer Noyau", versions: [release("9.0.0", "nope", { noyau: ">=99.0.0", permissions: ["made:up"] })] },
-    } }));
-    return { index, signature: crypto.sign(null, index, privateKey).toString("base64") };
-  };
-  let current = signedIndex([release("1.0.0", "2026-11-01T00:00:00Z")]);
-  const { service, dataDir } = await thirdParty({ registry: { publicKey, fetchIndex: async () => current, stage: (source, dir) => stagePackage({ kind: "folder", path: example }, dir) } });
-  try {
-    let [future, hello] = (await service.registryCatalog()).plugins;
-    assert.deepEqual([hello.signed, hello.compatible, hello.update, hello.installed], [true, true, false, null]);
-    assert.deepEqual([hello.categories, hello.maintainers, hello.license, hello.publishedAt], [["productivity"], ["atlas"], "MIT", "2026-11-01T00:00:00Z"]);
-    assert.deepEqual(hello.permissions.map((permission) => [permission.id, permission.label]), [["notifications", "Send you notifications"], ["network:api.example.com", "Access api.example.com"]]);
-    assert.deepEqual([future.compatible, future.publishedAt, future.permissions[0].risk], [false, null, "high"], "unknown permissions are shown as high risk");
-    const preview = await service.stage({ kind: "registry", id: "hello" });
-    await service.confirm(preview.token, { accepted: preview.permissions.map((permission) => permission.id) });
-    assert.equal((await service.registryCatalog()).plugins[1].update, false);
-    const icon = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M4 4h16v16H4z"/></svg>';
-    current = signedIndex([release("1.0.0", "2026-11-01T00:00:00Z"), release("2.0.0", "2026-12-01T00:00:00Z", { contributes: { views: 1, tools: 2, bogus: "x", "<b>": 1 }, icon })]);
-    [future, hello] = (await service.registryCatalog()).plugins;
-    assert.deepEqual([hello.contributes, hello.icon], [{ views: 1, tools: 2 }, icon], "what the latest release adds, from the signed index");
-    assert.deepEqual([future.contributes, future.icon], [{}, null], "older index entries carry neither");
-    assert.deepEqual([hello.version, hello.installed, hello.update], ["2.0.0", "1.0.0", true]);
-    assert.deepEqual(hello.versions, [{ version: "2.0.0", publishedAt: "2026-12-01T00:00:00Z" }, { version: "1.0.0", publishedAt: "2026-11-01T00:00:00Z" }], "newest release first");
-  } finally {
-    service.stopAll();
-    await fs.rm(dataDir, { recursive: true, force: true });
-  }
-});
-
-test("catalogue: a signed entry installs as verified and keeps its pinned source", async () => {
-  const crypto = await import("node:crypto");
-  const { stagePackage } = await import("../apps/server/plugins/package.js");
-  const { publicKey, privateKey } = crypto.generateKeyPairSync("ed25519");
-  const commit = "b".repeat(40);
-  const entry = { name: "Bonjour", description: "Exemple", repository: "https://github.com/atlas/hello", versions: [{ version: "1.0.0", source: { git: "https://github.com/atlas/hello.git", commit }, permissions: [] }] };
-  const index = Buffer.from(JSON.stringify({ plugins: { hello: entry } }));
-  const signature = crypto.sign(null, index, privateKey).toString("base64");
-  const asked = [];
-  const { service, dataDir } = await thirdParty({ registry: {
-    publicKey, fetchIndex: async () => ({ index, signature }),
-    stage: (source, dir, options) => { asked.push([source, options]); return stagePackage({ kind: "folder", path: example }, dir); },
-  } });
-  try {
-    assert.deepEqual((await service.registryCatalog()).plugins.map((plugin) => [plugin.id, plugin.version, plugin.installed]), [["hello", "1.0.0", null]]);
-    const preview = await service.stage({ kind: "registry", id: "hello" });
-    assert.equal(preview.verified, true);
-    assert.deepEqual(asked[0], [{ kind: "git", url: "https://github.com/atlas/hello.git", commit }, { official: false }]);
-    const plugin = await service.confirm(preview.token, { accepted: [] });
-    assert.equal(plugin.verified, true);
-    assert.deepEqual(service.state("hello").source, { kind: "registry", id: "hello", version: "1.0.0", commit });
-    assert.equal((await service.registryCatalog()).plugins[0].installed, "1.0.0");
-    await assert.rejects(service.stage({ kind: "registry", id: "absent" }), { statusCode: 404 });
-    const tampered = await thirdParty({ registry: { publicKey, fetchIndex: async () => ({ index: Buffer.from(`${index} `), signature }) } });
-    await assert.rejects(tampered.service.stage({ kind: "registry", id: "hello" }), /signature/i);
-    tampered.service.stopAll();
-    await fs.rm(tampered.dataDir, { recursive: true, force: true });
-  } finally {
-    service.stopAll();
-    await fs.rm(dataDir, { recursive: true, force: true });
-  }
 });

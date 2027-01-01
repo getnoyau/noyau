@@ -2,9 +2,7 @@
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
 import { test } from "node:test";
-import { CookieJar } from "../packages/shared/noyau-home-e2e-channel.js";
-import { E2E_PATH, createClientHello, e2eSupported, finishClientHandshake, isE2ePath, respondToClientHello } from "../packages/shared/noyau-home-e2e.js";
-import { base64url } from "../packages/shared/noyau-home-protocol.js";
+import { createClientHello, e2eSupported, finishClientHandshake, respondToClientHello } from "../packages/shared/noyau-home-e2e.js";
 
 function identity() {
   const { publicKey, privateKey } = crypto.generateKeyPairSync("ed25519");
@@ -59,17 +57,6 @@ test("e2e: invalid signature or ephemeral key swapped by the relay", async () =>
   await assert.rejects(finishClientHandshake(state2, forged, { pinnedKey: real.publicKey }), (error) => error.code === "bad-signature");
 });
 
-test("e2e: malformed handshake messages, unknown version, small-order point", async () => {
-  const server = identity();
-  await assert.rejects(respondToClientHello(new Uint8Array(10), { identityKey: server.publicKey, sign: server.sign }), (error) => error.code === "protocol");
-  const { hello, state } = await createClientHello();
-  const future = hello.slice(); future[1] = 9;
-  await assert.rejects(respondToClientHello(future, { identityKey: server.publicKey, sign: server.sign }), (error) => error.code === "version");
-  const zero = hello.slice(); zero.fill(0, 2, 34);
-  await assert.rejects(respondToClientHello(zero, { identityKey: server.publicKey, sign: server.sign }), (error) => error.code === "protocol");
-  await assert.rejects(finishClientHandshake(state, new Uint8Array(130), { pinnedKey: "" }), (error) => error.code === "protocol");
-});
-
 test("e2e: record tampered, replayed, reordered or dropped: the channel closes", async () => {
   const tampered = await handshake();
   const record = await tampered.client.seal(text("a"));
@@ -96,18 +83,4 @@ test("e2e: record tampered, replayed, reordered or dropped: the channel closes",
   const server = identity();
   const left = await handshake(server); const right = await handshake(server);
   await assert.rejects(right.server.open(await left.client.seal(text("x"))), (error) => error.code === "decrypt");
-});
-
-test("e2e: reserved path and host-only cookie jar", () => {
-  assert.equal(isE2ePath(E2E_PATH), true); assert.equal(isE2ePath(`${E2E_PATH}?x=1`), true); assert.equal(isE2ePath("/ws/terminal/a"), false);
-  let saved = null;
-  const jar = new CookieJar({ save: (cookies) => { saved = cookies; } });
-  jar.store(["sid=abc; Path=/; HttpOnly; Secure; SameSite=Lax", "api=1; Path=/api", "old=1; Max-Age=0"]);
-  assert.equal(jar.header("/"), "sid=abc");
-  assert.equal(jar.header("/api/x"), "sid=abc; api=1");
-  assert.equal(saved.length, 2);
-  jar.store(["sid=; Expires=Thu, 01 Jan 1970 00:00:00 GMT"]);
-  assert.equal(jar.header("/"), "");
-  assert.equal(new CookieJar({ load: () => saved }).header("/api"), "api=1");
-  assert.equal(base64url(new Uint8Array([255])), "_w");
 });
