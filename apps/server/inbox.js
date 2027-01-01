@@ -2,7 +2,7 @@
 // Inbox: what agents expect from the founder, all projects combined.
 import { echoesBefore, extractQuestions } from "../../packages/shared/conversation-timeline.js";
 import { planAwaiting } from "../../packages/shared/plan-mode.js";
-import { askedAbout } from "./permission-subject.js";
+import { askedAbout, withAsked } from "./permission-subject.js";
 
 const EXCERPT = 220;
 const UNKNOWN_ASK = "Waiting for your answer.";
@@ -47,7 +47,9 @@ export function inboxItem({ state, panePrompt = null, calls = [], messages = [],
   if (state === "limited") return { kind: "limit", text: "Usage limit reached." };
   if (state === "waiting") {
     const text = askText(panePrompt, calls);
-    return text ? { kind: "prompt", text } : { kind: "prompt", text: UNKNOWN_ASK, isUnknown: true };
+    // Two questions of one agent are told apart, so that clearing one never hides the next.
+    const ask = withAsked(panePrompt, calls)?.asked?.key || panePrompt?.fingerprint || "unknown";
+    return text ? { kind: "prompt", ask, text } : { kind: "prompt", ask, text: UNKNOWN_ASK, isUnknown: true };
   }
   if (state === "working") return null;
   const reply = lastReply(messages);

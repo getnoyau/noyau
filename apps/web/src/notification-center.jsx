@@ -8,7 +8,7 @@ import { relativeDate, upcomingDate } from "./relative-date.js";
 import { SwipeRow } from "./mobile/swipe-row.jsx";
 import "./notification-center.css";
 import { runTarget } from "./playbook-links.js";
-import { AGENT_ASKS, askText, dismissInboxItem, inboxSections, levelOf, readDismissed, supersededBy } from "./inbox-model.js";
+import { AGENT_ASKS, askText, dismissInboxItem, forgetEnded, inboxSections, levelOf, readDismissed, supersededBy } from "./inbox-model.js";
 
 const POLL = 30_000;
 
@@ -90,7 +90,7 @@ const asks = { api: null, items: [], listeners: new Set(), timer: null, tick: 0 
 function emitAsks() { asks.tick += 1; for (const listener of asks.listeners) listener(); }
 function refreshAsks() {
   if (!asks.api || document.visibilityState === "hidden") return;
-  asks.api("/api/inbox").then((value) => { asks.items = value.items || []; emitAsks(); }).catch(() => {});
+  asks.api("/api/inbox").then((value) => { asks.items = value.items || []; forgetEnded(asks.items); emitAsks(); }).catch(() => {});
 }
 function subscribeAsks(api, listener) {
   asks.api = api;

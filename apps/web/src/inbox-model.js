@@ -14,7 +14,7 @@ export const AGENT_ASKS = {
 export const askText = (item) => (item.isUnknown ? tr("api.waitingAnswer") : item.text);
 export const RECENT_LIMIT = 20;
 
-export const agentKey = (item) => `${item.sessionId}|${item.kind}|${item.at || ""}`;
+export const agentKey = (item) => `${item.sessionId}|${item.kind}|${item.ask || item.at || ""}`;
 
 const DISMISSED_KEY = "noyau:inbox-dismissed";
 export function readDismissed() { try { return JSON.parse(localStorage.getItem(DISMISSED_KEY) || "{}"); } catch { return {}; } }
@@ -24,6 +24,15 @@ export function dismissInboxItem(items) {
   for (const item of Array.isArray(items) ? items : [items]) dismissed[agentKey(item)] = 1;
   try { localStorage.setItem(DISMISSED_KEY, JSON.stringify(Object.fromEntries(Object.entries(dismissed).slice(-300)))); } catch {}
   window.dispatchEvent(new Event("noyau:inbox-seen"));
+}
+// A state has no date: once it is over, asking the very same thing again is a new request. Call it with each list read.
+const STATE_KEY = /\|(?:prompt|limit)\|/;
+export function forgetEnded(items) {
+  const dismissed = readDismissed();
+  const open = new Set(items.map(agentKey));
+  const kept = Object.entries(dismissed).filter(([key]) => open.has(key) || !STATE_KEY.test(key));
+  if (kept.length === Object.keys(dismissed).length) return;
+  try { localStorage.setItem(DISMISSED_KEY, JSON.stringify(Object.fromEntries(kept))); } catch {}
 }
 // The agent whose live state replaces this entry; a project review is news of its own and stays until it is opened.
 export const supersededBy = (item) => (item.target?.kind === "session" && item.target.state !== "review" ? item.target.id : null);

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import React, { useEffect, useMemo, useState } from "react";
 import "./command-palette.css";
-import { AGENT_ASKS, agentKey, dismissInboxItem, readDismissed } from "./inbox-model.js";
+import { AGENT_ASKS, agentKey, dismissInboxItem, forgetEnded, readDismissed } from "./inbox-model.js";
 
 const COPILOT_KEY = "noyau:copilot-enabled";
 const COPILOT_AUTODICTATE_KEY = "noyau:copilot-autodictate";
@@ -30,7 +30,7 @@ export function useInbox(api, { interval = 20000, enabled = true } = {}) {
   useEffect(() => {
     if (!enabled) { setItems([]); return undefined; }
     let alive = true;
-    const load = () => { if (document.visibilityState !== "hidden") api("/api/inbox").then((value) => { if (alive) setItems(value.items || []); }).catch(() => {}); };
+    const load = () => { if (document.visibilityState !== "hidden") api("/api/inbox").then((value) => { if (!alive) return; forgetEnded(value.items || []); setItems(value.items || []); }).catch(() => {}); };
     load();
     const timer = setInterval(load, interval);
     const seen = () => setTick((value) => value + 1);

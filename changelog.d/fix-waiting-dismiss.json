@@ -1,0 +1,6 @@
+{
+  "kind": "patch",
+  "en": [
+    "Clearing the request of an agent that waits for you no longer hides the next requests of the same agent."
+  ]
+}

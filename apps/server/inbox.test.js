@@ -49,7 +49,7 @@ test("a question is said in its own words, and an unknown one is not guessed", (
   const colour = ["Which colour?", "❯ 1. Red", "  2. Blue", "", "Enter to select · Esc to cancel"];
   assert.equal(waitingFor(colour), "Which colour?");
   assert.equal(waitingFor([...colour, ...colour]), "Which colour?");
-  assert.deepEqual(inboxItem({ state: "waiting" }), { kind: "prompt", text: "Waiting for your answer.", isUnknown: true });
+  assert.deepEqual(inboxItem({ state: "waiting" }), { kind: "prompt", ask: "unknown", text: "Waiting for your answer.", isUnknown: true });
   assert.equal(inboxItem({ state: "waiting", panePrompt: { question: "❯ 1. Yes 2. No Which one?", options: [] } }).text, "Waiting for your answer.");
 });
 
@@ -59,4 +59,18 @@ test("a long text is cut between two words and says so, a line break stays visib
   assert.match(text, /^cp file-0 .* file-\d+…$/);
   assert.ok(text.length <= 220 && long.includes(text.slice(3, -1)));
   assert.equal(waitingFor(menu("npm test\n  rm -rf x"), [running("npm test\nrm -rf x")]), "npm test↵ rm -rf x");
+});
+
+test("each request of an agent has its own key, which its countdown does not change", () => {
+  const countdown = (left) => ["⚠ Claude Code will automatically block this", `request in ${left}, to avoid holding up an`, "unattended session"];
+  const key = (command, left, calls = []) => {
+    const lines = menu(command);
+    return inboxItem({ state: "waiting", panePrompt: parsePanePrompt([...lines.slice(0, 2), ...countdown(left), ...lines.slice(2)].join("\n")), calls }).ask;
+  };
+  for (const calls of [[], [running("npm test"), running("npm run wipe")]]) {
+    assert.equal(key("npm test", "1:38", calls), key("npm test", "59s", calls));
+    assert.notEqual(key("npm test", "1:38", calls), key("npm run wipe", "1:38", calls));
+  }
+  const question = (text) => inboxItem({ state: "waiting", panePrompt: parsePanePrompt(`${text}\n❯ 1. Red\n  2. Blue\n\nEnter to select · Esc to cancel`) }).ask;
+  assert.notEqual(question("Which colour?"), question("Which door?"));
 });

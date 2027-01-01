@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import test from "node:test";
 import assert from "node:assert/strict";
-import { agentKey, inboxSections, levelOf } from "./inbox-model.js";
+import { agentKey, dismissInboxItem, forgetEnded, inboxSections, levelOf, readDismissed } from "./inbox-model.js";
 
 const ask = { sessionId: "s-nova", kind: "question", at: "t1" };
 const reply = { sessionId: "s-atlas", kind: "reply", at: "t2" };
@@ -30,4 +30,24 @@ test("entries written before levels: agent news and shares are results", () => {
   assert.equal(levelOf({ kind: "agent" }), "info");
   assert.equal(levelOf({ kind: "share" }), "info");
   assert.equal(levelOf({ kind: "reminder" }), "action");
+});
+
+test("clearing one permission never hides the agent's next one, nor the same one asked again", (t) => {
+  const saved = new Map();
+  globalThis.localStorage = { getItem: (key) => saved.get(key) ?? null, setItem: (key, value) => saved.set(key, value) };
+  globalThis.window = new EventTarget();
+  t.after(() => { delete globalThis.localStorage; delete globalThis.window; });
+  const asks = (ask) => ({ sessionId: "s-nova", kind: "prompt", ask });
+  const shown = (...agents) => inboxSections({ agents, dismissed: readDismissed() }).needs.length;
+  // Cleared with an older version: one key for every permission of the agent.
+  localStorage.setItem("noyau:inbox-dismissed", JSON.stringify({ "s-nova|prompt|": 1 }));
+  assert.equal(shown(asks("call:a")), 1);
+  dismissInboxItem([asks("call:a"), ask]);
+  forgetEnded([asks("call:a")]);
+  assert.equal(shown(asks("call:a")), 0);
+  assert.equal(shown(asks("call:b")), 1);
+  forgetEnded([asks("call:b")]);
+  assert.equal(shown(asks("call:a")), 1);
+  // A dated request keeps its own answer.
+  assert.deepEqual(Object.keys(readDismissed()), [agentKey(ask)]);
 });
