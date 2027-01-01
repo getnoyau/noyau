@@ -236,7 +236,7 @@ for (const viewport of VIEWPORTS.slice(0, 1)) {
 test("on a phone, pins, screen control, a manager and a mission leave one bar, and Stop is two taps away", async ({ browser }) => {
   const context = await browser.newContext({ baseURL: test.info().project.use.baseURL, serviceWorkers: "block", locale: "en-US", viewport: { width: 360, height: 780 }, hasTouch: true, isMobile: true });
   const page = await context.newPage();
-  const server = await openBusyThread(page);
+  const server = await openBusyThread(page, { screen: { pendingStop: { label: "click at 640, 320" } } });
   const sign = page.locator(".terminal-toolbar").getByTestId("screen-control-sign");
   await expect(sign).toBeVisible();
   await expect(page.getByTestId("thread-head-line")).toContainText("Next review in 23 hours");
@@ -245,7 +245,15 @@ test("on a phone, pins, screen control, a manager and a mission leave one bar, a
   expect(bandsPx).toBeLessThanOrEqual(1);
   expect(await auditUi(page, { scope: ".terminal-toolbar", touchMin: 44 })).toEqual([]);
   await sign.tap();
+  const stopAction = page.getByTestId("screen-control-stop-action");
   await expect(page.getByTestId("screen-control-plan").getByRole("listitem")).toHaveCount(3);
+  expect((await stopAction.boundingBox()).height).toBeGreaterThanOrEqual(56);
+  expect(await stopAction.evaluate((button) => button.parentElement.firstElementChild === button)).toBe(true);
+  expect(await auditUi(page, { scope: "[role=dialog]", touchMin: 44 })).toEqual([]);
+  await page.screenshot({ path: shotPath("phone-stop-action.png"), animations: "disabled" });
+  await stopAction.tap();
+  await expect(stopAction).toHaveCount(0);
+  expect(server.stoppedActions).toBe(1);
   await page.getByRole("dialog").getByRole("button", { name: "Stop", exact: true }).tap();
   await expect(sign).toHaveCount(0);
   expect(server.stops).toBe(1);

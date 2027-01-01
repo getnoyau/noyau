@@ -64,8 +64,10 @@
 .nyds-sheet-last > strong { font-weight: var(--ny-weight-medium); overflow-wrap: anywhere; }
 .nyds-sheet-actions { display: flex; flex-wrap: wrap; gap: var(--ny-space-2); }
 .nyds-sheet-actions > * { flex: 1 1 8rem; }
-.nyds-sheet .nyds-mode, .nyds-sheet .nyds-sheet-stop { width: 100%; }
+.nyds-sheet .nyds-sheet-mode, .nyds-sheet .nyds-sheet-stop { width: 100%; }
 .nyds-sheet .nyds-sheet-stop { height: 3rem; }
+/* Three seconds to reach it: first in the sheet, and the largest target there. */
+.nyds-sheet .nyds-sheet-stop-action { flex: none; width: 100%; height: 4rem; font-size: var(--ny-text-md); }
 /* Opened: one quiet line. The chevron keeps the pill's place for its own, at the start. */
 .nyds-banner.nyds-strip { flex-wrap: nowrap; gap: var(--ny-space-1); padding: var(--ny-space-1); }
 .nyds-banner.nyds-strip[data-controller] { max-width: min(960px, calc(100vw - 24px)); }

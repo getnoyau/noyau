@@ -2,23 +2,29 @@
 // How closely the founder follows an agent on the screen: the conversation's mode, the action about to run, and its Stop.
 import React from "react";
 import { tr } from "../i18n.js";
+import { MenuSelect } from "../shell/menu-select.jsx";
 import { askUnattended } from "./unattended.jsx";
 
 const UNATTENDED = "unattended";
 
 // agent ({ sessionId, name, onDone }, or { reach, onDone } for the default mode): "Full autonomy" opens its own confirmation.
-export function ModeSelect({ mode, isBusy, onChange, agent, label = tr("screenControl.mode"), testId = "screen-control-mode" }) {
+export function ModeSelect({ mode, isBusy, onChange, agent, label = tr("screenControl.mode"), testId = "screen-control-mode", isInSheet = false }) {
+  const options = [
+    { value: "supervised", label: tr("screenControl.modeSupervised") },
+    { value: "autonomous", label: tr("screenControl.modeAutonomous") },
+    { value: UNATTENDED, label: tr("screenControl.modeUnattended") },
+  ];
+  const pick = (picked) => (picked === UNATTENDED ? askUnattended(agent) : onChange(picked));
+  if (isInSheet) return <MenuSelect className="nyds-sheet-mode" label={label} value={mode || "supervised"} options={options} disabled={isBusy} onChange={pick} />;
   return (
-    <select className="nyds-mode" value={mode || "supervised"} disabled={isBusy} onChange={(event) => (event.target.value === UNATTENDED ? askUnattended(agent) : onChange(event.target.value))} aria-label={label} title={tr("screenControl.modeHint")} data-testid={testId}>
-      <option value="supervised">{tr("screenControl.modeSupervised")}</option>
-      <option value="autonomous">{tr("screenControl.modeAutonomous")}</option>
-      <option value={UNATTENDED}>{tr("screenControl.modeUnattended")}</option>
+    <select className="nyds-mode" value={mode || "supervised"} disabled={isBusy} onChange={(event) => pick(event.target.value)} aria-label={label} title={tr("screenControl.modeHint")} data-testid={testId}>
+      {options.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
     </select>
   );
 }
 
-export function StopActionButton({ isBusy, onStop }) {
-  return <button type="button" className="ny-btn ny-btn--danger" disabled={isBusy} onClick={onStop} data-testid="screen-control-stop-action">{tr("screenControl.stopAction")}</button>;
+export function StopActionButton({ isBusy, onStop, className = "" }) {
+  return <button type="button" className={`ny-btn ny-btn--danger ${className}`.trim()} disabled={isBusy} onClick={onStop} data-testid="screen-control-stop-action">{tr("screenControl.stopAction")}</button>;
 }
 
 // One line: the action about to run, else where the plan stands. Autonomous has neither, and "Full autonomy" says when it ends.

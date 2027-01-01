@@ -44,9 +44,9 @@ export function PhoneScreenSheet({ api, active, title, error, isBusy, onClose, o
     <BottomSheet open onClose={onClose} title={title} className="nyds-sheet" footer={
       <ModalButton variant="danger" className="nyds-sheet-stop" disabled={isBusy} title={tr("screenControl.stopHint", stopKeyName())} onClick={onStop} data-testid="screen-control-banner-stop"><AppIcon name="stop" size={16} /><span>{tr("screenControl.stop")}</span></ModalButton>
     }>
+      {active.pendingStop && <StopActionButton className="nyds-sheet-stop-action" isBusy={isBusy} onStop={onStopAction} />}
       {error && <p className="nyds-sheet-error" role="alert">{error}</p>}
       {isAgentDriving && <p className={`nyds-sheet-status${active.unattended ? " is-unattended" : ""}`} role="status" data-testid="screen-control-next">{supervisionLine(active)}</p>}
-      {active.pendingStop && <StopActionButton isBusy={isBusy} onStop={onStopAction} />}
       {steps.length > 0 && <section className="nyds-sheet-plan" aria-label={tr("screenControl.plan")} data-testid="screen-control-plan">
         <h3>{tr("screenControl.plan")}</h3>
         <ol>{steps.map((step, index) => <li key={index}>{step}</li>)}</ol>
@@ -56,7 +56,7 @@ export function PhoneScreenSheet({ api, active, title, error, isBusy, onClose, o
         <Button size="lg" icon={<AppIcon name="eye" size={16} />} onClick={onWatch} data-testid="screen-control-banner-open">{tr("screenControl.watchScreen")}</Button>
         <Button size="lg" busy={isBusy} onClick={onControl} data-testid="screen-control-banner-control">{tr(isAgentDriving ? "screenControl.takeBack" : "screenControl.giveBack")}</Button>
       </div>
-      <ModeSelect mode={active.mode} agent={{ sessionId: active.sessionId, name: active.name, onDone: onUnattended }} isBusy={isBusy} onChange={onMode} />
+      <ModeSelect mode={active.mode} agent={{ sessionId: active.sessionId, name: active.name, onDone: onUnattended }} isBusy={isBusy} onChange={onMode} isInSheet />
     </BottomSheet>
   );
 }
