@@ -35,8 +35,10 @@ const WORKERS = Number(process.env.NOYAU_SUITES_WORKERS) || 16;
 const PARTS = Number(process.env.NOYAU_SUITES_PARTS) || 1;
 // A selection of specs gets one pass per this many files, never more than the full e2e.
 const SPECS_PER_PART = 120;
-// The tests of the tree and of its export each take this many files at once, beside the specs. Mostly waiting: more of them than processors left.
-const UNIT_WORKERS = Number(process.env.NOYAU_SUITES_UNIT_WORKERS) || 8;
+// Test files at once: the tree's run beside the checks, before the specs; the export's beside the specs, on what they leave.
+// Everything at once took the 10 GB machine down to 289 MB and made ten specs fail (2027-01-01).
+const UNIT_WORKERS = Number(process.env.NOYAU_SUITES_UNIT_WORKERS) || 12;
+const EXPORT_WORKERS = Number(process.env.NOYAU_SUITES_EXPORT_WORKERS) || 3;
 const MEMORY_SAMPLE_MS = 2000;
 const OTHER_RUNS_SAMPLE_MS = 10_000;
 const RUN_PROGRAMS = /^(node|npm|npx|chrom|firefox|webkit|esbuild)/i;
@@ -145,15 +147,15 @@ async function install(log) {
 
 const tellRed = (log, failures) => process.stdout.write(`${RED_PREFIX}${JSON.stringify({ step: path.basename(log, ".txt").replace(/-\d+$/, ""), failures, logDir: path.dirname(log) })}\n`);
 
-async function runUnit({ cwd, log, only = [] }) {
-  // The two runs of a gate go side by side: without this, run-tests.mjs makes one wait for the other.
-  const code = await run(["npm", "test", "--", `--test-concurrency=${UNIT_WORKERS}`, ...only], { cwd, log, env: { NOYAU_TEST_QUEUE: "0" } });
+async function runUnit({ cwd, log, workers, only = [] }) {
+  // The machine is this run's alone: no queue.
+  const code = await run(["npm", "test", "--", `--test-concurrency=${workers}`, ...only], { cwd, log, env: { NOYAU_TEST_QUEUE: "0" } });
   const tap = fs.readFileSync(log, "utf8");
   const parsed = parseTap(tap);
   if (code === 0) return { ok: true, counts: parsed.counts, failures: [] };
   const files = failedTestFiles(tap, cwd);
   if (!only.length && files.length && files.length <= MAX_RERUN_TESTS) {
-    const again = await runUnit({ cwd, log: log.replace(/\.txt$/, "-rerun.txt"), only: files });
+    const again = await runUnit({ cwd, workers, log: log.replace(/\.txt$/, "-rerun.txt"), only: files });
     if (again.ok) return { ok: true, counts: parsed.counts, failures: [], flaky: parsed.failures };
     if (again.failures.length) tellRed(log, again.failures);
     return { ok: false, counts: parsed.counts, failures: again.failures.length ? again.failures : parsed.failures, isConfirmed: again.failures.length > 0 };
@@ -317,7 +319,8 @@ function findProven(tested, names, problemOf) {
 // only and onlySpecs: the steps and spec files to repeat on main, to tell a broken main from a broken branch.
 // proofBranches: this run makes a proof for them. canReuse: a proof of the same tree may stand for the unit, e2e and site passes.
 // fullReason: why the caller wants all of them in any case, for the verdict.
-// Once built, everything starts together (founder, 2027-01-01: five minutes for a version). A red step stops none of those under way, so one run names all that is red.
+// Two waves, each side by side (founder, 2027-01-01: five minutes for a version): checks and unit tests, then the specs with the export's tests.
+// A red step stops nothing but a failed build does, so one run names all that is red.
 async function gate({ sha, base, isFailFast = false, only = null, onlySpecs = null, proofBranches = null, canReuse = false, fullReason = null }, runDir) {
   const steps = [];
   const order = [];
@@ -353,7 +356,7 @@ async function gate({ sha, base, isFailFast = false, only = null, onlySpecs = nu
   const tested = readTested(sha, base, specs);
   if (tested) tested.exported = exported;
   const isReuseAllowed = canReuse && !fullReason;
-  const runUnits = { unit: (log) => runUnit({ cwd: WORK, log }), export: () => runUnit({ cwd: EXPORT, log: path.join(runDir, "export-unit.txt") }) };
+  const runUnits = { unit: (log) => runUnit({ cwd: WORK, log, workers: UNIT_WORKERS }), export: () => runUnit({ cwd: EXPORT, log: path.join(runDir, "export-unit.txt"), workers: EXPORT_WORKERS }) };
   const startUnits = (name) => {
     const provenUnits = isReuseAllowed ? findProven(tested, [name], (proof) => unitReuseProblem(proof, tested, name)) : { problem: fullReason };
     if (provenUnits.problem) console.error(`${name} tests run: ${provenUnits.problem}`);
@@ -366,10 +369,13 @@ async function gate({ sha, base, isFailFast = false, only = null, onlySpecs = nu
   if (tested) tested.releases = releases?.digest ?? null;
   const provenSite = !isSiteTested ? {} : isReuseAllowed ? findProven(tested, ["site-build", "site"], siteReuseProblem) : { problem: fullReason };
   if (provenSite.problem) console.error(`the site is built and tested: ${provenSite.problem}`);
-  const alongside = Promise.all([
+  await Promise.all([
     step("checks", (log) => runChecks(CHECKS, { cwd: WORK, log })),
     ...(isExported ? [step("export-checks", (log) => runChecks(EXPORT_CHECKS, { cwd: EXPORT, log }))] : []),
-    ...UNIT_STEPS.filter((name) => name !== "export" || isExported).map(startUnits),
+    startUnits("unit"),
+  ]);
+  const alongside = Promise.all([
+    ...(isExported ? [startUnits("export")] : []),
     ...(isSiteTested ? [step("site-build", (log) => provenSite.steps?.["site-build"] ?? run(["npm", "run", "build:site"], { cwd: WORK, log, env: releases ? { NOYAU_RELEASES_FILE: releases.file } : {} }))] : []),
   ]);
   const app = appSpecs.length ? step("e2e", () => proven.steps?.e2e ?? runAppSpecs({ alongside, name: "e2e", specs: appSpecs, runDir, quarantine })) : null;

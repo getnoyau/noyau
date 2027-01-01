@@ -25,9 +25,9 @@ export const isStoppedBy = (failed, name) => stageOf(failed) < stageOf(name);
 // Seconds a version may take on the test machine (founder, 2027-01-01). Past one of them, remove or shorten tests: never more workers than the memory holds.
 export const BUDGET_S = { total: 300, "build, checks and unit tests": 90, "screen tests": 180 };
 const durationOf = (steps, names) => Math.max(0, ...steps.filter(({ name }) => names.includes(name)).map((step) => step.durationMs));
-/** The limits a run went past, in words. The build comes first, then its group runs side by side: its longest step counts. */
+/** The limits a run went past, in words. After the build each group runs side by side: its longest step counts. The export's tests run beside the screen tests. */
 export function overBudget(steps, totalMs) {
-  const spent = { total: totalMs, "build, checks and unit tests": durationOf(steps, ["build"]) + durationOf(steps, [...CHEAP_STEPS, ...UNIT_STEPS]), "screen tests": durationOf(steps, ["e2e"]) };
+  const spent = { total: totalMs, "build, checks and unit tests": durationOf(steps, ["build"]) + durationOf(steps, [...CHEAP_STEPS, "unit"]), "screen tests": durationOf(steps, ["export", "site-build", "e2e"]) };
   return Object.entries(BUDGET_S).filter(([name, limit]) => spent[name] > limit * 1000).map(([name, limit]) => `${name}: ${Math.round(spent[name] / 1000)} s, limit ${limit} s`);
 }
 export const PROOF_MAX_AGE_MS = 24 * 3_600_000;

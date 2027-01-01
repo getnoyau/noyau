@@ -13,7 +13,7 @@ const SKIPPED = new Set(["node_modules", "dist", "build", "vendor"]);
 // What these files hold besides: how many mentions, and the text that makes them safe, which must stay.
 const KNOWN = {
   "apps/server/agent-guardrails.js": { count: 1, safe: '"Bash(tmux kill-server:*)"' },
-  "apps/server/agent-guardrails.test.js": { count: 2, safe: "permissions.deny.includes" },
+  "apps/server/agent-guardrails.test.js": { count: 1, safe: 'for (const command of ["rm -rf /"' },
   "apps/server/command-guard.js": { count: 1, safe: 'if (!args.includes("kill-server")) return null;' },
   "apps/server/command-guard.test.js": { count: 7, safe: "tmux -L test kill-server" },
   "apps/server/tmux.js": { count: 1, safe: '"kill-server"].includes(args[0])' },
