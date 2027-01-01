@@ -62,8 +62,10 @@
 .nycl.ny-sidebar .nycl-list .lane-attention { margin-bottom: var(--ny-space-3); }
 .nycl.ny-sidebar .nycl-list .ny-group-head { padding-inline: var(--ny-space-2); }
 .nycl.ny-sidebar .nycl-list .ny-group-head .sidebar-group-name { font-size: var(--ny-text-sm); color: var(--ny-text); }
-.nycl.ny-sidebar .nycl-list .ny-group-head .sidebar-group-chevron { order: 5; opacity: 0; }
-.nycl.ny-sidebar .nycl-list details:not([open]) > .ny-group-head .sidebar-group-chevron, .nycl.ny-sidebar .nycl-list .ny-group-head:is(:hover, :focus-visible) .sidebar-group-chevron { opacity: 1; }
+/* The arrow always says whether a project is open or closed, at the end of its line; the map actions stay before it. */
+.nycl.ny-sidebar .nycl-list summary .sidebar-group-chevron { color: var(--ny-text-muted); }
+.nycl.ny-sidebar .nycl-list .ny-group-head .sidebar-group-chevron { order: 5; }
+.nycl.ny-sidebar .nycl-list .sidebar-agent-group > .sidebar-map-actions { right: var(--ny-space-6); }
 .nycl.ny-sidebar .nycl-list details[open] > .ny-group-head .sidebar-group-meta { visibility: hidden; }
 .nycl.ny-sidebar .nycl-list .ny-thread .ny-state-dot { flex: none; margin: 0 calc(var(--ny-space-1) / 2); }
 .nycl.ny-sidebar .nycl-list .ny-thread.available .ny-state-dot:not(.done) { visibility: hidden; }

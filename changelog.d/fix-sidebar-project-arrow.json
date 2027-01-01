@@ -1,0 +1,6 @@
+{
+  "kind": "patch",
+  "en": [
+    "In the sidebar, each project now always shows its arrow: down when the project is open, right when it is closed."
+  ]
+}
