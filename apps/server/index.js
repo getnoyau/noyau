@@ -856,12 +856,12 @@ await applyCoreAgent();
 // Both are only refreshed once the server has started, after engineUpdates and quotaNotifier exist.
 const claudeCliVersion = () => engineUpdates.view("claude")?.installed;
 const notifyLimitResets = (name, left) => quotaNotifier.notifyLimitResets({ name, left });
-const claudeQuota = new ClaudeQuotaService({ store: providerState, cliVersion: claudeCliVersion, onLimitResetsGained: (left) => notifyLimitResets("Primary account", left) });
+const claudeQuota = new ClaudeQuotaService({ store: providerState, signIn: () => claudeAccountQuotas.signIn("primary"), running: async () => (await claudeAgentsOn(null).catch(() => [])).length > 0, command: () => [claudeAccounts.binary || "claude"], cliVersion: claudeCliVersion, onLimitResetsGained: (left) => notifyLimitResets("Primary account", left) });
 const claudeAccountQuotas = new ClaudeAccountQuotas({ accounts: claudeAccounts, store: providerState, primaryQuota: claudeQuota, accountInUse: claudeAccountInUse, accountRunning: async (id) => (await claudeAgentsOn(id).catch(() => [])).length > 0, cliVersion: claudeCliVersion, command: () => [claudeAccounts.binary || "claude"], onLimitResetsGained: notifyLimitResets });
 // Live agents of an account, sandboxed ones included.
 async function claudeAgentsOn(accountId) {
   const live = new Set((await tmux.list()).map((session) => session.id));
-  return Object.entries(store.all()).filter(([id, entry]) => entry?.assistant === "claude" && entry.claudeAccountId === accountId && live.has(id)).map(([id, entry]) => ({ ...entry, id }));
+  return Object.entries(store.all()).filter(([id, entry]) => entry?.assistant === "claude" && (entry.claudeAccountId || null) === accountId && live.has(id)).map(([id, entry]) => ({ ...entry, id }));
 }
 // Token renewal leaves alone an account a non-sandboxed agent runs on, or one a switch is moving to; unknown counts as in use.
 // Sandboxed agents (members', or isolated ones) only read the credential mirror and cannot renew the host file themselves.

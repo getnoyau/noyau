@@ -20,7 +20,7 @@ const USAGE_URL = "https://api.anthropic.com/api/oauth/usage?cedar_ember=1&skip_
 const MESSAGES_URL = "https://api.anthropic.com/v1/messages";
 const FALLBACK_CLI_VERSION = "2.1.0";
 const REQUEST_TIMEOUT_MS = 8000;
-// A long-lived token's quota is read by running Claude Code once (claude-quota-cli.js). Under a running agent: every
+// A long-lived token's quota, and that of a sign-in without a file, is read by running Claude Code once (claude-quota-cli.js). Under a running agent: every
 // 10 min, with room for timer drift. Looked at on a screen: past 10 min. To choose an idle account: at most hourly.
 const BUSY_MAX_AGE = 9 * 60_000;
 const LOOKED_MAX_AGE = 10 * 60_000;
@@ -66,12 +66,16 @@ export class ClaudeQuotaService {
   // setupDir: account folder that may hold a long-lived token, which then wins over credentialsFile.
   // running: whether an agent, of any kind, runs on the account.
   // renew: has Claude Code itself renew an expired access token; canRenew says the account is idle.
-  // readQuota: how a long-lived token's figures are read; command: the Claude Code to run for it.
-  constructor({ setupDir = null, store, credentialsFile = PRIMARY_CREDENTIALS, profileFile = null, fetchImpl = fetch, interval = 5 * 60 * 1000, storeKey = "claude", renew = null, canRenew = async () => true, running = async () => true, now = () => Date.now(), log = console, cliVersion = () => null, onLimitResetsGained = null, command = () => ["claude"], readQuota = readClaudeQuota }) {
+  // readQuota: how Claude Code is run for the figures; command: the Claude Code to run for it.
+  // signIn: what Claude Code last said of the account, { connected, unchecked, loginExpiresAt } (ClaudeAccounts.inspect).
+  constructor({ setupDir = null, store, credentialsFile = PRIMARY_CREDENTIALS, profileFile = null, fetchImpl = fetch, interval = 5 * 60 * 1000, storeKey = "claude", renew = null, canRenew = async () => true, running = async () => true, now = () => Date.now(), log = console, cliVersion = () => null, onLimitResetsGained = null, command = () => ["claude"], readQuota = readClaudeQuota, signIn = async () => null }) {
     this.setupDir = setupDir;
+    this.signIn = signIn;
     this.store = store;
     const credentialsPath = credentialsFile instanceof URL ? fileURLToPath(credentialsFile) : String(credentialsFile);
-    this.profileFile = profileFile || (path.resolve(credentialsPath) === PRIMARY_CREDENTIALS ? path.join(os.homedir(), ".claude.json") : path.join(path.dirname(credentialsPath), ".claude.json"));
+    this.folder = setupDir || path.dirname(credentialsPath);
+    this.isDefaultFolder = path.resolve(credentialsPath) === PRIMARY_CREDENTIALS;
+    this.profileFile = profileFile || (this.isDefaultFolder ? path.join(os.homedir(), ".claude.json") : path.join(path.dirname(credentialsPath), ".claude.json"));
     this.storeKey = storeKey;
     this.credentialsFile = credentialsFile;
     this.fetch = fetchImpl;
@@ -84,7 +88,8 @@ export class ClaudeQuotaService {
     this.throttledUntil = 0;
     this.throttles = 0;
     this.reading = null;
-    this.readToken = null;
+    this.readFor = null;
+    this.asking = null;
     this.refusedAt = 0;
     this.failures = 0;
     this.failedAt = 0;
@@ -130,13 +135,8 @@ export class ClaudeQuotaService {
   // choosing: an account is being chosen now, so an idle one may be measured too. looked: a screen shows the quota.
   // forced: the refresh button.
   async refresh({ choosing = false, looked = false, forced = false } = {}) {
-    let credentials;
-    try {
-      credentials = await this.credentials();
-    } catch {
-      await this.store.set(this.storeKey, { status: "loggedOut", updatedAt: new Date().toISOString() });
-      return;
-    }
+    const credentials = await this.credentials().catch(() => null);
+    if (!credentials?.claudeAiOauth?.accessToken && !credentials?.claudeAiOauth?.refreshToken) return this.refreshWithoutFile({ choosing, looked, forced });
     // Only a long-lived token is read for whoever looks: the usage endpoint of an ordinary sign-in keeps its own pace.
     if (looked && !credentials.longLived) return this.store.get(this.storeKey);
     const renewal = await this.renewIfExpired(credentials.claudeAiOauth);
@@ -145,16 +145,28 @@ export class ClaudeQuotaService {
     this.loginExpired = Boolean(renewal.expired && renewal.final);
     if (this.loginExpired) return this.store.get(this.storeKey);
     const token = oauth?.accessToken;
-    if (!token && !oauth?.refreshToken) {
-      await this.store.set(this.storeKey, { status: "loggedOut", updatedAt: new Date().toISOString() });
-      return;
-    }
     if (!token) return this.store.get(this.storeKey);
     // The usage endpoint refuses a long-lived token's scope: its figures come from Claude Code.
-    if (credentials.longLived) return this.readLongLived(token, { choosing, looked, forced });
+    if (credentials.longLived) return this.readByClaude(token, token, { choosing, looked, forced });
     if (renewal.renewed) this.throttledUntil = 0;
     if (this.now() < this.throttledUntil) return this.store.get(this.storeKey);
+    // One request at a time, shared by every caller.
+    this.asking ||= this.askUsage(token, oauth).finally(() => { this.asking = null; });
+    return this.asking;
+  }
 
+  // On a Mac, Claude Code may keep the sign-in in the Keychain. No usable file is therefore not "signed out": only Claude
+  // Code says that, and without its answer the last reading stays. The Keychain is never read here: it would open a window.
+  async refreshWithoutFile(options) {
+    const signIn = await Promise.resolve(this.signIn()).catch(() => null);
+    const previous = this.store.get(this.storeKey);
+    if (!signIn || signIn.unchecked) return previous;
+    if (signIn.connected) return this.readByClaude(null, `signed in until ${signIn.loginExpiresAt || "unknown"}`, options);
+    this.readFor = null;
+    if (previous?.status !== "loggedOut") await this.store.set(this.storeKey, { status: "loggedOut", updatedAt: new Date(this.now()).toISOString() });
+  }
+
+  async askUsage(token, oauth) {
     const response = await this.fetch(USAGE_URL, { headers: oauthHeaders(token, this.cliVersion()), signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
     if (response.ok) {
       this.throttles = 0;
@@ -190,7 +202,7 @@ export class ClaudeQuotaService {
     throw new Error(`Claude quota check: HTTP ${response.status}`);
   }
 
-  // Only a reconnection helps: an ordinary sign-in past renewal, or a long-lived token refused by the last read. An
+  // Only a reconnection helps: an ordinary sign-in past renewal, or one refused by the last read. An
   // agent's status line that reported figures since then shows the token works.
   get tokenExpired() {
     return this.loginExpired || (Boolean(this.refusedAt) && !this.reportedSinceRefusal());
@@ -224,9 +236,10 @@ export class ClaudeQuotaService {
     return renewed || this.now() - readAt >= maxAge;
   }
 
-  async readLongLived(token, { choosing, looked, forced }) {
+  // token: null for a sign-in that only Claude Code can read. signInKey: changes with each new sign-in.
+  async readByClaude(token, signInKey, { choosing, looked, forced }) {
     // A new sign-in starts over.
-    if (token !== this.readToken) Object.assign(this, { readToken: token, refusedAt: 0, failures: 0, failedAt: 0, retryAt: 0 });
+    if (signInKey !== this.readFor) Object.assign(this, { readFor: signInKey, refusedAt: 0, failures: 0, failedAt: 0, retryAt: 0 });
     if (this.refusedAt && this.reportedSinceRefusal()) Object.assign(this, { refusedAt: 0, failures: 0, retryAt: 0 });
     const previous = this.store.get(this.storeKey);
     if (!forced && (this.now() < this.retryAt || !(await this.isDue({ choosing, looked })))) return previous;
@@ -236,7 +249,7 @@ export class ClaudeQuotaService {
   }
 
   async readNow(token) {
-    const result = await this.readQuota(this.setupDir, token, { command: this.command() }).catch(() => ({ status: "failed", reason: "unreadable" }));
+    const result = await this.readQuota(this.folder, token, { command: this.command(), isDefaultFolder: this.isDefaultFolder }).catch(() => ({ status: "failed", reason: "unreadable" }));
     if (result.status === "ok") {
       Object.assign(this, { refusedAt: 0, failures: 0, failedAt: 0, retryAt: 0, failure: null });
       const reading = { ...result.quota, source: "usage-live", updatedAt: new Date(this.now()).toISOString() };

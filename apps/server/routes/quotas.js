@@ -22,7 +22,7 @@ export function quotaRoutes({ antigravityQuota, claudeAccountQuotas, claudeQuota
 
   router.post("/api/quotas/refresh", async (request, response, next) => {
     try {
-      const entries = [["claude", claudeQuota.refresh()], ["antigravity", antigravityQuota.refresh()], ["codex", codexQuota.refresh()]];
+      const entries = [["claude", claudeQuota.refresh({ forced: true })], ["antigravity", antigravityQuota.refresh()], ["codex", codexQuota.refresh()]];
       if (request.profile.id === primaryProfileId) entries.push(["claudeAccounts", claudeAccountQuotas.refresh({ forced: true })]);
       const settled = await Promise.allSettled(entries.map(([, promise]) => promise));
       const refreshed = Object.fromEntries(settled.map((result, index) => {

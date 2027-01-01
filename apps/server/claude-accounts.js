@@ -281,8 +281,10 @@ export class ClaudeAccounts {
     if (!id) delete env.CLAUDE_CONFIG_DIR;
     for (const key of CLAUDE_ACCOUNT_PROVIDER_ENV) delete env[key];
     try {
-      const { stdout } = await this.run(this.binary, ["auth", "status", "--json"], { env, timeout: 10_000, maxBuffer: 64 * 1024 });
+      // Signed out, Claude Code answers too, with exit code 1. Without an answer nothing is known: "unchecked".
+      const { stdout } = await this.run(this.binary, ["auth", "status", "--json"], { env, timeout: 10_000, maxBuffer: 64 * 1024 }).catch((error) => error);
       const status = JSON.parse(stdout);
+      if (typeof status?.loggedIn !== "boolean") throw new Error("Claude Code did not say whether it is signed in.");
       const connected = status.loggedIn === true && status.authMethod === "claude.ai";
       const email = typeof status.email === "string" ? status.email.trim().toLowerCase() : "";
       const organization = typeof status.orgId === "string" ? status.orgId.trim() : "";
@@ -292,7 +294,7 @@ export class ClaudeAccounts {
       const nameMatchesEmail = connected && this.namedAfter(id, email);
       const loginExpiresAt = connected ? Date.parse(status.loginExpiresAt || "") : NaN;
       return { connected, identity, ...(nameMatchesEmail ? { nameMatchesEmail: true } : {}), plan: connected ? claudeAccountPlan(status, profile) : null, ...(Number.isFinite(loginExpiresAt) ? { loginExpiresAt } : {}), ...(!connected && await this.sessionErased(id) ? { sessionLost: true } : {}) };
-    } catch { return { connected: false, identity: null, plan: null, ...(await this.sessionErased(id) ? { sessionLost: true } : {}) }; }
+    } catch { return { connected: false, unchecked: true, identity: null, plan: null, ...(await this.sessionErased(id) ? { sessionLost: true } : {}) }; }
   }
 
   namedAfter(id, email) {
