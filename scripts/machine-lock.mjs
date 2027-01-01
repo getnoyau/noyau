@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Who runs when on the test machine. Without it, an agent's full npm test ran in the middle of a proof and took the memory its browsers needed.
 // - Heavy runs (npm test, build, install, Playwright, smoke.mjs, and any shell script, which can hide one): one at a time, first come first served.
+// - Batch runs, heavy ones that the batch being landed waits for: before the other heavy runs, after a proof.
 // - Light runs, declared by their author: beside a heavy one, LIGHT_SLOTS at a time, while enough memory is free.
 // - The integrator's proofs and gates: before every waiting run, and alone.
 // - Anything else (reading a file, copying screenshots) never waits.
@@ -9,6 +10,7 @@
 const SUITE = "~/.suite.lock"; // the machine itself, also taken by the automatic suites
 const PROOF = "~/.suite-proof.lock"; // held by a proof from the moment it waits: nothing new starts until it ends
 const TURN = "~/.suite-turn.lock"; // the first heavy run in line: the only one that competes with a proof
+const BATCH = "~/.suite-batch.lock"; // held by a batch run from the moment it waits until it starts
 const LIGHT_TURN = "~/.suite-light-turn.lock";
 const lightSlot = (slot) => `~/.suite-light-${slot}.lock`;
 const LIGHT_SLOTS = 2;
@@ -152,11 +154,44 @@ function workersOf(args) {
   return at < 0 ? null : Number(args[at].includes("=") ? args[at].split("=")[1] : args[at + 1]);
 }
 
+const UNIT_TEST_FILE = /^[\w@./~-]+\.test\.[cm]?js$/;
+const isNpmTest = (words) => ["test", "t"].includes(words[0]) || (/^run(-script)?$/.test(words[0]) && words[1] === "test");
+
+// Why these arguments of npm test or node --test are not a few named files, or null. Each file is a process: two at once at most.
+function unitProblem(args) {
+  const words = [];
+  for (let i = 0; i < args.length; i += 1) {
+    if (/^\d*[<>]+$/.test(args[i])) i += 1;
+    else if (!/^\d*[<>]/.test(args[i])) words.push(args[i]);
+  }
+  const files = words.filter((word) => !word.startsWith("-"));
+  if (!files.length || !files.every((file) => UNIT_TEST_FILE.test(file))) return "unit tests need their files named one by one (a.test.js), never the whole npm test";
+  const limits = words.filter((word) => word.startsWith("--test-concurrency")).map((word) => Number(word.split("=")[1]));
+  const isLimited = limits.length ? limits.every((limit) => limit >= 1 && limit <= LIGHT_MAX_WORKERS) : files.length <= LIGHT_MAX_WORKERS;
+  return isLimited ? null : `more than ${LIGHT_MAX_WORKERS} unit test files need --test-concurrency=1 or --test-concurrency=${LIGHT_MAX_WORKERS}`;
+}
+
+// The arguments of each node --test of a command, inside a text given to a shell too.
+const nodeTests = (script) => simpleCommands(script).flatMap((words) => {
+  if (READERS.has(baseName(words[0]))) return [];
+  const node = words.findIndex((word) => baseName(word) === "node");
+  const own = node >= 0 && words.indexOf("--test", node) > 0 ? [words.slice(node + 1)] : [];
+  return [...own, ...words.filter((word) => /\s/.test(word)).flatMap(nodeTests)];
+});
+
 /** Why a command declared light is not, or null. */
 export function lightProblem(script) {
+  const problems = nodeTests(script).map(unitProblem).filter(Boolean);
+  if (problems.length) return problems[0];
   for (const { tool, args } of heavyRuns(script)) {
     if (tool === "script") return "what a script file runs is not known: write its commands out";
-    if (tool === "npm") return "npm test, a build and an install are heavy";
+    if (tool === "npm") {
+      const at = args.findIndex((arg) => baseName(arg) === "run-tests.mjs");
+      const words = args.filter((arg) => !arg.startsWith("-"));
+      if (at < 0 && !isNpmTest(words)) return "a build and an install are heavy";
+      const problem = unitProblem(at < 0 ? args.slice(args.indexOf(words[0] === "run" || words[0] === "run-script" ? words[1] : words[0]) + 1) : args.slice(at + 1));
+      if (problem) return problem;
+    }
     if (tool === "playwright" && !(workersOf(args) >= 1 && workersOf(args) <= LIGHT_MAX_WORKERS)) return `Playwright needs --workers=1 or --workers=${LIGHT_MAX_WORKERS}`;
   }
   return null;
@@ -196,7 +231,7 @@ stops() {
 }
 runs() {
   set -m
-  "$@" <&0 6>&- 7>&- 9>&- &
+  "$@" <&0 6>&- 7>&- 8>&- 9>&- &
   local pid=$! start=$SECONDS
   set +m
   while kill -0 $pid 2>/dev/null; do
@@ -232,10 +267,12 @@ const NPM = `npm() {
 }
 export -f npm`;
 
-const heavyScript = `# noyau-run heavy
+const heavyScript = (kind) => `# noyau-run ${kind}
 ${COMMON}
 ${NPM}
-exec 6>>${PROOF} 7>>${TURN} 9>>${SUITE}
+exec 6>>${PROOF} 7>>${kind === "batch" ? BATCH : TURN} 9>>${SUITE}
+${kind === "batch" ? "" : `# A batch run that waits goes first, as a proof does.
+noproof() { flock -s "$@" 6 && flock -u 6 && { exec 8>>${BATCH}; flock -s "$@" 8 && flock -u 8; }; }`}
 flock -n 7 || { waits "another run holds the lock, this one waits for its turn"; inline 7; }
 if ! { noproof -n && suite -n; }; then
   waits "another run holds the lock, this one waits for its turn"
@@ -304,7 +341,10 @@ runs bash -c "$1" gate "$2"`;
 const OWN_LOCK = /\bflock\s+(?:(?:-[ox]|-w\s*\d+)\s+)*(?:~|\$HOME|\/home\/[\w-]+)\/\.suite\.lock\s+/g;
 
 /** Runs a command as a heavy one, whatever it is. */
-export const asHeavyRun = (script) => asBash(heavyScript, script.replace(OWN_LOCK, ""));
+export const asHeavyRun = (script) => asBash(heavyScript("heavy"), script.replace(OWN_LOCK, ""));
+
+/** Runs a heavy command that the batch being landed waits for: before the other heavy runs, never beside or before a proof. */
+export const asBatchRun = (script) => asBash(heavyScript("batch"), script.replace(OWN_LOCK, ""));
 
 /** Runs a command as a light one: throws when it is not. One that only reads or copies goes at once: it needs no place and no memory. */
 export function asLightRun(script) {

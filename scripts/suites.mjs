@@ -6,7 +6,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { asLightRun, withMachineLock } from "./machine-lock.mjs";
+import { asBatchRun, asLightRun, withMachineLock } from "./machine-lock.mjs";
 import { isRunning } from "./suites-vm.mjs";
 import { runTied } from "./tied-process.mjs";
 import { agentsForBranch, connectSeconds, failureKeys, formatStatusLine, formatSummary, INTEGRATE_PREFIX, MAIN_BRANCH, parseLsRemote, parseWorktreeList } from "./suites-queue.mjs";
@@ -35,10 +35,11 @@ const USAGE = `Usage: node scripts/suites.mjs <command>
   poll                   One pass: send main's head for the nightly run, report finished runs.
   watch [--interval s]   Poll forever (the ${POLL_UNIT_NAME} user unit runs this).
   enqueue <branch> [sha] Queue a branch now (sha defaults to its head on origin), integrate/* included.
-  shell [--light] '<command>'
+  shell [--light|--batch] '<command>'
                          Run a command on ${HOST_NAME}, whatever its address; stdin and stdout go through.
                          A heavy one (npm test, build, install, Playwright) waits for the machine's lock.
-                         --light: one or two Playwright workers or smoke.mjs, 10 minutes at most, beside a heavy run.
+                         --light: one or two Playwright workers, smoke.mjs or unit test files named one by one, 10 minutes at most, beside a heavy run.
+                         --batch: a heavy run that the batch being landed waits for. It goes before the other heavy ones.
   line                   What runs and what waits on ${HOST_NAME}, and since when. Answers at once.
   cancel <branch|all>    Drop a branch's queued job and stop it if it runs; all: every job.
   results [count]        Recent results as JSON.
@@ -74,10 +75,10 @@ function status(flag) {
 }
 
 async function shell(...words) {
-  const isLight = words[0] === "--light";
-  const script = (isLight ? words.slice(1) : words).join(" ");
+  const wrap = { "--light": asLightRun, "--batch": asBatchRun }[words[0]];
+  const script = (wrap ? words.slice(1) : words).join(" ");
   if (!script) throw new Error("shell needs a command");
-  process.exitCode = await runTied("ssh", [...SSH_OPTIONS, HOST, isLight ? asLightRun(script) : withMachineLock(script)]);
+  process.exitCode = await runTied("ssh", [...SSH_OPTIONS, HOST, (wrap || withMachineLock)(script)]);
 }
 
 // Never starts a machine that is stopped, never waits for the lock.

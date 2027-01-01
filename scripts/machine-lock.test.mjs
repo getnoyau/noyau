@@ -5,7 +5,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { asLightRun, asProofRun, isCopy, isHeavy, lightProblem, withMachineLock } from "./machine-lock.mjs";
+import { asBatchRun, asLightRun, asProofRun, isCopy, isHeavy, lightProblem, withMachineLock } from "./machine-lock.mjs";
 
 const HEAVY = [
   "npm test",
@@ -72,9 +72,9 @@ test("only what reads or copies files goes without the lock in suites-vm.mjs run
   for (const script of ["npm ci", "ls && npm test", "node --test a.test.js", "echo $(npm test)", "echo `npm test`", "cat run.sh | bash", "bash run.sh", "find . -name x -exec rm {} +", "tar xf a.tar --to-command=./run", "tar cf a.tar -I ./run b", "awk 'BEGIN{system(\"npm test\")}'", "cat <(npm test)", "for f in a; do ./run $f; done", "xargs ls", "./cat", "", "rm -rf ~/ci-x"]) assert.equal(isCopy(script), false, script);
 });
 
-test("a light run has one or two Playwright workers and no npm test, build or install", () => {
-  for (const script of ["npx playwright test e2e/a.spec.mjs --workers=2", "cd ~/ci-x && PW_PORT=4500 npx playwright test -j 1", "npx playwright test --workers 1 | tail -3", "node .claude/skills/verify/scripts/smoke.mjs", "ls"]) assert.equal(lightProblem(script), null, script);
-  for (const script of ["npx playwright test e2e/a.spec.mjs", "npx playwright test --workers=8", "npx playwright test --workers=50%", "npm run build && npx playwright test --workers=1", "npm ci", "bash run.sh", "npm test -- a.test.js", "npx playwright test --workers=1; npx playwright test --workers=4"]) {
+test("a light run has one or two Playwright workers, unit test files named one by one, and no build or install", () => {
+  for (const script of ["npx playwright test e2e/a.spec.mjs --workers=2", "cd ~/ci-x && PW_PORT=4500 npx playwright test -j 1", "npx playwright test --workers 1 | tail -3", "node .claude/skills/verify/scripts/smoke.mjs", "ls", "npm test -- a.test.js", "npm test -- scripts/a.test.mjs b.test.js 2>&1 | tail -5", "npm run test -- a.test.js > a.log", "cd ~/ci-x && timeout 500 npm test -- --test-concurrency=2 a.test.js b.test.js c.test.cjs", "node --test a.test.js", "node scripts/run-tests.mjs a.test.js", "bash -c 'node --test a.test.js'", "grep 'node --test' a.log"]) assert.equal(lightProblem(script), null, script);
+  for (const script of ["npx playwright test e2e/a.spec.mjs", "npx playwright test --workers=8", "npx playwright test --workers=50%", "npm run build && npx playwright test --workers=1", "npm ci", "bash run.sh", "npm test", "npm t", "npm test -- --test-concurrency=2", "npm test -- --test-concurrency=8 a.test.js", "npm test -- a.test.js b.test.js c.test.js", "npm test -- scripts", "npm test -- 'scripts/*.test.mjs'", "npm test -- $(cat list)", "npm test > a.test.js", "npm test -- a.test.js; npm test", "npm run test:all -- a.test.js", "npm run build -- a.test.js", "node --test", "bash -c 'node --test'", "timeout 60 node --test --test-concurrency=4 a.test.js", "node scripts/run-tests.mjs", "npx playwright test --workers=1; npx playwright test --workers=4"]) {
     assert.notEqual(lightProblem(script), null, script);
     assert.throws(() => asLightRun(script), /not a light run/);
   }
@@ -103,10 +103,12 @@ function fakeMachine(t) {
   setFreeMb(8000);
   const config = path.join(home, "suites.json");
   fs.writeFileSync(config, JSON.stringify({ host: "test", integrator: "nobody", sshKey: "none" }));
+  // Commands start in the home folder, as over ssh: in the repository, a skipped "npm ci" would read its own node_modules.
   const env = { ...process.env, HOME: home, PATH: `${bin}:${process.env.PATH}`, NOYAU_SUITES_CONFIG: config, NOYAU_MEMINFO: meminfo };
-  const shell = (command, input = "") => follow(spawn(process.execPath, [SUITES, "shell", ...[command].flat()], { env, stdio: ["pipe", "pipe", "pipe"] }), input);
-  const proof = (command) => follow(spawn("bash", ["-c", asProofRun(command, "{}")], { env, stdio: ["pipe", "pipe", "pipe"] }));
-  const run = (command) => follow(spawn(process.execPath, [VM, "run", "--", command], { env, stdio: ["pipe", "pipe", "pipe"] }));
+  const shell = (command, input = "") => follow(spawn(process.execPath, [SUITES, "shell", ...[command].flat()], { cwd: home, env, stdio: ["pipe", "pipe", "pipe"] }), input);
+  const proof = (command) => follow(spawn("bash", ["-c", asProofRun(command, "{}")], { cwd: home, env, stdio: ["pipe", "pipe", "pipe"] }));
+  const run = (command) => follow(spawn(process.execPath, [VM, "run", "--", command], { cwd: home, env, stdio: ["pipe", "pipe", "pipe"] }));
+  const batch = (command) => follow(spawn("bash", ["-c", asBatchRun(command)], { cwd: home, env, stdio: ["pipe", "pipe", "pipe"] }));
   const follow = (child, input = "") => {
     const run = { child, out: "", err: "" };
     started.push(child);
@@ -123,7 +125,7 @@ function fakeMachine(t) {
     await new Promise((resolve) => holder.stdout.once("data", resolve));
     return () => holder.stdin.end();
   };
-  return { home, env, shell, run, proof, hold, setFreeMb };
+  return { home, env, shell, run, proof, batch, hold, setFreeMb };
 }
 
 // Node fails a test at its timeout but does not stop its loops: without a limit here the file never ends, and keeps the machine's lock.
@@ -234,6 +236,30 @@ test("a proof goes before the runs that were already waiting, and its place goes
   await Promise.all([first, gate, ...waiting].map((run) => run.done));
   assert.deepEqual(order(home).slice(0, 2), ["first", "proof"]);
   assert.equal(order(home).length, 4);
+});
+
+test("a batch run goes before the heavy runs that were already waiting, after a proof, and its place goes with its process", { skip: !hasFlock, timeout: 60_000 }, async (t) => {
+  const { home, shell, proof, batch } = fakeMachine(t);
+  const first = shell(heavy(home, "first"));
+  await until(() => order(home).length === 1);
+  const waiting = [shell(heavy(home, "second")), shell(heavy(home, "third"))];
+  await until(() => waiting.every((run) => run.err.includes("waits for its turn")));
+  const dead = batch(job(home, "dead"));
+  await until(() => dead.err.includes("waits for its turn"));
+  const phone = batch(job(home, "phone"));
+  await until(() => phone.err.includes("waits for its turn"));
+  dead.child.kill("SIGKILL");
+  const gate = proof(job(home, "proof"));
+  await until(() => spawnSync("flock", ["-n", path.join(home, ".suite-proof.lock"), "true"]).status !== 0);
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  end(home, "first");
+  await until(() => order(home).length === 2);
+  end(home, "proof");
+  await until(() => order(home).length === 3);
+  assert.deepEqual(order(home), ["first", "proof", "phone"]);
+  for (const name of ["phone", "second", "third"]) end(home, name);
+  await Promise.all([first, gate, phone, ...waiting].map((run) => run.done));
+  assert.equal(order(home).length, 5);
 });
 
 test("light runs go beside a heavy one, two at a time, with enough memory, and never beside a proof", { skip: !hasFlock, timeout: 90_000 }, async (t) => {

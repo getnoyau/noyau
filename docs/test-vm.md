@@ -31,7 +31,8 @@ This machine has no job queue: `suites.mjs status`, `enqueue`, `cancel`, `result
 |---|---|---|
 | Proof or gate | The heavy run under way, then up to 3 minutes for each light one | `merge-queue.mjs` |
 | Heavy: `npm test`, build, install, Playwright, `smoke.mjs`, any shell script file | Proofs, then its turn, one at a time | `suites.mjs shell`, `suites-vm.mjs run` |
-| Light: 1 or 2 Playwright workers or `smoke.mjs`, declared with `--light`, 10 minutes at most | Proofs, one of 2 places, 4 GB of available memory in the machine, and the end of a heavy run that tests more than 48 files; its message says which | `suites.mjs shell --light`, `suites-vm.mjs run --light --` |
+| Batch: a heavy run that the batch being landed waits for (the iPhone tests of a batch, for one), asked for by the integrator or the coordinator | Proofs and the heavy run under way, then goes before every other heavy run. 60 minutes at most, like them | `suites.mjs shell --batch`, `suites-vm.mjs run --batch --` |
+| Light: 1 or 2 Playwright workers, `smoke.mjs`, or unit test files named one by one (`npm test -- a.test.js`; from three files on, with `--test-concurrency=2`), declared with `--light`, 10 minutes at most | Proofs, one of 2 places, 4 GB of available memory in the machine, and the end of a heavy run that tests more than 48 files; its message says which | `suites.mjs shell --light`, `suites-vm.mjs run --light --` |
 | Reading files, copying screenshots | Nothing | `suites.mjs shell`, `suites-vm.mjs run` |
 
 `node scripts/suites.mjs line` shows what runs, what waits and since when, at once and without starting a stopped machine.

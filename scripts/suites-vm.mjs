@@ -12,7 +12,7 @@ import { promisify } from "node:util";
 import { acquireLockAsync } from "../apps/server/check-lock.js";
 import { lowerPriority, memoryInfo } from "../apps/server/platform/darwin.js";
 import { pidAlive } from "../apps/server/process-reaper.js";
-import { asHeavyRun, asLightRun, isCopy } from "./machine-lock.mjs";
+import { asBatchRun, asHeavyRun, asLightRun, isCopy } from "./machine-lock.mjs";
 import { isMainScript } from "./main-script.mjs";
 import { runTied } from "./tied-process.mjs";
 
@@ -37,8 +37,8 @@ export const LIMITS = { stopFreeMb: 3500, startFreeMb: 14_000, swapGrowthMb: 16,
 const USAGE = `Usage: node scripts/suites-vm.mjs <command>
   create            Make the machine (once). It never starts by itself.
   start | stop      Start it, with every check | stop it and start again what was paused.
-  run [--light] -- <command>
-                    Start it if needed and run a shell command there, under the machine's lock; --light: as in suites.mjs shell.
+  run [--light|--batch] -- <command>
+                    Start it if needed and run a shell command there, under the machine's lock; --light, --batch: as in suites.mjs shell.
   connect           For ssh's ProxyCommand: starts the machine, then carries one connection.
   status            Its state, as JSON.`;
 
@@ -298,8 +298,8 @@ rm -f "$samples"
 exit $code`;
 
 async function runCommand(...words) {
-  const isLight = words[0] === "--light";
-  const rest = isLight ? words.slice(1) : words;
+  const wrap = { "--light": asLightRun, "--batch": asBatchRun }[words[0]];
+  const rest = wrap ? words.slice(1) : words;
   const command = (rest[0] === "--" ? rest.slice(1) : rest).join(" ");
   if (!command) throw new Error("run needs a command");
   if (isCopy(command)) {
@@ -308,7 +308,7 @@ async function runCommand(...words) {
   }
   const quote = (text) => `'${text.replaceAll("'", "'\\''")}'`;
   const measured = WITH_MARGIN.replace("COMMAND", () => quote(command));
-  process.exitCode = await runTied("ssh", [...sshArgs(), `export PATH="$HOME/ci-node/bin:$PATH"; ${isLight ? asLightRun(measured) : asHeavyRun(measured)}`]);
+  process.exitCode = await runTied("ssh", [...sshArgs(), `export PATH="$HOME/ci-node/bin:$PATH"; ${(wrap || asHeavyRun)(measured)}`]);
 }
 
 async function status() {
