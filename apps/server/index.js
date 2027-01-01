@@ -117,6 +117,7 @@ import { AgentProcesses } from "./sessions/agent-processes.js";
 import { AgentRevival } from "./sessions/agent-revival.js";
 import { UnsentDrafts } from "./sessions/unsent-drafts.js";
 import { MessageOutbox, holdsMessage } from "./sessions/message-outbox.js";
+import { SilentAgents, lastWorkAt, silenceCause, silenceNotice, silentAgentTag } from "./sessions/silent-agents.js";
 import { hasUnpushedWork } from "./sessions/unpushed-work.js";
 import { BoardService, TASK_MODES } from "./board-service.js";
 import { TaskLifecycle, gitTurnChanges, isOpen } from "./task-lifecycle.js";
@@ -4649,16 +4650,47 @@ tmux.pasteProof = {
   hasArrived: async (id, text, sinceMs) => Boolean((await messageOutbox.incoming(id))?.some((message) => (!message.at || message.at >= sinceMs - (sinceMs % 1000)) && holdsMessage(message.text, text))),
 };
 /** Its author hears about a message that does not go: the account that wrote it, and the agent if it was one. */
-async function tellAuthor({ sessionId, text, from }, title, why) {
+async function tellAuthor({ sessionId, text, from, silentToldAtMs, failedAtMs }, title, why) {
   const name = store.get(sessionId)?.name || "an agent";
   // Never another account's inbox: without a known author, only the log tells.
-  if (from?.profileId) await inboxNotify(from.profileId, { kind: "agent", level: "alert", title: `${title} ${name}`, body: `${why} “${text.replace(/\s+/g, " ").slice(0, 160)}”`, group: `message-${sessionId}`, url: `/?session=${encodeURIComponent(sessionId)}` });
+  // One notification for a whole silence, and silentAgents sends it: an agent's message that waits tells only that agent.
+  if (from?.profileId && (failedAtMs || !from.sessionId)) await inboxNotify(from.profileId, { kind: "agent", level: silentToldAtMs ? "info" : "alert", title: `${title} ${name}`, body: `${why} “${text.replace(/\s+/g, " ").slice(0, 160)}”`, group: `message-${sessionId}`, url: `/?session=${encodeURIComponent(sessionId)}` });
   // Not awaited: that agent may be busy, and other messages wait for this pass.
   if (from?.sessionId && store.get(from.sessionId)) void tmux.submit(from.sessionId, `Noyau: ${title.toLowerCase()} ${name}: ${why}\n“${text.replace(/\s+/g, " ").slice(0, 160)}”`).catch(swallow("message-outbox.tell-agent", { repeatMs: HOURLY }));
 }
 await messageOutbox.load().catch(swallow("message-outbox.load"));
 for (const item of messageOutbox.pastedItems()) tmux.pending.note(item.sessionId, { text: item.text.trim(), pastedAtMs: item.pastedAtMs, panePid: item.panePid, onEnter: () => messageOutbox.entered(item), onLost: () => messageOutbox.lost(item) });
 outgoing.start("message-outbox", () => messageOutbox.start());
+const silentAgentOwner = (id) => store.get(id)?.profileId || primaryProfileId;
+const silentAgents = new SilentAgents({
+  isPaused: () => outgoing.held(),
+  waiting: () => messageOutbox.waiting(),
+  look: async (id) => {
+    const entry = store.get(id);
+    if (!entry || entry.assistant === "shell") return null;
+    const known = { isStopped: agentStop.isHeld(id), isTyping: inputGate.busy(id), hasFailed: Boolean(entry.launchError), isAsleep: Boolean(entry.hibernatedAt) };
+    if (Object.values(known).some(Boolean)) return silenceCause(known);
+    tmux.invalidateReads(["capture-pane", "-t", id]);
+    const [history, styled] = await Promise.all([tmux.capture(id, 500), tmux.captureStyled(id)]);
+    const { state, blocked, menu } = agentStatus(entry, entry, promptWatcher.isWaiting(id), Date.now(), history);
+    const isWorking = state === "working";
+    const file = isWorking && await agentTranscriptFile(entry, handover).catch(() => null);
+    const workedAt = file ? await lastWorkAt(file) : null;
+    return silenceCause({
+      state, isBlocked: blocked && !menu, hasMenu: Boolean(menu || promptWatcher.isWaiting(id) || parsePanePrompt(history)),
+      hasText: hasInput(styled) && !inputIsEmpty(styled),
+      hasSubagents: isWorking && Boolean(entry.transcriptPath) && (await subagentReader.list(entry.transcriptPath)).some((item) => item.running),
+      quietMs: workedAt ? Date.now() - workedAt : null,
+    });
+  },
+  retry: (id) => messageOutbox.retryNow(id),
+  mark: (id, atMs) => messageOutbox.markSilent(id, atMs),
+  // Straight to the inbox and the devices: the queue that is stuck plays no part.
+  tell: (id, silence) => inboxNotify(silentAgentOwner(id), { kind: "agent", level: "alert", ...silenceNotice({ name: store.get(id)?.name || "An agent", ...silence }), tag: silentAgentTag(id), url: `/?session=${encodeURIComponent(id)}`, target: { kind: "session", id } }),
+  alerts: () => profileService.list().flatMap((profile) => reminders.items(profile.id)).map((item) => item.tag || "").filter((tag) => tag.startsWith(silentAgentTag(""))).map((tag) => tag.slice(silentAgentTag("").length)),
+  clear: async (id) => { for (const profile of profileService.list()) await reminders.dismissTag(profile.id, silentAgentTag(id)); },
+});
+outgoing.start("silent-agents", () => silentAgents.start());
 const agentProcesses = new AgentProcesses({ allPanePids: async () => (await tmux.run(["list-panes", "-a", "-F", "#{pane_pid}"])).stdout.split("\n").map(Number).filter((pid) => pid > 1) });
 const agentAutoArchive = new AgentAutoArchive({
   store, tmux, archives: agentArchiveService,

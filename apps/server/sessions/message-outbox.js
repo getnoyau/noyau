@@ -82,7 +82,7 @@ export class MessageOutbox {
     this.isPaused = isPaused;
     this.now = now;
     this.wait = wait;
-    /** @type {OutboxItem[]} */ this.items = [];
+    /** silentToldAtMs: its agent takes no message, and the owner knows. @type {(OutboxItem & { silentToldAtMs?: number })[]} */ this.items = [];
     /** Being typed right now. @type {Set<string>} */ this.active = new Set();
     /** @type {Promise<any>} */ this.written = Promise.resolve();
     /** The same, failures aside: what the server waits for before it stops. @type {Promise<any>} */ this.queue = Promise.resolve();
@@ -164,6 +164,29 @@ export class MessageOutbox {
 
   /** @param {string[]} names every id of the agent */
   has(names) { return this.items.some((item) => !item.failedAtMs && names.includes(item.sessionId)); }
+
+  /** Not delivered yet, oldest first, under the id each agent has now. @returns {{ sessionId: string, atMs: number, silentToldAtMs?: number }[]} */
+  waiting() {
+    return this.items.filter((item) => !item.failedAtMs).flatMap(({ sessionId, atMs, silentToldAtMs, warnedAtMs, from }) => {
+      const id = this.currentId(sessionId);
+      // A person already heard that their own message waits: that was the notification of this silence.
+      return id ? [{ sessionId: id, atMs, silentToldAtMs: silentToldAtMs ?? (from?.sessionId ? undefined : warnedAtMs) }] : [];
+    }).sort((a, b) => a.atMs - b.atMs);
+  }
+
+  #waitingFor(id) { return this.items.filter((item) => !item.failedAtMs && this.currentId(item.sessionId) === id); }
+
+  /** The owner was told that this agent takes no message; 0 once it takes them again. @param {string} id @param {number} atMs */
+  markSilent(id, atMs) {
+    for (const item of this.#waitingFor(id)) item.silentToldAtMs = atMs || undefined;
+    return this.#save();
+  }
+
+  /** Looks again now, without the pause between two tries. One that Enter was pressed on keeps its pause. @param {string} id */
+  retryNow(id) {
+    for (const item of this.#waitingFor(id)) if (!item.enters) item.triedAtMs = 0;
+    return this.tick();
+  }
 
   #find(sessionId, text) { return this.items.find((item) => !item.failedAtMs && item.sessionId === sessionId && item.text.trim() === String(text || "").trim()); }
 

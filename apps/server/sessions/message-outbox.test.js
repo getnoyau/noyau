@@ -166,3 +166,25 @@ test("the server waits for a message being written before it stops, and still st
   assert.equal(await flushAllStores(), true);
   await assert.rejects(refused.saved());
 });
+
+test("a silent agent: its messages are tried again at once, except one Enter was pressed on, and the mark survives a restart", async (t) => {
+  const { world, open, later } = await setup(t, { takes: () => false });
+  const first = open();
+  const item = first.add(AGENT, TEXT, { sessionId: "noyau-agent-b" });
+  first.release(item);
+  await later(first, 1_000);
+  await later(first, 1_000);
+  assert.equal(world.sent.length, 1, "it waits between two tries");
+  await first.retryNow(AGENT);
+  assert.equal(world.sent.length, 2);
+  await first.markSilent(AGENT, world.now);
+  const second = await open().load();
+  assert.deepEqual(second.waiting().map(({ sessionId, silentToldAtMs }) => [sessionId, silentToldAtMs]), [[AGENT, world.now]]);
+
+  await second.entered(second.items[0]);
+  await second.retryNow(AGENT);
+  assert.equal(world.sent.length, 2, "typed once more, it could be there twice");
+  world.state = "busy";
+  await later(second, 60_000);
+  assert.equal(world.sent.length, 2, "nor over somebody's text");
+});
