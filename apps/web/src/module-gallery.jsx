@@ -11,6 +11,10 @@ import { Modal } from "./ui/modal.jsx";
 import { Banner } from "./ui/banner.jsx";
 import { EmptyState } from "./ui/empty-state.jsx";
 import { noyauConfirm } from "./dialog-host.jsx";
+import { isNative, shareNativeProjectFile } from "./native-mobile.js";
+import { saveBlob } from "./project-file-utils.js";
+import { readProjectFile } from "./project-file-transport.js";
+import { galleryVideoName } from "./module-gallery-name.js";
 import "./module-gallery.css";
 
 // Gallery view of a module tracker (manifest view "gallery"): 9:16 covers, detail window, edit, add, delete.
@@ -103,10 +107,23 @@ export function ModuleGallery({ module, api }) {
 
 function GalleryDetail({ item, config, cover, video, tone, statusField, onClose, onEdit, onDelete }) {
   const description = config.descriptionField ? item[config.descriptionField] : "";
+  const [downloading, setDownloading] = useState(false);
+  const [error, setError] = useState("");
+  async function download() {
+    if (downloading) return;
+    setDownloading(true); setError("");
+    try {
+      const name = galleryVideoName(item[config.titleField], item[config.videoField]);
+      const blob = await readProjectFile(video, { fresh: true });
+      if (isNative) await shareNativeProjectFile(blob, name);
+      else await saveBlob(blob, name);
+    } catch (failure) { setError(tr("common.downloadFailed", failure.message)); } finally { setDownloading(false); }
+  }
   return (
     <Modal open onClose={onClose} title={item[config.titleField]} size="md" className="module-gallery-detail"
       footStart={<Button size="sm" variant="ghost" className="module-gallery-delete" onClick={onDelete}>{tr("common.delete")}</Button>}
-      actions={[{ label: tr("common.edit"), variant: "primary", onClick: onEdit }]}>
+      actions={[...(video ? [{ label: tr("common.download"), variant: "secondary", onClick: download, busy: downloading }] : []), { label: tr("common.edit"), variant: "primary", onClick: onEdit }]}>
+      {error && <Banner tone="error">{error}</Banner>}
       {video
         ? <video className="module-gallery-player" src={video} poster={cover || undefined} controls playsInline preload="metadata" aria-label={item[config.titleField]} />
         : cover ? <img className="module-gallery-player" src={cover} alt={item[config.titleField]} /> : null}
