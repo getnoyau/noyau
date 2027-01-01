@@ -71,7 +71,7 @@ export function HomeComposer({ api, engines = ["claude"], quotas = [], projects 
     {open && !sheet && <div className="ny-home-scrim" aria-hidden="true" onClick={fold} />}
     <form ref={form} className={`ny-home-composer${open ? " open" : ""}`} onSubmit={send} onBlur={collapse} aria-label={tr("mobile.askAgent")}>
       {open && <div className="ny-home-composer-head"><span>{tr("mobile.askAgent")}</span><button type="button" className="ny-home-cancel" onPointerDown={keepFocus} onClick={cancel}>{tr("common.cancel")}</button></div>}
-      <button type="button" className="ny-home-plus" aria-label={tr("common.new")} onPointerDown={keepFocus} onClick={() => { fold(); window.dispatchEvent(new CustomEvent("noyau:mobile-menu", { detail: { sheet: "new" } })); }}><AppIcon name="plus" size={22} /></button>
+      <button type="button" className="ny-home-plus" data-tour="new-agent" aria-label={tr("common.new")} onPointerDown={keepFocus} onClick={() => { fold(); window.dispatchEvent(new CustomEvent("noyau:mobile-menu", { detail: { sheet: "new" } })); }}><AppIcon name="plus" size={22} /></button>
       <textarea ref={field} rows={open ? 2 : 1} value={text} placeholder={open ? "" : tr("mobile.askAgent2")} aria-label={tr("mobile.askAgent")} enterKeyHint="send"
         onFocus={() => setExpanded(true)} onChange={(event) => { setText(event.target.value); setError(""); }}
         onKeyDown={(event) => { if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) send(event); if (event.key === "Escape") cancel(); }} />

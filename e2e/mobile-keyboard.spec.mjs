@@ -52,7 +52,6 @@ async function geometry(page) {
       vv: window.visualViewport.height,
       title: box(".terminal-toolbar .terminal-identity"),
       toolbar: box(".terminal-page .terminal-toolbar"),
-      switcher: box(".terminal-page .terminal-agent-switcher"),
       messages: box(".terminal-page .agent-chat-feed"),
       bottom: box(".terminal-page .agent-chat-bottom"),
       compose: box(".terminal-page .agent-chat-compose"),
@@ -77,12 +76,10 @@ for (const width of [390]) {
       await shot("2-clavier");
       g = await geometry(page);
       expect(g.title.top, "titre sous l'heure").toBeGreaterThanOrEqual(SAFE);
-      // 2) Agent bar visible, thread shortened down to the composer, composer stuck to the keyboard, no scrolling.
-      expect(g.switcher, "barre d'agents visible").not.toBeNull();
-      expect(g.switcher.top).toBeGreaterThanOrEqual(g.toolbar.bottom - 1);
+      // 2) Thread shortened down to the composer, composer stuck to the keyboard, no scrolling.
       expect(g.page.bottom).toBeLessThanOrEqual(height - KEYBOARD + 1);
       expect(Math.abs(g.bottom.bottom - (height - KEYBOARD)), "composer stuck to the keyboard").toBeLessThanOrEqual(2);
-      expect(g.messages.top, "no empty band under the agent bar").toBeLessThanOrEqual(g.switcher.bottom + 1);
+      expect(g.messages.top, "no empty band under the header").toBeLessThanOrEqual(g.toolbar.bottom + 1);
       expect(g.messages.bottom, "thread down to the composer").toBeGreaterThanOrEqual(g.bottom.top - 1);
       expect(g.scrollY).toBe(0);
 
@@ -111,8 +108,16 @@ for (const width of [390]) {
       const permission = page.locator(".terminal-page .agent-chat-actions .permission-chip");
       if (await permission.count()) expect(await permission.evaluate((el) => getComputedStyle(el).backgroundColor), "no square background").toMatch(/rgba\(0, 0, 0, 0\)|transparent/);
       expect(await auditUi(page, { scope: ".terminal-page .agent-chat-bottom" })).toEqual([]);
-      // Subtitle PR chip: 14 px on purpose (otherwise it crops the name); the whole header opens on touch.
-      expect(await auditUi(page, { scope: ".terminal-page .terminal-toolbar", ignore: [".ny-pr-chip"] })).toEqual([]);
+      // A long name keeps the room: the PR next to it shrinks to the dot of its checks, and nothing overlaps.
+      const name = page.locator('.terminal-identity > strong > span[role="button"]');
+      await expect(page.locator(".ny-pr-chip-face")).toBeVisible();
+      await name.evaluate((element) => { element.textContent = "Refonte complète du tunnel de paiement international"; });
+      const ends = await page.evaluate(() => { const at = (selector) => document.querySelector(selector).getBoundingClientRect(); return { name: at('.terminal-identity > strong > span[role="button"]'), pr: at(".ny-sub-prs"), terminal: at(".ny-thread-chat") }; });
+      expect(ends.name.width).toBeGreaterThan(170);
+      expect(ends.pr.width).toBeLessThan(30);
+      expect(ends.pr.left).toBeGreaterThanOrEqual(ends.name.right);
+      expect(ends.terminal.left).toBeGreaterThanOrEqual(ends.pr.right);
+      expect(await auditUi(page, { scope: ".terminal-page .terminal-toolbar" })).toEqual([]);
 
       // 4) Image attachment: compact chip.
       const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");

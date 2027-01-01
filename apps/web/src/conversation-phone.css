@@ -23,15 +23,13 @@
   .agent-chat-feed .tool-run-line { margin-left: 1.8125rem; font-size: 12px; }
   .agent-chat-feed .tool-live { margin: 4px 0 6px; padding: 10px 12px; border-radius: var(--ny-radius-md, 10px); background: var(--ny-canvas); box-shadow: none; font-size: 12px; line-height: 1.6; }
 
-  /* Status line: the timer lives in the header, stop in the composer; Terminal becomes a labelled pill. */
-  .terminal-page .agent-chat-progress.working .ny-working-elapsed { display: none; }
-  .agent-chat-progress.working .agent-chat-progress-terminal { display: inline-flex; align-items: center; gap: 8px; width: auto; min-height: 40px; margin-left: auto; padding: 0 14px; border: 1px solid var(--ny-border-subtle); border-radius: var(--ny-radius-pill); background: var(--ny-surface); color: var(--ny-text); }
-  .agent-chat-progress-terminal span { display: inline; font: 600 var(--ny-text-sm, 13px)/1 var(--ny-font-sans); }
+  /* Status line: name and timer. Stop is in the composer, the terminal in the header. */
+  .terminal-page .agent-chat-progress.working .agent-chat-progress-terminal { display: none; }
   .agent-chat-progress .agent-chat-progress-stop.is-in-composer { display: none; }
 
   /* Composer: rounded pill, '+' for tools, round accent Send, round Stop while the agent works. */
   .terminal-page .agent-chat-compose, .agent-conversation .agent-chat-compose { border: 1px solid var(--ny-border-subtle); border-radius: 28px; background: var(--ny-surface); }
-  .terminal-page .agent-chat-compose.idle { min-height: 60px; }
+  .terminal-page .agent-chat-compose.idle { min-height: 0; }
   .terminal-page .agent-chat-compose .agent-chat-actions .agent-chat-more-tools { width: 40px; min-width: 40px; height: 40px; color: var(--ny-text); }
   .terminal-page .agent-chat-compose .agent-chat-actions .agent-chat-send { width: 40px; min-width: 40px; height: 40px; border-radius: 50%; }
   .agent-chat-actions .agent-chat-stop-round.agent-chat-stop-round { display: grid !important; flex: none; order: 9; place-items: center; width: 40px; height: 40px; margin-left: 0; padding: 0; border: 0; border-radius: 50%; background: var(--ny-text); color: var(--ny-canvas); cursor: pointer; }

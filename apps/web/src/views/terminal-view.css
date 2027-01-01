@@ -338,10 +338,9 @@ html.terminal-open, body.terminal-open { position: fixed; inset: 0; width: 100%;
     .terminal-page .agent-chat-compose:not(.idle) .agent-chat-actions .agent-chat-tool.engine-chip { justify-content: center; padding: 0 var(--ny-space-1); font-size: var(--ny-text-2xs); }
     .terminal-page .agent-chat-compose:not(.idle) .engine-chip > .ny-engine-mark { display: none; }
   }
-  @media (max-width: 359px) {
-    .terminal-page .agent-chat-compose.idle .agent-chat-actions .agent-chat-tool.engine-chip { justify-content: center; padding: 0; }
-    .terminal-page .agent-chat-compose.idle .engine-chip > span:not(.ny-engine-mark) { display: none; }
-  }
+  /* At rest the model is its logo only: the line stays readable. Its name comes back with the cursor. */
+  .terminal-page .agent-chat-compose.idle .agent-chat-actions .agent-chat-tool.engine-chip { justify-content: center; padding: 0; background: transparent; }
+  .terminal-page .agent-chat-compose.idle .engine-chip > span:not(.ny-engine-mark) { display: none; }
   .terminal-page .agent-chat-compose.idle .agent-chat-more-tools { order: 0; }
   .terminal-page .agent-chat-compose.idle .agent-chat-dictate { order: 2; }
   .terminal-page .agent-chat-compose.idle .agent-chat-send { order: 3; margin-left: 0; opacity: .55; }

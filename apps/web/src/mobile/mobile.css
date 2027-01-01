@@ -48,7 +48,7 @@
   .ny-m-search-cancel { flex: none; min-height: 40px; padding: 0 4px; border: 0; background: transparent; color: var(--ny-text); font: 600 15px/1 var(--ny-font-sans); }
   .ny-m-search { display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 12px; border-radius: var(--ny-radius-md); background: var(--ny-surface); color: var(--ny-text-faint); }
   .ny-m-search svg { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; }
-  .ny-m-search input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; color: var(--ny-text); font: 400 16px/1 var(--ny-font-sans); }
+  .ny-m-search input { flex: 1; width: 0; min-width: 0; border: 0; outline: 0; background: transparent; color: var(--ny-text); font: 400 16px/1 var(--ny-font-sans); }
   .ny-m-search input::placeholder { color: var(--ny-text-faint); }
   .ny-m-segments { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; }
   .ny-m-sort { flex: none; margin-left: auto; }
@@ -124,19 +124,6 @@
   .mobile-dashboard .mobile-home-section-head { align-items: center; margin-bottom: 10px; }
   .mobile-dashboard .mobile-home-section-head h2 { margin: 0; font: 600 var(--ny-text-lg)/1.2 var(--ny-font-sans); color: var(--ny-text); }
   .mobile-dashboard .mobile-home-section-head button { color: var(--ny-text-muted); font: 500 var(--ny-text-sm)/1 var(--ny-font-sans); }
-  .mobile-dashboard .mobile-home-quick > :not(.nyc-anchor), .mobile-dashboard .mobile-home-quick button { border: 1px solid var(--ny-border-subtle); border-radius: var(--ny-radius-pill); background: var(--ny-surface); color: var(--ny-text); }
-  /* Shortcuts on one row, labels never cut ("To handle", "À traiter"). */
-  .mobile-dashboard .mobile-home-quick { display: flex; flex-wrap: nowrap; gap: var(--ny-space-2); }
-  /* The bell is wrapped for its panel: only the button carries the badge. */
-  .mobile-dashboard .mobile-home-quick { width: 100%; min-width: 0; box-sizing: border-box; }
-  .mobile-dashboard .mobile-home-quick > .nyc-anchor { display: flex; flex: 0 0 auto; }
-  /* Icon-only round buttons (sync, bell, search, team) leave "To handle" its full label next to the sync badge. */
-  .mobile-dashboard .mobile-home-quick > .nyc-anchor > :is(.nyc-bell, .nys-button), .mobile-dashboard .mobile-home-quick > button:is(.mobile-home-search, .mobile-home-team) { flex: 0 0 44px; width: 44px; padding-inline: 0; }
-  .mobile-dashboard .mobile-home-quick > :not(.nyc-anchor), .mobile-dashboard .mobile-home-quick button { flex: 1 1 auto; min-width: 0; max-width: none; padding-inline: 10px; gap: 5px; white-space: nowrap; justify-content: center; overflow: hidden; }
-  /* Bell and sync have no label to cut: their badge sits on the edge of the circle, whole. */
-  .mobile-dashboard .mobile-home-quick :is(.nyc-bell, .nys-button) { overflow: visible; }
-  .mobile-dashboard .mobile-home-quick :is(.nyc-bell, .nys-button) > b { top: -4px; right: -4px; }
-  .mobile-dashboard .mobile-home-quick :is(span, strong) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .mobile-dashboard .mobile-home-quotas small:empty { display: none; }
   .mobile-dashboard .mobile-home-quotas .mobile-home-quota-reconnect { justify-self: start; align-self: start; min-height: 44px; margin-top: var(--ny-space-1, 4px); padding: 0 var(--ny-space-4, 16px); border: 1px solid var(--ny-border-subtle); border-radius: var(--ny-radius-pill); background: var(--ny-surface-raised, var(--ny-surface)); color: var(--ny-text); font: 600 var(--ny-text-sm)/1 var(--ny-font-sans); }
   .mobile-dashboard :is(.mobile-home-agents, .mobile-home-quotas article, .mobile-home-system > div, .mobile-home-extra) {

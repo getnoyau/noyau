@@ -1449,7 +1449,7 @@ export function AgentConversation({ session, connected, onLinkLost, api, dictati
         {rewinding && <div className="agent-chat-replying agent-chat-rewinding" role="status"><AppIcon name="rewind" size={13} /><span><strong>{tr("agent.editHere")}</strong> {tr("agent.whenSentAgentStartsAgain")}</span><button type="button" aria-label={tr("common.cancelEdit")} title={`${tr("common.cancelEdit")} (Échap)`} onClick={() => { setRewinding(null); updateDraft(""); }}>×</button></div>}
         {queue.length > 0 && <div className={`agent-chat-queue-bar${queuePaused ? " paused" : ""}`} role="status"><AppIcon name={queuePaused ? "pause" : "refresh"} size={14} /><span>{queuePaused ? tr("agent.queuePausedWaiting", queue.length) : tr("agent.queued", queue.length)}</span><button type="button" onClick={() => updateQueuePaused((paused) => !paused)}><AppIcon name={queuePaused ? "play" : "pause"} size={13} />{queuePaused ? tr("agent.resumeQueue") : tr("common.snooze")}</button></div>}
 
-        {branch && technical && !isLine && (
+        {branch && technical && !isLine && !phone && (
           <div className="agent-chat-branch-row">
             <button type="button" className="agent-chat-branch-chip" title={tr("composer.branchTitle", branch)} onClick={() => onOpenChanges?.({})}>
               <AppIcon name="gitBranch" size={13} /><code>{branch}</code>

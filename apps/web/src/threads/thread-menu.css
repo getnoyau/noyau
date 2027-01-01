@@ -79,6 +79,7 @@
   .ny-tmenu-tiles { grid-template-columns: repeat(var(--tm-tiles, 3), minmax(0, 1fr)); }
   .ny-tmenu-tiles + .ny-tmenu-group { border-top: 1px solid var(--ny-border-subtle); }
   .ny-tmenu-row.ny-tmenu-tile.ny-tmenu-phone { display: flex; }
+  .ny-tmenu-row.ny-tmenu-tile { padding-inline: var(--ny-space-2); }
   .ny-tmenu-row.ny-tmenu-tile:hover { background: var(--ny-surface); }
   .ny-tmenu-row.ny-tmenu-tile:active { background: var(--ny-surface-hover); }
   .ny-tmenu-row.ny-tmenu-phone { display: grid; }

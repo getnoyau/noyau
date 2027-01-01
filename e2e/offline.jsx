@@ -39,10 +39,10 @@ window.offline = client;
 window.api = (path, options = {}) => client.call(path, options, (nextPath = path, nextOptions = options) => online(nextPath, nextOptions));
 window.ready = (async () => { await client.ready(); await window.api("/api/todos"); await client.prefetchNotes(true); return true; })();
 
-// ?home: the phone home's shortcut row and its request field, as in mobile-dashboard.jsx.
+// ?home: the phone home's sync button and its request field, as in mobile-dashboard.jsx.
 function PhoneHome() {
   return <div className="mobile-dashboard ny-home" style={{ minHeight: "100vh", padding: "200px 16px 0", background: "var(--ny-canvas)", color: "var(--ny-text)" }}>
-    <nav className="mobile-home-quick"><SyncStatus compact/><button type="button" className="ghost mobile-home-search" aria-label="Search"/></nav>
+    <div className="ny-home-intro"><SyncStatus compact/></div>
     <HomeComposer api={window.api}/>
   </div>;
 }

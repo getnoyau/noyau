@@ -27,9 +27,6 @@
 .palette-open-button, .team-open-button { display: inline-flex; align-items: center; gap: 6px; }
 .palette-open-button kbd { font-size: 10px; color: var(--muted); border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; }
 @media (max-width: 900px) { .palette-open-button span, .palette-open-button kbd, .team-open-button span { display: none; } }
-.mobile-home-quick { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 4px 0 18px; }
-.mobile-home-quick button { display: inline-flex !important; align-items: center; justify-content: center; gap: 6px; min-height: 40px; border-radius: 12px; }
-.mobile-home-quick button span { display: inline !important; font-size: 13px; }
 .palette-row { grid-template-columns: 22px minmax(0, 1fr) auto; }
 .palette-row-end { display: inline-flex !important; flex-direction: row !important; align-items: center; gap: 6px; justify-self: end; flex: none; }
 .palette-project .agent-icon.small { width: 22px; height: 22px; border-radius: 6px; font-size: 9px; }

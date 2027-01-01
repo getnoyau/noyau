@@ -1,59 +1,68 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
-/* Phone thread header (<= 759px): round back and terminal buttons, engine + name, then project, state and timer. */
+/* Phone thread header (<= 759px): one line, with back, the logo, the state and the name. Project and branch are in the "•••" sheet, the timer in the thread. */
 .ny-m-phone-glyph, .ny-m-thead-meta, .terminal-identity :is(.ny-m-thead-engine, .ny-m-thead-logo) { display: none; }
 
 @media (max-width: 759px) {
-  .terminal-page { --ny-m-thead-h: 64px; }
+  .terminal-page { --ny-m-thead-h: 52px; }
   body .terminal-page, .native-app .terminal-page { grid-template-rows: calc(var(--ny-m-thead-h) + var(--ny-safe-top, env(safe-area-inset-top))) minmax(0, 1fr) auto; }
   body .terminal-page.has-agent-switcher, .native-app .terminal-page.has-agent-switcher { grid-template-rows: calc(var(--ny-m-thead-h) + var(--ny-safe-top, env(safe-area-inset-top))) auto minmax(0, 1fr) auto; }
   .terminal-page .terminal-toolbar {
-    gap: 6px; height: calc(var(--ny-m-thead-h) + var(--ny-safe-top, env(safe-area-inset-top)));
+    gap: 0; height: calc(var(--ny-m-thead-h) + var(--ny-safe-top, env(safe-area-inset-top)));
     padding: var(--ny-safe-top, env(safe-area-inset-top)) max(12px, var(--ny-safe-right, 0px)) 0 max(12px, var(--ny-safe-left, 0px));
     border-bottom-color: transparent;
   }
   .terminal-page .terminal-toolbar :is(.terminal-back, .ny-thread-chat, .ny-thread-more) {
     display: grid !important; place-items: center; flex: none; width: 44px; height: 44px; padding: 0;
-    border: 1px solid var(--ny-border-subtle); border-radius: var(--ny-radius-pill); background: var(--ny-surface); color: var(--ny-text);
+    border: 0; border-radius: var(--ny-radius-pill); background: transparent; color: var(--ny-text);
   }
   .terminal-page .terminal-toolbar :is(.terminal-back, .ny-thread-chat, .ny-thread-more):active { background: var(--ny-surface-hover); }
+  .terminal-page .terminal-toolbar .terminal-back { width: var(--ny-touch-target); margin-left: calc(-1 * var(--ny-space-2)); }
+  .terminal-page .terminal-toolbar .ny-thread-more { margin-right: calc(-1 * var(--ny-space-2)); }
   .terminal-page .terminal-toolbar .ny-m-desk-glyph { display: none; }
   .terminal-page .terminal-toolbar .ny-m-phone-glyph { display: grid; place-items: center; }
   /* Agent switch and files move to the ••• sheet (Changer d’agent, Fichiers tiles). */
   .terminal-page .terminal-toolbar .ny-thread-files:not(.ny-thread-chat) { display: none; }
 
-  .terminal-page .terminal-toolbar .terminal-identity:is(*, :has(> .ny-sub-prs)) { display: flex; flex-wrap: wrap; align-content: center; align-items: center; justify-content: flex-start; column-gap: 8px; row-gap: 3px; padding-left: 4px; }
-  .terminal-page .terminal-toolbar .terminal-identity > strong { display: flex; flex: 1 0 100%; align-items: center; justify-content: start; gap: 8px; min-width: 0; font: 650 var(--ny-text-lg, 17px)/1.2 var(--ny-font-sans) !important; letter-spacing: -0.01em; }
-  .terminal-page .terminal-toolbar .terminal-identity > strong > i.agent-state-dot { display: none; }
+  .terminal-page .terminal-toolbar .terminal-identity:is(*, :has(> .ny-sub-prs)) { display: flex; flex-wrap: nowrap; align-content: center; align-items: center; justify-content: flex-start; column-gap: 0; row-gap: 3px; padding-left: 4px; }
+  .terminal-page .terminal-toolbar .terminal-identity > strong { display: flex; flex: 0 1 auto; align-items: center; justify-content: start; gap: 8px; min-width: 0; font: 650 var(--ny-text-md, 15px)/1.2 var(--ny-font-sans) !important; letter-spacing: -0.01em; }
+  .terminal-page .terminal-toolbar .terminal-identity > strong { position: relative; }
+  /* The state sits on the corner of the logo; the engine is named in the message field. */
+  .terminal-page .terminal-toolbar .terminal-identity > strong > i.agent-state-dot { position: absolute; z-index: 1; bottom: 0; left: var(--ny-space-5); margin: 0; box-shadow: 0 0 0 2px var(--ny-canvas); }
   .terminal-page .terminal-toolbar .terminal-identity > strong > span { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
   /* The tappable name keeps a 40 px target without growing the title row (touch.css min-height). */
   .terminal-page .terminal-toolbar .terminal-identity > strong > span[role="button"] { min-height: 0; padding: 10px 0; margin: -10px 0; }
   .terminal-page .terminal-toolbar .terminal-identity .ny-m-thead-engine { display: inline-flex; flex: 0 0 28px; width: 28px; height: 28px; order: -1; }
   .terminal-page .terminal-toolbar .ny-m-thead-engine > .ny-engine-logo { flex: none; width: 18px; height: 18px; }
   .terminal-page .terminal-toolbar .terminal-identity > small { display: none !important; }
-  /* Project or agent logo fills a 28 px mark, no white frame; the engine sits small on its corner.
-     The box keeps 4 px of room for the badge: the title row clips anything outside it. */
-  .terminal-page .terminal-toolbar .terminal-identity .ny-m-thead-logo { position: relative; display: inline-flex; flex: none; order: -1; width: 32px; height: 32px; overflow: visible; }
+  /* Project or agent logo fills a 28 px mark, no white frame. */
+  .terminal-page .terminal-toolbar .terminal-identity .ny-m-thead-logo { position: relative; display: inline-flex; flex: none; order: -1; width: 28px; height: 28px; overflow: visible; }
   .terminal-page .terminal-toolbar .ny-m-thead-logo .agent-icon { width: 28px; height: 28px; min-width: 28px; }
   .terminal-page .terminal-toolbar .ny-m-thead-logo .agent-icon.project-logo { padding: 0; border: 0; background: transparent; }
   .terminal-page .terminal-toolbar .ny-m-thead-logo .agent-icon.project-logo img { width: 100%; height: 100%; border-radius: 7px; object-fit: cover; }
-  .terminal-page .terminal-toolbar .ny-m-thead-engine-badge { position: absolute; right: 0; bottom: 0; display: grid; place-items: center; width: 18px; height: 18px; padding: 0; border-radius: 5px; background-color: var(--ny-surface-raised); box-shadow: 0 0 0 2px var(--ny-canvas); }
-  .terminal-page .terminal-toolbar .ny-m-thead-engine-badge svg, .terminal-page .terminal-toolbar .ny-m-thead-engine-badge img { width: 13px; height: 13px; }
 
-  .terminal-page .ny-m-thead-meta { display: inline-flex; flex: 0 1 auto; max-width: 100%; align-items: center; gap: 6px; min-width: 0; color: var(--ny-text-muted); font: 500 var(--ny-text-sm, 13px)/1.2 var(--ny-font-sans); white-space: nowrap; }
-  .terminal-page .ny-m-thead-project { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-  .terminal-page .ny-m-thead-project::after { content: "·"; margin-left: 6px; color: var(--ny-text-subtle, var(--ny-text-muted)); }
+  /* The state is told by the dot and under the thread: its words wrap out of sight when the name needs the room. */
+  .terminal-page .ny-m-thead-meta { display: inline-flex; flex: 0 100000 auto; max-width: 100%; flex-wrap: wrap; align-items: center; height: var(--ny-space-5); overflow: hidden; gap: 6px; min-width: 0; color: var(--ny-text-muted); font: 500 var(--ny-text-sm, 13px)/1.2 var(--ny-font-sans); white-space: nowrap; }
+  .terminal-page .ny-m-thead-meta::before { content: ""; width: 0; height: var(--ny-space-5); }
+  .terminal-page .ny-m-thead-meta:has(> .ny-m-thead-offline) { flex: none; }
+  .terminal-page .ny-m-thead-meta:has(> .ny-m-thead-offline) > .ny-m-thead-state { display: none; }
+  .terminal-page .ny-m-thead-meta > .ny-working-elapsed, .terminal-page .ny-m-thead-state > i { display: none; }
+  .terminal-page .terminal-back { position: relative; }
+  /* Other agents that wait for an answer: the list is one tap behind. */
+  .terminal-page .ny-m-thead-waiting { position: absolute; top: 0; right: 0; display: grid; place-items: center; min-width: var(--ny-space-4); height: var(--ny-space-4); padding: 0 var(--ny-space-1); border-radius: var(--ny-radius-pill); background: var(--ny-state-waiting); color: var(--ny-accent-contrast); font: 650 var(--ny-text-2xs)/1 var(--ny-font-sans); font-variant-numeric: tabular-nums; }
   .terminal-page .ny-m-thead-state { display: inline-flex; flex: none; align-items: center; gap: 5px; color: var(--ny-state-available); }
   .terminal-page .ny-m-thead-state i { width: 8px; height: 8px; border-radius: 50%; background: currentColor; box-shadow: 0 0 0 3px color-mix(in srgb, currentColor 22%, transparent); }
   .terminal-page .ny-m-thead-state.working { color: var(--ny-state-working); }
   .terminal-page .ny-m-thead-state.waiting { color: var(--ny-state-waiting); }
   .terminal-page .ny-m-thead-state:is(.limited, .error, .blocked) { color: var(--ny-state-error); }
   .terminal-page .ny-m-thead-state:is(.asleep, .stopped, .exited) { color: var(--ny-text-muted); }
-  .terminal-page .ny-m-thead-offline { flex: none; color: var(--ny-state-error); }
+  .terminal-page .ny-m-thead-offline { flex: none; margin-left: var(--ny-space-2); color: var(--ny-state-error); }
   .terminal-page .ny-m-thead-meta .ny-working-elapsed { padding: 2px 7px; border-color: transparent; border-radius: var(--ny-radius-sm, 6px); background: var(--ny-surface); color: var(--ny-text); font: 500 var(--ny-text-xs, 12px)/1.3 var(--ny-font-mono, monospace); }
 
-  /* PR chip joins the meta line; negative margins keep its 40 px touch target out of the layout. */
-  .terminal-page .terminal-toolbar .terminal-identity > .ny-sub-prs { flex: none; height: 40px; margin: -9px 0; }
-  .terminal-page .terminal-toolbar .terminal-identity:has(> .ny-sub-prs) .ny-m-thead-meta { max-width: calc(100% - 68px); }
-  .terminal-page .terminal-toolbar .terminal-identity .ny-pr-chip-face { height: 22px; }
+  /* PR chip after the name; negative margins keep its 40 px touch target out of the layout.
+     The name has the room first: when both do not fit, the number wraps out of sight and the dot of its checks stays. */
+  .terminal-page .terminal-toolbar .terminal-identity > .ny-sub-prs { flex: 0 1000 auto; min-width: var(--ny-space-6); height: 40px; margin: -9px 0 -9px var(--ny-space-1); overflow: hidden; }
+  .terminal-page .terminal-toolbar .terminal-identity .ny-pr-chip { flex: 0 1 auto; min-width: 0; }
+  .terminal-page .terminal-toolbar .terminal-identity .ny-pr-chip-face { flex-wrap: wrap; justify-content: center; align-content: flex-start; min-width: 0; height: var(--ny-space-5); padding: 0; border: 0; overflow: hidden; line-height: var(--ny-space-5); }
+  .terminal-page .terminal-toolbar .terminal-identity .ny-pr-chip-face > i { margin-block: calc((var(--ny-space-5) - var(--git-dot, 8px)) / 2); }
 }
 @media (max-width: 759px) and (prefers-reduced-motion: reduce) { .terminal-page .ny-m-thead-state i { box-shadow: none; } }

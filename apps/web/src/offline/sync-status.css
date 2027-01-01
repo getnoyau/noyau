@@ -71,4 +71,4 @@
 .nys-head .nys-dot { align-self: flex-start; margin-top: 6px; }
 .nyc-sheet .nys-head .nyc-btn { flex: 0 0 auto; padding-inline: var(--ny-space-4); }
 /* The phone dashboard row turns button spans into text; keep the icon box so it stays centred. */
-.mobile-home-quick .nys-button > span:first-child { display: inline-flex !important; }
+.ny-home-intro .nys-button > span:first-child { display: inline-flex !important; }

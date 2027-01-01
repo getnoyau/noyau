@@ -42,6 +42,7 @@ import { startDictation, stopVoice } from "../app/voice-control.js";
 import "@xterm/xterm/css/xterm.css";
 import { AgentConversation } from "../agent-conversation.jsx";
 import { EngineMark } from "../engine-mark.jsx";
+import { ATTENTION_STATES, sessionState } from "../shell/relative-time.js";
 import { WorkingElapsed } from "../working-elapsed.jsx";
 import "../working-elapsed.css";
 import "./conversation-phone-header.css";
@@ -152,6 +153,8 @@ export function LoadedTerminalView({ session, sessions, projects = [], onOpenMap
   const showAgentSwitcher = agentsInSameProject(session, sessions).length > 1;
   const attachedProject = projects.find((project) => project.id === session.projectId);
   const phoneActions = Boolean(menuAnchor);
+  // Phone: no agent strip, so the back button says how many other agents wait for an answer.
+  const waitingElsewhere = phone ? sessions.filter((item) => item.id !== session.id && ATTENTION_STATES.includes(sessionState(item))).length : 0;
   const setPhoneActions = (value) => { if (!value) setMenuAnchor(null); };
 
   useEscape(descOpen, () => setDescOpen(false));
@@ -717,7 +720,7 @@ export function LoadedTerminalView({ session, sessions, projects = [], onOpenMap
     <div className={`terminal-page ${showAgentSwitcher || notShell ? "has-agent-switcher" : ""}${isCalm ? " is-calm" : ""} ${conversationMode ? "conversation-mode" : ""}`}>
       <div className="terminal-toolbar">
         {/* Desktop keeps the sidebar to move around: the back arrow only led home. */}
-        {phone && <button className="icon-button terminal-back" onClick={onBack} aria-label={tr("common.back")}><span className="ny-m-desk-glyph" aria-hidden="true">‹</span><span className="ny-m-phone-glyph" aria-hidden="true"><AppIcon name="chevron-left" size={22} /></span></button>}
+        {phone && <button className="icon-button terminal-back" onClick={onBack} aria-label={waitingElsewhere ? `${tr("common.back")} · ${tr("shell.review", waitingElsewhere)}` : tr("common.back")}><span className="ny-m-desk-glyph" aria-hidden="true">‹</span><span className="ny-m-phone-glyph" aria-hidden="true"><AppIcon name="chevron-left" size={22} /></span>{waitingElsewhere > 0 && <b className="ny-m-thead-waiting" aria-hidden="true">{waitingElsewhere}</b>}</button>}
         <AgentIcon autonomous={session.autonomous} assistant={session.assistant} logoUrl={session.logoUrl} small />
         <div className="terminal-identity">
           <strong>
@@ -725,7 +728,7 @@ export function LoadedTerminalView({ session, sessions, projects = [], onOpenMap
             {phone
               ? <span role="button" tabIndex={0} aria-haspopup="dialog" title={tr("common.agentDescription")} onClick={() => setDescOpen(true)} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); setDescOpen(true); } }}>{session.name}</span>
               : <span>{session.name}</span>}
-            {phoneLogo ? <span className="ny-m-thead-logo"><AgentIcon assistant={session.assistant} logoUrl={phoneLogo} small />{hasEngine && <EngineMark id={session.assistant} size={12} className="ny-m-thead-engine-badge" />}</span>
+            {phoneLogo ? <span className="ny-m-thead-logo"><AgentIcon assistant={session.assistant} logoUrl={phoneLogo} small /></span>
               : hasEngine && <EngineMark id={session.assistant} className="small ny-m-thead-engine" />}
             <AutonomousBadge autonomous={session.autonomous} withLabel />
             {!phone && <IsolatedBadge isolated={session.isolated} />}
@@ -744,7 +747,6 @@ export function LoadedTerminalView({ session, sessions, projects = [], onOpenMap
           )}
           <small className={stateShown ? undefined : "is-calm"}>{stateShown ? tr(stateShown) : <span className="ny-sr-only">{stateWord}</span>}<span className={isUnreachable ? "ny-sub-connection offline" : "ny-sub-connection"}><span className="ny-sub-sep"> · </span>{offline ? tr("terminal.reconnecting") : connected ? tr("common.connected") : tr("common.signing2")}</span><span className="ny-sub-cwd"> · {session.cwd}</span><span className="ny-sub-project"><span className="ny-sub-sep"> · </span>{attachedProject?.name || tr("common.noProject")}</span></small>
           <span className="ny-m-thead-meta">
-            {attachedProject?.name && <span className="ny-m-thead-project">{attachedProject.name}</span>}
             <span className={`ny-m-thead-state ${session.agentStatus?.state || "available"}`}><i aria-hidden="true" />{stateShown ? tr(stateShown) : <span className="ny-sr-only">{stateWord}</span>}</span>
             {phone && <IsolatedBadge isolated={session.isolated} />}
             {isUnreachable && <span className="ny-m-thead-offline">{tr("terminal.reconnecting")}</span>}
@@ -769,7 +771,7 @@ export function LoadedTerminalView({ session, sessions, projects = [], onOpenMap
           {notShell && !hasPanel && <button type="button" className="ny-thead-btn agent-chat-toggle" data-tour="view-toggle" aria-label={conversationMode ? tr("terminal.showTerminal") : tr("terminal.showConversation")} title={conversationMode ? tr("terminal.showTerminal") : tr("terminal.showConversation")} onClick={() => (conversationMode ? showTerminal() : setConversationMode(true))}><AppIcon name={conversationMode ? "terminal" : "chat"} size={18} /></button>}
           <button type="button" className="ny-thead-btn ny-tmenu-trigger" data-tour="thread-more" aria-label={tr("terminal.agentActions")} title={tr("terminal.moreActionsCurlyApostrophe")} aria-haspopup="dialog" aria-expanded={phoneActions} onClick={(event) => (phoneActions ? setPhoneActions(false) : setMenuAnchor(event.currentTarget))}><AppIcon name="more" size={18} /></button>
         </div>
-        <ThreadMenu open={phoneActions} anchor={menuAnchor} onClose={() => setPhoneActions(false)} label={tr("terminal.threadActions")} title={session.name} subtitle={[tr(session.agentStatus?.label || "Available"), assistantMeta[session.assistant]?.label, attachedProject?.name].filter(Boolean).join(" · ")} groups={threadMenuGroups} panels={threadMenuPanels} />
+        <ThreadMenu open={phoneActions} anchor={menuAnchor} onClose={() => setPhoneActions(false)} label={tr("terminal.threadActions")} title={session.name} subtitle={[tr(session.agentStatus?.label || "Available"), assistantMeta[session.assistant]?.label, attachedProject?.name, phone && branch].filter(Boolean).join(" · ")} groups={threadMenuGroups} panels={threadMenuPanels} />
       </div>
 
       {(showAgentSwitcher || notShell) && (
@@ -777,8 +779,8 @@ export function LoadedTerminalView({ session, sessions, projects = [], onOpenMap
           session={session}
           sessions={sessions}
           onOpen={onSwitchAgent}
-          isListHidden={isCalm}
-          rightSlot={notShell ? <PinnedStrip isHiddenWhenEmpty={isCalm} session={session} onReveal={() => setConversationMode(true)} /> : null}
+          isListHidden={isCalm || phone}
+          rightSlot={notShell ? <PinnedStrip isHiddenWhenEmpty={isCalm || phone} session={session} onReveal={() => setConversationMode(true)} /> : null}
         />
       )}
 

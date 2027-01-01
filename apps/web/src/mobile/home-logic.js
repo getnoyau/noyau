@@ -20,27 +20,17 @@ export function homeCounts(sessions = []) {
   return { working, waiting };
 }
 
-// Agents needing an answer first, then those at work, newest first; with nothing active, the latest ones.
-export function homeAgents(sessions = [], limit = 5) {
-  const rank = (session) => (ATTENTION.includes(stateOf(session)) ? 0 : stateOf(session) === "working" ? 1 : 2);
+// Phone home: the agents that wait for an answer apart, every other one for the list by project.
+export function homeSplit(sessions = []) {
   const usable = sessions.filter((session) => session && !session.archived && session.assistant !== "shell");
-  const active = usable.filter((session) => rank(session) < 2);
-  const list = (active.length ? active : usable).slice().sort((a, b) => rank(a) - rank(b) || timeOf(b) - timeOf(a));
-  return { active: active.length > 0, items: list.slice(0, limit) };
+  const isAsking = (session) => ATTENTION.includes(stateOf(session));
+  return { asking: usable.filter(isAsking).sort((a, b) => timeOf(b) - timeOf(a)), others: usable.filter((session) => !isAsking(session)) };
 }
 
 export const homeState = stateOf;
 export const homeTime = timeOf;
 
 // Thread name from the request: first words, cut on a word boundary.
-// Second line of a home card: the running tool, else the agent's description. Never the creation brief
-// (« Créé par X : <prompt> », set when an agent spawns another): it repeats the initial instructions.
-export function homeLine(session = {}, state = stateOf(session)) {
-  if (state === "working" && session.agentStatus?.tool) return session.agentStatus.tool;
-  const text = String(session.description || "").trim();
-  return /^Créé par .+? : /.test(text) ? "" : text;
-}
-
 export function promptName(text, max = 48) {
   const clean = String(text || "").replace(/\s+/g, " ").trim();
   if (clean.length <= max) return clean;
