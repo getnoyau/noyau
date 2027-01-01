@@ -1,6 +1,7 @@
 {
   "kind": "patch",
   "en": [
-    "A fix no longer raises the minor version number when its branch contains an older change that is already released."
+    "A fix no longer raises the minor version number when its branch contains an older change that is already released.",
+    "The type check of the public source code reads every file that asks for it again, instead of a single one."
   ]
 }

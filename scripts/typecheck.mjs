@@ -11,7 +11,8 @@ import { isMainScript } from "./main-script.mjs";
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const SCOPES = ["apps/server/**/*.{js,mjs}", "packages/shared/**/*.js", "scripts/**/*.mjs"];
 const EXCLUDED = /(^|\/)(node_modules|test-support)\/|\.test\.(js|mjs)$/;
-const OPT_IN = /^(#![^\n]*\n)?\/\/ @ts-check\b/;
+// The public export puts an SPDX license line above it.
+const OPT_IN = /^(#![^\n]*\n)?(\/\/ SPDX-[^\n]*\n)?\/\/ @ts-check\b/;
 
 export function optedInFiles(root = ROOT) {
   const files = SCOPES.flatMap((pattern) => fs.globSync(pattern, { cwd: root }));
