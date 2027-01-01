@@ -6,7 +6,7 @@ import { EngineLogo, hasEngineLogo } from "./engine-logo.jsx";
 import { AppIcon } from "./app-icon.jsx";
 import { quotaTone } from "./quota-tone.js";
 import { quotaResetShort, quotaWindowLabel } from "./mobile/quota-format.js";
-import { LOCALE, currentLanguage, tr, trKey } from "./i18n.js";
+import { LOCALE, currentLanguage, tr, trCount, trKey } from "./i18n.js";
 import { SyncStatus } from "./offline/sync-status.jsx";
 import { NotificationBell } from "./notification-center.jsx";
 import { UsageRings } from "./usage-rings.jsx";
@@ -40,6 +40,19 @@ function AskingCard({ session, project, agentIcon, projectIcon, onOpen }) {
   </article>;
 }
 
+// A used-up quota can stop twenty agents at once: a few cards, the rest on request, so the projects stay on the screen.
+const ASKING_SHOWN = 4;
+function AskingAgents({ sessions, projects, agentIcon, projectIcon, onOpen }) {
+  const [isOpen, setIsOpen] = useState(false);
+  const hidden = sessions.length - ASKING_SHOWN;
+  return <section className="ny-home-section" aria-label={tr("shell.forYou")}>
+    <div className="mobile-home-agents ny-home-agents">
+      {(isOpen ? sessions : sessions.slice(0, ASKING_SHOWN)).map((session) => <AskingCard key={session.id} session={session} project={projects.find((item) => item.id === session.projectId)} agentIcon={agentIcon} projectIcon={projectIcon} onOpen={onOpen} />)}
+      {hidden > 0 && <button type="button" className="ny-home-others" aria-expanded={isOpen} onClick={() => setIsOpen((value) => !value)}>{isOpen ? tr("nav.showLess") : trCount(hidden, "shell.otherOne", "shell.others")}</button>}
+    </div>
+  </section>;
+}
+
 export function MobileDashboard({ onConnectEngine, onView, sessions, projects, greeting, profileName, onOpenAgent, onNew, onCreate, projectIcon, agentIcon, hardware, weather, power, powerBusy, onTogglePower, quotas, onRefreshQuotas, onQuotaStats, onUsage, voice, onVoice, resources = null, archives, api, engines, onLaunched, widgets = { weather: true, sensors: true, resources: true } }) {
   const [showArchives, setShowArchives] = useState(false);
   const [composing, setComposing] = useState(false);
@@ -68,11 +81,7 @@ export function MobileDashboard({ onConnectEngine, onView, sessions, projects, g
       </section>
       <SyncStatus compact />
     </div>
-    {asking.length > 0 && <section className="ny-home-section" aria-label={tr("shell.forYou")}>
-      <div className="mobile-home-agents ny-home-agents">
-        {asking.map((session) => <AskingCard key={session.id} session={session} project={projects.find((item) => item.id === session.projectId)} agentIcon={agentIcon} projectIcon={projectIcon} onOpen={onOpenAgent} />)}
-      </div>
-    </section>}
+    {asking.length > 0 && <AskingAgents sessions={asking} projects={projects} agentIcon={agentIcon} projectIcon={projectIcon} onOpen={onOpenAgent} />}
     <section className="ny-home-section">
       <div className="ny-home-section-head"><h2>{tr("common.agents")}</h2><span className="ny-home-section-actions">{onView && <button type="button" onClick={() => onView("missions")}>{tr("missions.title")}</button>}{sessions.length > 0 && <button type="button" onClick={() => window.dispatchEvent(new Event("noyau:mobile-threads"))}>{tr("common.seeAll")}</button>}</span></div>
       {others.length > 0 && <HomeProjects sessions={others} projects={projects} projectIcon={projectIcon} now={now} units={UNITS()} onOpen={onOpenAgent} />}

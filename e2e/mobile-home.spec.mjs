@@ -18,7 +18,45 @@ async function start(page, theme) {
   await expect(page.locator(".ny-home")).toBeVisible();
 }
 
+// The demo's agents, twelve of which wait: three for an answer, nine for a quota that is used up.
+async function keepTwelveWaiting(page) {
+  await page.addInitScript(() => {
+    let demoFetch = window.fetch;
+    const wrapped = async (input, init) => {
+      const response = await demoFetch(input, init);
+      const url = new URL(typeof input === "string" ? input : input.url, location.href);
+      if (url.pathname !== "/api/sessions" || (init?.method || "GET") !== "GET") return response;
+      const body = await response.json();
+      const model = body.sessions.find((session) => session.agentStatus?.state === "limited");
+      const others = body.sessions.filter((session) => !["waiting", "limited", "error"].includes(session.agentStatus?.state));
+      const waiting = Array.from({ length: 12 }, (_, index) => ({ ...model, id: `asking-${index}`, name: `Agent ${index + 1}`, agentStatus: { ...model.agentStatus, state: index < 9 ? "limited" : "waiting" } }));
+      return Response.json({ ...body, sessions: [...waiting, ...others] });
+    };
+    Object.defineProperty(window, "fetch", { configurable: true, get: () => wrapped, set: (value) => { demoFetch = value; } });
+  });
+}
+
 for (const theme of ["noyau"]) test.describe(`theme ${theme}`, () => {
+
+  test("home: twelve agents wait, four cards show, the others open in place", async ({ page }) => {
+    await keepTwelveWaiting(page);
+    await start(page, theme);
+    const cards = page.locator(".ny-home-card");
+    await expect(cards).toHaveCount(4);
+    // Those that wait for an answer come before the limits.
+    for (const index of [0, 1, 2]) await expect(cards.nth(index)).toHaveAttribute("data-state", "waiting");
+    await expect(cards.nth(3)).toHaveAttribute("data-state", "limited");
+    await expect(page.locator(".ny-home-project").first()).toBeInViewport();
+    await waitForAnimations(page);
+    expect(await auditUi(page, { scope: ".ny-home-agents", touchMin: 44 })).toEqual([]);
+    expect(await auditUi(page, { scope: ".ny-home" })).toEqual([]);
+    const others = page.getByRole("region", { name: "Pour toi" }).locator(".ny-home-others");
+    await expect(others).toContainText("8");
+    await others.tap();
+    await expect(cards).toHaveCount(12);
+    await others.tap();
+    await expect(cards).toHaveCount(4);
+  });
 
   test("home: the input grows, picks engine and project, then starts the agent", async ({ page }) => {
     await start(page, theme);

@@ -20,11 +20,11 @@ export function homeCounts(sessions = []) {
   return { working, waiting };
 }
 
-// Phone home: the agents that wait for an answer apart, every other one for the list by project.
+// Phone home: the agents that wait for an answer apart, before those stopped by a limit or an error; every other one for the list by project.
 export function homeSplit(sessions = []) {
   const usable = sessions.filter((session) => session && !session.archived && session.assistant !== "shell");
   const isAsking = (session) => ATTENTION.includes(stateOf(session));
-  return { asking: usable.filter(isAsking).sort((a, b) => timeOf(b) - timeOf(a)), others: usable.filter((session) => !isAsking(session)) };
+  return { asking: usable.filter(isAsking).sort((a, b) => (stateOf(b) === "waiting") - (stateOf(a) === "waiting") || timeOf(b) - timeOf(a)), others: usable.filter((session) => !isAsking(session)) };
 }
 
 export const homeState = stateOf;

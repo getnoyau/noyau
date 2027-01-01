@@ -10313,6 +10313,7 @@
   "resources.processes": "{0} processes",
   "resources.unreadable": "The machine's resources could not be read",
   "resources.stale": "The last reading failed. These figures are from the one before; the next try is in a few seconds.",
+  "shell.otherOne": "{0} other",
   "shell.others": "{0} others",
   "shell.openedBy": "Agents opened by {0}",
   "workbench.environment": "Environment",
