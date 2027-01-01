@@ -10,7 +10,16 @@ export const PROJECT_BROWSERS_DIR = "project-browsers";
 const RECORD = "noyau-browser.json";
 const MIN_FREE_MB = Number(process.env.NOYAU_PROJECT_BROWSER_MIN_FREE_MB || 1536);
 const STOP_WAIT_MS = 5000;
+// What one browser with a few social pages open is expected to take: 220 MB idle measured, far more loaded.
+const LOADED_MB = 1000;
+const MAX_OPEN = 3;
 const STOP_POLL_MS = 200;
+const CACHE_MS = 3000;
+// A window of Chrome's own making (menu strips, 1x1) is smaller than anything a person works in.
+const REAL_PX = 100;
+// The project of a Chrome window whose owner could not be read: nothing is done in it.
+export const UNKNOWN = "?";
+export const isChrome = (window) => /chrom/i.test(`${window.app} ${window.appId || ""}`);
 // No blue: it is what an ordinary Chrome looks like.
 const COLORS = ["#d93025", "#188038", "#e37400", "#9334e6", "#007b83", "#c2185b", "#5d4037"];
 const MAC_BINARY = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
@@ -19,6 +28,8 @@ const MAC_OWNERS = `ObjC.import("CoreGraphics"); JSON.stringify(ObjC.deepUnwrap(
 
 const fail = (message, statusCode = 409) => Object.assign(new Error(message), { statusCode });
 const pause = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
+// Every window of one process, hidden, minimized and on other desktops included.
+const MAC_ALL = `ObjC.import("CoreGraphics"); function run(argv) { return JSON.stringify(ObjC.deepUnwrap(ObjC.castRefToObject($.CGWindowListCopyWindowInfo($.kCGWindowListOptionAll, 0))).filter((w) => w.kCGWindowOwnerPID === Number(argv[0])).map((w) => [w.kCGWindowLayer, w.kCGWindowBounds.Width, w.kCGWindowBounds.Height])); }`;
 const output = (command, args) => new Promise((resolve) => {
   execFile(command, args, { timeout: 5000, maxBuffer: 4_000_000 }, (error, stdout) => resolve(error ? null : String(stdout)));
 });
@@ -36,6 +47,17 @@ export async function windowOwners(platformName, ids, run = output) {
   return new Map(found.filter(([, pid]) => pid));
 }
 
+// -> how many windows this process has anywhere, null when that cannot be told.
+export async function windowCount(platformName, pid, run = output) {
+  if (platformName === "darwin") {
+    try {
+      return JSON.parse(await run("osascript", ["-l", "JavaScript", "-e", MAC_ALL, String(pid)])).filter(([layer, width, height]) => layer === 0 && width > REAL_PX && height > REAL_PX).length;
+    } catch { return null; }
+  }
+  const list = await run("wmctrl", ["-lp"]);
+  return list === null ? null : list.split("\n").filter((line) => Number(line.split(/\s+/)[2]) === pid).length;
+}
+
 // The data folder a Chrome command line names; helpers (--type=) are not the browser itself.
 export function dataFolderOf(args) {
   if (!args || /\s--type=/.test(args)) return null;
@@ -47,8 +69,8 @@ const argbOf = (hex) => (Number.parseInt(hex.slice(1), 16) | 0xff000000) | 0;
 export const colorOf = (projectId) => COLORS[[...String(projectId)].reduce((sum, char) => sum + char.codePointAt(0), 0) % COLORS.length];
 
 export class ProjectBrowsers {
-  constructor({ dataDir, platformName, listCommands, binary = chromeBinary(platformName), owners = (ids) => windowOwners(platformName, ids), freeMemoryMb = async () => null, spawn = spawnProcess, kill = (pid, signal) => process.kill(pid, signal), env = process.env, minFreeMb = MIN_FREE_MB }) {
-    Object.assign(this, { root: path.join(dataDir, PROJECT_BROWSERS_DIR), platformName, listCommands, binary, owners, freeMemoryMb, spawn, kill, env, minFreeMb });
+  constructor({ dataDir, platformName, listCommands, binary = chromeBinary(platformName), owners = (ids) => windowOwners(platformName, ids), countWindows = (pid) => windowCount(platformName, pid), now = Date.now, freeMemoryMb = async () => null, spawn = spawnProcess, kill = (pid, signal) => process.kill(pid, signal), env = process.env, minFreeMb = MIN_FREE_MB }) {
+    Object.assign(this, { root: path.join(dataDir, PROJECT_BROWSERS_DIR), platformName, listCommands, binary, owners, countWindows, now, freeMemoryMb, spawn, kill, env, minFreeMb });
     this.known = new Set();
     this.queue = Promise.resolve();
   }
@@ -88,26 +110,49 @@ export class ProjectBrowsers {
   }
 
   // -> Map of project id to the process of its browser, read from the system: a restart of Noyau finds them again.
+  // Throws when the system does not say: no browser found is then not "none is running".
   async running() {
     const found = new Map();
     if (!this.isUsed) return found;
-    for (const { pid, args } of await this.listCommands()) {
+    const commands = await this.listCommands();
+    if (!commands.length) throw fail("The running programs could not be read.", 503);
+    for (const { pid, args } of commands) {
       const folder = dataFolderOf(args);
       if (folder && path.dirname(folder) === this.root && this.known.has(path.basename(folder))) found.set(path.basename(folder), pid);
     }
     return found;
   }
 
-  // The windows with `project` set on those of a project's browser.
-  async mark(windows) {
-    const running = await this.running();
-    if (!running.size) return windows;
-    const owners = await this.owners(windows.map((window) => window.id));
-    const projectOf = new Map([...running].map(([project, pid]) => [pid, project]));
+  // Sets `project` on every Chrome window: its project, "" for the person's, UNKNOWN when it cannot be told. The answer is
+  // kept while the same windows are listed, never for isFresh (the proof just before acting).
+  async mark(windows, { isFresh = false } = {}) {
+    if (!this.isUsed) return windows;
+    const ids = windows.map((window) => window.id);
+    const key = [...ids].sort().join();
+    let seen = !isFresh && this.seen?.key === key && this.now() - this.seen.at < CACHE_MS ? this.seen : null;
+    if (!seen) {
+      const running = await this.running().catch(() => null);
+      const owners = running?.size ? await this.owners(ids).catch(() => new Map()) : new Map();
+      seen = { key, running, owners, at: this.now() };
+      this.seen = running && (!running.size || owners.size) ? seen : null;
+    }
+    const projectOf = new Map([...seen.running || []].map(([project, pid]) => [pid, project]));
     return windows.map((window) => {
-      const project = projectOf.get(owners.get(window.id));
-      return project ? { ...window, project } : window;
+      if (!isChrome(window)) return window;
+      if (seen.running && !seen.running.size) return { ...window, project: "" };
+      const pid = seen.running && seen.owners.get(window.id);
+      return { ...window, project: pid ? projectOf.get(pid) || "" : UNKNOWN };
     });
+  }
+
+  record(projectId) {
+    return fs.readFile(path.join(this.directoryOf(projectId), RECORD), "utf8").then((text) => JSON.parse(text)).catch(() => ({}));
+  }
+
+  // allPages: every page of the project's agents goes there, not only comments and the social sites.
+  async setAllPages(projectId, allPages) {
+    const record = await this.record(projectId);
+    await fs.writeFile(path.join(this.directoryOf(projectId), RECORD), JSON.stringify({ ...record, allPages: allPages === true }), { mode: 0o600 });
   }
 
   // Opens a page in the project's browser, starting it when closed. One start at a time.
@@ -117,18 +162,20 @@ export class ProjectBrowsers {
     return step;
   }
 
-  async openNow(projectId, url, { isNewWindow = false, canClose = async () => false } = {}) {
+  async openNow(projectId, url, { isNewWindow = false } = {}) {
     if (!this.has(projectId)) throw fail("This project has no browser of its own.");
     const running = await this.running();
     if (!running.has(String(projectId))) {
-      // One at a time: another project's goes when it holds nothing.
-      for (const other of running.keys()) {
-        if (!await canClose(other) || !await this.close(other)) throw fail("Another project's browser is still open with pages in it: close it first, or finish that work.");
-      }
+      // The empty ones go first; those holding pages stay, up to MAX_OPEN while memory allows.
+      const kept = [];
+      for (const other of running.keys()) if (!await this.close(other)) kept.push(other);
+      const named = async () => (await Promise.all(kept.map(async (id) => (await this.record(id)).name || id))).join(", ");
       const free = await this.freeMemoryMb();
-      if (free !== null && free < this.minFreeMb) throw fail(`Not enough free memory to open the project's browser: ${free} MB (minimum ${this.minFreeMb} MB).`, 503);
+      const isShort = free !== null && free - LOADED_MB < this.minFreeMb;
+      if (kept.length >= MAX_OPEN || (isShort && kept.length)) throw fail(`No room for another project browser: close the pages of one of these first (${await named()}).`);
+      if (isShort) throw fail(`Not enough free memory to open the project's browser: ${free} MB (${this.minFreeMb + LOADED_MB} MB needed).`, 503);
     }
-    const args = [`--user-data-dir=${this.directoryOf(projectId)}`, "--no-first-run", "--no-default-browser-check", "--force-renderer-accessibility", `--window-name=${await this.labelOf(projectId)}`, ...(isNewWindow ? ["--new-window"] : []), String(url)];
+    const args = [`--user-data-dir=${this.directoryOf(projectId)}`, "--no-first-run", "--no-default-browser-check", "--force-renderer-accessibility", `--window-name=${(await this.record(projectId)).name || `Noyau: ${projectId}`}`, ...(isNewWindow ? ["--new-window"] : []), String(url)];
     const isStarted = await new Promise((resolve) => {
       try {
         const child = this.spawn(this.binary, args, { env: { ...this.env, DISPLAY: this.env.DISPLAY || ":0" }, detached: true, stdio: "ignore" });
@@ -140,15 +187,20 @@ export class ProjectBrowsers {
     if (!isStarted) throw fail("Google Chrome was not found on this computer.", 503);
   }
 
-  // Asks the browser to quit, only once its process is read again with this very data folder. -> true when it is gone.
+  // Asks the browser to quit, only with no window anywhere (a hidden draft is not lost) and once its process is read again
+  // with this very data folder. -> true when it is gone.
   async close(projectId) {
-    const pid = (await this.running()).get(String(projectId));
-    if (!pid) return true;
-    try { this.kill(pid, "SIGTERM"); } catch { return false; }
-    for (let waited = 0; waited < STOP_WAIT_MS; waited += STOP_POLL_MS) {
-      if ((await this.running()).get(String(projectId)) !== pid) return true;
-      await pause(STOP_POLL_MS);
-    }
+    const read = () => this.running().then((running) => running.get(String(projectId)) || null);
+    try {
+      const pid = await read();
+      if (!pid) return true;
+      if (await this.countWindows(pid) !== 0 || await read() !== pid) return false;
+      this.kill(pid, "SIGTERM");
+      for (let waited = 0; waited < STOP_WAIT_MS; waited += STOP_POLL_MS) {
+        if (await read() !== pid) return true;
+        await pause(STOP_POLL_MS);
+      }
+    } catch { /* what cannot be read stays open */ }
     return false;
   }
 }

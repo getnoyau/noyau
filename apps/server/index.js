@@ -188,7 +188,8 @@ import { agentReviewRoutes, reviewRoutes } from "./review-routes.js";
 import { CommentService } from "./comments/comment-service.js";
 import { createAccountBrowser } from "./comments/account-browser.js";
 import { ProjectBrowsers } from "./project-browser.js";
-import { refusedInBrowser } from "./project-browser-rules.js";
+import { projectBrowserRoutes } from "./routes/project-browser.js";
+import { isOpenedAddress, isSocialSite, refusedInBrowser } from "./project-browser-rules.js";
 import { checkAccount, useAccount } from "./comments/account-check.js";
 import { proveOwnPost } from "./comments/own-posts.js";
 import { AccountLeases } from "./comments/account-leases.js";
@@ -819,7 +820,7 @@ if (legacyProjects.length) await projects.setMany(legacyProjects);
 }
 const projectBrowsers = new ProjectBrowsers({ dataDir, platformName: platform.name, listCommands: () => platform.listCommands(), freeMemoryMb: () => platform.memoryInfo().then((info) => info ? Math.round(info.availableKb / 1024) : null, () => null) });
 await projectBrowsers.load();
-const guardrailsOf = (agent) => agentGuardrails({ agent, project: agent?.projectId ? projects.get(agent.projectId) || null : null, testMachine: serverConfig.testMachine, hasBrowsers: projectBrowsers.isUsed });
+const guardrailsOf = (agent) => agentGuardrails({ agent, project: agent?.projectId ? projects.get(agent.projectId) || null : null, testMachine: serverConfig.testMachine, browsersDir: projectBrowsers.root });
 const { projectAccessLevel, projectVisible, projectWritable, projectOwned, scopedProjects, ownedProjects, foreignSharedProjects, sessionVisible, sessionWritable, sessionOwned, migrateLegacySharing } = createProjectAccess({ projects, sessions: store, profiles: profileService, primaryProfileId: () => primaryProfileId, sandboxed: (profileId) => Boolean(tmux.sandbox?.applies(profileId)) });
 await migrateLegacySharing();
 // Protect the core agent from deletion because it works on the Noyau repository itself.
@@ -1148,12 +1149,6 @@ const screenControlEnabled = (sessionId, launching = null) => Boolean(screenPerm
 const setScreenControl = (sessionId, isEnabled) => store.set(sessionId, { ...store.get(sessionId), screenControl: isEnabled, screenControlRun: undefined });
 // The helper application of a Mac. Its service details serve to repair a service made before it.
 const screenProjectOf = (sessionId) => store.get(sessionId)?.projectId || noyauBrowserSessions.get(sessionId)?.projectId || null;
-// A project's browser closes once it holds no window; one that cannot be attributed (minimized) keeps it open.
-const closeIdleBrowser = async (projectId) => {
-  const windows = await screenControl.pick().driver?.windows?.().catch(() => null);
-  if (!windows || windows.some((window) => window.project === projectId || (window.isMinimized && /chrome/i.test(`${window.app} ${window.appId}`)))) return false;
-  return projectBrowsers.close(projectId);
-};
 const macScreenHelper = screenHelperApp({ service: { dataDir, port: serverConfig.port, host: serverConfig.host, version: appVersion } });
 const SERVICE_UPGRADE_DELAY_MS = 60_000;
 const screenControl = new ScreenControl({
@@ -1162,11 +1157,12 @@ const screenControl = new ScreenControl({
   canRequest: (sessionId) => store.get(sessionId)?.screenControl !== false && store.get(sessionId)?.assistant !== "shell",
   onActionStopped: (sessionId) => stopAnswer(sessionId),
   markWindows: (windows) => projectBrowsers.mark(windows),
-  refuseWindow: (sessionId, targets, action) => projectBrowsers.isUsed ? refusedInBrowser({
-    browsers: projectBrowsers, projectId: screenProjectOf(sessionId), targets, action,
+  refuseWindow: async (sessionId, targets, action) => projectBrowsers.isUsed ? refusedInBrowser({
+    browsers: projectBrowsers, projectId: screenProjectOf(sessionId), targets: await projectBrowsers.mark(targets, { isFresh: true }), action,
     isCommentWork: Boolean(accountLeases.forSession(sessionId)), hasOpened: (window) => screenControl.hasOpened(sessionId, window),
   }) : "",
-  onReleased: async (sessionId) => { const projectId = screenProjectOf(sessionId); if (projectBrowsers.has(projectId)) await closeIdleBrowser(projectId); },
+  onReleased: async (sessionId) => { const projectId = screenProjectOf(sessionId); if (projectBrowsers.has(projectId)) await projectBrowsers.close(projectId); },
+  isOpenedAddress,
   pauses: storePauses(store),
   grants: storeGrants(store),
   // A session Noyau opened for a few seconds has no record to pause: its permission goes with it.
@@ -1187,10 +1183,12 @@ const screenControl = new ScreenControl({
   openPage: async (sessionId, address, browser = null, { isNewWindow = false } = {}) => {
     const url = missionBrowserUrl(address, [port, httpsPort].filter(Boolean));
     if (!url) throw Object.assign(new Error("Only http(s) addresses are allowed, and never Noyau itself."), { statusCode: 400 });
-    // A project with a browser of its own: every page of its agents goes there, whatever browser is named.
+    // A project with a browser of its own: its comments, account checks and social sites go there (everything, if set so),
+    // whatever browser is named.
     const projectId = screenProjectOf(sessionId);
-    if (projectBrowsers.has(projectId)) {
-      await projectBrowsers.open(projectId, url.toString(), { isNewWindow, canClose: closeIdleBrowser });
+    if (projectBrowsers.has(projectId) && (isSocialSite(url.toString()) || noyauBrowserSessions.has(sessionId) || accountLeases.forSession(sessionId)
+      || isAnswerWork(sessionId, url.toString()) || (await projectBrowsers.record(projectId)).allPages)) {
+      await projectBrowsers.open(projectId, url.toString(), { isNewWindow });
       return url.origin;
     }
     // Our own answers use the Chrome profile whose site accounts were checked, whatever Claude account their agent runs on.
@@ -3093,6 +3091,18 @@ app.use("/api/agent/comments", agentCommentRoutes({ comments, callerProject: pla
 app.use("/api/comment-actions", commentActionRoutes({
   notices: sendNotices,
   mayComment: (profileId) => Object.entries(projects.all()).some(([id, project]) => (project.profileId || primaryProfileId) === profileId && comments.answersAlone(id)),
+}));
+app.use("/api", projectBrowserRoutes({
+  browsers: projectBrowsers, comments,
+  ownerProject: (request) => {
+    ownerAccess.requireOwner(request);
+    const projectId = request.params.id;
+    const project = projects.get(projectId);
+    if (!project || (project.profileId || primaryProfileId) !== primaryProfileId || request.profile.id !== primaryProfileId) throw Object.assign(new Error("A project's browser is reserved for the computer owner."), { statusCode: 403 });
+    return projectId;
+  },
+  projectName: (projectId) => projects.get(projectId)?.name || "",
+  isComputerReady: () => screenControl.availability().available,
 }));
 app.use("/api", commentRoutes({
   comments,

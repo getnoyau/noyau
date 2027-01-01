@@ -30,7 +30,8 @@ export const SECRET_DENY_RULES = [
 ];
 // The browsers of the projects hold their sign-ins: no agent reads them, whatever its preset. A guard against mistakes,
 // not against a hostile program of the same user.
-export const BROWSER_DENY_RULES = ["Read(**/project-browsers/**)", "Edit(**/project-browsers/**)", "Bash(cat *project-browsers*)"];
+// `**/` only reaches under the agent's own folder: the absolute form (`//`) holds wherever it works.
+export const browserDenyRules = (folder) => ["Read", "Edit"].flatMap((tool) => [`${tool}(/${folder}/**)`, `${tool}(**/project-browsers/**)`]);
 const BROWSER_PATTERN = /(^|[\s'"=:(<]|\/)project-browsers(\/|(?=$|[\s'";|&)>]))/;
 // The plainest forms only, in case the hook cannot run: command-guard.js covers the rest without refusing harmless variants.
 export const DANGER_DENY_RULES = [
@@ -55,13 +56,13 @@ const SECRET_PATTERNS = [
 const PATH_FIELDS = ["file_path", "path", "notebook_path", "pattern"];
 
 /** Guardrails of one agent: what its Claude settings must enforce. */
-export function agentGuardrails({ agent = {}, project = null, testMachine = "", hasBrowsers = false, now = Date.now() } = {}) {
+export function agentGuardrails({ agent = {}, project = null, testMachine = "", browsersDir = "", now = Date.now() } = {}) {
   const preset = agentPreset(agent, project);
   const isSecretAccessGranted = Number(agent?.secretAccessUntil) > now;
   const secrets = preset !== "free" && projectSecretMode(project) === "ask" && !isSecretAccessGranted;
   const danger = preset !== "free";
   const rules = preset === "free" ? finishRules(null) : finishRules(project?.finishRules);
-  return { preset, secrets, danger, rules, autoMode: autoModeRules(project?.autoMode), nativeAuto: nativeAutoMode(agent, project), ...(testMachine ? { testMachine } : {}), ...(hasBrowsers ? { browsers: true } : {}) };
+  return { preset, secrets, danger, rules, autoMode: autoModeRules(project?.autoMode), nativeAuto: nativeAutoMode(agent, project), ...(testMachine ? { testMachine } : {}), ...(browsersDir ? { browsers: browsersDir } : {}) };
 }
 
 /**
@@ -71,12 +72,12 @@ export function agentGuardrails({ agent = {}, project = null, testMachine = "", 
  */
 export function claudeGuardrailSettings(guardrails, { stateFile, serverDir = SERVER_DIR, hasOwnStopHook = false } = {}) {
   if (!guardrails) return null;
-  const deny = [...(guardrails.secrets ? SECRET_DENY_RULES : []), ...(guardrails.danger ? DANGER_DENY_RULES : []), ...(guardrails.browsers ? BROWSER_DENY_RULES : [])];
+  const deny = [...(guardrails.secrets ? SECRET_DENY_RULES : []), ...(guardrails.danger ? DANGER_DENY_RULES : []), ...(guardrails.browsers ? browserDenyRules(guardrails.browsers) : [])];
   const hooks = {};
   const script = shellQuote(path.join(serverDir, GUARDRAIL_HOOK_SCRIPT));
   const { testMachine, browsers } = guardrails;
   if (guardrails.secrets || guardrails.danger || testMachine || browsers) {
-    const config = encodeConfig({ secrets: guardrails.secrets, danger: guardrails.danger, ...(testMachine ? { testMachine } : {}), ...(browsers ? { browsers } : {}) });
+    const config = encodeConfig({ secrets: guardrails.secrets, danger: guardrails.danger, ...(testMachine ? { testMachine } : {}), ...(browsers ? { browsers: true } : {}) });
     hooks.PreToolUse = [{ matcher: "Bash|Read|Edit|Write|MultiEdit|Grep|Glob|NotebookEdit", hooks: [{ type: "command", command: `node ${script} pre ${config}` }] }];
   }
   // The repository's own Stop hook already checks the work: a second one would run the tests twice.

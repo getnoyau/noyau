@@ -29,7 +29,7 @@ test("an empty shell becomes bash in the sandbox", () => {
 });
 
 test("refuses a working folder that would expose the machine", () => {
-  for (const cwd of ["/", "/home", "/home/u", "/home/u/noyau", "/home/u/noyau/server", "/home/u/noyau/.data", "/home/u/noyau/.data/sessions", "/home/u/.ssh", "/home/u/.local/share/noyau", "/home/u/noyau/.data/scratch"]) {
+  for (const cwd of ["/", "/home", "/home/u", "/home/u/noyau", "/home/u/noyau/server", "/home/u/noyau/.data", "/home/u/noyau/.data/sessions", "/home/u/.ssh", "/home/u/.local/share/noyau", "/home/u/noyau/.data/scratch", "/home/u/noyau/.data/project-browsers/p1"]) {
     assert.throws(() => sandboxCommand([], { ...base, cwd }), /working directory is not allowed/, cwd);
   }
   for (const cwd of ["/home/u/noyau/.data/scratch/2026-11-27-x-ab12", "/home/u/noyau/.data/project-files/p/x", "/srv/projets/a"]) assert.doesNotThrow(() => sandboxCommand([], { ...base, cwd }), cwd);
@@ -59,10 +59,13 @@ test("real launch: no .data, no HOME, no tmux; write only in the working folder"
     const root = path.join(tmp, "noyau"); const dataDir = path.join(root, ".data"); const work = path.join(tmp, "work"); const home = path.join(dataDir, "sandbox-homes", "p1");
     for (const dir of [dataDir, work, home]) fs.mkdirSync(dir, { recursive: true });
     fs.writeFileSync(path.join(dataDir, "access-token"), "secret");
+    fs.mkdirSync(path.join(dataDir, "project-browsers", "p1", "Default"), { recursive: true });
+    fs.writeFileSync(path.join(dataDir, "project-browsers", "p1", "Default", "Cookies"), "secret");
     fs.writeFileSync(path.join(root, ".env"), "KEY=secret");
     fs.writeFileSync(path.join(root, "README"), "public\n");
     const script = [
       `test ! -e ${dataDir}/access-token && echo data-cache`,
+      `test ! -e ${dataDir}/project-browsers && echo navigateurs-caches`,
       `test -z "$(cat ${root}/.env 2>/dev/null)" && echo env-cache`,
       `cat ${root}/README`,
       `touch ${root}/x 2>/dev/null || echo noyau-ro`,
@@ -73,7 +76,7 @@ test("real launch: no .data, no HOME, no tmux; write only in the working folder"
     ].join("; ");
     const args = sandboxCommand(["/bin/sh", "-c", script], { cwd: work, home, hostHome: os.homedir(), root, dataDir });
     const result = spawnSync(args[0], args.slice(1), { encoding: "utf8", timeout: 10000 });
-    assert.deepEqual(result.stdout.trim().split("\n"), ["data-cache", "env-cache", "public", "noyau-ro", "work-rw", "home-propre", "tmux-cache", "marque"], result.stderr);
+    assert.deepEqual(result.stdout.trim().split("\n"), ["data-cache", "navigateurs-caches", "env-cache", "public", "noyau-ro", "work-rw", "home-propre", "tmux-cache", "marque"], result.stderr);
     assert.ok(fs.existsSync(path.join(work, "ok")));
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });

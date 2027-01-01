@@ -211,6 +211,12 @@ export class CommentService {
     });
   }
 
+  // The project got a browser of its own: nothing checked elsewhere holds there.
+  async forgetAccountChecks(projectId) {
+    for (const key of [...this.seenAccounts.keys()]) if (key.startsWith(`${projectId}:`)) this.seenAccounts.delete(key);
+    await this.change(projectId, (state) => { for (const settings of Object.values(state.networks)) settings.accountCheck = null; });
+  }
+
   state(projectId) {
     const state = structuredClone(this.store.get(projectId) || { networks: {}, topics: [], topicsByPerson: false, communities: {}, cards: [], rounds: [] });
     const now = this.now();
@@ -1646,7 +1652,7 @@ export class CommentService {
         ownConsentLimit: finite(ownConsentLimitOf(settings)),
         sentTodayOwn,
         blocked: blocked ? { code: blocked.code, until: blocked.until || null } : null,
-        setup: setupOf({ network: id, settings, sender: this.senders[id]?.status(projectId) || null, runStatus, missing: computerMissing, screenMissing, readsComments: this.readsAnswers(projectId, id), readingNeeds: this.deps.readingNeeds?.() || null, noCheckModel: this.deps.checkModelDown?.(projectId) || false, hasReadKey: this.readKeys.get(projectId)?.has(id) || false, now }),
+        setup: setupOf({ network: id, settings: this.deps.hasOwnBrowser?.(projectId) ? { ...settings, switchConsentAt: null } : settings, sender: this.senders[id]?.status(projectId) || null, runStatus, missing: computerMissing, screenMissing, readsComments: this.readsAnswers(projectId, id), readingNeeds: this.deps.readingNeeds?.() || null, noCheckModel: this.deps.checkModelDown?.(projectId) || false, hasReadKey: this.readKeys.get(projectId)?.has(id) || false, now }),
       };
     });
     const senderStatus = (id) => this.senders[id]?.status(projectId) || { connected: false, channelId: "", accountId: "", handle: "", title: "", updatedAt: null, notTriedOnRealService: ["facebook", "threads", "tiktok"].includes(id) };

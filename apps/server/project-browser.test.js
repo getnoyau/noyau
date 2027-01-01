@@ -5,8 +5,8 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { ProjectBrowsers, dataFolderOf } from "./project-browser.js";
-import { ANOTHER_PROJECT, NOT_YOUR_PAGE, OWN_ONLY, refusedInBrowser } from "./project-browser-rules.js";
+import { ProjectBrowsers, UNKNOWN, dataFolderOf, windowCount } from "./project-browser.js";
+import { ANOTHER_PROJECT, NOT_YOUR_PAGE, OWN_ONLY, UNPROVEN, isOpenedAddress, isSocialSite, refusedInBrowser } from "./project-browser-rules.js";
 import { agentGuardrails, blockedToolCall, claudeGuardrailSettings } from "./agent-guardrails.js";
 
 // A fake system: processes by id, windows by number, and a Chrome that starts when spawned with a data folder.
@@ -17,10 +17,12 @@ async function setup(t, { free = 8000 } = {}) {
   const owners = new Map();
   const spawned = [];
   const signalled = [];
+  const system = { count: 0, isBlind: false, lookups: 0, clock: 0 };
   let next = 1000;
   const make = () => new ProjectBrowsers({
     dataDir, platformName: "darwin", binary: "chrome", freeMemoryMb: async () => free,
-    listCommands: async () => [...processes].map(([pid, args]) => ({ pid, args })), owners: async () => owners,
+    listCommands: async () => (system.isBlind ? [] : [...processes].map(([pid, args]) => ({ pid, args }))), owners: async () => { system.lookups += 1; return owners; },
+    countWindows: async () => system.count, now: () => system.clock,
     spawn: (binary, args) => {
       spawned.push(args);
       const line = [binary, ...args].join(" ");
@@ -34,7 +36,7 @@ async function setup(t, { free = 8000 } = {}) {
   const browsers = make();
   await browsers.create("coin", { name: "Coin" });
   await browsers.create("octi", { name: "Octi" });
-  return { browsers, make, dataDir, processes, owners, spawned, signalled };
+  return { browsers, make, dataDir, processes, owners, spawned, signalled, system };
 }
 
 test("a project's browser has its own private folder, named and coloured before its first start", async (t) => {
@@ -67,8 +69,9 @@ test("a window is the project's by its process, never by its title; the person's
   await browsers.open("coin", "https://example.test/");
   const [[, pid]] = await browsers.running();
   owners.set(1, pid).set(2, 463);
-  const marked = await browsers.mark([{ id: 1, title: "Notes - Google Chrome" }, { id: 2, title: "Noyau: Coin" }]);
-  assert.deepEqual(marked.map((window) => window.project), ["coin", undefined]);
+  const chrome = { app: "Google Chrome" };
+  const marked = await browsers.mark([{ id: 1, ...chrome, title: "Notes - Google Chrome" }, { id: 2, ...chrome, title: "Noyau: Coin" }, { id: 3, app: "Terminal" }]);
+  assert.deepEqual(marked.map((window) => window.project), ["coin", "", undefined]);
 });
 
 test("only a process read with that data folder is asked to quit", async (t) => {
@@ -87,16 +90,85 @@ test("only a process read with that data folder is asked to quit", async (t) => 
   assert.ok(processes.has(463));
 });
 
-test("one project browser at a time, and none when memory is low", async (t) => {
-  const { browsers, signalled } = await setup(t);
+test("empty browsers go first, three at most stay with pages, and memory counts the one to come", async (t) => {
+  const { browsers, signalled, system } = await setup(t);
+  for (const name of ["three", "four"]) await browsers.create(name, { name });
   await browsers.open("coin", "https://example.test/");
-  await assert.rejects(browsers.open("octi", "https://example.test/", { canClose: async () => false }), /still open with pages/);
-  await browsers.open("octi", "https://example.test/", { canClose: async () => true });
-  assert.equal(signalled.length, 1);
-  assert.deepEqual([...(await browsers.running()).keys()], ["octi"]);
-  const low = await setup(t, { free: 200 });
+  await browsers.open("octi", "https://example.test/");
+  assert.equal(signalled.length, 1, "the empty one was closed");
+  system.count = 1;
+  await browsers.open("coin", "https://example.test/");
+  await browsers.open("three", "https://example.test/");
+  assert.equal((await browsers.running()).size, 3);
+  await assert.rejects(browsers.open("four", "https://example.test/"), /close the pages of one of these first \(Noyau: Octi, Noyau: Coin, Noyau: three\)/);
+  // 2000 MB free would not stay above 1536 once another browser is loaded.
+  const low = await setup(t, { free: 2000 });
   await assert.rejects(low.browsers.open("coin", "https://example.test/"), /Not enough free memory/);
   assert.equal(low.spawned.length, 0);
+});
+
+test("a browser with a window anywhere, or one that cannot be counted, is never asked to quit", async (t) => {
+  const { browsers, signalled, system } = await setup(t);
+  await browsers.open("coin", "https://example.test/");
+  for (const count of [1, null]) { system.count = count; assert.equal(await browsers.close("coin"), false); }
+  system.count = 0;
+  system.isBlind = true;
+  assert.equal(await browsers.close("coin"), false);
+  assert.deepEqual(signalled, []);
+});
+
+test("a Mac counts every real window, hidden and minimized included, not Chrome's own strips", async () => {
+  const run = (list) => async () => (list === null ? null : JSON.stringify(list));
+  assert.equal(await windowCount("darwin", 5, run([[0, 1920, 30], [0, 1, 1], [0, 1200, 918], [999, 368, 50]])), 1);
+  assert.equal(await windowCount("darwin", 5, run([[0, 1920, 30], [0, 1, 1]])), 0);
+  assert.equal(await windowCount("darwin", 5, run(null)), null);
+});
+
+test("while a project browser runs, a Chrome window of unknown owner is acted in by nobody", async (t) => {
+  const { browsers, system } = await setup(t);
+  await browsers.open("coin", "https://example.test/");
+  const windows = [{ id: 1, app: "Google Chrome" }];
+  for (const isBlind of [false, true]) {
+    system.isBlind = isBlind;
+    const marked = await browsers.mark(windows, { isFresh: true });
+    assert.equal(marked[0].project, UNKNOWN);
+    for (const projectId of ["coin", "octi", "none"]) {
+      assert.equal(await refusedInBrowser({ browsers, projectId, targets: marked, action: { type: "click" }, isCommentWork: false, hasOpened: async () => true }), UNPROVEN);
+    }
+  }
+});
+
+test("the owners are read again only when the listed windows change, and always for the proof", async (t) => {
+  const { browsers, owners, system } = await setup(t);
+  await browsers.open("coin", "https://example.test/");
+  owners.set(1, [...(await browsers.running()).values()][0]).set(2, 463);
+  const one = [{ id: 1, app: "Google Chrome" }];
+  await browsers.mark(one);
+  await browsers.mark(one);
+  assert.equal(system.lookups, 1);
+  await browsers.mark(one, { isFresh: true });
+  await browsers.mark([...one, { id: 2, app: "Google Chrome" }]);
+  system.clock += 10_000;
+  await browsers.mark([...one, { id: 2, app: "Google Chrome" }]);
+  assert.equal(system.lookups, 4);
+});
+
+test("comments and social sites are the project's; a rewritten address is still the page opened", async (t) => {
+  assert.equal(isSocialSite("https://www.instagram.com/p/abc/"), true);
+  assert.equal(isSocialSite("https://x.com/someone/status/1"), true);
+  assert.equal(isSocialSite("https://appstoreconnect.apple.com/"), false);
+  assert.equal(isSocialSite("https://mail.google.com/"), false);
+  assert.equal(isOpenedAddress("https://www.instagram.com/p/abc/", "https://www.instagram.com/p/abc/?img_index=1"), true);
+  assert.equal(isOpenedAddress("https://www.instagram.com/reel/abc/", "https://www.instagram.com/p/abc/"), true);
+  assert.equal(isOpenedAddress("https://x.com/a/status/1?s=20", "https://x.com/a/status/1"), true);
+  assert.equal(isOpenedAddress("https://x.com/a/status/1", "https://x.com/a/status/2"), false);
+  assert.equal(isOpenedAddress("https://www.instagram.com/p/abc/", "https://www.instagram.com/direct/inbox/"), false);
+  const { browsers, make } = await setup(t);
+  await browsers.setAllPages("coin", true);
+  const again = make();
+  await again.load();
+  assert.equal((await again.record("coin")).allPages, true);
+  assert.equal((await again.record("coin")).name, "Noyau: Coin");
 });
 
 test("what an action may touch: never another project's browser, comments only in one's own", async () => {
@@ -114,12 +186,12 @@ test("what an action may touch: never another project's browser, comments only i
   assert.equal(await judge("octi", [person], { isCommentWork: true }), "");
 });
 
-test("no agent reads the browsers' folder, whatever its preset", () => {
-  const guardrails = agentGuardrails({ agent: {}, project: { agentPreset: "free" }, hasBrowsers: true });
-  assert.ok(claudeGuardrailSettings(guardrails).deny.includes("Read(**/project-browsers/**)"));
+test("no agent reads the browsers' folder, whatever its preset and before any browser exists", () => {
+  const guardrails = agentGuardrails({ agent: {}, project: { agentPreset: "free" }, browsersDir: "/data/project-browsers" });
+  const { deny } = claudeGuardrailSettings(guardrails);
+  for (const rule of ["Read(//data/project-browsers/**)", "Edit(//data/project-browsers/**)"]) assert.ok(deny.includes(rule), rule);
   for (const [tool, input] of [["Read", { file_path: "/data/project-browsers/coin/Default/Cookies" }], ["Bash", { command: "cp -r .data/project-browsers /tmp/x" }], ["Grep", { path: "/d/project-browsers", pattern: "x" }]]) {
     assert.match(blockedToolCall(tool, input, { browsers: true }), /sign-ins/, tool);
   }
   assert.equal(blockedToolCall("Bash", { command: "cat apps/server/project-browser.js" }, { browsers: true }), null);
-  assert.equal(agentGuardrails({}).browsers, undefined);
 });
