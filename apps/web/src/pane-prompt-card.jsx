@@ -82,6 +82,7 @@ export function PanePromptCard({ prompt, busy, error, onAnswer, onTerminal = nul
       <input value={text} disabled={busy} maxLength={4000} onChange={(event) => setText(event.target.value)} placeholder={tr("pane.otherAnswer2")} aria-label={tr("pane.otherAnswer")}/>
       <button type="submit" disabled={busy || !text.trim()}>{tr("common.send")}</button>
     </form>}
+    {prompt.notice && <small className="pane-prompt-hint">{prompt.notice}</small>}
     {prompt.multi && <small className="pane-prompt-hint">{tr("pane.multipleChoiceEachClickTicks")}</small>}
     {error && <small className="pane-prompt-error" role="alert">{error}</small>}
   </section>;

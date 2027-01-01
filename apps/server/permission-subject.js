@@ -51,6 +51,13 @@ function isCommandNamed(said, command, purpose) {
   return end.length >= MIN_PART_CHARS && command.endsWith(end);
 }
 
+// Claude Code frames a command it has remarks on: the frame holds the command alone, or its end when the dialog is scrolled.
+function isFramedCommand(screen, command) {
+  const framed = compact(screen?.framed);
+  if (!framed || !command) return false;
+  return framed === command || (screen.isScrolled && framed.length >= MIN_PART_CHARS && command.endsWith(framed));
+}
+
 function isFileNamed(title, file) {
   const asked = compact(title.match(FILE_ASKED)?.[1]);
   const full = compact(file);
@@ -78,7 +85,8 @@ export function askedAbout(prompt, calls = []) {
   const title = compact(card.title);
   const said = title && whole.endsWith(title) ? whole.slice(0, -title.length) : title && whole.startsWith(title) ? whole.slice(title.length) : whole;
   const named = (calls || []).filter((call) => call.status === "running").flatMap((call) => {
-    if (call.command) return isCommandNamed(said, compact(call.command), compact(call.detail)) ? [{ call, exact: call.command, purpose: call.detail }] : [];
+    const command = compact(call.command);
+    if (command) return isFramedCommand(prompt.screen, command) || isCommandNamed(said, command, compact(call.detail)) ? [{ call, exact: call.command, purpose: call.detail }] : [];
     const isFile = FILE_KINDS.has(call.kind) && call.path && isFileNamed(card.title, call.path);
     return isFile ? [{ call, exact: call.path, purpose: "" }] : [];
   });

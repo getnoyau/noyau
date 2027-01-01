@@ -51,8 +51,40 @@ const LEFT_EDGE = /^ ?\S/;
 const CODEX_QUESTION = /^ {0,2}Would you like to /;
 const MAX_UNBOUNDED_LINES = 60;
 
+// Claude Code counts down before it refuses by itself: each second would pass for another question. Its own lines are at the
+// left edge; those of a command never are.
+const COUNTDOWN_START = /^ ?⚠\uFE0F?\s*Claude Code will\b/;
+const COUNTDOWN = /^⚠\uFE0F?\s*Claude Code will automatically block this request in \d[\dhms:. ]*, to avoid holding up an unattended session$/;
+const COUNTDOWN_MAX_LINES = 8;
+// A dialog taller than the terminal shows its end only, and says so under the choices.
+const SCROLLED = /^\s*↑ \d+ more lines?$/;
+
+/** Takes the lines Claude Code adds around the question out of it: the countdown, and the mark of a scrolled dialog. */
+function takeNotices(lines) {
+  const isScrolled = lines.slice(-4).some((line) => SCROLLED.test(line));
+  const kept = isScrolled ? lines.filter((line, index) => index < lines.length - 4 || !SCROLLED.test(line)) : lines;
+  const start = kept.findLastIndex((line) => COUNTDOWN_START.test(line));
+  for (let end = start + 1; start >= 0 && end <= Math.min(kept.length, start + COUNTDOWN_MAX_LINES); end += 1) {
+    const notice = kept.slice(start, end).map((line) => line.trim()).join(" ");
+    if (COUNTDOWN.test(notice)) return { lines: [...kept.slice(0, start), ...kept.slice(end)], isScrolled, notice: notice.replace(/^⚠\uFE0F?\s*/, "") };
+  }
+  return { lines: kept, isScrolled, notice: "" };
+}
+
+// A command in its frame: a bar before each line, then a dashed rule at the left edge, which no line of a command reaches.
+const FRAMED = /^ ?[│▏▎]/;
+const DASHED_RULE = /^ ?[╌┄]{8,}$/;
+
+/** The command as Claude Code frames it above its own remarks, or "" when there is no such frame. */
+function readFramed(lines, optionLine) {
+  const rule = lines.findLastIndex((line, index) => index < optionLine && DASHED_RULE.test(line));
+  let start = rule;
+  while (start > 0 && FRAMED.test(lines[start - 1])) start -= 1;
+  return rule < 0 ? "" : lines.slice(start, rule).map((line) => line.replace(FRAMED, "")).join("\n");
+}
+
 /** The whole text above the choices, line by line; isWhole: its beginning was found. */
-function readScreen(lines, optionLine) {
+function readScreen(lines, optionLine, isScrolled = false) {
   const collected = [];
   let isWhole = false;
   for (let index = optionLine - 1; index >= 0 && !isWhole; index -= 1) {
@@ -62,7 +94,8 @@ function readScreen(lines, optionLine) {
     const text = stripBox(line);
     if (text.includes("-") || !text || !RULE.test(text)) collected.unshift(text);
   }
-  return { text: (isWhole ? collected : collected.slice(-MAX_UNBOUNDED_LINES)).join("\n").trim(), isWhole };
+  const text = (isWhole ? collected : collected.slice(-MAX_UNBOUNDED_LINES)).join("\n").trim();
+  return { text, isWhole: isWhole && !isScrolled, isScrolled, framed: readFramed(lines, optionLine) };
 }
 
 function bareOptions(lines, start, footer) {
@@ -99,8 +132,9 @@ function joinWrapped(question, steps, options) {
 }
 
 export function parsePanePrompt(screen) {
-  const lines = String(screen || "").replace(ANSI, "").replace(/\r/g, "").split("\n").map((line) => line.trimEnd());
-  while (lines.length && !lines[lines.length - 1].trim()) lines.pop();
+  const read = String(screen || "").replace(ANSI, "").replace(/\r/g, "").split("\n").map((line) => line.trimEnd());
+  while (read.length && !read[read.length - 1].trim()) read.pop();
+  const { lines, isScrolled, notice } = takeNotices(read);
   const footer = lines.findLastIndex((line, index) => index >= lines.length - 4 && FOOTER.test(line));
   if (footer < 0) return null;
   const start = Math.max(0, footer - 45);
@@ -144,7 +178,7 @@ export function parsePanePrompt(screen) {
   // Quota limit menu (Claude): not a question from the agent, it must neither block the switch nor show up as a question.
   if (LIMIT_MENU.test(question) || options.some((option) => LIMIT_MENU.test(option.label))) return null;
   const fingerprint = crypto.createHash("sha1").update(JSON.stringify([compact(question).slice(-FINGERPRINT_QUESTION_CHARS), options.map((option) => compact(`${option.label}${option.description}`))])).digest("hex").slice(0, 16);
-  return { question, steps, options: joinWrapped(question, steps, options), screen: readScreen(lines, firstLine), multi: options.some((option) => option.checked !== null), fingerprint };
+  return { question, steps, options: joinWrapped(question, steps, options), screen: readScreen(lines, firstLine, isScrolled), ...(notice ? { notice } : {}), multi: options.some((option) => option.checked !== null), fingerprint };
 }
 
 // Arrows rather than digits: the only way common to Claude and Codex, including to target the free-text field.

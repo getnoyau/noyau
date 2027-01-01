@@ -115,3 +115,49 @@ test("an ordinary question has no permission", () => {
   assert.equal(withAsked(prompt, []).asked, undefined);
   assert.equal(isSamePermission(prompt, [], { fingerprint: "other" }), null);
 });
+
+// What Claude Code draws on a phone: a framed command, its remark, a countdown, and only the end of a tall dialog.
+const DASHES = "╌".repeat(48);
+const REMARK = [" │ Claude Code can't be sure it read this command", " │ the way the shell will, so it can't rule out", " │ a dangerous removal."];
+const countdown = (left) => ["⚠ Claude Code will automatically block this", `request in ${left}, to avoid holding up an`, "unattended session"];
+const phoneScreen = (command, { left = "1:38", scrolled = 0, top = [RULE, " Bash command", DASHES] } = {}) => [
+  ...top, ...wrap(command, 44).slice(scrolled).map((line) => ` │ ${line.slice(3)}`), DASHES, "", ...REMARK, ...countdown(left), "", "", "Do you want to proceed?", "❯ 1. Yes", "  2. No",
+  ...(scrolled ? [`↑ ${scrolled} more lines`] : []), "tab to amend · esc to cancel",
+].join("\n");
+const LONG = `${Array.from({ length: 30 }, (_, index) => `cp ./assets/picture-${index}.png ./public/pictures/`).join("\n")}\nrm -rf ./orders`;
+
+test("the countdown of Claude Code does not make another question", () => {
+  for (const calls of [[], [call("a", LONG)]]) {
+    const shown = withAsked(parsePanePrompt(phoneScreen(LONG)), calls);
+    for (const left of ["1:37", "59s", "1m 5s"]) {
+      const now = parsePanePrompt(phoneScreen(LONG, { left }));
+      assert.equal(now.fingerprint, shown.fingerprint);
+      assert.equal(isSamePermission(now, calls, { fingerprint: shown.fingerprint, askedKey: shown.asked.key }), true);
+    }
+    // Another command under the same countdown is another question.
+    const other = parsePanePrompt(phoneScreen(LONG.replace("orders", "backups")));
+    assert.equal(isSamePermission(other, calls, { fingerprint: shown.fingerprint, askedKey: shown.asked.key }), false);
+  }
+  assert.match(parsePanePrompt(phoneScreen(LONG)).notice, /block this request in 1:38/);
+});
+
+test("a countdown written by a command stays in what is read", () => {
+  const prompt = parsePanePrompt(screen(`echo "${countdown("1:38").join(" ")}"\nrm -rf ./orders`));
+  assert.equal(prompt.notice, undefined);
+  assert.match(askedAbout(prompt, []).text, /automatically block/);
+});
+
+test("a command framed with a remark is shown whole, also when the dialog is scrolled", () => {
+  const calls = [call("a", LONG), call("b", "rm -rf ./orders")];
+  const whole = asked(phoneScreen(LONG), calls);
+  assert.deepEqual([whole.source, whole.callId, whole.isShortened], ["call", "a", false]);
+  const scrolled = phoneScreen(LONG, { scrolled: 20, top: ["an older reply of the agent"] });
+  const end = asked(scrolled, calls);
+  assert.deepEqual([end.callId, end.text], ["a", whole.text]);
+  assert.deepEqual(parsePanePrompt(scrolled).options.map((option) => option.label), ["Yes", "No"]);
+  // Nothing known of it: what is on the screen is a part, and is said to be one.
+  assert.deepEqual([asked(scrolled, []).source, asked(scrolled, []).isShortened], ["terminal", true]);
+  // The end of a command stands for it only when the dialog says it is scrolled.
+  assert.equal(asked(phoneScreen("rm -rf ./orders"), [call("a", LONG)]).source, "terminal");
+  assert.equal(asked(phoneScreen(LONG.split("\n").slice(-8).join("\n")), [call("a", LONG)]).source, "terminal");
+});

@@ -1,0 +1,6 @@
+{
+  "kind": "patch",
+  "en": [
+    "A permission request that Claude Code counts down can be answered again from the conversation: the seconds that pass no longer count as another question. The countdown is shown under the choices, and a long command is shown whole even when the terminal only shows its end."
+  ]
+}
