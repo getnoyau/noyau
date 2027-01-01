@@ -544,6 +544,8 @@ export class TmuxController {
   }
 
   async run(args) {
+    // A test started without run-tests.mjs would act on the machine's own tmux, where live agents are.
+    if (process.env.NODE_TEST_CONTEXT && !process.env.TMUX_TMPDIR && !this.socketArgs().length && this.binary === "tmux") throw new Error("this test would use the machine's tmux: run it with npm test -- <file>");
     await (this.socketDirReady ??= prepareTmuxSocketDir(this.binary).catch(() => null));
     if (args[0] === "new-session") await this.ensureServer();
     // Any command acting on an agent makes its cached reads stale.
