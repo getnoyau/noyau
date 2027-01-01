@@ -1,6 +1,0 @@
-{
-  "kind": "patch",
-  "en": [
-    "When macOS shows one of its own windows, such as a permission request, a tap on it in the live screen now says so where you tapped, instead of seeming to do nothing."
-  ]
-}
