@@ -81,13 +81,16 @@ test.describe("the side panel of a conversation replaces the header buttons", ()
     const more = page.locator(".ny-tmenu-trigger");
     await more.click();
     // The tiles meant for the phone stay there.
-    await expect(page.locator(".ny-tmenu-tile").filter({ visible: true })).toHaveText(["Terminal", "Fichiers", /^4?Changements$/]);
+    await expect(page.locator(".ny-tmenu-tile").filter({ visible: true })).toHaveText(["Fichiers", /^4?Changements$/]);
     await page.getByRole("button", { name: "Changements de l'agent" }).click();
     await expect(page.getByRole("dialog").filter({ has: page.getByRole("tab") })).toBeVisible();
     await page.keyboard.press("Escape");
-    await more.click();
-    await page.getByRole("button", { name: "Afficher le terminal" }).click();
-    await expect(page.locator(".terminal-page.conversation-mode")).toHaveCount(0);
+    const terminal = page.getByRole("button", { name: "Afficher le terminal" }).filter({ visible: true });
+    for (const isShown of [true, false]) {
+      await terminal.click();
+      await expect(terminal).toHaveAttribute("aria-pressed", String(isShown));
+      await expect(page.locator(".terminal-page.conversation-mode")).toHaveCount(isShown ? 0 : 1);
+    }
   });
 
   test("the guided tour finds the terminal and the files with the panel open or closed", async ({ page }) => {

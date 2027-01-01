@@ -288,8 +288,8 @@ function WorkbenchModule({ tab, collapsed, onToggle, fill }) {
   );
 }
 
-// Steps of the guided tour that point at a tool. The terminal one only where the tool opens the terminal itself.
-const tourAnchor = (tab) => (tab.id === "files" ? "files" : tab.id === "activity" && tab.onOpen ? "view-toggle" : undefined);
+// Step of the guided tour that points at a tool.
+const tourAnchor = (tab) => (tab.id === "files" ? "files" : undefined);
 
 // Computer: what waits and the plan first, then the essentials, then the tools by name; nothing else is open at rest.
 // Phone (isTabbed): every module stacked under the tabs.
@@ -375,7 +375,8 @@ export function ConversationWorkbench({ tabs, pane, setPane, open, setOpen, narr
         {hasToggle && <button type="button" className="agent-workbench-toggle" onClick={() => setOpen(true)} title={tr("workbench.show")} aria-label={tr("workbench.show")} aria-expanded="false">
           <AppIcon name="sidebar" size={15} />
         </button>}
-        {entries.map((tab) => (
+        {/* Without its own toggle, the panel sits under a header that already has the terminal button. */}
+        {entries.filter((tab) => hasToggle || !tab.onOpen).map((tab) => (
           <button type="button" key={tab.id} data-tour={tourAnchor(tab)} className={tab.badge ? "has-badge" : ""} title={tab.label} aria-label={tab.badge ? `${tab.label} · ${tab.badge}` : tab.label} onClick={() => { if (select(tab.id)) setOpen(true); }}>
             <AppIcon name={tab.icon} size={15} />{tab.tone && <Badge tab={tab} />}
           </button>

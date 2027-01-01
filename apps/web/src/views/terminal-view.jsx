@@ -657,14 +657,14 @@ export function LoadedTerminalView({ session, sessions, projects = [], onOpenMap
     }
   }
 
-  // The side panel of the conversation holds changes, files and terminal: the header does not repeat them.
-  // The "•••" menu lists them for everyone: the panel shows neither changes nor terminal to a non-technical profile.
+  // The side panel of the conversation holds changes and files: the header does not repeat them.
+  // The "•••" menu lists them for everyone: the panel does not show the changes to a non-technical profile.
   const hasPanel = isCalm && notShell && conversationMode;
   const managerAction = projectManagerAction(session, attachedProject, api);
   const threadMenuGroups = [
     { id: "quick", label: tr("common.shortcuts"), tiles: true, items: [
       sessions.length > 1 && { id: "switch", icon: "swap", label: tr("terminal.switchAgent"), phoneOnly: true, onSelect: () => window.dispatchEvent(new Event("noyau:choose-agent")) },
-      notShell && { id: "view", icon: conversationMode ? "terminal" : "chat", label: conversationMode ? tr("common.terminal") : tr("common.conversation"), ariaLabel: conversationMode ? tr("terminal.showTerminal") : tr("terminal.showConversation"), phoneOnly: !hasPanel && (isRepo || !conversationMode), onSelect: () => (conversationMode ? showTerminal() : setConversationMode(true)) },
+      notShell && { id: "view", icon: conversationMode ? "terminal" : "chat", label: conversationMode ? tr("common.terminal") : tr("common.conversation"), ariaLabel: conversationMode ? tr("terminal.showTerminal") : tr("terminal.showConversation"), phoneOnly: isCalm || isRepo || !conversationMode, onSelect: () => (conversationMode ? showTerminal() : setConversationMode(true)) },
       attachedProject && { id: "files", icon: "folder", label: tr("common.files"), ariaLabel: tr("common.projectFiles"), phoneOnly: !hasPanel, onSelect: () => setProjectFilesOpen(true) },
       notShell && isRepo && { id: "changes", icon: "code", label: tr("common.changes"), ariaLabel: tr("terminal.agentChanges"), badge: changeCount || null, badgeTone: "accent", phoneOnly: !hasPanel, onSelect: () => setChangesOpen({ tab: "changes" }) },
       { id: "inbox", icon: "bell", label: tr("inbox.title"), badge: inboxNeeds || null, badgeTone: "warning", phoneOnly: true, onSelect: () => window.dispatchEvent(new Event("noyau:open-inbox")) },
@@ -768,7 +768,9 @@ export function LoadedTerminalView({ session, sessions, projects = [], onOpenMap
           {!connected && !isWithoutLiveLink && <span className="terminal-link-pill" title={tr("terminal.connectionLostInputKeptWill")}>{queued ? tr("common.pending2", queued) : "⟳"}</span>}
           {!conversationMode && <ContextControl session={session} onRefresh={onRefresh} />}
           {hasPanel && <button type="button" className="ny-thead-btn" aria-expanded={isSidePanelOpen} aria-label={isSidePanelOpen ? tr("workbench.hide") : tr("workbench.show")} title={isSidePanelOpen ? tr("workbench.hide") : tr("workbench.show")} onClick={() => window.dispatchEvent(new Event("noyau:toggle-timeline"))}><AppIcon name="sidebar" size={18} /></button>}
-          {notShell && !hasPanel && <button type="button" className="ny-thead-btn agent-chat-toggle" data-tour="view-toggle" aria-label={conversationMode ? tr("terminal.showTerminal") : tr("terminal.showConversation")} title={conversationMode ? tr("terminal.showTerminal") : tr("terminal.showConversation")} onClick={() => (conversationMode ? showTerminal() : setConversationMode(true))}><AppIcon name={conversationMode ? "terminal" : "chat"} size={18} /></button>}
+          {/* Computer: one button that stays in place and is on while the terminal shows. */}
+          {notShell && isCalm && <button type="button" className={`ny-thead-btn agent-chat-toggle${conversationMode ? "" : " active"}`} data-tour="view-toggle" aria-label={tr("terminal.showTerminal")} aria-pressed={!conversationMode} title={conversationMode ? tr("terminal.showTerminal") : tr("terminal.showConversation")} onClick={() => (conversationMode ? showTerminal() : setConversationMode(true))}><AppIcon name="terminal" size={18} /></button>}
+          {notShell && !isCalm && <button type="button" className="ny-thead-btn agent-chat-toggle" data-tour="view-toggle" aria-label={conversationMode ? tr("terminal.showTerminal") : tr("terminal.showConversation")} title={conversationMode ? tr("terminal.showTerminal") : tr("terminal.showConversation")} onClick={() => (conversationMode ? showTerminal() : setConversationMode(true))}><AppIcon name={conversationMode ? "terminal" : "chat"} size={18} /></button>}
           <button type="button" className="ny-thead-btn ny-tmenu-trigger" data-tour="thread-more" aria-label={tr("terminal.agentActions")} title={tr("terminal.moreActionsCurlyApostrophe")} aria-haspopup="dialog" aria-expanded={phoneActions} onClick={(event) => (phoneActions ? setPhoneActions(false) : setMenuAnchor(event.currentTarget))}><AppIcon name="more" size={18} /></button>
         </div>
         <ThreadMenu open={phoneActions} anchor={menuAnchor} onClose={() => setPhoneActions(false)} label={tr("terminal.threadActions")} title={session.name} subtitle={[tr(session.agentStatus?.label || "Available"), assistantMeta[session.assistant]?.label, attachedProject?.name, phone && branch].filter(Boolean).join(" · ")} groups={threadMenuGroups} panels={threadMenuPanels} />
