@@ -57,3 +57,38 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
     }
 
 }
+
+// iOS 27 refuses to launch an app without the scene life cycle, and then hands links to the scene, not to the app delegate.
+class SceneDelegate: UIResponder, UIWindowSceneDelegate {
+    var window: UIWindow? {
+        didSet { (UIApplication.shared.delegate as? AppDelegate)?.window = window }
+    }
+
+    func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options connectionOptions: UIScene.ConnectionOptions) {
+        // Cold start: after this turn of the main loop, so that the plugins listening for links are loaded.
+        DispatchQueue.main.async {
+            self.open(connectionOptions.urlContexts)
+            connectionOptions.userActivities.forEach { self.resume($0) }
+        }
+    }
+
+    func scene(_ scene: UIScene, openURLContexts contexts: Set<UIOpenURLContext>) {
+        open(contexts)
+    }
+
+    func scene(_ scene: UIScene, continue userActivity: NSUserActivity) {
+        resume(userActivity)
+    }
+
+    private func open(_ contexts: Set<UIOpenURLContext>) {
+        for context in contexts {
+            var options: [UIApplication.OpenURLOptionsKey: Any] = [.openInPlace: context.options.openInPlace]
+            options[.sourceApplication] = context.options.sourceApplication
+            _ = ApplicationDelegateProxy.shared.application(UIApplication.shared, open: context.url, options: options)
+        }
+    }
+
+    private func resume(_ userActivity: NSUserActivity) {
+        _ = ApplicationDelegateProxy.shared.application(UIApplication.shared, continue: userActivity, restorationHandler: { _ in })
+    }
+}
