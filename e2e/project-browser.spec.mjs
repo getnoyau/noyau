@@ -159,11 +159,14 @@ async function withTwoProjects(browser, info, run) {
     throw error;
   } finally {
     await context.close();
+    // The project browsers first, and gone: one still writing would keep the server's folder from being removed.
+    const ours = `user-data-dir=${noyau.directory}/`;
+    await exec("pkill", ["-f", ours]).catch(() => {});
+    await expect.poll(() => exec("pgrep", ["-f", ours]).then(() => "running", () => "gone"), { timeout: 15_000 }).toBe("gone");
     await noyau.stop();
     model.stop();
     await site.stop();
     for (const child of processes.reverse()) child.kill();
-    execFile("pkill", ["-f", `user-data-dir=${noyau.directory}/`], () => {});
   }
 }
 
