@@ -63,7 +63,7 @@ export const voiceCapture = (() => {
     if (dictation) query.set("session", dictation);
     // The app's WebView cannot open the server's voice SSE stream: what was heard comes back on this socket.
     if (voiceEventsOverSocket()) query.set("events", "1");
-    const next = openAppSocket(await nativeSocketUrl("/ws/voice", query.toString()), { binary: true });
+    const next = openAppSocket(await nativeSocketUrl("/ws/voice", query.toString()));
     next.binaryType = "arraybuffer";
     next.addEventListener("message", (event) => {
       if (typeof event.data !== "string") return;

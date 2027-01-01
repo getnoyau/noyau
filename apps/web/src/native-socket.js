@@ -1,6 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Small WebSocket-compatible wrapper over the native scoped-TLS socket plugin (iOS and Android).
 import { tr } from "./i18n.js";
+// iOS has always sent its terminals through the plugin; Android only goes around the WebView for a pinned computer.
+export function usesNativeSocket(url, { platform, hasAndroidSocket, iosCarriesAppSockets, pinned }) {
+  if (platform === "ios") return iosCarriesAppSockets || new URL(url, "wss://localhost").pathname.startsWith("/ws/terminal/");
+  return platform === "android" && hasAndroidSocket && pinned;
+}
 // The bridge carries text only: audio goes as base64, marked so the native side turns it back into bytes.
 function message(id, data) {
   if (!(data instanceof ArrayBuffer) && !ArrayBuffer.isView(data)) return { id, data: String(data) };

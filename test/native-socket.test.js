@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createPinnedSocket } from "../apps/web/src/native-socket.js";
+import { createPinnedSocket, usesNativeSocket } from "../apps/web/src/native-socket.js";
 const states = { CONNECTING: 0, OPEN: 1, CLOSED: 3 };
 test("pinned terminal socket delivers only its own events and sends text", async () => {
   let emit, removed = 0; const sent = [];
@@ -30,4 +30,17 @@ test("audio goes through the bridge as base64, and a refused connection is an er
   assert.deepEqual(sent, [{ id: "a", data: "AP8Q", binary: true }]);
   emit({ id: "a", type: "close" });
   assert.deepEqual(seen, ["error", "close"]);
+});
+
+test("an iOS app sends more than terminals through its socket only when it says it can", () => {
+  const route = (path, device) => usesNativeSocket(`wss://192.168.1.5:4243${path}`, { hasAndroidSocket: false, iosCarriesAppSockets: false, pinned: true, ...device });
+  for (const path of ["/ws/voice", "/ws/session-changes"]) {
+    assert.equal(route(path, { platform: "ios" }), false, path);
+    assert.equal(route(path, { platform: "ios", iosCarriesAppSockets: true }), true, path);
+    assert.equal(route(path, { platform: "android", hasAndroidSocket: true }), true, path);
+    assert.equal(route(path, { platform: "android", hasAndroidSocket: true, pinned: false }), false, path);
+    assert.equal(route(path, { platform: "android" }), false, path);
+  }
+  assert.equal(route("/ws/terminal/a1?ticket=x", { platform: "ios" }), true);
+  assert.equal(route("/ws/terminal/a1", { platform: "web" }), false);
 });
