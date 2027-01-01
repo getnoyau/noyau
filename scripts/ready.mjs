@@ -64,6 +64,8 @@ export function isUnsafeTest(file, read = (name) => fs.readFileSync(name, "utf8"
   });
 }
 
+// A worktree often links the packages of another checkout: Git lists the link, which is no part of the work.
+const uncommitted = () => git("status", "--porcelain", "--", ".", ":!node_modules");
 const git = (...args) => execFileSync("git", args, { encoding: "utf8", maxBuffer: 64 * 2 ** 20 }).trim();
 function testsNaming(text, ...flags) {
   try { return git("grep", "-l", "-F", ...flags, "-e", text, "--", "*.test.js", "*.test.mjs").split("\n").filter(Boolean); } catch { return []; }
@@ -128,7 +130,7 @@ const failureLines = (output) => {
 async function main() {
   process.chdir(git("rev-parse", "--show-toplevel"));
   // The checks read the files of the folder, and their result is kept for the commit: both must be the same.
-  const dirty = git("status", "--porcelain");
+  const dirty = uncommitted();
   if (dirty) throw new Error(`ready: commit first, these files are not in the commit:\n${dirty}`);
   const sha = git("rev-parse", "HEAD");
   const base = judgedBase(process.cwd(), sha);
@@ -150,7 +152,7 @@ async function main() {
       ...(tests.length ? [["unit tests", ["npm", "test", "--", `--test-concurrency=${TEST_FILES_AT_ONCE}`, ...tests], { NODE_TEST_CONTEXT: undefined }]] : []),
     ].map(([name, command, env]) => run(name, command, deadline, env));
     const results = (await Promise.all([...steps, ...(hasWeb ? [buildAndMeasure(deadline)] : [])])).flat();
-    if (git("rev-parse", "HEAD") !== sha || git("status", "--porcelain")) throw new Error("ready: the files changed during the checks. Nothing is kept: run it again.");
+    if (git("rev-parse", "HEAD") !== sha || uncommitted()) throw new Error("ready: the files changed during the checks. Nothing is kept: run it again.");
     const failed = results.filter((result) => !result.ok);
     for (const result of failed) console.error(`\n${result.name}: ${result.isLate ? `stopped, the whole pass takes ${LIMIT_MS / 1000} s at most` : "red"}\n${failureLines(result.output)}`);
     keepResult({ sha, ok: !failed.length, failed: failed.map((result) => result.name), at: new Date().toISOString(), tests: tests.length, left });
