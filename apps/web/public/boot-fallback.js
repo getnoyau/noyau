@@ -54,6 +54,13 @@
     if (window.__noyauMounted) return;
     var host = document.querySelector(".preboot span");
     if (!host) return;
+    // Engines without CSS grid (before Chrome 57) would leave the panel in the top left corner.
+    if (window.CSS && !window.CSS.supports("display", "grid")) {
+      var screen = host.parentNode;
+      screen.style.display = host.style.display = "flex";
+      screen.style.alignItems = screen.style.justifyContent = host.style.alignItems = "center";
+      host.style.flexDirection = "column";
+    }
     var advice = outdatedAdvice();
     // A service worker or a file that did not load are the cases where the cache can be at fault.
     var cacheSuspect = !advice && (loadFailed || Boolean(navigator.serviceWorker && navigator.serviceWorker.controller));
