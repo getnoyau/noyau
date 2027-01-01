@@ -5,17 +5,9 @@
 // - Once typing starts: the tab is locked synchronously (and persisted on disk) against all further agent actions; the person's clicks still work.
 // - Scope is limited to the same person's profile: other users' browsers and screens are never affected, and unknown screen windows are not blocked.
 // - Confirmation reads only non-editable page text from the server (never agent-supplied text) and keeps nothing else of the page.
+import { NETWORK_HOSTS } from "../../../packages/shared/comment-networks.js";
 import { isOnNetwork } from "./account-readers.js";
 import { holdsKeys, onOneLine } from "./typed-text.js";
-
-const NETWORK_HOSTS = {
-  youtube: ["youtube.com", "youtu.be"],
-  threads: ["threads.net", "threads.com"],
-  instagram: ["instagram.com"],
-  facebook: ["facebook.com"],
-  tiktok: ["tiktok.com"],
-  x: ["x.com", "twitter.com"],
-};
 
 const NETWORK_TITLE_HINTS = {
   youtube: /\byoutube\b/i,

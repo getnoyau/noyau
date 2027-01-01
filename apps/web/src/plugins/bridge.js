@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import { isPostHost } from "../../../../packages/shared/comment-networks.js";
 import { DEVICE_FILE_LIMITS, DEVICE_FILE_MAX_BYTES, DOWNLOAD_IMAGE_MAX_BYTES, IMAGE_FILE_TYPES, NETWORK_PREFIX, TEXT_FILE_TYPES } from "../../../../packages/shared/plugin-manifest.js";
 
 // Checks behind the postMessage bridge of plugin frame pages (plugin-views.jsx). Kept free of React so tests can load it.
@@ -218,7 +219,8 @@ export function shareRequest(plugin, data, tr = plain) {
 }
 
 // noyau:open : an https page on one of the plugin's network hosts, checked after URL normalisation (punycode, no
-// credentials). A plugin granted network:* only gets there once the user confirmed the domain shown.
+// credentials). A plugin granted network:* only gets there once the user confirmed the domain shown. One granted
+// « projects:comments » also opens the sites of the posts it comments on.
 export function openTarget(plugin, data, tr = plain) {
   let url;
   try { url = new URL(String(data?.url || "")); } catch { throw new Error(tr("plugins.invalidAddress")); }
@@ -227,7 +229,7 @@ export function openTarget(plugin, data, tr = plain) {
   const host = url.hostname.toLowerCase();
   if (!host || host.length > 253) throw new Error(tr("plugins.invalidAddress"));
   const hosts = (plugin?.permissions || []).filter((permission) => permission.startsWith(NETWORK_PREFIX)).map((permission) => permission.slice(NETWORK_PREFIX.length));
-  const named = hosts.some((pattern) => pattern === host || (pattern.startsWith("*.") && host.endsWith(pattern.slice(1))));
+  const named = hosts.some((pattern) => pattern === host || (pattern.startsWith("*.") && host.endsWith(pattern.slice(1)))) || (granted(plugin, "projects:comments") && isPostHost(host));
   if (!named && !hosts.includes("*")) throw new Error(tr("plugins.linkRefusedNotPluginsPermissions", host));
   return { url: url.href, host, confirm: !named };
 }

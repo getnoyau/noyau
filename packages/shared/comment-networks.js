@@ -77,3 +77,18 @@ export function parsePostUrl(network, value) {
   url.hash = "";
   return { key, url: url.toString(), community };
 }
+
+/** Sites where a comment is read or posted, by network; subdomains included. */
+export const NETWORK_HOSTS = {
+  youtube: ["youtube.com", "youtu.be"],
+  threads: ["threads.net", "threads.com"],
+  instagram: ["instagram.com"],
+  facebook: ["facebook.com"],
+  tiktok: ["tiktok.com"],
+  x: ["x.com", "twitter.com"],
+};
+// Reddit has no sender and LinkedIn's picks its page itself: neither goes through the send guard above.
+const POST_HOSTS = [...Object.values(NETWORK_HOSTS).flat(), "reddit.com", "linkedin.com"];
+
+/** @param {string} host */
+export const isPostHost = (host) => POST_HOSTS.some((site) => host === site || host.endsWith(`.${site}`));

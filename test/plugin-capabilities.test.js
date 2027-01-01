@@ -106,6 +106,10 @@ test("noyau:open: https on the plugin's hosts after normalisation; network:* onl
   assert.equal(openTarget(shop, { url: "https://img.cdn.example/a" }).confirm, false);
   for (const url of ["http://shop.example/", "javascript:alert(1)", "https://user:pw@shop.example/", "https://evil.example/", "https://shop.example.evil.example/", "https://cdn.example/", "data:text/html,x", "", "//shop.example/"]) assert.throws(() => openTarget(shop, { url }), Error, url);
   assert.throws(() => openTarget({ id: "x", permissions: [] }, { url: "https://shop.example/" }), /permissions/);
+  const social = { id: "social", permissions: ["projects:comments", "network:api.x.com"] };
+  for (const url of ["https://x.com/acme/status/12", "https://www.threads.com/@acme/post/T1", "https://old.reddit.com/r/a/comments/1"]) assert.equal(openTarget(social, { url }).confirm, false, url);
+  for (const url of ["https://x.com.evil.example/a", "https://notx.com/a", "http://x.com/a"]) assert.throws(() => openTarget(social, { url }), Error, url);
+  assert.throws(() => openTarget(shop, { url: "https://x.com/acme/status/12" }), /permissions/);
   const any = { id: "any", permissions: ["network:*"] };
   assert.deepEqual(openTarget(any, { url: "https://bücher.example/x" }), { url: "https://xn--bcher-kva.example/x", host: "xn--bcher-kva.example", confirm: true });
 });
