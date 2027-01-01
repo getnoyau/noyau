@@ -99,6 +99,16 @@ test("Playwright JSON reports give counts and failing tests by file and line", (
   assert.deepEqual(parsed.flaky.map((failure) => failure.id), ["e2e/plans.spec.mjs:46"]);
 });
 
+test("a failure carries the start of its last error, without colours, on one line", () => {
+  const failed = { file: "a.spec.mjs", line: 1, title: "t", tests: [{ status: "unexpected", results: [{ error: { message: "first try" } }, { error: { message: `\u001b[31mError:\u001b[39m expected\n\n  not "REFUSED" ${"x".repeat(400)}` } }] }] };
+  const [failure] = parsePlaywrightReport({ suites: [{ specs: [failed] }] }).failures;
+  assert.match(failure.error, /^Error: expected not "REFUSED" x+$/);
+  assert.equal(failure.error.length, 300);
+
+  const tap = ["not ok 1 - one", "  ---", "  error: 'boom'", "  ...", "not ok 2 - two", "  ---", "  failureType: 'testCodeFailure'", "  error: |-", "    Expected values", "    1 !== 2", "  ...", "not ok 3 - three", "ok 4 - four", "  ---", "  error: 'of another test'"].join("\n");
+  assert.deepEqual(parseTap(tap).failures.map(({ title, error }) => [title, error]), [["one", "boom"], ["two", "Expected values 1 !== 2"], ["three", undefined]]);
+});
+
 test("tests written in a loop on one line are told apart, and a rerun selects the failed one alone", () => {
   const titles = ["own answers, youtube: allowed (once)", "own answers, instagram: allowed (once)", "own answers, tiktok: allowed (once)"];
   const failed = [0, 1].map((index) => ({ file: "own.spec.mjs", line: 46, title: titles[index], tests: [{ status: "unexpected" }] }));

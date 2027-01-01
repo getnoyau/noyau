@@ -7,7 +7,7 @@ import os from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { failedTestFiles, failureFolders, joinParts, parseAffected, partsFor, pickSpecs, SMOKE_SPECS, watchMemory, watchOtherRuns } from "./merge-gate.mjs";
-import { isConfirmedFailure, isSameFailure, landBatch, QueueStop } from "./merge-queue-batch.mjs";
+import { describeRed, eachLine, isConfirmedFailure, isSameFailure, landBatch, QueueStop } from "./merge-queue-batch.mjs";
 import { cleanMessage, commitVersion, git, mergeKnown, openClone, replayBranch, resetToMain } from "./merge-queue-git.mjs";
 import { connectSeconds } from "./suites-queue.mjs";
 
@@ -94,6 +94,27 @@ test("batch: a lone branch is gated once more before it is ejected for a failure
   assert.equal(isConfirmedFailure({ steps: [step("build", true), step("unit", false, true)] }), true);
   assert.equal(isConfirmedFailure({ steps: [step("unit", false, true), step("e2e", false, false)] }), false);
   assert.equal(isConfirmedFailure({ steps: [], isExportProblem: true }), true);
+});
+
+test("a confirmed failure is told with its tests, their error, the branches that may cause it and their authors", () => {
+  const entries = [{ branch: "feat/x", sha: "a".repeat(40), agent: "agent-x" }, { branch: "feat/y", sha: "b".repeat(40), agent: null }, { branch: "feat/z", sha: "c".repeat(40), agent: "agent-z" }];
+  const selections = [{ branch: "feat/x", specs: ["e2e/own.spec.mjs"] }, { branch: "feat/y", specs: "all" }, { branch: "feat/z", specs: [] }];
+  const told = describeRed({ step: "e2e", failures: [{ id: "e2e/own.spec.mjs:45", title: "own answers, youtube", error: "not signed in" }], logDir: "/runs/1" }, { entries, selections });
+  assert.deepEqual(told.agents, ["agent-x"]);
+  assert.match(told.text, /^RED in e2e, confirmed by a second run\. .*stays red/);
+  assert.match(told.text, /\n- e2e\/own\.spec\.mjs:45 own answers, youtube\n {2}error: not signed in\n {2}may come from: feat\/x@aaaaaaaa \(agent-x\), feat\/y@bbbbbbbb \(author unknown\)\nLogs on the CI machine: \/runs\/1$/);
+  const unit = describeRed({ step: "unit", failures: [{ id: "adds", title: "adds" }], logDir: "/runs/1" }, { entries, selections: [] });
+  assert.deepEqual(unit.agents, []);
+  assert.match(unit.text, /- adds\n {2}may come from: a unit test, any of feat\/x, feat\/y, feat\/z\n/);
+  const many = describeRed({ step: "e2e", failures: Array.from({ length: 12 }, (_, line) => ({ id: `e2e/own.spec.mjs:${line}`, title: "t" })), logDir: "/runs/1" }, { entries, selections });
+  assert.match(many.text, /\n- … 2 more\n/);
+});
+
+test("a line of the gate is read once, whole, however its stream is cut", () => {
+  const lines = [];
+  const read = eachLine((line) => lines.push(line));
+  for (const chunk of ["RED {\"a\"", ":1}\nVER", "DICT {}", "\n\nend"]) read(chunk);
+  assert.deepEqual(lines, ["RED {\"a\":1}", "VERDICT {}", ""]);
 });
 
 test("a branch is not blamed for failures main has too", () => {

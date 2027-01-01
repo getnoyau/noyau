@@ -14,6 +14,8 @@ import { loadQuarantine, onlyFailed, parsePlaywrightReport, parseTap, resultsByS
 import { checkTmpSpace, createRunTmpDir, GATE_TMP_PREFIX, processesIn, readProcesses, removeDeadRunTmpDirs, removeRunTmpDir } from "./suites-tmp.mjs";
 import { isMainScript } from "./main-script.mjs";
 
+/** Starts the line that tells a failure as soon as its second run confirms it: the verdict comes with the end of the run, a quarter of an hour later at times. */
+export const RED_PREFIX = "NOYAU_GATE_RED ";
 export const VERDICT_PREFIX = "VERDICT ";
 export const SMOKE_SPECS = ["e2e/a11y-smoke.spec.mjs", "e2e/stable-loading.spec.mjs", "e2e/stable-nav.spec.mjs"];
 const SITE_SPEC = "e2e/site.spec.mjs";
@@ -148,6 +150,8 @@ async function install(log) {
   return code;
 }
 
+const tellRed = (log, failures) => process.stdout.write(`${RED_PREFIX}${JSON.stringify({ step: path.basename(log, ".txt").replace(/-\d+$/, ""), failures, logDir: path.dirname(log) })}\n`);
+
 async function runUnit({ cwd, log, only = [] }) {
   const code = await run(["npm", "test", ...(only.length ? ["--", ...only] : [])], { cwd, log });
   const tap = fs.readFileSync(log, "utf8");
@@ -157,6 +161,7 @@ async function runUnit({ cwd, log, only = [] }) {
   if (!only.length && files.length && files.length <= MAX_RERUN_TESTS) {
     const again = await runUnit({ cwd, log: log.replace(/\.txt$/, "-rerun.txt"), only: files });
     if (again.ok) return { ok: true, counts: parsed.counts, failures: [], flaky: parsed.failures };
+    if (again.failures.length) tellRed(log, again.failures);
     return { ok: false, counts: parsed.counts, failures: again.failures.length ? again.failures : parsed.failures, isConfirmed: again.failures.length > 0 };
   }
   return { ok: false, counts: parsed.counts, failures: parsed.failures };
@@ -258,6 +263,7 @@ async function runSpecs({ name, specs, env = {}, runDir, quarantine, shard = [],
     // A test the rerun did not find has not passed.
     const passed = again.counts ? again.counts.passed + again.counts.flaky : 0;
     if (again.ok && passed >= blocking.length) return { ...outcome, ok: true, failures: [], flaky: [...parsed.flaky, ...blocking] };
+    if (again.failures.length) tellRed(log, again.failures);
     return { ...outcome, ok: false, failures: again.failures.length ? again.failures : blocking, isConfirmed: again.failures.length > 0 };
   }
   return { ...outcome, ok: false, failures: blocking };

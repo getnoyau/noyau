@@ -11,8 +11,8 @@ import { parseArgs } from "node:util";
 import { tryLock } from "../apps/server/check-lock.js";
 import { admitBranch, branchProofFile, CHEAP_STEPS, describeSuspects, GATE_SCRIPTS, pinReleases, PROOF_STEPS, proofProblem, PROOFS_FOLDER, RELEASES_FILE, UNIT_STEPS } from "./branch-proof.mjs";
 import { asProofRun } from "./machine-lock.mjs";
-import { parseAffected, VERDICT_PREFIX } from "./merge-gate.mjs";
-import { describeSteps, failureReason, isConfirmedFailure, isSameFailure, landBatch, QueueStop } from "./merge-queue-batch.mjs";
+import { parseAffected, RED_PREFIX, VERDICT_PREFIX } from "./merge-gate.mjs";
+import { describeRed, describeSteps, eachLine, failureReason, isConfirmedFailure, isSameFailure, landBatch, QueueStop } from "./merge-queue-batch.mjs";
 import { BranchError, commitVersion, git, openClone, replayBranch, resetToMain } from "./merge-queue-git.mjs";
 import { agentsForBranch, connectSeconds, parseLsRemote, parseWorktreeList, shortSha } from "./suites-queue.mjs";
 
@@ -84,7 +84,7 @@ async function prove(...branches) {
     const exportProblem = exportTree();
     if (exportProblem) throw new BranchError(`not proven, no spec was run: ${exportProblem}`);
     // The clone and the export are free again once sent: the machine may be busy for long.
-    verdict = await gateOn(prepared.tip, { base: prepared.main, only: [...CHEAP_STEPS, ...UNIT_STEPS, ...PROOF_STEPS], proofBranches: entries, canKeep: true }, { onSent: release });
+    verdict = await gateOn(prepared.tip, { base: prepared.main, only: [...CHEAP_STEPS, ...UNIT_STEPS, ...PROOF_STEPS], proofBranches: entries, canKeep: true }, { onSent: release, onRed: (red) => tellRed(red, entries, selections) });
   } finally {
     release();
   }
@@ -257,12 +257,19 @@ function exportTree() {
 async function gate(prepared) {
   const exportProblem = exportTree();
   if (exportProblem) return { ok: false, reason: exportProblem, steps: [], isExportProblem: true };
-  const verdict = await gateOn(prepared.tip, { base: prepared.main, isFailFast: false, ...(options["full-e2e"] ? { fullReason: "asked by the integrator" } : { canReuse: true, canKeep: true }) });
+  const verdict = await gateOn(prepared.tip, { base: prepared.main, isFailFast: false, ...(options["full-e2e"] ? { fullReason: "asked by the integrator" } : { canReuse: true, canKeep: true }) }, { onRed: (red) => tellRed(red, prepared.kept, selectionsOf(prepared.kept)) });
   if (verdict.ok || prepared.kept.length < 2) return verdict;
   return { ...verdict, reason: [verdict.reason, describeSuspects(verdict.steps, selectionsOf(prepared.kept))].filter(Boolean).join("\n") };
 }
 
-async function gateOn(sha, request, { onSent = () => {} } = {}) {
+// A failure is told when it is sure, not when the run ends: its author can fix it meanwhile. The integrator who runs this command reads it here.
+function tellRed(red, entries, selections) {
+  const { text, agents } = describeRed(red, { entries: entries.map((entry) => ({ ...entry, agent: entry.agent || authorOf(entry.branch) })), selections });
+  log(text);
+  for (const agent of new Set([CONFIG.integrator, ...agents])) if (agent !== process.env.NOYAU_SESSION_ID) notify(agent, text);
+}
+
+async function gateOn(sha, request, { onSent = () => {}, onRed = () => {} } = {}) {
   const name = CONFIG.name || "the CI machine";
   log(`gate ${shortSha(sha)} on ${name}`);
   let verdict;
@@ -271,7 +278,7 @@ async function gateOn(sha, request, { onSent = () => {} } = {}) {
     // Directories of gates that died before the swap go after a day.
     ssh(`mkdir -p ${REMOTE_ROOT}/${incoming}/export ${REMOTE_ROOT}/${incoming}/bin && find ${REMOTE_ROOT} -maxdepth 1 -name 'incoming-*' -mtime +0 -exec rm -rf {} + && (test -d ${REMOTE_ROOT}/repo.git || git init -q --bare ${REMOTE_ROOT}/repo.git)`);
     git(CLONE, ["push", "--quiet", `ssh://${CONFIG.host}/~/${REMOTE_ROOT}/repo.git`, `${sha}:refs/heads/gate-${sha}`], { env: { GIT_SSH_COMMAND: ["ssh", ...SSH_OPTIONS].join(" ") } });
-    verdict = await remoteGate(sha, request, incoming, onSent);
+    verdict = await remoteGate(sha, request, incoming, { onSent, onRed });
   } catch (error) {
     throw new QueueStop(`the gate did not run on ${name}: ${String(error.stderr || error.message).trim().split("\n").slice(-3).join(" ")}`);
   }
@@ -293,7 +300,7 @@ function sendReleases(target, rsyncSsh) {
 }
 
 // The export and the scripts are copied aside, then swapped in under the lock: another gate may still use the previous ones.
-function remoteGate(sha, request, incoming, onSent) {
+function remoteGate(sha, request, incoming, { onSent, onRed }) {
   const rsyncSsh = ["ssh", ...SSH_OPTIONS].join(" ");
   execFileSync("rsync", ["-a", "--delete", "-e", rsyncSsh, `${EXPORT_DIR}/`, `${CONFIG.host}:${REMOTE_ROOT}/${incoming}/export/`], { stdio: ["ignore", "ignore", "pipe"] });
   onSent();
@@ -304,7 +311,13 @@ function remoteGate(sha, request, incoming, onSent) {
     // stdin stays open while the gate runs: the remote side stops when it closes.
     const child = spawn("ssh", [...SSH_OPTIONS, CONFIG.host, asProofRun(script, JSON.stringify({ sha, ...request }))], { stdio: ["pipe", "pipe", "pipe"] });
     let [output, errors] = ["", ""];
+    child.stdout.setEncoding("utf8");
     child.stdout.on("data", (chunk) => { output += chunk; });
+    child.stdout.on("data", eachLine((line) => {
+      if (!line.startsWith(RED_PREFIX)) return;
+      // Telling is a service: it never changes the run.
+      try { onRed(JSON.parse(line.slice(RED_PREFIX.length))); } catch (error) { log(`a confirmed failure could not be told: ${error.message}`); }
+    }));
     child.stderr.on("data", (chunk) => { errors = `${errors}${chunk}`.slice(-4000); process.stderr.write(chunk); });
     child.on("error", reject);
     child.on("close", (code) => {

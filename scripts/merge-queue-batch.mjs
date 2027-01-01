@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Merge queue, pure logic (docs/merge-queue.md): lands everything that is finished in one gate run. A red batch is fixed, never split: each split costs a whole run.
 
+import { suspectsOf } from "./branch-proof.mjs";
+
 /** The queue cannot go on (CI machine unreachable, main itself red): entries stay queued. */
 export class QueueStop extends Error {}
 
@@ -46,6 +48,16 @@ export async function landBatch(entries, ops) {
   }
 }
 
+/** Gives onLine each whole line of a stream cut anywhere. */
+export function eachLine(onLine) {
+  let rest = "";
+  return (chunk) => {
+    const lines = `${rest}${chunk}`.split("\n");
+    rest = lines.pop();
+    lines.forEach(onLine);
+  };
+}
+
 /** One line per step, with counts, for the messages. */
 export function describeSteps(steps) {
   return steps.map(({ name, ok, counts, flaky, kept, provenAt, durationMs }) => {
@@ -55,6 +67,24 @@ export function describeSteps(steps) {
 }
 
 const MAX_LISTED = 10;
+
+/**
+ * What to say of a failure that its second run confirmed, while the run goes on: { text, agents }, agents being the authors to tell.
+ * red: { step, failures: [{ id, title, error }], logDir }. entries: [{ branch, sha, agent }], agent null when unknown.
+ */
+export function describeRed(red, { entries, selections }) {
+  const agents = new Set();
+  const lines = red.failures.slice(0, MAX_LISTED).flatMap(({ id, title, error }) => {
+    const file = id.replace(/:\d+$/, "");
+    const branches = suspectsOf(file, selections);
+    const suspects = entries.filter(({ branch }) => branches.includes(branch));
+    for (const { agent } of suspects) if (agent) agents.add(agent);
+    const named = suspects.map(({ branch, sha, agent }) => `${branch}@${sha.slice(0, 8)} (${agent || "author unknown"})`).join(", ");
+    return [`- ${id}${title === id ? "" : ` ${title}`}`, ...(error ? [`  error: ${error}`] : []), `  may come from: ${named || (file.startsWith("e2e/") ? "none of these branches selects it" : `a unit test, any of ${entries.map(({ branch }) => branch).join(", ")}`)}`];
+  });
+  if (red.failures.length > MAX_LISTED) lines.push(`- … ${red.failures.length - MAX_LISTED} more`);
+  return { agents: [...agents], text: [`RED in ${red.step}, confirmed by a second run. The run goes on to its end and stays red: start the fix now.`, ...lines, `Logs on the CI machine: ${red.logDir}`].join("\n") };
+}
 
 export function failureReason(verdict) {
   const lines = verdict.steps.filter((step) => !step.ok).flatMap((step) => {

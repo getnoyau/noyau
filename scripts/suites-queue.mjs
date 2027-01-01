@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Pure logic of the automatic suites: queue order, report parsing, quarantine and the summary sent to agents.
 // Used by scripts/suites.mjs (this server) and scripts/suites-runner.mjs (CI machine); no I/O here.
+import { stripVTControlCharacters } from "node:util";
 
 export const MAIN_BRANCH = "main";
 export const INTEGRATE_PREFIX = "integrate/";
@@ -201,6 +202,11 @@ export function agentsForBranch(branch, { agents, worktrees }) {
 }
 
 // Playwright JSON reporter output → counts and failing tests ("e2e/<file>:<line>").
+const MAX_ERROR = 300;
+// The start of an error on one line, without colours: enough to know what broke, for a message.
+const shortError = (text) => stripVTControlCharacters(String(text)).replace(/\s+/g, " ").trim().slice(0, MAX_ERROR);
+const withError = (failure, text) => (text ? { ...failure, error: shortError(text) } : failure);
+
 export function parsePlaywrightReport(report) {
   const failures = [];
   const flaky = [];
@@ -208,7 +214,7 @@ export function parsePlaywrightReport(report) {
     for (const spec of suite.specs || []) {
       const id = `e2e/${spec.file}:${spec.line}`;
       for (const test of spec.tests || []) {
-        if (test.status === "unexpected") failures.push({ id, title: spec.title });
+        if (test.status === "unexpected") failures.push(withError({ id, title: spec.title }, test.results?.findLast(({ error }) => error)?.error.message));
         if (test.status === "flaky") flaky.push({ id, title: spec.title });
       }
     }
@@ -294,16 +300,29 @@ export function withFailures(outcome, parsed, quarantine, browser) {
   return { ...outcome, ok: outcome.ok || hasOnlyQuarantined, counts: { ...parsed.counts, flaky: parsed.flaky?.length || 0 }, failures: blocking, quarantined };
 }
 
+// The error in the details that follow a "not ok" line: on its own line, or under "error: |-".
+function tapError(lines, from) {
+  for (let at = from; at < lines.length && !/^\s*(\.\.\.$|(not )?ok \d+ |# )/.test(lines[at]); at += 1) {
+    const error = lines[at].match(/^\s*error: (.*)$/)?.[1];
+    if (error === undefined) continue;
+    if (!/^[|>]-?$/.test(error)) return error.replace(/^(['"])(.*)\1$/, "$2");
+    const end = lines.findIndex((line, index) => index > at && (/^\s*\.\.\.$/.test(line) || /^\s*(code|name|expected|actual|operator|stack): /.test(line)));
+    return lines.slice(at + 1, Math.min(end < 0 ? lines.length : end, at + 5)).join(" ");
+  }
+  return null;
+}
+
 // node --test TAP output → counts and the innermost failing tests (a failing file is reported only through its tests).
 export function parseTap(text) {
   const failures = [];
   let lastIndent = -1;
-  for (const line of String(text).split("\n")) {
+  const lines = String(text).split("\n");
+  for (const [index, line] of lines.entries()) {
     const match = line.match(/^(\s*)not ok \d+ - (.*)$/);
     if (!match || /#\s*(SKIP|TODO)\b/i.test(match[2])) continue;
     const indent = match[1].length;
     const isParentOfLast = lastIndent > indent;
-    if (!isParentOfLast) failures.push({ id: match[2].trim(), title: match[2].trim() });
+    if (!isParentOfLast) failures.push(withError({ id: match[2].trim(), title: match[2].trim() }, tapError(lines, index + 1)));
     lastIndent = indent;
   }
   const count = (name) => Number(String(text).match(new RegExp(`^# ${name} (\\d+)$`, "m"))?.[1] || 0);

@@ -1,0 +1,6 @@
+{
+  "kind": "patch",
+  "en": [
+    "Merge queue: a failure that a second run confirms is told at once, with the test, its error, the branches that may cause it and their authors. The run goes on and stays red."
+  ]
+}
