@@ -37,8 +37,8 @@ const PARTS = Number(process.env.NOYAU_SUITES_PARTS) || 1;
 const SPECS_PER_PART = 120;
 // Test files at once: the tree's run beside the checks, before the specs; the export's beside the specs, on what they leave.
 // Everything at once took the 10 GB machine down to 289 MB and made ten specs fail (2027-01-01).
-const UNIT_WORKERS = Number(process.env.NOYAU_SUITES_UNIT_WORKERS) || 12;
-const EXPORT_WORKERS = Number(process.env.NOYAU_SUITES_EXPORT_WORKERS) || 3;
+const UNIT_WORKERS = Number(process.env.NOYAU_SUITES_UNIT_WORKERS) || 16;
+const EXPORT_WORKERS = Number(process.env.NOYAU_SUITES_EXPORT_WORKERS) || 5;
 const MEMORY_SAMPLE_MS = 2000;
 const OTHER_RUNS_SAMPLE_MS = 10_000;
 const RUN_PROGRAMS = /^(node|npm|npx|chrom|firefox|webkit|esbuild)/i;

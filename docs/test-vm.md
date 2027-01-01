@@ -17,7 +17,7 @@ This machine has no job queue: `suites.mjs status`, `enqueue`, `cancel`, `result
 
 - Not started under 14 GB of available memory: it waits up to 15 minutes, then refuses.
 - The machine runs at low priority (nice 10), with at most 10 processors and 10 GB (`scripts/test-vm/lima.yaml`).
-- What it can take is written in the machine, in `/etc/environment`: 8 e2e workers, and the gate's full e2e in 4 parts with new browsers each (`NOYAU_SUITES_WORKERS`, `NOYAU_SUITES_PARTS`). A selection of specs gets one part per 120 files. The unit tests take 12 files at once (`NOYAU_SUITES_UNIT_WORKERS`), those of the export 3, beside the specs (`NOYAU_SUITES_EXPORT_WORKERS`).
+- What it can take is written in the machine, in `/etc/environment`: 8 e2e workers, and the gate's full e2e in 4 parts with new browsers each (`NOYAU_SUITES_WORKERS`, `NOYAU_SUITES_PARTS`). A selection of specs gets one part per 120 files. The unit tests take 16 files at once (`NOYAU_SUITES_UNIT_WORKERS`), those of the export 5, beside the specs (`NOYAU_SUITES_EXPORT_WORKERS`). Measured on 2027-01-01, three green runs in a row: 232 to 235 s in all, lowest memory 2,281 MB when nothing else runs; with 12 and 3, 305 s.
 - Each gate, proof and `suites-vm.mjs run` ends with the lowest memory the machine had left and its highest swap (`memory` in `verdict.json`): a pass also shows its margin. A gate or proof also gives the time of that lowest memory, and `otherRuns`: the folders where something else ran meanwhile, with their highest memory. Processes of the browser tests' own group are not counted there.
 - `suites.mjs shell` puts a heavy command (`npm test`, build, install, Playwright, `smoke.mjs`) under the machine's lock by itself, and leaves the others alone.
 - With `onDemand`, the queue and the deploy wait up to 20 minutes for it to start.
@@ -53,6 +53,8 @@ A heavy run is stopped after 60 minutes, with a message and exit code 124: one s
 In a heavy run, `npm ci` is skipped when the folder's last one had the same lock file, `package.json`, options and Node, and no package was added, removed or updated since (a file edited by hand inside a package is not seen). It says so; deleting `node_modules/.noyau-npm-ci` forces it. An option it does not know, or a shell other than bash, installs as usual.
 
 By hand, `npm test` and its run on the export wait for each other (`scripts/run-tests.mjs`). The gate runs them in two waves.
+
+Start a test with `npm test -- <file>`, not `node --test <file>`: the first gives the run a tmux of its own, and Noyau's code refuses the machine's tmux in a test without one.
 
 ## Isolation
 
