@@ -16,7 +16,7 @@ test("agents are back as soon as the server is, and the one that uses the screen
     const plain = await noyau.createSession(context, "Plain");
     const onScreen = await noyau.createSession(context, "On screen");
     await noyau.halt();
-    await noyau.tmux("kill-server").catch(() => {});
+    noyau.killTmux();
     // Written in the file: a test machine without a screen refuses the switch.
     const file = path.join(noyau.directory, "sessions.json");
     const saved = JSON.parse(await fs.readFile(file, "utf8"));

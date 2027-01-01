@@ -1,0 +1,6 @@
+{
+  "kind": "patch",
+  "en": [
+    "Tests can no longer stop the machine's own terminal server: a check refuses any command that would."
+  ]
+}

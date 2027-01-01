@@ -25,7 +25,7 @@ test("a sleeping agent with a missing engine stays with its conversation, throug
     const { session } = await noyau.api(context, "POST", "/api/sessions", { name: "Painter", assistant: "codex", cwd: noyau.directory });
     // Put to sleep with a conversation, then the engine is gone from the computer.
     await noyau.halt();
-    await noyau.tmux("kill-server").catch(() => {});
+    noyau.killTmux();
     const file = path.join(noyau.directory, "sessions.json");
     const stored = JSON.parse(await fs.readFile(file, "utf8"));
     const at = new Date().toISOString();
