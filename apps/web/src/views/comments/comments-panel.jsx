@@ -9,6 +9,7 @@ import { EmptyState } from "../../ui/empty-state.jsx";
 import { Skeleton } from "../../ui/skeleton.jsx";
 import { CommentCard } from "./comment-card.jsx";
 import { CommentLog } from "./comment-log.jsx";
+import { ProjectBrowser } from "./project-browser.jsx";
 import CommentRequestDialog from "./comment-request-dialog.jsx";
 import { CommunitiesCard, NetworksCard, TopicsCard } from "./comment-settings.jsx";
 import { goToPlace, shortDate } from "./comment-texts.js";
@@ -84,6 +85,7 @@ export default function CommentsPanel({ api, projectId, projectName = "", runSta
       {view.queue.map((card) => <CommentCard key={card.id} card={card} networkLabel={labels[card.network]} onAction={onAction} onProblem={setError} />)}
       {!view.queue.length && <EmptyState icon={<AppIcon name="chat" size={20} />} title={tr(isAnyOn ? "comments.nothingWaits" : "comments.noNetwork")} description={tr(isAnyOn ? "comments.nothingWaitsHelp" : "comments.noNetworkHelp")} />}
     </section>
+    <ProjectBrowser api={api} projectId={projectId} version={view.networks.map((network) => `${network.handle}:${network.setup?.checkedAt || ""}`).join()} />
     <NetworksCard networks={view.networks} lastRound={view.lastRound} senders={view.senders} accountCandidates={accountsData?.accounts} socialView={accountsData?.socialView || null} onAction={onAction} onAsk={setAsked} />
     {asked && <CommentRequestDialog api={api} request={{ ...asked, project: { id: projectId, name: projectName }, sender: view.senders[asked.network.id], chromeWay: view.chromeWay, computerMissing: view.computerMissing, candidates: accountsData?.accounts?.[asked.network.id] || [] }} onClose={(isChanged) => { setAsked(null); if (isChanged) { void read(); void readAccounts(); } }} />}
     <TopicsCard topics={view.topics} onAction={onAction} />

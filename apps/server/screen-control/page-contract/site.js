@@ -125,7 +125,8 @@ export async function startSite({ front = "acme" } = {}) {
   const folder = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-made-up-site-"));
   const [key, cert] = ["key.pem", "cert.pem"].map((name) => path.join(folder, name));
   await exec("openssl", ["req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "2", "-subj", "/CN=made-up", "-keyout", key, "-out", cert]);
-  const site = { front, kind: "post", answers: [], places: {}, visits: [] };
+  // rewrite: a post's page rewrites its own address once shown, as Instagram does.
+  const site = { front, kind: "post", answers: [], places: {}, visits: [], rewrite: false };
   const serve = async (network, url, request, response) => {
     const isPost = url.pathname + url.search === new URL(POSTS[network]).pathname + new URL(POSTS[network]).search;
     const json = (value) => { response.setHeader("content-type", "application/json"); response.end(JSON.stringify(value)); };
@@ -134,13 +135,16 @@ export async function startSite({ front = "acme" } = {}) {
     if (url.pathname === "/made-up/answers") return json(site.answers.filter((item) => item.network === network));
     if (url.pathname === "/made-up/places") { site.places[network] = (await bodyOf(request)).places; return json({}); }
     if (url.pathname === "/favicon.ico") { response.statusCode = 404; return response.end(); }
+    // A browser signed in here keeps its own account, whatever the front of the others.
+    if (url.pathname === "/made-up/signin") { response.setHeader("set-cookie", `front=${url.searchParams.get("as")}; Max-Age=86400; Path=/; Secure`); return html("<title>Signed in</title><h1>Signed in</h1>"); }
+    const signedIn = /(?:^|;\s*)front=([\w.]+)/.exec(request.headers.cookie || "")?.[1] || site.front;
     site.visits.push(url.href);
-    if (isPost && site.kind !== "post") return html({ long: longPage, changing: changingPage, named: namedPage, draft: () => draftPage(site.front) }[site.kind]());
+    if (isPost && site.kind !== "post") return html({ long: longPage, changing: changingPage, named: namedPage, draft: () => draftPage(signedIn) }[site.kind]());
     const comment = network === "threads" ? COMMENTS.findIndex((item, index) => commentPath(network, item, index) === url.pathname) : -1;
-    if (comment >= 0) return html(site.kind === "window" ? windowPage(site.front) : threadsPage(site.front, comment));
-    if (isPost) return html(postPage(network, site.front));
-    if (url.pathname === "/profile" && network !== "instagram") { response.writeHead(302, { location: `/@${site.front}` }); return response.end(); }
-    return html(profilePage(network, network !== "instagram" ? (/^\/@([^/]+)/.exec(url.pathname)?.[1] || site.front) : (/^\/([\w.]+)\/$/.exec(url.pathname)?.[1] || site.front)));
+    if (comment >= 0) return html(site.kind === "window" ? windowPage(signedIn) : threadsPage(signedIn, comment));
+    if (isPost) return html(`${postPage(network, signedIn)}${site.rewrite ? "<script>history.replaceState(null, \"\", \"?img_index=1\")</script>" : ""}`);
+    if (url.pathname === "/profile" && network !== "instagram") { response.writeHead(302, { location: `/@${signedIn}` }); return response.end(); }
+    return html(profilePage(network, network !== "instagram" ? (/^\/@([^/]+)/.exec(url.pathname)?.[1] || signedIn) : (/^\/([\w.]+)\/$/.exec(url.pathname)?.[1] || signedIn)));
   };
   const listen = async (server) => { await new Promise((resolve) => { server.listen(0, "127.0.0.1", resolve); }); return server; };
   const named = await listen(https.createServer({ key: await fs.readFile(key), cert: await fs.readFile(cert) }, (request, response) => {

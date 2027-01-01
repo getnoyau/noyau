@@ -37,6 +37,8 @@ async function mockServer(page, context, initial = {}) {
     const body = request.postDataJSON?.() || {};
     const json = (data, status = 200) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(data) });
     if (pathname === "/api/screen-control") return json({ active: server.open ? { sessionId: "atlas-agent", name: "Atlas checkout", controller: server.controller, ask: server.ask, step: server.steps.at(-1), ...supervision() } : null, computer: { available: server.available, enabled: true, requests: [], off: [], unasked: server.open ? [] : server.unasked } });
+    // The project's own browser, with a network signed in and one on another account.
+    if (pathname === "/api/projects/shop/browser") return json({ available: true, created: true, running: false, allPages: false, networks: [{ id: "instagram", label: "Instagram", account: "atlas.shop", state: "connected", seen: "atlas.shop", checkedAt: 1 }, { id: "x", label: "X", account: "atlas_shop", state: "otherAccount", seen: "a.much.longer.personal.account.name", checkedAt: 1 }] });
     if (pathname.startsWith("/api/projects/shop/screen")) {
       if (request.method() === "PUT") server.projectEnabled = body.enabled;
       return json({ enabled: server.projectEnabled, available: server.available, message: server.message });
@@ -437,6 +439,11 @@ for (const viewport of VIEWPORTS) {
       await option.scrollIntoViewIfNeeded();
       expect(await auditUi(page, { scope: ".project-modal" })).toEqual([]);
       await page.screenshot({ path: shotPath(`screen-project-${viewport.name}-${theme}.png`) });
+      const browser = page.getByTestId("project-browser");
+      await browser.evaluate((node) => node.scrollIntoView({ block: "center" }));
+      await expect(browser).toContainText("signed in as a.much.longer.personal.account.name");
+      expect(await auditUi(page, { scope: ".project-modal" })).toEqual([]);
+      await page.screenshot({ path: shotPath(`project-browser-modal-${viewport.name}-${theme}.png`) });
     });
 
     test(`screen control ${viewport.name} ${theme}: the agent asks, the user answers`, async ({ page, context }) => {

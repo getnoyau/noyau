@@ -4,6 +4,7 @@ import { tr, trKey } from "../i18n.js";
 import { projectFolder } from "../../../../packages/shared/project-folder.js";
 import { useDirty, Modal } from "../ui/modal.jsx";
 import { ScreenControlOption } from "../screen-control/screen-control-option.jsx";
+import { ProjectBrowser } from "./comments/project-browser.jsx";
 import { AppIcon } from "../app-icon.jsx";
 import { NoyauLoading } from "../noyau-loader.jsx";
 import { GuardrailsFields } from "../agent-guardrails.jsx";
@@ -222,6 +223,7 @@ export function ProjectModal({ project, isAdmin = false, onClose, onSaved, onOpe
           {project?.id && project.canEdit !== false && <ScreenControlOption api={api} kind="projects" id={project.id} />}
           {isAdmin && project?.id && project.canEdit !== false && <AgentIsolationSettings project={project} />}
           </div>
+          {project?.id && project.canEdit !== false && <ProjectBrowser api={api} projectId={project.id} />}
           {!project && packOffer && (
             <details className="new-agent-options" data-testid="project-starter-pack-section"><summary>{tr("starterPack.section")}</summary>
               <StarterPackFields kinds={packOffer.kinds} packs={packOffer.packs} skills={packOffer.skills} value={packChoice} onChange={choosePack} />
