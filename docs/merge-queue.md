@@ -15,7 +15,7 @@ A branch older than the queue, which bumped the version itself, needs no change:
 
 ### The quick checks
 
-`npm run ready`, in the checkout of the branch, everything committed. It checks what the commits change: lint, types, architecture, translations, style and text rules, the unit test files that import a changed file or name a changed function, the backup catalogue, and for the web app a build and its size budget. Two minutes at most, one pass at a time on the machine, at low priority. It runs no browser and no test that starts a Noyau or stops processes: it lists those, and the gate runs them.
+`npm run ready`, in the checkout of the branch, everything committed. It checks what the commits change: lint, types, architecture, translations, style and text rules, the unit test files that import a changed file or name a changed function, the rules that read every source (`RULE_TESTS` in `scripts/ready.mjs`: add a new one there), and for the web app a build and its size budget. Two minutes at most, one pass at a time on the machine, at low priority. It runs no browser and no test that starts a Noyau or stops processes: it lists those, and the gate runs them.
 
 The result is kept for the exact commit, in `~/.local/state/noyau-merge-queue/ready/`, for 14 days. `add` and `prove` refuse a commit without a green one and give the command to run: every push needs it again. They read this machine only: a branch written elsewhere is checked here by whoever adds it.
 

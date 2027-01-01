@@ -17,15 +17,24 @@ const TEST_FILES_AT_ONCE = 4;
 // A name found in more test files than this is a common word, not the function that changed.
 const MAX_FILES_PER_NAME = 12;
 const MIN_NAME_CHARS = 5;
-// It reads every server source: a data file without a backup category turned two versions red.
-const BACKUP_TEST = "apps/server/backup/catalogue.test.js";
+// Rules that read every source or document, so no changed file is named in them: always run, 1 s together. They only read,
+// whatever words their source holds. A new test of this kind goes here: each one left out turned a whole batch red.
+export const RULE_TESTS = [
+  "apps/server/backup/catalogue.test.js",
+  "apps/web/src/design/theme-maps.test.js",
+  "test/app-icon-names.test.js",
+  "test/doc-links.test.js",
+  "test/public-hygiene.test.js",
+  "test/tmux-kill-server.test.js",
+  "test/tmux-test-isolation.test.js",
+];
 const RESULTS_DIR = path.join(process.env.NOYAU_MERGE_QUEUE_STATE || path.join(os.homedir(), ".local", "state", "noyau-merge-queue"), "ready");
 const KEEP_MS = 14 * 24 * 3600_000;
 // What a test that starts a whole Noyau, a tmux or a browser, or that stops processes, writes in its source.
 const UNSAFE = /real-server|isolated-noyau|tmux|playwright|chromium|launchctl|pkill|killall|\bdetached\b|process\.kill|\.kill\(|\bindex\.js\b|bin\/noyau/i;
 
 // Product code that stops processes by itself: a test that imports it directly stays there too.
-const STOPS_PROCESSES = /process\.kill\(|pkill|killall|kill-server|kill-session/;
+const STOPS_PROCESSES = /process\.kill\(|pkill|killall|kill-(?:server|session)/;
 
 const resultFile = (sha, folder = RESULTS_DIR) => path.join(folder, `${sha}.json`);
 
@@ -79,9 +88,10 @@ function chooseTests(base, files) {
     const found = testsNaming(name, "-w");
     if (found.length <= MAX_FILES_PER_NAME) for (const file of found) picked.add(file);
   }
-  if (files.some((file) => file.startsWith("apps/server/"))) picked.add(BACKUP_TEST);
+  for (const file of RULE_TESTS) picked.add(file);
   const all = [...picked].filter((file) => fs.existsSync(file)).sort();
-  return { tests: all.filter((file) => !isUnsafeTest(file)), left: all.filter((file) => isUnsafeTest(file)) };
+  const isLeft = (file) => !RULE_TESTS.includes(file) && isUnsafeTest(file);
+  return { tests: all.filter((file) => !isLeft(file)), left: all.filter(isLeft) };
 }
 
 // Each step has its own process group, so that the limit ends what it started and nothing else.

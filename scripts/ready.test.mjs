@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { changedNames, isUnsafeTest, readyProblem } from "./ready.mjs";
+import { changedNames, isUnsafeTest, readyProblem, RULE_TESTS } from "./ready.mjs";
 
 const SHA = "a".repeat(40);
 
@@ -33,7 +33,7 @@ test("a test that starts a Noyau or stops processes never runs beside the live s
   const files = {
     "apps/server/plain.test.js": 'import { add } from "./add.js";',
     "apps/server/add.js": "export const add = 1; // tmux",
-    "apps/server/direct.test.js": "execFileSync('tmux', ['kill-server'])",
+    "apps/server/direct.test.js": "execFileSync('tmux', ['list-sessions'])",
     "apps/server/hidden.test.js": 'import { boot } from "./test-support/boot.js";',
     "apps/server/test-support/boot.js": 'import { startRealServer } from "./real-server.js";',
     "apps/server/stops.test.js": 'import { stop } from "./stop.js";',
@@ -41,4 +41,8 @@ test("a test that starts a Noyau or stops processes never runs beside the live s
   };
   const unsafe = Object.keys(files).filter((file) => file.endsWith(".test.js") && isUnsafeTest(file, (name) => files[name]));
   assert.deepEqual(unsafe, ["apps/server/direct.test.js", "apps/server/hidden.test.js", "apps/server/stops.test.js"]);
+});
+
+test("the rules that read every source are where ready looks for them", () => {
+  assert.deepEqual(RULE_TESTS.filter((file) => !fs.existsSync(path.resolve(import.meta.dirname, "..", file))), []);
 });
