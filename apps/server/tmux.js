@@ -184,6 +184,8 @@ export class TmuxController {
   /** What the server knows of an agent, to tell a lost paste. @type {import("./pending-paste.js").PasteProof | undefined} */ pasteProof;
 
   constructor({ binary = "tmux", store, workspaceRoot, codexBinary = "codex", claudeBinary = "claude", antigravityBinary = "antigravity", antigravityArgs = [], codexSessionsRoot = path.join(os.homedir(), ".codex", "sessions"), agentSettingsRoot = null, memory = null, launchRoot = null, claudeConfigForAccount = null, codexConfigFile = path.join(process.env.CODEX_HOME || path.join(os.homedir(), ".codex"), "config.toml"), serverScope = null, agentSlice = null, acpStateRoot = null, agentToken = null, fullAccessAllowed = null, agentsAllowed = null, terminalAllowed = null, launchAllowed = null, sandbox = null, ownIsolation = null, agentEnv = {}, isolation = null, guardrailsFor = null, claudeAutoMode = null }) {
+    /** Set by the server: the conversation a running Codex shows. @type {((id: string) => Promise<string | null>) | null} */
+    this.findCodexThread = null;
     this.binary = binary;
     // Isolated agent user ({ tmuxSocket, runnerSocket }): agents live in a tmux server owned by that user, reached by socket path.
     this.isolation = isolation;
@@ -1580,8 +1582,15 @@ export class TmuxController {
   // `any`: every agent stops, also one whose engine cannot resume its conversation (another machine took over).
   // isStillIdle: asked at the last moment, once nothing more is waited for.
   async hibernate(id, { any = false, isStillIdle = () => true } = {}) {
-    const metadata = this.store.get(id);
+    let metadata = this.store.get(id);
     if (!metadata || metadata.hibernatedAt || (any ? metadata.assistant === "shell" : !canSleep(metadata))) return false;
+    // Codex does not say which conversation it opened, and once stopped it can no longer be asked.
+    if (metadata.assistant === "codex" && !metadata.threadId && this.findCodexThread) {
+      const threadId = await this.findCodexThread(id).catch(() => null);
+      if (!threadId && metadata.workedAt) return false;
+      if (threadId) await this.store.set(id, { ...this.store.get(id), threadId });
+      metadata = this.store.get(id);
+    }
     if (this.memory) await this.memory.capture(id, metadata).catch(() => {});
     if (!isStillIdle()) return false;
     // Written before the CLI stops: whatever is sent from now on wakes the agent instead of going to a dying screen.

@@ -41,3 +41,19 @@ test("an agent needed at the last moment is not stopped, and a stop that fails l
   await assert.rejects(controller.hibernate(ID), /no pane/);
   assert.equal(data[ID].hibernatedAt, null);
 });
+
+// Codex does not say which conversation it opened: asleep without its id, it would wake into a new one.
+test("a Codex agent is not put to sleep before the id that resumes its conversation is known", async () => {
+  const found = controllerWith({ assistant: "codex", workedAt: "2027-01-01T10:00:00Z" });
+  found.controller.findCodexThread = async () => "thread-1";
+  assert.equal(await found.controller.hibernate(ID), true);
+  assert.equal(found.data[ID].threadId, "thread-1");
+  const unknown = controllerWith({ assistant: "codex", workedAt: "2027-01-01T10:00:00Z" });
+  unknown.controller.findCodexThread = async () => null;
+  assert.equal(await unknown.controller.hibernate(ID), false);
+  assert.equal(unknown.commands.length, 0);
+  // Never asked anything: there is no conversation to lose.
+  const fresh = controllerWith({ assistant: "codex" });
+  fresh.controller.findCodexThread = async () => null;
+  assert.equal(await fresh.controller.hibernate(ID), true);
+});

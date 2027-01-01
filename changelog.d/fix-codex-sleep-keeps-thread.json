@@ -1,0 +1,6 @@
+{
+  "kind": "patch",
+  "en": [
+    "A Codex agent put to sleep keeps its conversation when it wakes, even if nobody had opened it in Noyau."
+  ]
+}

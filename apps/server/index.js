@@ -1681,6 +1681,10 @@ async function refreshOllama() {
 if (process.env.NODE_ENV !== "test" || process.env.NOYAU_OLLAMA_PROBE === "1") void refreshOllama().catch(() => {});
 // OpenCode reads OPENCODE_CONFIG alongside its own configuration; Ollama model names use the ollama/ prefix.
 const opencodeEnvironment = () => (opencodeOllamaReady ? { OPENCODE_CONFIG: opencodeOllamaConfig } : {});
+tmux.findCodexThread = async (id) => {
+  const session = (await tmux.list()).find((item) => item.id === id);
+  return session?.panePid ? usage.discoverCodexThread(session.panePid, store.get(id)) : null;
+};
 tmux.engineEnvironment = (id) => (id === "opencode" ? opencodeEnvironment() : {});
 engineProviders.extraEnvironment = (id) => (id === "opencode" ? opencodeEnvironment() : {});
 const engineCatalog = new EngineCatalog({ antigravityBinary, providers: engineProviders });
