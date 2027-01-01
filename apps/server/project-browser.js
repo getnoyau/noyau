@@ -40,6 +40,14 @@ export function chromeBinary(platformName) {
   return platformName === "darwin" ? MAC_BINARY : platformName === "linux" ? "google-chrome" : null;
 }
 
+// Linux names a command, looked for where the system would: nothing is started to know.
+export async function isChromeInstalled(binary, env = process.env) {
+  if (!binary) return false;
+  const places = path.isAbsolute(binary) ? [binary] : String(env.PATH || "").split(path.delimiter).filter(Boolean).map((folder) => path.join(folder, binary));
+  const found = await Promise.all(places.map((place) => fs.access(place, fs.constants.X_OK).then(() => true, () => false)));
+  return found.includes(true);
+}
+
 // -> Map of window id to process id, for the ids given (macOS lists them all at once).
 export async function windowOwners(platformName, ids, run = output) {
   if (platformName === "darwin") {
@@ -92,6 +100,7 @@ export class ProjectBrowsers {
   }
 
   has(projectId) { return Boolean(this.binary) && this.known.has(String(projectId || "")); }
+  isInstalled() { return isChromeInstalled(this.binary, this.env); }
   get isUsed() { return Boolean(this.binary) && this.known.size > 0; }
 
   async create(projectId, { name = "", color = colorOf(projectId) } = {}) {

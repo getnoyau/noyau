@@ -8,15 +8,24 @@ import { httpError } from "../http-error.js";
 
 const STATE_OF = { match: "connected", otherAccount: "otherAccount", signedOut: "signedOut" };
 
-// One line per network the project comments on, from the last check made in this browser.
+// One line per network an account can be read on, whether the project comments there or not; the state is from the last check made in this browser.
 export function browserAccounts(settings = {}) {
-  return Object.entries(settings).filter(([id, one]) => ACCOUNT_READERS[id] && (one.handle || one.isOn || one.ownAnswersOn)).map(([id, one]) => {
-    const check = one.accountCheck && isSameName(id, one.accountCheck.handle, one.handle) ? one.accountCheck : null;
+  return Object.keys(ACCOUNT_READERS).map((id) => {
+    const one = settings[id] || {};
+    const check = one.handle && one.accountCheck && isSameName(id, one.accountCheck.handle, one.handle) ? one.accountCheck : null;
     return { id, label: COMMENT_NETWORKS[id].label, account: one.handle || "", state: STATE_OF[check?.outcome] || "unknown", seen: check?.seen || "", checkedAt: check?.at || null };
   });
 }
 
-export function projectBrowserRoutes({ browsers, ownerProject, projectName, comments, isComputerReady }) {
+// What keeps this computer from having one, one thing at a time: Chrome first, then computer control (screen-control/missing-piece.js).
+async function whatIsMissing(browsers, computerMissing) {
+  if (!browsers.binary) return { code: "chromeUnsupported", action: null, message: "A browser of its own is not available on this computer yet." };
+  if (!await browsers.isInstalled()) return { code: "chromeAbsent", action: null, message: "Google Chrome is not installed on this computer." };
+  return computerMissing();
+}
+
+// computerMissing(): null, or what computer control misses, with isUnavailable when this computer cannot be controlled at all.
+export function projectBrowserRoutes({ browsers, ownerProject, projectName, comments, computerMissing }) {
   const router = express.Router();
   const P = "/projects/:id/browser";
   const handler = (work) => async (request, response, next) => {
@@ -25,8 +34,9 @@ export function projectBrowserRoutes({ browsers, ownerProject, projectName, comm
       const projectId = ownerProject(request);
       await work(request, projectId);
       const isCreated = browsers.has(projectId);
+      const missing = await whatIsMissing(browsers, computerMissing);
       response.set("Cache-Control", "no-store").json({
-        available: Boolean(browsers.binary) && isComputerReady(), created: isCreated,
+        available: !missing || missing.isUnavailable === false, missing, created: isCreated,
         running: isCreated && (await browsers.running()).has(projectId),
         allPages: isCreated && (await browsers.record(projectId)).allPages === true,
         networks: browserAccounts(comments.state(projectId).networks),

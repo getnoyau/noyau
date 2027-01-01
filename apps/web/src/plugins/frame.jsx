@@ -12,7 +12,7 @@ import { profileCacheKey } from "../app/profile.js";
 import { BROWSER_STORAGE_MS, withTimeout } from "../with-timeout.js";
 import {
   commentsBridge, connectBridge, coreBridge, dialogGate, downloadContent, downloadName, navigationTarget, openTarget,
-  playbookNavigation, pluginRequestBody, pluginRequestPath, reminderSet, shareMembers, shareRequest, shareTextRequest, uploadFile,
+  playbookNavigation, projectTabNavigation, pluginRequestBody, pluginRequestPath, reminderSet, shareMembers, shareRequest, shareTextRequest, uploadFile,
 } from "./bridge.js";
 import { projectVideoStill } from "./video-still.js";
 import { FRAME_ITEM_EVENT, frameOpening, takeFrameItem } from "./frame-item.js";
@@ -344,7 +344,9 @@ export function PluginFrame({ plugin, viewId, title, api, onView, host, offlineS
         } else if (data.type === "noyau:navigate") {
           const target = navigationTarget(pluginId, data, tr);
           const pb = target === "playbooks" ? playbookNavigation(data) : null;
+          const url = projectTabNavigation(data);
           if (pb) window.dispatchEvent(new CustomEvent("noyau:open-playbook", { detail: pb }));
+          else if (url) window.dispatchEvent(new CustomEvent("noyau:navigate", { detail: { url } }));
           else onView?.(target);
           reply.result = true;
         } else if (data.type === "noyau:share") {

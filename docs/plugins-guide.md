@@ -142,7 +142,7 @@ Messages de la page (réponse `noyau:result` avec le même `id`, `result` ou `er
 | `noyau:share` | `title`, `kindLabel`, `sharing`, `members` | Permission `sharing`. Ouvre le dialogue de partage et rend le réglage choisi (`null` si annulé). Avec `members: true`, rend `{ sharing, members: [{ name, avatar }] }` : nom d'affichage et avatar (`Blob` ou `null`) des comptes choisis, jamais l'e-mail. |
 | `noyau:item` | | Élément à ouvrir, donné par `item` dans la notification touchée, sinon `null`. Rendu une seule fois. La page reçoit un message `noyau:item` sans `id` quand un élément arrive alors qu'elle est déjà ouverte : elle le demande alors. Un lien vocal (`contributes.voice.links`) rend `{ link, params }` : `link` est l'`id` déclaré, `params` peut être vide. |
 | `noyau:opened` | `link`, `showing` | Après avoir suivi un lien vocal : l'`id` suivi et le titre de ce qui est affiché. Sans ce message, l'assistant dit que la page n'a pas confirmé. `onItem` de `@getnoyau/plugin-sdk/page` s'en charge. |
-| `noyau:navigate`, `noyau:core`, `noyau:context` | | Écrans de Noyau, données accordées, thème et langue. |
+| `noyau:navigate`, `noyau:core`, `noyau:context` | | Écrans de Noyau, données accordées, thème et langue. `noyau:navigate` avec `{ view: "projects", project: "<id>", tab: "browser" }` ouvre le navigateur de ce projet (un Noyau plus ancien ouvre la page Projets). |
 
 Images distantes : une balise `<img src="https://…">` s'affiche si son hôte figure exactement dans les permissions `network:` (pas `*.domaine`). Avec `network:*`, aucune image distante : passer par `noyau:asset` ou une route du plugin.
 

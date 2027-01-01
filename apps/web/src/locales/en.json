@@ -2938,6 +2938,8 @@
   "comments.roundRunning": "The agent is looking for posts now.",
   "comments.howItWorks": "Once the agents are started, a round runs every morning at 9.",
   "projectBrowser.title": "Project browser",
+  "projectBrowser.noChrome": "Google Chrome is not installed on this computer. Install it, then open this page again.",
+  "projectBrowser.unsupported": "A project browser is not available on this kind of computer yet.",
   "projectBrowser.help": "A Google Chrome of its own, signed in to this project's accounts. Your agents work there, and your own browser is left alone.",
   "projectBrowser.ready": "Comments and social sites of this project open in this Chrome.",
   "projectBrowser.create": "Create",

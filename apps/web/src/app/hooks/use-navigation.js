@@ -9,7 +9,7 @@ import { openFrameItem } from "../../plugins/frame-item.js";
 import { isPluginView, offlinePluginViews, pluginViewForAlias } from "../../plugins/views.jsx";
 import { activeProfileId } from "../profile.js";
 import { runTarget } from "../../playbook-links.js";
-import { openVaultFrom } from "../../vault-entry-target.js";
+import { openProjectTabFrom } from "../../vault-entry-target.js";
 import { addressWithoutClosedProject, projectFromAddress } from "../project-address.js";
 
 const VALID_URL_VIEWS = ["projects", "map", "groceries", "calendar", "todos", "notes", "settings", "admin", "setup", "skills", "shared", "playbooks", "missions", "multichat", "plans"];
@@ -156,7 +156,7 @@ export function useNavigation({ auth, offlineMode, enabledModules, pluginContrib
   }, [view, pluginContributions, offlineMode]);
 
   // The app opened by the address itself.
-  useEffect(() => { const params = new URLSearchParams(location.search); openVaultFrom({ view: params.get("view"), ...runTarget(params) }); }, []);
+  useEffect(() => { const params = new URLSearchParams(location.search); openProjectTabFrom({ view: params.get("view"), ...runTarget(params) }); }, []);
 
   useEffect(() => {
     const onNativeNav = (event) => {
@@ -164,7 +164,7 @@ export function useNavigation({ auth, offlineMode, enabledModules, pluginContrib
       window.__noyauNativeNavigation = null;
       const { view: target, session, run, project, browser, item } = detail;
       openFrameItem(target, item);
-      if (openVaultFrom(detail)) setSelectedProjectId(project);
+      if (openProjectTabFrom(detail)) setSelectedProjectId(project);
       if (target === "playbooks" && run) setPlaybookFocus(playbookRunFocus(run, project, browser));
       setActiveId(session || null);
       if (target) setView(target);
@@ -222,7 +222,7 @@ export function useNavigation({ auth, offlineMode, enabledModules, pluginContrib
         (nextView === "admin" ? openAdminSection : openSettingsSection)(section);
       }
       if (nextView === "projects") setSelectedProjectId(projectFromAddress(target.search));
-      openVaultFrom({ view: nextView, ...runTarget(target.searchParams) });
+      openProjectTabFrom({ view: nextView, ...runTarget(target.searchParams) });
       setView(nextView || "dashboard");
     };
 

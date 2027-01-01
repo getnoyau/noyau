@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { FRAME_DOCUMENT_CSP, PluginService } from "../apps/server/plugins/service.js";
-import { coreBridge, navigationTarget, openTarget, pluginRequestBody, pluginRequestPath } from "../apps/web/src/plugins/bridge.js";
+import { coreBridge, navigationTarget, openTarget, pluginRequestBody, pluginRequestPath, projectTabNavigation } from "../apps/web/src/plugins/bridge.js";
 
 const repoPlugins = path.resolve(import.meta.dirname, "..", "plugins");
 const example = path.resolve(import.meta.dirname, "..", "examples", "plugins", "hello");
@@ -98,6 +98,8 @@ test("frame bridge: requests stay on the plugin's own routes, navigation on know
   assert.equal(navigationTarget("agenda", { view: "plugin:agenda/settings" }), "plugin:agenda/settings");
   assert.throws(() => navigationTarget("agenda", { view: "plugin:other/home" }), /Unknown screen/);
   assert.throws(() => navigationTarget("agenda", { view: "admin" }), /Unknown screen/);
+  assert.equal(projectTabNavigation({ view: "projects", project: "p-1", tab: "browser" }), "/?view=projects&project=p-1&tab=browser");
+  for (const bad of [{ tab: "vault" }, { project: "p&tab=vault" }, { project: "" }, { view: "settings" }]) assert.equal(projectTabNavigation({ view: "projects", project: "p-1", tab: "browser", ...bad }), null);
 });
 
 test("noyau:open: https on the plugin's hosts after normalisation; network:* only with the user's confirmation", () => {

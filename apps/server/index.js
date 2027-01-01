@@ -3113,7 +3113,11 @@ app.use("/api", projectBrowserRoutes({
     return projectId;
   },
   projectName: (projectId) => projects.get(projectId)?.name || "",
-  isComputerReady: () => screenControl.availability().available,
+  computerMissing: () => {
+    const availability = screenControl.availability();
+    const missing = missingPiece({ availability, isOwner: true, isAllowed: true, permissions: helperPermissions?.current() });
+    return missing && { ...missing, reason: availability.reason || null, isUnavailable: !availability.available };
+  },
 }));
 app.use("/api", commentRoutes({
   comments,

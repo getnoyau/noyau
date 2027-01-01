@@ -23,6 +23,8 @@ import { AgentStateText } from "../app/dashboard-cards.jsx";
 import { Button } from "../ui/button.jsx";
 import { IconButton } from "../ui/icon-button.jsx";
 import { cachedView, storeView } from "../app/view-cache.js";
+import { LINKED_TABS } from "../vault-entry-target.js";
+import { ProjectBrowser } from "./comments/project-browser.jsx";
 import { ProjectModule } from "./projects/project-module.jsx";
 import { ProjectManagerSection } from "./projects/project-manager.jsx";
 import { ProjectReporting } from "./projects/project-reporting.jsx";
@@ -54,7 +56,7 @@ function ProjectTabBar({ label, active, layoutKey, children }) {
   return <div className="pw-tabs-frame"><nav ref={setBar} className="pw-tabs ny-scroll-fade" aria-label={label}>{children}</nav></div>;
 }
 
-export function ProjectsView({ projects, onNewAgent, selectedProjectId = null, onShowAllProjects, onSelectProject, sessions, modules, moduleProposals, onModuleEnvironment, onModuleRemove, onOpenAgent, onNew, onEdit, onDelete, onInstallModule, onModuleToggle, onModuleAction, onModuleSchedule, onModuleBuild, onModuleBuildRefresh, onOpenTodos, onOpenMap, onReorder, onRefresh }) {
+export function ProjectsView({ isOwner = false, projects, onNewAgent, selectedProjectId = null, onShowAllProjects, onSelectProject, sessions, modules, moduleProposals, onModuleEnvironment, onModuleRemove, onOpenAgent, onNew, onEdit, onDelete, onInstallModule, onModuleToggle, onModuleAction, onModuleSchedule, onModuleBuild, onModuleBuildRefresh, onOpenTodos, onOpenMap, onReorder, onRefresh }) {
   // The todos cache stores { todos, folders } since the folder redesign; accept both shapes for older caches.
   const [todos, setTodos] = useState(() => {
     const cached = cachedView("todos");
@@ -64,9 +66,9 @@ export function ProjectsView({ projects, onNewAgent, selectedProjectId = null, o
   // Read, then consumed once mounted: a first render can be thrown away (a lazy child suspends) and run the initializer again.
   const [mobileProjectSections, setMobileProjectSections] = useState(() => {
     const asked = peekProjectSection();
-    // The "unlock your vault" notification lands on the Vault tab.
+    // A link can name the tab: the "unlock your vault" notification lands on the Vault.
     const query = new URLSearchParams(window.location.search);
-    if (query.get("tab") === "vault" && query.get("project")) return { [query.get("project")]: "vault" };
+    if (LINKED_TABS.includes(query.get("tab")) && query.get("project")) return { [query.get("project")]: query.get("tab") };
     return asked ? { [asked.projectId]: asked.section } : {};
   });
   useEffect(() => { takeProjectSection(); }, []);
@@ -215,7 +217,7 @@ export function ProjectsView({ projects, onNewAgent, selectedProjectId = null, o
         const { kpis: figures = 0, reports = 0, latestReportAt = null } = project.tracking || {};
         const savedTab = mobileProjectSections[project.id] || "overview";
         const busyAgents = agents.filter((session) => ["working", "waiting"].includes(session.agentStatus?.state));
-        const tabInfo = { overview: [tr("projects.overviewCurlyApostrophe")], agents: [tr("common.agents"), stats.agents], memory: [tr("projectMemory.tab")], modules: [tr("common.modules"), stats.alerts ? `!${stats.alerts}` : stats.modules], reports: [tr("projects.reports")], budget: [tr("common.budget")], files: [tr("common.files")], ...(project.canEdit !== false ? { vault: [tr("common.vault")] } : {}), chat: [tr("projects.chat")] };
+        const tabInfo = { overview: [tr("projects.overviewCurlyApostrophe")], agents: [tr("common.agents"), stats.agents], memory: [tr("projectMemory.tab")], modules: [tr("common.modules"), stats.alerts ? `!${stats.alerts}` : stats.modules], reports: [tr("projects.reports")], budget: [tr("common.budget")], files: [tr("common.files")], ...(project.canEdit !== false ? { vault: [tr("common.vault")] } : {}), ...(isOwner && project.canEdit !== false ? { browser: [tr("projectBrowser.title")] } : {}), chat: [tr("projects.chat")] };
         const layout = layoutDrafts[project.id] || normalizeProjectLayout(project.layout);
         // Reports, Budget and Modules stay hidden while the project has nothing in them.
         const used = { modules: ownModules.length + ownProposals.length > 0, reports: figures + reports > 0, budget: (project.budget?.items || []).length > 0 };
@@ -295,6 +297,7 @@ export function ProjectsView({ projects, onNewAgent, selectedProjectId = null, o
             {tab === "budget" && <ProjectTabPanel key="budget"><ProjectBudgetSection project={project} onRefresh={onRefresh} /></ProjectTabPanel>}
             {tab === "files" && <ProjectTabPanel key="files"><ProjectFilesSection project={project} agents={agents} onOpenAgent={onOpenAgent} startOpen /></ProjectTabPanel>}
             {tab === "vault" && <ProjectTabPanel key="vault"><React.Suspense fallback={<LazyViewLoading />}><VaultView api={api} project={project} /></React.Suspense></ProjectTabPanel>}
+            {tab === "browser" && <ProjectTabPanel key="browser"><ProjectBrowser api={api} projectId={project.id} isPage /></ProjectTabPanel>}
             {tab === "chat" && <ProjectTabPanel key="chat"><ProjectChat project={project} api={api} /></ProjectTabPanel>}
           </article>
         );

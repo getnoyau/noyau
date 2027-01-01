@@ -5,7 +5,10 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { ProjectBrowsers, UNKNOWN, dataFolderOf } from "./project-browser.js";
+import express from "express";
+import { ACCOUNT_READERS } from "./comments/account-readers.js";
+import { ProjectBrowsers, UNKNOWN, dataFolderOf, isChromeInstalled } from "./project-browser.js";
+import { projectBrowserRoutes } from "./routes/project-browser.js";
 import { ANOTHER_PROJECT, NOT_YOUR_PAGE, OWN_ONLY, UNPROVEN, refusedInBrowser } from "./project-browser-rules.js";
 
 // A fake system: processes by id, windows by number, and a Chrome that starts when spawned with a data folder.
@@ -93,4 +96,44 @@ test("what an action may touch: never another project's browser, comments only i
   assert.equal(await judge("coin", [own], { hasOpened: async () => false }), NOT_YOUR_PAGE);
   assert.equal(await judge("coin", [own], { action: { type: "click" }, hasOpened: async () => false }), "");
   assert.equal(await judge("octi", [person], { isCommentWork: true }), "");
+});
+
+test("the section lists every network for a project without comments, says what is missing, and is refused to agents and tokens", async (t) => {
+  const { browsers } = await setup(t);
+  let isInstalled = true;
+  let computer = null;
+  browsers.isInstalled = async () => isInstalled;
+  const app = express();
+  app.use((request, _response, next) => { Object.assign(request, JSON.parse(request.get("x-caller") || "{}")); next(); });
+  app.use("/api", projectBrowserRoutes({
+    browsers, ownerProject: (request) => request.params.id, projectName: () => "New", computerMissing: () => computer,
+    comments: { state: (id) => ({ networks: id === "coin" ? { instagram: { handle: "coin", accountCheck: { outcome: "match", handle: "coin", at: 1 } } } : {} }), forgetAccountChecks: async () => {} },
+  }));
+  app.use((error, _request, response, _next) => response.status(error.statusCode || 500).json({ error: error.message }));
+  const server = await new Promise((resolve) => { const started = app.listen(0, "127.0.0.1", () => resolve(started)); });
+  t.after(() => server.close());
+  const call = async (project, { method = "GET", caller = {}, place = "" } = {}) => {
+    const response = await fetch(`http://127.0.0.1:${server.address().port}/api/projects/${project}/browser${place}`, { method, headers: { "x-caller": JSON.stringify(caller) } });
+    return { status: response.status, ...await response.json() };
+  };
+  for (const caller of [{ agentSessionId: "a" }, { apiTokenId: "t" }]) for (const [method, place] of [["GET", ""], ["POST", ""], ["PUT", ""], ["POST", "/open"]]) assert.equal((await call("new", { method, place, caller })).status, 403);
+  assert.equal(browsers.has("new"), false);
+  const created = await call("new", { method: "POST" });
+  assert.deepEqual([created.created, created.available, created.missing], [true, true, null]);
+  assert.deepEqual(created.networks.map(({ id, account, state }) => [id, account, state]), Object.keys(ACCOUNT_READERS).map((id) => [id, "", "unknown"]));
+  assert.deepEqual((await call("coin")).networks.filter(({ account }) => account).map(({ id, state }) => [id, state]), [["instagram", "connected"]]);
+  computer = { code: "screenOff", isUnavailable: false };
+  assert.deepEqual([(await call("octi")).available, (await call("octi")).missing.code], [true, "screenOff"]);
+  computer = { code: "screenUnavailable", isUnavailable: true };
+  assert.equal((await call("octi")).available, false);
+  isInstalled = false;
+  assert.deepEqual([(await call("octi")).available, (await call("octi")).missing.code], [false, "chromeAbsent"]);
+});
+
+test("Chrome is installed when its program is there, by its path or in the search path", async (t) => {
+  const folder = await fs.mkdtemp(path.join(os.tmpdir(), "noyau pb "));
+  t.after(() => fs.rm(folder, { recursive: true, force: true }));
+  await fs.writeFile(path.join(folder, "chrome"), "", { mode: 0o755 });
+  const env = { PATH: `/nowhere${path.delimiter}${folder}` };
+  assert.deepEqual(await Promise.all([path.join(folder, "chrome"), "chrome", "absent", path.join(folder, "absent"), null].map((binary) => isChromeInstalled(binary, env))), [true, true, false, false, false]);
 });

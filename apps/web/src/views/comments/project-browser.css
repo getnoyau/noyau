@@ -1,8 +1,17 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 .project-browser { flex: none; }
+.project-browser-missing { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--ny-space-3); padding: var(--ny-space-3) var(--ny-space-5); }
+.project-browser-missing:not(:last-child) { border-bottom: 1px solid var(--ny-border); }
+.project-browser > .nyp-card-head:last-child { border-bottom: 0; }
+.project-browser-missing p { flex: 1 1 16rem; margin: 0; font-size: var(--ny-text-sm); line-height: 1.45; }
 .project-browser-note { margin: 0; padding: var(--ny-space-3) var(--ny-space-5); border-top: 1px solid var(--ny-border); color: var(--ny-text-muted); font-size: var(--ny-text-xs); }
 .project-browser-error { margin: var(--ny-space-3) var(--ny-space-5); }
 @container (max-width: 480px) {
+  .project-browser-missing { padding-inline: var(--ny-space-4); }
+  /* One line per network: the button stays beside its name. */
+  .project-browser .nyp-row { flex-wrap: nowrap; }
+  .project-browser .nyp-row-text { flex: 1 1 0; overflow-wrap: anywhere; }
+  .project-browser .nyp-row-control { flex: none; }
   .project-browser-note { padding-inline: var(--ny-space-4); }
   .project-browser-error { margin-inline: var(--ny-space-4); }
 }

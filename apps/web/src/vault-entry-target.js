@@ -1,15 +1,17 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// The vault entry a notification asks to complete: kept in memory until the vault, once unlocked, opens it on its address.
+// Addresses that open a project on one of its tabs. The vault entry a notification asks to complete is kept in memory until the vault, once unlocked, opens it.
 import { requestProjectSection } from "./mobile/project-section.js";
 
 const EVENT = "noyau:vault-entry";
 let wanted = null;
 
-/** From an address: /?view=projects&project=<id>&tab=vault&entry=<id>. Anything else opens nothing. */
-export function openVaultFrom({ view, project, tab, entry }) {
-  if (view !== "projects" || tab !== "vault" || !project) return false;
-  wanted = entry ? { projectId: project, entryId: entry } : null;
-  requestProjectSection(project, "vault");
+export const LINKED_TABS = ["vault", "browser"];
+
+/** From an address: /?view=projects&project=<id>&tab=vault&entry=<id>, or tab=browser. Anything else opens nothing. */
+export function openProjectTabFrom({ view, project, tab, entry }) {
+  if (view !== "projects" || !LINKED_TABS.includes(tab) || !project) return false;
+  wanted = entry && tab === "vault" ? { projectId: project, entryId: entry } : null;
+  requestProjectSection(project, tab);
   if (wanted && typeof window !== "undefined") window.dispatchEvent(new CustomEvent(EVENT));
   return true;
 }

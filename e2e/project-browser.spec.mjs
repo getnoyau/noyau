@@ -9,6 +9,7 @@ import path from "node:path";
 import { promisify } from "node:util";
 import { expect, test } from "@playwright/test";
 import { agentToken } from "../apps/server/agent-tokens.js";
+import { ACCOUNT_READERS } from "../apps/server/comments/account-readers.js";
 import { POSTS, QUESTION, shownName, startSite } from "../apps/server/screen-control/page-contract/site.js";
 import { LISTENING_CLI, TOKEN, startIsolatedNoyau } from "./isolated-noyau.mjs";
 import { auditUi } from "./ui-audit.mjs";
@@ -91,6 +92,9 @@ async function withTwoProjects(browser, info, run) {
       const base = `/api/projects/${project.id}`;
       expect((await noyau.api(context, "PUT", `${base}/screen/enabled`, { enabled: true })).enabled).toBe(true);
       expect((await noyau.api(context, "POST", `${base}/browser`, {})).created).toBe(true);
+      // Its own tab on the project page, at its address: every network can be signed in to before the project comments anywhere.
+      await page.goto(`${noyau.url}/?view=projects&project=${project.id}&tab=browser`);
+      for (const network of Object.keys(ACCOUNT_READERS)) await expect(page.getByTestId(`project-browser-${network}`)).toBeEnabled();
       const signIn = async (who) => {
         await noyau.api(context, "POST", `${base}/browser/open`, { network: "instagram" });
         await expect.poll(() => site.visits.length).toBeGreaterThan(0);

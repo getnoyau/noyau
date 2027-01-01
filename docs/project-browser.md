@@ -1,6 +1,6 @@
 # One browser per project
 
-A project can have a Google Chrome of its own, with its own data folder (`<data>/project-browsers/<project>`, mode 0700). It is created from the project's settings; the person signs in to it themselves.
+A project can have a Google Chrome of its own, with its own data folder (`<data>/project-browsers/<project>`, mode 0700). It is created from the Project browser tab of the project page (`/?view=projects&project=<id>&tab=browser`), from the project's settings or from its Comments page; the person signs in to it themselves, on any of the social networks listed there. A computer that cannot have one says what is missing.
 
 - Comments, account checks and the social sites that project's agents open through screen control go to it; other sites open as before, unless the project sends every page there. A project without one is unchanged.
 - A window is the project's by its process and that process's `--user-data-dir`, never by its title. The signed Mac helper is not involved.

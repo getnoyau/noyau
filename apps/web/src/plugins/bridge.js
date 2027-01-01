@@ -211,6 +211,12 @@ export function playbookNavigation(data) {
   return { id, projectId: /^[\w-]{1,120}$/.test(project) ? project : null, preferRun: true };
 }
 
+// Optional project target for noyau:navigate({ view: "projects", project, tab: "browser" }): the address of that project's browser.
+export function projectTabNavigation(data) {
+  if (data?.view !== "projects" || data.tab !== "browser" || !PROJECT_ID.test(String(data.project || ""))) return null;
+  return `/?view=projects&project=${data.project}&tab=browser`;
+}
+
 // noyau:share : any plugin granted « sharing » may open the core share dialog; it only gets back the setting chosen.
 export function shareRequest(plugin, data, tr = plain) {
   if (!granted(plugin, "sharing")) throw new Error(tr("plugins.permissionNotGranted", "sharing"));

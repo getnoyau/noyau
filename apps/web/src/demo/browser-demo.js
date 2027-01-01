@@ -2,8 +2,10 @@
 // Demo mission browser: the checkout agent tests the Atlas payment page in its own browser.
 // Same routes and shapes as apps/server/routes (mission browser); the page frame is drawn on a canvas, no image ships with the app.
 import { LOCALE } from "../i18n.js";
+import { COMMENT_NETWORKS } from "../../../../packages/shared/comment-networks.js";
 import { localized } from "./demo-english.js";
 
+const PROJECT_NETWORKS = ["reddit", "facebook", "linkedin", "tiktok", "youtube", "x", "instagram", "threads"];
 const AGENT = "demo-atlas-checkout";
 const WIDTH = 1280, HEIGHT = 800;
 const euros = (amount) => new Intl.NumberFormat(LOCALE, { style: "currency", currency: "EUR" }).format(amount);
@@ -93,8 +95,19 @@ export function createBrowserDemo({ now = () => Date.now() } = {}) {
   ]);
   const recording = () => localized({ id: "rec-demo-checkout", title: "Paiement sur iPhone", startedAtMs: at - 12 * 60_000, endedAtMs: at - 12 * 60_000 + 42_000, stepCount: 3, frameCount: 1, hasVideo: false });
   const state = (id) => ({ url: URL_SHOWN, title: "Atlas", controller: "agent", viewport: "desktop", widthPx: WIDTH, heightPx: HEIGHT, recording: null, steps: id === AGENT ? steps() : [], annotationCount: 0 });
+  // The project's own Chrome, drawn from what the person does in the demo: none is started.
+  const chromes = new Map();
+  const projectChrome = (method, projectId, isOpening, parsed) => {
+    if (method === "POST" && !isOpening) chromes.set(projectId, { allPages: false, running: false });
+    const chrome = chromes.get(projectId);
+    if (chrome && isOpening) chrome.running = true;
+    if (chrome && method === "PUT") chrome.allPages = parsed.allPages === true;
+    return { available: true, missing: null, created: Boolean(chrome), running: false, allPages: false, ...chrome, networks: PROJECT_NETWORKS.map((id) => ({ id, label: COMMENT_NETWORKS[id].label, account: "", state: "unknown", seen: "", checkedAt: null })) };
+  };
   const route = (method, url, parsed = {}) => {
     const { pathname } = new URL(url, "http://demo.local");
+    const project = pathname.match(/^\/api\/projects\/([^/]+)\/browser(\/open)?$/);
+    if (project) return projectChrome(method, project[1], Boolean(project[2]), parsed);
     const match = pathname.match(/^\/api\/sessions\/([^/]+)\/(browser|dev-servers)(\/.*)?$/);
     if (!match) return undefined;
     const id = decodeURIComponent(match[1]);
