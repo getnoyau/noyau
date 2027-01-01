@@ -269,7 +269,7 @@ async function runSiteSpecs({ specs, runDir, quarantine }) {
   const urls = { ...(isSiteBuilt ? { SITE_URL: `http://127.0.0.1:${sitePort}` } : {}), DEMO_URL: `http://127.0.0.1:${demoPort}` };
   await Promise.all(Object.values(urls).map((url) => waitForUrl(`${url}/`)));
   try {
-    // Two files, one worker each: their tests share nothing, so every worker takes some.
+    // Two files, one worker each otherwise. Their tests share nothing that changes, so every worker takes some.
     return await runSpecs({ name: "site", specs, env: urls, runDir, quarantine, shard: ["--fully-parallel"] });
   } finally {
     for (const server of servers) { killGroup(server); children.delete(server); }
