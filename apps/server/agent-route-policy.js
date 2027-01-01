@@ -42,6 +42,7 @@ export const AGENT_ROUTES = [
   // scripts/noyau-playbook.mjs: its project's runs and its own steps; never the access session.
   rule("GET", "/api/agent/playbooks"),
   rule("POST", `/api/agent/playbooks/${ID}/steps/${ID}`),
+  rule("POST", `/api/agent/playbooks/${ID}/steps/${ID}/values`),
   rule("GET", `/api/agent/playbooks/${ID}/connections`),
   // noyau-social.mjs assets: the avatar or banner picked in the run's form (routes: only the source the run holds).
   rule("GET", `/api/agent/playbooks/${ID}/images/(?:avatar|banner)`),

@@ -1,12 +1,15 @@
 {
   "id": "threads-account",
-  "version": 1,
+  "version": 2,
   "icon": "share",
   "level": "full",
   "category": "grow",
   "cover": "threads-account.webp",
   "duration": {
-    "en": "About 20 minutes, with you to sign in"
+    "en": "Less than a minute to join, then one tap for the first post",
+    "fr": "Moins d'une minute pour rejoindre, puis un appui pour le premier post",
+    "es": "Menos de un minuto para unirte y un toque para la primera publicación",
+    "de": "Unter einer Minute zum Beitreten, dann ein Tippen für den ersten Beitrag"
   },
   "services": [
     "threads",
@@ -16,34 +19,58 @@
   "author": "Noyau",
   "license": "MIT",
   "title": {
-    "en": "Threads profile for the brand"
+    "en": "Threads profile for the brand",
+    "fr": "Profil Threads de la marque",
+    "es": "Perfil de Threads de la marca",
+    "de": "Threads-Profil der Marke"
   },
   "summary": {
-    "en": "Opens the brand's Threads profile from the Instagram account this project already has: no second account. You sign in and join; the agent prepares the texts and sets the profile up after your approval."
+    "en": "The agent signs in with the brand's Instagram account, prepares the profile and writes the first post. You press Join, then Post.",
+    "fr": "L'agent se connecte avec le compte Instagram de la marque, prépare le profil et écrit le premier post. Tu appuies sur Rejoindre, puis sur Publier.",
+    "es": "El agente entra con la cuenta de Instagram de la marca, prepara el perfil y escribe la primera publicación. Tú pulsas Unirse y luego Publicar.",
+    "de": "Der Agent meldet sich mit dem Instagram-Konto der Marke an, bereitet das Profil vor und schreibt den ersten Beitrag. Du drückst auf Beitreten und dann auf Posten."
   },
   "goal": {
-    "en": "One Threads profile for the brand, tied to its Instagram account."
+    "en": "One Threads profile for the brand, tied to its Instagram account.",
+    "fr": "Un seul profil Threads pour la marque, lié à son compte Instagram.",
+    "es": "Un solo perfil de Threads para la marca, vinculado a su cuenta de Instagram.",
+    "de": "Ein einziges Threads-Profil für die Marke, verbunden mit ihrem Instagram-Konto."
   },
   "done": {
-    "en": "The profile is live, its texts are the ones you approved and you have its URL."
+    "en": "The profile is live, you have its address and the first post is ready or published.",
+    "fr": "Le profil est en ligne, tu as son adresse et le premier post est prêt ou publié.",
+    "es": "El perfil está en línea, tienes su dirección y la primera publicación está lista o publicada.",
+    "de": "Das Profil ist online, du hast seine Adresse, und der erste Beitrag ist bereit oder veröffentlicht."
   },
   "account": "instagram-account",
   "warnings": [
     {
-      "en": "A Threads profile made with Instagram uses that account: one profile per Instagram account, and the same username. Your name, photo, bio and links can be carried over. Terms of Instagram and of Threads both apply (Meta's help, read 31 December 2026: help.threads.com/1747515265645443)."
+      "en": "A Threads profile uses the brand's Instagram account: one profile per account, with the same username. The terms of Instagram and of Threads both apply (help.threads.com/1747515265645443).",
+      "fr": "Un profil Threads utilise le compte Instagram de la marque : un profil par compte, avec le même nom d'utilisateur. Les conditions d'Instagram et de Threads s'appliquent (help.threads.com/1747515265645443).",
+      "es": "Un perfil de Threads usa la cuenta de Instagram de la marca: un perfil por cuenta, con el mismo nombre de usuario. Se aplican las condiciones de Instagram y de Threads (help.threads.com/1747515265645443).",
+      "de": "Ein Threads-Profil nutzt das Instagram-Konto der Marke: ein Profil pro Konto, mit demselben Benutzernamen. Es gelten die Bedingungen von Instagram und Threads (help.threads.com/1747515265645443)."
     },
     {
-      "en": "Signing in, joining, codes and captchas are yours. Nothing is created or published without your yes. No mass following, no automated replies, no engagement bought or swapped."
+      "en": "Instagram's terms forbid creating accounts \"in an automated way without our express permission\", and joining Threads creates a profile. That is why you press Join yourself: the agent never does.",
+      "fr": "Les conditions d'Instagram interdisent de créer des comptes « in an automated way without our express permission » (de façon automatisée sans son accord), et rejoindre Threads crée un profil. C'est pourquoi tu appuies toi-même sur Rejoindre : l'agent ne le fait jamais.",
+      "es": "Las condiciones de Instagram prohíben crear cuentas «in an automated way without our express permission» (de forma automatizada sin su permiso), y unirse a Threads crea un perfil. Por eso pulsas tú Unirse: el agente nunca lo hace.",
+      "de": "Die Bedingungen von Instagram verbieten es, Konten „in an automated way without our express permission“ (automatisiert ohne Erlaubnis) zu erstellen, und ein Beitritt zu Threads erstellt ein Profil. Deshalb drückst du selbst auf Beitreten: Der Agent tut das nie."
     },
     {
-      "en": "Social does not connect to Threads directly. It can post there only through a Zernio or Buffer account where you have authorized Threads; this playbook uses Zernio."
+      "en": "No mass following, no automated replies, no engagement bought or swapped.",
+      "fr": "Pas d'abonnements en masse, pas de réponses automatiques, pas d'interactions achetées ou échangées.",
+      "es": "Sin seguimientos masivos, sin respuestas automáticas, sin interacciones compradas o intercambiadas.",
+      "de": "Kein Massenfolgen, keine automatischen Antworten, keine gekauften oder getauschten Interaktionen."
     }
   ],
   "prerequisites": [
     {
       "id": "account",
       "title": {
-        "en": "The brand's Instagram account"
+        "en": "The brand's Instagram account",
+        "fr": "Le compte Instagram de la marque",
+        "es": "La cuenta de Instagram de la marca",
+        "de": "Das Instagram-Konto der Marke"
       },
       "detect": {
         "account": true
@@ -69,47 +96,34 @@
       "type": "choice",
       "recommend": "yes",
       "question": {
-        "en": "Draft a first post?"
+        "en": "Prepare a first post?",
+        "fr": "Préparer un premier post ?",
+        "es": "¿Preparar una primera publicación?",
+        "de": "Einen ersten Beitrag vorbereiten?"
       },
       "why": {
-        "en": "A profile with one post explains the brand to the first visitors."
+        "en": "The agent writes it. You read it and press Publish.",
+        "fr": "L'agent l'écrit. Tu le lis et tu appuies sur Publier.",
+        "es": "El agente la escribe. Tú la lees y pulsas Publicar.",
+        "de": "Der Agent schreibt ihn. Du liest ihn und drückst auf Veröffentlichen."
       },
       "options": [
         {
           "id": "yes",
           "label": {
-            "en": "Yes, draft it for my approval"
+            "en": "Yes, prepare it",
+            "fr": "Oui, prépare-le",
+            "es": "Sí, prepárala",
+            "de": "Ja, vorbereiten"
           }
         },
         {
           "id": "no",
           "label": {
-            "en": "No, profile only"
-          }
-        }
-      ]
-    },
-    {
-      "id": "connectSocial",
-      "type": "choice",
-      "recommend": "yes",
-      "question": {
-        "en": "Connect this profile to Social when it is ready?"
-      },
-      "why": {
-        "en": "Social can then plan posts for Threads through your Zernio account."
-      },
-      "options": [
-        {
-          "id": "yes",
-          "label": {
-            "en": "Yes, connect it through Zernio"
-          }
-        },
-        {
-          "id": "no",
-          "label": {
-            "en": "No, leave it unconnected"
+            "en": "No, the account only",
+            "fr": "Non, le compte seulement",
+            "es": "No, solo la cuenta",
+            "de": "Nein, nur das Konto"
           }
         }
       ]
@@ -119,22 +133,71 @@
       "type": "choice",
       "recommend": "yes",
       "question": {
-        "en": "Comment with this account from Noyau's Comments tab?"
+        "en": "Prepare this network for Noyau's Comments tab?",
+        "fr": "Préparer ce réseau pour l'onglet Commentaires de Noyau ?",
+        "es": "¿Preparar esta red para la pestaña Comentarios de Noyau?",
+        "de": "Dieses Netzwerk für den Kommentare-Tab von Noyau vorbereiten?"
       },
       "why": {
-        "en": "Noyau finds posts where your brand has something useful to say and prepares the words."
+        "en": "Noyau finds posts where your brand has something useful to say and writes the answer.",
+        "fr": "Noyau trouve les posts où ta marque a quelque chose d'utile à dire et écrit la réponse.",
+        "es": "Noyau encuentra publicaciones donde tu marca tiene algo útil que decir y escribe la respuesta.",
+        "de": "Noyau findet Beiträge, zu denen deine Marke etwas Nützliches sagen kann, und schreibt die Antwort."
       },
       "options": [
         {
           "id": "yes",
           "label": {
-            "en": "Yes, show me how to turn it on"
+            "en": "Yes, prepare it",
+            "fr": "Oui, prépare-le",
+            "es": "Sí, prepárala",
+            "de": "Ja, vorbereiten"
           }
         },
         {
           "id": "no",
           "label": {
-            "en": "No, not now"
+            "en": "No, not now",
+            "fr": "Non, pas maintenant",
+            "es": "No, ahora no",
+            "de": "Nein, jetzt nicht"
+          }
+        }
+      ]
+    },
+    {
+      "id": "connectSocial",
+      "type": "choice",
+      "recommend": "no",
+      "question": {
+        "en": "Connect this profile to Social through Zernio?",
+        "fr": "Connecter ce profil à Social avec Zernio ?",
+        "es": "¿Conectar este perfil a Social con Zernio?",
+        "de": "Dieses Profil über Zernio mit Social verbinden?"
+      },
+      "why": {
+        "en": "Zernio is a separate service, with a free plan and paid ones. Nothing else here needs it.",
+        "fr": "Zernio est un service à part, avec une offre gratuite et des offres payantes. Rien d'autre ici n'en a besoin.",
+        "es": "Zernio es un servicio aparte, con un plan gratuito y otros de pago. Nada más aquí lo necesita.",
+        "de": "Zernio ist ein eigener Dienst mit kostenlosem und bezahlten Plänen. Sonst braucht ihn hier nichts."
+      },
+      "options": [
+        {
+          "id": "no",
+          "label": {
+            "en": "No, leave it unconnected",
+            "fr": "Non, ne le connecte pas",
+            "es": "No, déjalo sin conectar",
+            "de": "Nein, nicht verbinden"
+          }
+        },
+        {
+          "id": "yes",
+          "label": {
+            "en": "Yes, connect it through Zernio",
+            "fr": "Oui, connecte-le avec Zernio",
+            "es": "Sí, conéctalo con Zernio",
+            "de": "Ja, über Zernio verbinden"
           }
         }
       ]
@@ -144,31 +207,46 @@
     {
       "id": "prepare",
       "title": {
-        "en": "Preparation"
+        "en": "Preparation",
+        "fr": "Préparation",
+        "es": "Preparación",
+        "de": "Vorbereitung"
       }
     },
     {
       "id": "signup",
       "title": {
-        "en": "Sign-up"
+        "en": "Sign-up",
+        "fr": "Inscription",
+        "es": "Registro",
+        "de": "Anmeldung"
       }
     },
     {
       "id": "profile",
       "title": {
-        "en": "Profile"
+        "en": "Profile",
+        "fr": "Profil",
+        "es": "Perfil",
+        "de": "Profil"
       }
     },
     {
       "id": "connect",
       "title": {
-        "en": "Connect to Social"
+        "en": "Connect to Social",
+        "fr": "Connexion à Social",
+        "es": "Conexión a Social",
+        "de": "Mit Social verbinden"
       }
     },
     {
       "id": "comments",
       "title": {
-        "en": "Comments"
+        "en": "Comments",
+        "fr": "Commentaires",
+        "es": "Comentarios",
+        "de": "Kommentare"
       }
     }
   ],
@@ -231,10 +309,16 @@
       "stage": "prepare",
       "kind": "auto",
       "title": {
-        "en": "Find the brand's Instagram account"
+        "en": "Find the brand's Instagram account",
+        "fr": "Trouver le compte Instagram de la marque",
+        "es": "Encontrar la cuenta de Instagram de la marca",
+        "de": "Das Instagram-Konto der Marke finden"
       },
       "detail": {
-        "en": "The agent names the Instagram account this profile will use. It never creates one."
+        "en": "The one this profile will use. The agent never creates another.",
+        "fr": "Celui que ce profil utilisera. L'agent n'en crée jamais d'autre.",
+        "es": "La que usará este perfil. El agente nunca crea otra.",
+        "de": "Das Konto, das dieses Profil nutzt. Der Agent erstellt nie ein weiteres."
       },
       "brief": {
         "en": "Name the Instagram account this project already uses (the brand account in your brief, else the account Social shows for this project, else the vault login whose name starts with INSTAGRAM_). Never create an account and never ask for a password. If you cannot tell which one it is, or there is none, ask the founder; without an Instagram account, say that the \"instagram-account\" playbook comes first and stop. Note the handle in the step."
@@ -247,16 +331,21 @@
       "stage": "prepare",
       "kind": "auto",
       "title": {
-        "en": "Write the Threads bio"
+        "en": "Write the bio",
+        "fr": "Écrire la bio",
+        "es": "Escribir la biografía",
+        "de": "Die Bio schreiben"
       },
       "detail": {
-        "en": "The agent writes the bio and the link, then asks you to approve them."
+        "en": "The bio and the link, in the brand's tone.",
+        "fr": "La bio et le lien, dans le ton de la marque.",
+        "es": "La biografía y el enlace, en el tono de la marca.",
+        "de": "Bio und Link im Ton der Marke."
       },
       "brief": {
-        "en": "Write a Threads bio in the chosen language and tone, at most 150 characters, and pick the link. Say what Threads would carry over from Instagram and what you would change. Submit it for approval."
+        "en": "Write a Threads bio in the brand's language and tone, at most 150 characters, and pick the link. Keep what Instagram carries over when it is already right. Note both in the step."
       },
       "lane": "b",
-      "gate": "approve",
       "check": "text"
     },
     {
@@ -264,13 +353,19 @@
       "stage": "prepare",
       "kind": "auto",
       "title": {
-        "en": "Draft the first post"
+        "en": "Write the first post",
+        "fr": "Écrire le premier post",
+        "es": "Escribir la primera publicación",
+        "de": "Den ersten Beitrag schreiben"
       },
       "detail": {
-        "en": "A first post in the brand's tone, for your approval. You publish it."
+        "en": "A first post in the brand's tone.",
+        "fr": "Un premier post dans le ton de la marque.",
+        "es": "Una primera publicación en el tono de la marca.",
+        "de": "Ein erster Beitrag im Ton der Marke."
       },
       "brief": {
-        "en": "Draft a first Threads post (at most 500 characters) in the brand's tone, with an image only if the project has one. Submit it for approval. Never publish it yourself."
+        "en": "Write a first Threads post in the brand's tone, text only, useful to someone who does not know the brand. Never publish it yourself."
       },
       "lane": "b",
       "needs": [
@@ -281,42 +376,58 @@
           "yes"
         ]
       },
-      "gate": "approve",
       "check": "text"
     },
     {
       "id": "signup",
       "stage": "signup",
-      "kind": "founder",
+      "kind": "auto",
       "title": {
-        "en": "Create the profile with Instagram"
+        "en": "Bring Threads to the last screen",
+        "fr": "Amener Threads au dernier écran",
+        "es": "Llevar Threads a la última pantalla",
+        "de": "Threads bis zum letzten Bildschirm bringen"
       },
       "detail": {
-        "en": "In the Threads app or on threads.com: Continue with Instagram, sign in to the brand's account (not your personal one), choose public or private, then Join Threads. Nothing else to fill in: the username comes from Instagram. If the profile already exists, just mark this step done."
+        "en": "The agent signs in and prepares everything. You press Join.",
+        "fr": "L'agent se connecte et prépare tout. Tu appuies sur Rejoindre.",
+        "es": "El agente entra y lo prepara todo. Tú pulsas Unirse.",
+        "de": "Der Agent meldet sich an und bereitet alles vor. Du drückst auf Beitreten."
       },
       "needs": [
-        "instagram",
-        "bio"
+        "instagram"
       ],
       "url": "https://www.threads.com/login",
-      "minutes": 5
+      "minutes": 1,
+      "lane": "a",
+      "check": "text",
+      "brief": {
+        "en": "Open https://www.threads.com/login in your browser, choose Continue with Instagram and check that the account is the brand's (the handle of your first step), never a personal one. Signed out: fill the login from the vault with noyau-browser fill-secret; you never see it. If the profile already exists, close the step: nothing to ask. Otherwise go on to the last screen, choose a public profile, and stop there. Never press Join, or any button that creates the profile: Instagram's terms forbid an automated creation. Hand over with one noyau-browser ask that names the account and says to press Join, with the code or captcha in the same request when one shows first. Once they are done, check that the profile is open, then close the step. Publish nothing and follow nobody."
+      }
     },
     {
       "id": "profile",
       "stage": "profile",
       "kind": "auto",
       "title": {
-        "en": "Set up the profile"
+        "en": "Set up the profile",
+        "fr": "Remplir le profil",
+        "es": "Completar el perfil",
+        "de": "Das Profil einrichten"
       },
       "detail": {
-        "en": "The agent puts the approved bio and link on the profile. It asks you for any code."
+        "en": "The bio and the link go on the profile.",
+        "fr": "La bio et le lien vont sur le profil.",
+        "es": "La biografía y el enlace van al perfil.",
+        "de": "Bio und Link kommen ins Profil."
       },
       "brief": {
-        "en": "Check in your browser that the profile is the brand's (the handle noted in the first step) before touching anything. Put the approved bio and link; keep the photo unless the founder asks for another. Never sign in yourself: any sign-in, code or captcha goes to the founder with noyau-browser ask. Publish nothing. Close with the profile's URL."
+        "en": "Check that the profile on screen is the brand's before touching anything. Put your bio and link; keep the photo. Any sign-in code or captcha goes to the person with noyau-browser ask. Publish nothing. Close with the profile's URL."
       },
       "lane": "a",
       "needs": [
-        "signup"
+        "signup",
+        "bio"
       ],
       "check": "text"
     },
@@ -325,13 +436,19 @@
       "stage": "profile",
       "kind": "founder",
       "title": {
-        "en": "Publish the first post"
+        "en": "Publish the first post",
+        "fr": "Publier le premier post",
+        "es": "Publica la primera publicación",
+        "de": "Den ersten Beitrag veröffentlichen"
       },
       "detail": {
-        "en": "Paste the approved text in Threads and publish it yourself."
+        "en": "Threads opens with the post written. You read it and press Post.",
+        "fr": "Threads s'ouvre avec le post écrit. Tu lis et tu appuies sur Publier.",
+        "es": "Threads se abre con la publicación escrita. La lees y pulsas Publicar.",
+        "de": "Threads öffnet sich mit dem fertigen Beitrag. Du liest ihn und drückst auf Posten."
       },
       "needs": [
-        "profile",
+        "signup",
         "post"
       ],
       "when": {
@@ -339,17 +456,46 @@
           "yes"
         ]
       },
-      "minutes": 2
+      "minutes": 1,
+      "url": "https://www.threads.com/",
+      "prepare": {
+        "clipboard": "text",
+        "link": {
+          "base": "https://www.threads.com/intent/post",
+          "params": {
+            "text": "text"
+          }
+        },
+        "fields": [
+          {
+            "id": "text",
+            "from": "post",
+            "max": 500,
+            "label": {
+              "en": "Text",
+              "fr": "Texte",
+              "es": "Texto",
+              "de": "Text"
+            }
+          }
+        ]
+      }
     },
     {
       "id": "report",
       "stage": "profile",
       "kind": "auto",
       "title": {
-        "en": "Report with the profile URL"
+        "en": "Report with the profile's address",
+        "fr": "Donner l'adresse du profil",
+        "es": "Informar con la dirección del perfil",
+        "de": "Mit der Adresse des Profils berichten"
       },
       "detail": {
-        "en": "The URL, what was set and what is left."
+        "en": "The address, and what was set.",
+        "fr": "L'adresse, et ce qui a été rempli.",
+        "es": "La dirección y lo que se ha configurado.",
+        "de": "Die Adresse und was eingerichtet wurde."
       },
       "brief": {
         "en": "Report in one message: the profile URL, the handle, what was set, what is left to the founder. Do not say Social posts to Threads unless the Social steps of this run are done and Social shows the account."
@@ -371,7 +517,10 @@
         ]
       },
       "title": {
-        "en": "Zernio access"
+        "en": "Zernio access",
+        "fr": "Accès Zernio",
+        "es": "Acceso a Zernio",
+        "de": "Zernio-Zugang"
       }
     },
     {
@@ -379,10 +528,16 @@
       "stage": "connect",
       "kind": "auto",
       "title": {
-        "en": "Check that Social is ready"
+        "en": "Check that Social is ready",
+        "fr": "Vérifier que Social est prêt",
+        "es": "Comprobar que Social está listo",
+        "de": "Prüfen, dass Social bereit ist"
       },
       "detail": {
-        "en": "The agent makes sure Social is installed and will use Zernio for Threads."
+        "en": "The agent makes sure Social is installed and will use Zernio for Threads.",
+        "fr": "L'agent vérifie que Social est installé et utilisera Zernio pour Threads.",
+        "es": "El agente comprueba que Social está instalado y usará Zernio para Threads.",
+        "de": "Der Agent stellt sicher, dass Social installiert ist, und nutzt Zernio für Threads."
       },
       "brief": {
         "en": "Check that the Social plugin is installed (node scripts/noyau-agent.mjs plugins list; install it if missing). Threads goes through Zernio. Do not ask the founder anything here."
@@ -403,10 +558,16 @@
       "stage": "connect",
       "kind": "founder",
       "title": {
-        "en": "Authorize the Threads profile in Zernio"
+        "en": "Authorize the Threads profile in Zernio",
+        "fr": "Autoriser le profil Threads dans Zernio",
+        "es": "Autorizar el perfil de Threads en Zernio",
+        "de": "Das Threads-Profil in Zernio autorisieren"
       },
       "detail": {
-        "en": "Zernio > Accounts > Connect > Threads: sign in and accept the permissions yourself."
+        "en": "Zernio > Accounts > Connect > Threads: sign in and accept the permissions yourself.",
+        "fr": "Zernio > Accounts > Connect > Threads : connecte-toi et accepte les autorisations toi-même.",
+        "es": "Zernio > Accounts > Connect > Threads: inicia sesión y acepta los permisos.",
+        "de": "Zernio > Accounts > Connect > Threads: Melde dich an und akzeptiere die Berechtigungen selbst."
       },
       "needs": [
         "social-route",
@@ -425,10 +586,16 @@
       "stage": "connect",
       "kind": "auto",
       "title": {
-        "en": "Link Zernio in Social for this project"
+        "en": "Link Zernio in Social for this project",
+        "fr": "Relier Zernio dans Social pour ce projet",
+        "es": "Enlazar Zernio en Social para este proyecto",
+        "de": "Zernio in Social für dieses Projekt verknüpfen"
       },
       "detail": {
-        "en": "The agent gives the key to Social. You approve it on a card, and the agent never sees it."
+        "en": "The agent gives the key to Social. You approve it on a card, and the agent never sees it.",
+        "fr": "L'agent donne la clé à Social. Tu l'approuves sur une carte, et l'agent ne la voit jamais.",
+        "es": "El agente entrega la clave a Social. Tú lo apruebas en una tarjeta y el agente nunca la ve.",
+        "de": "Der Agent gibt den Schlüssel an Social. Du stimmst auf einer Karte zu, und der Agent sieht ihn nie."
       },
       "brief": {
         "en": "Run node scripts/noyau-agent.mjs plugins connect noyau-social zernio --vault <entry> ZERNIO_API_KEY --project <this project>: it goes through the connection request, so the owner approves on the card and the agent never sees the key. If the key is not in the vault, run vault request Zernio ZERNIO_API_KEY first: the founder types it in Noyau, never in chat."
@@ -450,10 +617,16 @@
       "stage": "connect",
       "kind": "auto",
       "title": {
-        "en": "Check that Social lists the Threads account"
+        "en": "Check that Social lists the Threads account",
+        "fr": "Vérifier que Social affiche le compte Threads",
+        "es": "Comprobar que Social muestra la cuenta de Threads",
+        "de": "Prüfen, dass Social das Threads-Konto zeigt"
       },
       "detail": {
-        "en": "One line on what Social really shows."
+        "en": "One line on what Social really shows.",
+        "fr": "Une ligne sur ce que Social affiche vraiment.",
+        "es": "Una línea sobre lo que Social muestra de verdad.",
+        "de": "Eine Zeile dazu, was Social wirklich zeigt."
       },
       "brief": {
         "en": "Open the project in Social and confirm the Threads account is listed. Report only what it shows; if it is missing, say why and retry the link once. Publish nothing."
@@ -472,12 +645,18 @@
     {
       "id": "comments",
       "stage": "comments",
-      "kind": "founder",
+      "kind": "auto",
       "title": {
-        "en": "Turn on Threads in Comments"
+        "en": "Prepare Threads for Comments",
+        "fr": "Préparer Threads pour les Commentaires",
+        "es": "Preparar Threads para Comentarios",
+        "de": "Threads für Kommentare vorbereiten"
       },
       "detail": {
-        "en": "Open the Comments tab, turn Threads on and enter this account. Nothing is posted on its own unless you choose it there and accept the warning that page shows: Meta forbids automated access without its permission and could restrict or close the account."
+        "en": "Subjects to follow, for answers you read before they go out.",
+        "fr": "Les sujets à suivre, pour des réponses que tu lis avant leur envoi.",
+        "es": "Temas a seguir, para respuestas que lees antes de enviarlas.",
+        "de": "Themen zum Verfolgen, für Antworten, die du vor dem Senden liest."
       },
       "needs": [
         "report"
@@ -487,7 +666,11 @@
           "yes"
         ]
       },
-      "minutes": 3
+      "lane": "a",
+      "check": "text",
+      "brief": {
+        "en": "Write in the step the subjects to follow and the handle to use. You cannot turn a network on: say in one line that it is one switch in the Comments tab, whenever they want. Recommend copying the answers: Meta forbids automated access without its permission and could restrict the account."
+      }
     }
   ],
   "agents": [
@@ -498,10 +681,13 @@
         "community"
       ],
       "title": {
-        "en": "Threads setup"
+        "en": "Threads setup",
+        "fr": "Mise en place de Threads",
+        "es": "Puesta en marcha de Threads",
+        "de": "Threads-Einrichtung"
       },
       "prompt": {
-        "en": "You set up the brand's Threads profile from its existing Instagram account, with the founder in the loop for what only they may do."
+        "en": "You prepare the brand's Threads profile from its existing Instagram account. Everything is yours except codes, captchas, pressing Join and pressing Post."
       }
     }
   ],
@@ -513,6 +699,58 @@
         "fr": "L'agent travaille dans ton propre navigateur sur cet ordinateur, quel qu'il soit (pilotage de l'ordinateur), ou dans ton Chrome connecté : tu le suis en direct et tu prends la main depuis ton téléphone pour les captchas et les codes.",
         "es": "El agente trabaja en tu propio navegador en este ordenador, sea cual sea (control del ordenador), o en tu Chrome conectado: lo ves en directo y tomas el control desde tu móvil para captchas y códigos.",
         "de": "Der Agent arbeitet in deinem eigenen Browser auf diesem Computer, egal welcher (Computersteuerung), oder in deinem verbundenen Chrome: Du siehst live zu und übernimmst vom Handy aus für Captchas und Codes."
+      }
+    }
+  ],
+  "momentsWhy": {
+    "en": "Instagram forbids accounts created automatically without its permission, and nothing goes public without you. The agent does all the rest.",
+    "fr": "Instagram interdit les comptes créés automatiquement sans son accord, et rien n'est publié sans toi. L'agent fait tout le reste.",
+    "es": "Instagram prohíbe las cuentas creadas automáticamente sin su permiso, y nada se publica sin ti. El agente hace todo lo demás.",
+    "de": "Instagram verbietet automatisch erstellte Konten ohne seine Erlaubnis, und nichts wird ohne dich öffentlich. Alles andere macht der Agent."
+  },
+  "moments": [
+    {
+      "id": "signup",
+      "step": "signup",
+      "title": {
+        "en": "Join Threads",
+        "fr": "Rejoindre Threads",
+        "es": "Unirte a Threads",
+        "de": "Threads beitreten"
+      },
+      "duration": {
+        "en": "Less than a minute",
+        "fr": "Moins d'une minute",
+        "es": "Menos de un minuto",
+        "de": "Unter einer Minute"
+      },
+      "detail": {
+        "en": "The agent signs in and stops on the last screen. You check the account and press Join, with a code first if Instagram asks for one. If the profile already exists, there is nothing to do.",
+        "fr": "L'agent se connecte et s'arrête au dernier écran. Tu vérifies le compte et tu appuies sur Rejoindre, après un code si Instagram en demande un. Si le profil existe déjà, tu n'as rien à faire.",
+        "es": "El agente entra y se detiene en la última pantalla. Compruebas la cuenta y pulsas Unirse, tras un código si Instagram lo pide. Si el perfil ya existe, no tienes que hacer nada.",
+        "de": "Der Agent meldet sich an und hält auf dem letzten Bildschirm an. Du prüfst das Konto und drückst auf Beitreten, nach einem Code, falls Instagram fragt. Gibt es das Profil schon, ist nichts zu tun."
+      }
+    },
+    {
+      "id": "first-post",
+      "step": "first-post",
+      "title": {
+        "en": "Publish the first post",
+        "fr": "Publier le premier post",
+        "es": "Publica la primera publicación",
+        "de": "Den ersten Beitrag veröffentlichen"
+      },
+      "duration": {
+        "en": "One tap",
+        "fr": "Un appui",
+        "es": "Un toque",
+        "de": "Ein Tippen"
+      },
+      "detail": {
+        "en": "The link opens Threads with the post already written. Check that it is the brand's account, read it, then press Post.",
+        "fr": "Le lien ouvre Threads avec le post déjà écrit. Vérifie que c'est le compte de la marque, lis, puis appuie sur Publier.",
+        "es": "El enlace abre Threads con la publicación ya escrita. Comprueba que es la cuenta de la marca, léela y pulsa Publicar.",
+        "de": "Der Link öffnet Threads mit dem fertigen Beitrag. Prüfe, dass es das Konto der Marke ist, lies ihn und drücke auf Posten."
       }
     }
   ]

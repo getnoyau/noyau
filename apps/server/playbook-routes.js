@@ -256,6 +256,10 @@ export function playbookRoutes({ playbooks, playbookEvals = null, vault, readPro
   router.post(`${P}/:run/launch`, handle((request) => playbooks.launch(owner(request), request.params.run, { founderLanguage: request.body?.founderLanguage })));
   router.post(`${P}/:run/nudge`, handle((request) => playbooks.nudge(owner(request), request.params.run)));
   router.post(`${P}/:run/steps/:step`, handle((request) => playbooks.setStep(owner(request), request.params.run, request.params.step, { state: request.body?.state, note: request.body?.note, by: "founder" })));
+  // One moment done, with what only the person knows (the username they took).
+  router.post(`${P}/:run/moments/:moment/done`, handle((request) => playbooks.finishMoment(owner(request), request.params.run, request.params.moment, { answer: request.body?.answer })));
+  // A picture the agent made for the person to upload themselves.
+  router.get(`${P}/:run/steps/:step/file`, handle((request) => playbooks.preparedFile(owner(request), request.params.run, request.params.step)));
   // An agent's question: one option or the founder's own words; DELETE takes the answer back while the agent has not acted.
   router.post(`${P}/:run/questions/:question/answer`, handle((request) => playbooks.answer(owner(request), request.params.run, request.params.question, { option: request.body?.option, text: request.body?.text })));
   router.delete(`${P}/:run/questions/:question/answer`, handle((request) => playbooks.undoAnswer(owner(request), request.params.run, request.params.question)));
@@ -310,6 +314,8 @@ export function agentPlaybookRoutes({ playbooks, callerProject, oauth = null, br
     const { projectId } = callerProject(request);
     return playbooks.setStep(projectId, request.params.run, request.params.step, { state: request.body?.state, note: request.body?.note, proof: request.body?.proof, by: "agent" });
   }));
+  // Values the person will copy or find in their link: words only, checked against the recipe.
+  router.post("/:run/steps/:step/values", handle((request) => playbooks.prepare(callerProject(request).projectId, request.params.run, request.params.step, request.body?.values)));
   router.get("/:run/connections", handle((request) => playbooks.connections(callerProject(request).projectId, request.params.run)));
   router.post("/:run/questions", handle(async (request) => {
     const { projectId, agentId } = callerProject(request);

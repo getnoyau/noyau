@@ -24,6 +24,7 @@ import { SearchField } from "./ui/search-field.jsx";
 import { Segmented } from "./ui/segmented.jsx";
 import { indexPlaybooks, searchPlaybooks } from "./playbook-search.js";
 import { AccessCreate, KeyAlsoUse } from "./access-create.jsx";
+import { AgentWork, Moments } from "./playbook-moments.jsx";
 import { ReadyAccounts, VaultUnlock, isGiven, isWaiting } from "./playbook-pending.jsx";
 import { CHROME_EXTENSION_GUIDE_URL, openChromeSettings } from "./chrome-agents.jsx";
 import { openComputerSetup } from "./screen-control/setup-store.js";
@@ -226,7 +227,7 @@ function Detail({ api, card, projects, projectId, onProject, onApply, onApplied,
   const stages = list(card.stages);
   const steps = list(card.preview?.steps).filter((step) => step.kind !== "access");
   const byStage = stages.length ? stages.map((stage) => ({ ...stage, steps: steps.filter((step) => step.stage === stage.id) })).filter((stage) => stage.steps.length) : [{ id: "all", title: card.title, steps }];
-  const validations = steps.filter((step) => step.gate === "approve" || step.kind === "manual" || step.kind === "founder");
+  const validations = card.moments ? card.moments.map((moment) => ({ id: moment.id, kind: "founder", title: moment.title })) : steps.filter((step) => step.gate === "approve" || step.kind === "manual" || step.kind === "founder");
   return <div className="pb-detail">
     <button type="button" className="ghost pb-back" onClick={onBack}><AppIcon name="chevron" size={14} />{tr("playbooks.catalog")}</button>
     <header className="pb-detail-hero">
@@ -598,14 +599,15 @@ function StepRow({ step, view, stageAnswer = null, onStep, onSkip, onAnswers, on
   </li>;
 }
 
-function PlanList({ view, ...actions }) {
+// without: steps shown elsewhere on the screen.
+function PlanList({ view, without = null, ...actions }) {
   const stages = list(view.stages);
   const groups = stages.map((stage) => {
-    const steps = view.steps.filter((step) => (step.stage || stages[0]?.id) === stage.id || stage.id === "all");
+    const steps = view.steps.filter((step) => (step.stage || stages[0]?.id) === stage.id || stage.id === "all").filter((step) => !without?.has(step.id));
     // One answer behind every step of a stage: its button sits once at the heading, a step on another answer keeps its own.
     const answers = new Set(steps.map((step) => Object.keys(step.when || {})[0] || null));
-    return { ...stage, steps, answer: steps.length > 1 && answers.size === 1 ? [...answers][0] : null };
-  });
+    return { ...stage, steps, ...(without ? { done: steps.filter(finished).length, total: steps.length } : {}), answer: steps.length > 1 && answers.size === 1 ? [...answers][0] : null };
+  }).filter((stage) => !without || stage.steps.length);
   return <div className="pb-plan">
     {groups.map((stage) => <section key={stage.id} className={`pb-plan-stage ${stage.id === view.currentStage ? "current" : ""}`}>
       <div className="pb-plan-stage-head">
@@ -708,6 +710,12 @@ function RunScreen({ api, project, runId, card, initial, focus, focusBrowser = f
     return next;
   };
   const onSkip = (stepId) => onStep(stepId, "skipped");
+  const onMomentDone = async (momentId, answer) => {
+    const title = pick(view.moments.find((moment) => moment.id === momentId)?.title);
+    const next = await act(() => api(`${base}/moments/${encodeURIComponent(momentId)}/done`, { method: "POST", body: JSON.stringify({ answer }) }));
+    if (next) setNotice({ tone: "ok", text: tr("playbooks.stepSavedNotice", title) });
+  };
+  const [isWorkOpen, setIsWorkOpen] = useState(null);
   const questionPath = (id) => `${base}/questions/${encodeURIComponent(id)}/answer`;
   const onAnswer = async (id, body) => {
     const next = await act(() => api(questionPath(id), { method: "POST", body: JSON.stringify(body) }));
@@ -760,7 +768,7 @@ function RunScreen({ api, project, runId, card, initial, focus, focusBrowser = f
     else if (view.access.some((item) => item.id === focus)) openAccess(focus);
     else if (list(view.questions).some((item) => item.id === focus)) setTab("plan");
     else if (focus === "comments") setTab("comments");
-    else setTab("manual");
+    else if (!view.moments) setTab("manual");
   }, [focus, Boolean(view)]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!view) return <div className="pb-run">{error ? <p className="pb-error" role="alert">{error}</p> : <div className="pb-panel pb-skeleton" aria-busy="true" />}</div>;
   const quizCount = list(view.playbook.settings).filter(isQuestion).length;
@@ -769,7 +777,7 @@ function RunScreen({ api, project, runId, card, initial, focus, focusBrowser = f
   // Shown once, the prerequisites stay put while one turns green (Chrome connecting): the founder moves on with Start.
   // A run that needs a browser shows them even when all is met: which browser is used, and what Start grants, are said there.
   const showPrereqs = missingPrereqs || sawPrereqs.current || list(view.prerequisites).some((item) => item.detect?.chrome);
-  const screen = tab || (quizCount && !view.quizAt ? "quiz" : showPrereqs && !view.launchedAt && !readAck(view.id) ? "prereqs" : hasComments ? "comments" : "plan");
+  const screen = tab || (view.moments ? (missingPrereqs && !view.launchedAt ? "prereqs" : "plan") : quizCount && !view.quizAt ? "quiz" : showPrereqs && !view.launchedAt && !readAck(view.id) ? "prereqs" : hasComments ? "comments" : "plan");
   if (screen === "prereqs") sawPrereqs.current = true;
   // Refused answers: the reason shows beside the button that sends them, as the top of the page may be out of sight.
   const isQuizError = Boolean(error) && screen === "quiz" && cache.unsavedAnswers.get(runId)?.error === error;
@@ -787,10 +795,24 @@ function RunScreen({ api, project, runId, card, initial, focus, focusBrowser = f
     ...(hasComments ? [["comments", tr("comments.tab"), commentCount]] : []),
     ["plan", tr("common.steps"), approvals + questionsLeft],
     ["access", tr("common.access"), accessMissing.length],
-    ["manual", tr("playbooks.manualSession"), manualLeft],
+    ...(view.moments ? [] : [["manual", tr("playbooks.manualSession"), manualLeft]]),
     ...(list(view.prerequisites).length ? [["prereqs", tr("playbooks.prerequisites"), missingPrereqs ? list(view.prerequisites).filter((item) => !item.met).length : 0]] : []),
-    ...(quizCount ? [["quiz", tr(quizCount === 1 ? "playbooks.answerTab" : "playbooks.answersTab"), view.quizAt ? 0 : quizCount]] : []),
+    ...(quizCount ? [["quiz", tr(quizCount === 1 ? "playbooks.answerTab" : "playbooks.answersTab"), view.quizAt || view.moments ? 0 : quizCount]] : []),
   ];
+  // Steps the moments already show; what an answer added for the person (a service they chose) stays visible above the fold.
+  const elsewhere = view.moments ? new Set([...view.moments.map((moment) => moment.step), ...view.steps.filter((step) => step.later).map((step) => step.id)]) : null;
+  const chosenWork = elsewhere ? view.steps.filter((step) => !elsewhere.has(step.id) && step.kind !== "access" && step.ready && !finished(step) && (step.owner === "founder" || (step.state === "waiting" && step.gate === "approve"))) : [];
+  const work = <>
+    <nav className="pb-tabs" role="tablist">
+      {tabs.map(([id, label, count]) => <button key={id} type="button" role="tab" aria-selected={screen === id} className={screen === id ? "active" : ""} onClick={() => setTab(id)}>{label}{count > 0 && <b className="pb-tab-badge" aria-label={tr("playbooks.toDoCount", count)}>{count}</b>}</button>)}
+    </nav>
+    {screen === "comments" && <CommentsPanel api={api} projectId={project.id} projectName={project.name} runStatus={view.status} onCount={setCommentCount} />}
+    {screen === "quiz" && <Quiz key={`${view.quizAt || "first"}:${quizStart || ""}`} view={view} card={card} busy={busy} startAt={quizStart} unsaved={cache.unsavedAnswers.get(runId)?.settings} error={isQuizError ? error : ""} onSkip={() => { cache.unsavedAnswers.delete(runId); setQuizStart(null); setTab("plan"); }} onSave={onSaveAnswers} />}
+    {screen === "prereqs" && <Prerequisites view={view} busy={busy} onBrowser={(browser) => patch({ browser })} onConfirm={(id) => patch({ prerequisites: { [id]: true } })} onStart={() => { try { localStorage.setItem(ackKey(view.id), "1"); } catch {} setTab(accessMissing.length ? "access" : "plan"); }} />}
+    {screen === "access" && <AccessSession api={api} project={project} view={view} focus={accessFocus} onRun={accept} onUnlocked={reread} />}
+    {screen === "manual" && <ManualSession view={view} busy={busy} onStep={onStep} onSkip={onSkip} reviewOf={reviewOf} onReview={onReview} />}
+    {screen === "plan" && <PlanList view={view} without={elsewhere} busy={busy} onStep={onStep} onSkip={onSkip} onAnswers={quizCount ? onAnswers : null} onGate={onGate} onAccess={openAccess} onUnlock={() => setUnlocking(true)} reviewOf={reviewOf} onReview={onReview} browserAskOf={browserAskOf} pausedOf={pausedOf} onAnswer={onAnswer} onUndoAnswer={onUndoAnswer} />}
+  </>;
   return <div className="pb-run">
     <button type="button" className="ghost pb-back" onClick={onBack}><AppIcon name="chevron" size={14} />{tr("common.playbooks")}</button>
     {(view.agentDown || view.stuck) && view.checkpoint && <p className="pb-result failed" role="status" data-testid="playbook-stuck">{tr(view.agentDown ? "playbooks.agentDown" : "playbooks.stuckAt", pick(view.steps.find((step) => step.id === view.checkpoint.stepId)?.title))}</p>}
@@ -820,18 +842,12 @@ function RunScreen({ api, project, runId, card, initial, focus, focusBrowser = f
     {notice && <p className={`pb-result pb-run-notice ${notice.tone}`} role="status" data-testid="playbook-run-notice"><span>{notice.text}</span><button type="button" className="ghost" aria-label={tr("common.close")} onClick={() => setNotice(null)}><AppIcon name="close" size={14} /></button></p>}
     {noFolder && view.status === "active" && <ProjectFolderPrompt api={api} projectId={project.id} proposals={view.folder.proposals} onSaved={() => api(`${base}/inventory`, { method: "POST" }).then(accept)} />}
     <RunQuestions view={view} onAnswer={onAnswer} onUndo={onUndoAnswer} busy={busy} />
+    {view.moments && <Moments api={api} base={base} view={view} busy={busy} askOf={browserAskOf} onDone={onMomentDone} onStep={onStep} onSkip={onSkip} onGoToAsk={() => document.querySelector(`[data-session="${CSS.escape(waiting?.sessionId || "")}"]`)?.scrollIntoView({ behavior: "smooth", block: "start" })} />}
+    {chosenWork.length > 0 && <ManualSession view={{ ...view, steps: chosenWork }} busy={busy} onStep={onStep} onSkip={onSkip} reviewOf={reviewOf} onReview={onReview} />}
     <RunBrowsers api={api} project={project} agents={browsers} focusBrowser={focusBrowser} onChanged={() => setBrowserTick((tick) => tick + 1)} onNudge={view.status === "active" ? nudge : null} nudging={nudging} />
-    <StageBar view={view} onGo={goStep} waiting={waiting} idleAgent={idleAgent} onAllow={allowFromBanner} />
+    {!view.moments && <StageBar view={view} onGo={goStep} waiting={waiting} idleAgent={idleAgent} onAllow={allowFromBanner} />}
     <ReadyAccounts view={view} busy={busy} onAdd={(entry) => patch({ settings: { [entry.setting]: [...list(view.settings[entry.setting]), entry.id] } })} />
-    <nav className="pb-tabs" role="tablist">
-      {tabs.map(([id, label, count]) => <button key={id} type="button" role="tab" aria-selected={screen === id} className={screen === id ? "active" : ""} onClick={() => setTab(id)}>{label}{count > 0 && <b className="pb-tab-badge" aria-label={tr("playbooks.toDoCount", count)}>{count}</b>}</button>)}
-    </nav>
-    {screen === "comments" && <CommentsPanel api={api} projectId={project.id} projectName={project.name} runStatus={view.status} onCount={setCommentCount} />}
-    {screen === "quiz" && <Quiz key={`${view.quizAt || "first"}:${quizStart || ""}`} view={view} card={card} busy={busy} startAt={quizStart} unsaved={cache.unsavedAnswers.get(runId)?.settings} error={isQuizError ? error : ""} onSkip={() => { cache.unsavedAnswers.delete(runId); setQuizStart(null); setTab("plan"); }} onSave={onSaveAnswers} />}
-    {screen === "prereqs" && <Prerequisites view={view} busy={busy} onBrowser={(browser) => patch({ browser })} onConfirm={(id) => patch({ prerequisites: { [id]: true } })} onStart={() => { try { localStorage.setItem(ackKey(view.id), "1"); } catch {} setTab(accessMissing.length ? "access" : "plan"); }} />}
-    {screen === "access" && <AccessSession api={api} project={project} view={view} focus={accessFocus} onRun={accept} onUnlocked={reread} />}
-    {screen === "manual" && <ManualSession view={view} busy={busy} onStep={onStep} onSkip={onSkip} reviewOf={reviewOf} onReview={onReview} />}
-    {screen === "plan" && <PlanList view={view} busy={busy} onStep={onStep} onSkip={onSkip} onAnswers={quizCount ? onAnswers : null} onGate={onGate} onAccess={openAccess} onUnlock={() => setUnlocking(true)} reviewOf={reviewOf} onReview={onReview} browserAskOf={browserAskOf} pausedOf={pausedOf} onAnswer={onAnswer} onUndoAnswer={onUndoAnswer} />}
+    {view.moments ? <AgentWork view={view} isOpen={isWorkOpen ?? Boolean(tab || screen === "prereqs")} onToggle={() => setIsWorkOpen(!(isWorkOpen ?? Boolean(tab || screen === "prereqs")))}>{work}</AgentWork> : work}
     {unlocking && <VaultUnlock api={api} project={project} onClose={() => setUnlocking(false)} onUnlocked={() => { setUnlocking(false); reread(); }} />}
     {removing && <RemoveDialog view={view} busy={busy} onCancel={() => setRemoving(false)} onConfirm={async (choice) => {
       const done = await act(() => api(base, { method: "DELETE", headers: { "X-Noyau-Vault": vaultSessions.get(project.id) || "" }, body: JSON.stringify(choice) }));

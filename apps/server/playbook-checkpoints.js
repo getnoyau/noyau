@@ -5,7 +5,7 @@ import crypto from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { publicPageStatus } from "./git-url-guard.js";
-import { depths, plan } from "../../packages/shared/playbook-plan.js";
+import { depths, isOver, plan } from "../../packages/shared/playbook-plan.js";
 import { parseCommentProfileUrl } from "./comments/account-candidates.js";
 
 const list = (value) => (Array.isArray(value) ? value : []);
@@ -29,7 +29,7 @@ export function checkpointOf(book, run) {
   const depth = depths(steps);
   const order = new Map(steps.map((step, index) => [step.id, index]));
   return [...steps]
-    .filter((step) => step.kind !== "access" && !finished(run.steps?.[step.id]?.state))
+    .filter((step) => step.kind !== "access" && !step.later && !finished(run.steps?.[step.id]?.state))
     .sort((a, b) => depth.get(a.id) - depth.get(b.id) || order.get(a.id) - order.get(b.id))[0] || null;
 }
 
@@ -204,6 +204,7 @@ export const checkpointMethods = {
   async checkpoint(run, { startup = false } = {}) {
     if (run.status !== "active" || !run.launchedAt) return { changed: false };
     const book = this.book(run.playbookId);
+    this.upgrade(run, book);
     const now = this.now();
     const timing = this.timings;
     const facts = await this.facts(run);
@@ -293,4 +294,4 @@ export const checkpointMethods = {
   },
 };
 
-const shapedDone = (steps, run) => steps.length > 0 && steps.every((step) => finished(run.steps[step.id]?.state));
+const shapedDone = (steps, run) => steps.length > 0 && isOver(run, steps);

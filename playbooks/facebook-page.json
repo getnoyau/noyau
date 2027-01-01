@@ -210,7 +210,7 @@
     {
       "id": "connectSocial",
       "type": "choice",
-      "recommend": "yes",
+      "recommend": "no",
       "question": {
         "en": "Connect this account to Social when it is ready?",
         "fr": "Connecter ce compte à Social une fois prêt ?",

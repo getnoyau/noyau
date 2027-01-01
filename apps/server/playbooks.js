@@ -5,12 +5,13 @@ import crypto from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { SessionStore } from "./session-store.js";
+import { momentMethods } from "./playbook-moments.js";
 import { checkpointMethods, TIMINGS } from "./playbook-checkpoints.js";
 import { AUTONOMY_EXCEPTION, SCREEN_RULES } from "./screen-control/rules.js";
 import { projectFacts } from "./social-prefill.js";
 import { accessService } from "../../packages/shared/access-services.js";
 import { accountPlan, NETWORKS, prefillAccount, validateAccountForm, vaultName } from "../../packages/shared/social-account.js";
-import { agentSetupPending, blockingCounts, catalogCard, catalogOrder, gateOf, GATES, ownerOf, pick, plan, ready, runView, STEP_STATES, validatePlaybook } from "../../packages/shared/playbook-plan.js";
+import { agentSetupPending, blockingCounts, catalogCard, catalogOrder, gateOf, GATES, isOver, ownerOf, pick, plan, ready, runView, STEP_STATES, validatePlaybook } from "../../packages/shared/playbook-plan.js";
 import { BROWSER_CHOICES, browserUse, needsBrowser, NO_BROWSER, SCREEN_BROWSER_RULES } from "./playbook-browser.js";
 import { httpError as fail } from "./http-error.js";
 
@@ -490,6 +491,7 @@ export class PlaybookService {
   // Before asking anything: what already exists is checked off. Never undoes a step a person or an agent did.
   async inventory(run) {
     const book = this.book(run.playbookId);
+    this.upgrade(run, book);
     const facts = await this.facts(run);
     const at = this.now();
     const shaped = plan(book, run.settings);
@@ -517,7 +519,7 @@ export class PlaybookService {
     }
     run.inventoryAt = at;
     run.readyNetworks = this.readyNetworks(run, book, facts.entries);
-    if (shaped.steps.every((step) => ["done", "skipped"].includes(run.steps[step.id].state)) && run.status === "active") run.status = "done";
+    if (isOver(run, shaped.steps) && run.status === "active") run.status = "done";
     await this.save(run);
     return run;
   }
@@ -619,6 +621,7 @@ export class PlaybookService {
       // A step is done only when its check passes: the agent proves it, the founder's word is theirs to give.
       let proved = null;
       if (by === "agent" && state === "done") {
+        this.assertValuesGiven(run, shaped.steps, stepId);
         proved = await this.verifyProof(run, step, proof ?? note, await this.facts(run));
         if (!proved.ok) throw fail(`Not done: ${proved.reason}. Fix it, or report the step as failed.`, 409);
       }
@@ -627,7 +630,7 @@ export class PlaybookService {
       if (proved) run.steps[stepId].proof = { kind: proved.kind, ...(proved.value ? { value: clean(proved.value, 300) } : {}) };
       if (state === "failed") await this.recordFailure(run, step, note);
       else if (state === "done" || state === "todo") Object.assign(run.steps[stepId], { attempts: 0, hint: undefined, checkFail: undefined });
-      if (shaped.steps.every((item) => ["done", "skipped"].includes(run.steps[item.id]?.state))) run.status = "done";
+      if (isOver(run, shaped.steps)) run.status = "done";
       else if (run.status === "done") run.status = "active";
       await this.save(run);
       // A step the founder drops (or takes back) changes the agent's plan: it hears it in its conversation.
@@ -667,7 +670,7 @@ export class PlaybookService {
         if (input.browser === "auto") delete run.browser; else run.browser = input.browser;
       }
       if (input.status === "paused" || input.status === "active") await this.setPaused(run, input.status === "paused");
-      if (run.status === "done" && plan(book, run.settings).steps.some((step) => !["done", "skipped"].includes(run.steps[step.id]?.state))) run.status = "active";
+      if (run.status === "done" && !isOver(run, plan(book, run.settings).steps)) run.status = "active";
       await this.inventory(run);
       return this.view(run);
     });
@@ -1011,6 +1014,7 @@ export class PlaybookService {
         ...this.setupBrief(run, book, mine),
         `Rules: complete what exists without replacing it; a step already done stays done; official APIs only; ${CONSENT_RULE} Payment, publishing and signing stay with the founder (prepare them, do not do them).`,
       ]),
+      ...this.momentsBrief(run, book),
       this.footer(run),
     ];
     return lines.filter((line) => line !== undefined).join("\n");
@@ -1094,7 +1098,7 @@ export class PlaybookService {
       }
       for (const step of shaped.steps) {
         const state = run.steps[step.id];
-        if (!state || ["done", "skipped"].includes(state.state) || step.kind === "access") continue;
+        if (!state || ["done", "skipped"].includes(state.state) || step.kind === "access" || step.later) continue;
         const waitingApproval = state.state === "waiting" && this.gateOf(run, step) === "approve";
         if (this.owner(run, step) !== "founder" && !waitingApproval) continue;
         const review = waitingApproval ? linked.get(`${run.id}:${step.id}`) : null;
@@ -1115,4 +1119,4 @@ export class PlaybookService {
   }
 }
 
-Object.assign(PlaybookService.prototype, checkpointMethods);
+Object.assign(PlaybookService.prototype, checkpointMethods, momentMethods);

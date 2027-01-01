@@ -17,6 +17,9 @@ const USAGE = `Usage:
   node scripts/noyau-playbook.mjs status [run]                    Show project runs, steps, and who acts next
   node scripts/noyau-playbook.mjs step <run> <step> <state> [note] [--proof <url|file:path|vault:NAME|text>] States: ${STATES.join(", ")}
        done needs its check to pass (the proof is verified when it can be); failed twice asks the founder one question
+  node scripts/noyau-playbook.mjs prepare <run> <step> --value <id>=<text> [--value-file <id>=<file>]
+       Values the person needs for their own step: they find them ready to copy, or already in the link they open.
+       Repeat --value with the same id for several proposals, best first
   node scripts/noyau-playbook.mjs review --title <title> [--text <text> | --text-file <f>] [--caption <caption>]
        [--kind text|image|video|file] [--file <project file>] [--url <https>] [--at <ISO date>]
        [--run <run> --step <step>] [--id <item>]          Submit or resubmit an item for review
@@ -33,7 +36,7 @@ const USAGE = `Usage:
   node scripts/noyau-playbook.mjs connect <run> <access>     Authorization URL for an access whose client ID and secret are in the vault:
        the founder approves it in Chrome, Noyau exchanges the code and stores the tokens`;
 
-const FLAGS = new Set(["title", "text", "text-file", "caption", "kind", "file", "url", "at", "run", "step", "id", "question", "options", "option", "timeout"]);
+const FLAGS = new Set(["title", "text", "text-file", "caption", "kind", "file", "url", "at", "run", "step", "id", "question", "options", "option", "timeout", "value", "value-file"]);
 const SWITCHES = new Set(["wait"]);
 const POLL_MS = 45_000;
 const DEFAULT_WAIT_MINUTES = 30;
@@ -67,7 +70,7 @@ export function parseFlags(args) {
     const name = args[index].startsWith("--") ? args[index].slice(2) : "";
     if (SWITCHES.has(name)) { flags[name] = true; continue; }
     if (!FLAGS.has(name) || args[index + 1] === undefined) throw new Error(`Unknown option or missing value: ${args[index]}\n${USAGE}`);
-    if (name === "option") (flags.option ||= []).push(args[index += 1]);
+    if (["option", "value", "value-file"].includes(name)) (flags[name] ||= []).push(args[index += 1]);
     else flags[name] = args[index += 1];
   }
   return flags;
@@ -87,6 +90,20 @@ export async function reviewBody(flags, readFile = (file) => fs.readFile(file, "
   if (flags.step) body.stepId = flags.step;
   if (!body.id && !body.title) throw new Error(`Pass --title (or --id to resubmit).\n${USAGE}`);
   return body;
+}
+
+// --value id=text and --value-file id=path, each repeatable.
+export async function preparedValues(flags, readFile = (file) => fs.readFile(file, "utf8")) {
+  const values = {};
+  const add = async (pair, read) => {
+    const at = pair.indexOf("=");
+    if (at < 1) throw new Error(`Write <id>=<text>, not "${pair}".\n${USAGE}`);
+    (values[pair.slice(0, at)] ||= []).push(await read(pair.slice(at + 1)));
+  };
+  for (const pair of flags.value || []) await add(pair, (text) => text);
+  for (const pair of flags["value-file"] || []) await add(pair, readFile);
+  if (!Object.keys(values).length) throw new Error(`Pass --value or --value-file.\n${USAGE}`);
+  return values;
 }
 
 // --option once per choice, taken as written; else "A,B" or "A, B"; empty = yes / no in the founder's language.
@@ -172,6 +189,14 @@ async function main() {
     const view = await api(`/api/agent/playbooks/${encodeURIComponent(run)}/steps/${encodeURIComponent(step)}`, { method: "POST", body: JSON.stringify({ state, note: words.join(" "), ...(proof ? { proof } : {}) }) });
     const saved = view.steps.find((item) => item.id === step);
     console.log(`${step} : ${saved?.state}${saved?.state === "waiting" && state === "done" ? " (waiting for the founder's validation)" : ""}${saved?.hint ? `\n${saved.hint}` : ""}`);
+    return;
+  }
+  if (command === "prepare") {
+    const [run, step, ...flags] = rest;
+    if (!run || !step) throw new Error(USAGE);
+    const values = await preparedValues(parseFlags(flags));
+    await api(`/api/agent/playbooks/${encodeURIComponent(run)}/steps/${encodeURIComponent(step)}/values`, { method: "POST", body: JSON.stringify({ values }) });
+    console.log(`${step} : ${Object.keys(values).join(", ")} ready for the person.`);
     return;
   }
   if (command === "connect") {

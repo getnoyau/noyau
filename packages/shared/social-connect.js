@@ -11,7 +11,7 @@ export function socialConnect(network, lastStep) {
   return {
     stage: { id: "connect", title: t("Connect to Social", "Connexion à Social", "Conexión a Social", "Mit Social verbinden") },
     setting: {
-      id: "connectSocial", type: "choice", recommend: "yes",
+      id: "connectSocial", type: "choice", recommend: "no",
       question: t("Connect this account to Social when it is ready?", "Connecter ce compte à Social une fois prêt ?", "¿Conectar esta cuenta a Social cuando esté lista?", "Dieses Konto mit Social verbinden, sobald es fertig ist?"),
       why: t("Social can then read the account and schedule posts for this project, without you setting up any API yourself.", "Social peut alors lire le compte et programmer des publications pour ce projet, sans que tu configures la moindre API.", "Así Social puede leer la cuenta y programar publicaciones para este proyecto, sin que configures ninguna API.", "So kann Social das Konto lesen und Beiträge für dieses Projekt planen, ohne dass du selbst eine API einrichtest."),
       options: [

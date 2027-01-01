@@ -1,12 +1,15 @@
 {
   "id": "reddit-account",
-  "version": 1,
+  "version": 2,
   "icon": "share",
   "level": "full",
   "category": "grow",
   "cover": "reddit-account.webp",
   "duration": {
-    "en": "About 30 minutes, you create the account"
+    "en": "Less than a minute to sign up, then one tap for the first post",
+    "fr": "Moins d'une minute pour l'inscription, puis un appui pour le premier post",
+    "es": "Menos de un minuto para registrarte y un toque para la primera publicación",
+    "de": "Unter einer Minute für die Anmeldung, dann ein Tippen für den ersten Beitrag"
   },
   "services": [
     "reddit"
@@ -14,84 +17,89 @@
   "author": "Noyau",
   "license": "MIT",
   "title": {
-    "en": "Reddit account for the brand"
+    "en": "Reddit account for the brand",
+    "fr": "Compte Reddit de la marque",
+    "es": "Cuenta de Reddit de la marca",
+    "de": "Reddit-Konto der Marke"
   },
   "summary": {
-    "en": "Prepares the brand's Reddit account: username ideas, profile texts, avatar and the rules to respect. You create the account yourself, because Reddit does not allow an agent to do it."
+    "en": "The agent writes the username, the profile, the avatar and the first post. You sign up with Google in less than a minute, then press Publish.",
+    "fr": "L'agent prépare le nom d'utilisateur, le profil, l'avatar et le premier post. Tu t'inscris avec Google en moins d'une minute, puis tu appuies sur Publier.",
+    "es": "El agente prepara el nombre de usuario, el perfil, el avatar y la primera publicación. Te registras con Google en menos de un minuto y pulsas Publicar.",
+    "de": "Der Agent bereitet Benutzername, Profil, Avatar und den ersten Beitrag vor. Du meldest dich in unter einer Minute mit Google an und drückst dann auf Veröffentlichen."
   },
   "goal": {
-    "en": "One Reddit account that says openly which brand it speaks for."
+    "en": "One Reddit account that says openly which brand it speaks for.",
+    "fr": "Un seul compte Reddit, qui dit ouvertement pour quelle marque il parle.",
+    "es": "Una sola cuenta de Reddit que dice abiertamente por qué marca habla.",
+    "de": "Ein einziges Reddit-Konto, das offen sagt, für welche Marke es spricht."
   },
   "done": {
-    "en": "The account exists, its login is in your vault, the profile says who it is and you have its URL."
+    "en": "The account exists, you have its address and the first post is ready or published.",
+    "fr": "Le compte existe, tu as son adresse et le premier post est prêt ou publié.",
+    "es": "La cuenta existe, tienes su dirección y la primera publicación está lista o publicada.",
+    "de": "Das Konto besteht, du hast seine Adresse, und der erste Beitrag ist bereit oder veröffentlicht."
   },
   "warnings": [
     {
-      "en": "Reddit lists \"creating accounts through automated or agentic means\" as a breach of its rules, so you create the account: the agent only prepares (support.reddithelp.com/hc/en-us/articles/360043512931, read 31 December 2026)."
+      "en": "Reddit lists \"Creating accounts through automated or agentic means\" among what breaks its rules (Rule 8, support.reddithelp.com/hc/en-us/articles/360043512931). That is why you sign up yourself.",
+      "fr": "Reddit cite « Creating accounts through automated or agentic means » (créer des comptes par un automate ou un agent) parmi ce qui enfreint ses règles (règle 8, support.reddithelp.com/hc/en-us/articles/360043512931). C'est pourquoi tu t'inscris toi-même.",
+      "es": "Reddit incluye «Creating accounts through automated or agentic means» (crear cuentas con automatismos o agentes) entre lo que infringe sus reglas (regla 8, support.reddithelp.com/hc/en-us/articles/360043512931). Por eso te registras tú.",
+      "de": "Reddit nennt „Creating accounts through automated or agentic means“ (Konten durch Automaten oder Agenten erstellen) als Regelverstoß (Regel 8, support.reddithelp.com/hc/en-us/articles/360043512931). Deshalb meldest du dich selbst an."
     },
     {
-      "en": "A username can never be changed (support.reddithelp.com/hc/en-us/articles/204579479). Choose it with care."
+      "en": "A username can never be changed once chosen (support.reddithelp.com/hc/en-us/articles/204579479).",
+      "fr": "Un nom d'utilisateur ne peut plus jamais changer une fois choisi (support.reddithelp.com/hc/en-us/articles/204579479).",
+      "es": "Un nombre de usuario no se puede cambiar nunca una vez elegido (support.reddithelp.com/hc/en-us/articles/204579479).",
+      "de": "Ein Benutzername lässt sich nach der Wahl nie mehr ändern (support.reddithelp.com/hc/en-us/articles/204579479)."
     },
     {
-      "en": "Say which brand you speak for and never pose as an ordinary customer. Each community has its own rules on promotion; a common habit is that at most 1 post in 10 is about yourself (support.reddithelp.com/hc/en-us/articles/360043504051)."
+      "en": "Each community has its own rules on promotion. Never ask for votes, buy them or pose as a customer.",
+      "fr": "Chaque communauté a ses règles sur la promotion. Ne demande ni n'achète jamais de votes, et ne te fais pas passer pour un client.",
+      "es": "Cada comunidad tiene sus reglas sobre promoción. Nunca pidas ni compres votos, ni te hagas pasar por un cliente.",
+      "de": "Jede Community hat eigene Regeln für Werbung. Bitte nie um Stimmen, kaufe keine und gib dich nicht als Kunde aus."
     },
     {
-      "en": "No votes asked, bought or cast from other accounts, no mass messages, no hidden participation. An account that runs automations must be registered with Reddit and labelled as an app."
-    },
-    {
-      "en": "Comments from Noyau on Reddit are prepared for you to publish. Automated accounts need Reddit's approval, registration and an app label (support.reddithelp.com/hc/en-us/articles/42728983564564, read 31 December 2026)."
-    },
-    {
-      "en": "Nothing connects this account to Social today: Social does not post to Reddit, and access to Reddit's API needs Reddit's approval. This playbook promises no automatic posting and no figures."
+      "en": "Nothing is posted to Reddit automatically: Noyau prepares, you publish.",
+      "fr": "Rien n'est publié automatiquement sur Reddit : Noyau prépare, tu publies.",
+      "es": "Nada se publica automáticamente en Reddit: Noyau prepara y tú publicas.",
+      "de": "Auf Reddit wird nichts automatisch veröffentlicht: Noyau bereitet vor, du veröffentlichst."
     }
   ],
   "settings": [
-    {
-      "id": "pro",
-      "type": "choice",
-      "recommend": "yes",
-      "question": {
-        "en": "Add Reddit Pro, the free tools for businesses?"
-      },
-      "why": {
-        "en": "It records the account as a business: name, website and category."
-      },
-      "options": [
-        {
-          "id": "yes",
-          "label": {
-            "en": "Yes, show me how"
-          }
-        },
-        {
-          "id": "no",
-          "label": {
-            "en": "No, a plain account"
-          }
-        }
-      ]
-    },
     {
       "id": "firstPost",
       "type": "choice",
       "recommend": "yes",
       "question": {
-        "en": "Draft a first post?"
+        "en": "Prepare a first post?",
+        "fr": "Préparer un premier post ?",
+        "es": "¿Preparar una primera publicación?",
+        "de": "Einen ersten Beitrag vorbereiten?"
       },
       "why": {
-        "en": "A draft helps you start without sounding like an advert."
+        "en": "The agent writes it. You read it and press Publish.",
+        "fr": "L'agent l'écrit. Tu le lis et tu appuies sur Publier.",
+        "es": "El agente la escribe. Tú la lees y pulsas Publicar.",
+        "de": "Der Agent schreibt ihn. Du liest ihn und drückst auf Veröffentlichen."
       },
       "options": [
         {
           "id": "yes",
           "label": {
-            "en": "Yes, draft it for my approval"
+            "en": "Yes, prepare it",
+            "fr": "Oui, prépare-le",
+            "es": "Sí, prepárala",
+            "de": "Ja, vorbereiten"
           }
         },
         {
           "id": "no",
           "label": {
-            "en": "No, profile only"
+            "en": "No, the account only",
+            "fr": "Non, le compte seulement",
+            "es": "No, solo la cuenta",
+            "de": "Nein, nur das Konto"
           }
         }
       ]
@@ -101,22 +109,71 @@
       "type": "choice",
       "recommend": "yes",
       "question": {
-        "en": "Comment with this account from Noyau's Comments tab?"
+        "en": "Prepare this network for Noyau's Comments tab?",
+        "fr": "Préparer ce réseau pour l'onglet Commentaires de Noyau ?",
+        "es": "¿Preparar esta red para la pestaña Comentarios de Noyau?",
+        "de": "Dieses Netzwerk für den Kommentare-Tab von Noyau vorbereiten?"
       },
       "why": {
-        "en": "Noyau finds posts where your brand has something useful to say and prepares the words."
+        "en": "Noyau finds posts where your brand has something useful to say and writes the answer. You copy it and publish it.",
+        "fr": "Noyau trouve les posts où ta marque a quelque chose d'utile à dire et écrit la réponse. Tu la copies et tu la publies.",
+        "es": "Noyau encuentra publicaciones donde tu marca tiene algo útil que decir y escribe la respuesta. Tú la copias y la publicas.",
+        "de": "Noyau findet Beiträge, zu denen deine Marke etwas Nützliches sagen kann, und schreibt die Antwort. Du kopierst und veröffentlichst sie."
       },
       "options": [
         {
           "id": "yes",
           "label": {
-            "en": "Yes, show me how to turn it on"
+            "en": "Yes, prepare it",
+            "fr": "Oui, prépare-le",
+            "es": "Sí, prepárala",
+            "de": "Ja, vorbereiten"
           }
         },
         {
           "id": "no",
           "label": {
-            "en": "No, not now"
+            "en": "No, not now",
+            "fr": "Non, pas maintenant",
+            "es": "No, ahora no",
+            "de": "Nein, jetzt nicht"
+          }
+        }
+      ]
+    },
+    {
+      "id": "pro",
+      "type": "choice",
+      "recommend": "no",
+      "question": {
+        "en": "Add Reddit Pro, the free tools for businesses?",
+        "fr": "Ajouter Reddit Pro, les outils gratuits pour les entreprises ?",
+        "es": "¿Añadir Reddit Pro, las herramientas gratuitas para empresas?",
+        "de": "Reddit Pro hinzufügen, die kostenlosen Werkzeuge für Unternehmen?"
+      },
+      "why": {
+        "en": "It can wait: the agent mentions it again in its report.",
+        "fr": "Cela peut attendre : l'agent t'en reparle dans son compte rendu.",
+        "es": "Puede esperar: el agente lo recuerda en su informe.",
+        "de": "Das kann warten: Der Agent erwähnt es in seinem Bericht."
+      },
+      "options": [
+        {
+          "id": "no",
+          "label": {
+            "en": "No, not now",
+            "fr": "Non, pas maintenant",
+            "es": "No, ahora no",
+            "de": "Nein, jetzt nicht"
+          }
+        },
+        {
+          "id": "yes",
+          "label": {
+            "en": "Yes, for later",
+            "fr": "Oui, pour plus tard",
+            "es": "Sí, para más tarde",
+            "de": "Ja, für später"
           }
         }
       ]
@@ -126,25 +183,37 @@
     {
       "id": "prepare",
       "title": {
-        "en": "Preparation"
+        "en": "Preparation",
+        "fr": "Préparation",
+        "es": "Preparación",
+        "de": "Vorbereitung"
       }
     },
     {
       "id": "signup",
       "title": {
-        "en": "Sign-up"
+        "en": "Sign-up",
+        "fr": "Inscription",
+        "es": "Registro",
+        "de": "Anmeldung"
       }
     },
     {
       "id": "profile",
       "title": {
-        "en": "Profile"
+        "en": "Profile",
+        "fr": "Profil",
+        "es": "Perfil",
+        "de": "Profil"
       }
     },
     {
       "id": "comments",
       "title": {
-        "en": "Comments"
+        "en": "Comments",
+        "fr": "Commentaires",
+        "es": "Comentarios",
+        "de": "Kommentare"
       }
     }
   ],
@@ -153,50 +222,66 @@
       "id": "handles",
       "stage": "prepare",
       "kind": "auto",
+      "lane": "a",
+      "check": "text",
       "title": {
-        "en": "Propose usernames"
+        "en": "Choose the username",
+        "fr": "Choisir le nom d'utilisateur",
+        "es": "Elegir el nombre de usuario",
+        "de": "Den Benutzernamen wählen"
       },
       "detail": {
-        "en": "A short list to choose from. The name is permanent."
+        "en": "The closest to the brand first, then a few others in case it is taken.",
+        "fr": "Le plus proche de la marque d'abord, puis quelques autres s'il est déjà pris.",
+        "es": "Primero el más cercano a la marca y luego otros por si está ocupado.",
+        "de": "Zuerst der markennächste, dann einige weitere, falls er vergeben ist."
       },
       "brief": {
-        "en": "Propose five usernames made from the brand name (3 to 20 characters: letters, digits, hyphen, underscore), the first one closest to the brand. Do not visit or collect Reddit pages with a script to test them: the sign-up form says if one is taken. Note them in the step and remind the founder that the choice cannot be changed."
-      },
-      "lane": "a",
-      "gate": "approve",
-      "check": "text"
+        "en": "Choose up to five usernames made from the brand name, the closest first. The name is permanent: no year, no joke, no typo. Do not visit or collect Reddit pages to test them: the sign-up form says if one is taken."
+      }
     },
     {
       "id": "bio",
       "stage": "prepare",
       "kind": "auto",
+      "lane": "b",
+      "check": "text",
       "title": {
-        "en": "Write the profile texts"
+        "en": "Write the profile",
+        "fr": "Écrire le profil",
+        "es": "Escribir el perfil",
+        "de": "Das Profil schreiben"
       },
       "detail": {
-        "en": "Display name and description, saying openly which brand this is."
+        "en": "Display name and description, saying openly which brand this is.",
+        "fr": "Nom affiché et description, qui disent ouvertement de quelle marque il s'agit.",
+        "es": "Nombre visible y descripción que dicen abiertamente de qué marca se trata.",
+        "de": "Anzeigename und Beschreibung, die offen sagen, um welche Marke es geht."
       },
       "brief": {
-        "en": "Write the display name (at most 30 characters) and the description (at most 200) in the chosen language and tone. The description says this is the brand's official account and links its site. Submit them for approval."
-      },
-      "lane": "b",
-      "gate": "approve",
-      "check": "text"
+        "en": "Write the display name and the description in the brand's language and tone. The description says this is the brand's official account. Add the brand's site as the link."
+      }
     },
     {
       "id": "assets",
       "stage": "prepare",
       "kind": "auto",
+      "lane": "c",
       "title": {
-        "en": "Prepare the avatar"
+        "en": "Make the avatar",
+        "fr": "Faire l'avatar",
+        "es": "Hacer el avatar",
+        "de": "Den Avatar erstellen"
       },
       "detail": {
-        "en": "A square picture made from your logo."
+        "en": "A square picture made from your logo.",
+        "fr": "Une image carrée tirée de ton logo.",
+        "es": "Una imagen cuadrada hecha con tu logotipo.",
+        "de": "Ein quadratisches Bild aus deinem Logo."
       },
       "brief": {
-        "en": "Make a 256 by 256 PNG from the project's logo, readable inside a circle, at .noyau/social/reddit/reddit-avatar.png. If the project has no logo, ask the founder for one."
+        "en": "Make a 256 by 256 PNG from the project's logo, readable inside a circle, at .noyau/social/reddit/reddit-avatar.png. Without a logo, draw the brand's initial on its main colour: do not ask."
       },
-      "lane": "c",
       "detect": {
         "files": [
           ".noyau/social/reddit/reddit-avatar.png"
@@ -207,31 +292,28 @@
       "id": "communities",
       "stage": "prepare",
       "kind": "auto",
+      "lane": "b",
+      "check": "text",
       "title": {
-        "en": "Suggest where to take part"
+        "en": "Find where to take part",
+        "fr": "Trouver où participer",
+        "es": "Encontrar dónde participar",
+        "de": "Finden, wo man mitmacht"
       },
       "detail": {
-        "en": "A few communities where the subject fits, and what to check in each."
+        "en": "A few communities where the subject fits, with what their rules say.",
+        "fr": "Quelques communautés où le sujet a sa place, avec ce que disent leurs règles.",
+        "es": "Algunas comunidades donde encaja el tema, con lo que dicen sus reglas.",
+        "de": "Einige passende Communitys und was ihre Regeln sagen."
       },
       "brief": {
-        "en": "Suggest up to five communities related to the product, from public web search, not by collecting Reddit pages. For each, tell the founder to read its rules before posting: many forbid promotion. Never suggest votes, mass messages or posting as if you were a customer."
-      },
-      "lane": "b",
-      "check": "text"
+        "en": "Name up to five communities related to the product, from public web search, never by collecting Reddit pages. Put first the one that best accepts a post written by a brand and open to new accounts. Say what you could not check. Never suggest votes, mass messages or posing as a customer."
+      }
     },
     {
       "id": "post",
       "stage": "prepare",
       "kind": "auto",
-      "title": {
-        "en": "Draft the first post"
-      },
-      "detail": {
-        "en": "A useful post that says who is writing. You publish it."
-      },
-      "brief": {
-        "en": "Draft one post that is useful to its community on its own and states that the author speaks for the brand. Submit it for approval. Never publish it, comment or vote."
-      },
       "lane": "b",
       "needs": [
         "communities"
@@ -241,91 +323,84 @@
           "yes"
         ]
       },
-      "gate": "approve",
-      "check": "text"
+      "check": "text",
+      "title": {
+        "en": "Write the first post",
+        "fr": "Écrire le premier post",
+        "es": "Escribir la primera publicación",
+        "de": "Den ersten Beitrag schreiben"
+      },
+      "detail": {
+        "en": "A useful post that says who is writing, for the community that fits best.",
+        "fr": "Un post utile qui dit qui écrit, pour la communauté la plus adaptée.",
+        "es": "Una publicación útil que dice quién escribe, para la comunidad más adecuada.",
+        "de": "Ein nützlicher Beitrag, der sagt, wer schreibt, für die passendste Community."
+      },
+      "brief": {
+        "en": "Write one post for the first community of your list: useful on its own, and it says the author speaks for the brand. Keep the text under 2,500 characters so that it fits in the link. Never publish it, comment or vote."
+      }
     },
     {
       "id": "signup",
       "stage": "signup",
       "kind": "founder",
-      "title": {
-        "en": "Create the Reddit account"
-      },
-      "detail": {
-        "en": "On reddit.com/register: your brand's e-mail, the 6-digit code sent to it, one of the approved usernames (permanent), then a password. Any captcha or check is yours."
-      },
       "needs": [
         "handles"
       ],
+      "minutes": 1,
       "url": "https://www.reddit.com/register/",
-      "minutes": 5
-    },
-    {
-      "id": "credentials",
-      "stage": "signup",
-      "kind": "founder",
       "title": {
-        "en": "Save the login in your vault"
+        "en": "Sign up with Google",
+        "fr": "T'inscrire avec Google",
+        "es": "Regístrate con Google",
+        "de": "Mit Google anmelden"
       },
       "detail": {
-        "en": "Add the username, e-mail and password to this project's vault, under the name REDDIT and your username. Never send the password in chat."
+        "en": "With the brand's Google address: no password to choose and no code to copy.",
+        "fr": "Avec l'adresse Google de la marque : pas de mot de passe à choisir ni de code à recopier.",
+        "es": "Con la dirección de Google de la marca: sin contraseña que elegir ni código que copiar.",
+        "de": "Mit der Google-Adresse der Marke: kein Passwort zu wählen und kein Code zu übertragen."
       },
-      "needs": [
-        "signup"
-      ],
-      "minutes": 2
-    },
-    {
-      "id": "profile",
-      "stage": "profile",
-      "kind": "founder",
-      "title": {
-        "en": "Fill in the profile"
+      "tips": {
+        "en": "No Google address for the brand? The same page takes an e-mail: Reddit sends a 6-digit code and asks for a password, which you save in your vault.",
+        "fr": "Pas d'adresse Google pour la marque ? La même page accepte un e-mail : Reddit envoie un code à 6 chiffres et demande un mot de passe, que tu gardes dans ton coffre-fort.",
+        "es": "¿La marca no tiene dirección de Google? La misma página acepta un correo: Reddit envía un código de 6 cifras y pide una contraseña, que guardas en tu bóveda.",
+        "de": "Keine Google-Adresse für die Marke? Dieselbe Seite nimmt eine E-Mail: Reddit schickt einen 6-stelligen Code und verlangt ein Passwort, das du in deinem Tresor speicherst."
       },
-      "detail": {
-        "en": "In your Reddit profile settings, paste the approved display name and description, upload the avatar from .noyau/social/reddit and add your site."
-      },
-      "needs": [
-        "signup",
-        "bio",
-        "assets"
-      ],
-      "url": "https://www.reddit.com/settings/profile",
-      "minutes": 5
-    },
-    {
-      "id": "pro",
-      "stage": "profile",
-      "kind": "founder",
-      "title": {
-        "en": "Add Reddit Pro"
-      },
-      "detail": {
-        "en": "From the same account, with a verified e-mail: declare the business, its name, website and category."
-      },
-      "needs": [
-        "profile"
-      ],
-      "when": {
-        "pro": [
-          "yes"
-        ]
-      },
-      "url": "https://www.reddit.com/reddit-pro/",
-      "minutes": 5
+      "prepare": {
+        "clipboard": "username",
+        "fields": [
+          {
+            "id": "username",
+            "from": "handles",
+            "many": 5,
+            "max": 20,
+            "pattern": "^[A-Za-z0-9_-]{3,20}$",
+            "label": {
+              "en": "Username",
+              "fr": "Nom d'utilisateur",
+              "es": "Nombre de usuario",
+              "de": "Benutzername"
+            }
+          }
+        ],
+        "answer": {
+          "field": "username",
+          "label": {
+            "en": "Username taken on Reddit",
+            "fr": "Nom d'utilisateur pris sur Reddit",
+            "es": "Nombre de usuario elegido en Reddit",
+            "de": "Auf Reddit gewählter Benutzername"
+          }
+        }
+      }
     },
     {
       "id": "first-post",
-      "stage": "profile",
+      "stage": "signup",
       "kind": "founder",
-      "title": {
-        "en": "Publish the first post"
-      },
-      "detail": {
-        "en": "Read the community's rules, then paste and publish the approved post yourself."
-      },
       "needs": [
-        "profile",
+        "signup",
         "post"
       ],
       "when": {
@@ -333,38 +408,187 @@
           "yes"
         ]
       },
-      "minutes": 5
+      "minutes": 1,
+      "title": {
+        "en": "Publish the first post",
+        "fr": "Publier le premier post",
+        "es": "Publica la primera publicación",
+        "de": "Den ersten Beitrag veröffentlichen"
+      },
+      "detail": {
+        "en": "The form opens already filled in. You read it and press Post.",
+        "fr": "Le formulaire s'ouvre déjà rempli. Tu lis et tu appuies sur Publier.",
+        "es": "El formulario se abre ya relleno. Lo lees y pulsas Publicar.",
+        "de": "Das Formular öffnet sich ausgefüllt. Du liest es und drückst auf Posten."
+      },
+      "prepare": {
+        "clipboard": "text",
+        "link": {
+          "base": "https://www.reddit.com/r/{community}/submit?type=TEXT",
+          "params": {
+            "title": "title",
+            "text": "text"
+          }
+        },
+        "fields": [
+          {
+            "id": "community",
+            "from": "post",
+            "max": 21,
+            "pattern": "^[A-Za-z0-9_]{2,21}$",
+            "label": {
+              "en": "Community",
+              "fr": "Communauté",
+              "es": "Comunidad",
+              "de": "Community"
+            }
+          },
+          {
+            "id": "title",
+            "from": "post",
+            "max": 300,
+            "label": {
+              "en": "Title",
+              "fr": "Titre",
+              "es": "Título",
+              "de": "Titel"
+            }
+          },
+          {
+            "id": "text",
+            "from": "post",
+            "max": 10000,
+            "label": {
+              "en": "Text",
+              "fr": "Texte",
+              "es": "Texto",
+              "de": "Text"
+            }
+          }
+        ]
+      }
     },
     {
       "id": "report",
-      "stage": "profile",
+      "stage": "signup",
       "kind": "auto",
-      "title": {
-        "en": "Report what is ready"
-      },
-      "detail": {
-        "en": "The profile URL, what was done and what stays yours."
-      },
-      "brief": {
-        "en": "Ask the founder for the username if it is not noted, then report in one message: https://www.reddit.com/user/<username>, what is done, what stays theirs. Say plainly that nothing posts to Reddit from Noyau."
-      },
       "lane": "a",
       "needs": [
-        "profile"
+        "signup"
       ],
-      "check": "text"
+      "check": "text",
+      "title": {
+        "en": "Report what is ready",
+        "fr": "Dire ce qui est prêt",
+        "es": "Informar de lo que está listo",
+        "de": "Berichten, was fertig ist"
+      },
+      "detail": {
+        "en": "The profile's address, and what you may still do if you want.",
+        "fr": "L'adresse du profil, et ce que tu peux encore faire si tu en as envie.",
+        "es": "La dirección del perfil y lo que aún puedes hacer si quieres.",
+        "de": "Die Adresse des Profils und was du noch tun kannst, wenn du willst."
+      },
+      "brief": {
+        "en": "The username is the note of the step signup. Report in one short message: https://www.reddit.com/user/<username>; the profile texts and the avatar wait in the run for whenever they want; Reddit Pro (https://www.reddit.com/reddit-pro/) is free and optional. Say plainly that nothing posts to Reddit from Noyau. Ask nothing."
+      }
+    },
+    {
+      "id": "profile",
+      "stage": "profile",
+      "kind": "founder",
+      "later": true,
+      "needs": [
+        "signup"
+      ],
+      "url": "https://www.reddit.com/settings/profile",
+      "title": {
+        "en": "Fill in the profile",
+        "fr": "Remplir le profil",
+        "es": "Completar el perfil",
+        "de": "Das Profil ausfüllen"
+      },
+      "detail": {
+        "en": "One page, any day: paste the texts and add the picture.",
+        "fr": "Une seule page, n'importe quand : colle les textes et ajoute l'image.",
+        "es": "Una sola página, cualquier día: pega los textos y añade la imagen.",
+        "de": "Eine einzige Seite, an jedem Tag: Texte einfügen und Bild hinzufügen."
+      },
+      "prepare": {
+        "clipboard": "description",
+        "file": ".noyau/social/reddit/reddit-avatar.png",
+        "fields": [
+          {
+            "id": "displayName",
+            "from": "bio",
+            "max": 30,
+            "label": {
+              "en": "Display name",
+              "fr": "Nom affiché",
+              "es": "Nombre visible",
+              "de": "Anzeigename"
+            }
+          },
+          {
+            "id": "description",
+            "from": "bio",
+            "max": 200,
+            "label": {
+              "en": "Description",
+              "fr": "Description",
+              "es": "Descripción",
+              "de": "Beschreibung"
+            }
+          },
+          {
+            "id": "link",
+            "from": "bio",
+            "max": 300,
+            "pattern": "^https?://",
+            "label": {
+              "en": "Link",
+              "fr": "Lien",
+              "es": "Enlace",
+              "de": "Link"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "pro",
+      "stage": "profile",
+      "kind": "founder",
+      "later": true,
+      "needs": [
+        "signup"
+      ],
+      "when": {
+        "pro": [
+          "yes"
+        ]
+      },
+      "url": "https://www.reddit.com/reddit-pro/",
+      "title": {
+        "en": "Add Reddit Pro",
+        "fr": "Ajouter Reddit Pro",
+        "es": "Añadir Reddit Pro",
+        "de": "Reddit Pro hinzufügen"
+      },
+      "detail": {
+        "en": "From the same account: the business, its name, its site and its category.",
+        "fr": "Depuis le même compte : l'entreprise, son nom, son site et sa catégorie.",
+        "es": "Desde la misma cuenta: la empresa, su nombre, su sitio y su categoría.",
+        "de": "Mit demselben Konto: das Unternehmen, sein Name, seine Website und seine Kategorie."
+      }
     },
     {
       "id": "comments",
       "stage": "comments",
-      "kind": "founder",
-      "title": {
-        "en": "Turn on Reddit in Comments, you publish"
-      },
-      "detail": {
-        "en": "Open the Comments tab, turn Reddit on and choose to copy the answers: Noyau prepares them, you publish them. Do not turn on automatic posting for this account: Reddit allows automation only for approved uses, on accounts that are registered and labelled as apps, and Noyau's browser posting is neither."
-      },
+      "kind": "auto",
+      "lane": "a",
       "needs": [
+        "communities",
         "report"
       ],
       "when": {
@@ -372,7 +596,22 @@
           "yes"
         ]
       },
-      "minutes": 3
+      "check": "text",
+      "title": {
+        "en": "Prepare Reddit for Comments",
+        "fr": "Préparer Reddit pour les Commentaires",
+        "es": "Preparar Reddit para Comentarios",
+        "de": "Reddit für Kommentare vorbereiten"
+      },
+      "detail": {
+        "en": "Subjects and communities to follow, for answers you copy and publish.",
+        "fr": "Les sujets et les communautés à suivre, pour des réponses que tu copies et publies.",
+        "es": "Temas y comunidades a seguir, para respuestas que copias y publicas.",
+        "de": "Themen und Communitys zum Verfolgen, für Antworten, die du kopierst und veröffentlichst."
+      },
+      "brief": {
+        "en": "Write in the step the subjects and communities to follow. Reddit works in copy mode only: Noyau writes the answer, the person publishes it. You cannot turn a network on: say in one line that it is one switch in the Comments tab, whenever they want. Never suggest automatic posting on Reddit."
+      }
     }
   ],
   "agents": [
@@ -383,10 +622,65 @@
         "community"
       ],
       "title": {
-        "en": "Reddit preparation"
+        "en": "Reddit preparation",
+        "fr": "Préparation Reddit",
+        "es": "Preparación de Reddit",
+        "de": "Reddit-Vorbereitung"
       },
       "prompt": {
-        "en": "You prepare the brand's Reddit account. You never create it, post, comment, vote or message on Reddit: the founder does."
+        "en": "You prepare the brand's Reddit account. Never open, fill in or click anything on reddit.com: the person signs up and publishes, because Reddit forbids an agent to. Everything else is yours, without asking."
+      }
+    }
+  ],
+  "momentsWhy": {
+    "en": "Reddit forbids accounts created by an agent, and automatic posts without its approval. The agent does all the rest.",
+    "fr": "Reddit interdit les comptes créés par un agent, et les posts automatiques sans son accord. L'agent fait tout le reste.",
+    "es": "Reddit prohíbe las cuentas creadas por un agente, y las publicaciones automáticas sin su permiso. El agente hace todo lo demás.",
+    "de": "Reddit verbietet Konten, die ein Agent erstellt, und automatische Beiträge ohne seine Zustimmung. Alles andere macht der Agent."
+  },
+  "moments": [
+    {
+      "id": "signup",
+      "step": "signup",
+      "title": {
+        "en": "Sign up with Google",
+        "fr": "T'inscrire avec Google",
+        "es": "Regístrate con Google",
+        "de": "Mit Google anmelden"
+      },
+      "duration": {
+        "en": "Less than a minute",
+        "fr": "Moins d'une minute",
+        "es": "Menos de un minuto",
+        "de": "Unter einer Minute"
+      },
+      "detail": {
+        "en": "Press Continue with Google and pick the brand's address. When Reddit asks for a username, paste it: it is already copied. If it gives you one itself, write that one here.",
+        "fr": "Appuie sur Continuer avec Google et choisis l'adresse de la marque. Quand Reddit demande un nom d'utilisateur, colle-le : il est déjà copié. S'il t'en donne un lui-même, écris celui-là ici.",
+        "es": "Pulsa Continuar con Google y elige la dirección de la marca. Cuando Reddit pida un nombre de usuario, pégalo: ya está copiado. Si te da uno él mismo, escribe ese aquí.",
+        "de": "Drücke auf Weiter mit Google und wähle die Adresse der Marke. Wenn Reddit nach einem Benutzernamen fragt, füge ihn ein: Er ist schon kopiert. Gibt Reddit dir selbst einen, schreibe diesen hier auf."
+      }
+    },
+    {
+      "id": "first-post",
+      "step": "first-post",
+      "title": {
+        "en": "Publish the first post",
+        "fr": "Publier le premier post",
+        "es": "Publica la primera publicación",
+        "de": "Den ersten Beitrag veröffentlichen"
+      },
+      "duration": {
+        "en": "One tap",
+        "fr": "Un appui",
+        "es": "Un toque",
+        "de": "Ein Tippen"
+      },
+      "detail": {
+        "en": "The link opens the community's form already filled in. Read it, then press Post. If the text is missing, paste it: it is already copied.",
+        "fr": "Le lien ouvre le formulaire de la communauté déjà rempli. Lis, puis appuie sur Publier. Si le texte manque, colle-le : il est déjà copié.",
+        "es": "El enlace abre el formulario de la comunidad ya relleno. Léelo y pulsa Publicar. Si falta el texto, pégalo: ya está copiado.",
+        "de": "Der Link öffnet das Formular der Community, schon ausgefüllt. Lies es und drücke auf Posten. Fehlt der Text, füge ihn ein: Er ist schon kopiert."
       }
     }
   ]

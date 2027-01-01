@@ -11,6 +11,12 @@ const SHIPPED = (() => { try { return Object.values(import.meta.glob("../../../.
 const DEMO_MET = new Set(["app", "legal-pages"]);
 const COVER = `data:image/svg+xml;utf8,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1350" viewBox="0 0 1080 1350"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1f2a44"/><stop offset="1" stop-color="#6d5dfc"/></linearGradient></defs><rect width="1080" height="1350" fill="url(#g)"/><text x="90" y="1120" fill="#fff" font-family="Inter, Arial, sans-serif" font-size="92" font-weight="700">3 tâches que Noyau</text><text x="90" y="1230" fill="#fff" font-family="Inter, Arial, sans-serif" font-size="92" font-weight="700">fait pendant ton café</text></svg>')}`;
 
+// What a demo agent hands the visitor for their moments.
+const DEMO_VALUES = {
+  username: ["Atlas", "Atlas_App"], displayName: ["Atlas"], description: ["The official account of Atlas."], link: ["https://example.com"],
+  community: ["SideProject"], title: ["We made Atlas and want your opinion"], text: ["Hello, I speak for Atlas.\n\nWhat would make you try it?"],
+};
+
 // Seeded "À valider" queue of a demo project: a post with feedback, a newsletter, and one already approved.
 function seedReviews(projectId, at) {
   const by = { agentId: "demo-content", name: "Atlas · Contenu" };
@@ -227,6 +233,15 @@ export function createPlaybooksDemo({ books = SHIPPED, now = () => Date.now(), p
         networks: Object.entries(COMMENT_NETWORKS).map(([key, { label, modes }]) => ({ id: key, label, modes: modes.filter((mode) => READY_COMMENT_MODES.includes(mode)), isOn: false, handle: "", mode: "copy", browserAutoConfirmedAt: null, autoConsentAt: null, dailyMax: defaultDailyMax(key), adviceDailyMax: adviceDailyMax(key), mostBySpacing: MOST_BY_SPACING, blocked: null, ...state.networks[key] })),
       };
     }
+    const own = pathname.match(/^\/api\/projects\/([^/]+)\/playbooks\/([^/]+)\/(moments|steps)\/([^/]+)\/(done|file)$/);
+    if (own) {
+      const [, projectId, runId, kind, id] = own.map(decodeURIComponent);
+      const run = owned(projectId, runId);
+      if (kind === "steps") return { name: "avatar.svg", mime: "image/svg+xml", data: btoa(unescape(encodeURIComponent(drawn(projectId, "x", "avatar")))) };
+      const stepId = byId.get(run.playbookId).moments.find((moment) => moment.id === id)?.step;
+      run.steps[stepId] = { ...run.steps[stepId], state: "done", by: "founder", at: now(), note: body.answer || "" };
+      return view(run);
+    }
     const match = pathname.match(/^\/api\/projects\/([^/]+)\/(playbooks|todo-founder)(?:\/([^/]+))?(?:\/(steps|access|inventory|launch))?(?:\/([^/]+))?$/);
     if (!match) return undefined;
     const projectId = decodeURIComponent(match[1]);
@@ -266,6 +281,13 @@ export function createPlaybooksDemo({ books = SHIPPED, now = () => Date.now(), p
     if (action === "launch") {
       run.launchedAt = now();
       for (const step of plan(book, run.settings).steps) if (step.kind === "auto" && !run.steps[step.id]) { run.steps[step.id] = { state: "doing", by: "agent", at: now(), note: "" }; break; }
+      for (const step of book.moments ? plan(book, run.settings).steps : []) {
+        for (const field of step.prepare?.fields || []) {
+          run.steps[step.id] ||= { state: "todo", by: null, at: null, note: "" };
+          (run.steps[step.id].prepared ||= {})[field.id] = DEMO_VALUES[field.id];
+          for (const id of [field.from, ...(book.steps.find((item) => item.id === field.from).needs || [])]) run.steps[id] = { state: "done", by: "agent", at: now(), note: "" };
+        }
+      }
       return { run: view(run), briefed: [{ role: "release", name: "Atlas · Publication", reused: false }] };
     }
     if (action === "steps") {

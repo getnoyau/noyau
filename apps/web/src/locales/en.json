@@ -10334,5 +10334,20 @@
   "workbench.left": "{0}% left",
   "workbench.resetsAt": "resets at {0}",
   "workbench.disk": "Disk",
-  "workbench.processorShort": "processor"
+  "workbench.processorShort": "processor",
+  "playbooks.momentsTitle": "What needs you",
+  "playbooks.momentLeft": "{0} moment for you, the agent does the rest",
+  "playbooks.momentsLeft": "{0} moments for you, the agent does the rest",
+  "playbooks.momentsNone": "Nothing left for you",
+  "playbooks.momentsUpdated": "This playbook was improved since you started. Your answers and what was done are kept.",
+  "playbooks.momentAfterStart": "Once the agents have started",
+  "playbooks.momentAgentCalls": "The agent calls you if needed",
+  "playbooks.momentPreparing": "The agent is preparing it",
+  "playbooks.momentCopyOpen": "Copy and open",
+  "playbooks.momentIfTaken": "If it is taken:",
+  "playbooks.momentAnotherWay": "Another way",
+  "playbooks.momentLater": "Later, if you want:",
+  "playbooks.momentPicture": "Show the picture",
+  "playbooks.agentWork": "What the agent does",
+  "playbooks.agentWorkDone": "{0} of {1} done"
 }
