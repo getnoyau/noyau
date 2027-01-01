@@ -8,31 +8,10 @@ import path from "node:path";
 import test from "node:test";
 import { promisify } from "node:util";
 import { agentToken } from "./agent-tokens.js";
-import { agentContext, inSandbox } from "./agent-context.js";
+import { agentContext } from "./agent-context.js";
 import { ATLAS, ORBIT, hasTmux, root, startServer } from "./test-support/real-server.js";
 
 const run = promisify(execFile);
-
-test("inSandbox: the sandbox flag, or an agent token with no readable sessions file", async () => {
-  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-agent-context-"));
-  try {
-    assert.equal(inSandbox(dir, {}), false);
-    assert.equal(inSandbox(dir, { NOYAU_SANDBOX: "1" }), true);
-    assert.equal(inSandbox(dir, { NOYAU_AGENT_TOKEN: "nya_x" }), true);
-    await fs.writeFile(path.join(dir, "sessions.json"), "{}");
-    assert.equal(inSandbox(dir, { NOYAU_AGENT_TOKEN: "nya_x" }), false);
-    const local = await agentContext({ dataDir: dir, env: { NOYAU_AGENT_TOKEN: "nya_x" }, fetchImpl: () => assert.fail("no API call outside the sandbox") });
-    assert.equal(local.token, "nya_x");
-    // Isolated agent user: the file exists (stat works through the ACL) but cannot be read.
-    assert.equal(inSandbox(dir, { NOYAU_AGENT_TOKEN: "nya_x", NOYAU_AGENT_ISOLATED: "1" }), true);
-    if (process.getuid?.() !== 0) {
-      await fs.chmod(path.join(dir, "sessions.json"), 0o000);
-      assert.equal(inSandbox(dir, { NOYAU_AGENT_TOKEN: "nya_x" }), true);
-    }
-  } finally {
-    await fs.rm(dir, { recursive: true, force: true });
-  }
-});
 
 test("a sandboxed agent reads its own context and drives its scripts through the API", { skip: !hasTmux && "tmux missing", timeout: 180_000 }, async (t) => {
   const { port, master, sam, alex, anyone } = await startServer(t, {

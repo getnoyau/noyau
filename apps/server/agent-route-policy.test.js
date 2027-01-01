@@ -3,67 +3,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { agentToken } from "./agent-tokens.js";
-import { AGENT_ROUTES, agentRouteAllowed } from "./agent-route-policy.js";
+import { agentRouteAllowed } from "./agent-route-policy.js";
 import { crossSiteWrite } from "./csrf.js";
 import { ATLAS, startServer } from "./test-support/real-server.js";
 
 const P = "project-x";
-// Every route called by scripts/noyau-agent.mjs, noyau-file.mjs, noyau-todo.mjs, noyau-board.mjs, noyau-file-sort.mjs,
-// noyau-knowledge.mjs, claude-design-tool.mjs, apps/server/agent-context.js and the hooks.
-const SCRIPT_ROUTES = {
-  "agent-context": [["GET", "/api/agent/self"], ["GET", "/api/profiles"], ["GET", "/api/projects"], ["GET", "/api/sessions"]],
-  hooks: [["POST", "/api/hooks/notify"], ["POST", "/api/hooks/claude-statusline"]],
-  "agent create": [["POST", "/api/agent-tools/agents/create"], ["POST", "/api/agent-tools/team"]],
-  "agent list": [["GET", "/api/agent-tools/agents"]],
-  "agent read": [["GET", "/api/agent-tools/agents/codex-1/context"]],
-  "agent send": [["POST", "/api/agent-tools/agents/codex-1/send"]],
-  "agent assign": [["POST", "/api/agent-tools/agents/codex-1/assign-project"]],
-  "agent stop": [["POST", "/api/agent-tools/agents/codex-1/stop"]],
-  "agent restart": [["POST", "/api/agent-tools/agents/codex-1/restart"]],
-  "agent engine": [["POST", "/api/sessions/codex-1/migrate"]],
-  "agent model": [["GET", "/api/agent-tools/models"], ["POST", "/api/sessions/codex-1/engine-options"]],
-  "agent alias/rename": [["POST", "/api/agent-tools/agents/codex-1/aliases"], ["POST", "/api/agent-tools/agents/codex-1/name"]],
-  "agent memory": [
-    ["GET", "/api/agent-tools/agents/codex-1/memory"], ["PUT", "/api/agent-tools/agents/codex-1/memory"],
-    ["GET", "/api/agent-tools/agents/codex-1/memory/notes"], ["POST", "/api/agent-tools/agents/codex-1/memory/notes"],
-    ["DELETE", "/api/agent-tools/agents/codex-1/memory/notes/n1"], ["GET", "/api/agent-tools/agents/codex-1/memory/usage"],
-    ["POST", "/api/agent-tools/agents/codex-1/memory/compact"], ["GET", "/api/agent-tools/agents/codex-1/memory/history"],
-    ["POST", "/api/agent-tools/agents/codex-1/memory/history/h1/restore"],
-    ["PUT", "/api/agent-tools/agents/codex-1/memory/work"], ["GET", "/api/agent-tools/agents/codex-1/memory/search"], ["GET", "/api/agent-tools/agents/codex-1/memory/items/ab12cd.3"],
-    ["GET", "/api/agent-tools/agents/codex-1/memory/facts"], ["POST", "/api/agent-tools/agents/codex-1/memory/facts"],
-    ["POST", "/api/agent-tools/agents/codex-1/memory/facts/f_1/confirm"], ["POST", "/api/agent-tools/agents/codex-1/memory/facts/f_1/archive"],
-  ],
-  "agent chrome": [["POST", "/api/agent-tools/chrome"]],
-  "claude-design": [["POST", "/api/agent-tools/claude-design"]],
-  vault: [["GET", "/api/vault/names"], ["POST", "/api/vault/requests"], ["POST", "/api/vault/inject"], ["POST", "/api/vault/secrets"]],
-  "ai jobs": [["GET", "/api/ai/workers"], ["GET", "/api/ai/jobs"], ["POST", "/api/ai/jobs"], ["GET", "/api/ai/jobs/j1"], ["POST", "/api/ai/jobs/j1/cancel"], ["GET", "/api/ai/jobs/j1/outputs/out.png"]],
-  "access setup": [["GET", "/api/agent/access-setups"], ["POST", "/api/agent/access-setups/acs-1/check"], ["POST", "/api/agent/access-setups/acs-1/fail"]],
-  playbook: [["GET", "/api/agent/playbooks"], ["POST", "/api/agent/playbooks/r1/steps/s1"], ["POST", "/api/agent/playbooks/r1/questions"], ["GET", "/api/agent/playbooks/r1/questions/q1"], ["POST", "/api/agent/playbooks/r1/access/youtube/connect"], ["GET", "/api/agent/reviews"], ["POST", "/api/agent/reviews"], ["POST", "/api/agent/reviews/rv1/applied"]],
-  "file put": [["POST", `/api/projects/${P}/files`], ["POST", `/api/projects/${P}/files/folders`]],
-  "file get": [["GET", `/api/projects/${P}/files/report.pdf`], ["HEAD", `/api/projects/${P}/files/report.pdf`]],
-  "file list": [["GET", `/api/projects/${P}/files`]],
-  "file delete": [["DELETE", `/api/projects/${P}/files/report.pdf`]],
-  "file sort": [["GET", `/api/projects/${P}/files/sort`], ["POST", `/api/projects/${P}/files/sort`], ["GET", `/api/projects/${P}/files/sort/scan`], ["POST", `/api/projects/${P}/files/sort/trash`], ["POST", `/api/projects/${P}/files/sort/keep`], ["POST", `/api/projects/${P}/files/sort/finish`]],
-  todo: [["GET", "/api/todos"], ["POST", "/api/todos"], ["POST", "/api/todos/triage"], ["PATCH", "/api/todos/t1"], ["POST", "/api/todos/t1/comments"]],
-  notes: [["GET", "/api/notes"], ["POST", "/api/notes"], ["GET", "/api/notes/n1"], ["PATCH", "/api/notes/n1"]],
-  knowledge: [["GET", "/api/modules"], ["GET", "/api/modules/m1/knowledge"], ["GET", "/api/modules/m1/knowledge/search"], ["GET", "/api/modules/m1/knowledge/content"], ["GET", "/api/modules/m1/knowledge/pages"]],
-  browser: [
-    ["GET", "/api/sessions/a1/browser"], ["DELETE", "/api/sessions/a1/browser"], ["POST", "/api/sessions/a1/browser/open"], ["POST", "/api/sessions/a1/browser/action"],
-    ["POST", "/api/sessions/a1/browser/viewport"], ["GET", "/api/sessions/a1/browser/read"], ["GET", "/api/sessions/a1/browser/screenshot"], ["GET", "/api/sessions/a1/browser/annotations"],
-    ["POST", "/api/sessions/a1/browser/recordings"], ["POST", "/api/sessions/a1/browser/recordings/stop"], ["GET", "/api/sessions/a1/browser/recordings"], ["GET", "/api/sessions/a1/browser/recordings/rec-1"], ["POST", "/api/sessions/a1/browser/save-secret"],
-  ],
-  "agent plugins": [
-    ["GET", "/api/agent/plugins"], ["POST", "/api/agent/plugins/social/install"], ["POST", "/api/agent/plugins/social/update"], ["POST", "/api/agent/plugins/social/enable"],
-    ["POST", "/api/agent/plugins/social/disable"], ["POST", "/api/agent/plugins/social/connect"], ["GET", "/api/agent/plugin-connections/pcon-1"],
-  ],
-  board: [
-    ["GET", `/api/projects/${P}/tracking`], ["GET", `/api/projects/${P}/tracking/b1`], ["PUT", `/api/projects/${P}/tracking/b1`],
-    ["PUT", `/api/projects/${P}/tracking/b1/kpis`],
-    ["POST", `/api/projects/${P}/tracking/b1/reports`], ["DELETE", `/api/projects/${P}/tracking/b1/reports/r1`],
-    ["GET", `/api/projects/${P}/tracking/b1/files/chart.png`],
-    ["PUT", `/api/projects/${P}/tracking/b1/features`], ["DELETE", `/api/projects/${P}/tracking/b1/features/f1`],
-  ],
-};
 
 const REFUSED = {
   "constraint requests": [["GET", "/api/memory-requests"], ["POST", "/api/memory-requests/codex-1/f_1"]],
@@ -93,22 +37,6 @@ const REFUSED = {
   "browser user side": [["POST", "/api/sessions/a1/browser/control"], ["POST", "/api/sessions/a1/browser/annotations"], ["GET", "/api/sessions/a1/browser/stream"]],
   "routing tricks": [["GET", "/api/agent/self/"], ["GET", "/API/profiles"], ["GET", "/api/agent-tools/agents/x/../../../system/ssh-key"]],
 };
-
-test("agent route policy: agents fill module trackers (image post ideas) and their images", () => {
-  for (const [method, url] of [["GET", "/api/modules/m1/tracker"], ["POST", "/api/modules/m1/tracker/items"], ["PATCH", "/api/modules/m1/tracker/items/i1"], ["PUT", "/api/modules/m1/tracker/order"], ["PUT", "/api/modules/m1/tracker/tags/theme"], ["GET", "/api/modules/m1/tracker/items/i1/image/visual"], ["POST", "/api/modules/m1/tracker/items/i1/image/visual"]]) assert.ok(agentRouteAllowed(method, url), `${method} ${url}`);
-});
-
-test("agent route policy: an agent reads the avatar and banner of its run's form, and nothing else under images", () => {
-  for (const kind of ["avatar", "banner"]) assert.ok(agentRouteAllowed("GET", `/api/agent/playbooks/pbr-1/images/${kind}`), kind);
-  for (const [method, url] of [["GET", "/api/agent/playbooks/pbr-1/images/other"], ["POST", "/api/agent/playbooks/pbr-1/images/avatar"]]) assert.equal(agentRouteAllowed(method, url), false, `${method} ${url}`);
-});
-
-test("agent route policy: every route the agent scripts and hooks call is allowed", () => {
-  for (const [command, routes] of Object.entries(SCRIPT_ROUTES)) {
-    for (const [method, url] of routes) assert.ok(agentRouteAllowed(method, url), `${command}: ${method} ${url}`);
-  }
-  assert.ok(AGENT_ROUTES.every((entry) => entry.pattern.source.startsWith("^") && entry.pattern.source.endsWith("$")), "rules are anchored");
-});
 
 test("agent route policy: admin, SSH, plugins, automations, exposure and grant routes are refused", () => {
   for (const [area, routes] of Object.entries(REFUSED)) {

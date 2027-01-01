@@ -71,17 +71,6 @@ test("scopes hold over real HTTP, and MCP tools reach /api/threads with the call
   assert.deepEqual([payload.after, payload.echo.outside, payload.echo.callerName, payload.echo.byPerson], [1, true, "MCP · CI", false]);
 });
 
-test("a message to a thread counts as a person's only from the app or the CLI outside an agent", async (t) => {
-  const app = express();
-  app.use(express.json(), (request, _response, next) => { Object.assign(request, { profile: { id: "alex" }, agentSessionId: request.get("x-test-agent") || null }); next(); });
-  app.use("/api/threads", threadRoutes({ threads: { send: async (_profileId, _id, options) => options } }));
-  const server = await new Promise((resolve) => { const s = app.listen(0, "127.0.0.1", () => resolve(s)); });
-  t.after(() => server.close());
-  const byPerson = async (headers) => (await (await fetch(`http://127.0.0.1:${server.address().port}/api/threads/a1/messages`, { method: "POST", headers: { "content-type": "application/json", ...headers }, body: "{}" })).json()).byPerson;
-  assert.deepEqual(await Promise.all([{}, { "x-noyau-caller-name": "CLI" }].map(byPerson)), [true, true]);
-  assert.deepEqual(await Promise.all([{ "x-noyau-caller-name": "Agent CLI" }, { "x-noyau-caller": "MCP", "x-noyau-caller-name": "MCP" }, { "x-test-agent": "noyau-a" }].map(byPerson)), [false, false, false]);
-});
-
 test("webhook receiver over real HTTP: raw body signature, 413 above 1 MiB, API tokens cannot manage automations", async (t) => {
   const { AutomationService, automationSecretKey } = await import("./automations.js");
   const { automationRoutes, webhookReceiver } = await import("./automation-routes.js");

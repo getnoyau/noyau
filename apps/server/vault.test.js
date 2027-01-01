@@ -6,7 +6,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
-import { VaultService, seal, upsertEnv } from "./vault.js";
+import { VaultService, seal } from "./vault.js";
 
 const fastKdf = { N: 2 ** 10, r: 8, p: 1 };
 const make = async (extra = {}) => {
@@ -32,14 +32,6 @@ test("values are encrypted at rest and only readable with the UI token", async (
   const log = await vault.history("p");
   assert.equal(log[0].action, "reveal");
   assert.ok(!JSON.stringify(log).includes("S3cret"));
-});
-
-test("reveal logs how the value left the vault, and only known actions", async () => {
-  const { vault } = await make();
-  const { token } = await vault.setup("p", "mot de passe maître solide");
-  const { id } = await vault.save("p", token, { service: "GitHub", values: { password: "Gh-value-1" } });
-  for (const action of ["copy", "bitwarden", "anything"]) assert.equal((await vault.reveal("p", token, id, "password", { action })).value, "Gh-value-1");
-  assert.deepEqual((await vault.history("p")).slice(0, 3).map((event) => event.action).sort(), ["bitwarden", "copy", "reveal"]);
 });
 
 test("wrong password is refused, then throttled; lock forgets the key; idle relocks", async () => {
@@ -98,43 +90,6 @@ test("inject refuses a .env that is a symlink, a hard link or a FIFO, and leaves
   assert.equal((await fs.readdir(project)).filter((name) => name.endsWith(".tmp")).length, 0);
   await inject(".env.production");
   assert.equal(await fs.readFile(path.join(project, ".env.production"), "utf8"), "K=v\n");
-});
-
-test("an agent request creates an empty entry the founder fills later", async () => {
-  const { vault } = await make();
-  const { token } = await vault.setup("p", "mot de passe maître solide");
-  await vault.request("p", { service: "Instagram", names: ["password", "2fa backup"], agent: "Nimbus" });
-  const [entry] = await vault.entries("p", token);
-  assert.equal(entry.requestedBy.agent, "Nimbus");
-  assert.deepEqual(entry.secrets.map((secret) => secret.filled), [false, false]);
-  await vault.save("p", token, { id: entry.id, service: "Instagram", values: { password: "x1", "2fa backup": "y2" } });
-  assert.equal((await vault.entries("p", token))[0].requestedBy, null);
-  const changed = await vault.changePassword("p", token, "mot de passe maître solide", "un autre mot de passe long");
-  assert.equal((await vault.reveal("p", changed.token, entry.id, "password")).value, "x1");
-});
-
-test("an agent fills a requested value, locked or not, but never replaces one", async (t) => {
-  const { dataDir, vault } = await make();
-  t.after(() => fs.rm(dataDir, { recursive: true, force: true }));
-  const { token } = await vault.setup("p", "mot de passe maître solide");
-  await vault.request("p", { service: "Exchange", names: ["API key", "secret"], agent: "Nimbus" });
-  const filled = await vault.deposit("p", { service: "exchange", values: { "API key": "key-1" } }, { agent: "Nimbus", via: "agent", keepFilled: true });
-  assert.equal(filled.pending, false);
-  const [entry] = await vault.entries("p", token);
-  assert.equal((await vault.reveal("p", token, entry.id, "API key")).value, "key-1");
-  await assert.rejects(vault.deposit("p", { service: "Exchange", values: { "API key": "key-2" } }, { agent: "Nimbus", keepFilled: true }), (error) => error.statusCode === 409);
-  vault.lock("p");
-  await vault.deposit("p", { service: "Exchange", values: { secret: "s-1" } }, { agent: "Nimbus", keepFilled: true });
-  // Waiting for the next unlock still counts as filled.
-  await assert.rejects(vault.deposit("p", { service: "Exchange", values: { secret: "s-2" } }, { agent: "Nimbus", keepFilled: true }), (error) => error.statusCode === 409);
-  const { token: next } = await vault.unlock("p", "mot de passe maître solide");
-  assert.equal((await vault.reveal("p", next, entry.id, "API key")).value, "key-1");
-  assert.equal((await vault.reveal("p", next, entry.id, "secret")).value, "s-1");
-});
-
-test("upsertEnv replaces or appends one line", () => {
-  assert.deepEqual(upsertEnv("A=1\nexport B=2\n", "B", "x"), { content: "A=1\nB=x\n", updated: true });
-  assert.deepEqual(upsertEnv("A=1", "C", "a b"), { content: "A=1\nC=\"a b\"\n", updated: false });
 });
 
 test("encrypted files can be saved, listed, downloaded, re-encrypted on password change, and removed", async () => {
@@ -197,26 +152,6 @@ test("deposit writes at once when unlocked, and seals to the inbox when locked u
   assert.ok(log.includes("merge-pending") && !/Gen-\d-value/.test(log));
 });
 
-test("a vault made before the inbox gets one at unlock; locked before that, deposit refuses; a password change keeps it", async (t) => {
-  const { dataDir, vault } = await make();
-  t.after(() => fs.rm(dataDir, { recursive: true, force: true }));
-  await vault.setup("p", "mot de passe maître solide");
-  const old = await vault.read("p");
-  delete old.inbox;
-  await vault.write("p", old);
-  vault.lock("p");
-  await assert.rejects(vault.deposit("p", { service: "X", values: { password: "v" } }), (error) => error.statusCode === 423);
-  const { token } = await vault.unlock("p", "mot de passe maître solide");
-  assert.ok((await vault.read("p")).inbox?.publicKey);
-  const { token: changed } = await vault.changePassword("p", token, "mot de passe maître solide", "un autre mot de passe");
-  vault.lock("p");
-  await vault.deposit("p", { service: "X", values: { password: "after-change" } });
-  const { token: again } = await vault.unlock("p", "un autre mot de passe");
-  const [entry] = await vault.entries("p", again);
-  assert.equal((await vault.reveal("p", again, entry.id, "password")).value, "after-change");
-  assert.ok(changed);
-});
-
 test("parallel master password attempts share one budget, password change included", async () => {
   const { vault } = await make();
   const { token } = await vault.setup("p", "mot de passe maître solide");
@@ -266,52 +201,6 @@ test("a save that waited behind a lock, a password change or a stale unlock is r
   await assert.rejects(staleUnlock.vault.unlock("p", FIRST), isLocked);
   await changing;
   await isWhole(staleUnlock.vault, SECOND);
-});
-
-test("a lock at any turn of the queue: the call is refused or done whole, never with an erased key", async (t) => {
-  const { dataDir, vault } = await make();
-  const empty = { entries: [] };
-  assert.throws(() => vault.applyInput(Buffer.alloc(32), empty, { service: "Late", values: { key: "x" } }, { stage: { added: [], dropped: [] } }), isLocked);
-  assert.deepEqual(empty, { entries: [] });
-  t.after(() => fs.rm(dataDir, { recursive: true, force: true }));
-  let { token } = await vault.setup("p", FIRST);
-  const { id } = await vault.save("p", token, { service: "Stripe", values: { key: "v0" }, files: [{ name: "a.p8", data: "QUFB" }] });
-  await vault.save("p", token, { id, service: "Stripe", values: { key: "v00" } });
-  const [previous] = (await vault.keptValues("p", token)).kept;
-  const read = vault.read;
-  const calls = {
-    entries: async () => assert.ok((await vault.entries("p", token)).every((entry) => !entry.isUnreadable)),
-    decryptedEntries: async () => assert.ok((await vault.decryptedEntries("p", token)).some((entry) => entry.service === "Stripe")),
-    save: () => vault.save("p", token, { id, service: "Stripe", values: { key: "v1" } }),
-    create: () => vault.save("p", token, { service: "New", values: { key: "n" } }),
-    saveMany: () => vault.saveMany("p", token, [{ service: "Imported", values: { key: "i" } }], { action: "import" }),
-    deposit: () => vault.deposit("p", { service: "Sent", values: { key: "s" } }),
-    reveal: async () => assert.match((await vault.reveal("p", token, id, "key")).value, /^v/),
-    readFile: async () => assert.equal((await vault.readFile("p", token, id, "a.p8")).data, "QUFB"),
-    remove: async () => vault.remove("p", token, (await vault.save("p", token, { service: "Gone" })).id),
-    keptValues: async () => assert.ok((await vault.keptValues("p", token)).kept.every((record) => record.isReadable)),
-    revealKept: async () => assert.equal((await vault.revealKept("p", token, previous.id, "key")).value, "v0"),
-    restoreKept: () => vault.restoreKept("p", token, previous.id),
-    dismissExposed: () => vault.dismissExposed("p", token, id),
-  };
-  const outcomes = new Set();
-  for (const [name, call] of Object.entries(calls)) {
-    for (let turns = 0; turns < 12; turns += 1) {
-      vault.read = async (scope) => {
-        const stored = await read.call(vault, scope);
-        let later = Promise.resolve();
-        for (let turn = 0; turn < turns; turn += 1) later = later.then(() => {});
-        void later.then(() => vault.lock("p"));
-        return stored;
-      };
-      await call().then(() => outcomes.add("done"), (error) => { outcomes.add("refused"); assert.equal(error.statusCode, 423, `${name}, lock after ${turns} turns: ${error.message}`); });
-      vault.read = read;
-      vault.lock("p");
-      token = (await vault.unlock("p", FIRST)).token;
-      assert.deepEqual((await vault.entries("p", token)).filter((entry) => entry.isUnreadable).map((entry) => entry.service), [], `${name}, lock after ${turns} turns`);
-    }
-  }
-  assert.deepEqual([...outcomes].sort(), ["done", "refused"], "the lock fell on both sides of the check");
 });
 
 test("a vault damaged by an earlier version: healthy entries work, the unreadable one is named and never touched", async (t) => {

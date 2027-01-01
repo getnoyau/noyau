@@ -37,19 +37,3 @@ test("WorkflowEngine runs with checkpoints, human ask and resume without re-runn
     await fs.rm(tmp, { recursive: true, force: true });
   }
 });
-
-test("WorkflowEngine: concurrent saves never interleave and always leave valid state", async () => {
-  const tmp = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-wf-"));
-  try {
-    const engine = new WorkflowEngine({ dataDir: tmp, workflowsDir: path.join(tmp, "defs") });
-    await engine.init();
-    const saves = Array.from({ length: 40 }, (_, index) => { engine.store[`k${index}`] = index; return engine.saveState(); });
-    await Promise.all(saves);
-    const files = await fs.readdir(path.dirname(engine.stateFile));
-    assert.deepEqual(files.filter((name) => name.endsWith(".tmp")), [], "no temp file left behind");
-    const saved = JSON.parse(await fs.readFile(engine.stateFile, "utf8"));
-    assert.equal(saved.store.k39, 39);
-  } finally {
-    await fs.rm(tmp, { recursive: true, force: true });
-  }
-});

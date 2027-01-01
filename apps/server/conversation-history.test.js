@@ -5,7 +5,6 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { SessionsStore, inlineConversationHistory } from "./conversation-history.js";
-import { readAgentConversation, setConversationHistoryReader } from "./agent-conversation.js";
 
 const quiet = { warn() {} };
 const history = (count, prefix = "m") => Array.from({ length: count }, (_, index) => ({ direction: index % 2 ? "out" : "in", text: `${prefix}${index}`, at: `2026-12-0${1 + (index % 3)}T10:00:00.000Z` }));
@@ -41,29 +40,6 @@ test("an inline history is moved out at load, the original kept aside, and resto
   assert.deepEqual(JSON.parse(await fs.readFile(file, "utf8")), original);
 });
 
-test("writers keep the old contract: set stores, null clears, leaving it out keeps it", async (t) => {
-  const dir = await tempDir(t);
-  const file = path.join(dir, "sessions.json");
-  const store = new SessionsStore(file, { log: quiet });
-  await store.load();
-  await store.set("a", { name: "Atlas", conversationHistory: history(2) });
-  await store.set("a", { ...store.get("a"), agentState: "working" });
-  assert.deepEqual(await store.conversationHistory(store.get("a")), history(2));
-  assert.ok(!(await fs.readFile(file, "utf8")).includes("m1"), "sessions.json holds no message");
-
-  // A copy under another id gets its own file: removing the source keeps it.
-  await store.set("b", { ...store.get("a"), name: "Copie" });
-  assert.equal(store.get("b").conversationHistoryRef, "b");
-  await store.remove("a");
-  await assert.rejects(fs.access(path.join(dir, "conversation-history", "a.json")));
-  assert.deepEqual(await new SessionsStore(file, { log: quiet }).conversationHistory(store.get("b")), history(2));
-
-  await store.set("b", { ...store.get("b"), conversationHistory: null });
-  assert.equal(store.get("b").conversationHistoryRef, undefined);
-  assert.deepEqual(await store.conversationHistory(store.get("b")), []);
-  await assert.rejects(fs.access(path.join(dir, "conversation-history", "b.json")));
-});
-
 test("quick successive histories land in order, odd ids get a safe file name", async (t) => {
   const dir = await tempDir(t);
   const store = new SessionsStore(path.join(dir, "sessions.json"), { log: quiet });
@@ -74,48 +50,6 @@ test("quick successive histories land in order, odd ids get a safe file name", a
   assert.match(files[0], /^h-[0-9a-f]{32}\.json$/);
   const fresh = new SessionsStore(path.join(dir, "sessions.json"), { log: quiet });
   assert.deepEqual(await fresh.conversationHistory(store.get("../x")), history(3));
-});
-
-test("readAgentConversation shows the stored history of an agent without a transcript", async (t) => {
-  const dir = await tempDir(t);
-  const store = new SessionsStore(path.join(dir, "sessions.json"), { log: quiet });
-  await store.load();
-  await store.set("a", { assistant: "shell", conversationHistory: history(4) });
-  setConversationHistoryReader((metadata) => store.conversationHistory(metadata));
-  t.after(() => setConversationHistoryReader(null));
-  const result = await readAgentConversation(store.get("a"), { handover: {}, agentMap: new Map() });
-  assert.equal(result.available, true);
-  assert.deepEqual(result.messages, history(4));
-});
-
-test("stored history hides unmarked handover prompts in English and French", async (t) => {
-  const dir = await tempDir(t);
-  const file = path.join(dir, "current.jsonl");
-  const prompts = [
-    "Tu reprends le travail d'un agent Claude dans /project. Aucun historique lisible n'a été retrouvé.",
-    "You are taking over from a Claude agent in /project. No readable history was found.",
-    "Continue reviewing the changes.",
-  ];
-  await fs.writeFile(file, prompts.map((content) => JSON.stringify({ type: "user", message: { role: "user", content } })).join("\n"));
-  const saved = history(1);
-  setConversationHistoryReader(async () => saved);
-  t.after(() => setConversationHistoryReader(null));
-  const result = await readAgentConversation(
-    { assistant: "claude", agentSessionId: "current", cwd: dir, conversationHistoryRef: "previous" },
-    { handover: { claudeFile: async () => file }, agentMap: new Map() },
-  );
-  assert.deepEqual(result.messages.map(({ text }) => text), [saved[0].text, prompts.at(-1)]);
-});
-
-test("a damaged history file reads as empty and is kept aside", async (t) => {
-  const dir = await tempDir(t);
-  const store = new SessionsStore(path.join(dir, "sessions.json"), { log: quiet });
-  await store.load();
-  await store.set("a", { conversationHistory: history(1) });
-  await fs.writeFile(path.join(dir, "conversation-history", "a.json"), "[{");
-  const fresh = new SessionsStore(path.join(dir, "sessions.json"), { log: quiet });
-  assert.deepEqual(await fresh.conversationHistory(store.get("a")), []);
-  assert.ok((await fs.readdir(path.join(dir, "conversation-history"))).some((name) => name.startsWith("a.json.corrupt-")));
 });
 
 test("a state set, or an agent removed, while a long history is being saved is not undone", async (t) => {

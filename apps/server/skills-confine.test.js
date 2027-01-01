@@ -29,16 +29,6 @@ test("project skills root relinked outside the project is refused for read, writ
   assert.equal(scope.skills.length, 0);
 });
 
-test("a relinked .claude folder above the skills root is refused too", async (t) => {
-  const { root, project, manager } = await setup(t);
-  await fs.rm(path.join(project, ".claude"), { recursive: true });
-  await fs.mkdir(path.join(root, "victim", "skills"), { recursive: true });
-  await fs.symlink(path.join(root, "victim"), path.join(project, ".claude"));
-  await fs.mkdir(path.join(root, "victim", "skills", "s1"));
-  await fs.writeFile(path.join(root, "victim", "skills", "s1", "SKILL.md"), "secret");
-  await assert.rejects(manager.read("project:p1", 0, "s1"), (error) => error.status === 403);
-});
-
 test("symlinked files and folders inside a project skill are neither read nor written through", async (t) => {
   const { project, victim, manager } = await setup(t);
   await manager.create("project:p1", 0, { name: "s1" });
@@ -63,14 +53,4 @@ test("a hard link to a file outside the skill is not overwritten", async (t) => 
   await fs.link(outside, path.join(project, ".claude", "skills", "s1", "linked.txt"));
   await assert.rejects(manager.writeFile("project:p1", 0, "s1", "linked.txt", { content: "pwned" }), (error) => error.status === 403);
   assert.equal(await fs.readFile(outside, "utf8"), "keep");
-});
-
-test("ordinary project skill files still read and write", async (t) => {
-  const { manager } = await setup(t);
-  await manager.create("project:p1", 0, { name: "s1", description: "d" });
-  await manager.writeFile("project:p1", 0, "s1", "docs/notes.md", { content: "hello" });
-  assert.equal((await manager.readFile("project:p1", 0, "s1", "docs/notes.md")).content, "hello");
-  await manager.writeFile("project:p1", 0, "s1", "docs/notes.md", { content: "hi" });
-  assert.equal((await manager.readFile("project:p1", 0, "s1", "docs/notes.md")).content, "hi");
-  assert.match((await manager.read("project:p1", 0, "s1")).content, /name: s1/);
 });

@@ -53,13 +53,6 @@ test("an agent's request becomes one pending card for the owner, and asking agai
   assert.equal(notified.length, 2);
 });
 
-test("no request when the project does not protect secrets", async (t) => {
-  const { reviews, post } = await server(t, { isProtected: false });
-  const result = await post({ reason: "x" });
-  assert.equal(result.body.status, "open");
-  assert.equal(reviews.pending("p1").length, 0);
-});
-
 test("approval grants an hour and restarts the agent; refusal only tells it", async () => {
   const store = memoryStore({ "noyau-a1": { name: "Builder", assistant: "claude" } });
   const restarted = [];

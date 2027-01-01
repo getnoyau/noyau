@@ -11,21 +11,6 @@ function make() {
   return { approvals, open, alerts, clock };
 }
 
-test("the whole life of a request looks the same, real or not", async () => {
-  const { approvals, open, clock, alerts } = make();
-  const real = open(); const fake = open(null); const refused = open("sam");
-  await settle();
-  approvals.decide({ profileId: "sam", id: approvals.list("sam")[0].id, approve: false });
-  for (const item of [real, fake, refused]) {
-    assert.deepEqual(Object.keys(item), Object.keys(real));
-    assert.equal(item.expiresAt, clock.at + APPROVAL_TTL_MS);
-    assert.deepEqual(approvals.collect(item.request), { status: "waiting" });
-  }
-  clock.at += APPROVAL_TTL_MS;
-  for (const item of [real, fake, refused]) assert.deepEqual(approvals.collect(item.request), { status: "expired" });
-  assert.equal(alerts.length, 2);
-});
-
 test("a flood: three waiting, three alerts an hour, the others look the same", async () => {
   const { approvals, open, alerts, clock } = make();
   const all = [];

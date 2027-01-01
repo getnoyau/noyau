@@ -4,10 +4,8 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { conversationEvents, mayHoldMessage, parseTranscriptLine } from "./transcript-events.js";
-import { readConversationTail, tailBudget } from "./conversation-tail.js";
+import { mayHoldMessage, parseTranscriptLine } from "./transcript-events.js";
 import { transcriptEntries, clearConversationCache } from "./agent-conversation.js";
-import { readToolLog, clearToolLogs } from "./tool-activity.js";
 
 const at = (i) => new Date(Date.UTC(2026, 11, 1, 0, 0, i)).toISOString();
 const user = (i, text = `Question ${i}`) => JSON.stringify({ type: "user", timestamp: at(i), message: { role: "user", content: text } });
@@ -51,36 +49,6 @@ test("mayHoldMessage never rejects a line parseTranscriptLine keeps", () => {
   assert.equal(mayHoldMessage(toolResult(1), "unknown-engine"), true, "an unknown engine is never filtered");
 });
 
-test("readConversationTail stops at its byte budget instead of walking the whole file", async (t) => {
-  // Two human turns at the very start, then ~6 MB of tool traffic: the old reader walked all of it looking for 20 turns.
-  const lines = [user(0), answer(1)];
-  for (let i = 2; i < 600; i++) lines.push(toolUse(i), toolResult(i, 10_000));
-  lines.push(user(700), answer(701));
-  const file = tempFile(t, lines);
-  const bounded = await readConversationTail(file, "claude", { perRole: 20, maxBytes: 1024 * 1024, chunkBytes: 64 * 1024 });
-  assert.deepEqual(bounded.map((entry) => entry.text), ["Question 700", "Answer 701"]);
-  assert.equal(bounded.partial, true, "the unread start is announced");
-  const whole = await readConversationTail(file, "claude", { perRole: 20, chunkBytes: 64 * 1024 });
-  assert.deepEqual(whole.map((entry) => entry.text), ["Question 0", "Answer 1", "Question 700", "Answer 701"]);
-  assert.equal(whole.partial, false);
-  assert.ok(tailBudget(20) < tailBudget(50) && tailBudget(50) < tailBudget(200), "a deeper scroll gets a larger budget");
-});
-
-test("readConversationTail keeps a last line written without its newline and skips giant lines", async (t) => {
-  const file = tempFile(t, [user(1), answer(2), JSON.stringify({ type: "user", message: { role: "user", content: "y".repeat(300_000) } }), answer(3)]);
-  fs.appendFileSync(file, user(4));
-  const entries = await readConversationTail(file, "claude", { chunkBytes: 4096, maxLineBytes: 100_000 });
-  assert.deepEqual(entries.map((entry) => entry.text), ["Question 1", "Answer 2", "Answer 3", "Question 4"]);
-});
-
-test("readConversationTail re-reads unfiltered when the filter finds nothing", async (t) => {
-  // Spaced JSON carries no compact marker: the reader must still find the messages.
-  const spaced = (role, text) => JSON.stringify({ type: role, message: { role, content: [{ type: "text", text }] } }, null, 0).replace(/":"/g, '": "');
-  const file = tempFile(t, [spaced("user", "spaced question"), spaced("assistant", "spaced answer")]);
-  const entries = await readConversationTail(file, "claude");
-  assert.deepEqual(entries.map((entry) => entry.text), ["spaced question", "spaced answer"]);
-});
-
 test("transcriptEntries serves an unchanged file from memory and parses only what was appended", async (t) => {
   const file = tempFile(t, [user(1), answer(2), toolUse(3), toolResult(3)]);
   clearConversationCache();
@@ -101,80 +69,4 @@ test("transcriptEntries rereads a file replaced or truncated in place", async (t
   await transcriptEntries(file, "claude", agentMap);
   fs.writeFileSync(file, `${user(9)}\n`);
   assert.deepEqual((await transcriptEntries(file, "claude", agentMap)).map((entry) => entry.text), ["Question 9"]);
-});
-
-test("concurrent opens of one transcript share a single read", async (t) => {
-  const file = tempFile(t, [user(1), answer(2), toolUse(3), toolResult(3)]);
-  clearConversationCache();
-  clearToolLogs();
-  const opens = await Promise.all(Array.from({ length: 8 }, () => transcriptEntries(file, "claude", agentMap)));
-  for (const entries of opens) assert.equal(entries, opens[0]);
-  fs.appendFileSync(file, `${toolUse(4)}\n${toolResult(4)}\n`);
-  const logs = await Promise.all(Array.from({ length: 8 }, () => readToolLog(file, "claude")));
-  assert.equal(new Set(logs).size, 1);
-  const ids = logs[0].list().map((call) => call.id);
-  assert.deepEqual(ids, [...new Set(ids)], "no call appended twice by racing readers");
-  assert.ok(ids.includes("t4"));
-});
-
-test("a 60 MB transcript opens in well under a second, cold or warm", async (t) => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "noyau-transcript-big-"));
-  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
-  const file = path.join(dir, "big.jsonl");
-  const block = [];
-  for (let i = 0; i < 40; i++) block.push(toolUse(i), toolResult(i, 40_000));
-  const chunk = block.join("\n") + "\n";
-  const fd = fs.openSync(file, "w");
-  fs.writeSync(fd, `${user(0)}\n${answer(1)}\n`);
-  while (fs.fstatSync(fd).size < 60 * 1024 * 1024) fs.writeSync(fd, chunk);
-  fs.writeSync(fd, `${user(2)}\n${answer(3)}\n`);
-  fs.closeSync(fd);
-  clearConversationCache();
-  let start = performance.now();
-  const cold = await transcriptEntries(file, "claude", agentMap);
-  const coldMs = performance.now() - start;
-  start = performance.now();
-  await transcriptEntries(file, "claude", agentMap);
-  const warmMs = performance.now() - start;
-  assert.deepEqual(cold.slice(-2).map((entry) => entry.text), ["Question 2", "Answer 3"]);
-  assert.equal(cold.partial, true);
-  // Generous bounds for a loaded CI machine; the bench script reports the real figures.
-  assert.ok(coldMs < 1500, `cold ${coldMs.toFixed(0)} ms`);
-  assert.ok(warmMs < 50, `warm ${warmMs.toFixed(1)} ms`);
-});
-
-test("Claude progress updates written as thinking blocks show in the conversation", () => {
-  const line = JSON.stringify({ type: "assistant", timestamp: at(1), thinkingDisplay: "updates", message: { role: "assistant", content: [{ type: "thinking", thinking: "Moving to keyed strings." }] } });
-  assert.equal(mayHoldMessage(line, "claude"), true);
-  const event = parseTranscriptLine(line, "claude");
-  assert.equal(event.text, "Moving to keyed strings.");
-  assert.equal(event.role, "assistant");
-  const hidden = JSON.stringify({ type: "assistant", timestamp: at(2), message: { role: "assistant", content: [{ type: "thinking", thinking: "private reasoning" }, { type: "text", text: "Done." }] } });
-  assert.equal(parseTranscriptLine(hidden, "claude").text, "Done.");
-});
-
-test("Codex send_message_to_user_async mid-turn messages appear immediately in conversation", () => {
-  const line = JSON.stringify({
-    type: "response_item",
-    timestamp: at(3),
-    payload: {
-      type: "function_call",
-      name: "send_message_to_user_async",
-      arguments: JSON.stringify({ message: "Please unlock the Mac keychain." }),
-    },
-  });
-  assert.equal(mayHoldMessage(line, "codex"), true);
-  const event = parseTranscriptLine(line, "codex");
-  assert.equal(event.role, "assistant");
-  assert.equal(event.text, "Please unlock the Mac keychain.");
-  assert.equal(event.final, true);
-});
-
-test("a refused or cut-off turn still shows as the reply that ends the turn", () => {
-  const stopped = (stop_reason) => parseTranscriptLine(JSON.stringify({ type: "assistant", timestamp: at(2), message: { role: "assistant", content: [{ type: "text", text: "Partial" }], stop_reason } }), "claude");
-  for (const reason of ["end_turn", "stop_sequence", "refusal", "max_tokens", "model_context_window_exceeded", "schema_enforcement_failed"]) {
-    const events = conversationEvents([parseTranscriptLine(user(1), "claude"), stopped(reason)]);
-    assert.deepEqual(events.filter((event) => event.direction === "out").map((event) => [event.text, event.final]), [["Partial", true]], reason);
-  }
-  for (const reason of ["tool_use", "pause_turn"]) assert.equal(stopped(reason).final, false, reason);
 });

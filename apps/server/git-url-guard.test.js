@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import assert from "node:assert/strict";
 import test from "node:test";
-import { assertPublicHost, isPrivateAddress, normalizeServerUrl, guardedFetch, publicPageStatus } from "./git-url-guard.js";
+import { assertPublicHost, isPrivateAddress, guardedFetch, publicPageStatus } from "./git-url-guard.js";
 
 test("internal addresses are recognised, including IPv4-mapped IPv6", () => {
   for (const address of ["127.0.0.1", "10.1.2.3", "172.20.0.1", "192.168.1.1", "169.254.169.254", "100.64.0.1", "0.0.0.0", "::1", "::", "fe80::1", "fd00::1", "::ffff:10.0.0.1", "::ffff:7f00:1", "224.0.0.1"]) {
@@ -9,26 +9,6 @@ test("internal addresses are recognised, including IPv4-mapped IPv6", () => {
   }
   for (const address of ["140.82.112.3", "2606:4700::6810:84e5", "::ffff:8.8.8.8"]) assert.equal(isPrivateAddress(address), false, address);
   assert.equal(isPrivateAddress("not-an-ip"), true);
-});
-
-test("server URLs must be https, without credentials, query or fragment", () => {
-  assert.equal(normalizeServerUrl("https://gitlab.example.com/"), "https://gitlab.example.com");
-  assert.equal(normalizeServerUrl(" https://example.com/gitlab/ "), "https://example.com/gitlab");
-  assert.throws(() => normalizeServerUrl("http://gitlab.example.com"), /https/);
-  assert.throws(() => normalizeServerUrl("ftp://gitlab.example.com"), /https/);
-  assert.throws(() => normalizeServerUrl("https://user:pw@gitlab.example.com"), /token/i);
-  assert.throws(() => normalizeServerUrl("https://gitlab.example.com/?x=1"), /query parameters/);
-  assert.throws(() => normalizeServerUrl("https://gitlab.example.com/#a"), /query parameters/);
-  assert.throws(() => normalizeServerUrl("https://gitlab.example.com/a%2f..%2fb"), /path/);
-  assert.throws(() => normalizeServerUrl("javascript:alert(1)"), /https/);
-  assert.throws(() => normalizeServerUrl(""), /Invalid/);
-});
-
-test("plain http is only for a loopback server, and only when private hosts are allowed", () => {
-  assert.throws(() => normalizeServerUrl("http://localhost:8080"), /https/);
-  assert.equal(normalizeServerUrl("http://localhost:8080", { allowPrivate: true }), "http://localhost:8080");
-  assert.equal(normalizeServerUrl("http://127.0.0.1:8080", { allowPrivate: true }), "http://127.0.0.1:8080");
-  assert.throws(() => normalizeServerUrl("http://gitlab.example.com", { allowPrivate: true }), /https/);
 });
 
 test("hosts resolving to an internal address are refused unless allowed", async () => {

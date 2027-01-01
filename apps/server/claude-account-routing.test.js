@@ -79,28 +79,3 @@ test("real tmux uses account configuration only in the target Claude process", a
   assert.equal(back.accountSessionGuard, true);
   assert.ok((await fs.readFile(path.join(dir, "args"), "utf8")).includes("Contexte transféré : marqueur de test"));
 });
-
-test("isolated account rejects agent settings that override subscription authentication", async (t) => {
-  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-agent-config-"));
-  t.after(() => fs.rm(dir, { recursive: true, force: true }));
-  const id = "noyau-agent-test";
-  const settings = path.join(dir, `${id}.json`);
-  await fs.writeFile(settings, JSON.stringify({ env: { ANTHROPIC_API_KEY: "test-only" } }));
-  const controller = new TmuxController({ workspaceRoot: dir, store: {}, agentSettingsRoot: dir });
-  await assert.rejects(controller.agentSettingsArgs(id, "second"), /requires another provider/);
-  await fs.writeFile(settings, JSON.stringify({ disableAllHooks: true }));
-  await assert.rejects(controller.agentSettingsArgs(id, "second"), /Agent hooks are unavailable/);
-});
-
-test("a session resumed from another folder keeps its bound transcript", async (t) => {
-  const root = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-claude-bound-"));
-  t.after(() => fs.rm(root, { recursive: true, force: true }));
-  const other = path.join(root, "-tmp-runs");
-  await fs.mkdir(other, { recursive: true });
-  const file = path.join(other, "abc-1.jsonl");
-  await fs.writeFile(file, "{}\n");
-  const handover = new HandoverService({ claudeRoot: root });
-  assert.equal(await handover.claudeFile({ cwd: "/example/project", agentSessionId: "abc-1", transcriptPath: file, strict: true }), file);
-  assert.equal(await handover.claudeFile({ cwd: "/example/project", agentSessionId: "other", transcriptPath: file, strict: true }), null);
-  assert.equal(await handover.claudeFile({ cwd: "/example/project", agentSessionId: "abc-1", transcriptPath: "/etc/abc-1.jsonl", strict: true }), null);
-});

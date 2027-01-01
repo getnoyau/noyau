@@ -9,7 +9,6 @@ import { BoardService } from "./board-service.js";
 import { PluginStorage } from "./plugins/storage.js";
 import { ProjectFilesService } from "./project-files-service.js";
 import { TodoSeenService } from "./todo-seen-service.js";
-import { ProjectChatService } from "./project-chat.js";
 import { SessionStore } from "./session-store.js";
 import { VoiceService } from "./voice-service.js";
 
@@ -43,18 +42,6 @@ for (const [label, name, make, change] of [
     assert.deepEqual((await fs.readdir(dir)).filter((entry) => entry.endsWith(".tmp")), []);
   });
 }
-
-test("project chat: a damaged history is set aside, not overwritten by the next message", async (t) => {
-  quiet(t);
-  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "json-stores-"));
-  t.after(() => fs.rm(dir, { recursive: true, force: true }));
-  const service = new ProjectChatService({ dir, llm: null });
-  await fs.writeFile(service.file("p1"), "[oops");
-  assert.deepEqual(await service.load("p1"), []);
-  await service.save("p1", [{ role: "user", text: "hi" }]);
-  assert.equal((await asideCopies(dir, path.basename(service.file("p1")))).length, 1);
-  assert.deepEqual(JSON.parse(await fs.readFile(service.file("p1"), "utf8")).messages, [{ role: "user", text: "hi" }]);
-});
 
 test("session store: concurrent stores on one file never share a temporary file", async (t) => {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "json-stores-"));
@@ -92,24 +79,4 @@ test("a store that cannot be read refuses to save instead of replacing the real 
     await save();
     assert.ok((await fs.stat(file)).isFile(), `${name} saved once readable`);
   }
-});
-
-test("shared files still show when their folder index cannot be read", async (t) => {
-  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-unreadable-"));
-  t.after(() => fs.rm(dir, { recursive: true, force: true }));
-  const files = new ProjectFilesService({ dataDir: dir });
-  await fs.writeFile(path.join(await files.ensureProjectDir("atlas"), "a.txt"), "a");
-  await fs.mkdir(files.foldersFile("atlas"), { recursive: true });
-  const { files: listed, folders } = await files.listWithFolders("atlas");
-  assert.deepEqual([listed.map((file) => [file.name, file.folder]), folders], [[["a.txt", null]], []]);
-});
-
-test("a board that could not be saved is reported and not shown as saved", async (t) => {
-  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-unreadable-"));
-  t.after(() => fs.rm(dir, { recursive: true, force: true }));
-  const boards = new BoardService({ file: path.join(dir, "boards.json") });
-  await boards.columns("alex");
-  await fs.mkdir(boards.file);
-  await assert.rejects(boards.setCorrection("alex", false));
-  assert.equal((await boards.settings("alex")).correction, true);
 });

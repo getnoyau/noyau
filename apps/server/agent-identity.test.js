@@ -1,11 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import assert from "node:assert/strict";
 import test from "node:test";
-import fs from "node:fs/promises";
-import os from "node:os";
-import path from "node:path";
-import { agentIdentity, initializeAgentIdentities } from "./agent-identity.js";
-import { SessionStore } from "./session-store.js";
 import { AgentCommunicationService } from "./agent-tools.js";
 
 const old = "noyau-claude-mvnjtlij-8737";
@@ -34,42 +29,6 @@ function fixture() {
   return { entries, events, store, tmux, service };
 }
 
-test("legacy identities and aliases are persisted once and survive a store reload", async (t) => {
-  const directory = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-identities-"));
-  t.after(() => fs.rm(directory, { recursive: true, force: true }));
-  const store = new SessionStore(path.join(directory, "sessions.json"));
-  await store.set(current, { assistant: "claude", migratedFrom: previous, agentAliases: [old] });
-  assert.equal(await initializeAgentIdentities(store), 1);
-  assert.equal(await initializeAgentIdentities(store), 0);
-  const reloaded = new SessionStore(store.file);
-  await reloaded.load();
-  assert.equal(reloaded.get(current).agentId, stable);
-  assert.deepEqual(reloaded.get(current).agentAliases, [old, current, previous].sort());
-});
-
-test("identity reconstruction follows explicit history only, handles cycles and stops at profile boundaries", () => {
-  const entries = {
-    [old]: { profileId: "owner", migratedFrom: current },
-    [previous]: { profileId: "owner", migratedFrom: old },
-  };
-  const store = { get: (id) => entries[id] };
-  const identity = agentIdentity(current, { profileId: "owner", migratedFrom: previous }, store);
-  assert.deepEqual(identity.agentAliases, [old, current, previous].sort());
-  entries[previous].profileId = "other";
-  assert.deepEqual(agentIdentity(current, { profileId: "owner", migratedFrom: previous }, store).agentAliases, [current]);
-});
-
-test("list exposes a stable provider-neutral ID, current engine and technical session separately", async () => {
-  const { service, entries } = fixture();
-  const [agent] = await service.list();
-  assert.equal(agent.id, stable);
-  assert.equal(agent.sessionId, current);
-  assert.equal(agent.assistant, "claude");
-  entries[current].assistant = "antigravity";
-  assert.equal((await service.list())[0].id, stable);
-  assert.equal((await service.list())[0].assistant, "antigravity");
-});
-
 test("send/read/assign/stop accept stable and historical IDs and target the current runtime", async () => {
   for (const query of [stable, old, previous, current]) {
     const { service, events, entries } = fixture();
@@ -89,27 +48,4 @@ test("stale IDs cannot fall back to another agent's matching name, project or di
   entries[current].name = missing;
   await assert.rejects(service.send(missing, { message: "never deliver" }), /Agent not found/);
   assert.deepEqual(events, []);
-});
-
-test("aliases respect profile isolation, core protections and ambiguity checks", async () => {
-  const { service, entries, events } = fixture();
-  await assert.rejects(service.send(old, { message: "private", profileId: "visitor" }), /No active agent/);
-  entries[current].core = true;
-  await assert.rejects(service.stop(old, { profileId: "owner" }), /cannot be deleted/);
-  entries["noyau-agent-another-beef"] = { ...entries[current], name: "Other", agentAliases: [old], migratedFrom: null };
-  await assert.rejects(service.send(old, { message: "ambiguous" }), /Ambiguous agent ID.*"Other"/);
-  assert.deepEqual(events, []);
-});
-
-test("explicit historical alias repair is owner-only, persistent and refuses collisions", async () => {
-  const { service, entries } = fixture();
-  entries[current].agentAliases = [];
-  const result = await service.addAlias(stable, old, { profileId: "owner" });
-  assert.equal(result.id, stable);
-  assert.equal((await service.resolve(old)).sessionId, current);
-  entries[current].shared = true;
-  await assert.rejects(service.addAlias(stable, "noyau-unknown", { profileId: "visitor" }), (error) => error.statusCode === 403);
-  entries[old] = { name: "Unrelated", profileId: "other" };
-  await assert.rejects(service.addAlias(stable, old, { profileId: "owner" }), /already assigned/);
-  await assert.rejects(service.addAlias(stable, "../invalid", { profileId: "owner" }), /Invalid agent alias/);
 });

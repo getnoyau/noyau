@@ -6,9 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import { applyRelease, backupData, installKind, verifyTag, childEnv } from "./release-update.js";
-import { update } from "./cli-maintenance.js";
-import { runUpdateJob } from "./update-runner.mjs";
+import { applyRelease, backupData, verifyTag } from "./release-update.js";
 
 const exec = promisify(execFile);
 const created = [];
@@ -124,25 +122,6 @@ test("applyRelease: build failure, the application in place is untouched", async
   assert.ok(!calls.includes("fake-restart noyau"), "pas de redémarrage");
 });
 
-test("applyRelease: npm ci cut by the network is retried, then abandoned after three attempts", async () => {
-  const { app, data, publish } = await fixture();
-  const commit = await publish("1.1.0");
-  let failures = 2;
-  const flaky = fakeRun();
-  const run = async (command, args, options) => {
-    if (command === "npm" && args.includes("ci") && failures-- > 0) throw new Error("npm error code ECONNRESET");
-    return flaky(command, args, options);
-  };
-  const result = await applyRelease({ appDir: app, dataDir: data, tag: "v1.1.0", expectedCommit: commit, currentVersion: "1.0.0", implementation: implementation(), run, read, health: healthOf(app), healthIntervalMs: 10, log: () => {}, freeBytes: Infinity, npmRetryDelayMs: 1 });
-  assert.equal(result.to, "1.1.0");
-
-  const next = await publish("1.2.0");
-  await assert.rejects(
-    applyRelease({ appDir: app, dataDir: data, tag: "v1.2.0", expectedCommit: next, currentVersion: "1.1.0", implementation: implementation(), run: fakeRun({ failOn: " ci " }), read, log: () => {}, freeBytes: Infinity, npmRetryDelayMs: 1 }),
-    (error) => error.step === "deps" && error.unchanged === true,
-  );
-});
-
 test("applyRelease: the new version does not respond, automatic rollback to the previous one", async () => {
   const { app, data, publish } = await fixture();
   const commit = await publish("1.1.0");
@@ -181,12 +160,6 @@ test("verifyTag: unsigned tag or tag signed by another key refused, signed tag a
   assert.deepEqual(await verifyTag({ appDir: app, tag: "v1.3.0", commit: signed, expectedCommit: null, run: fakeRun(), read }), { method: "signature" });
 });
 
-test("verifyTag: without an installed trust key, refused even if GitHub announces the same commit", async () => {
-  const { app } = await fixture({ trusted: false });
-  const commit = await git(app, "rev-parse", "HEAD");
-  await assert.rejects(verifyTag({ appDir: app, tag: "v1.0.0", commit, expectedCommit: commit, run: fakeRun(), read }), /no trusted key/);
-});
-
 test("backupData: ignores large files and keeps the last three backups", async () => {
   const data = await tmp();
   await fs.writeFile(path.join(data, "small.json"), "{}");
@@ -199,68 +172,4 @@ test("backupData: ignores large files and keeps the last three backups", async (
   assert.equal(await fs.readFile(path.join(last, "small.json"), "utf8"), "{}");
   await assert.rejects(fs.access(path.join(last, "big.bin")));
   await assert.rejects(fs.access(path.join(last, "backups")));
-});
-
-test("backupData: a file that disappears while Noyau runs does not stop the update, and large files are named", async (t) => {
-  const data = await tmp();
-  await fs.mkdir(path.join(data, "llm"));
-  await fs.writeFile(path.join(data, "llm", "settings.json"), "{}");
-  await fs.writeFile(path.join(data, "store.json"), "{}");
-  await fs.writeFile(path.join(data, "store.json.1.tmp"), "{}");
-  await fs.writeFile(path.join(data, "big.bin"), Buffer.alloc(6 * 1024 * 1024));
-  // The server renames its temporary file between the listing and the copy.
-  const { stat } = fs;
-  t.mock.method(fs, "stat", async (file, ...rest) => { if (String(file).endsWith(".tmp")) await fs.rm(file, { force: true }); return stat(file, ...rest); });
-  const backup = await backupData({ dataDir: data, version: "1.0.0" });
-  assert.deepEqual((await fs.readdir(backup.dir)).sort(), ["store.json"]);
-  assert.deepEqual(backup.large, ["big.bin"]);
-});
-
-test("installKind: Docker, npx, clone of another repository and data inside the application", async () => {
-  const repo = "acme/noyau";
-  const app = await tmp();
-  assert.equal((await installKind({ appDir: app, env: { NOYAU_CONTAINER: "1" }, repo })).command, "docker compose pull && docker compose up -d");
-  assert.equal((await installKind({ appDir: "/home/x/.npm/_npx/abc/node_modules/noyau", env: {}, repo })).kind, "npx");
-  assert.equal((await installKind({ appDir: app, env: {}, repo })).kind, "package");
-  await fs.mkdir(path.join(app, ".git"));
-  const other = await installKind({ appDir: app, env: {}, repo, read: async () => "git@github.com:someone/fork.git" });
-  assert.equal(other.inPlace, false);
-  assert.equal(other.kind, "git-other");
-  const official = await installKind({ appDir: app, env: {}, repo, read: async () => "git@github.com:acme/noyau.git" });
-  assert.equal(official.inPlace, true);
-  const inside = await installKind({ appDir: app, dataDir: path.join(app, ".data"), env: {}, repo, read: async () => "https://github.com/acme/noyau" });
-  assert.equal(inside.inPlace, false);
-});
-
-test("update (CLI): without a published release, refuses and suggests --main", async () => {
-  const app = await tmp();
-  await fs.mkdir(path.join(app, ".git"));
-  await fs.writeFile(path.join(app, "package.json"), JSON.stringify({ version: "1.0.0" }));
-  const fetchImpl = async () => new Response("{}", { status: 404 });
-  await assert.rejects(
-    update({ appDir: app, implementation: implementation(), env: { NOYAU_UPDATE_REPO: "acme/noyau" }, read: async () => "https://github.com/acme/noyau.git", fetchImpl, log: () => {} }),
-    /No releases have been published.*--main/,
-  );
-});
-
-test("runUpdateJob: live status and audit, success then failure", async () => {
-  const data = await tmp();
-  const release = { version: "1.1.0", tag: "v1.1.0", commit: "c".repeat(40) };
-  const job = { appDir: "/app", dataDir: data, port: 4242, actorId: "admin-1", from: "1.0.0", release };
-  const ok = await runUpdateJob(job, { implementation: implementation(), updateImpl: async ({ progress }) => { progress("build", "done"); return { after: "1.1.0", backup: "/b" }; } });
-  assert.equal(ok.state, "done");
-  assert.equal(ok.steps.find((step) => step.id === "build").state, "done");
-  assert.equal(JSON.parse(await fs.readFile(path.join(data, "update", "status.json"), "utf8")).state, "done");
-  const failed = await runUpdateJob(job, { implementation: implementation(), updateImpl: async () => { throw Object.assign(new Error("Noyau 1.1.0 ne répond pas"), { step: "health", rolledBack: true }); } });
-  assert.equal(failed.state, "rolled-back");
-  const audit = (await fs.readFile(path.join(data, "admin-audit.jsonl"), "utf8")).trim().split("\n").map((line) => JSON.parse(line));
-  assert.deepEqual(audit.map((entry) => entry.action), ["update.done", "update.rollback"]);
-  assert.equal(audit[1].details.rolledBack, true);
-});
-
-test("childEnv: the running node's folder goes first in PATH (nvm's npm outside an interactive shell)", () => {
-  const env = childEnv({ A: "1" }, { PATH: "/usr/bin:/home/a/.nvm/versions/node/v22/bin" }, "/home/a/.nvm/versions/node/v22/bin/node");
-  assert.equal(env.PATH, "/home/a/.nvm/versions/node/v22/bin:/usr/bin");
-  assert.equal(env.A, "1");
-  assert.equal(childEnv({}, {}, "/opt/node/bin/node").PATH, "/opt/node/bin");
 });

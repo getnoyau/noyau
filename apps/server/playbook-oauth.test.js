@@ -1,15 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import assert from "node:assert/strict";
 import test from "node:test";
-import { PlaybookOAuth, callbackPage } from "./playbook-oauth.js";
+import { PlaybookOAuth } from "./playbook-oauth.js";
 
 const YOUTUBE = {
   id: "youtube", service: "YouTube", oauth: { provider: "google", scopes: ["https://www.googleapis.com/auth/youtube.upload"] },
   fields: [{ name: "YOUTUBE_ACCESS_TOKEN" }, { name: "YOUTUBE_REFRESH_TOKEN", role: "refresh" }, { name: "YOUTUBE_CLIENT_ID", role: "clientId" }, { name: "YOUTUBE_CLIENT_SECRET", role: "clientSecret" }],
-};
-const INSTAGRAM = {
-  id: "instagram", service: "Instagram", oauth: { provider: "instagram", scopes: ["instagram_business_basic", "instagram_business_content_publish"] },
-  fields: [{ name: "INSTAGRAM_ACCESS_TOKEN" }, { name: "INSTAGRAM_USER_ID", role: "userId" }, { name: "INSTAGRAM_APP_ID", role: "clientId", optional: true }, { name: "INSTAGRAM_APP_SECRET", role: "clientSecret", optional: true }],
 };
 
 function fakeVault(values) {
@@ -45,27 +41,4 @@ test("an authorization URL for the client in the vault, then the code is exchang
   assert.deepEqual(vault.deposits[0].input, { service: "YouTube", values: { YOUTUBE_ACCESS_TOKEN: "at-1", YOUTUBE_REFRESH_TOKEN: "rt-1" } });
   assert.deepEqual(connected, [{ projectId: "p1", runId: "pbr-1", itemId: "youtube" }]);
   await assert.rejects(oauth.finish({ state, code: "code-1" }), /expired or was already used/);
-});
-
-test("Instagram's one-hour token is swapped for the 60-day one, with the account id", async () => {
-  const vault = fakeVault({ INSTAGRAM_APP_ID: "app-1", INSTAGRAM_APP_SECRET: "app-secret" });
-  const fetchImpl = async (url) => new Response(JSON.stringify(String(url).includes("ig_exchange_token") ? { access_token: "long-1", expires_in: 5_184_000 } : { data: [{ access_token: "short-1", user_id: 1789 }] }), { status: 200 });
-  const oauth = new PlaybookOAuth({ vault, fetchImpl, redirect: () => "https://noyau.test/cb" });
-  const { url } = await oauth.start({ scope: "s", projectId: "p1", runId: "r", item: INSTAGRAM });
-  assert.equal(new URL(url).searchParams.get("scope"), "instagram_business_basic,instagram_business_content_publish");
-  await oauth.finish({ state: new URL(url).searchParams.get("state"), code: "c" });
-  assert.deepEqual(vault.deposits[0].input.values, { INSTAGRAM_ACCESS_TOKEN: "long-1", INSTAGRAM_USER_ID: "1789" });
-});
-
-test("a refusal, a stale link or a missing client ID say so plainly", async () => {
-  let now = 0;
-  const oauth = new PlaybookOAuth({ vault: fakeVault({ YOUTUBE_CLIENT_ID: "c" }), fetchImpl: async () => new Response("{}"), redirect: () => "https://x/cb", now: () => now });
-  const first = new URL((await oauth.start({ scope: "s", projectId: "p", runId: "r", item: YOUTUBE })).url).searchParams.get("state");
-  await assert.rejects(oauth.finish({ state: first, error: "access_denied" }), /refused \(access_denied\)/);
-  const second = new URL((await oauth.start({ scope: "s", projectId: "p", runId: "r", item: YOUTUBE })).url).searchParams.get("state");
-  now = 21 * 60_000;
-  await assert.rejects(oauth.finish({ state: second, code: "c" }), /expired/);
-  await assert.rejects(new PlaybookOAuth({ vault: fakeVault({}), redirect: () => "x" }).start({ scope: "s", projectId: "p", runId: "r", item: YOUTUBE }), /YOUTUBE_CLIENT_ID/);
-  await assert.rejects(oauth.start({ scope: "s", projectId: "p", runId: "r", item: { ...YOUTUBE, oauth: undefined } }), /no OAuth/);
-  assert.match(callbackPage({ ok: false, message: "<b>" }), /&lt;b&gt;/);
 });

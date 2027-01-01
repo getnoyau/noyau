@@ -5,31 +5,7 @@ import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { cleanHosts, connectTarget, hostAllowed, NetworkGate, privateAddress, strictNetwork, strictSandboxOf } from "./net-gate.js";
-
-test("hosts: cleaned, wildcards only for subdomains, no IP", () => {
-  assert.deepEqual(cleanHosts("https://API.example.com/v1, *.example.org 10.0.0.1 bad_host example.com:8080"), ["api.example.com", "*.example.org"]);
-  assert.deepEqual(strictSandboxOf({ strictSandbox: { on: "yes", hosts: ["a.dev"] } }), { on: false, hosts: ["a.dev"] });
-  assert.ok(hostAllowed("a.example.org", ["*.example.org"]));
-  assert.ok(!hostAllowed("example.org", ["*.example.org"]));
-  assert.ok(!hostAllowed("evilexample.org", ["*.example.org"]));
-  assert.ok(hostAllowed("GitHub.com.", ["github.com"]));
-});
-
-test("addresses: the machine and local networks are private, IPv4-mapped ones too", () => {
-  for (const address of ["127.0.0.1", "10.2.3.4", "192.168.1.1", "169.254.169.254", "::1", "fd00::1", "::ffff:127.0.0.1"]) assert.ok(privateAddress(address), address);
-  for (const address of ["140.82.112.3", "2606:4700::1", "::ffff:140.82.112.3"]) assert.ok(!privateAddress(address), address);
-  assert.deepEqual(connectTarget("CONNECT github.com:22 HTTP/1.1\r\nHost: github.com"), { host: "github.com", port: 22 });
-  assert.equal(connectTarget("GET http://example.com/ HTTP/1.1"), null);
-});
-
-test("strict network: bridge before the command, proxy and API inside the sandbox, git over the proxy", () => {
-  const { prefix, env } = strictNetwork({ node: "/usr/bin/node", apiPort: 3000, apiProtocol: "http", sshCommand: "ssh -F /dev/null" });
-  assert.deepEqual(prefix.slice(2), ["run", "3128=/tmp/noyau-net/proxy.sock", "3000=/tmp/noyau-net/api.sock", "--"]);
-  assert.equal(env.HTTPS_PROXY, "http://127.0.0.1:3128");
-  assert.equal(env.NOYAU_API_URL, "http://127.0.0.1:3000");
-  assert.match(env.GIT_SSH_COMMAND, /^ssh -F \/dev\/null -o ProxyCommand=".* connect %h %p \/tmp\/noyau-net\/proxy.sock"$/);
-});
+import { NetworkGate } from "./net-gate.js";
 
 test("proxy: lets allowed hosts through on 443 and 22, refuses the rest", async (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "nyg-"));

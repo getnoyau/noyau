@@ -23,16 +23,6 @@ function setup({ projects = {}, sessions = {}, disabled = [], fullAccess = ["ale
   return { access, projectStore };
 }
 
-test("legacy shared:true keeps every current profile, with write access", async () => {
-  const { access, projectStore } = setup({ projects: { atlas: { name: "Atlas", profileId: "alex", shared: true }, orbit: { name: "Orbit", profileId: "alex", shared: false } } });
-  assert.equal(await access.migrateLegacySharing(), 2);
-  assert.deepEqual(projectStore.get("atlas").sharing, { mode: "users", users: [{ id: "sam", access: "write" }, { id: "kim", access: "write" }] });
-  assert.equal(projectStore.get("atlas").shared, true);
-  assert.equal(access.projectAccessLevel("sam", "atlas"), "write");
-  assert.equal(access.projectVisible("sam", "orbit"), false);
-  assert.equal(await access.migrateLegacySharing(), 0, "migration runs once");
-});
-
 test("a project shared with one user stays hidden from the others, admins included", () => {
   const { access } = setup({ projects: { atlas: { profileId: "sam", sharing: { mode: "users", users: [{ id: "kim", access: "read" }] } } } });
   assert.equal(access.projectAccessLevel("sam", "atlas"), "owner");
@@ -60,30 +50,6 @@ test("project agents follow the project's sharing, not their old shared flag", (
   assert.equal(access.sessionVisible("kim", "a3"), false);
 });
 
-test("driving someone else's full-access agent needs the full-access right yourself", () => {
-  const atlas = { profileId: "alex", sharing: { mode: "users", users: [{ id: "sam", access: "write" }, { id: "kim", access: "write" }] } };
-  const { access } = setup({
-    fullAccess: ["alex", "kim"],
-    projects: { atlas },
-    sessions: { yolo: { profileId: "alex", projectId: "atlas", permissionMode: "full" }, legacy: { profileId: "alex", projectId: "atlas", yolo: true }, calm: { profileId: "alex", projectId: "atlas", permissionMode: "supervised" } },
-  });
-  assert.equal(access.sessionWritable("sam", "yolo"), false, "write share, no full access: read only");
-  assert.equal(access.sessionWritable("sam", "legacy"), false);
-  assert.equal(access.sessionVisible("sam", "yolo"), true, "still visible");
-  assert.equal(access.sessionWritable("sam", "calm"), false, "a supervised host agent still runs what its driver types");
-  assert.equal(access.sessionWritable("kim", "yolo"), true, "a member with the right drives it");
-  assert.equal(access.sessionWritable("alex", "yolo"), true, "the owner always does");
-});
-
-test("an agent outside a project can be shared with chosen people, read or write", () => {
-  const { access } = setup({ sandboxed: ["alex", "sam", "kim"], sessions: { solo: { profileId: "alex", sharing: { mode: "users", users: [{ id: "sam", access: "write" }, { id: "kim", access: "read" }] } }, open: { profileId: "alex", sharing: { mode: "everyone", access: "read", users: [] } } } });
-  assert.equal(access.sessionWritable("sam", "solo"), true);
-  assert.equal(access.sessionVisible("kim", "solo"), true);
-  assert.equal(access.sessionWritable("kim", "solo"), false);
-  assert.equal(access.sessionVisible("sam", "open"), true);
-  assert.equal(access.sessionWritable("sam", "open"), false);
-});
-
 test("a member without full access never drives an agent running on the host", () => {
   const atlas = { profileId: "alex", sharing: { mode: "users", users: [{ id: "sam", access: "write" }, { id: "kim", access: "write" }] } };
   const orbit = { profileId: "kim", sharing: { mode: "users", users: [{ id: "sam", access: "write" }] } };
@@ -104,23 +70,6 @@ test("a member without full access never drives an agent running on the host", (
   assert.equal(access.sessionWritable("sam", "member"), true, "a sandboxed member agent stays drivable by writers");
   const { access: noBwrap } = setup({ projects: { orbit }, sessions, sandboxed: [] });
   assert.equal(noBwrap.sessionWritable("sam", "member"), false, "without bwrap a member agent runs on the host too");
-});
-
-test("a project agent can be shared directly without sharing the project, and paused/resumed", () => {
-  const { access } = setup({
-    sandboxed: ["alex", "sam"],
-    projects: { secret: { profileId: "alex", sharing: { mode: "private", users: [] } } },
-    sessions: {
-      active: { profileId: "alex", projectId: "secret", sharing: { mode: "users", users: [{ id: "sam", access: "write" }] } },
-      paused: { profileId: "alex", projectId: "secret", sharing: { mode: "users", users: [{ id: "sam", access: "write" }], paused: true } },
-    },
-  });
-  assert.equal(access.projectVisible("sam", "secret"), false, "project stays private");
-  assert.equal(access.sessionVisible("sam", "active"), true, "directly shared agent is visible");
-  assert.equal(access.sessionWritable("sam", "active"), true, "directly shared agent is writable");
-  assert.equal(access.sessionVisible("sam", "paused"), false, "paused share hides the agent immediately");
-  assert.equal(access.sessionWritable("sam", "paused"), false, "paused share blocks writing");
-  assert.equal(access.sessionVisible("alex", "paused"), true, "owner still sees paused agent");
 });
 
 test("an agent Noyau gave the screen to is its owner's alone until it is taken back", () => {

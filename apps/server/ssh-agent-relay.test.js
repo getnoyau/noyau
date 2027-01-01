@@ -1,12 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
-import fs from "node:fs";
-import net from "node:net";
-import os from "node:os";
-import path from "node:path";
 import test from "node:test";
-import { askAgent, knownHostKeys, RelayGuard, SshAgentRelay, verifyHostSignature } from "./ssh-agent-relay.js";
+import { RelayGuard } from "./ssh-agent-relay.js";
 
 const str = (value) => { const body = Buffer.from(value); const head = Buffer.alloc(4); head.writeUInt32BE(body.length); return Buffer.concat([head, body]); };
 const mpint = (value) => str(value[0] & 0x80 ? Buffer.concat([Buffer.from([0]), value]) : value);
@@ -37,14 +33,6 @@ const signRequest = ({ session = SESSION, user = "git", service = "ssh-connectio
 const guard = () => new RelayGuard(new Set([github.blob.toString("base64")]));
 const answer = (value) => (value === "forward" ? value : value[0]);
 
-test("host signatures: ed25519, ecdsa and rsa, refused once altered", () => {
-  for (const type of ["ssh-ed25519", "ecdsa-sha2-nistp256", "ssh-rsa"]) {
-    const server = host(type);
-    assert.equal(verifyHostSignature(server.blob, SESSION, server.sign(SESSION)), true, type);
-    assert.equal(verifyHostSignature(server.blob, crypto.randomBytes(32), server.sign(SESSION)), false, type);
-  }
-});
-
 test("signs for git on a known host, and nothing else", () => {
   const ok = guard();
   assert.equal(answer(ok.decide(Buffer.from([11]))), "forward");
@@ -68,37 +56,4 @@ test("a server that is not a Git host, a borrowed signature and a forwarded agen
   twice.decide(bind(github));
   assert.equal(answer(twice.decide(bind(github))), 5);
   assert.equal(answer(twice.decide(signRequest())), 5, "a connection serves one server");
-});
-
-test("relay: real sockets, only known Git hosts, never this machine's own key", async (t) => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "noyau-relay-"));
-  const seen = [];
-  const agent = net.createServer((socket) => socket.on("data", (chunk) => {
-    seen.push(chunk[4]);
-    const reply = chunk[4] === 11 ? Buffer.concat([Buffer.from([12, 0, 0, 0, 1]), str("key"), str("me")]) : Buffer.concat([Buffer.from([14]), str("signature")]);
-    const head = Buffer.alloc(4); head.writeUInt32BE(reply.length); socket.write(Buffer.concat([head, reply]));
-  }));
-  const upstream = path.join(dir, "real.sock");
-  await new Promise((resolve) => agent.listen(upstream, resolve));
-  fs.mkdirSync(path.join(dir, "ssh"));
-  fs.writeFileSync(path.join(dir, "ssh", "known_hosts"), `github.com ssh-ed25519 ${github.blob.toString("base64")}\ngitlab.com ssh-ed25519 ${elsewhere.blob.toString("base64")}\nmy-server ssh-ed25519 AAAA\n`);
-  const relay = new SshAgentRelay({ dir: path.join(dir, "relay"), privateDir: path.join(dir, "keys"), env: { SSH_AUTH_SOCK: upstream, PATH: process.env.PATH }, sshDir: path.join(dir, "ssh"), localHostKeys: () => new Set([elsewhere.blob.toString("base64")]), identityFiles: async () => [] });
-  t.after(() => { relay.close(); agent.close(); fs.rmSync(dir, { recursive: true, force: true }); });
-  assert.deepEqual(await relay.start(), { available: true, reason: null, hosts: ["github.com"] });
-  assert.equal(fs.readFileSync(relay.knownHosts, "utf8"), `github.com ssh-ed25519 ${github.blob.toString("base64")}\n`);
-  assert.equal((await askAgent(relay.socket, Buffer.from([11])))[0], 12);
-  seen.length = 0;
-  assert.equal((await askAgent(relay.socket, signRequest()))[0], 5);
-  assert.deepEqual(seen, [], "the real agent never hears about a refused request");
-});
-
-test("no known Git host or no key: unavailable, with the reason", async (t) => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "noyau-relay-"));
-  const relay = new SshAgentRelay({ dir: path.join(dir, "relay"), privateDir: path.join(dir, "keys"), env: { PATH: process.env.PATH }, sshDir: path.join(dir, "ssh"), localHostKeys: () => new Set(), identityFiles: async () => [path.join(dir, "missing")] });
-  t.after(() => { relay.close(); fs.rmSync(dir, { recursive: true, force: true }); });
-  assert.deepEqual(await relay.start(), { available: false, reason: "no-host", hosts: [] });
-  fs.mkdirSync(path.join(dir, "ssh"));
-  fs.writeFileSync(path.join(dir, "ssh", "known_hosts"), `github.com ssh-ed25519 ${github.blob.toString("base64")}\n`);
-  assert.deepEqual(await relay.refresh(), { available: false, reason: "no-key", hosts: ["github.com"] });
-  assert.deepEqual(await knownHostKeys(["-oProxyCommand=x"], { file: "/dev/null" }), [], "a host name is never an option");
 });

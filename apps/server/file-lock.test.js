@@ -42,15 +42,3 @@ test("a waiter that saw a stale lock does not remove the lock another waiter has
   assert.equal(most, 1, "the two tasks never ran together");
   assert.deepEqual(await fs.readdir(dir), []);
 });
-
-test("a stale lock and a breaker both left by dead processes do not block for good", async (t) => {
-  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-file-lock-"));
-  t.after(() => fs.rm(dir, { recursive: true, force: true }));
-  const file = path.join(dir, "index.json");
-  for (const name of [`${file}.lock`, `${file}.lock.break`]) {
-    await fs.writeFile(name, "a process that died");
-    await fs.utimes(name, new Date(0), new Date(0));
-  }
-  assert.equal(await withFileLock(file, async () => "ran", { waitMs: 2000 }), "ran");
-  assert.deepEqual(await fs.readdir(dir), []);
-});

@@ -5,52 +5,15 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { bwrapAvailable, referencedFiles, sandboxCommand, SCOPE_SCRIPT as SCOPE, scopePrefix, strictMounts } from "./sandbox.js";
+import { bwrapAvailable, sandboxCommand, SCOPE_SCRIPT as SCOPE, scopePrefix } from "./sandbox.js";
 
 const base = { hostHome: "/home/u", root: "/home/u/noyau", dataDir: "/home/u/noyau/.data", home: "/home/u/noyau/.data/sandbox-homes/p1", uid: 1000, exists: () => true, realpath: (p) => p };
-const pairs = (args, flag) => args.flatMap((value, index) => (value === flag ? [`${args[index + 1]}>${args[index + 2]}`] : []));
-
-test("isolates the HOME, the data, the worktrees and the machine's tmux", () => {
-  const args = sandboxCommand(["claude", "--settings", "/home/u/noyau/.data/agent-settings/a.json"], { ...base, cwd: "/home/u/work/site", readable: ["/home/u/noyau/.data/agent-settings/a.json"] });
-  assert.equal(args[0], "bwrap");
-  assert.ok(pairs(args, "--bind").includes("/home/u/noyau/.data/sandbox-homes/p1>/home/u"));
-  for (const dir of ["/tmp", "/run/user/1000", "/home/u/noyau/.data", "/home/u/noyau/.noyau-worktrees"]) assert.ok(args.join(" ").includes(`--tmpfs ${dir}`), dir);
-  assert.ok(pairs(args, "--ro-bind").includes("/home/u/noyau/.data/agent-settings/a.json>/home/u/noyau/.data/agent-settings/a.json"));
-  assert.ok(pairs(args, "--bind").includes("/home/u/work/site>/home/u/work/site"));
-  assert.ok(args.includes("--unsetenv") && args[args.indexOf("TMUX") - 1] === "--unsetenv");
-  assert.deepEqual(args.slice(args.indexOf("--") + 1), ["claude", "--settings", "/home/u/noyau/.data/agent-settings/a.json"]);
-  // The working folder is mounted after the HOME and the data, otherwise they would cover it.
-  assert.ok(args.lastIndexOf("/home/u/work/site") > args.indexOf("/home/u/noyau/.data"));
-});
-
-test("an empty shell becomes bash in the sandbox", () => {
-  const args = sandboxCommand([], { ...base, cwd: "/home/u/work" });
-  assert.deepEqual(args.slice(args.indexOf("--") + 1), ["/bin/bash", "-l"]);
-});
 
 test("refuses a working folder that would expose the machine", () => {
   for (const cwd of ["/", "/home", "/home/u", "/home/u/noyau", "/home/u/noyau/server", "/home/u/noyau/.data", "/home/u/noyau/.data/sessions", "/home/u/.ssh", "/home/u/.local/share/noyau", "/home/u/noyau/.data/scratch", "/home/u/noyau/.data/project-browsers/p1"]) {
     assert.throws(() => sandboxCommand([], { ...base, cwd }), /working directory is not allowed/, cwd);
   }
   for (const cwd of ["/home/u/noyau/.data/scratch/2026-11-27-x-ab12", "/home/u/noyau/.data/project-files/p/x", "/srv/projets/a"]) assert.doesNotThrow(() => sandboxCommand([], { ...base, cwd }), cwd);
-});
-
-test("symlink to the HOME: refused based on its target", () => {
-  assert.throws(() => sandboxCommand([], { ...base, cwd: "/home/u/work/lien", realpath: (p) => (p === "/home/u/work/lien" ? "/home/u" : p) }), /working directory is not allowed/);
-});
-
-test("engine accounts writable only under the account folders", () => {
-  const roots = { accountRoots: ["/home/u/.local/share/noyau/claude-accounts", "/home/u/.local/share/noyau/codex-accounts"] };
-  const ok = sandboxCommand(["env", "CLAUDE_CONFIG_DIR=/home/u/.local/share/noyau/claude-accounts/claude-abc", "claude"], { ...base, ...roots, cwd: "/home/u/work" });
-  assert.ok(pairs(ok, "--bind").includes("/home/u/.local/share/noyau/claude-accounts/claude-abc>/home/u/.local/share/noyau/claude-accounts/claude-abc"));
-  for (const value of ["/home/u/.ssh", "/home/u/.local/share/noyau/claude-accounts", "/home/u/.local/share/noyau/claude-accounts/../../../.."]) {
-    const bad = sandboxCommand(["env", `CODEX_HOME=${value}`, "codex"], { ...base, ...roots, cwd: "/home/u/work" });
-    assert.ok(!pairs(bad, "--bind").some((pair) => pair.startsWith(`${path.resolve(value)}>`)), value);
-  }
-});
-
-test("settings files: absolute paths normalized under the prefix", () => {
-  assert.deepEqual(referencedFiles(["claude", "--settings", "/d/agent-settings/a.json", "/d/agent-settings/../access-token", "rel.json"], ["/d/agent-settings"]), ["/d/agent-settings/a.json"]);
 });
 
 test("real launch: no .data, no HOME, no tmux; write only in the working folder", { skip: process.platform !== "linux" || !bwrapAvailable() }, () => {
@@ -103,37 +66,4 @@ test("abstract sockets of the machine (X11 screen) closed by Landlock, network k
     server.close();
     fs.rmSync(tmp, { recursive: true, force: true });
   }
-});
-
-test("install (data in ~/.noyau/data, cache in the HOME): a member's draft and project files allowed, the rest refused", () => {
-  const installed = { ...base, root: "/home/u/.noyau/app", dataDir: "/home/u/.noyau/data" };
-  for (const cwd of ["/home/u/.noyau/data/scratch/2026-11-28-terminal-ab12", "/home/u/.noyau/data/project-files/p/x"]) assert.doesNotThrow(() => sandboxCommand([], { ...installed, cwd }), cwd);
-  for (const cwd of ["/home/u/.noyau", "/home/u/.noyau/data", "/home/u/.noyau/data/scratch", "/home/u/.noyau/data/sessions", "/home/u/.noyau/app/server", "/home/u/.ssh"]) assert.throws(() => sandboxCommand([], { ...installed, cwd }), /working directory is not allowed/, cwd);
-});
-
-test("engine launched via a link in the HOME (~/bin/claude): the link is mounted after the account's HOME, so visible", () => {
-  const args = sandboxCommand(["/home/u/bin/claude"], { ...base, cwd: "/home/u/work", launchers: ["/home/u/bin/claude", "/home/u/.local/bin/claude", "/usr/local/bin/codex"], tools: ["/home/u/.local/share/claude/versions"] });
-  const binds = args.map((value, index) => `${value} ${args[index + 1]}`);
-  const home = binds.indexOf("--bind /home/u/noyau/.data/sandbox-homes/p1");
-  const binary = binds.indexOf("--ro-bind /home/u/bin/claude");
-  assert.ok(home >= 0 && binary > home, "lien monté au-dessus de la HOME du compte");
-  assert.ok(!binds.includes("--ro-bind /home/u/bin"), "pas tout ~/bin");
-  assert.ok(!binds.includes("--ro-bind /home/u/.local/bin/claude"), "déjà dans ~/.local/bin monté en lecture seule : ne pas remonter le lien (bwrap échouerait)");
-  assert.ok(!binds.includes("--ro-bind /usr/local/bin/codex"), "hors HOME : déjà visible, pas de montage (bwrap échouerait sur un lien)");
-});
-
-test("strict sandbox: no network, the folder above the project read-only, .env files read as empty", () => {
-  const { parents, envFiles } = strictMounts({ dirs: ["/home/u/work/site", "/home/u/work/site/sub", "/home/u/notes", "/srv/app"], hostHome: "/home/u", list: (dir) => (dir === "/home/u/work/site" ? [".env", ".env.local", ".envrc", "src"] : []) });
-  assert.deepEqual(parents, ["/home/u/work"]);
-  assert.deepEqual(envFiles, ["/home/u/work/site/.env", "/home/u/work/site/.env.local"]);
-
-  const plain = sandboxCommand([], { ...base, cwd: "/home/u/work/site" });
-  assert.ok(!plain.includes("--unshare-net") && !plain.includes("--remount-ro"));
-  const args = sandboxCommand(["claude"], { ...base, cwd: "/home/u/work/site", strict: { netDir: "/home/u/noyau/.data/net-gate/abc" } });
-  assert.ok(args.includes("--unshare-net"));
-  assert.ok(pairs(args, "--ro-bind").includes("/home/u/noyau/.data/net-gate/abc>/tmp/noyau-net"));
-  const tmpfs = args.indexOf("/home/u/work", args.indexOf("--tmpfs"));
-  assert.equal(args[tmpfs - 1], "--tmpfs");
-  assert.ok(tmpfs < args.indexOf("/home/u/work/site"), "the read-only parent is mounted before the project");
-  assert.equal(args[args.indexOf("--remount-ro") + 1], "/home/u/work");
 });

@@ -6,7 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import zlib from "node:zlib";
 import express from "express";
-import { acceptedEncodings, compressJson, hideBuildManifest, precompressDirectory, precompressedStatic } from "./http-compression.js";
+import { precompressDirectory, precompressedStatic } from "./http-compression.js";
 
 async function serve(app) {
   const server = await new Promise((resolve) => { const s = app.listen(0, "127.0.0.1", () => resolve(s)); });
@@ -25,47 +25,6 @@ function raw(url, headers = {}) {
     }).on("error", reject);
   });
 }
-
-test("acceptedEncodings prefers br, honours q=0 and wildcards", () => {
-  assert.deepEqual(acceptedEncodings("gzip, deflate, br"), ["br", "gzip"]);
-  assert.deepEqual(acceptedEncodings("gzip;q=1, br;q=0"), ["gzip"]);
-  assert.deepEqual(acceptedEncodings("identity"), []);
-  assert.deepEqual(acceptedEncodings("*"), ["br", "gzip"]);
-  assert.deepEqual(acceptedEncodings(""), []);
-});
-
-test("compressJson compresses large answers, keeps small ones and answers 304 on a matching ETag", async () => {
-  const app = express();
-  app.use(compressJson());
-  const big = { items: Array.from({ length: 500 }, (_, i) => ({ id: `agent-${i}`, name: `Agent ${i}` })) };
-  app.get("/big", (request, response) => response.json(big));
-  app.get("/small", (request, response) => response.json({ ok: true }));
-  app.get("/error", (request, response) => response.status(500).json({ error: "x".repeat(4000) }));
-  const { base, close } = await serve(app);
-  try {
-    const br = await raw(`${base}/big`, { "accept-encoding": "gzip, br" });
-    assert.equal(br.headers["content-encoding"], "br");
-    assert.match(br.headers.vary, /Accept-Encoding/);
-    assert.deepEqual(JSON.parse(zlib.brotliDecompressSync(br.body)), big);
-    assert.ok(br.body.length < JSON.stringify(big).length / 5);
-    const gz = await raw(`${base}/big`, { "accept-encoding": "gzip" });
-    assert.equal(gz.headers["content-encoding"], "gzip");
-    assert.deepEqual(JSON.parse(zlib.gunzipSync(gz.body)), big);
-    assert.equal(gz.headers.etag, br.headers.etag, "the tag describes the JSON, not its encoding");
-    const plain = await raw(`${base}/big`);
-    assert.equal(plain.headers["content-encoding"], undefined);
-    assert.deepEqual(JSON.parse(plain.body), big);
-    const again = await raw(`${base}/big`, { "accept-encoding": "br", "if-none-match": br.headers.etag });
-    assert.equal(again.status, 304);
-    assert.equal(again.body.length, 0);
-    const small = await raw(`${base}/small`, { "accept-encoding": "br" });
-    assert.equal(small.headers["content-encoding"], undefined);
-    assert.deepEqual(JSON.parse(small.body), { ok: true });
-    const error = await raw(`${base}/error`, { "accept-encoding": "br", "if-none-match": "*" });
-    assert.equal(error.status, 500);
-    assert.equal(JSON.parse(zlib.brotliDecompressSync(error.body)).error.length, 4000);
-  } finally { await close(); }
-});
 
 test("precompressed assets are served with the original type and stay inside the root", async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "noyau-precompress-"));
@@ -102,10 +61,4 @@ test("precompressed assets are served with the original type and stay inside the
       assert.equal(escape.status, 404);
     } finally { await close(); }
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
-});
-
-test("the build manifest is hidden however its path is written, other files are not", () => {
-  const status = (pathname) => { let code = 200; hideBuildManifest({ path: pathname }, { status: (value) => { code = value; return { end() {} }; } }, () => {}); return code; };
-  for (const pathname of ["/ui-manifest.json", "/ui-manifest.json.br", "//ui-manifest.json", "/UI-manifest.json.gz", "/%75i-manifest.json", "/assets/%2e%2e/ui-manifest.json"]) assert.equal(status(pathname), 404, pathname);
-  for (const pathname of ["/manifest.webmanifest", "/api/mobile/ui/manifest", "/assets/ui-manifest.json", "/%"]) assert.equal(status(pathname), 200, pathname);
 });

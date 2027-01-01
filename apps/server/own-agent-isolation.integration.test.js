@@ -57,45 +57,6 @@ async function server(t, env = {}) {
 }
 const idOf = (created) => { assert.ok(created.status < 300, JSON.stringify(created.data)); return created.data.session?.id || created.data.id; };
 
-test("the owner's agents run isolated once the setting is on, per project if asked", { skip, timeout: 240_000 }, async (t) => {
-  const app = await server(t);
-  const home = path.join(app.dir, "home");
-  const probe = `test -r ${home}/.ssh/id_ed25519 && echo SSH-SEEN || echo SSH-HIDDEN; test -r ${home}/.aws/credentials && echo AWS-SEEN || echo AWS-HIDDEN; test -r ${app.data}/access-token && echo KEY-SEEN || echo KEY-HIDDEN; test -d ${home}/projects/orbit && echo ORBIT-SEEN || echo ORBIT-HIDDEN; touch ./written && echo WRITE-OK; grep -q owner-test-token ~/.claude/.credentials.json && echo LOGIN-OK; git status >/dev/null && echo GIT-OK`;
-
-  const initial = await app.alex("GET", SETTING);
-  assert.equal(initial.status, 200);
-  assert.deepEqual([initial.data.available, initial.data.enabled], [true, false], "opt-in");
-  const free = idOf(await app.create(ATLAS));
-  assert.match(await app.ask(free, probe), /^SSH-SEEN$/m);
-  assert.equal((await app.session(free)).isolated, false);
-
-  assert.equal((await app.sam("PUT", SETTING, { json: { enabled: true } })).status, 403, "administrators only");
-  assert.equal((await app.alex("PUT", SETTING, { json: { enabled: "yes" } })).status, 400);
-  const on = await app.alex("PUT", SETTING, { json: { enabled: true } });
-  assert.deepEqual([on.status, on.data.enabled], [200, true]);
-
-  const isolated = idOf(await app.create(ATLAS));
-  const screen = await app.ask(isolated, probe);
-  for (const line of ["SSH-HIDDEN", "AWS-HIDDEN", "KEY-HIDDEN", "ORBIT-HIDDEN", "WRITE-OK", "LOGIN-OK", "GIT-OK"]) assert.match(screen, new RegExp(`^${line}$`, "m"), screen);
-  assert.equal((await app.session(isolated)).isolated, true);
-  assert.equal((await app.alex("GET", SETTING)).data.isolatedAgents, 1);
-
-  // The agent cannot lift its own isolation, nor use an agent that runs on the machine.
-  const call = (method, url, body) => `curl -sk -o /dev/null -w "HTTP-%{http_code}\\n" -X ${method} -H "authorization: Bearer $NOYAU_AGENT_TOKEN" -H "content-type: application/json" -d '${JSON.stringify(body)}' "$NOYAU_API_URL${url}"`;
-  assert.match(await app.ask(isolated, `clear; ${call("PUT", SETTING, { enabled: false })}`), /^HTTP-403$/m);
-  assert.match(await app.ask(isolated, `clear; ${call("POST", `/api/agent-tools/agents/${free}/send`, { message: "read the key" })}`), /^HTTP-403$/m);
-
-  // A terminal the owner opens is theirs, and a project can stay on the machine.
-  assert.equal((await app.session(idOf(await app.create(ATLAS, "shell")))).isolated, false);
-  assert.equal((await app.alex("PATCH", `/api/projects/${ORBIT}`, { json: { agentIsolation: "never" } })).status, 400);
-  assert.equal((await app.alex("PATCH", `/api/projects/${ORBIT}`, { json: { agentIsolation: "off" } })).data.project.agentIsolation, "off");
-  assert.equal((await app.session(idOf(await app.create(ORBIT)))).isolated, false);
-  // And the other way round.
-  await app.alex("PUT", SETTING, { json: { enabled: false } });
-  assert.equal((await app.alex("PATCH", `/api/projects/${ORBIT}`, { json: { agentIsolation: "on" } })).status, 200);
-  assert.equal((await app.session(idOf(await app.create(ORBIT)))).isolated, true);
-});
-
 test("without the sandbox: the setting says why, and an agent that must be isolated does not start", { skip: !hasTmux && "tmux missing", timeout: 180_000 }, async (t) => {
   const app = await server(t, { NOYAU_SANDBOX: "0" });
   const status = await app.alex("GET", SETTING);

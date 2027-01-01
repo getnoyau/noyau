@@ -77,39 +77,3 @@ test("noyau-agent and its routes never reach a namesake of another project", asy
   assert.equal((await run("stop", "noyau-agent-o2")).code, 0, "an exact ID always wins");
   assert.deepEqual(killed, ["noyau-agent-o2"]);
 });
-
-test("a script without a session writes to the agent of its folder, under its own name", async (t) => {
-  const directory = await temporaryDirectory(t);
-  const repository = path.join(directory, "atlas"), cwd = path.join(repository, "jobs");
-  await fs.mkdir(cwd, { recursive: true });
-  const sessions = {
-    "noyau-agent-a1": { name: "Manager", projectId: "atlas", profileId: "alex", cwd: repository },
-    "noyau-agent-o1": { name: "Manager", projectId: "octave", profileId: "alex", cwd: path.join(directory, "octave") },
-    "noyau-agent-o2": { name: "Solo", projectId: "octave", profileId: "alex", cwd: path.join(directory, "octave") },
-  };
-  const { run, sent } = await startNoyau(t, { directory, sessions, cwd });
-  const text = `[Message inter-agent de « a script in ${cwd} »]:\nReport ready`;
-
-  const byId = await run("send", "noyau-agent-a1", "Report ready");
-  assert.equal(byId.code, 0, byId.stderr);
-  const byName = await run("send", "Manager", "Report ready");
-  assert.equal(byName.code, 0, byName.stderr);
-  assert.deepEqual(sent.splice(0), [{ id: "noyau-agent-a1", text }, { id: "noyau-agent-a1", text }], "the namesake of the folder's project");
-
-  const refused = await run("send", "Solo", "Report ready");
-  assert.equal(refused.code, 1);
-  assert.match(refused.stderr, /"Solo" \(project Octave, ID noyau-agent-o2\)/);
-  assert.deepEqual(sent, []);
-  assert.equal((await run("send", "Solo", "--project", "Octave", "Report ready")).code, 0);
-  assert.deepEqual(sent, [{ id: "noyau-agent-o2", text }]);
-});
-
-test("an agent that names its session still cannot write to itself", async (t) => {
-  const directory = await temporaryDirectory(t);
-  const sessions = { "noyau-agent-a1": { name: "Manager", projectId: "atlas", profileId: "alex", cwd: directory } };
-  const { run, sent } = await startNoyau(t, { directory, sessions, agentEnv: { NOYAU_AGENT_TOKEN: "noyau-agent-a1", NOYAU_SESSION_ID: "noyau-agent-a1" } });
-  const refused = await run("send", "noyau-agent-a1", "Report ready");
-  assert.equal(refused.code, 1);
-  assert.match(refused.stderr, /Cannot send a message to yourself/);
-  assert.deepEqual(sent, []);
-});

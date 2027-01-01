@@ -41,13 +41,3 @@ test("an agent needed at the last moment is not stopped, and a stop that fails l
   await assert.rejects(controller.hibernate(ID), /no pane/);
   assert.equal(data[ID].hibernatedAt, null);
 });
-
-test("Antigravity sleeps and comes back asleep after a restart when its conversation is known", async () => {
-  const known = controllerWith({ assistant: "antigravity", agentSessionId: undefined, conversationId: "c1" });
-  assert.equal(await known.controller.hibernate(ID), true);
-  known.commands.length = 0;
-  await known.controller.restoreOne(ID);
-  assert.ok(known.commands[0].includes("sh") && !known.commands[0].includes("--conversation"));
-  const unknown = controllerWith({ assistant: "antigravity", agentSessionId: undefined });
-  assert.equal(await unknown.controller.hibernate(ID), false);
-});

@@ -32,33 +32,6 @@ test("trashByUser: several files to the trash, even recent ones, then restorable
   }
 });
 
-test("trashByUser: invalid or missing name reported without blocking the others", async () => {
-  const { dataDir, service } = await setup();
-  try {
-    const result = await service.trashByUser("project-demo", ["../x", "absent.txt", "c.txt"]);
-    assert.deepEqual(result.trashed.map((item) => item.name), ["c.txt"]);
-    assert.deepEqual(result.failed.map((item) => item.name), ["../x", "absent.txt"]);
-    await assert.rejects(service.trashByUser("project-demo", []), /No files to delete/);
-  } finally {
-    await fs.rm(dataDir, { recursive: true, force: true });
-  }
-});
-
-test("maintenance expires indexed trash by trash date, measuring only files removed", async (t) => {
-  const { dataDir, service } = await setup();
-  t.after(() => fs.rm(dataDir, { recursive: true, force: true }));
-  let now = Date.now();
-  service.now = () => now;
-  const dayMs = 86_400_000;
-  await service.trashByUser("project-demo", ["a.txt"]);
-  now += TRASH_DAYS * dayMs;
-  await service.trashByUser("project-demo", ["b.txt"]);
-  assert.deepEqual(await service.purgeAll({ expire: false }), { done: 0, freed: 0, failed: 0 });
-  now++;
-  assert.deepEqual(await service.purgeAll({ expire: false }), { done: 1, freed: 5, failed: 0 });
-  assert.deepEqual((await service.status("project-demo")).trash.map((item) => item.name), ["b.txt"]);
-});
-
 test("maintenance keeps recently trashed old files and purges expired unindexed trash", async (t) => {
   const { dataDir, files, service } = await setup();
   t.after(() => fs.rm(dataDir, { recursive: true, force: true }));

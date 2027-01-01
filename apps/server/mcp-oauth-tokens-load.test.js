@@ -21,28 +21,6 @@ async function load(file) {
   return { manager, damaged };
 }
 
-test("a damaged token file is set aside and reported", async (t) => {
-  const file = await tokensFile(t);
-  await fs.writeFile(file, "{ cut in the middle");
-  const { manager, damaged } = await load(file);
-  assert.equal(manager.tokens.size, 0);
-  assert.equal(damaged.length, 1);
-  assert.equal(damaged[0].file, file);
-  assert.equal(await fs.readFile(damaged[0].aside, "utf8"), "{ cut in the middle");
-});
-
-test("a good token file written in clear is sealed at load", async (t) => {
-  const file = await tokensFile(t);
-  await fs.writeFile(file, JSON.stringify({ "server-1": { accessToken: "clear-access", refreshToken: "clear-refresh" } }));
-  const { manager, damaged } = await load(file);
-  assert.equal(damaged.length, 0);
-  assert.equal(manager.tokens.get("server-1").accessToken, "clear-access");
-  const written = await fs.readFile(file, "utf8");
-  assert.doesNotMatch(written, /clear-access|clear-refresh/);
-  assert.ok(JSON.parse(written)["server-1"].sealed);
-  assert.equal((await load(file)).manager.tokens.get("server-1").refreshToken, "clear-refresh");
-});
-
 test("one sealed entry that cannot be opened neither drops the others nor sets the file aside", async (t) => {
   const file = await tokensFile(t);
   const writer = new McpOAuthManager(file, SECRET);

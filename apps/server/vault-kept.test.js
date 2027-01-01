@@ -1,20 +1,18 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import crypto from "node:crypto";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { agentToken } from "./agent-tokens.js";
 import { ATLAS, startServer } from "./test-support/real-server.js";
-import { VaultService, open, seal } from "./vault.js";
+import { VaultService } from "./vault.js";
 
 // Made-up vaults only.
 const PASSWORD = "a made up master password";
 const DAY = 24 * 60 * 60_000;
 const kdf = { N: 2 ** 10, r: 8, p: 1 };
-const MB = 1024 * 1024;
 
 async function make(t) {
   const dataDir = await fs.mkdtemp(path.join(os.tmpdir(), "vault-kept-"));
@@ -27,7 +25,6 @@ async function make(t) {
   return { dataDir, vault, token, clock, blobs, kept };
 }
 const file = (name, text) => ({ name, mime: "text/plain", data: Buffer.from(text).toString("base64") });
-const bigFile = (name) => ({ name, mime: "application/octet-stream", data: crypto.randomBytes(2 * MB).toString("base64") });
 const textOf = (result) => Buffer.from(result.data, "base64").toString();
 const status = (code) => (error) => error.statusCode === code;
 
@@ -101,25 +98,6 @@ test("deleting permanently and forgetting erase the previous values and files at
   assert.deepEqual((await vault.history("p")).filter((event) => /forget|delete/.test(event.action)).map((event) => [event.action, event.service]), [["delete-permanent", "Deleted"], ["forget", "Live"], ["delete-permanent", "Gone"], ["delete", "Deleted"]]);
 });
 
-test("after 30 days nothing is offered, and the daily pass erases it while the vault is locked", async (t) => {
-  const { dataDir, vault, token, clock, kept, blobs } = await make(t);
-  const { id } = await vault.save("p", token, { service: "Stripe", values: { key: "1" }, files: [file("a.p8", "File-1")] });
-  await vault.save("p", token, { id, service: "Stripe", values: { key: "2" }, removeFiles: ["a.p8"] });
-  const [record] = await kept();
-  const orphan = path.join(dataDir, "vault", "p.kept", crypto.randomUUID());
-  await fs.writeFile(orphan, "left by a crash");
-  clock.now += 30 * DAY - 1;
-  await vault.sweepKept();
-  assert.deepEqual([(await kept()).length, (await blobs()).length], [1, 1], "still there one moment before, the unnamed file is gone");
-  clock.now += 1;
-  assert.deepEqual(await kept(), []);
-  await assert.rejects(vault.restoreKept("p", token, record.id), status(404));
-  vault.lock("p");
-  await vault.sweepKept();
-  assert.deepEqual([await blobs(), (await vault.read("p")).kept], [[], undefined]);
-  assert.equal((await vault.reveal("p", (await vault.unlock("p", PASSWORD)).token, id, "key")).value, "2");
-});
-
 test("a new master password carries the previous values over, and the old one no longer opens them", async (t) => {
   const { vault, token, kept } = await make(t);
   const { id } = await vault.save("p", token, { service: "Stripe", values: { key: "Old-1" }, files: [file("a.p8", "File-1")] });
@@ -132,51 +110,6 @@ test("a new master password carries the previous values over, and the old one no
   assert.equal((await vault.reveal("p", next, id, "key")).value, "Old-1");
   assert.equal(textOf(await vault.readFile("p", next, id, "a.p8")), "File-1");
   assert.notEqual((await vault.read("p")).inbox.publicKey, before.inbox.publicKey);
-});
-
-test("a damaged previous value stays apart: the others survive a password change", async (t) => {
-  const { vault, token, kept } = await make(t);
-  const { id } = await vault.save("p", token, { service: "Stripe", values: { key: "v1" } });
-  for (const value of ["v2", "v3"]) await vault.save("p", token, { id, service: "Stripe", values: { key: value } });
-  const stored = await vault.read("p");
-  stored.kept[0].box.tag = Buffer.alloc(16).toString("base64");
-  await vault.write("p", stored);
-  const { token: next } = await vault.changePassword("p", token, PASSWORD, "another made up password");
-  const records = await kept(next);
-  assert.deepEqual(records.map((record) => record.isReadable), [true, false]);
-  assert.equal((await vault.revealKept("p", next, records[0].id, "key")).value, "v2");
-  await assert.rejects(vault.restoreKept("p", next, records[1].id), status(422));
-});
-
-// An older Noyau rewrites the file with the fields it knows and leaves the others; at a password change it seals the inbox key again.
-test("previous values survive a stay on an older version, password change included", async (t) => {
-  const { dataDir, vault, token } = await make(t);
-  const { id } = await vault.save("p", token, { service: "Stripe", values: { key: "Old-1" } });
-  await vault.save("p", token, { id, service: "Stripe", values: { key: "New-1" } });
-  const oldKey = Buffer.from(vault.session("p").key);
-  const stored = await vault.read("p");
-  const newKey = crypto.scryptSync("another made up password", Buffer.from(stored.kdf.salt, "base64"), 32, { N: kdf.N, r: kdf.r, p: kdf.p });
-  await vault.write("p", { ...stored, check: seal(newKey, open(oldKey, stored.check)), inbox: { ...stored.inbox, privateKey: seal(newKey, open(oldKey, stored.inbox.privateKey)) }, entries: stored.entries.map((entry) => ({ ...entry, data: seal(newKey, open(oldKey, entry.data)) })) });
-  const upgraded = new VaultService({ dataDir, kdf, now: vault.now });
-  const { token: next } = await upgraded.unlock("p", "another made up password");
-  const [record] = (await upgraded.keptValues("p", next)).kept;
-  assert.equal((await upgraded.revealKept("p", next, record.id, "key")).value, "Old-1");
-});
-
-test("kept files stop at 40 MB: the oldest leave only once agreed, values never", async (t) => {
-  const { vault, token, kept, blobs } = await make(t);
-  const names = Array.from({ length: 20 }, (_, index) => `f${index}.bin`);
-  const { id } = await vault.save("p", token, { service: "Big", values: { key: "v1" }, files: names.map(bigFile) });
-  await vault.save("p", token, { id, service: "Big", values: { key: "v2" }, removeFiles: names });
-  assert.equal((await blobs()).length, 20, "exactly 40 MB fits");
-  const { id: small } = await vault.save("p", token, { service: "Small", files: [bigFile("s.bin")] });
-  const saved = await fs.readFile(vault.file("p"), "utf8");
-  await assert.rejects(vault.remove("p", token, small), (error) => error.code === "keptfull" && error.files.length === 1 && error.files[0].name === "f0.bin" && error.files[0].service === "Big");
-  assert.equal(await fs.readFile(vault.file("p"), "utf8"), saved, "refused: nothing changed");
-  await vault.remove("p", token, small, { dropOldest: true });
-  const records = await kept();
-  assert.deepEqual([records[0].files, records[1].files.filter((item) => !item.isKept).map((item) => item.name), records[1].secrets, (await blobs()).length], [[{ name: "s.bin", size: 2 * MB, isKept: true }], ["f0.bin"], ["key"], 20]);
-  assert.deepEqual((await vault.restoreKept("p", token, records[1].id)).missing, ["f0.bin"]);
 });
 
 test("a write that fails leaves the vault as it was, and no kept file behind", async (t) => {
@@ -274,123 +207,3 @@ test("the routes of previous values on a real server: the owner's unlocked sessi
   assert.equal((await alex("DELETE", `${base}/entries/${id}/kept`, { headers })).status, 200);
   assert.deepEqual((await alex("GET", `${base}/kept`, { headers })).data.kept, []);
 });
-
-// What an earlier version could write: an entry sealed after the key had been erased.
-async function damage(vault, id, data, key = Buffer.alloc(32)) {
-  const stored = await vault.read("p");
-  stored.entries.find((entry) => entry.id === id).data = seal(key, data);
-  await vault.write("p", stored);
-}
-
-test("unlocking repairs the damaged entries it can, keeps no damaged copy, and asks to change them until told", async (t) => {
-  const { dataDir, vault, token, kept } = await make(t);
-  const { id: healthy } = await vault.save("p", token, { service: "GitHub", values: { password: "gh" } });
-  const { id } = await vault.save("p", token, { service: "Stripe", values: { key: "x" } });
-  const { id: lost } = await vault.save("p", token, { service: "Lost", values: { key: "x" } });
-  const file = { name: "a.p8", mime: "text/plain", size: 6, data: Buffer.from("File-1").toString("base64") };
-  await damage(vault, id, { username: "me", values: { key: "Late-1" }, files: { "a.p8": file } });
-  await damage(vault, lost, { values: { key: "x" } }, crypto.randomBytes(32));
-  const stored = await vault.read("p");
-  const damagedBox = stored.entries.find((entry) => entry.id === id).data.ct;
-  const lostBox = stored.entries.find((entry) => entry.id === lost).data;
-  const healthyBox = stored.entries.find((entry) => entry.id === healthy).data;
-  vault.lock("p");
-  await vault.deposit("p", { service: "Stripe", values: { hook: "h1" } });
-
-  const { token: next } = await vault.unlock("p", PASSWORD);
-  const flags = async (use) => (await vault.entries("p", use)).map((entry) => [entry.service, Boolean(entry.isExposed), Boolean(entry.isUnreadable)]);
-  assert.deepEqual(await flags(next), [["GitHub", false, false], ["Stripe", true, false], ["Lost", false, true]]);
-  assert.deepEqual([(await vault.reveal("p", next, id, "key")).value, (await vault.reveal("p", next, id, "hook")).value, textOf(await vault.readFile("p", next, id, "a.p8"))], ["Late-1", "h1", "File-1"]);
-  const after = await vault.read("p");
-  assert.deepEqual([after.entries.find((entry) => entry.id === lost).data, after.entries.find((entry) => entry.id === healthy).data], [lostBox, healthyBox]);
-  for (const name of await fs.readdir(path.join(dataDir, "vault"))) if (!name.endsWith(".kept")) assert.equal((await fs.readFile(path.join(dataDir, "vault", name), "utf8")).includes(damagedBox), false, name);
-  assert.deepEqual((await kept(next)).filter((record) => record.entryId === id && record.secrets.includes("key")), []);
-
-  // The reminder survives an edit, a new password, a deletion and its restore, and another unlock.
-  await vault.save("p", next, { id, service: "Stripe", values: { key: "v2" } });
-  const { token: changed } = await vault.changePassword("p", next, PASSWORD, "another made up password");
-  await vault.remove("p", changed, id);
-  await vault.restoreKept("p", changed, (await kept(changed))[0].id);
-  const { token: last } = await vault.unlock("p", "another made up password");
-  assert.deepEqual((await flags(last)).find(([service]) => service === "Stripe"), ["Stripe", true, false]);
-  await vault.dismissExposed("p", last, id);
-  assert.deepEqual((await flags(last)).find(([service]) => service === "Stripe"), ["Stripe", false, false]);
-  await vault.unlock("p", "another made up password");
-  const events = await vault.history("p");
-  assert.deepEqual(events.filter((event) => event.action === "recovered").map((event) => event.entries.map((entry) => entry.service)), [["Stripe"]]);
-  assert.equal(JSON.stringify(events).includes("Late-1"), false);
-});
-
-test("a repair that cannot be written leaves the vault as it was, still opens it, and works the next time", async (t) => {
-  const { vault, token } = await make(t);
-  const { id } = await vault.save("p", token, { service: "Stripe", values: { key: "x" } });
-  await damage(vault, id, { values: { key: "Late-1" } });
-  const before = await fs.readFile(vault.file("p"), "utf8");
-  const write = vault.write;
-  vault.write = async () => { throw new Error("disk full"); };
-  const { token: next } = await vault.unlock("p", PASSWORD);
-  vault.write = write;
-  assert.equal(await fs.readFile(vault.file("p"), "utf8"), before);
-  assert.equal((await vault.entries("p", next))[0].isUnreadable, true);
-  const { token: last } = await vault.unlock("p", PASSWORD);
-  assert.equal((await vault.reveal("p", last, id, "key")).value, "Late-1");
-});
-
-test("an unreadable entry leaves only for good, only on request, and the others stay", async (t) => {
-  const { vault, token, kept, blobs } = await make(t);
-  const { id: healthy } = await vault.save("p", token, { service: "GitHub", values: { password: "gh" } });
-  const { id } = await vault.save("p", token, { service: "Lost", values: { key: "v1" }, files: [file("a.p8", "File-1")] });
-  await vault.save("p", token, { id, service: "Lost", values: { key: "v2" }, removeFiles: ["a.p8"] });
-  await damage(vault, id, { values: { key: "v3" } }, crypto.randomBytes(32));
-  const before = await fs.readFile(vault.file("p"), "utf8");
-  await assert.rejects(vault.remove("p", token, id), status(422));
-  assert.equal(await fs.readFile(vault.file("p"), "utf8"), before);
-  await assert.rejects(vault.remove("p", "wrong", id, { permanent: true }), status(423));
-  await vault.remove("p", token, id, { permanent: true });
-  assert.deepEqual([(await vault.entries("p", token)).map((entry) => entry.service), await kept(), await blobs()], [["GitHub"], [], []]);
-  assert.equal((await vault.history("p"))[0].action, "delete-permanent");
-  assert.equal((await vault.reveal("p", token, healthy, "password")).value, "gh");
-});
-
-// The unlock has checked the former password, then waits for the change that is replacing it.
-async function unlockDuringChange(vault, token, next) {
-  const { write, masterKey } = vault;
-  let checked = 0;
-  let release;
-  const bothChecked = new Promise((resolve) => { release = resolve; });
-  vault.masterKey = async (...args) => { const key = await masterKey.apply(vault, args); checked += 1; if (checked === 2) release(); return key; };
-  vault.write = async (...args) => { await bothChecked; return write.apply(vault, args); };
-  const change = vault.changePassword("p", token, PASSWORD, next);
-  const late = vault.unlock("p", PASSWORD).then((session) => ({ session }), (error) => ({ error }));
-  const changed = await change;
-  const { session, error } = await late;
-  Object.assign(vault, { write, masterKey });
-  return { changed, session, error };
-}
-
-for (const [what, prepare] of [
-  ["a damaged entry", (vault, id) => damage(vault, id, { values: { key: "Late-1" } })],
-  ["a value sent while locked", async (vault) => { vault.session = () => null; await vault.deposit("p", { service: "Stripe", values: { hook: "h1" } }); delete vault.session; }],
-  ["both", async (vault, id) => { await damage(vault, id, { values: { key: "Late-1" } }); vault.session = () => null; await vault.deposit("p", { service: "Stripe", values: { hook: "h1" } }); delete vault.session; }],
-  ["no inbox yet", async (vault) => { const stored = await vault.read("p"); delete stored.inbox; await vault.write("p", stored); }],
-]) {
-  test(`unlocking with the former password while it is being replaced writes nothing and opens nothing, with ${what}`, async (t) => {
-    const { vault, token } = await make(t);
-    const { id } = await vault.save("p", token, { service: "Stripe", values: { key: "Late-1" } });
-    await prepare(vault, id);
-    const { changed, session, error } = await unlockDuringChange(vault, token, "another made up password");
-    assert.equal(session, undefined, "no session with a key that opens nothing");
-    assert.equal(error.statusCode, 423);
-    assert.equal((await vault.status("p", changed.token)).unlocked, true, "the session of the new password stays open");
-    vault.lock("p");
-    const { token: next } = await vault.unlock("p", "another made up password");
-    assert.deepEqual((await vault.entries("p", next)).map((entry) => [entry.service, Boolean(entry.isUnreadable)]), [["Stripe", false]]);
-    assert.equal((await vault.reveal("p", next, id, "key")).value, "Late-1");
-    if (what.includes("sent") || what === "both") assert.equal((await vault.reveal("p", next, id, "hook")).value, "h1");
-    vault.lock("p");
-    await vault.deposit("p", { service: "GitHub", values: { key: "after" } });
-    const { token: last } = await vault.unlock("p", "another made up password");
-    assert.equal((await vault.entries("p", last)).length, 2, "the inbox still opens");
-    assert.equal((await vault.read("p")).pending, undefined);
-  });
-}

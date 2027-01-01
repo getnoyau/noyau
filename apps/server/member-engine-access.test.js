@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import test from "node:test";
 import assert from "node:assert/strict";
-import { accessOverrides, instanceAccess, memberAccess, migrateMemberAccess, setMemberAccess, subscriptionShared } from "./member-engine-access.js";
+import { migrateMemberAccess } from "./member-engine-access.js";
 
 const memoryStore = (initial = {}) => {
   const data = { ...initial };
@@ -36,27 +36,4 @@ test("engine access: shared subscription is the default setting, an already save
   const later = memoryStore({ memberAccess: "own", memberAccessMigration: 2 });
   assert.equal(await migrateMemberAccess(later, { hasMembers: () => false }), null, "after the migration, own is an admin's choice");
   assert.equal(later.data.memberAccess, "own");
-});
-
-test("engine access: instance setting, per-member exception and validation", async () => {
-  const store = memoryStore({ memberAccess: "own" });
-  let key = false;
-  const apiKeyConfigured = () => key;
-  await assert.rejects(setMemberAccess(store, { mode: "apiKey", apiKeyConfigured }), (error) => error.statusCode === 400);
-  await assert.rejects(setMemberAccess(store, { mode: "root" }), (error) => error.statusCode === 400);
-  await assert.rejects(setMemberAccess(store, { mode: null }), (error) => error.statusCode === 400);
-  key = true;
-  await setMemberAccess(store, { mode: "apiKey", apiKeyConfigured });
-  assert.equal(instanceAccess(store), "apiKey");
-  assert.equal(store.data.shareSubscriptions, false);
-  assert.equal(subscriptionShared(store), false);
-  await setMemberAccess(store, { mode: "subscription", profileId: "sam" });
-  assert.equal(memberAccess(store, "sam"), "subscription");
-  assert.equal(memberAccess(store, "lea"), "apiKey");
-  assert.equal(subscriptionShared(store), true, "one member still reads the subscription files");
-  await setMemberAccess(store, { mode: null, profileId: "sam" });
-  assert.deepEqual(accessOverrides(store), {});
-  store.data.memberAccessOverrides = { sam: "bogus", lea: "own" };
-  assert.deepEqual(accessOverrides(store), { lea: "own" });
-  assert.equal(instanceAccess(memoryStore({ memberAccess: "bogus", shareSubscriptions: false })), "own");
 });

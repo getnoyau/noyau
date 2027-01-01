@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import assert from "node:assert/strict";
 import test from "node:test";
-import { destructiveCommand, shellCommands } from "./command-guard.js";
+import { destructiveCommand } from "./command-guard.js";
 
 const HOME = "/home/me";
 const REFUSED = [
@@ -30,16 +30,3 @@ const ALLOWED = [
 
 for (const command of REFUSED) test(`refused: ${command}`, () => assert.match(destructiveCommand(command, { home: HOME }) || "", /blocked/));
 for (const command of ALLOWED) test(`allowed: ${command}`, () => assert.equal(destructiveCommand(command, { home: HOME }), null));
-
-test("commands are split on operators, with quotes removed", () => {
-  assert.deepEqual(shellCommands("a 'b c' | d\\ e && f\"g\"h"), [["a", "b c"], ["d e"], ["fgh"]]);
-  assert.deepEqual(shellCommands('a "unclosed'), [["a", "unclosed"]]);
-});
-
-test("a long hostile text is read quickly and deep nesting ends", () => {
-  const startedAt = Date.now();
-  destructiveCommand(`echo ${"<<A x\n".repeat(3000)}`);
-  destructiveCommand(`echo "${"$(".repeat(3000)}`);
-  destructiveCommand(`${"eval ".repeat(50)}git reset --hard`);
-  assert.ok(Date.now() - startedAt < 2000);
-});

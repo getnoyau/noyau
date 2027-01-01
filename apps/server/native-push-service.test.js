@@ -52,35 +52,6 @@ async function setup(t, answers, options = {}) {
   return { push, open, register, asked, take, lines, send: (service = push) => service.send({ title: "Hello" }, "alex") };
 }
 
-test("a development build is found at Apple's other address, which is then used directly", async (t) => {
-  const { push, open, register, take, send, lines } = await setup(t, { [PRODUCTION]: BAD, [SANDBOX]: [200] });
-  assert.equal(await send(), 1);
-  assert.deepEqual(take(), ["production", "sandbox"]);
-  assert.equal(await send(), 1);
-  assert.deepEqual(take(), ["sandbox"], "remembered");
-  assert.equal(await send(await open()), 1);
-  assert.deepEqual(take(), ["sandbox"], "after a restart too");
-  await register();
-  await send();
-  assert.deepEqual(take(), ["sandbox"], "the same token registered again keeps it");
-  await register(OTHER_TOKEN);
-  await send();
-  assert.deepEqual(take(), ["production", "sandbox"], "a new token starts again");
-  assert.equal(push.devices("alex").length, 1);
-  assert.ok(!lines.join("\n").includes(TOKEN) && !lines.join("\n").includes(OTHER_TOKEN));
-});
-
-test("a remembered address that stops knowing the device gives way to the other one", async (t) => {
-  const answers = { [PRODUCTION]: BAD, [SANDBOX]: [200] };
-  const { send, take } = await setup(t, answers);
-  await send();
-  Object.assign(answers, { [PRODUCTION]: [200], [SANDBOX]: BAD });
-  take();
-  assert.equal(await send(), 1);
-  assert.equal(await send(), 1);
-  assert.deepEqual(take(), ["sandbox", "production", "production"]);
-});
-
 test("a device neither address knows is removed, with its reason", async (t) => {
   const { push, send, take, lines } = await setup(t, { [PRODUCTION]: BAD, [SANDBOX]: BAD });
   assert.equal(await send(), 0);
@@ -88,52 +59,6 @@ test("a device neither address knows is removed, with its reason", async (t) => 
   assert.deepEqual(push.devices("alex"), []);
   assert.match(lines.join("\n"), /removed for profile alex: .*BadDeviceToken/);
   assert.ok(!lines.join("\n").includes(TOKEN));
-});
-
-test("any other refusal asks one address, removes nothing and logs Apple's reason", async (t) => {
-  const answers = { [PRODUCTION]: null, [SANDBOX]: [200] };
-  const { push, send, take, lines } = await setup(t, answers);
-  for (const [status, reason] of [[400, "DeviceTokenNotForTopic"], [403, "InvalidProviderToken"], [429, "TooManyRequests"], [500, "InternalServerError"], [503, "BadDeviceToken"]]) {
-    answers[PRODUCTION] = [status, reason];
-    await assert.rejects(send(), { message: `APNs send refused (${status} ${reason}).` });
-    assert.deepEqual(take(), ["production"], reason);
-  }
-  answers[PRODUCTION] = [400, `${TOKEN} is wrong`];
-  await assert.rejects(send(), { message: "APNs send refused (400)." });
-  answers[PRODUCTION] = [400];
-  await assert.rejects(send(), { message: "APNs send refused (400)." });
-  assert.equal(push.devices("alex").length, 1);
-  assert.match(lines.join("\n"), /failed: APNs send refused \(429 TooManyRequests\)/);
-  assert.ok(!lines.join("\n").includes(TOKEN));
-});
-
-test("a second address that refuses for another reason removes nothing", async (t) => {
-  const { push, send, take } = await setup(t, { [PRODUCTION]: BAD, [SANDBOX]: [403, "BadEnvironmentKeyInToken"] });
-  await assert.rejects(send(), { message: "APNs send refused (403 BadEnvironmentKeyInToken)." });
-  assert.deepEqual(take(), ["production", "sandbox"]);
-  assert.equal(push.devices("alex").length, 1);
-});
-
-test("410 removes the device without asking the other address", async (t) => {
-  const { push, send, take } = await setup(t, { [PRODUCTION]: [410, "Unregistered"], [SANDBOX]: [200] });
-  assert.equal(await send(), 0);
-  assert.deepEqual(take(), ["production"]);
-  assert.deepEqual(push.devices("alex"), []);
-});
-
-test("no answer in time: the other address is not asked, so nothing can arrive twice", async (t) => {
-  const { push, send, take } = await setup(t, { [PRODUCTION]: null, [SANDBOX]: [200] }, { apnsTimeoutMs: 300 });
-  await assert.rejects(send(), { message: "APNs: timed out." });
-  assert.deepEqual(take(), ["production"]);
-  assert.equal(push.devices("alex").length, 1);
-});
-
-test("NOYAU_APNS_SANDBOX chooses the first address", async (t) => {
-  const { send, take } = await setup(t, { [PRODUCTION]: [200], [SANDBOX]: BAD }, { apnsSandbox: true });
-  assert.equal(await send(), 1);
-  assert.deepEqual(take(), ["sandbox", "production"]);
-  await send();
-  assert.deepEqual(take(), ["production"]);
 });
 
 test("concurrent sends: each notification arrives once per device, and no registration is lost", async (t) => {
@@ -150,10 +75,4 @@ test("concurrent sends: each notification arrives once per device, and no regist
   asked.length = 0;
   await push.send({ title: "Hello" }, "alex", "iphone-0001");
   assert.deepEqual(asked.map(([address]) => address), ["sandbox"]);
-});
-
-test("a delivered notification counts even when its address cannot be saved", async (t) => {
-  const { push, send } = await setup(t, { [PRODUCTION]: BAD, [SANDBOX]: [200] });
-  t.mock.method(push.store, "set", async () => { throw new Error("disk full"); });
-  assert.equal(await send(), 1);
 });

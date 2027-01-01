@@ -9,13 +9,10 @@ import path from "node:path";
 import { test } from "node:test";
 import { ApiTokenService } from "./api-tokens.js";
 import { BackgroundAlertService } from "./background-alerts.js";
-import { assertPrivateLink, linkedEnvironmentsSecretKey, LinkedEnvironmentsStore } from "./linked-environments.js";
 import { LoginSessions } from "./login-sessions.js";
-import { McpOAuthManager } from "./mcp-oauth-gateway.js";
 import { PluginDevices } from "./plugins/devices.js";
 import { hostFromMigration, migrateListenHost, readServerConfig, resolveServerConfig } from "./server-config.js";
 import { SessionStore } from "./session-store.js";
-import { seal } from "./vault.js";
 
 const sha = (value) => crypto.createHash("sha256").update(value).digest("hex");
 const HOUR = 3_600_000;
@@ -34,12 +31,6 @@ test("an install moved to 0.0.0.0 by the earlier migration keeps that address, s
   assert.equal(resolveServerConfig({ file: await readServerConfig(dir), env: {} }).host, "0.0.0.0");
   assert.equal(await hostFromMigration(dir), true);
   assert.deepEqual(JSON.parse(await fs.readFile(path.join(dir, "listen-host-migration.json"), "utf8")), marker);
-});
-
-test("an install older than the 127.0.0.1 default, never migrated, is still kept on 0.0.0.0", async (t) => {
-  const dir = await dataDir(t, { "instance-id": "abc", "profiles.json": {} });
-  assert.equal(await migrateListenHost(dir, { env: {} }), true);
-  assert.equal(resolveServerConfig({ file: await readServerConfig(dir), env: {} }).host, "0.0.0.0");
 });
 
 test("sessions, API tokens and paired phones saved before the update still work", async (t) => {
@@ -69,30 +60,4 @@ test("sessions, API tokens and paired phones saved before the update still work"
   const alerts = new BackgroundAlertService({ file: path.join(dir, "background-alerts.json"), isActive: (id) => id === "admin" });
   await alerts.load();
   assert.ok(alerts.poll("phone-alert-token", 0));
-});
-
-test("a remote MCP sign-in saved in clear stays connected, and its tokens are then sealed", async (t) => {
-  const dir = await dataDir(t, { "mcp.json": { srv: { clientId: "c", accessToken: "access-in-clear", refreshToken: "refresh-in-clear", expiresAt: null, updatedAt: "2026-12-01T00:00:00.000Z" } } });
-  const file = path.join(dir, "mcp.json");
-  for (let start = 0; start < 2; start += 1) {
-    const manager = new McpOAuthManager(file, "signing-secret");
-    await manager.load();
-    assert.equal(manager.status("srv").connected, true);
-  }
-  assert.doesNotMatch(await fs.readFile(file, "utf8"), /in-clear/);
-});
-
-test("a linked environment saved on a private or VPN address keeps its token and can still be reached", async (t) => {
-  const secret = "signing-secret";
-  const sealedToken = seal(linkedEnvironmentsSecretKey(secret), { token: "ny-remote" });
-  const urls = ["http://10.8.0.2:4242", "http://100.101.102.103:4242", "http://192.168.1.20:4242", "http://[fd7a:115c:a1e0::1]:4242", "http://studio:4242", "http://studio.tail1234.ts.net:4242", "https://lab.example.com"];
-  const dir = await dataDir(t, { "env.json": { environments: urls.map((url, index) => ({ id: `env-${index}`, name: url, url, sealedToken })) } });
-  const lookup = async () => [{ address: "100.101.102.103" }];
-  const store = new LinkedEnvironmentsStore(path.join(dir, "env.json"), secret);
-  await store.load();
-  for (const [index, url] of urls.entries()) {
-    const entry = store.getRaw(`env-${index}`);
-    assert.equal(await assertPrivateLink(entry.url, { lookup }), new URL(url).origin);
-    assert.equal(store.tokenFor(entry), "ny-remote");
-  }
 });

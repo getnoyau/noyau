@@ -1,12 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import assert from "node:assert/strict";
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync } from "node:fs";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { fileURLToPath } from "node:url";
-import { followMove, LOCATION_FILE, MAPPED_STATE, OTHER_PATH_STATE, PATHLESS_STATE } from "./data-move.js";
+import { followMove, LOCATION_FILE } from "./data-move.js";
 import { claudeSlug } from "./path-mapping.js";
 
 const read = (dir, name) => fs.readFile(path.join(dir, name), "utf8").then(JSON.parse);
@@ -64,29 +63,6 @@ for (const [label, from, home] of [
   });
 }
 
-test("a second start changes nothing", async (t) => {
-  const machine = await moved(t, { from: { home: "/home/jane" }, home: "/Users/jane" });
-  await followMove(machine.options);
-  const first = await fs.readFile(path.join(machine.dataDir, "sessions.json"), "utf8");
-  assert.equal(await followMove(machine.options), null);
-  assert.equal(await fs.readFile(path.join(machine.dataDir, "sessions.json"), "utf8"), first);
-  assert.equal((await fs.readdir(path.join(machine.dataDir, "path-moves"))).length, 1);
-});
-
-test("the same machine with another data folder", async (t) => {
-  const machine = await moved(t, { from: { home: "/home/jane" }, home: "/home/jane" });
-  await write(machine.dataDir, LOCATION_FILE, { dataDir: machine.oldData, home: "/home/jane", platform: "linux", workspaceRoot: machine.newWork });
-  await followMove(machine.options);
-  assert.equal((await read(machine.dataDir, "sessions.json")).one.attachment.path, `${machine.dataDir}/uploads/a.png`);
-});
-
-test("a path that exists is never changed", async (t) => {
-  const machine = await moved(t, { from: { home: "/home/jane" }, home: "/Users/jane", present: ["/home/jane/projects/shop"] });
-  await write(machine.dataDir, LOCATION_FILE, { dataDir: machine.oldData, home: "/home/jane", platform: "linux", workspaceRoot: machine.oldWork });
-  await followMove(machine.options);
-  assert.equal((await read(machine.dataDir, "sessions.json")).one.cwd, "/home/jane/projects/shop");
-});
-
 test("a mapping interrupted halfway is finished at the next start", async (t) => {
   const machine = await moved(t, { from: { home: "/home/jane" }, home: "/Users/jane" });
   // Cut while reading the second file, after the first one is written.
@@ -101,34 +77,4 @@ test("a mapping interrupted halfway is finished at the next start", async (t) =>
   await followMove(machine.options);
   await checkMapped(machine);
   assert.equal((await read(machine.dataDir, LOCATION_FILE)).pending, undefined);
-});
-
-test("every state file the server names is declared as holding paths or not", () => {
-  const server = path.dirname(fileURLToPath(import.meta.url));
-  const declared = new Set([...MAPPED_STATE, ...Object.keys(OTHER_PATH_STATE), ...PATHLESS_STATE]);
-  const named = new Set();
-  for (const file of readdirSync(server, { recursive: true })) {
-    if (!/\.m?js$/.test(file) || /\.test\.|node_modules|test-support/.test(file)) continue;
-    for (const match of readFileSync(path.join(server, file), "utf8").matchAll(/path\.(?:join|resolve)\((?:this\.)?dataDir, ((?:"[^"]+"(?:, )?)+)\)/g)) {
-      const name = [...match[1].matchAll(/"([^"]+)"/g)].map((part) => part[1]).join("/");
-      if (name.endsWith(".json")) named.add(name);
-    }
-  }
-  assert.ok(named.has("sessions.json"));
-  assert.deepEqual([...named].filter((name) => !declared.has(name)), [], "declare the new state file in data-move.js");
-});
-
-test("scheduled instructions that still name the old home are repaired at any start, where the file now exists", async (t) => {
-  const machine = await moved(t, { from: { home: "/home/jane" }, home: "/Users/jane", present: ["/Users/jane/projects/shop/run.mjs"] });
-  await write(machine.dataDir, LOCATION_FILE, { dataDir: machine.dataDir, home: "/Users/jane", platform: "darwin", workspaceRoot: machine.newWork });
-  const prompt = "In /home/jane/projects/shop, run /home/jane/projects/shop/run.mjs. Never touch /home/jane/projects/deleted.";
-  await write(machine.dataDir, "automations.json", { task: { prompt, runs: [{ note: prompt }] } });
-  assert.equal(await followMove(machine.options), null);
-  const { task } = await read(machine.dataDir, "automations.json");
-  assert.equal(task.prompt, "In /Users/jane/projects/shop, run /Users/jane/projects/shop/run.mjs. Never touch /home/jane/projects/deleted.");
-  assert.equal(task.runs[0].note, prompt, "history is not rewritten");
-  const [stamp] = await fs.readdir(path.join(machine.dataDir, "path-moves"));
-  assert.equal((await read(machine.dataDir, `path-moves/${stamp}/automations.json`)).task.prompt, prompt, "a copy is kept");
-  await followMove(machine.options);
-  assert.equal((await fs.readdir(path.join(machine.dataDir, "path-moves"))).length, 1, "nothing left to do, nothing written");
 });

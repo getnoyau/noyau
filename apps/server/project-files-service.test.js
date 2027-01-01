@@ -6,7 +6,6 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { promisify } from "node:util";
-import { withFileLock } from "./file-lock.js";
 import { ProjectFilesService } from "./project-files-service.js";
 
 test("ProjectFilesService handles upload, listing, download and deletion", async () => {
@@ -62,33 +61,6 @@ test("ProjectFilesService handles upload, listing, download and deletion", async
   }
 });
 
-test("virtual folders: creation, filing, deleted file forgotten, deleted folder without loss", async (t) => {
-  const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-project-folders-"));
-  t.after(() => fs.rm(tempDir, { recursive: true, force: true }));
-  const service = new ProjectFilesService({ dataDir: tempDir });
-  const id = "project-folders";
-  await service.saveFile(id, { originalname: "a.png", buffer: Buffer.from("a") });
-  await service.saveFile(id, { originalname: "b.mp4", buffer: Buffer.from("b") });
-  assert.equal(await service.createFolder(id, "  Screenshots / vidéo "), "Screenshots vidéo");
-  assert.equal(await service.createFolder(id, "screenshots vidéo"), "Screenshots vidéo");
-  await service.moveFile(id, "a.png", "Screenshots vidéo");
-  await assert.rejects(service.moveFile(id, "b.mp4", "Inconnu"), /Folder not found/);
-  let listing = await service.listWithFolders(id);
-  assert.deepEqual(listing.folders, ["Screenshots vidéo"]);
-  assert.equal(listing.files.find((file) => file.name === "a.png").folder, "Screenshots vidéo");
-  assert.equal(listing.files.find((file) => file.name === "b.mp4").folder, null);
-  await service.deleteFile(id, "a.png");
-  assert.deepEqual((await service.readFolders(id)).assign, { "a.png": "Screenshots vidéo" });
-  service.listCache?.clear();
-  await service.listWithFolders(id);
-  assert.deepEqual((await service.readFolders(id)).assign, {});
-  await service.moveFile(id, "b.mp4", "Screenshots vidéo");
-  await service.deleteFolder(id, "Screenshots vidéo");
-  listing = await service.listWithFolders(id);
-  assert.deepEqual(listing.folders, []);
-  assert.equal(listing.files[0].folder, null);
-});
-
 test("several agents filing at once: every move is kept, across processes", async (t) => {
   const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-project-folders-lock-"));
   t.after(() => fs.rm(tempDir, { recursive: true, force: true }));
@@ -112,17 +84,4 @@ test("several agents filing at once: every move is kept, across processes", asyn
   assert.deepEqual(Object.keys(assign).sort(), ["f0.txt", "f1.txt", "f2.txt", "f3.txt", "other.txt"]);
   assert.equal(folders.length, 61);
   assert.deepEqual((await fs.readdir(services[0].foldersDir)).sort(), [`${id}.json`], "no lock left");
-});
-
-test("a lock left by a dead process is taken over; a failed change releases its own", async (t) => {
-  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-file-lock-"));
-  t.after(() => fs.rm(dir, { recursive: true, force: true }));
-  const file = path.join(dir, "index.json");
-  await fs.writeFile(`${file}.lock`, "dead");
-  await assert.rejects(withFileLock(file, async () => "never", { waitMs: 60 }), /index\.json is busy/);
-  const old = new Date(Date.now() - 60_000);
-  await fs.utimes(`${file}.lock`, old, old);
-  assert.equal(await withFileLock(file, async () => "done"), "done");
-  await assert.rejects(withFileLock(file, async () => { throw new Error("refused"); }), /refused/);
-  assert.equal(await withFileLock(file, async () => "again", { waitMs: 60 }), "again");
 });

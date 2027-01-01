@@ -89,4 +89,3 @@ test("strangers from the Internet get no version, certificate or address", optio
   assert.ok((await call("GET", "/api/exposure/probe")).data.instance);
   assert.ok(dir && sam);
 });
-

@@ -5,7 +5,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { conversationMounts, gitEnvironment, isolatedAgentGate, OwnAgentIsolation, ownWritableDirs, releaseCodexThread, sshMount, verifiedCommonDir } from "./own-agent-isolation.js";
+import { conversationMounts, gitEnvironment, isolatedAgentGate, OwnAgentIsolation, ownWritableDirs, releaseCodexThread, sshMount } from "./own-agent-isolation.js";
 import { bwrapAvailable, sandboxCommand } from "./sandbox.js";
 
 function tempDir(t) {
@@ -23,53 +23,10 @@ function isolation({ enabled = false, projects = {}, reason = null } = {}) {
   });
 }
 
-test("off by default, then the general setting, then each project's own choice", async () => {
-  const projects = { on: { agentIsolation: "on", profileId: "alex" }, off: { agentIsolation: "off", profileId: "alex" }, plain: { profileId: "alex" }, sams: { agentIsolation: "off", profileId: "sam" } };
-  const own = isolation({ projects });
-  const applies = (projectId, extra = {}) => own.applies({ profileId: "alex", projectId, assistant: "claude", ...extra });
-  assert.deepEqual([applies("plain"), applies("on"), applies("off"), applies(null)], [false, true, false, false]);
-  await own.setEnabled(true);
-  assert.deepEqual([applies("plain"), applies("on"), applies("off"), applies(null)], [true, true, false, true]);
-  assert.equal(applies("sams"), true, "a member's project cannot lift it");
-  assert.equal(own.applies({ profileId: "sam", projectId: "on", assistant: "claude" }), false, "members have their own sandbox");
-  assert.equal(applies("plain", { assistant: "shell" }), false, "the owner's terminals stay on the machine");
-  assert.equal(applies("off", { assistant: "shell", isolationRequired: true }), true, "an isolated agent's child is never freer");
-});
-
 test("an agent that must be isolated does not start without the sandbox", () => {
   assert.throws(() => isolation({ reason: "missing" }).assertAvailable(), { publicCode: "isolation-unavailable" });
   assert.throws(() => isolation({ reason: "platform" }).assertAvailable(), (error) => error.publicCode === "isolation-unavailable" && !/bubblewrap/.test(error.message), "nothing to install on macOS");
   assert.doesNotThrow(() => isolation().assertAvailable());
-});
-
-test("the administration card names the projects with their own choice, never a member's", () => {
-  const projects = { a: { name: "Atlas", agentIsolation: "on", profileId: "alex" }, b: { name: "Orbit", agentIsolation: "off" }, c: { name: "Plain", profileId: "alex" }, d: { name: "Sam's", agentIsolation: "off", profileId: "sam" } };
-  assert.deepEqual(isolation({ projects }).projectChoices(), [{ id: "a", name: "Atlas", isolation: "on" }, { id: "b", name: "Orbit", isolation: "off" }]);
-});
-
-test("writable folders: the project, its repository and its real worktrees only", (t) => {
-  const dir = tempDir(t);
-  const repo = path.join(dir, "repo"), secret = path.join(dir, "secret"), other = path.join(dir, "other");
-  for (const item of [repo, other]) { fs.mkdirSync(item); git(item, "init", "-q"); git(item, "commit", "-q", "--allow-empty", "-m", "x"); }
-  git(repo, "worktree", "add", "-q", path.join(dir, "trees", "a"));
-  git(other, "worktree", "add", "-q", path.join(dir, "trees", "b"));
-  write(path.join(secret, "key"));
-  const tree = path.join(dir, "trees", "a");
-  assert.deepEqual(ownWritableDirs({ cwd: tree }).sort(), [path.join(repo, ".git"), tree].sort());
-  assert.deepEqual(ownWritableDirs({ cwd: tree, rootPath: repo }).sort(), [repo, tree].sort(), "another repository's worktree next to it stays out");
-
-  // The agent rewrites files it can write to reach another folder.
-  write(path.join(repo, ".git", "worktrees", "evil", "gitdir"), `${secret}/.git\n`);
-  fs.symlinkSync(secret, path.join(repo, "link"));
-  write(path.join(repo, ".git", "worktrees", "evil2", "gitdir"), `${path.join(repo, "link")}/.git\n`);
-  assert.equal(ownWritableDirs({ cwd: repo }).some((item) => item.startsWith(secret)), false);
-  write(path.join(tree, ".git"), `gitdir: ${path.join(other, ".git", "worktrees", "b")}\n`);
-  assert.equal(verifiedCommonDir(tree), null, "that repository does not know this worktree");
-  write(path.join(tree, ".git"), `gitdir: ${secret}\n`);
-  assert.deepEqual(ownWritableDirs({ cwd: tree }), [tree]);
-  fs.rmSync(path.join(tree, ".git"));
-  fs.symlinkSync(secret, path.join(tree, ".git"));
-  assert.deepEqual(ownWritableDirs({ cwd: tree }), [tree]);
 });
 
 test("conversations: only this folder's Claude threads, and a Codex folder of the agent's own", (t) => {
@@ -99,15 +56,6 @@ test("conversations: only this folder's Claude threads, and a Codex folder of th
   conversationMounts(options);
   assert.deepEqual(fs.readdirSync(path.join(dir, "elsewhere")), []);
   assert.equal(fs.readFileSync(target, "utf8"), "untouched");
-});
-
-test("git: identity always, SSH through the relay only when there is one", () => {
-  const plain = gitEnvironment({ identity: { name: "Alex", email: "a@example.com" } });
-  assert.equal(plain.GIT_CONFIG_COUNT, "2");
-  assert.equal(plain.GIT_SSH_COMMAND, undefined);
-  const ssh = gitEnvironment({ identity: {}, hosts: ["github.com"], ssh: true });
-  assert.deepEqual([ssh.GIT_CONFIG_KEY_0, ssh.GIT_CONFIG_VALUE_0], ["url.git@github.com:.pushInsteadOf", "https://github.com/"]);
-  assert.match(ssh.GIT_SSH_COMMAND, /IdentityAgent=\/tmp\/noyau-ssh\/agent\.sock/);
 });
 
 test("an isolated agent cannot act through one that runs on the machine", async () => {

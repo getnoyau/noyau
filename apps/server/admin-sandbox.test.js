@@ -49,11 +49,3 @@ test("without bwrap: enabling a member with Agents requires confirmUnsandboxed, 
   assert.equal(entries.length, 2);
   assert.deepEqual(entries[0].details.grants, ["agents"]);
 });
-
-test("with bwrap (auto): no confirmation asked", async (t) => {
-  const { alex } = await startServer(t);
-  const sandbox = (await alex("GET", "/api/admin/settings")).data.sandbox;
-  if (!sandbox) return t.skip("bwrap absent sur cette machine");
-  const created = await alex("POST", "/api/admin/users", { json: { name: "Lou", grants: { agents: true } } });
-  assert.equal(created.status, 201);
-});

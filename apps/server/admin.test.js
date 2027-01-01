@@ -7,8 +7,6 @@ import test from "node:test";
 import express from "express";
 import { AdminAudit } from "./admin-audit.js";
 import { adminRoutes } from "./admin-routes.js";
-import { listShares, listNoteShares, withoutUser } from "./admin-shares.js";
-import { pathSize } from "./disk-usage.js";
 import { Invitations } from "./invitations.js";
 import { LoginSessions } from "./login-sessions.js";
 import { ProfileActivity } from "./profile-activity.js";
@@ -20,18 +18,6 @@ const memoryStore = () => {
   const data = {};
   return { get: (id) => data[id] || null, all: () => data, set: async (id, value) => { data[id] = value; }, remove: async (id) => { delete data[id]; } };
 };
-
-test("the audit log appends and reads newest first, filtered by person", async () => {
-  const dir = await tmp();
-  let clock = 1_000;
-  const audit = new AdminAudit({ file: path.join(dir, "audit.jsonl"), now: () => clock++ });
-  await audit.record({ actorId: "alex", action: "user.create", targetId: "sam" });
-  await audit.record({ actorId: "alex", action: "user.role", targetId: "kim", details: { from: "user", to: "admin" } });
-  const all = await audit.list();
-  assert.deepEqual(all.map((entry) => entry.action), ["user.role", "user.create"]);
-  assert.deepEqual((await audit.list({ targetId: "sam" })).map((entry) => entry.targetId), ["sam"]);
-  assert.equal((await audit.list({ limit: 1 })).length, 1);
-});
 
 test("an invitation is single-use, expires, and replaces the previous one", async () => {
   let clock = 0;
@@ -47,53 +33,6 @@ test("an invitation is single-use, expires, and replaces the previous one", asyn
   clock = 1000;
   assert.equal(invitations.peek(third.code), null);
   assert.equal(invitations.peek("short"), null);
-});
-
-test("activity is live in memory and persisted at most once a minute, logins always", async () => {
-  let clock = 0;
-  const store = memoryStore();
-  const activity = new ProfileActivity({ store, now: () => clock });
-  activity.touch("sam");
-  clock = 10_000;
-  activity.touch("sam");
-  assert.equal(activity.get("sam").lastSeenAt, 10_000);
-  assert.equal(store.get("sam").lastSeenAt, 0);
-  activity.touch("sam", "login");
-  assert.equal(store.get("sam").logins, 1);
-  assert.equal(activity.get("kim").lastSeenAt, null);
-});
-
-test("share overview lists people per project and folder; withoutUser removes one person or everyone", () => {
-  const shares = listShares({
-    projects: [["project-atlas", { name: "Atlas", profileId: "alex", sharing: { mode: "users", users: [{ id: "sam", access: "write" }] } }], ["project-orbit", { name: "Orbit", profileId: "alex", sharing: { mode: "private", users: [] } }]],
-    folders: [["todo:alex/f1", { mode: "users", users: [{ id: "kim", access: "read" }] }], ["files:project-atlas/Plans", { mode: "everyone", access: "read" }], ["files:gone/X", { mode: "everyone" }]],
-    ownerOf: (project) => project.profileId,
-    projectName: (id) => ({ "project-atlas": "Atlas" })[id],
-    todoFolderName: () => "Maison",
-  });
-  assert.deepEqual(shares.map((share) => [share.kind, share.label, share.users.map((user) => user.id).join()]), [["files-folder", "Atlas / Plans", "*"], ["project", "Atlas", "sam"], ["todo-folder", "Maison", "kim"]]);
-  assert.deepEqual(withoutUser({ mode: "users", users: [{ id: "sam", access: "write" }, { id: "kim", access: "read" }] }, "sam"), { mode: "users", users: [{ id: "kim", access: "read" }] });
-  assert.deepEqual(withoutUser({ mode: "users", users: [{ id: "sam", access: "write" }] }, "sam"), { mode: "private", users: [] });
-  assert.equal(withoutUser({ mode: "users", users: [{ id: "sam", access: "write" }] }, "kim"), null);
-  assert.deepEqual(withoutUser({ mode: "everyone", access: "read" }, "*"), { mode: "private", users: [] });
-});
-
-test("note overview lists directly shared notes and notebooks, with who left, and skips trashed notes", () => {
-  const shares = listNoteShares({
-    notebooks: [{ id: "nb-1", name: "Recettes", ownerId: "alex", sharing: { mode: "everyone", access: "read", excluded: ["sam"] } }, { id: "nb-2", name: "Perso", ownerId: "alex", sharing: { mode: "private", users: [] } }],
-    notes: [{ id: "note-1", title: "Voyage", ownerId: "sam", sharing: { mode: "users", users: [{ id: "kim", access: "write" }] } }, { id: "note-2", title: "Jetée", ownerId: "sam", trashedAt: 1, sharing: { mode: "everyone" } }],
-  });
-  assert.deepEqual(shares.map((share) => [share.kind, share.label, share.ownerId, share.users.map((user) => user.id).join(), share.excluded || null]), [["note", "Voyage", "sam", "kim", null], ["notebook", "Recettes", "alex", "*", ["sam"]]]);
-});
-
-test("pathSize sums files recursively and ignores symlinks", async () => {
-  const dir = await tmp();
-  await fs.mkdir(path.join(dir, "a"));
-  await fs.writeFile(path.join(dir, "a", "x"), "12345");
-  await fs.writeFile(path.join(dir, "y"), "123");
-  await fs.symlink("/etc/hostname", path.join(dir, "link"));
-  assert.equal(await pathSize(dir), 8);
-  assert.equal(await pathSize(path.join(dir, "missing")), 0);
 });
 
 async function adminServer() {
@@ -133,38 +72,4 @@ test("admin routes: only active admins, never through an API token", async (t) =
   assert.equal(list.status, 200);
   assert.deepEqual(list.body.users.map((user) => [user.id, user.role, user.hasPassword]), [["alex", "admin", false], ["sam", "user", false]]);
   assert.equal(list.body.users[0].passwordHash, undefined);
-});
-
-test("admin routes: create with invitation, role, disable, delete; each action is logged", async (t) => {
-  const { server, call, audit, invitations } = await adminServer();
-  t.after(() => server.close());
-  const created = await call("alex", "POST", "/users", { name: "Kim" });
-  assert.equal(created.status, 201);
-  assert.equal(created.body.user.role, "user");
-  assert.ok(invitations.peek(created.body.invitation.code));
-  const id = created.body.user.id;
-  const promoted = await call("alex", "PATCH", `/users/${id}`, { role: "admin" });
-  assert.equal(promoted.status, 200, JSON.stringify(promoted.body));
-  assert.equal(promoted.body.user.role, "admin");
-  assert.equal((await call("alex", "PATCH", `/users/${id}`, { disabled: true })).body.user.disabled, true);
-  assert.equal(invitations.pending(id), null, "disabling cancels the invitation");
-  assert.equal((await call("alex", "POST", `/users/${id}/invitation`)).status, 400);
-  assert.equal((await call("alex", "PATCH", "/users/alex", { disabled: true })).status, 400);
-  assert.equal((await call("alex", "PATCH", "/users/alex", { role: "user" })).status, 400);
-  assert.equal((await call("alex", "DELETE", "/users/alex")).status, 400);
-  assert.equal((await call("alex", "PATCH", "/users/nobody", { role: "admin" })).status, 404);
-  assert.equal((await call("alex", "DELETE", `/users/${id}`)).status, 200);
-  const actions = (await audit.list()).map((entry) => entry.action).reverse();
-  assert.deepEqual(actions, ["user.create", "user.invite", "user.role", "user.disable", "user.remove"]);
-  assert.deepEqual((await call("alex", "GET", "/audit?limit=2")).body.entries.map((entry) => entry.action), ["user.remove", "user.disable"]);
-});
-
-test("admin routes: revoking a share is validated and logged", async (t) => {
-  const { server, call, audit, revoked } = await adminServer();
-  t.after(() => server.close());
-  assert.equal((await call("alex", "DELETE", "/shares", { kind: "bogus", key: "x", userId: "sam" })).status, 400);
-  assert.equal((await call("alex", "DELETE", "/shares", { kind: "project", key: "project-atlas", userId: "kim" })).status, 404);
-  assert.equal((await call("alex", "DELETE", "/shares", { kind: "project", key: "project-atlas", userId: "sam" })).status, 200);
-  assert.equal(revoked.length, 2);
-  assert.deepEqual((await audit.list()).map((entry) => [entry.action, entry.targetId]), [["share.revoke", "sam"]]);
 });

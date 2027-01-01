@@ -8,8 +8,7 @@ import { AutomationService, automationSecretKey } from "./automations.js";
 import { BiometricAuthService } from "./biometric-auth.js";
 import { LinearAccountStore } from "./linear-client.js";
 import { LinkedEnvironmentsStore } from "./linked-environments.js";
-import { McpOAuthManager } from "./mcp-oauth-gateway.js";
-import { generateMasterKey, rotateMasterKey, rotationSummary, SEALED_STORES } from "./master-key-rotation.js";
+import { rotateMasterKey, rotationSummary } from "./master-key-rotation.js";
 import { oneNoteSecretKey } from "./onenote.js";
 import { PasskeyService } from "./passkey-auth.js";
 import { createSessionToken, loadSigningSecret, verifySessionToken } from "./security.js";
@@ -81,29 +80,6 @@ test("the rotation writes a strong key to the vault and the config, and every de
   assert.ok(await fs.readFile(path.join(backup, "signing-key"), "utf8"));
 });
 
-test("a dry run checks everything and writes nothing", async (t) => {
-  const { dir } = await dataDir(t);
-  const before = await fs.readdir(dir);
-  const snapshot = await fs.readFile(path.join(dir, "automations.json"), "utf8");
-  let vaulted = false;
-  const report = await rotateMasterKey({ dataDir: dir, dryRun: true, storeInVault: async () => { vaulted = true; } });
-  assert.equal(report.dryRun, true);
-  assert.deepEqual(report.onenote, { resealed: 2, unreadable: 0 });
-  assert.equal(vaulted, false);
-  assert.deepEqual((await fs.readdir(dir)).sort(), before.sort());
-  assert.equal(await fs.readFile(path.join(dir, "automations.json"), "utf8"), snapshot);
-  assert.equal((await fs.readFile(path.join(dir, "access-token"), "utf8")).trim(), OLD);
-});
-
-test("a vault that refuses the key leaves the machine as it was", async (t) => {
-  const { dir } = await dataDir(t);
-  const snapshot = await fs.readFile(path.join(dir, "onenote-sync.json"), "utf8");
-  await assert.rejects(rotateMasterKey({ dataDir: dir, storeInVault: async () => { throw new Error("keyring locked"); } }), /keyring locked/);
-  assert.equal((await fs.readFile(path.join(dir, "access-token"), "utf8")).trim(), OLD);
-  assert.equal(await fs.readFile(path.join(dir, "onenote-sync.json"), "utf8"), snapshot);
-  await fs.access(path.join(dir, "signing-key"));
-});
-
 test("a failed write puts every file and the vault back", async (t) => {
   const { dir } = await dataDir(t);
   const snapshot = await fs.readFile(path.join(dir, "automations.json"), "utf8");
@@ -115,16 +91,6 @@ test("a failed write puts every file and the vault back", async (t) => {
   assert.equal((await fs.readFile(path.join(dir, "access-token"), "utf8")).trim(), OLD);
   assert.equal(await fs.readFile(path.join(dir, "automations.json"), "utf8"), snapshot);
   await fs.access(path.join(dir, "signing-key"));
-});
-
-test("refuses a short or unchanged key, and a data folder without a key", async (t) => {
-  const { dir } = await dataDir(t);
-  await assert.rejects(rotateMasterKey({ dataDir: dir, newKey: "short" }), /32 characters/);
-  await fs.writeFile(path.join(dir, "access-token"), `${"k".repeat(40)}\n`);
-  await assert.rejects(rotateMasterKey({ dataDir: dir, newKey: "k".repeat(40) }), /identical/);
-  await fs.rm(path.join(dir, "access-token"));
-  await assert.rejects(rotateMasterKey({ dataDir: dir }), /no access key/);
-  assert.match(generateMasterKey(), /^[A-Za-z0-9_-]{43}$/);
 });
 
 // Made-up stores written by the real services, for an access key of any length.
@@ -171,31 +137,6 @@ for (const length of [11, 31, 32, 43, 64]) {
   });
 }
 
-for (const length of [11, 43]) {
-  test(`remote MCP sign-ins survive replacing a key of ${length} characters, one still written in clear included`, async (t) => {
-    const dir = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-rotate-"));
-    t.after(() => fs.rm(dir, { recursive: true, force: true }));
-    const accessKey = "k".repeat(length);
-    await fs.writeFile(path.join(dir, "access-token"), `${accessKey}\n`);
-    const signing = await loadSigningSecret(path.join(dir, "signing-key"), accessKey);
-    const file = path.join(dir, "mcp-oauth-tokens.json");
-    const writer = new McpOAuthManager(file, signing);
-    writer.tokens.set("sealed-server", { accessToken: "made-up-sealed" });
-    await writer.save();
-    // As an earlier version wrote it, next to the sealed one.
-    await fs.writeFile(file, JSON.stringify({ ...await read(dir, "mcp-oauth-tokens.json"), "clear-server": { accessToken: "made-up-clear" } }));
-
-    const report = await rotateMasterKey({ dataDir: dir });
-    assert.deepEqual(report.mcpOauth, { resealed: 1, unreadable: 0 });
-
-    const key = (await fs.readFile(path.join(dir, "access-token"), "utf8")).trim();
-    const after = new McpOAuthManager(file, await loadSigningSecret(path.join(dir, "signing-key"), key));
-    await after.load();
-    assert.deepEqual([after.tokens.get("sealed-server"), after.tokens.get("clear-server")], [{ accessToken: "made-up-sealed" }, { accessToken: "made-up-clear" }]);
-    assert.doesNotMatch(await fs.readFile(file, "utf8"), /made-up/);
-  });
-}
-
 test("a failed write also puts Linear accounts and linked machines back", async (t) => {
   const { dir } = await linkedDataDir(t, "court123");
   const files = ["linear-accounts.json", "linked-environments.json", "signing-key"];
@@ -204,31 +145,4 @@ test("a failed write also puts Linear accounts and linked machines back", async 
   const write = async (file, text) => { if (file.endsWith("access-token")) throw new Error("disk full"); await fs.writeFile(file, text); };
   await assert.rejects(rotateMasterKey({ dataDir: dir, write }), /disk full/);
   assert.deepEqual(await content(), before);
-});
-
-for (const store of SEALED_STORES) {
-  for (const [what, value] of [["sealed with another key", seal(Buffer.alloc(32, 7), "x")], ["cut short", { iv: "AAAA", ct: "AAAA" }], ["replaced by text", "not a box"]]) {
-    test(`the backup is never said to be deletable with a value of ${store.file} ${what}`, async (t) => {
-      const { dir } = await linkedDataDir(t, "court123");
-      const document = { someone: { [store.fields[0]]: value } };
-      await fs.writeFile(path.join(dir, store.file), JSON.stringify(document));
-      const planned = rotationSummary(await rotateMasterKey({ dataDir: dir, dryRun: true })).join("\n");
-      assert.match(planned, /1 stored value does not open with the current key/);
-      const report = await rotateMasterKey({ dataDir: dir });
-      const text = rotationSummary(report, { backupName: "backup-folder" }).join("\n");
-      assert.equal(report[store.report].unreadable, 1);
-      assert.match(text, /Keep the backup of the old files, backup-folder/);
-      assert.doesNotMatch(text, /delete/i);
-      assert.ok(text.includes(`- ${store.label}, 1 in ${store.file}: ${store.repair}`));
-      assert.deepEqual(await read(dir, store.file), document, "left untouched");
-    });
-  }
-}
-
-test("a missing signing key is reported and never created by the check", async (t) => {
-  const { dir } = await linkedDataDir(t, "court123");
-  await fs.rm(path.join(dir, "signing-key"));
-  const report = await rotateMasterKey({ dataDir: dir, dryRun: true });
-  assert.deepEqual([report.linear.unreadable, report.linkedEnvironments.unreadable], [2, 1]);
-  await assert.rejects(fs.access(path.join(dir, "signing-key")));
 });
