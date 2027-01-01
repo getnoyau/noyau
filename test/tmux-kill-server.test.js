@@ -18,6 +18,7 @@ const KNOWN = {
   "apps/server/command-guard.test.js": { count: 7, safe: "tmux -L test kill-server" },
   "apps/server/tmux.js": { count: 1, safe: '"kill-server"].includes(args[0])' },
   "scripts/enable-agent-user.sh": { count: 1, safe: "arrête l'ancien serveur : sudo -u $NOYAU_USER tmux kill-server" },
+  "scripts/ready.mjs": { count: 1, safe: '"test/tmux-kill-server.test.js",' },
   "test/session-reaper.test.js": { count: 2, safe: '"tmux", ["-S", socket, ...args]' },
   "test/tmux-kill-server.test.js": { safe: "const KNOWN" },
   "test/tmux-separator.test.js": { count: 1, safe: "-S '${dir}/sock'" },
