@@ -87,6 +87,7 @@ import { PluginConnectCard, usePluginConnections } from "./conversation/plugin-c
 import { ConversationStatusBanners } from "./conversation/conversation-status-banners.jsx";
 import { LaunchErrorCard } from "./conversation/launch-error-card.jsx";
 import { useGoogleApprovals } from "./google-approvals.jsx";
+import { followEnd, followsAfterScroll } from "./conversation/stick-to-end.js";
 import { useConversationFeed } from "./conversation/use-conversation-feed.js";
 import { usePinnedMessages } from "./conversation/use-pinned-messages.js";
 import { useConversationSideData } from "./conversation/use-conversation-side-data.js";
@@ -221,6 +222,7 @@ export function AgentConversation({ session, connected, onLinkLost, api, dictati
   const lastUserScroll = useRef(0);
   const touching = useRef(false);
   const lastScrollTop = useRef(0);
+  const lastScrollHeight = useRef(0);
   const composerBlurTimer = useRef(0);
   const actionsRow = useRef(null);
   const recall = useRef({ index: -1, shown: "", original: "" });
@@ -512,20 +514,9 @@ export function AgentConversation({ session, connected, onLinkLost, api, dictati
   // Text inserted without focus (dictation) does not scroll the field by itself: past its maximum height, new words would land out of sight.
   useLayoutEffect(() => { const field = input.current; if (!followInsert.current || !field) return; followInsert.current = false; field.scrollTop = field.scrollHeight; }, [draft]);
   useLayoutEffect(() => { const position = pendingCaret.current; const field = input.current; if (position === null || !field) return; pendingCaret.current = null; field.focus(); field.setSelectionRange(position, position); }, [draft]);
-  useLayoutEffect(() => { stick.current = true; if (scroll.current) scroll.current.scrollTop = scroll.current.scrollHeight; }, [session.id]);
-  // Follow the bottom as images, file cards or agent output resize the feed.
-  useEffect(() => {
-    const feedEl = scroll.current;
-    if (!feedEl) return undefined;
-    let frame = 0;
-    const follow = () => { if (!frame) frame = requestAnimationFrame(() => { frame = 0; if (stick.current && !touching.current) feedEl.scrollTop = feedEl.scrollHeight; }); };
-    const mutations = new MutationObserver(follow);
-    mutations.observe(feedEl, { childList: true, subtree: true, characterData: true });
-    const resize = typeof ResizeObserver === "function" ? new ResizeObserver(follow) : null;
-    resize?.observe(feedEl);
-    feedEl.addEventListener("load", follow, true);
-    return () => { cancelAnimationFrame(frame); mutations.disconnect(); resize?.disconnect(); feedEl.removeEventListener("load", follow, true); };
-  }, []);
+  // Another conversation opens at its end: a scroll in the one before says nothing about it.
+  useLayoutEffect(() => { stick.current = true; lastUserScroll.current = 0; lastScrollTop.current = 0; if (scroll.current) scroll.current.scrollTop = scroll.current.scrollHeight; }, [session.id]);
+  useEffect(() => (scroll.current ? followEnd(scroll.current, () => stick.current && !touching.current) : undefined), []);
 
   const { displayMessages, gapAt } = useMemo(() => {
     const offset = Math.max(0, feed.messagesTotal - feed.messages.length);
@@ -1190,12 +1181,9 @@ export function AgentConversation({ session, connected, onLinkLost, api, dictati
           onScroll={(event) => {
             const el = event.currentTarget;
             const byUser = Date.now() - lastUserScroll.current < USER_SCROLL_MS;
-            const movedUp = el.scrollTop < lastScrollTop.current - 1;
+            stick.current = followsAfterScroll(el, { isFollowing: stick.current, isByReader: byUser, lastTop: lastScrollTop.current, lastHeight: lastScrollHeight.current });
             lastScrollTop.current = el.scrollTop;
-            // Any upward move by the reader unsticks, even inside the near-bottom zone: otherwise streaming output snaps them back.
-            if (byUser && movedUp) stick.current = false;
-            else if (el.scrollHeight - el.scrollTop - el.clientHeight < 120) stick.current = true;
-            else if (byUser) stick.current = false;
+            lastScrollHeight.current = el.scrollHeight;
             if (byUser && el.scrollTop < 300) feed.showOlder();
           }}
         >

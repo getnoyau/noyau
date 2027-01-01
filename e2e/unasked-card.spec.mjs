@@ -23,6 +23,8 @@ for (const width of [1280, 390]) for (const theme of ["noyau", "light"]) {
     await page.setViewportSize({ width, height: 844 });
     await page.addInitScript((list) => { localStorage.setItem("noyau:lang", "en"); window.fixtureStatus = "idle"; window.fixtureMessages = list; }, messages);
     await page.goto(`/e2e/agent-conversation-themed.html?theme=${theme}`);
+    // Bounded like the app's: without it the whole page scrolls instead of the thread, and nothing follows the end.
+    await page.addStyleTag({ content: ".agent-chat-layout{flex:none!important;height:600px!important}" });
     await expect(page.locator(".agent-chat-feed")).toContainText("Page 8 is checked.");
     const card = page.getByTestId("screen-unasked-card");
 

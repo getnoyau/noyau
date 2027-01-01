@@ -54,7 +54,7 @@ export async function openThread(noyau, browser, width, theme = "noyau") {
   expect(named.ok()).toBe(true);
   await hooks.dispose();
   const page = await context.newPage();
-  const cdp = await context.newCDPSession(page);
+  const cdp = browser.browserType().name() === "chromium" ? await context.newCDPSession(page) : null;
   await page.goto(`https://127.0.0.1:${link.port}/?session=${id}`);
   const thread = page.locator(".agent-chat-feed");
   await expect(thread).toContainText("Check the shop before the release", { timeout: 30_000 });
