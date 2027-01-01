@@ -179,7 +179,7 @@ export class ProjectBrowsers {
       if (kept.length >= MAX_OPEN || (isShort && kept.length)) throw fail(`No room for another project browser: close the pages of one of these first (${await named()}).`);
       if (isShort) throw fail(`Not enough free memory to open the project's browser: ${free} MB (${this.minFreeMb + LOADED_MB} MB needed).`, 503);
     }
-    const args = [`--user-data-dir=${this.directoryOf(projectId)}`, "--no-first-run", "--no-default-browser-check", "--force-renderer-accessibility", `--window-name=${(await this.record(projectId)).name || `Noyau: ${projectId}`}`, ...(isNewWindow ? ["--new-window"] : []), String(url)];
+    const args = [`--user-data-dir=${this.directoryOf(projectId)}`, "--no-first-run", "--no-default-browser-check", "--force-renderer-accessibility", ...(isNewWindow ? ["--new-window"] : []), String(url)];
     const isStarted = await new Promise((resolve) => {
       try {
         const child = this.spawn(this.binary, args, { env: { ...this.env, DISPLAY: this.env.DISPLAY || ":0" }, detached: true, stdio: "ignore" });

@@ -121,13 +121,13 @@ const centerOf = ({ x, y, width, height }) => ({ x: Math.round(x + width / 2), y
 // onActionStopped(): the user stopped an announced action within its 3 seconds; getGrant(): the owner's "Full autonomy" while it
 // lasts, else null; getMode(): the mode once it has ended; onUnasked(kind): something was done that would have needed a card.
 export class ScreenSession {
-  constructor({ sessionId, driver, now = () => Date.now(), onStep = () => {}, onStop = () => {}, openPage = null, mode = "supervised", onMode = () => {}, onKept = null, onActionStopped = () => {}, refuseWindow = null, getGrant = () => null, getMode = () => "supervised", onUnasked = () => {} }) {
+  constructor({ sessionId, driver, now = () => Date.now(), onStep = () => {}, onStop = () => {}, openPage = null, browserOfPage = null, mode = "supervised", onMode = () => {}, onKept = null, onActionStopped = () => {}, refuseWindow = null, getGrant = () => null, getMode = () => "supervised", onUnasked = () => {} }) {
     this.onKept = onKept;
     Object.assign(this, { getGrant, getMode, onUnasked });
     this.unaskedNow = [];
     this.unaskedNotes = new Map();
     this.unaskedCount = 0;
-    Object.assign(this, { sessionId, driver, now, onStep, onStop, openPage, onMode, onActionStopped, refuseWindow });
+    Object.assign(this, { sessionId, driver, now, onStep, onStop, openPage, browserOfPage, onMode, onActionStopped, refuseWindow });
     this.openedAtMs = now();
     this.mode = MODES.includes(mode) || (mode === UNATTENDED && getGrant()) ? mode : "supervised";
     this.planApproved = false;
@@ -996,6 +996,26 @@ export class ScreenSession {
     if (!match || !await this.driver.focusWindow(match.id)) return false;
     this.logStep("agent", "focus", { title: String(title).slice(0, MAX_LOGGED_CHARS) });
     await pause(FOCUS_SETTLE_MS * 2);
+    return true;
+  }
+
+  // Where projects have browsers of their own, a page is looked for in its own browser only: two of them can show the same
+  // title and address. -> the windows it can be in, null when no browser is told apart.
+  async windowsOfPage(url) {
+    if (!this.driver.marksProjects) return null;
+    const browsers = (await this.openWindows()).filter((window) => BROWSERS.test(`${window.app} ${window.appId || ""}`));
+    const project = await this.browserOfPage?.(url) || "";
+    if (!project && !browsers.some((window) => window.project)) return null;
+    return browsers.filter((window) => (window.project || "") === project);
+  }
+
+  // By its number only, and true once the list read again says this very window is in front.
+  async focusOwn(window) {
+    this.assertCanAct("agent");
+    this.task.end("action");
+    this.logStep("agent", "focus", { title: String(window.title).slice(0, MAX_LOGGED_CHARS) });
+    if (!await this.showWindow(window.id)) return false;
+    await pause(FOCUS_SETTLE_MS);
     return true;
   }
 

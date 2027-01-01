@@ -1149,6 +1149,12 @@ const screenControlEnabled = (sessionId, launching = null) => Boolean(screenPerm
 const setScreenControl = (sessionId, isEnabled) => store.set(sessionId, { ...store.get(sessionId), screenControl: isEnabled, screenControlRun: undefined });
 // The helper application of a Mac. Its service details serve to repair a service made before it.
 const screenProjectOf = (sessionId) => store.get(sessionId)?.projectId || noyauBrowserSessions.get(sessionId)?.projectId || null;
+// -> the project whose own browser this page of the agent goes to, "" for the person's.
+const browserOfPage = async (sessionId, url) => {
+  const projectId = screenProjectOf(sessionId);
+  return projectBrowsers.has(projectId) && (isSocialSite(url) || noyauBrowserSessions.has(sessionId) || accountLeases.forSession(sessionId)
+    || isAnswerWork(sessionId, url) || (await projectBrowsers.record(projectId)).allPages) ? projectId : "";
+};
 const macScreenHelper = screenHelperApp({ service: { dataDir, port: serverConfig.port, host: serverConfig.host, version: appVersion } });
 const SERVICE_UPGRADE_DELAY_MS = 60_000;
 const screenControl = new ScreenControl({
@@ -1157,6 +1163,7 @@ const screenControl = new ScreenControl({
   canRequest: (sessionId) => store.get(sessionId)?.screenControl !== false && store.get(sessionId)?.assistant !== "shell",
   onActionStopped: (sessionId) => stopAnswer(sessionId),
   markWindows: (windows) => projectBrowsers.mark(windows),
+  browserOfPage,
   refuseWindow: async (sessionId, targets, action) => projectBrowsers.isUsed ? refusedInBrowser({
     browsers: projectBrowsers, projectId: screenProjectOf(sessionId), targets: await projectBrowsers.mark(targets, { isFresh: true }), action,
     isCommentWork: Boolean(accountLeases.forSession(sessionId)), hasOpened: (window) => screenControl.hasOpened(sessionId, window),
@@ -1185,9 +1192,8 @@ const screenControl = new ScreenControl({
     if (!url) throw Object.assign(new Error("Only http(s) addresses are allowed, and never Noyau itself."), { statusCode: 400 });
     // A project with a browser of its own: its comments, account checks and social sites go there (everything, if set so),
     // whatever browser is named.
-    const projectId = screenProjectOf(sessionId);
-    if (projectBrowsers.has(projectId) && (isSocialSite(url.toString()) || noyauBrowserSessions.has(sessionId) || accountLeases.forSession(sessionId)
-      || isAnswerWork(sessionId, url.toString()) || (await projectBrowsers.record(projectId)).allPages)) {
+    const projectId = await browserOfPage(sessionId, url.toString());
+    if (projectId) {
       await projectBrowsers.open(projectId, url.toString(), { isNewWindow });
       return url.origin;
     }

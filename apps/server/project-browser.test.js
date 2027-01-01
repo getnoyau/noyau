@@ -57,7 +57,7 @@ test("pages open in the project's browser, found again by its data folder after 
   await browsers.open("coin", "https://example.test/b", { isNewWindow: true });
   assert.equal(spawned[0].at(-1), "https://example.test/a");
   assert.ok(spawned[1].includes("--new-window"));
-  assert.ok(!spawned.flat().some((arg) => /remote-debugging|no-sandbox|disable-web-security/.test(arg)));
+  assert.ok(!spawned.flat().some((arg) => /remote-debugging|no-sandbox|disable-web-security|window-name/.test(arg)));
   const again = make();
   await again.load();
   assert.deepEqual([...await again.running()], [...await browsers.running()]);

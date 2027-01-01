@@ -211,6 +211,8 @@ export class ComputerTab extends LentTab {
       if (this.beside) throw fail("The window Noyau opened to read the account is gone: nothing is sent.", 409, "windowLost");
       this.windowId = null;
     }
+    const own = await session.windowsOfPage(this.url);
+    if (own) return this.showOwn(session, own);
     const windows = await session.browserWindows();
     if (!windows) return true;
     if (!windows.length) {
@@ -227,6 +229,24 @@ export class ComputerTab extends LentTab {
     if (!target) return false;
     if (target.active) return true;
     return session.focusTitled(target.title);
+  }
+
+  // Never the front window for want of better: it can be another project's.
+  async showOwn(session, windows) {
+    const lost = () => fail("The window of this page could not be brought to the front: nothing is sent.", 409, "windowLost");
+    let listed = windows;
+    const isOpening = !listed.length && Boolean(this.url);
+    if (isOpening) {
+      await session.act("agent", { type: "open", url: this.url });
+      await pause(SETTLE_MS * 4);
+      listed = await session.windowsOfPage(this.url) || [];
+    }
+    // Nothing opened yet: the command that opens the page comes next.
+    if (!listed.length && !this.url) return false;
+    const titled = this.title && listed.find((window) => window.title.startsWith(this.title.slice(0, 40)));
+    const target = listed.find((window) => window.isActive) || titled || (listed.length === 1 ? listed[0] : null);
+    if (!target || !(target.isActive || await session.focusOwn(target))) throw lost();
+    return !isOpening;
   }
 
   // recheck(): asked once more after the 3 seconds of the announcement, just before the action. says: the step in the words of the banner.
@@ -573,7 +593,8 @@ export class ComputerTab extends LentTab {
     await this.ensureFront(session);
     if (await isShown()) return;
     const listed = await session.openWindows();
-    for (const { id } of listed.filter((window) => BROWSER_WINDOW.test(`${window.app} ${window.appId || ""}`))) {
+    const own = await session.windowsOfPage(this.url);
+    for (const { id } of own || listed.filter((window) => BROWSER_WINDOW.test(`${window.app} ${window.appId || ""}`))) {
       if (await session.showWindow(id) && await isShown()) { this.windowId = id; return; }
     }
     const front = listed.find(({ isActive }) => isActive);

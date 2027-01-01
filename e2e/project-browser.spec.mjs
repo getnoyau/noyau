@@ -151,6 +151,12 @@ test("two projects, each with its own browser and account, answer one after the 
     const first = await prepare("acme", "acme");
     const second = await prepare("beacon", "beacon");
     await answerOne(first, "fan_one", QUESTION, ANSWER);
+    // Done: a page only read is closed, known by its real title, and the page typed in stays.
+    const left = async () => JSON.parse(await fs.readFile(path.join(noyau.directory, "screen-control/windows.json"), "utf8")).windows.map(({ url }) => new URL(url).pathname);
+    await isDone(first.onComputer("open", "https://www.instagram.com/fan_one/"));
+    await isDone(first.onScreen("done"));
+    await expect.poll(left, { message: "the page only read stayed open" }).not.toContain("/fan_one/");
+    expect((await left()).filter((pathname) => pathname.startsWith("/p/"))).not.toEqual([]);
     // The made-up site shows one post to both accounts: the first answer leaves it before the second project comes.
     const sentBy = site.answers.splice(0).map(({ author }) => author);
     // The first project's browser still holds the page it typed in: the second one opens beside it.
