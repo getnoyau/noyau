@@ -167,7 +167,7 @@ Une page externe peut faire pointer son propre nom vers l'IP de Noyau et lire se
 
 Aperçus et scripts `noyau.json` avec `{port}` : le serveur de dev écoute un port interne sur `127.0.0.1`, et une passerelle sur le port public vérifie `Host` à chaque requête et à chaque WebSocket avant de relayer.
 
-Limites : un script qui ignore `PORT`/`HOST` et écoute lui-même `0.0.0.0` reste exposé sur son port ; la passerelle écoute `0.0.0.0` ; un nom DNS personnel (reverse proxy, NAS) doit être ajouté par l'admin ; `/api/webhooks/` reste joignable par tout nom (appels de serveurs externes, authentifiés par leur secret). Tests : `apps/server/host-guard.test.js`, `apps/server/project-scripts.test.js`.
+Limites : un script qui ignore `PORT`/`HOST` et écoute lui-même `0.0.0.0` reste exposé sur son port ; la passerelle écoute `0.0.0.0` ; un nom DNS personnel (reverse proxy, NAS) doit être ajouté par l'admin ; `/api/webhooks/` reste joignable par tout nom (appels de serveurs externes, authentifiés par leur secret). Tests : `apps/server/host-guard.test.js`.
 
 ### Sans bwrap
 
@@ -185,7 +185,7 @@ Dépendances : 8 alertes à 2 moyennes non atteignables (echarts via pptx-previe
 
 ### Charge
 
-`node scripts/load-soak.mjs [--minutes 10]` sur un serveur isolé (dossier temporaire, ports libres) ; version rapide dans `npm test` : `apps/server/load-light.test.js`. Mesure du 28/11, 10 min, 115 cycles (20 connexions, envoi de 20 Mo, 50 WebSocket terminal chacun) :
+`node scripts/load-soak.mjs [--minutes 10]` sur un serveur isolé (dossier temporaire, ports libres). Mesure du 28/11, 10 min, 115 cycles (20 connexions, envoi de 20 Mo, 50 WebSocket terminal chacun) :
 
 | Mesure | Résultat |
 |---|---|
@@ -206,7 +206,7 @@ Aucune fuite mesurée. Limites : un envoi est gardé entier en mémoire (500 Mo 
 |---|---|---|
 | Un membre créait, modifiait ou supprimait les skills globaux et ceux des moteurs (`~/.claude/skills`…), chargés par les agents de tous les comptes. | `apps/server/skills-routes.js` : global en lecture seule, moteurs et comptes Claude réservés au profil principal, cibles de synchronisation masquées. | `apps/server/skills-routes.test.js` |
 | Corbeille et dossiers de skills communs : un membre listait, restaurait ou purgeait les éléments des autres. | Corbeille filtrée sur les portées qu'il peut écrire ; dossiers réservés au profil principal. | `apps/server/skills-routes.test.js` |
-| L'import de skill depuis le chat retombait sur les portées projet, compte, moteur et global, et acceptait un fichier du dossier d'envoi commun. | `apps/server/chat-skill-import.js` : membre limité à l'agent ; fichiers lus dans son propre dossier d'envoi. | `apps/server/chat-skill-import.test.js` |
+| L'import de skill depuis le chat retombait sur les portées projet, compte, moteur et global, et acceptait un fichier du dossier d'envoi commun. | `apps/server/chat-skill-import.js` : membre limité à l'agent ; fichiers lus dans son propre dossier d'envoi. | supprimé le 01/01/2027, à vérifier à la main |
 | Une notification push sans destinataire partait sur les téléphones de tous les comptes. | `apps/server/push-service.js` : repli sur le profil principal seulement. | `apps/server/push-service.test.js` |
 | `/api/sessions/suggest-description` donnait le nom d'un projet non visible. | Nom transmis seulement si le projet est visible. | Relecture |
 
