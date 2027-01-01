@@ -1,0 +1,6 @@
+{
+  "kind": "patch",
+  "en": [
+    "The resources card always shows what the agents use, even when three other programs use more memory."
+  ]
+}

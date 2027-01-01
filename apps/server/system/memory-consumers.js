@@ -46,7 +46,7 @@ function consumerOf(proc, noyauPids) {
 /**
  * The largest users of memory, one line per application instead of one per process.
  * processes: [{ pid, name, file?, rssMb, agentId? }]; noyauPids: the server and what it started.
- * kind: vm (its own line each) | agents | noyau | app.
+ * kind: vm (its own line each) | agents | noyau | app. The agents always have their line, the last one when others use more.
  */
 export function memoryConsumers(processes, { noyauPids = new Set(), limit = TOP_CONSUMERS } = {}) {
   const groups = new Map();
@@ -58,5 +58,7 @@ export function memoryConsumers(processes, { noyauPids = new Set(), limit = TOP_
     group.processes += 1;
     groups.set(key, group);
   }
-  return [...groups.values()].filter((group) => group.rssMb > 0).sort((left, right) => right.rssMb - left.rssMb).slice(0, limit);
+  const all = [...groups.values()].filter((group) => group.rssMb > 0).sort((left, right) => right.rssMb - left.rssMb);
+  const agents = all.findIndex((group) => group.kind === "agents");
+  return agents < limit ? all.slice(0, limit) : [...all.slice(0, limit - 1), all[agents]];
 }

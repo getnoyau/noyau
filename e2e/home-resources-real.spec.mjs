@@ -7,7 +7,8 @@ import { auditUi } from "./ui-audit.mjs";
 import { shotPath } from "./helpers/shots.mjs";
 
 // The resources card on a real server: its figures come from this machine, and an agent's processes are one line.
-// The agent keeps 600 MB so that it is among the largest programs of the machine.
+// The agents have their line whatever else runs on the machine, other copies of this test included: their figure counts this server's only.
+// The agent keeps 600 MB, far more than an idle one, so that the figure can only be its own.
 // Only the agent does: the server also starts this CLI to ask it things ("auth status", "app-server"), and three times 600 MB at once
 // took the test machine down to 340 MB and crashed the page of another test.
 const CLI = `#!${process.execPath}

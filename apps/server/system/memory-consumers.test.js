@@ -38,6 +38,16 @@ test("each virtual machine is its own line, agents and Noyau one line each", () 
   ]);
 });
 
+test("the agents keep their line when three programs use more, and take none when there are none", () => {
+  const programs = [900, 800, 700, 600].map((rssMb, index) => ({ pid: index + 1, name: `program-${index}`, rssMb }));
+  const agent = { pid: 9, name: "claude", rssMb: 300, agentId: "a" };
+  const lines = (processes, options) => memoryConsumers(processes, options).map(({ kind, rssMb }) => [kind, rssMb]);
+  assert.deepEqual(lines([agent, ...programs]), [["app", 900], ["app", 800], ["agents", 300]]);
+  assert.deepEqual(lines([{ ...agent, rssMb: 850 }, ...programs]), [["app", 900], ["agents", 850], ["app", 800]]);
+  assert.deepEqual(lines(programs), [["app", 900], ["app", 800], ["app", 700]]);
+  assert.deepEqual(lines([agent, ...programs], { limit: 9 }).length, 5);
+});
+
 test("a virtual machine is named by its folder or its command line", () => {
   assert.equal(vmName({ files: ["/dev/null", "/srv/alex/.lima/tests/vz-efi"] }), "tests");
   assert.equal(vmName({ files: ["/srv/alex/Documents/Windows 11.utm/Data/disk.qcow2"] }), "Windows 11");
