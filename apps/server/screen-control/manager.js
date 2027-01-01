@@ -658,6 +658,8 @@ export class ScreenControl {
       // A check's tab that was not closed by tidySession is the person's from now on: no later tidy knows it.
       if (sessionId.startsWith(ACCOUNT_CHECK)) for (const entry of await this.ledger.of(sessionId)) await this.ledger.forget(entry.id);
       else if (session) note = await session.tidyUp({ isKeeping, why });
+      // The screen was given back before: what it left is still its own to keep for the person.
+      else if (isKeeping) for (const entry of await this.ledger.of(sessionId)) await this.ledger.update(entry.id, { isKept: true, why });
       if (this.get(sessionId)?.controller === "user") return { closed: false };
       const closed = await this.close(sessionId);
       await Promise.resolve(this.onReleased(sessionId)).catch((error) => console.warn(`[screen-control] after ${sessionId}: ${error.message}`));

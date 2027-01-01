@@ -377,6 +377,16 @@ test("pages kept for the person stay, and the app says why", async (t) => {
   assert.deepEqual((await manager.leftTabs()).kept, [{ id: (await manager.ledger.load())[0].id, sessionId: A, sites: ["a.example"], count: 1, why: "the form to sign" }]);
 });
 
+test("pages are kept for the person also by an agent that gave the screen back before", async (t) => {
+  const { manager, open, own, pass } = await setup(t);
+  await open(SITES[0]);
+  await pass(1);
+  await manager.release(A, { isKeeping: true, why: "the password" });
+  await pass(600);
+  assert.equal(own().length, 1);
+  assert.deepEqual((await manager.leftTabs()).kept.map((one) => one.why), ["the password"]);
+});
+
 test("a window the person closed leaves the ledger, one put in the Dock stays and is closed from there", async (t) => {
   const closed = await setup(t);
   await closed.open(SITES[0]);
