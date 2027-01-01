@@ -26,4 +26,4 @@ The report gives **pass@1** (share of passing trials) and **pass^k** (share of c
 
 - Real history only, anonymised: no names, hosts, customers, e-mails, keys or other projects.
 - `task-review`: `regression-<sha>` reverts a shipped fix (expect `changes` in the fixed file); `clean-<sha>` is a change that shipped without follow-up fix (expect `approve`).
-- Keep 30 cases per set; `apps/server/evals/eval-runner.test.js` checks every set loads and grades.
+- Keep 30 cases per set, and run the set once after adding one.

@@ -189,8 +189,8 @@ Permission or consent missing: throw at `open()` with what the owner must click 
   input from the user's makes the take-over tests fail.
 - `windows()` and `focusWindow()` must see windows of several processes (two Chrome processes), `readPage()` must expose
   Chrome's page (Chrome is started with accessibility on).
-- Unit tests next to the driver (`drivers/<name>.test.js`, no display needed where possible); the shared contract checks are
-  `input.test.js` (pickDriver) and `xvfb.test.js` (a real session: use it as a template).
+- Unit tests next to the driver (`drivers/<name>.test.js`, no display needed where possible); the shared contract check is
+  `xvfb.test.js` in the folder above (a real session: use it as a template).
 
 ## The person's press-drag-release
 
