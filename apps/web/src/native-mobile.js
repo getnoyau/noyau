@@ -61,8 +61,11 @@ const sameServer = (url) => { try { return new URL(String(url).replace(/^ws/, "h
 const hasAndroidSocket = () => Capacitor.getPlatform() === "android" && Capacitor.isPluginAvailable("NoyauSocket");
 // An iOS app whose socket takes every app path says so with `capabilities`: older ones take terminals only.
 const iosCarriesAppSockets = () => Boolean(Capacitor.PluginHeaders?.find((plugin) => plugin.name === "NoyauSocket")?.methods?.some((method) => method.name === "capabilities"));
+// The server built into the app, which only the app knows (native-home.json is not part of the page it loads).
+let bundledHome = "";
+if (iosCarriesAppSockets()) nativeSocket.capabilities().then((answer) => { bundledHome = answer?.home || ""; }).catch(() => {});
 const isPinned = (url) => { try { return Boolean(knownServer(new URL(String(url).replace(/^ws/, "http")).origin)?.pin); } catch { return false; } };
-const needsNativeSocket = (url) => usesNativeSocket(url, { platform: Capacitor.getPlatform(), hasAndroidSocket: hasAndroidSocket(), iosCarriesAppSockets: iosCarriesAppSockets(), pinned: isPinned(url) });
+const needsNativeSocket = (url) => usesNativeSocket(url, { platform: Capacitor.getPlatform(), hasAndroidSocket: hasAndroidSocket(), iosCarriesAppSockets: iosCarriesAppSockets(), pinned: isPinned(url), bundledHome });
 // An Android app from before that socket, on a pinned computer: its live link can never open.
 export function liveLinkNeedsNewApp() {
   return isNative && Capacitor.getPlatform() === "android" && !hasAndroidSocket() && !isHomeServer(nativeServer()) && isPinned(nativeServer());

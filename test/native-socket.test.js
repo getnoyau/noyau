@@ -32,15 +32,21 @@ test("audio goes through the bridge as base64, and a refused connection is an er
   assert.deepEqual(seen, ["error", "close"]);
 });
 
-test("an iOS app sends more than terminals through its socket only when it says it can", () => {
-  const route = (path, device) => usesNativeSocket(`wss://192.168.1.5:4243${path}`, { hasAndroidSocket: false, iosCarriesAppSockets: false, pinned: true, ...device });
+test("voice and live lists take the native socket only for an address it accepts", () => {
+  const route = (url, device) => usesNativeSocket(url, { hasAndroidSocket: false, iosCarriesAppSockets: false, pinned: false, ...device });
+  const rebuilt = { platform: "ios", iosCarriesAppSockets: true, bundledHome: "https://home.example.com/" };
   for (const path of ["/ws/voice", "/ws/session-changes"]) {
-    assert.equal(route(path, { platform: "ios" }), false, path);
-    assert.equal(route(path, { platform: "ios", iosCarriesAppSockets: true }), true, path);
-    assert.equal(route(path, { platform: "android", hasAndroidSocket: true }), true, path);
-    assert.equal(route(path, { platform: "android", hasAndroidSocket: true, pinned: false }), false, path);
-    assert.equal(route(path, { platform: "android" }), false, path);
+    const lan = `wss://192.168.1.5:4243${path}`;
+    assert.equal(route(lan, { platform: "ios", pinned: true }), false, "an older app keeps the WebView");
+    assert.equal(route(lan, { ...rebuilt, pinned: true }), true, path);
+    assert.equal(route(`wss://tunnel.example.org${path}`, rebuilt), false, "public certificate, not pinned");
+    assert.equal(route(`wss://box.noyau.example.net${path}`, rebuilt), false, "Noyau Connect falling back to a plain socket");
+    assert.equal(route(`wss://home.example.com${path}`, rebuilt), true, "the server built into the app");
+    assert.equal(route(`wss://home.example.com:4243${path}`, rebuilt), false, "another port is another origin");
+    assert.equal(route(lan, { platform: "android", hasAndroidSocket: true, pinned: true }), true, path);
+    assert.equal(route(lan, { platform: "android", hasAndroidSocket: true }), false, path);
+    assert.equal(route(lan, { platform: "android", pinned: true }), false, path);
   }
-  assert.equal(route("/ws/terminal/a1?ticket=x", { platform: "ios" }), true);
-  assert.equal(route("/ws/terminal/a1", { platform: "web" }), false);
+  assert.equal(route("wss://tunnel.example.org/ws/terminal/a1?ticket=x", { platform: "ios" }), true);
+  assert.equal(route("wss://192.168.1.5:4243/ws/terminal/a1", { platform: "web" }), false);
 });
