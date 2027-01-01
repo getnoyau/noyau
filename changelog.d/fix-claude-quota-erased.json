@@ -1,6 +1,0 @@
-{
-  "kind": "patch",
-  "en": [
-    "On a Mac, the quota of a Claude account whose sign-in is kept in the Keychain no longer disappears, and it is read even when no agent uses the account."
-  ]
-}
