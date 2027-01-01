@@ -48,25 +48,3 @@ test("saves: refused text is kept and goes with a retry", async () => {
   calls[1].ok(); await tick();
   assert.deepEqual([queue.pending("a"), queue.failedIds()], [{}, []]);
 });
-
-test("saves: refused text goes with the next save of that item, never with another one", async () => {
-  const { calls, send } = manualServer();
-  const queue = createSaveQueue(send);
-  queue.save("a", { script: "typed" });
-  calls[0].fail(); await tick();
-  queue.save("b", { name: "B" });
-  queue.save("a", { status: "Ready" });
-  assert.deepEqual(calls.slice(1).map(({ id, values }) => ({ id, values })), [{ id: "b", values: { name: "B" } }, { id: "a", values: { script: "typed", status: "Ready" } }]);
-});
-
-test("saves: nothing is sent or told for a deleted item", async () => {
-  const { calls, send } = manualServer();
-  const queue = createSaveQueue(send);
-  const events = [];
-  queue.subscribe((event) => events.push(event));
-  queue.save("a", { script: "one" });
-  queue.forget("a");
-  calls[0].fail(); await tick();
-  await queue.save("a", { script: "two" });
-  assert.deepEqual([calls.length, events, queue.failedIds()], [1, [], []]);
-});

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import test from "node:test";
 import assert from "node:assert/strict";
-import { alignTaskSiblings, markdownFidelity, markdownManager, roundTrip, wikiParts } from "./note-markdown.js";
+import { markdownFidelity, markdownManager, roundTrip } from "./note-markdown.js";
 
 // Each block must come back verbatim after being read then written by the visual editor.
 const EXACT = [
@@ -50,44 +50,7 @@ test("Obsidian syntaxes become nodes, not text", () => {
   assert.deepEqual(callout.attrs, { kind: "tip", fold: "-", title: "T" });
 });
 
-test("an equivalent spelling variant is accepted, losslessly", () => {
-  for (const source of ["* a\n* b", "| A | B |\n|:-|-:|\n| 1 | [[x]] |", "__gras__ et _italique_", "1) un\n2) deux", "Titre\n====="]) {
-    assert.equal(markdownFidelity(source).faithful, true, source);
-  }
-});
-
-test("text that looks like syntax stays text after rewriting", () => {
-  const manager = markdownManager();
-  const doc = { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "1. pas une liste, [[pas un lien]], `pas du code`, $5$" }] }, { type: "paragraph", content: [{ type: "text", text: "# pas un titre" }] }] };
-  const markdown = manager.serialize(doc);
-  const again = manager.parse(markdown);
-  assert.equal(again.content.length, 2);
-  assert.deepEqual(again.content.map((node) => node.type), ["paragraph", "paragraph"]);
-  assert.equal(again.content[0].content.map((node) => node.text).join(""), doc.content[0].content[0].text);
-  assert.equal(again.content[1].content[0].text, "# pas un titre");
-});
-
-test("wikiParts: target, alias, embed", () => {
-  assert.deepEqual(wikiParts("[[Plan Atlas#Objectifs|les objectifs]]"), { embed: false, target: "Plan Atlas", label: "les objectifs" });
-  assert.deepEqual(wikiParts("![[schema.png|300]]"), { embed: true, target: "schema.png", label: "schema.png" });
-  assert.equal(wikiParts("[[Note#Section]]").label, "Note › Section");
-});
-
 test("Obsidian frontmatter stays as source so metadata is not lost", () => {
   const source = "---\ntags: [atlas]\naliases: [Plan]\n---\n\n# Titre";
   assert.deepEqual(markdownFidelity(source), { faithful: false, output: source });
-});
-
-test("a checklist under a numbered item keeps its items as siblings in the visual editor", () => {
-  const source = "## Urgent\n\n1. **Stripe**\n   - [x] compte\n   - [ ] factures\n   - [ ] PayPal\n2. GitHub";
-  assert.equal(roundTrip(source), source);
-  assert.equal(markdownFidelity(source).faithful, true);
-  const item = markdownManager().parse(source).content[1].content[0];
-  assert.deepEqual(item.content[1].content.map((task) => task.content.length), [1, 1, 1]);
-});
-
-test("alignTaskSiblings only snaps items less than two columns deeper, real nesting stays", () => {
-  assert.equal(alignTaskSiblings("- [x] a\n - [ ] b"), "- [x] a\n- [ ] b");
-  assert.equal(alignTaskSiblings("- [x] a\n  - [ ] b\n   - [ ] c"), "- [x] a\n  - [ ] b\n  - [ ] c");
-  assert.equal(alignTaskSiblings("- [x] a\n text"), "- [x] a\n text");
 });

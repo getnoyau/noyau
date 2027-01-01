@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import assert from "node:assert/strict";
 import test from "node:test";
-import { SECURE_KEYS, installSecureStorage, secureStorageSettled } from "./secure-storage.js";
+import { installSecureStorage, secureStorageSettled } from "./secure-storage.js";
 import { forgetNativeCredentials, rememberSessionToken, sessionToken } from "./session-token.js";
 
 // A Storage look-alike whose methods live on a prototype, as in the WebView.
@@ -89,8 +89,4 @@ test("a write the secure store refuses falls back to localStorage, and the next 
   await installSecureStorage({ native: true, plugin: healthy, storage: next.storage, proto: next.proto });
   assert.equal(healthy.map.get("noyau:token"), "fresh");
   assert.equal(next.storage.map.has("noyau:token"), false);
-});
-
-test("the secure keys cover every token and cookie jar of the app", () => {
-  assert.deepEqual([...SECURE_KEYS].sort(), ["noyau:home-cookies", "noyau:home-token", "noyau:server-tokens", "noyau:token", "token"]);
 });

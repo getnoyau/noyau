@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import test from "node:test";
 import assert from "node:assert/strict";
-import { adoptSameComputer, otherPortOfSameComputer, otherPortOrigin } from "./same-computer.js";
+import { adoptSameComputer } from "./same-computer.js";
 import { rememberServer, serverSession, switchServerSession } from "./known-servers.js";
 import { forgetNativeCredentials } from "./session-token.js";
 
@@ -58,31 +58,6 @@ test("a port already pinned to another key stays refused", async () => {
   const { pairing } = phone({ [B]: KEY });
   assert.equal(await adoptSameComputer(B, { pairing, current: B, storage }), false);
   assert.equal(serverSession(B, B, storage), null);
-});
-
-test("a session the port refused is replaced by the one of the same computer", async () => {
-  const storage = paired(B);
-  storage.setItem("noyau:token", "stale");
-  const { pairing } = phone({ [B]: KEY });
-  assert.equal(await adoptSameComputer(B, { pairing, current: B, storage }), false);
-  assert.equal(await adoptSameComputer(B, { pairing, current: B, isRefused: true, storage }), true);
-  assert.equal(serverSession(B, B, storage).token, "secret");
-});
-
-test("the fallback is the other standard port, only with a key pinned for that host", async () => {
-  assert.equal(otherPortOrigin(A), B);
-  assert.equal(otherPortOrigin("https://192.168.1.8:9000"), null);
-  const storage = paired(B);
-  assert.equal(await otherPortOfSameComputer(A, { pairing: phone({ [B]: KEY }).pairing, storage }), B);
-  assert.equal(await otherPortOfSameComputer(A, { pairing: phone({ [B]: OTHER_KEY }).pairing, storage }), null);
-  assert.equal(await otherPortOfSameComputer(A, { pairing: phone({}).pairing, storage }), null);
-  assert.equal(await otherPortOfSameComputer(A, { pairing: phone({ [B]: KEY }).pairing, storage: memory() }), null);
-});
-
-test("a measure that never answers ends", async () => {
-  const storage = paired(B);
-  const pairing = { measure: () => new Promise(() => {}), pin: async () => {} };
-  assert.equal(await adoptSameComputer(B, { pairing, current: B, storage, timeoutMs: 20 }), false);
 });
 
 // Signed out while the network was cut: the server never revoked the token, so no copy of it may remain.

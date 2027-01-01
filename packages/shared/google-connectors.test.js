@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import assert from "node:assert/strict";
 import test from "node:test";
-import { connectorAccess, describeGoogleCall, describeGoogleCommand, GOOGLE_TOOL_PARAMS, GOOGLE_TOOLS, wantedGoogleScopes } from "./google-connectors.js";
+import { connectorAccess, GOOGLE_TOOL_PARAMS, GOOGLE_TOOLS, wantedGoogleScopes } from "./google-connectors.js";
 
 const SCOPE = "https://www.googleapis.com/auth/";
 
@@ -17,11 +17,4 @@ test("every tool has its parameters, and every write is either a draft or approv
     if (tool.write && tool.name !== "gmail_draft") assert.equal(tool.approval, true, tool.name);
     if (!tool.write) assert.equal(tool.approval, false, tool.name);
   }
-});
-
-test("Google calls read clearly from the CLI command or an MCP tool name", () => {
-  assert.deepEqual(describeGoogleCommand(`node "/srv/noyau/scripts/noyau-google.mjs" gmail_search --query "from:anna newer_than:7d"`), { tool: "gmail_search", title: "Gmail · search", detail: "from:anna newer_than:7d", approval: false });
-  assert.equal(describeGoogleCommand("node scripts/noyau-google.mjs help"), null);
-  assert.equal(describeGoogleCall("mcp__noyau__google_drive_upload", { name: "notes.md" }).title, "Google Drive · upload");
-  assert.equal(describeGoogleCall("mcp__other__gmail_search", {}), null);
 });

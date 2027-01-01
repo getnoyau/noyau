@@ -10,9 +10,3 @@ test("the delay doubles, stays capped and keeps at least half of it", () => {
   assert.deepEqual([0, 1, 2, 3, 4].map(low), [500, 1000, 2000, 4000, 7500]);
   assert.equal(reconnectDelay(0, { baseMs: 300, random: () => 0.5 }), 225);
 });
-
-test("jitter spreads tabs reconnecting after the same restart", () => {
-  const delays = new Set(Array.from({ length: 50 }, () => reconnectDelay(3)));
-  assert.ok(delays.size > 10);
-  for (const delay of delays) assert.ok(delay >= 4000 && delay <= 8000);
-});

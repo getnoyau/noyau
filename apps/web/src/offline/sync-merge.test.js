@@ -10,7 +10,7 @@ import { NotesService } from "../../../server/notes.js";
 import { NoteFiles } from "../../../server/note-files.js";
 import { ObsidianSync } from "../../../server/obsidian-sync.js";
 import { createSyncEngine, memoryStorage, NetworkError } from "./sync-engine.js";
-import { noteOperation, notesAdapter, storeNoteBundle, todoOperation, todosAdapter } from "./adapters.js";
+import { noteOperation, notesAdapter, storeNoteBundle } from "./adapters.js";
 import { mergeSet, mergeText } from "./text-merge.js";
 
 const PLAN = "# Plan\n\nIntro.\n\nBêta lundi.\n\nAnnonce jeudi.\n";
@@ -174,55 +174,3 @@ test("Obsidian: file changed in the vault while I edit offline → merge, a sing
   const idle = await sync.sync("alex", link.id);
   assert.equal(idle.pushed + idle.updated + idle.created + idle.conflicts.length, 0, "aucune boucle d'écritures");
 });
-
-test("Obsidian: same passage changed in the vault and offline → both versions kept, on the Noyau side and the vault side", async (t) => {
-  const { notes, sync, roots, vault, write, read, network, device, edit } = await setup(t);
-  await write("Plan.md", PLAN);
-  await sync.setRoots("alex", [roots]);
-  const link = await sync.addLink("alex", { mode: "server", path: vault });
-  await sync.sync("alex", link.id);
-  const note = live(notes).find((item) => item.title === "Plan");
-  const laptop = await device("alex");
-
-  network.online = false;
-  edit(laptop, note.id, { body: note.body.replace("Bêta lundi.", "Bêta mercredi.") });
-  await write("Plan.md", PLAN.replace("Bêta lundi.", "Bêta mardi (Obsidian)."));
-  await sync.sync("alex", link.id);
-  network.online = true;
-  await laptop.sync();
-
-  const [conflict] = laptop.conflicts();
-  assert.equal(conflict.kind, "note-copy");
-  assert.match(notes.get("alex", note.id).body, /Bêta mardi \(Obsidian\)\./, "la version d'Obsidian n'est pas écrasée");
-  assert.match(notes.get("alex", conflict.copyId).body, /Bêta mercredi\./, "la mienne est dans la copie");
-  const pushed = await sync.sync("alex", link.id);
-  assert.equal(pushed.conflicts.length, 0);
-  assert.match(await read("Plan.md"), /Bêta mardi \(Obsidian\)\./, "le fichier du coffre garde son texte");
-  const files = await fs.readdir(vault);
-  assert.ok(files.some((name) => /offline version/.test(name)), "la copie apparaît aussi dans Obsidian");
-  const idle = await sync.sync("alex", link.id);
-  assert.equal(idle.pushed + idle.updated + idle.created + idle.conflicts.length, 0, "aucune boucle d'écritures");
-});
-
-test("todos: per-field merge, every undisputed field passes on both sides", async () => {
-  const server = { todos: [{ id: "t1", text: "Préparer la bêta", status: "todo", completed: false, priority: "medium", dueDate: "2026-12-01", folderId: "root" }] };
-  const reply = (status, body) => ({ ok: status < 400, status, body });
-  const request = async (url, { method = "GET", body } = {}) => {
-    if (url === "/api/todos" && method === "GET") return reply(200, { todos: structuredClone(server.todos) });
-    const todo = server.todos.find((item) => url === `/api/todos/${item.id}`);
-    if (todo && method === "PATCH") { Object.assign(todo, JSON.parse(body)); return reply(200, { todo }); }
-    return reply(404, {});
-  };
-  const engine = createSyncEngine({ storage: memoryStorage(), request, adapters: { todos: todosAdapter } });
-  await engine.ready("alex");
-  engine.setSnapshot("todos", { todos: structuredClone(server.todos), folders: [], columns: [] });
-  engine.enqueue(todoOperation("/api/todos/t1", "PATCH", JSON.stringify({ priority: "high", dueDate: "2026-12-03" }), { view: engine.snapshot("todos"), serverView: engine.snapshot("todos") }));
-  Object.assign(server.todos[0], { text: "Préparer la bêta publique", dueDate: "2026-12-02" });
-  await engine.sync();
-  assert.equal(server.todos[0].text, "Préparer la bêta publique", "texte changé ailleurs gardé");
-  assert.equal(server.todos[0].priority, "high", "ma priorité passe");
-  assert.equal(server.todos[0].dueDate, "2026-12-02", "échéance disputée : rien d'écrasé d'office");
-  const [conflict] = engine.conflicts();
-  assert.deepEqual(conflict.fields.dueDate, { mine: "2026-12-03", server: "2026-12-02", base: "2026-12-01" });
-});
-

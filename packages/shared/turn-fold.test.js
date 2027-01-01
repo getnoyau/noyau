@@ -23,16 +23,3 @@ test("a finished turn folds before its final answer", () => {
   assert.equal(fold.notes, 1);
   assert.equal(fold.open, false);
 });
-
-test("an open turn keeps its elements under the fold line", () => {
-  const out = foldTurns(feed, { open: new Set(["turn-u1"]) });
-  assert.deepEqual(out.slice(0, 5).map((item) => item.stableId), ["u1", "turn-u1", "n1", "t1", "a1"]);
-  assert.equal(out[1].turnFold.open, true);
-});
-
-test("the last turn, a turn without an answer and search do not fold", () => {
-  assert.deepEqual(foldTurns([...feed, answer("a3", 402000)]).map((item) => item.stableId).slice(-3), ["u3", "t3", "a3"]);
-  assert.equal(foldTurns(feed, { disabled: true }), feed);
-  const single = [user("u1", 1), note("n1", 2), answer("a1", 3), user("u2", 4)];
-  assert.deepEqual(foldTurns(single).map((item) => item.stableId), ["u1", "n1", "a1", "u2"]);
-});

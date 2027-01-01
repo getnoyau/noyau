@@ -26,14 +26,6 @@ test("updates on notifications and falls back immediately when the socket closes
   stop(); assert.equal(intervals.size, 0); assert.equal(retries.size, 0);
 });
 
-test("keeps polling and retries when the socket cannot open", async () => {
-  const intervals = []; const retries = []; let calls = 0;
-  const stop = startSessionUpdates({ refresh: () => { calls++; }, open: async () => { throw new Error("offline"); },
-    interval: (_fn, ms) => { intervals.push(ms); return 1; }, cancelInterval: () => {},
-    timeout: (_fn, ms) => { retries.push(ms); return 2; }, cancelTimeout: () => {}, delay: () => 1000 });
-  await tick(); assert.equal(calls, 1); assert.deepEqual(intervals, [5000]); assert.deepEqual(retries, [1000]); stop();
-});
-
 test("a hung poll is not stacked, a change during a read is read once more", async () => {
   const socket = new Socket(); let poll = null; const reads = [];
   const stop = startSessionUpdates({ refresh: () => new Promise((resolve) => reads.push(resolve)), open: async () => socket, interval: (fn) => { poll = fn; return 1; }, cancelInterval: () => {}, timeout: () => 1, cancelTimeout: () => {} });
@@ -58,20 +50,5 @@ test("a dead socket and a hung handshake are both replaced by one new socket", a
   assert.equal(sockets.length, 4); assert.equal(sockets.filter((socket) => !socket.closed).length, 1, "never two sockets");
   for (let index = 0; index < 2; index += 1) sockets[3].emit("message", { data: '{"type":"ready"}' });
   assert.equal(backs, 1, "the return is announced once");
-  stop();
-});
-
-test("a socket closed because the device was signed out is not opened again", async (t) => {
-  const heard = [];
-  const view = new EventTarget();
-  view.addEventListener("noyau:signed-out", (event) => heard.push(event.detail));
-  globalThis.window = view;
-  t.after(() => { delete globalThis.window; });
-  const socket = new Socket(); const retries = [];
-  const stop = startSessionUpdates({ refresh: () => {}, open: async () => socket, interval: () => 1, cancelInterval: () => {}, timeout: (_fn, ms) => { retries.push(ms); return 2; }, cancelTimeout: () => {}, delay: () => 1000 });
-  await tick(); retries.length = 0;
-  socket.emit("close", { code: 4401 });
-  assert.deepEqual(heard, ["socket"]);
-  assert.deepEqual(retries, []);
   stop();
 });

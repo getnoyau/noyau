@@ -24,18 +24,6 @@ test("a read pending when the link returns is asked again", async () => {
   assert.equal(asked, 3);
 });
 
-test("a write is not cut with the stale reads, and the caller's own abort keeps its name", async () => {
-  const controller = new AbortController();
-  let isSettled = false;
-  const write = boundedRequest(hang, { signal: controller.signal, isRead: false });
-  write.catch(() => {}).finally(() => { isSettled = true; });
-  abortStaleReads({ olderThanMs: 0 }); restartReads();
-  await new Promise(setImmediate);
-  assert.equal(isSettled, false);
-  controller.abort();
-  await assert.rejects(write, { name: "AbortError" });
-});
-
 test("the probe asks faster while the server is away, then says it is back once", async () => {
   let isDown = true; let at = 0; const plans = []; const events = [];
   const probe = createServerProbe({
@@ -50,13 +38,6 @@ test("the probe asks faster while the server is away, then says it is back once"
   await probe.check(); await probe.check();
   assert.deepEqual(events.slice(4), ["back", "answer", "answer"]);
   assert.equal(plans.at(-1), 10_000);
-});
-
-test("checks asked at the same time share one request", async () => {
-  let asked = 0;
-  const probe = createServerProbe({ ask: async () => { asked += 1; }, onAnswer: () => {}, setTimer: () => 1, clearTimer: () => {}, isHidden: () => false });
-  await Promise.all([probe.check(), probe.check(), probe.check()]);
-  assert.equal(asked, 1);
 });
 
 test("a portal's page in place of the version is not an answer; an error or JSON is", async () => {

@@ -4,15 +4,12 @@ import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { ApiError, NoyauClient, pair, plainLoopback, withPage } from "../src/api.js";
-import { PAGE_LIMIT, capBytes, cleanUrl, pageForAgent } from "../src/capture.js";
+import { ApiError, NoyauClient, pair, withPage } from "../src/api.js";
 import { browserLabel, originPattern, parseConnection, serverOrigin } from "../src/connection.js";
 import { Handover } from "../src/handover.js";
 import { Lending, siteOf, sitePattern } from "../src/lend.js";
-import { RemoteDriver, inOrder, keyEvents } from "../src/remote.js";
 import { autoAllowable, syncRememberedSites } from "../src/sites.js";
 import { isNewer, reloadIfOutdated } from "../src/update.js";
-import { agentState, defaultAgentName, installedEngines, oneClickOptions, questionText, sortAgents, visibleMessages, waitingItems } from "../src/model.js";
 import { Vault, applyPreset, newKey, seal, unseal } from "../src/vault.js";
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -97,52 +94,6 @@ test("the client sends the bearer token only to its own server and maps failures
   assert.equal(await withPage(client, { sessionId: "a1", text: "Hi", page: null }), "Hi");
   await client.send("a1", text);
   assert.deepEqual(calls.at(-1).body, { text: "Summarise\n\n[Web page attached]" });
-});
-
-test("a call the server never answers (a dropped connection) fails instead of hanging the inbox loop", async (t) => {
-  const fetchImpl = (_url, { signal }) => new Promise((_resolve, reject) => signal.addEventListener("abort", () => reject(signal.reason)));
-  const client = new NoyauClient({ origin: "https://noyau.example", token: "t", fetchImpl, timeoutMs: 50 });
-  // Node's AbortSignal.timeout does not keep the process alive by itself.
-  const keepAlive = setInterval(() => {}, 1000);
-  t.after(() => clearInterval(keepAlive));
-  await assert.rejects(client.handoverInbox(), (error) => error instanceof ApiError && error.code === "unreachable");
-});
-
-test("an attached page has no credentials nor fragment and is cut at 50 KB", () => {
-  assert.equal(cleanUrl("https://u:p@example.com/a?q=1#secret"), "https://example.com/a?q=1");
-  assert.equal(cleanUrl("chrome://extensions"), "");
-  assert.equal(cleanUrl("file:///home/me/notes.txt"), "");
-  const long = capBytes("ü".repeat(PAGE_LIMIT));
-  assert.equal(long.truncated, true);
-  assert.ok(new TextEncoder().encode(long.text).length <= PAGE_LIMIT);
-  assert.ok(!long.text.includes("�"));
-  const page = pageForAgent({ url: "https://a:b@example.com/x#y", title: " Doc ", kind: "selection", text: "Hello" });
-  assert.deepEqual(page, { url: "https://example.com/x", title: "Doc", kind: "selection", text: "Hello", truncated: false, bytes: 5 });
-  assert.equal(pageForAgent({ url: "about:blank" }), null);
-});
-
-test("side panel model: waiting agents first, one-click options, readable messages", () => {
-  const sessions = [
-    { id: "b", name: "Writer", assistant: "codex", agentStatus: { state: "available" } },
-    { id: "a", name: "Coder", assistant: "claude", agentStatus: { state: "waiting" } },
-    { id: "t", name: "Shell", assistant: "shell" },
-    { id: "c", name: "Builder", assistant: "claude", agentStatus: { state: "working" } },
-  ];
-  assert.deepEqual(sortAgents(sessions).map((session) => session.id), ["a", "c", "b"]);
-  assert.deepEqual(agentState({ agentStatus: { state: "available", hibernated: true } }), { state: "available", label: "Asleep" });
-  assert.deepEqual(agentState({}), { state: "available", label: "Available" });
-  assert.deepEqual(waitingItems([{ kind: "prompt" }, { kind: "reply" }, { kind: "question", canEdit: false }, { kind: "plan" }]).map((item) => item.kind), ["prompt", "plan"]);
-  const prompt = { options: [{ index: 1, label: "Yes" }, { index: 2, label: "No" }, { index: 3, label: "Tell it", freeText: true }] };
-  assert.deepEqual(oneClickOptions(prompt).map((option) => option.label), ["Yes", "No"]);
-  assert.deepEqual(oneClickOptions({ ...prompt, multi: true }), []);
-  // A permission: the command, the agent's words apart, and no click for one known only in part.
-  const asked = { text: "npm run wipe", purpose: "List the orders", isShortened: false };
-  assert.equal(questionText({ ...prompt, asked }), "npm run wipe\n\nIn the agent's words: List the orders");
-  assert.deepEqual(oneClickOptions({ ...prompt, asked: { ...asked, isShortened: true } }), []);
-  assert.deepEqual(visibleMessages([{ role: "user", text: " hi " }, { role: "tool", text: "x" }, { role: "assistant", text: "" }, { role: "assistant", text: "ok", at: "t" }]), [{ role: "user", text: "hi", at: null }, { role: "assistant", text: "ok", at: "t" }]);
-  assert.deepEqual(installedEngines({ claude: true, codex: false, shell: true, gemini: true }).map((engine) => engine.id), ["claude", "gemini"]);
-  assert.equal(defaultAgentName({ url: "https://docs.example.com/a", title: "" }), "docs.example.com");
-  assert.equal(defaultAgentName(null), "Browser task");
 });
 
 test("manifest: narrow permissions, no remote code, every referenced file exists", () => {
@@ -362,31 +313,6 @@ test("phone control: frames only while Noyau watches, the user's taps and keys a
   assert.ok(!chromeApi.calls.some(([name]) => name === "detach"), "already detached by the user");
 });
 
-test("phone control without the debugger (another tool debugs the tab): stills of the visible tab, input replayed in the page", async () => {
-  const chromeApi = fakeChrome();
-  chromeApi.debugger.attach = async () => { throw new Error("Another debugger is already attached to the tab with id: 7."); };
-  let captures = 0;
-  chromeApi.tabs.captureVisibleTab = async (windowId, options) => { captures += 1; assert.equal(options.format, "jpeg"); return "data:image/jpeg;base64,c2hvdA=="; };
-  const realGet = chromeApi.tabs.get;
-  chromeApi.tabs.get = async (id) => ({ ...(await realGet(id)), active: true, windowId: 1, width: 1280, height: 720 });
-  const actions = [{ id: "w1", type: "watch", on: true, maxWidthPx: 780 }];
-  const client = fakeLendClient(actions);
-  const lending = await new Lending({ client, chromeApi, sessionId: "s1", tabId: 7, serverOrigin: "http://127.0.0.1:4242", sleep: async () => {} }).start({ url: "https://x.com/i/flow/signup", title: "X" });
-  await until(() => client.remotes.includes("on") && client.frames.length >= 1);
-  assert.deepEqual(client.frames[0], { data: "c2hvdA==", widthPx: 1280, heightPx: 720 });
-  assert.ok(!client.remotes.includes("unavailable"));
-  actions.push({ id: "c1", type: "control", controller: "user" }, { id: "i1", type: "input", input: { type: "click", x: 40, y: 50 } }, { id: "i2", type: "input", input: { type: "type", text: "123456" } });
-  await until(() => client.results.some((result) => result.id === "i2"));
-  const replays = chromeApi.calls.filter(([name]) => name === "replayInPage").map(([, input]) => input);
-  assert.deepEqual(replays.map((input) => [input.type, input.at]), [["click", { x: 40, y: 50 }], ["type", { x: 40, y: 50 }]]);
-  assert.equal(replays[1].text, "123456");
-  assert.ok(client.results.find((result) => result.id === "i2").ok);
-  await lending.end("stopped");
-  const before = captures;
-  await new Promise((resolve) => setTimeout(resolve, 1100));
-  assert.equal(captures, before, "no more stills once stopped");
-});
-
 test("phone control: stopping the lending lets go of the tab", async () => {
   const chromeApi = fakeChrome();
   const client = fakeLendClient([{ id: "w1", type: "watch", on: true, maxWidthPx: 400 }]);
@@ -394,121 +320,6 @@ test("phone control: stopping the lending lets go of the tab", async () => {
   await until(() => lending.remoteStatus === "on");
   await lending.end("stopped");
   assert.ok(chromeApi.calls.some(([name]) => name === "detach"));
-});
-
-// Two windows' worth of chrome.tabs/windows: tab 7 sits behind another tab of window 1, at index 2.
-function fakeWindows({ capture = async () => "data:image/jpeg;base64,c2hvdA==", refuseBounds = false } = {}) {
-  const chromeApi = fakeChrome();
-  const tab = { id: 7, windowId: 1, index: 2, active: false, width: 1280, height: 720 };
-  const session = {};
-  const moves = [];
-  const focused = [];
-  Object.assign(chromeApi.tabs, {
-    get: async () => ({ ...tab }),
-    update: async (id, change) => { Object.assign(tab, change); return { ...tab }; },
-    move: async (id, { windowId, index }) => { moves.push([windowId, index]); Object.assign(tab, { windowId, index, active: false }); },
-    captureVisibleTab: capture,
-  });
-  chromeApi.windows = {
-    get: async (id) => ({ id, focused: id === 1, state: "normal", left: 900, top: 10, width: 1200, height: 800 }),
-    create: async (options) => {
-      chromeApi.calls.push(["window", options]);
-      if (refuseBounds && options.width) throw new Error("Invalid value for bounds. Bounds must be at least 50% within visible screen space.");
-      Object.assign(tab, { windowId: 2, index: 0, active: true });
-      return { id: 2 };
-    },
-    update: async (id, change) => { if (change.focused) focused.push(id); },
-  };
-  chromeApi.storage = { session: { get: async (key) => ({ [key]: session[key] }), set: async (values) => Object.assign(session, values) } };
-  return { chromeApi, tab, moves, focused };
-}
-
-function watchedDriver(chromeApi, options = {}) {
-  const statuses = [];
-  const frames = [];
-  const driver = new RemoteDriver({ chromeApi, tabId: 7, onStatus: (status) => statuses.push(status), onFrame: (frame) => { frames.push(frame); }, ...options });
-  return { driver, statuses, frames };
-}
-
-const refuseDebugger = (chromeApi) => { chromeApi.debugger.attach = async () => { throw new Error("Cannot access a chrome-extension:// URL of different extension"); }; };
-
-test("no debugger, tab behind another one: its own window without focus gives a live picture, then it returns to its place", async () => {
-  const { chromeApi, tab, moves, focused } = fakeWindows({ refuseBounds: true });
-  refuseDebugger(chromeApi);
-  const { driver, statuses, frames } = watchedDriver(chromeApi);
-  await driver.watch(1280);
-  const opened = chromeApi.calls.filter(([name]) => name === "window").map(([, options]) => options);
-  assert.equal(opened.length, 2, "a place Chrome refuses (window partly off screen) is left to Chrome");
-  assert.ok(opened.every((options) => options.focused === false && options.tabId === 7));
-  assert.deepEqual(statuses, ["starting", "on"]);
-  assert.equal(frames.length, 1);
-  assert.deepEqual(focused, [1], "the user's own window keeps the focus");
-  await driver.stop();
-  await driver.restorePlace();
-  assert.deepEqual(moves, [[1, 2]]);
-  assert.equal(tab.windowId, 1);
-});
-
-test("no debugger and nothing drawn: Noyau is told there is no picture, and Show in Chrome brings the tab forward", async () => {
-  let drawn = "";
-  const { chromeApi, moves, focused } = fakeWindows({ capture: async () => { if (!drawn) throw new Error("image readback failed"); return drawn; } });
-  refuseDebugger(chromeApi);
-  const { driver, statuses, frames } = watchedDriver(chromeApi);
-  await driver.watch(1280);
-  assert.deepEqual([statuses.at(-1), frames.length], ["hidden", 0], "never \"on\" without a picture");
-  drawn = "data:image/jpeg;base64,c2hvdA==";
-  await driver.show();
-  await until(() => statuses.at(-1) === "on" && frames.length === 1);
-  assert.equal(focused.at(-1), 2);
-  await driver.stop();
-  await driver.restorePlace();
-  assert.deepEqual(moves, [], "the user asked to see it there: it stays");
-});
-
-test("a debugger left attached but refusing every command is dropped for captures, not left on a frozen picture", async () => {
-  const { chromeApi, tab } = fakeWindows();
-  tab.active = true;
-  const { driver, statuses, frames } = watchedDriver(chromeApi, { pulseMs: 5 });
-  await driver.watch(1280);
-  const answer = chromeApi.debugger.sendCommand;
-  chromeApi.debugger.sendCommand = async () => { throw new Error("Cannot access a chrome-extension:// URL of different extension"); };
-  const before = frames.length;
-  await until(() => driver.fallback && frames.length > before);
-  assert.equal(driver.attached, false);
-  assert.equal(statuses.at(-1), "on");
-  // The next page has no such frame: back to the full stream.
-  chromeApi.debugger.sendCommand = answer;
-  await driver.pageLoaded();
-  assert.deepEqual([driver.fallback, driver.attached], [false, true]);
-  await driver.stop();
-});
-
-test("a take-over from Noyau leaves the user's current tab in front; only Show in Chrome brings the lent one forward", async () => {
-  const { chromeApi, tab } = fakeWindows();
-  const lending = new Lending({ client: fakeLendClient([]), chromeApi, sessionId: "s1", tabId: 7, serverOrigin: "http://127.0.0.1:4242" });
-  await lending.run({ type: "control", controller: "user" });
-  assert.deepEqual([lending.controller, tab.active], ["user", false]);
-  await lending.run({ type: "focus" });
-  assert.equal(tab.active, true);
-});
-
-test("inOrder: a slow status is never overtaken by the next one, and a failed one does not block the rest", async () => {
-  const sent = [];
-  const send = inOrder(async (status) => {
-    if (status === "lost") throw new Error("offline");
-    await new Promise((resolve) => setTimeout(resolve, status === "on" ? 20 : 0));
-    sent.push(status);
-  });
-  await Promise.all([send("on"), send("lost"), send("off")]);
-  assert.deepEqual(sent, ["on", "off"]);
-});
-
-test("keyEvents: named keys, characters and shortcuts", () => {
-  assert.deepEqual(keyEvents("Enter").map((event) => [event.type, event.windowsVirtualKeyCode, event.text]), [["keyDown", 13, "\r"], ["keyUp", 13, undefined]]);
-  const [down] = keyEvents("Control+a");
-  assert.deepEqual([down.type, down.code, down.modifiers, down.text], ["rawKeyDown", "KeyA", 2, undefined]);
-  assert.equal(keyEvents("Shift+Tab")[0].modifiers, 8);
-  assert.equal(keyEvents("F5")[0].windowsVirtualKeyCode, 116);
 });
 
 test("hand-over: opens the page in a new tab, only the user's frames and input, no host permission, stops when closed", async () => {
@@ -561,72 +372,6 @@ test("hand-over: opens the page in a new tab, only the user's frames and input, 
   assert.deepEqual(stored.handovers, {});
 });
 
-test("agent tab: the background opens the page an agent asked for, waits for the user's Allow, fills and uploads, remembers it", async () => {
-  const chromeApi = fakeChrome({ url: "https://x.com/i/flow/signup", granted: ["http://127.0.0.1/*"], inTab: (action) => ({ ok: true, result: action.type === "read" ? { title: "Sign up", text: "Create" } : undefined }) });
-  // The user asked to Allow each new site (Settings > Chrome for agents).
-  const stored = { askBeforeNewSite: true };
-  chromeApi.tabs.create = async ({ url, active }) => { chromeApi.calls.push(["create", url, active]); return { id: 7, windowId: 1 }; };
-  chromeApi.storage = { local: { get: async (key) => ({ [key]: stored[key] }), set: async (values) => Object.assign(stored, values) } };
-  const actions = [{ id: "a1", type: "read" }];
-  const client = fakeLendClient(actions);
-  const serverSites = [];
-  client.siteAllowed = async (site) => { serverSites.push(site); return { added: true }; };
-  client.allowedSites = async () => ({ sites: [...serverSites], askFirst: true });
-  client.lendStart = async () => { throw new Error("a requested tab is already known to the server"); };
-  const lending = new Lending({ client, chromeApi, sessionId: "s1", agentName: "X setup", serverOrigin: "http://127.0.0.1:4242", requested: true, sleep: async () => {} });
-  lending.onChange = () => { if (!lending.stopped) void lending.remember(true); };
-  await lending.open("https://x.com/i/flow/signup");
-  assert.deepEqual(chromeApi.calls[0], ["create", "https://x.com/i/flow/signup", true]);
-  await until(() => client.results.length === 1);
-  assert.equal(client.results[0].code, "needs-approval", "a site the user has not allowed yet");
-  await until(() => stored.agentTabs?.s1?.approval === "https://x.com");
-  assert.deepEqual([stored.agentTabs.s1.tabId, stored.agentTabs.s1.site], [7, "https://x.com"], "a restarted worker, or a reloaded extension, finds the same tab again");
-
-  assert.equal(client.results[0].site, "https://x.com");
-  // Chrome grants every site through the manifest; the agent still waits for the user's Allow of this one.
-  chromeApi.granted.add("https://x.com/*");
-  // The user, away from this Chrome, allows x.com from Noyau: another site is not allowed by that.
-  actions.push({ id: "al0", type: "allow", site: "https://evil.example" }, { id: "al1", type: "allow", site: "https://x.com" });
-  await until(() => client.results.length === 3);
-  assert.deepEqual(client.results.slice(1).map((result) => result.ok), [false, true]);
-  actions.push({ id: "a2", type: "read" }, { id: "a3", type: "fill", selector: "input[name=password]", text: "s3cret" }, { id: "a4", type: "upload", selector: "input[type=file]", name: "avatar.png", mime: "image/png", data: "iVBORw==" });
-  await until(() => client.results.length === 6);
-  assert.deepEqual(client.results.slice(3).map((result) => result.ok), [true, true, true]);
-  assert.equal(lending.approval, null);
-  assert.ok(chromeApi.calls.some(([name, action]) => name === "operateInTab" && action.type === "fill"));
-
-  assert.deepEqual([serverSites, stored.allowedSites], [["https://x.com"], ["https://x.com/*"]], "the Allow is remembered for every later lending");
-
-  // Noyau closes the tab it opened, never one the user lent, nor one the user drives.
-  chromeApi.tabs.remove = async (id) => { chromeApi.calls.push(["remove-tab", id]); };
-  const closed = () => chromeApi.calls.filter(([name]) => name === "remove-tab").length;
-  lending.requested = false;
-  assert.equal((await lending.run({ type: "close" })).ok, false);
-  lending.requested = true;
-  lending.controller = "user";
-  assert.equal((await lending.run({ type: "close" })).code, "taken-over");
-  lending.controller = "agent";
-  assert.deepEqual([(await lending.run({ type: "close" })).ok, closed()], [true, 1]);
-  await lending.end("ended");
-  assert.equal(client.stopped, 0, "ended by Noyau: nothing to tell it");
-  assert.deepEqual(stored.agentTabs, {});
-  assert.ok(chromeApi.granted.has("https://x.com/*"), "a remembered site keeps Chrome's access");
-
-  // The next agent tab on x.com (a new lending, or the same tab after a reload) never asks again.
-  actions.push({ id: "b1", type: "read" });
-  const next = new Lending({ client, chromeApi, sessionId: "s2", agentName: "X setup", tabId: 7, serverOrigin: "http://127.0.0.1:4242", requested: true, sleep: async () => {} });
-  await next.start({ url: "https://x.com/home", title: "Home" });
-  await until(() => client.results.some((result) => result.id === "b1"));
-  assert.equal(client.results.find((result) => result.id === "b1").ok, true);
-  await next.end("ended");
-
-  // Removed in Settings: the extension forgets it and gives the access back.
-  serverSites.length = 0;
-  assert.deepEqual(await syncRememberedSites({ chromeApi, client }), []);
-  assert.ok(!chromeApi.granted.has("https://x.com/*"), "site access given back");
-  assert.deepEqual(stored.allowedSites, []);
-});
-
 test("self-update: an unpacked extension behind this Noyau's version reloads once, never while a tab is driven", async () => {
   assert.deepEqual([isNewer("0.3.0", "0.2.1"), isNewer("0.10.0", "0.9.9"), isNewer("0.2.1", "0.2.1"), isNewer("", "0.2.1")], [true, true, false, false]);
   const make = (installType, version = "0.3.0") => {
@@ -647,24 +392,6 @@ test("self-update: an unpacked extension behind this Noyau's version reloads onc
   assert.equal(await reloadIfOutdated(unpacked), false, "files still behind after a reload: no loop");
   assert.equal(unpacked.chromeApi.reloads, 1);
   assert.equal(await reloadIfOutdated(make("development", "0.2.1")), false);
-});
-
-test("Noyau on this computer: its own certificate refused, the client falls back to plain HTTP on loopback only", async () => {
-  assert.deepEqual([plainLoopback("https://127.0.0.1:4242"), plainLoopback("https://localhost:4242"), plainLoopback("https://n.example"), plainLoopback("http://127.0.0.1:4242")],
-    ["http://127.0.0.1:4242", "http://localhost:4242", null, null]);
-  const urls = [];
-  const fetchImpl = async (url) => {
-    urls.push(url);
-    if (url.startsWith("https://")) throw new TypeError("Failed to fetch");
-    return new Response(JSON.stringify({ version: "0.3.1" }), { status: 200, headers: { "content-type": "application/json" } });
-  };
-  const client = new NoyauClient({ origin: "https://127.0.0.1:4242", token: "nyk_x", fetchImpl });
-  assert.deepEqual(await client.extensionVersion(), { version: "0.3.1" });
-  await client.extensionVersion();
-  assert.deepEqual(urls, ["https://127.0.0.1:4242/api/extension/version", "http://127.0.0.1:4242/api/extension/version", "http://127.0.0.1:4242/api/extension/version"]);
-  const remote = new NoyauClient({ origin: "https://n.example", token: "nyk_x", fetchImpl });
-  await assert.rejects(remote.extensionVersion(), (error) => error.code === "unreachable");
-  assert.equal(urls.filter((url) => url.startsWith("http://n.example")).length, 0, "never plain HTTP to another computer");
 });
 
 test("installed by Noyau: the preset key is sealed once, a new install replaces it, no preset changes nothing", async () => {

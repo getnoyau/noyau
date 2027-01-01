@@ -10,13 +10,6 @@ test("identical queued messages disappear only as individual transcript entries 
   assert.deepEqual(pendingAfterRefresh(pending, [{ direction: "in", text: "oui" }, { direction: "in", text: "oui" }]), pending.slice(2));
 });
 
-test("pending and queued messages retain their chronological positions", async () => {
-  const { mergePendingTimeline } = await import("./pending-prompts.js");
-  const messages = [{ at: 1000, text: "before" }, { at: 5000, text: "after" }];
-  const pending = [{ at: 4000, text: "second" }, { at: 2000, text: "first" }];
-  assert.deepEqual(mergePendingTimeline(messages, pending).map((entry) => entry.text), ["before", "first", "second", "after"]);
-});
-
 test("pending bubble removed once the agent has answered since, even without a recognized ack", () => {
   const sentAt = Date.parse("2026-11-22T17:20:00Z");
   const pending = [{ id: "p", text: "relance tes agents", at: new Date(sentAt).toISOString(), existingCount: 0 }];

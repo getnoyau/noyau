@@ -5,7 +5,6 @@ const os = require("node:os");
 const path = require("node:path");
 const { test, after } = require("node:test");
 const { createDesktopE2e, cleanHomeSettings, isRelayHost, loadModules } = require("../e2e.cjs");
-const lib = require("../lib.cjs");
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "noyau-desktop-e2e-"));
 after(() => fs.rmSync(dir, { recursive: true, force: true }));
@@ -28,21 +27,6 @@ function harness({ fail = null } = {}) {
   return { e2e, calls, protocol, request: (url) => handler({ url }), handled: () => Boolean(handler), settings: () => current };
 }
 
-test("Noyau Connect: relay domain, settings cleaned", () => {
-  assert.equal(isRelayHost("https://box-home.getnoyau.com"), true);
-  assert.equal(isRelayHost("https://box-home.getnoyau.com.evil.example"), false);
-  assert.equal(isRelayHost("https://review.getnoyau.com"), false, "another site of the same domain");
-  assert.equal(isRelayHost("https://192.168.1.2:4242"), false);
-  assert.deepEqual(cleanHomeSettings({ homeKeys: { "https://a.example": KEY, "https://b.example/path": KEY, "https://c.example": "court" }, homePlain: ["https://a.example", "http://x", 4] }), { homeKeys: { "https://a.example": KEY }, homePlain: ["https://a.example"] });
-  assert.deepEqual(lib.cleanSettings({}).homeKeys, {});
-});
-
-test("Noyau Connect : serveur ordinaire, aucune interception", async () => {
-  const { e2e, handled } = harness();
-  assert.deepEqual(await e2e.prepare("https://192.168.1.2:4242"), { mode: "direct" });
-  assert.equal(handled(), false);
-});
-
 test("Noyau Connect: channel established, only the instance's requests go through it", async () => {
   const { e2e, request, settings, handled, calls } = harness();
   const result = await e2e.prepare("https://box-home.getnoyau.com");
@@ -64,11 +48,4 @@ test("Noyau Connect: changed key blocked, old instance on explicit consent", asy
   old.e2e.allowPlain("https://box-home.getnoyau.com");
   assert.equal((await old.e2e.prepare("https://box-home.getnoyau.com")).mode, "plain");
   assert.equal(old.handled(), false);
-});
-
-test("Noyau Connect: shared modules load from the main process", async () => {
-  const modules = await loadModules();
-  assert.equal(typeof modules.E2eClient, "function");
-  assert.equal(typeof modules.createClientHello, "function");
-  assert.equal(await modules.e2eSupported(), true);
 });

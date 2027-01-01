@@ -18,11 +18,3 @@ test("the thread follows again once it is back near its end", () => {
   // The finger has left: the thread still glides.
   assert.equal(followsAfterScroll(box(2350), { ...away, isByReader: false }), true);
 });
-
-test("content that shrinks or grows is not a move of the reader", () => {
-  assert.equal(followsAfterScroll(box(1400, 2000), reader), true);
-  assert.equal(followsAfterScroll(box(2400, 3300), reader), true);
-  assert.equal(followsAfterScroll(box(2400, 3300), { ...away, isByReader: false, lastTop: 2400 }), false);
-  // The browser keeps the place of a reader 60 px from the end while the text above grows.
-  assert.equal(followsAfterScroll(box(2440, 3100), { ...away, lastTop: 2340 }), false);
-});

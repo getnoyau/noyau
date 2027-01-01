@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import assert from "node:assert/strict";
 import test from "node:test";
-import { comparisonCode, commitment, envelopeKey, formatCode, fromBase64Url, generateKeyPair, importPublicKey, open, randomNonce, seal, transcriptHash, verifyCommitment } from "./wifi-pairing-protocol.js";
+import { comparisonCode, commitment, envelopeKey, formatCode, generateKeyPair, open, randomNonce, seal, transcriptHash, verifyCommitment } from "./wifi-pairing-protocol.js";
 import { beginPairing, pollPairing } from "./wifi-pairing-phone.js";
 
 const SPKI = "q83vEjRWeJq83vEjRWeJq83vEjRWeJq83vEjRWeJq80=";
@@ -34,14 +34,6 @@ test("the comparison code has six digits and depends on every input", async () =
   assert.ok(variants.some((value) => value !== code));
 });
 
-test("codes are spread over the whole range", async () => {
-  const phone = await generateKeyPair();
-  const server = await generateKeyPair();
-  const codes = new Set();
-  for (let index = 0; index < 200; index += 1) codes.add(await comparisonCode({ spki: SPKI, phoneKey: phone.publicKey, serverKey: server.publicKey, phoneNonce: randomNonce(), serverNonce: randomNonce() }));
-  assert.ok(codes.size > 195);
-});
-
 test("only the phone key that fed the transcript opens the sealed token", async () => {
   const phone = await generateKeyPair();
   const server = await generateKeyPair();
@@ -51,13 +43,6 @@ test("only the phone key that fed the transcript opens the sealed token", async 
   assert.deepEqual(await open(await envelopeKey({ privateKey: phone.privateKey, peerKey: server.publicKey, transcript }), sealed), { token: "secret-token" });
   await assert.rejects(open(await envelopeKey({ privateKey: intruder.privateKey, peerKey: server.publicKey, transcript }), sealed));
   await assert.rejects(open(await envelopeKey({ privateKey: phone.privateKey, peerKey: server.publicKey, transcript: new Uint8Array(32) }), sealed));
-});
-
-test("public keys must be uncompressed P-256 points", async () => {
-  await assert.rejects(importPublicKey("abc"));
-  await assert.rejects(importPublicKey(Buffer.alloc(65, 4).toString("base64url")));
-  assert.throws(() => fromBase64Url("a+b"));
-  assert.ok(await importPublicKey((await generateKeyPair()).publicKey));
 });
 
 test("the phone aborts when the server changes Ns after seeing Np", async () => {

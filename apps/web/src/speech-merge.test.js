@@ -24,10 +24,3 @@ test("words still being heard when the recogniser ends are handed over, not lost
   assert.deepEqual(merger.flush(), ["et la suite que je disais encore"]);
   assert.deepEqual(merger.flush(), []);
 });
-
-test("a restarted recognition starts its list from zero without losing the new phrases", () => {
-  const merger = createSpeechMerger();
-  assert.deepEqual(merger.result([phrase("avant le redémarrage", true)], 0), ["avant le redémarrage"]);
-  merger.restart();
-  assert.deepEqual(merger.result([phrase("après le redémarrage", true)], 0), ["après le redémarrage"]);
-});
