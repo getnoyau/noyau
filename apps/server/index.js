@@ -120,6 +120,7 @@ import { UnsentDrafts } from "./sessions/unsent-drafts.js";
 import { MessageInbox } from "./sessions/message-inbox.js";
 import { transcriptJoined } from "./sessions/transcript-joined.js";
 import { MessageOutbox, holdsMessage } from "./sessions/message-outbox.js";
+import { ConflictWatch } from "./branches/conflict-watch.js";
 import { SilentAgents, lastWorkAt, silenceCause, silenceNotice, silentAgentTag } from "./sessions/silent-agents.js";
 import { hasUnpushedWork } from "./sessions/unpushed-work.js";
 import { BoardService, TASK_MODES } from "./board-service.js";
@@ -219,6 +220,7 @@ import { findProjectLinks } from "./projects/project-links.js";
 import { AiWorkers } from "./ai-workers.js";
 import { initializeAgentIdentities } from "./agent-identity.js";
 import { AgentMemoryService, redactMemory } from "./agent-memory.js";
+import { agentIdentity } from "./agent-identity.js";
 import { ProjectChatService, projectChatSystemPrompt } from "./project-chat.js";
 import { legacyGroceriesRoutes } from "./legacy-groceries-routes.js";
 import { NativeWebSocketTickets } from "./native-websocket.js";
@@ -4727,6 +4729,21 @@ const silentAgents = new SilentAgents({
   clear: async (id) => { for (const profile of profileService.list()) await reminders.dismissTag(profile.id, silentAgentTag(id)); },
 });
 outgoing.start("silent-agents", () => silentAgents.start());
+const workingAgents = (projectId) => Object.entries(store.all()).filter(([, entry]) => entry?.projectId === projectId && entry.cwd && !entry.archived && !entry.migratedTo && !["shell", "custom"].includes(entry.assistant))
+  .map(([sessionId, entry]) => ({ id: agentIdentity(sessionId, entry, store).agentId, sessionId, name: entry.name || "An agent", cwd: entry.cwd, profileId: entry.profileId || null, worktreeBranch: entry.worktree?.branch || null, isReachable: !agentStop.isHeld(sessionId) }));
+const conflictWatch = new ConflictWatch({
+  file: path.join(dataDir, "branch-conflicts.json"),
+  isPaused: () => outgoing.held(),
+  projects: () => Object.keys(projects.all()),
+  agents: workingAgents,
+  callsOf: (agent) => callsOfAgent(agent.sessionId),
+  scoped: (agent, task) => withGitScope(memberGitRoots(store.get(agent.sessionId)), task),
+  tell: (agentId, text) => {
+    const agent = Object.keys(projects.all()).flatMap(workingAgents).find((item) => item.id === agentId && item.isReachable);
+    return agent && tmux.submit(agent.sessionId, text, { durable: true, sender: { isNoyau: true } });
+  },
+});
+outgoing.start("branch-conflicts", () => conflictWatch.start());
 const agentProcesses = new AgentProcesses({ allPanePids: async () => (await tmux.run(["list-panes", "-a", "-F", "#{pane_pid}"])).stdout.split("\n").map(Number).filter((pid) => pid > 1) });
 const agentAutoArchive = new AgentAutoArchive({
   store, tmux, archives: agentArchiveService,

@@ -114,10 +114,10 @@ export class MessageOutbox {
     return write;
   }
 
-  /** Synchronous, so that two sends keep their order. @param {string} sessionId @param {string} text @param {{ profileId?: string | null, sessionId?: string | null } | null} [sender] who hears about it if it cannot go; the owner of the agent by default @param {Partial<OutboxItem>} [extra] @returns {OutboxItem | null} */
+  /** Synchronous, so that two sends keep their order. @param {string} sessionId @param {string} text @param {{ profileId?: string | null, sessionId?: string | null, isNoyau?: boolean } | null} [sender] who hears about it if it cannot go; the owner of the agent by default, nobody for a hint of Noyau's own @param {Partial<OutboxItem>} [extra] @returns {OutboxItem | null} */
   add(sessionId, text, sender = null, extra = {}) {
     if (!leavesTrace(text)) return null;
-    const item = { id: crypto.randomUUID(), sessionId, text, atMs: this.now(), enteredAtMs: 0, enters: 0, triedAtMs: 0, attempts: 0, from: { profileId: sender?.profileId || this.ownerOf(sessionId), sessionId: sender?.sessionId || null }, ...extra };
+    const item = { id: crypto.randomUUID(), sessionId, text, atMs: this.now(), enteredAtMs: 0, enters: 0, triedAtMs: 0, attempts: 0, from: { profileId: sender?.isNoyau ? null : sender?.profileId || this.ownerOf(sessionId), sessionId: sender?.sessionId || null }, ...extra };
     this.items.push(item);
     this.active.add(item.id);
     void this.#save();

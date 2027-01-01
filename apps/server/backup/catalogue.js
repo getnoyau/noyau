@@ -42,6 +42,8 @@ const DATA = new Map([
   ["submitted-ids.json", "never"],
   // Notes of a trial about the agents of this very machine.
   ["agent-count-trial.json", "never"],
+  // Branches seen on this machine and the conflicts already told: seen again in a minute.
+  ["branch-conflicts.json", "never"],
   // What macOS allowed on this very machine: another one has its own answers.
   ["mac-permissions.json", "never"],
   // Pairings, their tokens and keys, and the copies received from other Noyau: never in a copy, so that a restore cannot
