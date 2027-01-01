@@ -5,7 +5,7 @@
 // package.json's version (test/changelog.test.js). A release translates it, then takes its notes from it (scripts/release-notes.mjs).
 export const CHANGELOG = [
   {
-    from: "0.387.1", to: "0.396.0", start: "2026-12-30", end: "2027-01-01",
+    from: "0.387.1", to: "0.397.0", start: "2026-12-30", end: "2027-01-01",
     en: { title: "Latest improvements", items: [
       "Updated two build tools to versions with security fixes.",
       "\"Copy now\" between paired computers is no longer lost when memory is short or another backup is running: it runs as soon as it can start.",
@@ -116,6 +116,10 @@ export const CHANGELOG = [
       "Test machine: a run stuck for an hour now gives its place back, and a small run waits when a large one needs the memory.",
       "The card of an agent that waits for you, at the bottom of the sidebar and in the inbox, now shows the exact command or question instead of the raw terminal menu.",
       "Clearing the request of an agent that waits for you no longer hides the next requests of the same agent.",
+      "In a rebuilt iPhone app, voice and the live agent list travel through the same secure link as the terminal, so they also work on a computer paired over Wi-Fi. Older apps keep working as before.",
+      "On iPhone, the terminal of a server with a public certificate, such as a tunnel or an https address, opens again.",
+      "Agents now close the browser tabs and app windows they opened once they are done with the screen, and say what stays open. Anything you opened, typed in or left a form in is never closed.",
+      "When speech recognition cannot start, or the computer has no microphone, the device that is listening now stops and says why instead of showing that it listens. A phone no longer switches to the computer's microphone on its own. The voice install script works on macOS for recognition and replaces libraries built for another system.",
     ] },
   },
   {

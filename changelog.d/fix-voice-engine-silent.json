@@ -1,6 +1,0 @@
-{
-  "kind": "patch",
-  "en": [
-    "When speech recognition cannot start, or the computer has no microphone, the device that is listening now stops and says why instead of showing that it listens. A phone no longer switches to the computer's microphone on its own. The voice install script works on macOS for recognition and replaces libraries built for another system."
-  ]
-}

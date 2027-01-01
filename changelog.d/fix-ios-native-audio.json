@@ -1,6 +1,0 @@
-{
-  "kind": "patch",
-  "en": [
-    "In a rebuilt iPhone app, voice and the live agent list travel through the same secure link as the terminal, so they also work on a computer paired over Wi-Fi. Older apps keep working as before."
-  ]
-}

@@ -1,6 +1,0 @@
-{
-  "kind": "minor",
-  "en": [
-    "Agents now close the browser tabs and app windows they opened once they are done with the screen, and say what stays open. Anything you opened, typed in or left a form in is never closed."
-  ]
-}
