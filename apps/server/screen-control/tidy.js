@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // What one agent's screen session opens, follows and closes (agent-windows.js holds the ledger and the rules).
+import { parseCombo } from "./keys.js";
 import { deniedWindow } from "./deny.js";
 import { isNoTitle, isSamePage, keepReason, plainTitle, sameSite } from "./agent-windows.js";
 
@@ -12,20 +13,33 @@ const CHROME_BARS_PX = 260;
 // How far `done` goes looking for the agent's tabs behind the one in front, in one window.
 const MAX_TAB_VISITS = 12;
 const WALK_MS = 30_000;
-// A browser's own small windows over a page (autofill, suggestions): a Mac names one active while the page keeps the keyboard.
-const POPUP_MAX_PX = 150;
 // Never quit, whatever the list said before.
 const ALWAYS_RUNNING = new Set(["com.apple.finder"]);
 const pause = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
 const isCopy = (one, entry) => one.kind !== "window" && one.browser === entry.browser && plainTitle(one.title) === plainTitle(entry.title);
 const isBrowser = (window) => BROWSERS.test(`${window.app} ${window.appId || ""}`);
-const isPopup = (window) => isBrowser(window) && window.height > 0 && window.height < POPUP_MAX_PX;
-const pageWindows = (windows) => windows.filter((window) => window.id && isBrowser(window) && !isPopup(window));
+// A system names a window after its application when the window has no title of its own.
+const isUntitled = (window) => !window.title || window.title === window.app;
+// A browser's autofill, tooltip or tab preview, which a Mac names active: by level and title, never a fixed size (screen scales differ).
+export const isPopup = (window, windows) => isBrowser(window) && (window.layer > 0 || (isUntitled(window)
+  && windows.some((one) => one.appId === window.appId && !isUntitled(one) && one.width > window.width && one.height > window.height)));
+// What puts text in a field or takes it out: typing, a printable key, an erasing key, a paste or a cut.
+export function isWriting(action) {
+  if (action?.type === "type") return true;
+  if (action?.type !== "press") return false;
+  let combo;
+  try { combo = parseCombo(action.key); } catch { return false; }
+  const { modifiers, key } = combo;
+  if (["Backspace", "Delete", "Insert"].includes(key)) return true;
+  if (modifiers.includes("Control") || modifiers.includes("Meta")) return ["v", "x"].includes(key.toLowerCase());
+  return key === "Space" || [...key].length === 1;
+}
+const pageWindows = (windows) => windows.filter((window) => window.id && isBrowser(window) && !isPopup(window, windows));
 // The window the agent works in: the active one, or the browser window under a popup of its own.
 function frontOf(windows) {
   const active = windows.find((window) => window.isActive);
-  if (!active || !isPopup(active)) return active;
-  return windows.find((window) => window.appId === active.appId && !isPopup(window) && !window.isMinimized) || active;
+  if (!active || !isPopup(active, windows)) return active;
+  return windows.find((window) => window.appId === active.appId && !isPopup(window, windows) && !window.isMinimized) || active;
 }
 // A Mac lists a tab as a radio button; Chrome may add its state after the title.
 const isTab = (control) => control.tag === "tab" || control.type === "radio";
@@ -155,12 +169,19 @@ export class Tidy {
     await this.ledger.update(at.entry.id, { url: front.url, title: front.title });
   }
 
+  // Marks the page written in; every page of that browser when which one cannot be told: none of them may lose a text.
   async typed() {
-    const at = await this.entryInFront();
-    if (at) await this.ledger.update(at.entry.id, { hasTyped: true });
-    const active = (await this.mine()).length ? (await this.driver.windows?.() || []).find((one) => one.isActive) : null;
-    const app = active && (await this.mine()).find((entry) => entry.kind === "window" && entry.windowId === active.id);
+    const entries = await this.mine();
+    if (!entries.length) return;
+    const front = await this.front().catch(() => null);
+    const window = frontOf(await this.driver.windows?.().catch(() => []) || []);
+    const app = window && entries.find((entry) => entry.kind === "window" && entry.windowId === window.id);
     if (app) await this.ledger.update(app.id, { hasTyped: true });
+    if (window && !isBrowser(window)) return;
+    const pages = entries.filter((entry) => entry.kind === "page");
+    const known = front ? pages.filter((entry) => isSamePage(entry, front)) : [];
+    const written = known.length ? known : pages.filter((entry) => !window || entry.browser === (window.appId || window.app));
+    for (const entry of written) await this.ledger.update(entry.id, { hasTyped: true });
   }
 
   async asked() {
@@ -244,7 +265,7 @@ export class Tidy {
     const windows = await this.driver.windows();
     const appId = windows.find((window) => window.id === id)?.appId;
     let total = 0;
-    for (const window of windows.filter((one) => one.appId === appId && !isPopup(one))) {
+    for (const window of windows.filter((one) => one.appId === appId && !isPopup(one, windows))) {
       check();
       const count = !window.isMinimized && await this.show(window.id) ? await this.tabsTitled(title) : null;
       if (count === null) return null;

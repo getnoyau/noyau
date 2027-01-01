@@ -6,6 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { ScreenControl } from "./manager.js";
+import { isPopup, isWriting } from "./tidy.js";
 import { FORGOTTEN_AFTER_MS, isNoTitle, plainTitle } from "./agent-windows.js";
 
 const A = "noyau-agent-a";
@@ -562,4 +563,82 @@ test("a tidy told to stop does not go on to the browser's other windows", async 
   await manager.release(A);
   assert.equal(focused.includes(2), false);
   assert.equal(state.pressed.includes("Meta+w"), false);
+});
+
+// The sizes a Mac gave on 2027-01-01, in screen pixels (1.5 times the screenshots): a preview of a tab is 181 px tall.
+const popupOver = (made, size) => {
+  const { windows, chromeWindows } = made.driver;
+  made.driver.windows = async () => {
+    const list = await windows();
+    if (!made.state.popup) return list;
+    const ordered = list.map((window) => ({ ...window, isActive: false })).sort((a, b) => (b.id === made.state.front) - (a.id === made.state.front));
+    return [{ id: 42, app: "Firefox", appId: "org.mozilla.firefox", title: "Firefox", isActive: true, x: 700, y: 60, ...size }, ...ordered];
+  };
+  // With the popup holding the keyboard, no page is named as the one shown.
+  made.driver.chromeWindows = async () => (await chromeWindows()).map((window) => ({ ...window, active: window.active && !made.state.isUnnamed }));
+};
+
+test("a preview of a tab over the browser is not one of its windows", async (t) => {
+  const made = computer();
+  popupOver(made, { width: 280, height: 181, layer: 101 });
+  made.state.other = page("https://person.example/other");
+  const { manager, state, open, urls } = await setup(t, { made });
+  state.popup = true;
+  await open(THREE[0]);
+  assert.deepEqual(await manager.release(A), { closed: true });
+  assert.deepEqual(urls(), [MINE]);
+  assert.equal(state.front, 1);
+});
+
+test("a text typed while a popup hides which page is shown is still noted", async (t) => {
+  const made = computer();
+  popupOver(made, { width: 270, height: 100 });
+  const { manager, state, act, open, urls } = await setup(t, { made });
+  await open(THREE[0]);
+  Object.assign(state, { popup: true, isUnnamed: true });
+  await act({ type: "type", text: "noyau trial text" });
+  Object.assign(state, { popup: false, isUnnamed: false });
+  await manager.release(A);
+  assert.equal(urls().length, 2);
+  assert.equal((await journal(manager))[0].details.reason, "typed");
+});
+
+// Windows as read on a Mac on 2027-01-01, in the measure of the 1280 wide screenshots; a driver counts in screen pixels,
+// 1, 1.5 (that Mac) or 2 times as much.
+const measured = (scale) => [
+  ["popup", "Firefox", "Firefox", 101, 167, 29], ["popup", "Firefox", "Firefox", 101, 187, 121], ["popup", "Google Chrome", "Google Chrome", 0, 180, 67],
+  ["window", "Firefox", "App Store Connect", 0, 853, 641], ["window", "Firefox", "Mozilla Firefox", 0, 853, 641],
+  ["window", "Google Chrome", "IANA-managed Reserved Domains - Google Chrome", 0, 800, 641],
+  // A small window of the person with a title of its own is a window.
+  ["window", "Google Chrome", "Notes - Google Chrome", 0, 180, 67],
+].map(([kind, app, title, layer, width, height], id) => ({ kind, id: id + 1, app, appId: app, title, layer, width: width * scale, height: height * scale }));
+
+test("a popup of a browser is known by what it is, at any scale of the screen", () => {
+  for (const scale of [1, 1.5, 2]) {
+    const windows = measured(scale);
+    for (const window of windows) assert.equal(isPopup(window, windows), window.kind === "popup", `${scale}x ${window.title} ${window.width}`);
+  }
+});
+
+test("typing, a printable key, a paste and a cut all write; moving about does not", () => {
+  for (const key of ["a", "Shift+A", "Space", "Backspace", "Delete", "Meta+v", "Control+v", "Control+Shift+V", "Meta+x", "Shift+Insert", "Ctrl+v", "Del", "Alt+Backspace"]) assert.equal(isWriting({ type: "press", key }), true, key);
+  for (const key of ["Enter", "Tab", "Escape", "ArrowDown", "PageDown", "Meta+l", "Control+w", "F5"]) assert.equal(isWriting({ type: "press", key }), false, key);
+  assert.equal(isWriting({ type: "type" }), true);
+  assert.equal(isWriting({ type: "click" }), false);
+});
+
+test("a paste marks the page, and a text whose page cannot be told keeps every page of that browser", async (t) => {
+  for (const action of [{ type: "press", key: "Meta+v" }, { type: "type", text: "noyau trial text" }]) {
+    const made = computer();
+    popupOver(made, { width: 270, height: 100, layer: 101 });
+    const { manager, state, act, open, urls } = await setup(t, { made });
+    await open(THREE[0]);
+    await open(THREE[1]);
+    const isUnnamed = action.type === "type";
+    Object.assign(state, { popup: isUnnamed, isUnnamed });
+    await act(action);
+    Object.assign(state, { popup: false, isUnnamed: false });
+    await manager.release(A);
+    assert.equal(urls().length, isUnnamed ? 3 : 2, action.type);
+  }
 });

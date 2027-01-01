@@ -18,7 +18,7 @@ import { CANCEL_POWER, focusToCancel, isCancel, isPowerChord, isPowerDialog } fr
 import { POWER_STILL_OPEN, PowerGuard } from "./power-guard.js";
 import { StopWindow } from "./stop-window.js";
 import { TaskApproval } from "./task-approval.js";
-import { BROWSERS } from "./tidy.js";
+import { BROWSERS, isWriting } from "./tidy.js";
 import { leftOpenNote } from "./agent-windows.js";
 import { UNATTENDED, bannerName, isWaived } from "./unattended.js";
 import { AGENT_MAX_WIDTH_PX, scaledSize, toScreenPoint, toScreenRegion, toViewBox, windowAt } from "./scale.js";
@@ -650,7 +650,7 @@ export class ScreenSession {
         const from = navigates ? await this.noted("entryInFront") : null;
         const detail = await this.perform(actor, action || {}, check, { ...verdict, recheck });
         if (from) await this.noted("followed", from, action);
-        if (actor === "agent" && action?.type === "type") await this.noted("typed");
+        if (actor === "agent" && isWriting(action)) await this.noted("typed");
         const effect = actor === "agent" && NO_EFFECT[action?.type] && !action.skipsEffect ? await this.effectOf(action.type, check) : null;
         check();
         if (detail.silent) return { done: true };
@@ -659,6 +659,8 @@ export class ScreenSession {
         return { ...step, ...detail.result, ...effect, ...(handBack ? { handBack } : {}) };
       } catch (error) {
         isRefused = !running.isStarted || error.message === STALE_TARGET;
+        // A text cut short is in the page all the same.
+        if (actor === "agent" && running.isStarted && isWriting(action)) await this.noted("typed");
         throw error;
       } finally {
         if (!isRefused) this.logUnasked();
