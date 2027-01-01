@@ -18,6 +18,7 @@ async function fixture(t, entry) {
   const commands = [];
   controller.run = async (args) => { commands.push(args); return { stdout: "" }; };
   controller.acceptTrustPrompt = async () => {};
+  controller.launchWindowMs = 0; // the watch of a launch would keep this file open for 15 s
   controller.list = async () => [];
   controller.codexThreadResumable = async () => true;
   return { controller, commands, store, directory };

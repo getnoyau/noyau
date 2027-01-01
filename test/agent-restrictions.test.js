@@ -15,6 +15,7 @@ function tmuxWith(store) {
   service.spawned = [];
   service.run = async (args) => { if (["new-session", "respawn-pane"].includes(args[0])) service.spawned.push(args); return { stdout: "" }; };
   service.acceptTrustPrompt = async () => {};
+  service.launchWindowMs = 0; // the watch of a launch would keep this file open for 15 s
   service.codexThreadResumable = async () => false;
   service.list = async () => [];
   return service;

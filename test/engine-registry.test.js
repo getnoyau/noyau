@@ -65,6 +65,7 @@ test("tmux launches a registry engine with its detected binary, memory prompt an
   const commands = [];
   controller.run = async (args) => { commands.push(args); return { stdout: "" }; };
   controller.acceptTrustPrompt = async () => {};
+  controller.launchWindowMs = 0; // the watch of a launch would keep this file open for 15 s
   controller.engineBinary = (id) => (id === "gemini" ? "/opt/bin/gemini" : null);
   const created = await controller.create({ name: "G", assistant: "gemini", model: "gemini-2.5-pro", cwd: os.tmpdir(), prompt: "Bonjour", yolo: true });
   const launch = commands.find((args) => args[0] === "new-session");

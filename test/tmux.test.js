@@ -7,14 +7,19 @@ import path from "node:path";
 import { TmuxController } from "../apps/server/tmux.js";
 import { TMUX_SEPARATOR, batchTmuxCommands, chainCommands, literalKeyCommands } from "../apps/server/tmux-commands.js";
 
+// A launch is followed by two watches, 15 s for its crash and 42 s for its trust menu: nothing here reads them, and they would keep this file open.
+class Controller extends TmuxController {
+  launchWindowMs = 0;
+  async acceptTrustPrompt() { return null; }
+}
+
 test("switching Claude, Codex and Antigravity preserves public ID, runtime ID, aliases and metadata", async () => {
   const id = "noyau-agent-mvqmy99s-7a5f";
   const entries = { [id]: { agentId: id, agentAliases: ["noyau-claude-mvnjtlij-8737"], assistant: "claude", core: true, createdAt: "2026-10-01", threadId: "obsolete", agentSessionId: "obsolete", transcriptPath: "obsolete", model: "old-model" } };
   const store = { get: (key) => entries[key], set: async (key, value) => { entries[key] = value; } };
-  const controller = new TmuxController({ store, workspaceRoot: os.tmpdir() });
+  const controller = new Controller({ store, workspaceRoot: os.tmpdir() });
   const commands = [];
   controller.run = async (args) => { commands.push(args); return { stdout: "" }; };
-  controller.acceptTrustPrompt = async () => {};
   for (const assistant of ["codex", "antigravity", "claude"]) {
     const result = await controller.create({ replaceId: id, name: "Manager", assistant, cwd: os.tmpdir(), prompt: "handover", yolo: true });
     assert.equal(result.id, id);
@@ -43,7 +48,7 @@ test("failed replacement leaves previous identity and metadata intact", async ()
   const id = "noyau-claude-mvnjtlij-8737";
   const entry = { assistant: "claude", agentId: "noyau-agent-mvnjtlij-8737" };
   let saved = false;
-  const controller = new TmuxController({ store: { get: () => entry, set: async () => { saved = true; } }, workspaceRoot: os.tmpdir() });
+  const controller = new Controller({ store: { get: () => entry, set: async () => { saved = true; } }, workspaceRoot: os.tmpdir() });
   controller.run = async () => { throw new Error("respawn failed"); };
   await assert.rejects(controller.create({ replaceId: id, assistant: "codex", cwd: os.tmpdir() }), /respawn failed/);
   assert.equal(saved, false);
@@ -53,7 +58,7 @@ test("failed replacement leaves previous identity and metadata intact", async ()
 
 test("unrestricted mode uses agent-specific CLI flag", async () => {
   const saved = [];
-  const controller = new TmuxController({ store: { set: async (_id, value) => saved.push(value) }, workspaceRoot: os.tmpdir() });
+  const controller = new Controller({ store: { set: async (_id, value) => saved.push(value) }, workspaceRoot: os.tmpdir() });
   const commands = [];
   controller.run = async (args) => { commands.push(args); return { stdout: "" }; };
   const lastCreation = () => commands.filter((args) => args.includes("new-session")).at(-1);
@@ -69,14 +74,14 @@ test("unrestricted mode uses agent-specific CLI flag", async () => {
 });
 
 test("new agent rejects missing working directory", async () => {
-  const controller = new TmuxController({ store: {}, workspaceRoot: os.tmpdir() });
+  const controller = new Controller({ store: {}, workspaceRoot: os.tmpdir() });
   await assert.rejects(() => controller.create({ assistant: "codex", cwd: path.join(os.tmpdir(), "noyau-missing-directory") }), /Working folder not found/);
 });
 
 test("agent restart targets first pane and preserves exact context", async () => {
   const directory = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-codex-restart-"));
   await fs.writeFile(path.join(directory, "rollout-2026-09-07T10-00-00-thread-id.jsonl"), "{}\n");
-  const controller = new TmuxController({ store: {}, workspaceRoot: os.tmpdir(), codexSessionsRoot: directory });
+  const controller = new Controller({ store: {}, workspaceRoot: os.tmpdir(), codexSessionsRoot: directory });
   let command = null;
   let cleared = null;
   controller.run = async (args) => { if (args[0] === "clear-history") cleared = args; else if (args[0] !== "set-environment") command = args; return { stdout: "" }; };
@@ -100,7 +105,7 @@ test("agent stop removes metadata when tmux session already ended", async () => 
     set: async (_id, value) => events.push(["set", value.autoRestore]),
     remove: async (id) => events.push(["remove", id]),
   };
-  const controller = new TmuxController({ store, workspaceRoot: os.tmpdir() });
+  const controller = new Controller({ store, workspaceRoot: os.tmpdir() });
   controller.run = async () => {
     const error = new Error("Command failed");
     error.stderr = "can't find session: noyau-codex-gone";
@@ -121,7 +126,7 @@ test("boot restore resumes exact agent contexts", async () => {
     set: async (id, value) => { data[id] = value; },
   };
   const commands = [];
-  const controller = new TmuxController({ store, workspaceRoot: os.tmpdir() });
+  const controller = new Controller({ store, workspaceRoot: os.tmpdir() });
   controller.list = async () => [];
   controller.run = async (args) => { commands.push(args); return { stdout: "" }; };
   const result = await controller.restorePersisted({ spacingMs: 0 });
@@ -136,7 +141,7 @@ test("an agent closed while the others are being restored is not relaunched", as
   const agent = { assistant: "claude", cwd: os.tmpdir(), autoRestore: true };
   const data = { "noyau-claude-one": { ...agent }, "noyau-claude-two": { ...agent }, "noyau-claude-three": { ...agent } };
   const store = { all: () => data, get: (id) => data[id] || null, set: async (id, value) => { data[id] = value; } };
-  const controller = new TmuxController({ store, workspaceRoot: os.tmpdir() });
+  const controller = new Controller({ store, workspaceRoot: os.tmpdir() });
   controller.list = async () => [];
   controller.run = async () => ({ stdout: "" });
   const restoring = controller.restorePersisted({ spacingMs: 60 });
@@ -154,7 +159,7 @@ test("restarting a Claude agent resumes its thread only while the transcript exi
   await fs.writeFile(transcriptPath, "{}\n");
   const id = "noyau-claude-thread";
   const entry = { assistant: "claude", cwd: os.tmpdir(), agentSessionId: "thread-1", transcriptPath };
-  const controller = new TmuxController({ store: { get: () => entry, set: async () => {} }, workspaceRoot: os.tmpdir() });
+  const controller = new Controller({ store: { get: () => entry, set: async () => {} }, workspaceRoot: os.tmpdir() });
   let command;
   controller.run = async (args) => { if (args[0] === "respawn-pane") command = args; return { stdout: "" }; };
   const restart = (threadId) => controller.restartAgent({ id, assistant: "claude", cwd: os.tmpdir(), threadId, yolo: false });
@@ -169,7 +174,7 @@ test("restarting a Claude agent resumes its thread only while the transcript exi
 });
 
 test("agent restart with resume=false starts fresh without resuming conversation", async () => {
-  const controller = new TmuxController({ store: {}, workspaceRoot: os.tmpdir() });
+  const controller = new Controller({ store: {}, workspaceRoot: os.tmpdir() });
   let command = null;
   controller.run = async (args) => { command = args; return { stdout: "" }; };
 
@@ -205,7 +210,7 @@ test("tmux output stays tab-separated without a UTF-8 locale", async () => {
   const binary = path.join(directory, "tmux");
   // tmux replaces -F tabs by "_" unless -u forces UTF-8: the fake mirrors that behaviour.
   await fs.writeFile(binary, `#!/bin/sh\nif [ "$1" = "-u" ]; then printf 's1\\t1793541891\\t1\\tzsh\\t/tmp\\t42\\n'; else printf 's1_1793541891_1_zsh_/tmp_42\\n'; fi\n`, { mode: 0o755 });
-  const controller = new TmuxController({ binary, store: { get: () => null, all: () => ({}) }, workspaceRoot: os.tmpdir() });
+  const controller = new Controller({ binary, store: { get: () => null, all: () => ({}) }, workspaceRoot: os.tmpdir() });
   const [session] = await controller.list();
   assert.equal(session.id, "s1");
   assert.equal(session.activityAt, new Date(1793541891 * 1000).toISOString());
