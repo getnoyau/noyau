@@ -85,7 +85,7 @@ function fakeApp({ files, info = {}, local = {}, sign = null }) {
 test("a file that does not match its sha256 aborts the download and leaves nothing to load", async () => {
   const files = { "index.html": "<html>new", "assets/index-a.js": "js-new" };
   const app = fakeApp({ files });
-  app.served["assets/index-a.js"] = "js-injected";
+  app.served["assets/index-a.js"] = "js-bad"; // the same size: only the sha256 tells
   await assert.rejects(app.liveUi().check({ serverEntry: "/assets/index-a.js", runningEntry: "/assets/index-old.js" }), /Hash rejected/);
   assert.equal([...app.disk.keys()].length, 0);
 });

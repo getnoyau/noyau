@@ -26,7 +26,8 @@ test("a declined key request stays hidden after the terminal and back, and after
   await askForKey(page);
   await page.goto("/?demo=1&session=demo-atlas-checkout");
   const card = page.locator(".agent-chat-secret-card");
-  await expect(card).toBeVisible();
+  // The first load of the conversation, slow when every worker starts.
+  await expect(card).toBeVisible({ timeout: 20_000 });
   await expect(card).toContainText("Clé API Reoon");
   await card.getByRole("button", { name: "Refuser" }).click();
   await expect(card).toHaveCount(0);

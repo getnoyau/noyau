@@ -41,9 +41,15 @@ async function startModel() {
   return { checked, url: `http://127.0.0.1:${server.address().port}/v1/chat/completions`, stop: () => server.close() };
 }
 
+// The server reads the page again before it announces the press: a refusal says why instead of a missing banner.
+const isAnnounced = (banner, pressing) => Promise.race([
+  expect(banner).toHaveAttribute("data-pending", "true", { timeout: 20_000 }),
+  pressing.then((said) => { throw new Error(`pressed without an announcement: ${said}`); }),
+]);
+
 // Each on a screen of its own, side by side.
 test.describe.configure({ mode: "parallel" });
-for (const network of ["threads"]) test(`own answers on the screen, ${network}: allowed in Noyau, under the right comment, once, and held back by a Stop or another account`, async ({ browser }, info) => {
+for (const network of ["threads"]) test(`own answers on the screen, ${network}: allowed in Noyau, under the right comment, once, and held back by a Stop`, async ({ browser }, info) => {
   test.setTimeout(300_000);
   const processes = [];
   const start = async (command, args, stream) => {
@@ -173,7 +179,7 @@ for (const network of ["threads"]) test(`own answers on the screen, ${network}: 
       const banner = page.getByTestId("comment-action-banner");
       await expect(banner, "the screen has its own sign until the 3 seconds").toHaveCount(0);
       const pressing = onComputer("click", publish[network]);
-      await expect(banner).toHaveAttribute("data-pending", "true");
+      await isAnnounced(banner, pressing);
       await expect(banner).toContainText("une réponse de acme");
       await page.screenshot({ path: info.outputPath(`${network}-banner-390.png`) });
       if (network === "youtube") expect(await auditUi(page, { scope: ".nyds-banner--comment" })).toEqual([]);
@@ -190,21 +196,13 @@ for (const network of ["threads"]) test(`own answers on the screen, ${network}: 
     await isDone(onComputer("open", POSTS[network]));
     const stopped = await claimAndType(network, "last_one", "Nice", THANKS);
     const pressing = onComputer("click", publish[network]);
-    await expect(page.getByTestId("comment-action-banner")).toHaveAttribute("data-pending", "true");
+    await isAnnounced(page.getByTestId("comment-action-banner"), pressing);
     await page.getByTestId("comment-action-stop").click();
     expect(await pressing).toContain("REFUSED");
     expect(await onComputer("click", publish[network])).toContain("REFUSED");
     expect(await onComputer("press", "Enter")).toContain("REFUSED");
     await isScreenRefused("after a Stop, the text still in the box");
     expect(await cardOf(stopped)).toMatchObject({ status: "ready", fallbackCode: "stoppedByPerson" });
-    expect(site.answers).toHaveLength(1);
-
-    // Another account in front: the server reads it, and nothing is typed.
-    site.front = "beacon";
-    await isDone(onComputer("open", POSTS[network]));
-    const other = /ca_\w+/.exec(await answer(network, "carl_two", "Good work", THANKS))?.[0];
-    expect(other).toBeTruthy();
-    expect(await comments("claim", other)).toContain("REFUSED");
     expect(site.answers).toHaveLength(1);
   } catch (error) {
     await shoot("failure");

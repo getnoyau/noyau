@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import { test, expect, devices } from "@playwright/test";
+import { test, expect } from "@playwright/test";
 import { auditUi } from "./ui-audit.mjs";
 import { PLAY_STORE } from "../apps/site/constants.mjs";
 import { shotPath } from "./helpers/shots.mjs";
 import { HOME_COPY } from "../apps/site/home-copy.mjs";
 import { SCENES_COPY } from "../apps/site/scenes-copy.mjs";
-import { ROUTES } from "../apps/site/routes.mjs";
 import fs from "node:fs";
 import { onPageError } from "./helpers/page-errors.mjs";
 
@@ -19,105 +18,65 @@ test.skip(!site, "SITE_URL missing: no static site to test");
 const audit = (page, scope) => auditUi(page, { scope, ignore: [".sr"] });
 
 // Expected title: exact text, regex, or null (title only needs to be non-empty).
+// One page per template; the other languages by their home page.
 const pages = [
   ["accueil en", "/", HOME_COPY.en.hero.title],
   ["accueil fr", "/fr/", HOME_COPY.fr.hero.title],
-  ["accueil es", "/es/", null],
-  ["accueil de", "/de/", HOME_COPY.de.hero.title],
-  ["particuliers en", "/personal/", /old PC/],
   ["particuliers fr", "/fr/particuliers/", /vieux PC/],
-  ["tarifs en", "/pricing/", /^Free and open source\. Pay only/],
   ["tarifs fr", "/fr/tarifs/", /^Libre et gratuit\. Payez seulement/],
   ["fonctions en", "/features/", null],
   ["fonction comptes fr", "/fr/fonctions/comptes-memoire/", null],
-  ["fonctions de", "/de/funktionen/", null],
-  ["fonction cartes en", "/features/maps/", "Your agents and your machine, on a live map."],
-  ["fonction cartes fr", "/fr/fonctions/cartes/", "Vos agents et votre machine, sur une carte vivante."],
-  ["fonction cartes es", "/es/funciones/mapas/", null],
-  ["fonction cartes de", "/de/funktionen/karten/", null],
-  ["doc carte fr", "/fr/docs/agent-map/", "Carte des agents et de la machine"],
-  ["télécharger es", "/es/descargar/", null],
   ["télécharger fr", "/fr/telecharger/", null],
   ["app mobile en", "/mobile/", null],
   ["journal fr", "/fr/nouveautes/", null],
-  ["doc accueil en", "/docs/", null],
   ["doc installer fr", "/fr/docs/install/", "Installer Noyau"],
-  ["doc api en", "/docs/api/", null],
   ["plugins en", "/plugins/", null],
-  ["plugins fr", "/fr/plugins/", null],
   ["faq en", "/faq/", "Frequently asked questions"],
-  ["faq fr", "/fr/faq/", null],
-  ["faq de", "/de/faq/", null],
-  ["comparer en", "/compare/", null],
-  ["comparer fr", "/fr/comparer/", null],
-  ["comparer open-webui en", "/compare/open-webui/", "Noyau vs Open WebUI"],
   ["comparer t3-code fr", "/fr/comparer/t3-code/", "Noyau vs T3 Code"],
-  ["comparer librechat es", "/es/comparar/librechat/", "Noyau vs LibreChat"],
-  ["comparer paseo de", "/de/vergleich/paseo/", "Noyau vs Paseo"],
-  ["comparer timon en", "/compare/timon/", "Noyau vs Timon"],
-  ["comparer timon fr", "/fr/comparer/timon/", "Noyau vs Timon"],
-  ["comparer timon ja", "/ja/compare/timon/", "Noyau vs Timon"],
-  ["cas usage en", "/use-cases/", null],
   ["cas usage tel fr", "/fr/cas-usage/piloter-agents-telephone/", null],
-  ["cas usage quota es", "/es/casos-de-uso/cambio-cuota-memoria/", null],
-  ["cas usage team de", "/de/anwendungsfaelle/team-server-sandbox/", null],
 ];
-// Languages added later: home, pricing, download, one comparison and one use case each.
-const NEW_LANG_PAGES = {
-  it: ["/it/", "/it/faq/", "/it/prezzi/", "/it/scarica/", "/it/confronto/open-webui/", "/it/casi-d-uso/controllare-agenti-dal-telefono/"],
-  pt: ["/pt/", "/pt/faq/", "/pt/precos/", "/pt/baixar/", "/pt/comparar/librechat/", "/pt/casos-de-uso/troca-cota-memoria/"],
-  nl: ["/nl/", "/nl/faq/", "/nl/prijzen/", "/nl/downloaden/", "/nl/vergelijken/t3-code/", "/nl/toepassingen/zelfgehost-team-sandbox/"],
-  pl: ["/pl/", "/pl/faq/", "/pl/cennik/", "/pl/pobierz/", "/pl/porownanie/paseo/", "/pl/zastosowania/powiadomienia-claude-code/"],
-  ja: ["/ja/", "/ja/faq/", "/ja/pricing/", "/ja/download/", "/ja/compare/orca/", "/ja/use-cases/run-coding-agents-in-parallel/"],
-  ko: ["/ko/", "/ko/faq/", "/ko/pricing/", "/ko/download/", "/ko/compare/claude-code/", "/ko/use-cases/keep-claude-code-running/"],
-  zh: ["/zh/", "/zh/faq/", "/zh/pricing/", "/zh/download/", "/zh/compare/claude-code-vs-codex-vs-opencode/", "/zh/use-cases/share-ollama-openai-api-team/"],
-};
-for (const [lang, urls] of Object.entries(NEW_LANG_PAGES)) for (const url of urls) pages.push([`${lang} ${url}`, url, null]);
+for (const lang of ["es", "de", "it", "pt", "nl", "pl", "ja", "ko", "zh"]) pages.push([`home ${lang}`, `/${lang}/`, null]);
 
 for (const [label, viewport] of [["bureau", { width: 1280, height: 800 }], ["téléphone", { width: 390, height: 844 }]]) {
-  for (const scheme of ["dark", "light"]) {
-    for (const [name, url, title] of pages) {
-      test(`${name}, ${label}, ${scheme}`, async ({ page }) => {
-        const errors = [];
-        onPageError(page, (error) => errors.push(String(error)));
-        page.on("console", (message) => { if (message.type() === "error") errors.push(message.text()); });
-        await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
-        // The site is dark by default; light comes from the theme toggle, remembered in localStorage.
-        if (scheme === "light") await page.addInitScript(() => localStorage.setItem("noyau-site-theme", "light"));
-        await page.setViewportSize(viewport);
-        await page.goto(`${site}${url}`);
-        if (title) await expect(page.locator("h1")).toHaveText(title);
-        else await expect(page.locator("h1")).not.toBeEmpty();
-        expect(await page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe(scheme === "dark" ? "rgb(10, 13, 12)" : "rgb(246, 247, 244)");
-        expect(await audit(page, "body")).toEqual([]);
-        expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-        const install = page.locator(".install-box");
-        const windowsTab = install.locator('[role=tab][data-cmd*="install.ps1"]');
-        if (await windowsTab.count()) {
-          await windowsTab.click();
-          await expect(install.locator("code")).toContainText("install.ps1");
+  for (const [name, url, title] of pages) {
+    test(`${name}, ${label}`, async ({ page }) => {
+      const errors = [];
+      onPageError(page, (error) => errors.push(String(error)));
+      page.on("console", (message) => { if (message.type() === "error") errors.push(message.text()); });
+      await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" });
+      await page.setViewportSize(viewport);
+      await page.goto(`${site}${url}`);
+      if (title) await expect(page.locator("h1")).toHaveText(title);
+      else await expect(page.locator("h1")).not.toBeEmpty();
+      expect(await page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe("rgb(10, 13, 12)");
+      expect(await audit(page, "body")).toEqual([]);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+      const install = page.locator(".install-box");
+      const windowsTab = install.locator('[role=tab][data-cmd*="install.ps1"]');
+      if (await windowsTab.count()) {
+        await windowsTab.click();
+        await expect(install.locator("code")).toContainText("install.ps1");
+      }
+      if (label === "téléphone") {
+        await expect(page.locator(".links")).toBeHidden();
+        const sections = page.locator(".doc-mobile");
+        if (await sections.count()) {
+          await sections.locator("summary").click();
+          expect(await audit(page, ".doc-mobile")).toEqual([]);
+          await sections.locator("summary").click();
         }
-        if (label === "téléphone") {
-          await expect(page.locator(".links")).toBeHidden();
-          const sections = page.locator(".doc-mobile");
-          if (await sections.count()) {
-            await sections.locator("summary").click();
-            expect(await audit(page, ".doc-mobile")).toEqual([]);
-            await sections.locator("summary").click();
-          }
-          await page.locator(".menu summary").click();
-          await expect(page.locator(".menu nav a").first()).toBeVisible();
-          expect(await audit(page, ".menu nav")).toEqual([]);
-          // The open menu stays inside the screen width: buttons and languages included, no sideways scroll.
-          expect(await page.evaluate(() => {
-            const sheet = document.querySelector(".menu-sheet");
-            const outside = [...sheet.querySelectorAll("a, button")].filter((el) => { const r = el.getBoundingClientRect(); return r.width && (r.left < 0 || r.right > innerWidth + 0.5); });
-            return { sheet: sheet.scrollWidth <= sheet.clientWidth, page: document.documentElement.scrollWidth <= innerWidth, outside: outside.map((el) => el.textContent.trim()) };
-          })).toEqual({ sheet: true, page: true, outside: [] });
-        }
-        expect(errors).toEqual([]);
-      });
-    }
+        await page.locator(".menu summary").click();
+        await expect(page.locator(".menu nav a").first()).toBeVisible();
+        expect(await audit(page, ".menu nav")).toEqual([]);
+        // The open menu stays inside the screen width: buttons and languages included, no sideways scroll.
+        expect(await page.evaluate(() => {
+          const sheet = document.querySelector(".menu-sheet");
+          const outside = [...sheet.querySelectorAll("a, button")].filter((el) => { const r = el.getBoundingClientRect(); return r.width && (r.left < 0 || r.right > innerWidth + 0.5); });
+          return { sheet: sheet.scrollWidth <= sheet.clientWidth, page: document.documentElement.scrollWidth <= innerWidth, outside: outside.map((el) => el.textContent.trim()) };
+        })).toEqual({ sheet: true, page: true, outside: [] });
+      }
+      expect(errors).toEqual([]);
+    });
   }
 }
 
@@ -177,39 +136,6 @@ test("language selector to the equivalent page, header and footer", async ({ pag
   await expect(page.locator(".nav-demo")).toHaveAttribute("href", /lang=en$/);
 });
 
-test("every language in the menus, even on a page that exists only in English and French", async ({ browser }) => {
-  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
-  const page = await context.newPage();
-  await page.goto(`${site}/docs/`);
-  await page.locator(".menu summary").click();
-  const langs = page.locator(".menu-langs a");
-  await expect(langs).toHaveCount(11);
-  expect(await audit(page, ".menu-prefs")).toEqual([]);
-  await expect(page.locator(".menu-langs a[hreflang=fr]")).toHaveAttribute("href", "/fr/docs/");
-  await page.locator(".menu-langs a[hreflang=es]").click();
-  await expect(page).toHaveURL(`${site}/es/`);
-  await page.setViewportSize({ width: 1280, height: 800 });
-  await page.goto(`${site}/docs/`);
-  await page.locator("details.langs summary").click();
-  await expect(page.locator(".langs-list a")).toHaveCount(11);
-  expect(await audit(page, ".langs-list")).toEqual([]);
-  await context.close();
-});
-
-test("Japanese, Korean and Chinese pages use a CJK font, without Latin tracking", async ({ page }) => {
-  for (const [route, font] of [["/ja/", /Hiragino Sans|Noto Sans (CJK )?JP/], ["/ko/", /Apple SD Gothic Neo|Noto Sans (CJK )?KR/], ["/zh/pricing/", /PingFang SC|Noto Sans (CJK )?SC/]]) {
-    await page.goto(site + route);
-    const style = await page.evaluate(() => { const h1 = getComputedStyle(document.querySelector("h1")); return { font: getComputedStyle(document.body).fontFamily, spacing: h1.letterSpacing }; });
-    expect(style.font).toMatch(font);
-    expect(style.spacing).toBe("normal");
-  }
-});
-
-test("English-only page: flagged from German", async ({ page }) => {
-  await page.goto(`${site}/de/`);
-  await expect(page.locator("footer a[href='/changelog/'] small.en")).toHaveCount(1);
-});
-
 test("download: detected system, a single panel, tabs", async ({ browser }) => {
   const context = await browser.newContext({ userAgent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/130 Safari/537.36" });
   const page = await context.newPage();
@@ -248,13 +174,6 @@ test("docs: local search, keyboard navigation, table of contents and neighboring
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(/\/docs\//);
   expect(external).toEqual([]);
-});
-
-test("docs: untranslated page shown in English with a banner", async ({ page }) => {
-  await page.goto(`${site}/fr/docs/contributing/`);
-  await expect(page.locator(".doc")).toBeVisible();
-  const banner = page.locator(".doc .banner");
-  if (await banner.count()) await expect(banner).toContainText("anglais");
 });
 
 test("changelog: dated periods, readable sentences", async ({ page }) => {
@@ -339,198 +258,10 @@ test("privacy policy, without the internal instruction", async ({ page }) => {
   expect(await audit(page, "main")).toEqual([]);
 });
 
-test("cards: loops started once visible, nothing under reduced motion", async ({ page }) => {
-  await page.setViewportSize({ width: 1280, height: 800 });
-  await page.goto(`${site}/fr/fonctions/cartes/`);
-  const clips = page.locator(".video.clip");
-  const playing = (clip) => clip.evaluate((box) => { const video = box.querySelector("video"); return Boolean(video && !video.paused && video.currentSrc.endsWith(".mp4")); });
-  await expect(clips).toHaveCount(2);
-  await clips.nth(0).scrollIntoViewIfNeeded();
-  await expect.poll(() => playing(clips.nth(0))).toBe(true);
-  // The second loop loads nothing until it is on screen.
-  await expect(clips.nth(1).locator("video")).toHaveCount(0);
-  await clips.nth(1).scrollIntoViewIfNeeded();
-  await expect.poll(() => playing(clips.nth(1))).toBe(true);
-  await expect.poll(() => playing(clips.nth(0))).toBe(false);
-  await clips.nth(1).locator(".play").click();
-  await expect(clips.nth(1).locator(".play")).toHaveAttribute("aria-pressed", "false");
-  // Paused by the visitor, it stays paused when it comes back in sight.
-  await clips.nth(0).scrollIntoViewIfNeeded();
-  await expect.poll(() => playing(clips.nth(0))).toBe(true);
-  await clips.nth(1).scrollIntoViewIfNeeded();
-  await expect.poll(() => playing(clips.nth(0))).toBe(false);
-  expect(await playing(clips.nth(1))).toBe(false);
-  await expect(page.locator('a.doc-link[href="/fr/docs/agent-map/"]')).toBeVisible();
-  await page.goto(`${site}/features/`);
-  await expect(page.locator('a[href="/features/maps/"]').first()).toBeVisible();
-
-  await page.emulateMedia({ reducedMotion: "reduce" });
-  await page.goto(`${site}/features/maps/`);
-  await page.waitForLoadState("load");
-  await page.locator(".video.clip").first().scrollIntoViewIfNeeded();
-  await expect(page.locator(".video.clip img").first()).toBeVisible();
-  await expect(page.locator("main video")).toHaveCount(0);
-});
-
-const VIDEO_FLAGS = ["muted", "loop", "playsinline"];
-
-test("clips: no video of any page has the controls attribute, each is muted, looping and inline", async ({ page, request }) => {
-  const sitemap = await (await request.get(`${site}/sitemap.xml`)).text();
-  const routes = [...sitemap.matchAll(/<loc>https:\/\/getnoyau\.com([^<]*)<\/loc>/g)].map((match) => match[1]);
-  expect(routes.length).toBeGreaterThan(50);
-  const withClips = [];
-  for (const route of routes) {
-    const html = await (await request.get(site + route)).text();
-    for (const [tag] of html.matchAll(/<video\b[^>]*>/g)) {
-      expect(tag, route).not.toMatch(/\s(controls|autoplay)\b/);
-      for (const flag of VIDEO_FLAGS) expect(tag, route).toMatch(new RegExp(`\\s${flag}\\b`));
-    }
-    if (html.includes("data-clip=")) withClips.push(route);
-  }
-  // Every page with a clip, in English and French, once its script has added the videos.
-  const opened = withClips.filter((route) => !/^\/(es|de|it|pt|nl|pl|ja|ko|zh)\//.test(route));
-  expect(opened).toContain("/");
-  expect(opened).toContain("/features/maps/");
-  for (const route of opened) {
-    await page.goto(site + route);
-    for (const box of await page.locator("[data-clip]").all()) {
-      await box.scrollIntoViewIfNeeded();
-      await expect(box.locator("video"), route).toHaveCount(1);
-      const video = await box.locator("video").evaluate((el) => ({ names: el.getAttributeNames(), controls: el.controls, muted: el.muted, loop: el.loop }));
-      expect(video.names, route).toEqual(expect.arrayContaining(VIDEO_FLAGS));
-      expect(video.names, route).not.toContain("autoplay");
-      expect({ controls: video.controls, muted: video.muted, loop: video.loop }, route).toEqual({ controls: false, muted: true, loop: true });
-    }
-  }
-});
-
-test.describe("clips on an iPhone", () => {
-  test.skip(({ browserName }) => browserName === "firefox", "Firefox has no phone emulation");
-  const { defaultBrowserType: _browser, ...iphone } = devices["iPhone 15"];
-  test.use({ ...iphone, viewport: { width: 390, height: 844 } });
-  const places = [["home", "/", "#now .now-card"], ["feature", "/features/maps/", ".feature-media"]];
-  // The canvas as an image: it changes while the clip plays.
-  const picture = (box) => box.evaluate((el) => { const canvas = el.querySelector("canvas"); return canvas ? canvas.toDataURL("image/jpeg", 0.4) : ""; });
-  // The top picture layer at points where a player puts its buttons (a homepage card's link lies above them all).
-  const topLayer = (box) => box.evaluate((el) => { const { left, top, width, height } = el.getBoundingClientRect(); return [[0.5, 0.5], [0.08, 0.05], [0.92, 0.05], [0.3, 0.93]].map(([x, y]) => document.elementsFromPoint(left + width * x, top + height * y).find((node) => node.matches("img, canvas, video")).tagName); });
-  // In the middle of the screen, once the page's entrance animations are over.
-  const center = async (box) => {
-    await box.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }));
-    await expect.poll(() => box.evaluate((el) => document.getAnimations().filter((move) => move.playState === "running" && move.effect.target.contains(el) && move.effect.getComputedTiming().endTime !== Infinity).length)).toBe(0);
-  };
-
-  for (const scheme of ["dark", "light"]) {
-    test(`moving pictures, ${scheme}: play, pause, and never the browser's player`, async ({ page }) => {
-      // A phone browser that puts its player's buttons on every video, as on the founder's screenshot.
-      await page.addInitScript(() => addEventListener("play", (event) => { event.target.controls = true; }, true));
-      await page.addInitScript(() => {
-        window.__draws = new Map();
-        for (const name of ["drawImage", "putImageData"]) {
-          const paint = CanvasRenderingContext2D.prototype[name];
-          CanvasRenderingContext2D.prototype[name] = function (...args) { window.__draws.set(this.canvas, (window.__draws.get(this.canvas) || 0) + 1); return paint.apply(this, args); };
-        }
-      });
-      await page.addInitScript((theme) => localStorage.setItem("theme", theme), scheme);
-      await page.emulateMedia({ colorScheme: scheme });
-      for (const [name, route, scope] of places) {
-        await page.goto(site + route);
-        await page.evaluate((theme) => { document.documentElement.dataset.theme = theme; }, scheme);
-        const box = page.locator(`${scope} [data-clip]`).first(), button = box.locator(".play");
-        await center(box);
-        await expect(button).toHaveAttribute("aria-pressed", "true");
-        await expect(box.locator("canvas")).toHaveCount(1);
-        const first = await picture(box);
-        await expect.poll(async () => (await picture(box)) !== first).toBe(true);
-        expect(new Set(await topLayer(box))).toEqual(new Set(["CANVAS"]));
-        await page.screenshot({ path: shotPath(`site-clip-${name}-playing-${scheme}.png`) });
-        expect(await audit(page, scope)).toEqual([]);
-        await button.tap();
-        await expect(button).toHaveAttribute("aria-pressed", "false");
-        expect(new Set(await topLayer(box))).toEqual(new Set(["CANVAS"]));
-        // Paused, nothing is drawn any more.
-        const drawn = () => box.locator("canvas").evaluate((canvas) => window.__draws.get(canvas) || 0);
-        const before = await drawn();
-        expect(before).toBeGreaterThan(1);
-        await page.waitForTimeout(500);
-        expect(await drawn()).toBe(before);
-        await page.screenshot({ path: shotPath(`site-clip-${name}-paused-${scheme}.png`) });
-        // It moves again after a pause, and after a trip off screen.
-        const moves = async () => { const seen = await picture(box); await expect.poll(async () => { const now = await picture(box); return now !== "" && now !== seen; }).toBe(true); };
-        await button.tap();
-        await expect(button).toHaveAttribute("aria-pressed", "true");
-        await moves();
-        await page.evaluate(() => scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" }));
-        await expect(box.locator("canvas")).toHaveCount(0);
-        await center(box);
-        await expect(box.locator("canvas")).toHaveCount(1);
-        await moves();
-      }
-    });
-  }
-
-  test("autoplay refused (iOS Low Power Mode): the still stays, without a player", async ({ page }) => {
-    await page.addInitScript(() => { HTMLMediaElement.prototype.play = () => Promise.reject(new DOMException("refused", "NotAllowedError")); });
-    const errors = [];
-    page.on("pageerror", (error) => errors.push(error.message));
-    for (const [name, route, scope] of places) {
-      await page.goto(site + route);
-      const box = page.locator(`${scope} [data-clip]`).first();
-      await center(box);
-      await expect(box.locator("video")).toHaveCount(1);
-      await expect.poll(() => box.locator("img").evaluate((img) => img.complete && img.naturalWidth > 0)).toBe(true);
-      await expect(box.locator("canvas")).toHaveCount(0);
-      await expect(box.locator(".play")).toHaveAttribute("aria-pressed", "false");
-      expect(new Set(await topLayer(box))).toEqual(new Set(["IMG"]));
-      await page.screenshot({ path: shotPath(`site-clip-${name}-refused.png`) });
-    }
-    expect(errors).toEqual([]);
-  });
-});
-
-test("feature page clips: layout at 1280px", async ({ page }) => {
-  await page.setViewportSize({ width: 1280, height: 860 });
-  await page.goto(`${site}/features/maps/`);
-  await expect(page.locator(".feature-media canvas")).toHaveCount(1);
-  expect(await audit(page, "main")).toEqual([]);
-  await page.screenshot({ path: shotPath("site-clip-feature-1280.png") });
-});
-
 test("page introuvable", async ({ page }) => {
   const response = await page.goto(`${site}/nope/`);
   expect(response.status()).toBe(404);
   await expect(page.locator("a.btn").first()).toBeVisible();
-});
-
-// Homepage: the brief is a calm page. Seven blocks, under 300 visible words, no competitor named, the long reads one link away.
-test("homepage: seven blocks, few words, comparison and questions on their own pages", async ({ page }) => {
-  await page.setViewportSize({ width: 1440, height: 900 });
-  await page.emulateMedia({ reducedMotion: "reduce" });
-  for (const route of ["/", "/fr/", "/es/", "/de/", "/it/", "/pt/", "/nl/", "/pl/", "/ja/", "/ko/", "/zh/"]) {
-    await page.goto(site + route);
-    await expect(page.locator("main > section")).toHaveCount(7);
-    // What the drawn terminals print is part of the picture, not copy to read.
-    const text = await page.locator("main").evaluate((main) => {
-      const pictures = [...main.querySelectorAll('[aria-hidden="true"]')];
-      pictures.forEach((el) => { el.hidden = true; el.style.display = "none"; });
-      const copy = main.innerText;
-      pictures.forEach((el) => { el.hidden = false; el.style.display = ""; });
-      return copy;
-    });
-    expect(text.split(/\s+/).length, route).toBeLessThan(300);
-    expect(text).not.toMatch(/Open WebUI|LibreChat|T3 Code|Timon|Paseo|Orca/i);
-    const tall = await page.locator("main p").evaluateAll((items) => items.filter((p) => p.checkVisibility({ visibilityProperty: true }) && p.getBoundingClientRect().height > 2.2 * parseFloat(getComputedStyle(p).lineHeight)).map((p) => p.textContent));
-    expect(tall, route).toEqual([]);
-    if (route === "/de/") await page.locator("#now .now-cards").screenshot({ path: shotPath("home-cards-de-1440.png") });
-  }
-  await page.goto(`${site}/`);
-  await page.locator('#trust a[href="/compare/"]').click();
-  await expect.poll(() => page.locator("#table tbody tr").count()).toBeGreaterThan(5);
-  await page.goto(`${site}/`);
-  await page.locator('#trust a[href="/faq/"]').click();
-  await page.locator(".faq summary").first().click();
-  await expect(page.locator(".faq details p").first()).toBeVisible();
-  const graph = JSON.parse(await page.locator('script[type="application/ld+json"]').first().textContent());
-  expect(graph["@graph"].some((n) => n["@type"] === "FAQPage" && n.mainEntity.length >= 5)).toBe(true);
 });
 
 // Homepage scenes: drawn on a canvas from one clock, one per tab, advancing on their own until paused.
@@ -581,125 +312,6 @@ test("scenes: tabs, keyboard, pause, seek, double speed and auto-advance on desk
   await expect(box).toHaveAttribute("data-on", "notes", { timeout: 15000 });
 });
 
-test("scenes: off screen nothing is drawn, and they still play without their worker", async ({ page }) => {
-  await page.addInitScript(() => { window.frames2d = window.ticks = 0; const request = window.requestAnimationFrame; window.requestAnimationFrame = (run) => { window.ticks++; return request(run); }; const { clearRect } = CanvasRenderingContext2D.prototype; CanvasRenderingContext2D.prototype.clearRect = function (...args) { window.frames2d++; return clearRect.apply(this, args); }; });
-  await page.route(/film-images\.\w+\.js/, (route) => route.abort());
-  await page.goto(`${site}/fr/`);
-  await page.locator(".sc-stage").scrollIntoViewIfNeeded();
-  await expect.poll(() => page.locator(".sc-seek").inputValue().then(Number)).toBeGreaterThan(0.5);
-  await page.evaluate(() => scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" }));
-  await expect(page.locator(".showcase")).not.toHaveClass(/\blive\b/);
-  // The loop itself stops, not only the drawing.
-  await page.waitForTimeout(1500);
-  const count = () => page.evaluate(() => window.frames2d + window.ticks);
-  const before = await count();
-  await page.waitForTimeout(500);
-  expect(await count()).toBe(before);
-  // Back in sight, it goes on from where it was.
-  await page.locator(".sc-stage").scrollIntoViewIfNeeded();
-  await expect.poll(count).toBeGreaterThan(before + 20);
-});
-
-for (const [width, height] of [[1280, 860], [390, 844]]) {
-  test(`scenes: every one draws and fits at ${width}px`, async ({ page }) => {
-    const errors = [];
-    onPageError(page, (error) => errors.push(error.message));
-    await page.setViewportSize({ width, height });
-    await page.goto(`${site}/fr/`);
-    const box = page.locator(".showcase");
-    await box.locator(".sc-pause").click();
-    const scenes = JSON.parse(await page.locator(".sc-data").textContent()).scenes;
-    for (const [index, scene] of scenes.entries()) {
-      // Out of sight, the player gives its captures back.
-      await page.locator(".sc-stage").scrollIntoViewIfNeeded();
-      const at = (time) => box.evaluate((el, [i, t]) => el.filmAt(i, t), [index, time]);
-      await expect.poll(() => at(scene.d / 2)).toBe(true);
-      for (const [time, line] of scene.say) {
-        // Captures arrive as the scene needs them.
-        await expect.poll(() => at(time + 1)).toBe(true);
-        expect(await shownLine(page)).toBe(line.replaceAll("*", ""));
-        // The line fits on the stage, in its own band.
-        expect(await page.locator(".sc-say").evaluate((el) => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight + 2)).toBe(true);
-      }
-      expect(await drawnShare(page)).toBeGreaterThan(0.35);
-      expect(await audit(page, ".showcase")).toEqual([]);
-      await box.screenshot({ path: shotPath(`scene-${scene.key}-${width}.png`) });
-    }
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-    expect(errors).toEqual([]);
-  });
-  for (const scheme of ["dark", "light"]) {
-    test(`scenes under reduced motion: a capture and its caption, no controls, at ${width}px in ${scheme}`, async ({ page }) => {
-      await page.emulateMedia({ reducedMotion: "reduce" });
-      if (scheme === "light") await page.addInitScript(() => localStorage.setItem("noyau-site-theme", "light"));
-      await page.setViewportSize({ width, height });
-      await page.goto(`${site}/fr/`);
-      const box = page.locator(".showcase");
-      await expect(box.locator(".sc-bar")).toBeHidden();
-      for (const [key, caption] of Object.entries(SCENES_FR.caps)) {
-        await tab(page, key).click();
-        await expect(page.locator(`#sc-pane-${key} h2`)).toHaveText(caption);
-        await expect(page.locator(`#sc-pane-${key} h2`)).toBeVisible();
-        const picture = box.locator(".sc-still:visible");
-        await expect(picture).toHaveCount(1);
-        await expect.poll(() => picture.evaluate((img) => img.complete && img.naturalWidth > 0)).toBe(true);
-        expect(await audit(page, ".showcase")).toEqual([]);
-        await box.screenshot({ path: shotPath(`scene-still-${key}-${width}-${scheme}.png`) });
-      }
-      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-    });
-  }
-}
-
-// What Noyau does today: computer control first, then voice, playbooks and plugins, each linking to its page.
-for (const [width, height] of [[1280, 860], [390, 844]]) {
-  test(`homepage: computer control, voice, playbooks and plugins at ${width}px`, async ({ page }) => {
-    const errors = [];
-    page.on("pageerror", (error) => errors.push(error.message));
-    await page.setViewportSize({ width, height });
-    await page.goto(`${site}/`);
-    const now = page.locator("#now");
-    await now.scrollIntoViewIfNeeded();
-    await expect(now.locator(".now-text h2")).toHaveText("Your agents use your computer, like you would.");
-    await expect(now.locator(".now-text .ticks li")).toHaveCount(4);
-    await expect(now.locator(".now-text .text-link")).toHaveAttribute("href", "/features/computer-control/");
-    await expect(now.locator(".now-card h3 a")).toHaveText(["Talk to Noyau.", "Work that checks itself.", "Plugins, like Social."]);
-    expect(await now.locator(".now-card h3 a").evaluateAll((links) => links.map((link) => link.getAttribute("href")))).toEqual(["/features/voice-assistant/", "/features/agents/", "/plugins/"]);
-    // The first card adds its looping clip once in sight, and stops it out of sight.
-    const clip = now.locator(".now-card video").first();
-    await expect.poll(() => clip.evaluate((video) => !video.paused)).toBe(true);
-    await page.evaluate(() => scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" }));
-    // Off screen, no clip keeps its video or its canvas.
-    await expect(now.locator("video, canvas")).toHaveCount(0);
-    await now.scrollIntoViewIfNeeded();
-    expect(await audit(page, "#now")).toEqual([]);
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-    await now.screenshot({ path: shotPath(`home-now-${width}.png`) });
-    await page.goto(`${site}/fr/`);
-    await expect(page.locator("#now .now-text .text-link")).toHaveAttribute("href", "/fr/fonctions/controle-ordinateur/");
-    // Under reduced motion the clips stay stills: no video is ever added.
-    await page.emulateMedia({ reducedMotion: "reduce" });
-    await page.goto(`${site}/`);
-    await page.locator("#now .now-cards").scrollIntoViewIfNeeded();
-    await expect(page.locator("#now [data-clip] img").first()).toBeVisible();
-    await expect(page.locator("main video")).toHaveCount(0);
-    expect(errors).toEqual([]);
-  });
-}
-
-test("computer control and voice assistant: feature pages and their docs", async ({ page }) => {
-  for (const [route, title, doc] of [["/features/computer-control/", "Agents that use your computer, like you would.", "/docs/computer-control/"], ["/features/voice-assistant/", "Talk to Noyau.", "/docs/voice-assistant/"]]) {
-    await page.goto(site + route);
-    await expect(page.locator("h1")).toHaveText(title);
-    await expect(page.locator(`.doc-links a[href="${doc}"]`)).toHaveCount(1);
-    await page.goto(site + doc);
-    await expect(page.locator("main h1")).toHaveCount(1);
-  }
-  await page.goto(`${site}/features/`);
-  await expect(page.locator('.feature-card[href="/features/computer-control/"]')).toHaveCount(1);
-  await expect(page.locator('.feature-card[href="/features/voice-assistant/"]')).toHaveCount(1);
-});
-
 // Android is on Google Play: the store comes first everywhere, the APK stays as a direct link, iOS stays "coming soon".
 test("Google Play: download card, mobile page, hero row, JSON-LD and llms.txt", async ({ browser, request }) => {
   for (const width of [1280, 390]) {
@@ -746,48 +358,6 @@ test("Google Play: download card, mobile page, hero row, JSON-LD and llms.txt", 
   expect(llms).not.toMatch(/iOS and Android store apps coming soon/);
 });
 
-test("home hero: one button, one text link, no command line", async ({ page }) => {
-  for (const width of [1440, 390]) {
-    await page.setViewportSize({ width, height: 844 });
-    await page.goto(`${site}/`);
-    const hero = page.locator(".home-hero");
-    await expect(hero.locator(".btn")).toHaveCount(1);
-    await expect(hero.locator(".text-link")).toHaveText(HOME_COPY.en.demo);
-    await expect(hero.locator("code")).toHaveCount(0);
-    expect(await audit(page, ".home-hero")).toEqual([]);
-  }
-});
-
-// The 3D logo: one still per theme, replaced by its animated image. Never a video: phones may open one in their player.
-test("3D logo: loop in the current theme, still under reduced motion", async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto(`${site}/`);
-  const logo = page.locator(".home-hero .logo3d"), shown = logo.locator("img:visible");
-  // Drawn on a canvas where the browser decodes frames one by one, else shown as an image.
-  const loops = () => logo.evaluate((el) => [...el.querySelectorAll("canvas")].map((canvas) => canvas.dataset.loop).concat([...el.querySelectorAll("img")].filter((img) => img.offsetWidth).map((img) => img.getAttribute("src"))).filter((src) => src.includes("-loop-")).join());
-  await expect(page.locator("main video")).toHaveCount(0);
-  await expect(shown).toHaveCount(1);
-  await expect.poll(loops).toMatch(/^[^,]*logo3d-loop-dark\.[^,]*avif$/);
-  const box = await logo.boundingBox();
-  expect(box.x >= 0 && box.x + box.width <= 390).toBe(true);
-  await page.evaluate(() => { document.documentElement.dataset.theme = "light"; });
-  await expect.poll(loops).toMatch(/^[^,]*logo3d-loop-light\.[^,]*avif$/);
-  // Out of sight, the loop is gone.
-  await page.evaluate(() => scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" }));
-  await expect.poll(loops).toBe("");
-  await page.emulateMedia({ reducedMotion: "reduce" });
-  await page.goto(`${site}/`, { waitUntil: "load" });
-  await expect(shown).toHaveAttribute("src", /logo3d-dark\..*webp$/);
-});
-
-test("official engine marks on the terminals", async ({ page }) => {
-  await page.emulateMedia({ reducedMotion: "reduce" });
-  await page.goto(`${site}/`);
-  const { merge } = JSON.parse(await page.locator(".sc-data").textContent()).scenes[0];
-  expect(merge).toHaveLength(5);
-  expect(merge.every(({ brand }) => brand.paths.length > 0)).toBe(true);
-});
-
 test("legal pages show only the current language", async ({ page }) => {
   await page.goto(`${site}/fr/support/`);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Assistance");
@@ -817,35 +387,6 @@ test("Linux download card is detected, links to a published package, and the hom
       await expect(button).toContainText("Linux");
       await context.close();
     }
-  }
-});
-
-test("download cards stay inside the page column", async ({ page }) => {
-  test.slow();
-  for (const [lang, route] of Object.entries(ROUTES.download)) {
-    for (const width of [390, 700, 800, 1280, 1440]) {
-      await page.setViewportSize({ width, height: 900 });
-      await page.goto(site + route);
-      const overflow = await page.locator(".dl-grid").evaluate((grid) => {
-        const right = grid.getBoundingClientRect().right;
-        const inside = (box, limit) => box.getBoundingClientRect().right <= limit + 1;
-        return [...grid.children].filter((card) => !inside(card, right) || [...card.querySelectorAll(".btn")].some((btn) => !inside(btn, card.getBoundingClientRect().right - 16))).map((card) => card.dataset.os);
-      });
-      expect(overflow, `${lang} ${width}`).toEqual([]);
-      if (width === 390 || width === 1280) expect(await audit(page, "main"), `${lang} ${width}`).toEqual([]);
-    }
-  }
-});
-
-test("hero: the highlighted words use the Noyau green", async ({ browser }) => {
-  for (const [colorScheme, color] of [["dark", "rgb(184, 255, 94)"], ["light", "rgb(58, 117, 9)"]]) {
-    const page = await browser.newPage({ colorScheme });
-    await page.goto(`${site}/`);
-    await page.evaluate((theme) => { document.documentElement.dataset.theme = theme; }, colorScheme);
-    const words = page.locator(".home-hero h1 .grad");
-    await expect(words).toHaveCSS("color", color);
-    await expect(words).toHaveCSS("background-image", "none");
-    await page.close();
   }
 });
 

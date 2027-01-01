@@ -5,9 +5,6 @@ import path from "node:path";
 // A run of a few specs splits their tests between its workers (playwright.config.mjs), except those whose tests share something (a server,
 // a variable, an order): each of these files keeps one worker and its order. They are found by reading them, so there is no list to keep.
 
-// These share nothing, but a page of theirs takes up to 500 MB: eight at once left the test machine 750 MB. One worker each.
-export const HEAVY_SPECS = ["access-create-dry-run", "admin-anatomy"].map((name) => `${name}.spec.mjs`);
-
 // Measured with 8 workers: 3 files 37 -> 20 s, 12 files 48 -> 35 s, 24 and 48 files 3 % slower, 228 files 6 % slower. Whole files fill the
 // workers of a long run by themselves.
 const MAX_SPLIT_FILES = 12;
@@ -25,7 +22,7 @@ export async function orderedSpecs(argv, folder = import.meta.dirname) {
   const { Linter } = await import("eslint");
   const names = namedSpecs(argv).map((file) => path.basename(file));
   const files = fs.readdirSync(folder).filter((file) => names.some((name) => file.endsWith(name)));
-  return files.filter((file) => HEAVY_SPECS.includes(file) || sharedState(fs.readFileSync(path.join(folder, file), "utf8"), Linter).length);
+  return files.filter((file) => sharedState(fs.readFileSync(path.join(folder, file), "utf8"), Linter).length);
 }
 
 /** Playwright runs its projects in order. Each project is split by test, and its ordered specs go to a project of their own, with the same options. */
