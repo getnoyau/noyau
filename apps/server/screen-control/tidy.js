@@ -218,7 +218,8 @@ export class Tidy {
   // Closes what is this agent's (or the entries given) and nothing else; -> why each of the others stays.
   async close(entries, check) {
     if (!entries.length) return [];
-    const left = new Map(entries.map((entry) => [entry.id, entry.isKept ? "kept" : entry.isAsked ? "asked" : entry.isDoubtful ? "twin" : "unseen"]));
+    const left = new Map(entries.map((entry) => [entry.id, entry.isKept ? "kept" : entry.isAsked ? "asked" : entry.isDoubtful ? "twin"
+      : entry.isHeldByPage ? "leavePage" : entry.hasTyped ? "typed" : "unseen"]));
     try {
       await this.session.assertUnlocked();
       await this.closeAppWindows(entries.filter((entry) => entry.kind === "window"), left, check);
@@ -338,7 +339,12 @@ export class Tidy {
   async closeFront(id, entry, seen, pages, opened, left, check) {
     // Asked again before each one: a hand on the computer, or a new tab, can come at any time.
     const reason = keepReason(entry, seen) || await this.doubt(entry, pages, opened, left, id, seen.title);
-    if (reason) { left.set(entry.id, reason); return false; }
+    if (reason) {
+      left.set(entry.id, reason);
+      // For the recount only: the title it opened with stays the one that says whether a tab may be closed.
+      if (!isNoTitle(seen.title)) await this.ledger.update(entry.id, { seenTitle: seen.title });
+      return false;
+    }
     const tabs = await this.tabsTitled(seen.title);
     await this.session.assertNotDenied();
     check();
@@ -361,7 +367,8 @@ export class Tidy {
   }
 
   // What `done` says stays open comes from the tabs as they are now, not from the ledger: a tab closed by hand is gone.
-  // A browser with a window that cannot be read keeps its entries.
+  // A browser with a window that cannot be read keeps its entries. A page with something to lose may have been renamed
+  // behind, where it cannot be seen: it is never held for gone while its browser has a window.
   async recount(entries, left, check) {
     const pending = entries.filter((entry) => left.has(entry.id) && !isNoTitle(entry.title));
     if (!pending.length || !this.canSee || !this.driver.readPage) return;
@@ -381,8 +388,11 @@ export class Tidy {
       const tabs = browsers.has(entry.browser) ? browsers.get(entry.browser) : [];
       if (tabs === null) continue;
       const key = `${entry.browser}\n${plainTitle(entry.title)}`;
-      const open = tabs.filter((control) => isTitled(control, entry.title)).length;
-      if (!open) { await this.closed(entry, left, "gone"); continue; }
+      const open = tabs.filter((control) => [entry.title, entry.seenTitle].some((title) => title && isTitled(control, title))).length;
+      if (!open) {
+        if (!browsers.has(entry.browser) || !(entry.hasTyped || entry.isHeldByPage || entry.isDoubtful)) await this.closed(entry, left, "gone");
+        continue;
+      }
       counted.set(key, (counted.get(key) || 0) + 1);
       // More entries than tabs: the surplus is not announced, and stays in the ledger as the copy it is.
       if (counted.get(key) > open) left.delete(entry.id);

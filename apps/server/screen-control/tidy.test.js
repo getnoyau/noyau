@@ -464,3 +464,19 @@ test("a tooltip that stays over the browser does not stop the other window from 
   assert.deepEqual(await manager.release(A), { closed: true });
   assert.deepEqual(urls(), [MINE]);
 });
+
+test("a page that stays and changed its title is still announced and still in the ledger, behind or in front", async (t) => {
+  for (const [where, isTyped] of [["front", true], ["behind", true], ["front", false]]) {
+    const { manager, state, act, open, folder } = await setup(t);
+    await open(THREE[0]);
+    if (isTyped) await act({ type: "type", text: "noyau trial text" });
+    state.tabs[1].title = "Draft saved";
+    if (where === "behind") state.active = 0;
+    const done = await manager.release(A);
+    const name = `${where}, ${isTyped ? "typed" : "read"}`;
+    assert.match(done.note, /^One page or window you opened stays open/, name);
+    const { windows } = JSON.parse(await fs.readFile(path.join(folder, "screen-control", "windows.json"), "utf8"));
+    assert.deepEqual(windows.map((entry) => [entry.url, entry.title]), [[THREE[0], `Title of ${THREE[0]}`]], name);
+    assert.deepEqual((await journal(manager)).map((line) => line.action), ["kept"], name);
+  }
+});
