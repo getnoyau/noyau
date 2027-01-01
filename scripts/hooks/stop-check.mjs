@@ -13,6 +13,7 @@ import { CHECK_LOCK_FILE as LOCK_FILE, CHECK_LOCK_WAIT_MS as LOCK_WAIT_MS, acqui
 import { FRAGMENT_DIR, isFragmentPath, parseFragment } from "../changelog-fragments.mjs";
 import { memoryBoundCommand } from "../memory-bound.mjs";
 import { isMainScript } from "../main-script.mjs";
+import { readyProblem } from "../ready.mjs";
 
 const TEST_FILE = /(^|\/)(test\/.+\.(c|m)?js|[^/]+\.test\.(c|m)?js)$/;
 const SOURCE_FILE = /\.(c|m)?jsx?$/;
@@ -173,7 +174,8 @@ function main() {
     return [...sibling, ...fromTest].filter(Boolean);
   };
   const tests = targetedTests(files, { exists, mentioning });
-  if (tests.length || needsBuild(files)) {
+  // npm run ready has just done the same on this very commit.
+  if (readyProblem("", head) && (tests.length || needsBuild(files))) {
     const release = acquireLock(process.env.NOYAU_STOP_LOCK_FILE || LOCK_FILE);
     if (!release) {
       // Not cached: the next stop checks this commit again.
