@@ -137,6 +137,12 @@ test("applyRelease: the new version does not respond, automatic rollback to the 
   assert.ok(steps.includes("rollback:done"));
 });
 
+test("verifyTag: without an installed trust key, refused even if GitHub announces the same commit", async () => {
+  const { app } = await fixture({ trusted: false });
+  const commit = await git(app, "rev-parse", "HEAD");
+  await assert.rejects(verifyTag({ appDir: app, tag: "v1.0.0", commit, expectedCommit: commit, run: fakeRun(), read }), /no trusted key/);
+});
+
 test("verifyTag: unsigned tag or tag signed by another key refused, signed tag accepted", async (t) => {
   const keys = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-release-keys-"));
   t.after(() => fs.rm(keys, { recursive: true, force: true }));
