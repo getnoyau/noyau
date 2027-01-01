@@ -49,9 +49,10 @@ struct OrbitShape: Shape {
             path.addEllipse(in: CGRect(x: center.x - 64 * unit, y: center.y - 64 * unit, width: 128 * unit, height: 128 * unit))
         } else {
             for start in [-125.0, 55.0] {
-                var arc = Path()
-                arc.addArc(center: center, radius: 148 * unit, startAngle: .degrees(start), endAngle: .degrees(start + 120), clockwise: false)
-                path.addPath(arc)
+                // Without the move, the second arc is joined to the first by a straight line.
+                let angle = CGFloat(start) * .pi / 180
+                path.move(to: CGPoint(x: center.x + 148 * unit * cos(angle), y: center.y + 148 * unit * sin(angle)))
+                path.addArc(center: center, radius: 148 * unit, startAngle: .degrees(start), endAngle: .degrees(start + 120), clockwise: false)
             }
         }
         return path
@@ -144,6 +145,7 @@ struct ElapsedText: View {
     var color: Color
     var size: CGFloat
     var weight: Font.Weight = .semibold
+    var alignment: Alignment = .trailing
 
     // The interval form stays "4:--" on a dimmed lock screen, where the older one spells "4 min…" and gets cut.
     private func timer(_ since: Date) -> Text {
@@ -157,10 +159,10 @@ struct ElapsedText: View {
             timer(since)
                 .font(.system(size: size, weight: weight))
                 .monospacedDigit()
-                .multilineTextAlignment(.trailing)
+                .multilineTextAlignment(alignment == .leading ? .leading : .trailing)
                 .foregroundColor(color)
                 .lineLimit(1)
-                .frame(maxWidth: size * 3.8, alignment: .trailing)
+                .frame(maxWidth: size * 3.8, alignment: alignment)
         }
     }
 }
@@ -189,6 +191,7 @@ struct AgentTime: View {
     var look: AgentLook
     var size: CGFloat
     var quiet = false
+    var alignment: Alignment = .trailing
 
     var body: some View {
         if look.stale {
@@ -204,7 +207,7 @@ struct AgentTime: View {
                 .foregroundColor(look.ring)
                 .lineLimit(1)
         } else if look.running {
-            ElapsedText(since: look.agent.sinceDate, color: quiet ? look.theme.secondary : look.ring, size: size, weight: quiet ? .regular : .semibold)
+            ElapsedText(since: look.agent.sinceDate, color: quiet ? look.theme.secondary : look.ring, size: size, weight: quiet ? .regular : .semibold, alignment: alignment)
         }
     }
 }
@@ -212,6 +215,8 @@ struct AgentTime: View {
 struct AgentRow: View {
     var look: AgentLook
     var lead = false
+    // A narrow list keeps the names whole and drops what each one does.
+    var narrow = false
 
     var body: some View {
         HStack(spacing: lead ? 10 : 8) {
@@ -225,7 +230,9 @@ struct AgentRow: View {
             } else {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     Text(look.agent.name).font(.system(size: 13, weight: .bold)).foregroundColor(look.theme.primary).lineLimit(1)
-                    Text(look.doing).font(.system(size: 12)).foregroundColor(look.waiting && !look.stale ? look.theme.warning : look.theme.secondary).lineLimit(1)
+                    if !narrow || look.waiting {
+                        Text(look.doing).font(.system(size: 12)).foregroundColor(look.waiting && !look.stale ? look.theme.warning : look.theme.secondary).lineLimit(1)
+                    }
                 }
                 .privacySensitive()
             }
@@ -253,7 +260,7 @@ struct AgentSquare: View {
                 Spacer(minLength: 4)
                 Text(top.name).font(.system(size: 16, weight: .bold)).foregroundColor(theme.primary).lineLimit(1).privacySensitive()
                 Text(look.doing).font(.system(size: 13)).foregroundColor(theme.secondary).lineLimit(1).padding(.top, 2).privacySensitive()
-                AgentTime(look: look, size: 14)
+                AgentTime(look: look, size: 14, alignment: .leading)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.top, 7)
             } else {
@@ -427,7 +434,7 @@ struct MediumContent: View {
             } else {
                 // The first agent already fills the square beside this list.
                 ForEach(snapshot.agentList.dropFirst().prefix(3)) { agent in
-                    Link(destination: agentLink(agent.id)) { AgentRow(look: AgentLook(agent: agent, snapshot: snapshot, theme: theme, stale: stale)) }
+                    Link(destination: agentLink(agent.id)) { AgentRow(look: AgentLook(agent: agent, snapshot: snapshot, theme: theme, stale: stale), narrow: true) }
                 }
             }
         }

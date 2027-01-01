@@ -64,6 +64,35 @@ public struct NoyauAgentsAttributes: ActivityAttributes {
         public var lang: String?
         // When the app last wrote this content, in milliseconds.
         public var at: Double?
+
+        // ActivityKit refuses a content past 4 KB. Long texts in a three-byte script can reach it: the extra
+        // lines of the other agents go first, then every text is shortened. Room is left for the attributes.
+        public func fitted(limit: Int = 3600) -> ContentState {
+            var fit = self
+            func tooBig() -> Bool { ((try? JSONEncoder().encode(fit))?.count ?? 0) > limit }
+            if tooBig() { fit.statusLine = nil }
+            for index in stride(from: (fit.agents?.count ?? 0) - 1, through: 1, by: -1) where tooBig() {
+                fit.agents?[index].task = nil
+                fit.agents?[index].tool = nil
+            }
+            var length = 48
+            while tooBig() && length >= 12 {
+                let cut = { (text: String?) in text.map { String($0.prefix(length)) } }
+                fit.agents = fit.agents?.map { agent in
+                    var short = agent
+                    short.name = String(agent.name.prefix(length))
+                    short.project = cut(agent.project)
+                    short.task = cut(agent.task)
+                    short.tool = cut(agent.tool)
+                    return short
+                }
+                fit.labels = fit.labels?.mapValues { String($0.prefix(length)) }
+                fit.topAgentName = String(fit.topAgentName.prefix(length))
+                fit.waitingLabel = cut(fit.waitingLabel)
+                length -= 12
+            }
+            return fit
+        }
     }
 
     public var workspaceLabel: String

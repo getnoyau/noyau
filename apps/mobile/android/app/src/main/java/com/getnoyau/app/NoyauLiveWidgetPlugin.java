@@ -14,6 +14,8 @@ public class NoyauLiveWidgetPlugin extends Plugin {
     @PluginMethod
     public void syncState(PluginCall call) {
         String snapshot = call.getString("snapshot", "");
+        JSObject images = call.getObject("images");
+        if (images != null) NoyauWidgetProvider.saveImages(getContext(), images);
         NoyauWidgetProvider.saveSnapshot(getContext(), snapshot == null ? "" : snapshot);
         JSObject result = new JSObject();
         result.put("live", false);
@@ -23,6 +25,7 @@ public class NoyauLiveWidgetPlugin extends Plugin {
 
     @PluginMethod
     public void clearState(PluginCall call) {
+        NoyauWidgetProvider.clearImages(getContext());
         NoyauWidgetProvider.saveSnapshot(getContext(), "");
         call.resolve();
     }

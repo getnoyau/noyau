@@ -96,7 +96,7 @@ public class NoyauLiveWidgetPlugin: CAPPlugin, CAPBridgedPlugin {
                 labels: Self.liveLabels(from: snapshot),
                 lang: lang,
                 at: (Date().timeIntervalSince1970 * 1000).rounded()
-            )
+            ).fitted()
             Task {
                 let active = workingCount > 0 || waitingCount > 0
                 // Ended or dismissed activities stay listed for a while (e.g. after an app update): updating them shows nothing, so start a fresh one.
