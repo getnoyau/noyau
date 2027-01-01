@@ -40,10 +40,15 @@ test("a cut link is said instead of a spinner, and the end shows once it is back
       const heightBefore = (await row("npm run build").boundingBox()).height;
       const cutAtMs = Date.now();
       link.cut();
+      // A cut this short often heals by itself: nothing is said of it.
+      await page.waitForTimeout(7_000);
+      await expect(linkSaid(page, width).filter({ hasText: "Reconnecting" })).toHaveCount(0);
+      await expect(row("npm run build")).not.toContainText("Connection lost");
       await expect(row("npm run build")).toContainText("Connection lost. Last known state at", { timeout: 9_000 });
       console.log(`link ${width}: said lost after ${Date.now() - cutAtMs} ms`);
       // Same moment, same reading: the header does not say the opposite of the step.
       await expect(linkSaid(page, width)).toHaveText(/Reconnecting…$/, { timeout: 500 });
+      await expect(linkSaid(page, width)).not.toHaveClass(/is-lost/);
       await expect(spinning("npm run build")).toHaveCount(0);
       expect((await row("npm run build").boundingBox()).height).toBe(heightBefore);
       await expect(row("npm run build").locator(".tool-status.lost svg > *")).not.toHaveCount(0);

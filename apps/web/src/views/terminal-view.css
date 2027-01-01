@@ -394,6 +394,7 @@ html.terminal-open, body.terminal-open { position: fixed; inset: 0; width: 100%;
 .terminal-pin-text { font-size: 12.5px; color: var(--ny-text, var(--text)); overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-height: 1.35; }
 .terminal-pin-remove { flex: none; display: inline-grid; place-items: center; width: 26px; height: 26px; margin-right: 4px; border: 0; border-radius: 6px; background: transparent; color: var(--ny-text-muted, var(--muted)); cursor: pointer; }
 .terminal-pin-remove:hover { background: var(--ny-error-surface); color: var(--ny-state-error); }
+.terminal-identity .ny-sub-connection.is-lost { color: var(--ny-state-error); }
 /* No state word before the connection: drop its leading separator. */
 .terminal-identity small.is-calm > .ny-sub-connection > .ny-sub-sep { display: none; }
 

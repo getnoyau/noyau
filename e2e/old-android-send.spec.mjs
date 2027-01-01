@@ -159,7 +159,7 @@ test("a message leaves by HTTP whatever keeps the live link shut", async ({ brow
 
 test("a message caught by a network cut goes once when the network is back", async ({ browser }) => {
   const { context, page, posts, field, send } = await open(browser, { link: "cut", isOldApp: false });
-  await expect(page.locator(".terminal-link-pill")).toHaveCount(0, { timeout: 20_000 });
+  await expect(page.locator(".ny-sub-connection")).toHaveText(/Connected$/, { timeout: 20_000 });
   let isCut = true; let asked = 0;
   await page.route("**/version.json", (route) => { if (!isCut) return route.continue(); asked += 1; return route.abort("internetdisconnected"); });
   const text = `network cut ${Date.now()}`;
@@ -169,6 +169,8 @@ test("a message caught by a network cut goes once when the network is back", asy
   await page.waitForTimeout(1000);
   expect(posts).toHaveLength(0);
   expect(await received(text)).toBe(0);
+  // Something sent cannot leave: the calm word of a cut is not enough.
+  await expect(page.locator(".ny-m-thead-offline")).toHaveClass(/is-lost/, { timeout: 15_000 });
   isCut = false;
   await page.evaluate(() => window.dispatchEvent(new Event("noyau:network-return")));
   await expect.poll(() => received(text), { timeout: 30_000 }).toBe(1);
@@ -182,7 +184,7 @@ for (const [link, how] of [["cut", "before it reaches the server"], ["unacked", 
   test(`a message whose link drops ${how} is typed once`, async ({ browser }) => {
     const { context, page, posts, field, send } = await open(browser, { link });
     await expect(page.getByRole("status").filter({ hasText: "Messages work." })).toHaveCount(0);
-    await expect(page.locator(".terminal-link-pill")).toHaveCount(0, { timeout: 20_000 });
+    await expect(page.locator(".ny-sub-connection")).toHaveText(/Connected$/, { timeout: 20_000 });
     const text = `${link} on the way ${Date.now()}`;
     await field.fill(text);
     await send();

@@ -39,6 +39,7 @@ import { messageTime } from "../../../packages/shared/message-time.js";
 import { draftChips, prReference, removeChip } from "../../../packages/shared/draft-chips.js";
 import { usePrMentions } from "./use-pr-mentions.js";
 import { ComposerPrPicker } from "./composer-pr-picker.jsx";
+import { useLinkNotice } from "./link-notice.js";
 import { mergePendingTimeline } from "../../../packages/shared/pending-prompts.js";
 import { isSlashCommand, slashSuggestions } from "../../../packages/shared/slash-commands.js";
 import { PLAN_APPROVED, planAwaiting, planRequest, stripPlanInstruction } from "../../../packages/shared/plan-mode.js";
@@ -126,7 +127,7 @@ function rememberDismissedSecret(id) {
 }
 const COMPOSER_PILLS = new Set(["engine", "permissions"]);
 
-export function AgentConversation({ session, connected, onLinkLost, api, dictating = false, quotaAlternatives = [], onQuotaMigrate, engineCards = [], onSubmit, onForceSubmit, onAutoUnstick, onTerminal, onOpenChanges, agents = [], renderAgentIcon, onTagTodo, onCreateNote, onDictation, insertRequest, onInsertConsumed, draftStore, held = 0, queued = 0, onClear, gitRepo = false, onOpenTodoRef, workbenchSlots = EMPTY_ARRAY, project = null, contextPercent = null, contextPanel = null, onSidePanelChange, branch = null, changeCount = 0, contextControl = null, variant = "page", postMessage = null, isOldAndroidApp = false }) {
+export function AgentConversation({ session, connected, onLinkLost, isLinkLossShown = null, api, dictating = false, quotaAlternatives = [], onQuotaMigrate, engineCards = [], onSubmit, onForceSubmit, onAutoUnstick, onTerminal, onOpenChanges, agents = [], renderAgentIcon, onTagTodo, onCreateNote, onDictation, insertRequest, onInsertConsumed, draftStore, held = 0, queued = 0, onClear, gitRepo = false, onOpenTodoRef, workbenchSlots = EMPTY_ARRAY, project = null, contextPercent = null, contextPanel = null, onSidePanelChange, branch = null, changeCount = 0, contextControl = null, variant = "page", postMessage = null, isOldAndroidApp = false }) {
   // "cell": one tile of the Multichat grid, without the side panel.
   const cell = variant === "cell";
   const [accountSwitch, setAccountSwitch] = useState({ busy: false, error: "" });
@@ -695,13 +696,17 @@ export function AgentConversation({ session, connected, onLinkLost, api, dictati
     return () => { active = false; clearInterval(timer); };
   }, [quotaExhausted, session.id, session.assistant, api]);
 
-  // The header of the page says the same thing as the steps, from the same reading.
-  const isLinkLost = Boolean(feed.lostSinceMs);
+  // The header of the page says the same thing as the steps, from the same reading and at the same moment.
+  const { lostSinceMs } = feed;
+  const isLinkLost = Boolean(lostSinceMs);
+  const ownNotice = useLinkNotice(lostSinceMs);
+  const isLossShown = isLinkLossShown ?? Boolean(ownNotice);
+  const shownLostSinceMs = isLossShown ? lostSinceMs : null;
   useEffect(() => {
     if (!isLinkLost || !onLinkLost) return undefined;
-    onLinkLost(true);
-    return () => onLinkLost(false);
-  }, [isLinkLost, onLinkLost]);
+    onLinkLost(lostSinceMs);
+    return () => onLinkLost(null);
+  }, [isLinkLost, lostSinceMs, onLinkLost]);
 
   const agentBusy = ["working", "limited"].includes(session.agentStatus?.state);
   const toolRunning = shownTools.some((call) => call.status === "running");
@@ -1111,7 +1116,7 @@ export function AgentConversation({ session, connected, onLinkLost, api, dictati
       api={api}
       connected={canSend}
       activity={feed.activity}
-      lostSinceMs={feed.lostSinceMs}
+      lostSinceMs={shownLostSinceMs}
       waitingCallId={waitingCallId}
       findOpen={findOpen}
       isCurrentExecutingPrompt={isWorkingOnLastMsg && index === lastUserMsgIndex}
@@ -1151,7 +1156,7 @@ export function AgentConversation({ session, connected, onLinkLost, api, dictati
       onTogglePin={session.canEdit !== false ? stableActions.togglePin : null}
     />
   )), [
-    feedMessages, session, api, connected, canSend, agentBusy, feed.activity, feed.lostSinceMs, waitingCallId, findOpen,
+    feedMessages, session, api, connected, canSend, agentBusy, feed.activity, shownLostSinceMs, waitingCallId, findOpen,
     isWorkingOnLastMsg, lastUserMsgIndex, skillAnchorMap, streamingId, rewindCut,
     rewinding, side.focusedExchange, sidePane, timelineOpen, projectId, side.projectFiles,
     messageFiles, side.todoRefs, side.questionsByMessage, forcedIds, lastPendingId,
@@ -1283,7 +1288,7 @@ export function AgentConversation({ session, connected, onLinkLost, api, dictati
             session={session}
             api={api}
             connected={canSend}
-            isLinkLost={isLinkLost || !canSend}
+            isLinkLost={isLossShown && (isLinkLost || !canSend)}
             quotaExhausted={quotaExhausted}
             paneQuotaDetail={feed.paneQuotaDetail}
             quotaBack={quotaBack}
@@ -1601,7 +1606,7 @@ export function AgentConversation({ session, connected, onLinkLost, api, dictati
           {branch && technical && <button type="button" className="agent-chat-branch-chip" title={tr("composer.branchTitle", branch)} onClick={() => onOpenChanges?.({})}><AppIcon name="gitBranch" size={13} /><code>{branch}</code></button>}
           <span className="composer-meta-pills">{toolOrder.filter((key) => pills[key] && visibleTools[key]).map((key) => pills[key]())}{contextControl}</span>
         </div>}
-        {(!canSend || (!cell && !isLine)) && <small>{!canSend ? tr("agent.connectionLostMessageKeptHere") : tr("agent.enterSendShiftEnterNew")}</small>}
+        {((!canSend && isLossShown) || (!cell && !isLine)) && <small>{!canSend && isLossShown ? tr("agent.connectionLostMessageKeptHere") : tr("agent.enterSendShiftEnterNew")}</small>}
       </div>
       </div>
         {!cell && (narrowSide && timelineOpen
