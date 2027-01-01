@@ -15,6 +15,8 @@ const page = (url, extra = {}) => ({ url, title: `Title of ${url}`, fields: [], 
 // A Mac with one Firefox window holding the person's tab; apps open as windows of their own.
 function computer() {
   const state = { tabs: [page(MINE)], active: 0, front: 1, apps: [], pressed: [], idleMs: 10 * 60_000, isClosed: false, fail: null };
+  const shownTabs = () => (state.front === 2 ? [state.other] : state.tabs);
+  const second = () => ({ id: 2, app: "Firefox", appId: "org.mozilla.firefox", title: state.other.title, isActive: state.front === 2, x: 0, y: 0, width: 1000, height: 800 });
   const browser = () => ({ id: 1, app: "Firefox", appId: "org.mozilla.firefox", title: state.tabs[state.active]?.title || "", isActive: state.front === 1, x: 0, y: 0, width: 1000, height: 800 });
   const driver = {
     id: "macos", hearsPerson: true, open: async (listener) => { state.input = listener; }, close: () => {}, keepAwake: () => {}, releaseAll: async () => {},
@@ -29,13 +31,13 @@ function computer() {
       }
       if (key === "Enter" && state.typed?.startsWith("http")) state.tabs[state.active] = page(state.typed);
     },
-    windows: async () => [...state.apps.map((app) => ({ ...app, isActive: state.front === app.id })), browser()],
+    windows: async () => [...state.apps.map((app) => ({ ...app, isActive: state.front === app.id })), browser(), ...(state.other ? [second()] : [])],
     focusWindow: async (id) => { state.front = id; return true; },
     closeWindow: async (id) => { state.apps = state.apps.filter((app) => app.id !== id); state.front = 1; return true; },
-    chromeWindows: async () => (state.tabs.length ? [{ ...state.tabs[state.active], active: state.front === 1 }] : []),
-    readDocument: async () => ({ ...state.tabs[state.active], hasGap: false }),
+    chromeWindows: async () => [...(state.tabs.length ? [{ ...state.tabs[state.active], active: state.front === 1 }] : []), ...(state.other ? [{ ...state.other, active: state.front === 2 }] : [])],
+    readDocument: async () => ({ ...(state.front === 2 ? state.other : state.tabs[state.active]), hasGap: false }),
     personIdleMs: async () => state.idleMs,
-    readPage: async () => ({ controls: state.tabs.map((tab) => ({ tag: "input", type: "radio", label: tab.title })) }),
+    readPage: async () => ({ controls: shownTabs().map((tab) => ({ tag: "input", type: "radio", label: tab.title })) }),
     findApps: async () => [{ bundleId: "com.apple.calculator", name: "Calculator" }],
     openApp: async () => { state.apps.push({ id: 7, app: "Calculator", appId: "com.apple.calculator", title: "Calculator", x: 0, y: 0, width: 200, height: 300 }); state.front = 7; },
     isAppRunning: async () => state.wasRunning === true,
@@ -241,21 +243,64 @@ test("a page the person already had open once: none is closed", async (t) => {
   assert.ok(done.note);
 });
 
-test("a tab of the agent closed by hand never costs the person theirs", async (t) => {
-  for (const isReopened of [false, true]) {
-    const { manager, state, open, urls } = await setup(t);
+const later = () => new Promise((resolve) => { setTimeout(resolve, 30); });
+const sameAsFirst = () => ({ url: THREE[0], title: `Title of ${THREE[0]}`, fields: [] });
+
+test("a single page closes even after the person used the computer, and on one that cannot tell", async (t) => {
+  for (const isTelling of [true, false]) {
+    const made = computer();
+    if (!isTelling) delete made.driver.personIdleMs;
+    const { manager, state, open, urls } = await setup(t, { made });
     await open(THREE[0]);
-    // The person closes it and opens the same page: to the eye, the same tab.
-    await new Promise((resolve) => { setTimeout(resolve, 30); });
-    state.tabs[1] = { url: THREE[0], title: `Title of ${THREE[0]}`, fields: [], isPersons: true };
+    await later();
     state.idleMs = 10;
-    if (isReopened) {
-      state.active = 0;
-      await open(THREE[0]);
-      state.idleMs = 60_000;
-    }
     await manager.release(A);
-    assert.equal(state.tabs.some((tab) => tab.isPersons), true);
-    assert.equal(urls().filter((url) => url === THREE[0]).length, isReopened ? 2 : 1);
+    assert.deepEqual(urls(), [MINE]);
   }
+});
+
+test("a single page stays when another tab of its title is there at the close, in any window", async (t) => {
+  for (const isOtherWindow of [false, true]) {
+    const { manager, state, open } = await setup(t);
+    await open(THREE[0]);
+    if (isOtherWindow) state.other = sameAsFirst();
+    else state.tabs.splice(1, 0, sameAsFirst());
+    state.active = state.tabs.length - 1;
+    const done = await manager.release(A);
+    assert.equal(state.pressed.includes("Meta+w"), false);
+    assert.ok(done.note);
+  }
+});
+
+test("copies of a page all stay once the person used the computer", async (t) => {
+  const { manager, state, open, urls } = await setup(t);
+  await openThrice(state, open);
+  await later();
+  state.idleMs = 10;
+  await manager.release(A);
+  assert.equal(urls().length, 4);
+  assert.equal((await journal(manager)).filter((line) => line.details.reason === "touched").length, 1);
+});
+
+test("a tab of the agent closed by hand, then opened again, never costs the person theirs", async (t) => {
+  const { manager, state, open } = await setup(t);
+  await open(THREE[0]);
+  await later();
+  state.tabs[1] = { ...sameAsFirst(), isPersons: true };
+  state.idleMs = 10;
+  state.active = 0;
+  await open(THREE[0]);
+  await manager.release(A);
+  assert.equal(state.tabs.length, 3);
+  assert.equal(state.pressed.includes("Meta+w"), false);
+});
+
+test("the sweep still asks that nobody touched the computer since the page opened", async (t) => {
+  const { manager, state, open, urls, clock } = await setup(t, { isAgentGone: () => true });
+  await open(THREE[0]);
+  await manager.close(A);
+  clock.ms += FORGOTTEN_AFTER_MS;
+  state.idleMs = 5 * 60_000;
+  await manager.tidyForgotten();
+  assert.equal(urls().length, 2);
 });

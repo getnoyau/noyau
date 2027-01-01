@@ -666,7 +666,7 @@ export class ScreenControl {
       const turn = session.turn;
       const check = () => { if (session.turn !== turn || session.controller !== "agent") throw new Error("The person took the screen."); };
       session.showBanner("Noyau");
-      await new Tidy({ ledger: this.ledger, session, report: this.tidyReport("sweep"), ...this.tidyPacing }).close(entries, check);
+      await new Tidy({ ledger: this.ledger, session, report: this.tidyReport("sweep"), isSweep: true, ...this.tidyPacing }).close(entries, check);
       // Tried once: what stays is not worth taking the front window again.
       for (const entry of entries) await this.ledger.update(entry.id, { isTried: true });
     } finally {

@@ -12,12 +12,13 @@ const CHROME_BARS_PX = 260;
 // Never quit, whatever the list said before.
 const ALWAYS_RUNNING = new Set(["com.apple.finder"]);
 const pause = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
+const isCopy = (one, entry) => one.kind !== "window" && one.browser === entry.browser && plainTitle(one.title) === plainTitle(entry.title);
 const isBrowser = (window) => BROWSERS.test(`${window.app} ${window.appId || ""}`);
 
 export class Tidy {
   // report(entry, reason): one line of the journal per page or window; reason null: Noyau closed it.
-  constructor({ ledger, session, report = () => {}, lookMs = LOOK_MS, settleMs = CLOSE_SETTLE_MS }) {
-    Object.assign(this, { ledger, session, report, lookMs, settleMs });
+  constructor({ ledger, session, report = () => {}, isSweep = false, lookMs = LOOK_MS, settleMs = CLOSE_SETTLE_MS }) {
+    Object.assign(this, { ledger, session, report, isSweep, lookMs, settleMs });
   }
 
   get driver() { return this.session.driver; }
@@ -26,11 +27,17 @@ export class Tidy {
   get canSee() { return Boolean(this.driver.chromeWindows && this.driver.windows); }
   mine() { return this.ledger.of(this.agentId); }
 
-  // Which entries are surely still the tabs the agent opened: a tab has no id, so only those nobody could have touched since.
-  // By hand the person may have closed one and opened the same page. A computer that cannot tell vouches for none.
+  // Which entries are surely still the tabs the agent opened: a tab has no id, and by hand the person may have closed one
+  // and opened the same page. Only asked of copies of a page, and by the sweep. A computer that cannot tell vouches for none.
   async sureSince() {
     const idleMs = await this.driver.personIdleMs?.().catch(() => null);
     return Number.isFinite(idleMs) ? (entry) => entry.openedAt > this.ledger.now() - idleMs : () => false;
+  }
+
+  // A page the agent opened once, with one tab under its title, is its own; copies only while nobody touched the computer.
+  async isOwnTab(entry, title) {
+    if ((await this.sureSince())(entry)) return true;
+    return (await this.mine()).filter((one) => isCopy(one, entry)).length === 1 && await this.tabsTitled(title) === 1;
   }
 
   // The browser window in front, with the address and title it shows.
@@ -51,7 +58,7 @@ export class Tidy {
   // Goes back to the agent's own tab when it is the one in front on this site: the address is typed in its bar.
   async goBack(url, check) {
     const at = await this.entryInFront();
-    if (!at || !sameSite(at.entry.url, url) || at.entry.hasTyped || at.entry.isKept || at.entry.isAsked || at.entry.isDoubtful || !(await this.sureSince())(at.entry)) return false;
+    if (!at || !sameSite(at.entry.url, url) || at.entry.hasTyped || at.entry.isKept || at.entry.isAsked || at.entry.isDoubtful || !(await this.isOwnTab(at.entry, at.front.title))) return false;
     check();
     await this.driver.press(this.chord("l"));
     check();
@@ -91,6 +98,8 @@ export class Tidy {
     // One tab of this title beside the agent's own: the one just opened. None or more, or a list read in part, proves nothing.
     const tabs = await this.tabsTitled(shown.title);
     const isNewOne = tabs !== null && tabs - own.filter((entry) => plainTitle(entry.title) === plainTitle(shown.title)).length === 1;
+    // Alone under its title: what the agent had there before is gone.
+    if (tabs === 1) for (const entry of (await this.mine()).filter((one) => !one.isKept && isCopy(one, { browser, title: shown.title }))) await this.closed(entry, new Map(), "gone");
     await this.ledger.opened({ agentId: this.agentId, kind: "page", browser, url: shown.url, title: shown.title, openedAt: since, isDoubtful: wasInFront || isElsewhere || !isNewOne });
   }
 
@@ -109,7 +118,7 @@ export class Tidy {
     if (action.type === "click" && this.session.lastPressPoint && this.session.lastPressPoint.y - at.front.window.y < CHROME_BARS_PX) return;
     await pause(this.lookMs);
     const front = await this.front();
-    if (!front || front.window.id !== at.front.window.id || !sameSite(front.url, at.entry.url) || !(await this.sureSince())(at.entry)) return;
+    if (!front || front.window.id !== at.front.window.id || !sameSite(front.url, at.entry.url) || !(await this.isOwnTab(at.entry, front.title))) return;
     await this.ledger.update(at.entry.id, { url: front.url, title: front.title });
   }
 
@@ -165,7 +174,8 @@ export class Tidy {
     try {
       await this.session.assertUnlocked();
       await this.closeAppWindows(entries.filter((entry) => entry.kind === "window"), left, check);
-      await this.closePages(entries.filter((entry) => entry.kind === "page"), left, check);
+      const opened = entries.filter((entry) => entry.kind === "page");
+      await this.closePages(opened, left, check);
     } finally {
       for (const entry of entries) if (left.has(entry.id)) this.report(entry, left.get(entry.id));
     }
@@ -194,6 +204,30 @@ export class Tidy {
     await this.driver.press(this.chord("q"));
   }
 
+  // Every tab under this title in the browser of this window, its other windows included; null when one cannot be counted.
+  async tabsAcross(id, title) {
+    const windows = await this.driver.windows();
+    const appId = windows.find((window) => window.id === id)?.appId;
+    let total = 0;
+    for (const window of windows.filter((one) => one.appId === appId)) {
+      const count = !window.isMinimized && await this.session.showWindow(window.id) ? await this.tabsTitled(title) : null;
+      if (count === null) return null;
+      total += count;
+    }
+    return await this.session.showWindow(id) ? total : null;
+  }
+
+  // Why copies, or a single page, stay beyond what the page itself says. opened: every page entry, as `done` began.
+  async doubt(entry, pages, opened, left, id, title) {
+    const isSure = await this.sureSince();
+    const isSingle = opened.filter((one) => isCopy(one, entry)).length === 1;
+    if ((this.isSweep || !isSingle) && !isSure(entry)) return "touched";
+    if (isSingle) return await this.tabsAcross(id, title) === 1 ? null : "twin";
+    const copies = pages.filter((one) => left.has(one.id) && isCopy(one, entry) && isSure(one)).length;
+    const tabs = await this.tabsTitled(title);
+    return tabs === null || tabs > copies ? "twin" : null;
+  }
+
   async closePages(entries, left, check) {
     const pages = entries.filter((entry) => !entry.isKept && !entry.isAsked && !entry.isDoubtful);
     if (!pages.length || !this.canSee || !this.driver.readDocument) return;
@@ -207,11 +241,9 @@ export class Tidy {
         const seen = await this.driver.readDocument().catch(() => null);
         const entry = seen && pages.find((one) => left.has(one.id) && one.url === seen.url);
         if (!entry) break;
-        // Asked again before each one: a hand on the computer can come at any time.
-        const isSure = await this.sureSince();
-        const twins = pages.filter((one) => left.has(one.id) && one.browser === entry.browser && plainTitle(one.title) === plainTitle(entry.title) && isSure(one)).length;
-        const tabs = await this.tabsTitled(seen.title);
-        const reason = keepReason(entry, seen) || (!isSure(entry) ? "touched" : tabs === null || tabs > twins ? "twin" : null);
+        // Asked again before each one: a hand on the computer, or a new tab, can come at any time.
+        const reason = keepReason(entry, seen) || await this.doubt(entry, pages, entries, left, id, seen.title);
+        const tabs = reason ? 0 : await this.tabsTitled(seen.title);
         if (reason) { left.set(entry.id, reason); break; }
         await this.session.assertNotDenied();
         check();
