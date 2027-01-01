@@ -5,7 +5,7 @@
 // package.json's version (test/changelog.test.js). A release translates it, then takes its notes from it (scripts/release-notes.mjs).
 export const CHANGELOG = [
   {
-    from: "0.387.1", to: "0.402.0", start: "2026-12-30", end: "2027-01-01",
+    from: "0.387.1", to: "0.403.0", start: "2026-12-30", end: "2027-01-01",
     en: { title: "Latest improvements", items: [
       "Updated two build tools to versions with security fixes.",
       "\"Copy now\" between paired computers is no longer lost when memory is short or another backup is running: it runs as soon as it can start.",
@@ -150,6 +150,10 @@ export const CHANGELOG = [
       "On Linux, tidying now also closes the agent's tabs that are behind the one in front.",
       "In a project's own browser, a page where Noyau typed only an approved comment can be closed once the comment is seen published.",
       "In the command palette, the keyboard stays on the same agent when its row moves to another section, and goes to the next row when it goes away.",
+      "On a computer, the sidebar shows your favourite views, one click away: choose them, their order and a list or a row of icons with Edit, under More. Archived agents are now in the options of the agent list; Administration and Control this computer are in the account menu.",
+      "A message whose first paragraph is short, such as a greeting followed by a blank line, is sent at once. It used to stay in the agent's input, be pasted again and hold the next messages.",
+      "Social opens the post of a prepared comment on X, Instagram, Threads, Facebook, TikTok, YouTube and Reddit instead of refusing the link.",
+      "French, Spanish and German translations are complete again.",
     ] },
   },
   {
