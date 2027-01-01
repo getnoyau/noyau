@@ -33,6 +33,9 @@ async function fixture(t) {
   git("switch", "-q", "main");
   await commit("AGENTS.md", "Deploy with scripts/old.sh.\nTest with scripts/new.sh.", "instructions");
   git("cherry-pick", landed);
+  await commit("lib/init.sh", "1", "a file that will move");
+  await fs.mkdir(path.join(root, "src"));
+  git("mv", "lib", "src/lib");
   git("rm", "-q", "scripts/old.sh");
   await commit("scripts/new.sh", "new", "replace the script");
   const facts = new ProjectFacts({ root: path.join(directory, "facts") });
@@ -51,7 +54,7 @@ test("a deleted file and a merged change are marked; what is open, elsewhere or 
   const texts = {
     deleted: "Copy the database with scripts/old.sh.", replayed: `Change ${landed.slice(0, 8)} is not merged yet.`,
     both: "feat/landed and feat/open are not merged yet.", elsewhere: "The site is built by tools/site/build.sh.",
-    told: "scripts/old.sh was removed.", present: "Use scripts/new.sh.", history: `Fixed by ${landed.slice(0, 8)}.`,
+    moved: "From src/, start with lib/init.sh.", told: "scripts/old.sh was removed.", present: "Use scripts/new.sh.", history: `Fixed by ${landed.slice(0, 8)}.`,
   };
   for (const [key, text] of Object.entries(texts)) await facts.set("p1", { key, text }, agent);
   await check.run();

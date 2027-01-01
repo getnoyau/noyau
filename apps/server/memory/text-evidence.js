@@ -31,12 +31,14 @@ async function mainRef(cwd) {
   return null;
 }
 
-// Files the main branch had and no longer has. One it never had belongs to another place.
+// Files the main branch had and no longer has. One it never had belongs to another place; one that is still there under a parent
+// folder ("From src/: core/init.php") is written from that folder.
 async function deletedFiles(cwd, main, files) {
   if (!files.length) return new Set();
-  const present = new Set((await git(cwd, ["ls-tree", "-r", "--full-tree", "--name-only", "-z", main])).split("\0"));
+  const tree = `\0${await git(cwd, ["ls-tree", "-r", "--full-tree", "--name-only", "-z", main])}`;
+  const isInTree = (file) => tree.includes(`\0${file}\0`) || tree.includes(`/${file}\0`);
   const onDisk = await Promise.all(files.map((file) => fs.access(path.join(cwd, file)).then(() => true, () => false)));
-  const absent = files.filter((file, index) => !present.has(file) && !onDisk[index]).slice(0, MAX_PATHS);
+  const absent = files.filter((file, index) => !isInTree(file) && !onDisk[index]).slice(0, MAX_PATHS);
   if (!absent.length) return new Set();
   const log = await git(cwd, ["log", main, "--format=", "--name-only", "--no-renames", "--diff-filter=D", "-z", "--", ...absent.map((file) => `:(top)${file}`)]);
   const deleted = new Set(log.split("\0").map((file) => file.trim()));
