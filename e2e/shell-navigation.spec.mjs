@@ -45,7 +45,7 @@ test("a person chooses the views of the sidebar, and the agents keep their place
   await edit.getByRole("button", { name: "Garder « Accueil » dans la barre latérale" }).click();
   await edit.getByRole("button", { name: "Déplacer « Missions »" }).press("ArrowUp");
   // In a grid the favourites are moved in the sidebar itself, in two directions, without opening them.
-  await edit.getByRole("radio", { name: "Columns" }).click();
+  await edit.getByRole("radio", { name: "Colonnes" }).click();
   const box = async (name) => views.getByRole("button", { name }).boundingBox();
   const [first, last] = [await box("Projets"), await box("Tâches")];
   expect(last.y).toBeGreaterThan(first.y);
