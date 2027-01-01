@@ -47,6 +47,36 @@ test("voice and live lists take the native socket only for an address it accepts
     assert.equal(route(lan, { platform: "android", hasAndroidSocket: true }), false, path);
     assert.equal(route(lan, { platform: "android", pinned: true }), false, path);
   }
-  assert.equal(route("wss://tunnel.example.org/ws/terminal/a1?ticket=x", { platform: "ios" }), true);
   assert.equal(route("wss://192.168.1.5:4243/ws/terminal/a1", { platform: "web" }), false);
+});
+
+test("an iOS terminal keeps the native socket for a pinned or built-in server, and finds the WebView for the others", () => {
+  const route = (host, device) => usesNativeSocket(`wss://${host}/ws/terminal/a1?ticket=x`, { platform: "ios", iosCarriesAppSockets: false, pinned: false, ...device });
+  const lan = "192.168.1.5:4243", open = "tunnel.example.org";
+  // An older app does not say which server is built in: it is asked by trying, once.
+  assert.equal(route(open, {}), true);
+  assert.equal(route(open, { refused: true }), false);
+  assert.equal(route(lan, { pinned: true, refused: true }), true, "a wrong key never falls back to another path");
+  // A rebuilt app says it: no try is needed.
+  const rebuilt = { iosCarriesAppSockets: true, bundledHome: "https://home.example.com/" };
+  assert.equal(route(open, rebuilt), false);
+  assert.equal(route("home.example.com", rebuilt), true);
+  assert.equal(route(lan, { ...rebuilt, pinned: true }), true);
+  assert.equal(route(open, { iosCarriesAppSockets: true, bundledHome: "" }), false, "a store build has none");
+  assert.equal(route(open, { iosCarriesAppSockets: true }), true, "not answered yet: tried like an older app");
+});
+
+test("only a refusal to connect is reported, not a connection that drops later", async () => {
+  const run = async (connect) => {
+    let emit, refusals = 0, sentId;
+    const plugin = { addListener: async (_name, listener) => { emit = listener; return { remove() {} }; }, connect: async ({ id }) => { sentId = id; return connect(); }, send: async () => {}, close: async () => {} };
+    const socket = createPinnedSocket("wss://tunnel.example.org/ws/terminal/a1", { plugin, id: "a", states, onRefused: () => { refusals += 1; } });
+    let closes = 0;
+    socket.addEventListener("close", () => { closes += 1; });
+    await new Promise((resolve) => setImmediate(resolve));
+    if (sentId && !closes) emit({ id: "a", type: "close" });
+    return { refusals, closes };
+  };
+  assert.deepEqual(await run(async () => { throw new Error("Connexion terminal invalide."); }), { refusals: 1, closes: 1 });
+  assert.deepEqual(await run(async () => {}), { refusals: 0, closes: 1 });
 });

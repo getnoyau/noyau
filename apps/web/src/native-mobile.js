@@ -4,7 +4,7 @@ import { tr } from "./i18n.js";
 import { secureStorageSettled } from "./secure-storage.js";
 import { Capacitor, CapacitorCookies, CapacitorHttp, registerPlugin } from "@capacitor/core";
 import { pinnedRead } from "./native-pinned-fetch.js";
-import { createPinnedSocket, usesNativeSocket } from "./native-socket.js";
+import { createPinnedSocket, originOf, usesNativeSocket } from "./native-socket.js";
 import { shareProjectFile } from "./project-file-transport.js";
 import { saveAndShareRelease } from "./native-release-download.js";
 import { pushActiveKey, registerPushToken, reportPushFailure, restorePush } from "./native-push-client.js";
@@ -62,17 +62,19 @@ const hasAndroidSocket = () => Capacitor.getPlatform() === "android" && Capacito
 // An iOS app whose socket takes every app path says so with `capabilities`: older ones take terminals only.
 const iosCarriesAppSockets = () => Boolean(Capacitor.PluginHeaders?.find((plugin) => plugin.name === "NoyauSocket")?.methods?.some((method) => method.name === "capabilities"));
 // The server built into the app, which only the app knows (native-home.json is not part of the page it loads).
-let bundledHome = "";
-if (iosCarriesAppSockets()) nativeSocket.capabilities().then((answer) => { bundledHome = answer?.home || ""; }).catch(() => {});
+// Null until the app says it: older apps never do.
+let bundledHome = null;
+const refusedByPlugin = new Set();
+if (iosCarriesAppSockets()) nativeSocket.capabilities().then((answer) => { bundledHome = answer?.home ?? null; }).catch(() => {});
 const isPinned = (url) => { try { return Boolean(knownServer(new URL(String(url).replace(/^ws/, "http")).origin)?.pin); } catch { return false; } };
-const needsNativeSocket = (url) => usesNativeSocket(url, { platform: Capacitor.getPlatform(), hasAndroidSocket: hasAndroidSocket(), iosCarriesAppSockets: iosCarriesAppSockets(), pinned: isPinned(url), bundledHome });
+const needsNativeSocket = (url) => usesNativeSocket(url, { platform: Capacitor.getPlatform(), hasAndroidSocket: hasAndroidSocket(), iosCarriesAppSockets: iosCarriesAppSockets(), pinned: isPinned(url), bundledHome, refused: refusedByPlugin.has(originOf(url)) });
 // An Android app from before that socket, on a pinned computer: its live link can never open.
 export function liveLinkNeedsNewApp() {
   return isNative && Capacitor.getPlatform() === "android" && !hasAndroidSocket() && !isHomeServer(nativeServer()) && isPinned(nativeServer());
 }
 function deviceSocket(url) {
   if (!isNative || demoActive() || !needsNativeSocket(url)) return new WebSocket(url);
-  return createPinnedSocket(url, { plugin: nativeSocket, id: crypto.randomUUID(), states: WebSocket });
+  return createPinnedSocket(url, { plugin: nativeSocket, id: crypto.randomUUID(), states: WebSocket, onRefused: () => refusedByPlugin.add(originOf(url)) });
 }
 // App WebSockets (terminal, voice): through the Noyau Connect end-to-end channel when the server is reached via the relay.
 export function openAppSocket(url) {

@@ -63,3 +63,20 @@ test("a revoked device loses its open terminal, sockets and event streams at onc
   assert.ok(out.status < 300, `the sign-out itself is answered: ${out.status}`);
   assert.deepEqual(await mine.ends(), cut, "signed out");
 });
+
+// The iOS app falls back to the WebView's own socket for a server its pinned socket refuses.
+test("the WebView's origin opens a terminal with a ticket, and not without one", { skip: !hasTmux && "tmux missing", timeout: 120_000 }, async (t) => {
+  const { port, alex } = await startServer(t);
+  const created = await alex("POST", "/api/sessions", { json: { assistant: "shell", name: "Terminal", projectId: ATLAS, shared: true } });
+  const path = `/ws/terminal/${created.data.session.id}`;
+  const token = (await request(port, "", "POST", "/api/auth", { json: { profileId: "sam", password: PASSWORD } })).data.token;
+  const open = (query) => new Promise((resolve) => {
+    const ws = new WebSocket(`wss://127.0.0.1:${port}${path}${query}`, { rejectUnauthorized: false, headers: { origin: "capacitor://localhost" } });
+    t.after(() => ws.terminate());
+    ws.once("open", () => resolve("open"));
+    ws.once("error", () => resolve("refused"));
+  });
+  const { ticket } = (await request(port, token, "POST", "/api/mobile/ws-ticket", { json: { path } })).data;
+  assert.equal(await open(`?ticket=${ticket}`), "open");
+  assert.equal(await open(""), "refused");
+});

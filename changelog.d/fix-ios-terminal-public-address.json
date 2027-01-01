@@ -1,0 +1,6 @@
+{
+  "kind": "patch",
+  "en": [
+    "On iPhone, the terminal of a server with a public certificate, such as a tunnel or an https address, opens again."
+  ]
+}
