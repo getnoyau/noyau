@@ -1,6 +1,0 @@
-{
-  "kind": "minor",
-  "en": [
-    "Noyau tells you when an agent stops answering: if messages have waited for 5 minutes and the agent is not working, it tries to send them once more, then notifies you once, with the cause and the number of messages. The notification goes away by itself when the agent answers again."
-  ]
-}

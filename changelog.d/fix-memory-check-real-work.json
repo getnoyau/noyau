@@ -1,6 +1,0 @@
-{
-  "kind": "patch",
-  "en": [
-    "Project memory: the check of outdated facts now counts the days when an agent really worked, including agents that went to sleep since, and no longer the days when a terminal was only opened."
-  ]
-}

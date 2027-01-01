@@ -1,6 +1,0 @@
-{
-  "kind": "patch",
-  "en": [
-    "The sync and refresh icons turn on their own centre, without wobbling, and the sync icon only turns when saving takes more than a second."
-  ]
-}

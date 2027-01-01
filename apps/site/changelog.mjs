@@ -5,7 +5,7 @@
 // package.json's version (test/changelog.test.js). A release translates it, then takes its notes from it (scripts/release-notes.mjs).
 export const CHANGELOG = [
   {
-    from: "0.387.1", to: "0.409.1", start: "2026-12-30", end: "2027-01-01",
+    from: "0.387.1", to: "0.410.0", start: "2026-12-30", end: "2027-01-01",
     en: { title: "Latest improvements", items: [
       "Updated two build tools to versions with security fixes.",
       "\"Copy now\" between paired computers is no longer lost when memory is short or another backup is running: it runs as soon as it can start.",
@@ -176,6 +176,9 @@ export const CHANGELOG = [
       "Project memory keeps itself up to date: Noyau marks the facts that no longer match the repository, agents correct them as they work, and what nobody confirms after 14 days of work goes to the archive, where it can be restored. Constraints and the facts you wrote or approved are never archived this way.",
       "The time beside an agent now says when it last worked or received a message, without opening its conversation first.",
       "A short cut of the connection no longer shows a red \"Reconnecting…\" in a conversation: nothing is said for 10 seconds, then a grey word, and red only when it lasts or when a message you sent cannot leave.",
+      "Noyau tells you when an agent stops answering: if messages have waited for 5 minutes and the agent is not working, it tries to send them once more, then notifies you once, with the cause and the number of messages. The notification goes away by itself when the agent answers again.",
+      "Project memory: the check of outdated facts now counts the days when an agent really worked, including agents that went to sleep since, and no longer the days when a terminal was only opened.",
+      "The sync and refresh icons turn on their own centre, without wobbling, and the sync icon only turns when saving takes more than a second.",
     ] },
   },
   {
