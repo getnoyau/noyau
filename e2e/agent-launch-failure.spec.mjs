@@ -120,7 +120,8 @@ ln -s ../lib/node_modules/@openai/codex/bin/codex.js "$prefix/bin/codex"
       expect(await auditUi(page, { scope: ".agent-launch-error" })).toEqual([]);
       if (SHOTS) await page.screenshot({ path: `${SHOTS}/launch-failed-${width}-${theme}.png`, animations: "disabled" });
       // Nothing is sent to the terminal while it is hidden behind the conversation: show it first.
-      await page.getByRole("button", { name: "Show terminal" }).filter({ visible: true }).first().click();
+      const terminal = width > 760 ? page.getByRole("complementary", { name: "Side panel" }).getByRole("button", { name: "Terminal", exact: true }) : page.getByRole("button", { name: "Show terminal" }).filter({ visible: true }).first();
+      await terminal.click({ timeout: 30_000 });
       await expect(page.locator(".xterm-rows").first()).toContainText("Reinstall Codex", { timeout: 60_000 });
       if (theme === "light") {
         // One click reinstalls the engine and starts the agent again.

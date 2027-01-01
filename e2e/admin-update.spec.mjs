@@ -39,9 +39,14 @@ test("admin, desktop: badge, banner, release notes, password asked again, progre
   await page.setViewportSize({ width: 1440, height: 900 });
   await prepare(page);
   await page.goto("/?demo=1");
-  const entry = page.getByRole("button", { name: `Administration · Noyau ${NEXT} disponible` });
-  await expect(entry).toBeVisible();
-  await expect(entry.locator(".ny-update-pin")).toBeVisible();
+  // Administration is in the Views menu: the button tells the new version, with a dot, before the menu opens.
+  const views = page.getByRole("button", { name: `Administration · Noyau ${NEXT} disponible` });
+  await expect(views).toBeVisible();
+  await expect(views.locator(".ny-unread-dot")).toBeVisible();
+  await expect(views.getByRole("img", { name: /plugins/ })).toHaveCount(0);
+  await views.click();
+  const entry = page.getByRole("menuitem", { name: `Administration · Noyau ${NEXT} disponible` });
+  await expect(entry.locator(".nycl-version")).toHaveText(NEXT);
   await entry.click();
 
   const admin = page.locator(".ny-admin");

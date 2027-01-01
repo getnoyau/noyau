@@ -10,7 +10,8 @@ async function openFiles(page, { phone = false, theme = "noyau" } = {}) {
   await seedDemo(page, { theme });
   await page.goto("/?demo=1&session=demo-atlas-checkout");
   await openProjectFiles(page);
-  const modal = page.locator(".agent-project-files-modal");
+  // A computer shows them in the side panel, a phone in a window.
+  const modal = phone ? page.locator(".agent-project-files-modal") : page.getByRole("complementary", { name: "Panneau latéral" });
   await expect(modal.locator(".project-file-item:not(.project-folder-item):not(.project-file-skeleton)")).toHaveCount(8);
   return modal;
 }
@@ -25,17 +26,23 @@ test("desktop: add through the button, empty paste explained, trash then restore
   await expect(modal.locator(".project-file-item", { hasText: "devis-final.pdf" })).toBeVisible();
   await expect(modal.locator(".pf-title")).toContainText("11 fichiers");
 
+  // In the narrow panel a row shows its actions under the pointer.
+  const binAdded = async () => {
+    await modal.locator(".project-file-item", { hasText: "devis-final.pdf" }).hover();
+    await modal.getByRole("button", { name: "Mettre devis-final.pdf à la corbeille" }).click();
+  };
+
   // Paste without image or file: message that says what to do, with a button.
   await modal.locator(".project-files").evaluate((el) => { el.focus(); const data = new DataTransfer(); data.setData("text/plain", "bonjour"); el.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true })); });
   await expect(modal.locator(".pf-notice")).toContainText("Rien à coller");
   await expect(modal.locator(".pf-notice").getByRole("button", { name: "Choisir des fichiers" })).toBeVisible();
 
-  await modal.getByRole("button", { name: "Mettre devis-final.pdf à la corbeille" }).click();
+  await binAdded();
   await expect(modal.locator(".project-file-item", { hasText: "devis-final.pdf" })).toHaveCount(0);
   await modal.locator(".pf-toast").getByRole("button", { name: "Annuler" }).click();
   await expect(modal.locator(".project-file-item", { hasText: "devis-final.pdf" })).toBeVisible();
 
-  await modal.getByRole("button", { name: "Mettre devis-final.pdf à la corbeille" }).click();
+  await binAdded();
   await modal.getByRole("button", { name: /^Corbeille/ }).click();
   await expect(modal.locator(".pf-trash")).toContainText("30 jours");
   await modal.locator(".pf-trash").getByRole("button", { name: "Restaurer" }).first().click();
