@@ -19,7 +19,7 @@ const isGone = async (pid) => {
 
 test("a test file stopped from outside takes its server, its tmux and its folder with it", { skip, timeout: 120_000 }, async (t) => {
   const script = `import { spawnSync } from "node:child_process";
-import { startServer } from "./apps/server/test-support/real-server.js";
+const { startServer } = await import(${JSON.stringify(new URL("real-server.js", import.meta.url).href)});
 const server = await startServer({ after() {} });
 spawnSync("tmux", ["new-session", "-d", "-s", "left", "sleep 60"], { env: server.env });
 console.log(JSON.stringify({ dir: server.dir, pid: server.pid }));
