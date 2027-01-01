@@ -1,6 +1,0 @@
-{
-  "kind": "patch",
-  "en": [
-    "In the sidebar columns, the number of waiting items no longer covers the name: it sits beside it with two columns, and becomes a dot on the icon when three columns are too narrow for both."
-  ]
-}

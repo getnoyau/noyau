@@ -5,7 +5,7 @@
 // package.json's version (test/changelog.test.js). A release translates it, then takes its notes from it (scripts/release-notes.mjs).
 export const CHANGELOG = [
   {
-    from: "0.387.1", to: "0.414.2", start: "2026-12-30", end: "2027-01-01",
+    from: "0.387.1", to: "0.415.0", start: "2026-12-30", end: "2027-01-01",
     en: { title: "Latest improvements", items: [
       "Updated two build tools to versions with security fixes.",
       "\"Copy now\" between paired computers is no longer lost when memory is short or another backup is running: it runs as soon as it can start.",
@@ -205,6 +205,14 @@ export const CHANGELOG = [
       "When two agents have unfinished branches that conflict, Noyau tells the one at work, once, with the files. An agent at rest is not woken. Nothing is changed in the repository.",
       "On a phone, a conversation keeps a single bar at the top. Pinned messages are in the menu, the manager's next review sits under the name, and screen control is a small sign that opens its plan and a large Stop button. Mission steps take one line above the message box.",
       "On a phone, the buttons beside each tab left open fit the screen.",
+      "A long message between agents is no longer cut when an engine shortens the output of the command that reads it.",
+      "On a Mac, the screen helper can say whether the active field takes one line or several, and which sites the page around it comes from.",
+      "On a Mac, a reply box that a web page gives no role is now offered to the agent as a place to type.",
+      "On a Mac, the helper can tell a window a web page opens over itself from the page behind it, and no longer names a link or a button with what was typed inside it.",
+      "On a Mac, Noyau can run as its own application: macOS asks for each permission once, under the name Noyau, and keeps it across updates.",
+      "On a Mac, you can now answer a permission window of macOS from the live screen with your own click. Agents still cannot, and password or Touch ID windows are answered on the computer.",
+      "On a Mac, the owner can see and control the computer from the Noyau page, after confirming with a password or a passkey, over their own network or VPN.",
+      "In the sidebar columns, the number of waiting items no longer covers the name: it sits beside it with two columns, and becomes a dot on the icon when three columns are too narrow for both.",
     ] },
   },
   {

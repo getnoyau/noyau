@@ -1,6 +1,0 @@
-{
-  "kind": "minor",
-  "en": [
-    "On a Mac, Noyau can run as its own application: macOS asks for each permission once, under the name Noyau, and keeps it across updates."
-  ]
-}

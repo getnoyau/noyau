@@ -1,6 +1,0 @@
-{
-  "kind": "patch",
-  "en": [
-    "A long message between agents is no longer cut when an engine shortens the output of the command that reads it."
-  ]
-}
