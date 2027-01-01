@@ -1,20 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// A run of a few specs splits their tests between its workers (playwright.config.mjs), except these: their tests share something
-// (a server, a variable, an order), so each file keeps one worker and its order. The lint rule below refuses any other spec that shares
-// state, and test/e2e-ordered-specs.test.js an entry that no longer needs to be here.
-export const ORDERED_SPECS = [
-  "backup", "comment-account-lease", "computer-control-real", "core-agent-terms", "device-approval-real", "dictation-clients", "dictation-long",
-  "engine-admin", "engine-priority", "engine-switch-server", "html-viewer", "language-tables", "lazy-page-loading", "manage-skills-real",
-  "missions-boards", "obsidian-sync", "offline-stale-build", "own-agent-isolation", "peer-many", "peer-pairing", "peer-takeover", "perf-load",
-  "phone-approval-real", "playbook-brand-images", "playbook-first-run", "playbook-form-ai", "playbook-questions", "playbook-run-qa",
-  "plugin-frame-bridge", "plugin-frame-extras", "plugin-frame-link", "plugin-navigation", "plugin-notification-links", "plugin-project-data",
-  "plugin-project-logo", "plugin-upload", "plugin-video-still", "plugins-server", "plugins-third-party", "project-trust", "pseudo-locale",
-  "remote-control-button", "sandbox-file-upload", "service-worker-offline", "session-changes", "site-capture", "site", "skill-rights", "skills-manager",
-  "stable-loading", "stable-nav", "storage-maintenance", "stuck-browser-storage", "subscription-shares", "subscriptions-host-plan", "subscriptions",
-  "systems", "terminal-view", "thread-pins-shared", "todo-phone", "todo-render-steps", "todo-table-server", "todo-unreachable", "useful-comments",
-  "vault-previous-values", "vault-stay", "voice-agenda", "voice-assistant", "voice-commands", "voice-computer", "voice-delegate", "voice-engine-failure", "voice-intents",
-  "voice-plugin-declared", "voice-plugin-pages", "voice-propose", "voice-speech", "voice-two-windows", "waiting-banner",
-].map((name) => `${name}.spec.mjs`);
+import fs from "node:fs";
+import path from "node:path";
+
+// A run of a few specs splits their tests between its workers (playwright.config.mjs), except those whose tests share something (a server,
+// a variable, an order): each of these files keeps one worker and its order. They are found by reading them, so there is no list to keep.
 
 // These share nothing, but a page of theirs takes up to 500 MB: eight at once left the test machine 750 MB. One worker each.
 export const HEAVY_SPECS = ["access-create-dry-run", "admin-anatomy"].map((name) => `${name}.spec.mjs`);
@@ -23,17 +12,27 @@ export const HEAVY_SPECS = ["access-create-dry-run", "admin-anatomy"].map((name)
 // workers of a long run by themselves.
 const MAX_SPLIT_FILES = 12;
 
+const namedSpecs = (argv) => argv.filter((arg) => /\.spec\.mjs(:\d+)*$/.test(arg)).map((arg) => arg.replace(/(:\d+)*$/, ""));
+
 /** Whether a Playwright command names few enough spec files for its tests to be split between the workers. */
 export function isSmallRun(argv) {
-  const files = argv.filter((arg) => /\.spec\.mjs(:\d+)*$/.test(arg)).map((arg) => arg.replace(/(:\d+)*$/, ""));
+  const files = namedSpecs(argv);
   return files.length > 0 && new Set(files).size <= MAX_SPLIT_FILES && !argv.some((arg) => arg.startsWith("--shard"));
 }
 
+/** The spec files among those a command names whose tests must keep one worker. Playwright takes a name as a part of the path: so does this. */
+export async function orderedSpecs(argv, folder = import.meta.dirname) {
+  const { Linter } = await import("eslint");
+  const names = namedSpecs(argv).map((file) => path.basename(file));
+  const files = fs.readdirSync(folder).filter((file) => names.some((name) => file.endsWith(name)));
+  return files.filter((file) => HEAVY_SPECS.includes(file) || sharedState(fs.readFileSync(path.join(folder, file), "utf8"), Linter).length);
+}
+
 /** Playwright runs its projects in order. Each project is split by test, and its ordered specs go to a project of their own, with the same options. */
-export function splitByTest(projects, orderedSpecs = [...ORDERED_SPECS, ...HEAVY_SPECS]) {
+export function splitByTest(projects, orderedFiles) {
   if (!projects) return projects;
   return projects.flatMap((project) => {
-    const own = project.testMatch ? orderedSpecs.filter((file) => project.testMatch.includes(`**/${file}`)) : orderedSpecs;
+    const own = project.testMatch ? orderedFiles.filter((file) => project.testMatch.includes(`**/${file}`)) : orderedFiles;
     const files = own.map((file) => `**/${file}`);
     const ignored = [project.testIgnore ?? []].flat();
     const ordered = { ...project, name: `${project.name}-ordered`, testMatch: files };
@@ -43,7 +42,6 @@ export function splitByTest(projects, orderedSpecs = [...ORDERED_SPECS, ...HEAVY
 
 const SHARED_HOOKS = new Set(["beforeAll", "afterAll"]);
 const CHANGING_METHODS = new Set(["add", "clear", "copyWithin", "delete", "fill", "pop", "push", "reverse", "set", "shift", "sort", "splice", "unshift"]);
-const MESSAGE = "This spec shares {{what}} between its tests, which run on several workers: give each test its own, or add the file to ORDERED_SPECS in e2e/ordered-specs.mjs.";
 
 const calledName = (node) => (node.callee.type === "MemberExpression" ? node.callee.property.name : node.callee.name);
 const modeOf = (node) => {
@@ -51,9 +49,9 @@ const modeOf = (node) => {
   return node.arguments[0].properties.find((property) => property.key?.name === "mode")?.value.value ?? null;
 };
 
-/** ESLint rule: state shared by the tests of one spec file. A file that declares mode "parallel" for itself has already chosen. */
-export const sharedStateRule = {
-  meta: { type: "problem", schema: [], messages: { shared: MESSAGE } },
+// ESLint rule: state shared by the tests of one spec file. A file that declares mode "parallel" for itself has already chosen.
+const sharedStateRule = {
+  meta: { type: "problem", schema: [], messages: { shared: "{{what}}" } },
   create(context) {
     const isParallel = context.sourceCode.ast.body.some((statement) => statement.type === "ExpressionStatement" && modeOf(statement.expression) === "parallel");
     if (isParallel) return {};
@@ -93,3 +91,8 @@ export const sharedStateRule = {
     };
   },
 };
+
+/** What the tests of a spec share. A file that cannot be read says so here too: it keeps one worker, and Playwright reports the error. */
+export function sharedState(source, Linter) {
+  return new Linter().verify(source, { plugins: { e2e: { rules: { shared: sharedStateRule } } }, rules: { "e2e/shared": "error" }, linterOptions: { reportUnusedDisableDirectives: "off", noInlineConfig: true } }).map(({ message }) => message);
+}

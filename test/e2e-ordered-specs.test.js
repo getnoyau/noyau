@@ -2,19 +2,29 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { Linter } from "eslint";
 import { longSpecsFirst } from "../e2e/long-specs.mjs";
-import { HEAVY_SPECS, isSmallRun, ORDERED_SPECS, sharedStateRule, splitByTest } from "../e2e/ordered-specs.mjs";
+import { HEAVY_SPECS, isSmallRun, orderedSpecs, sharedState, splitByTest } from "../e2e/ordered-specs.mjs";
 import { quarantineProjects } from "../e2e/quarantine.mjs";
 
 const E2E = path.resolve(import.meta.dirname, "../e2e");
-const shared = (source) => new Linter().verify(source, { plugins: { e2e: { rules: { "no-shared-state": sharedStateRule } } }, rules: { "e2e/no-shared-state": "error" }, linterOptions: { reportUnusedDisableDirectives: "off" } })
-  .filter(({ fatal, ruleId }) => fatal || ruleId === "e2e/no-shared-state").map(({ message }) => /shares (.*?) between/.exec(message)?.[1] ?? message);
+const shared = (source) => sharedState(source, Linter);
 
-test("ordered specs: every spec that shares state is listed, and no other", () => {
-  const specs = fs.readdirSync(E2E).filter((name) => name.endsWith(".spec.mjs"));
-  assert.deepEqual(specs.filter((name) => shared(fs.readFileSync(path.join(E2E, name), "utf8")).length), [...ORDERED_SPECS].sort());
+test("ordered specs: found among the files a command names, by a part of their path as Playwright does", async (t) => {
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), "noyau-ordered-specs-"));
+  t.after(() => fs.rmSync(folder, { recursive: true, force: true }));
+  const own = "test('a', () => {});", order = "test.describe.configure({ mode: 'serial' });";
+  for (const [name, source] of [["own", own], ["order", order], ["new-order", order], ["other", order], ["broken", "let ("], ["hidden", `/* eslint-disable */ ${order}`]]) fs.writeFileSync(path.join(folder, `${name}.spec.mjs`), source);
+  const named = (...files) => orderedSpecs(["node", "playwright", "test", ...files, "--workers=8"], folder);
+  assert.deepEqual(await named("e2e/own.spec.mjs", "e2e/order.spec.mjs:12"), ["new-order.spec.mjs", "order.spec.mjs"]);
+  assert.deepEqual(await named("/srv/alex/noyau/e2e/broken.spec.mjs", "hidden.spec.mjs"), ["broken.spec.mjs", "hidden.spec.mjs"]);
+  assert.deepEqual(await named("e2e/own.spec.mjs"), []);
+});
+
+test("ordered specs: real files, one with an order, one without, one too heavy to split", async () => {
+  assert.deepEqual(await orderedSpecs(["e2e/waiting-banner.spec.mjs", "e2e/math.spec.mjs", "e2e/admin-anatomy.spec.mjs"]), ["admin-anatomy.spec.mjs", "waiting-banner.spec.mjs"]);
 });
 
 test("small run: up to 12 spec files named; everything, a part or a search is not one", () => {
@@ -23,12 +33,11 @@ test("small run: up to 12 spec files named; everything, a part or a search is no
   for (const argv of [[], files(13), ["-g", "todo"], ["e2e/"], [...files(2), "--shard=1/4"]]) assert.equal(isSmallRun(["node", "playwright", "test", ...argv]), false, argv.join(" "));
 });
 
-test("heavy specs: each one exists, shares nothing, and keeps one worker", () => {
-  const isOrdered = (file) => splitByTest([{ name: "main" }]).find(({ name }) => name === "main-ordered").testMatch.includes(`**/${file}`);
-  for (const file of HEAVY_SPECS) assert.deepEqual([fs.existsSync(path.join(E2E, file)), ORDERED_SPECS.includes(file), isOrdered(file)], [true, false, true], file);
+test("heavy specs: each one exists and shares nothing: it is listed for its memory only", () => {
+  for (const file of HEAVY_SPECS) assert.deepEqual(shared(fs.readFileSync(path.join(E2E, file), "utf8")), [], file);
 });
 
-test("shared state: variables, changed objects, hooks, order and fixed ports are refused", () => {
+test("shared state: variables, changed objects, hooks, order and fixed ports are found", () => {
   for (const [source, what] of [
     ["let server; test('a', () => { server = 1; });", 'the variable "server"'],
     ["test.describe('x', () => { let page; test('a', () => { page = 1; }); });", 'the variable "page"'],

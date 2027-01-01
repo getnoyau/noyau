@@ -1,0 +1,6 @@
+{
+  "kind": "patch",
+  "en": [
+    "Browser tests whose steps depend on each other are recognised by themselves, so a new one no longer has to be declared."
+  ]
+}
