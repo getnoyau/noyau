@@ -5,7 +5,7 @@
 // package.json's version (test/changelog.test.js). A release translates it, then takes its notes from it (scripts/release-notes.mjs).
 export const CHANGELOG = [
   {
-    from: "0.387.1", to: "0.394.0", start: "2026-12-30", end: "2026-12-31",
+    from: "0.387.1", to: "0.395.0", start: "2026-12-30", end: "2027-01-01",
     en: { title: "Latest improvements", items: [
       "Updated two build tools to versions with security fixes.",
       "\"Copy now\" between paired computers is no longer lost when memory is short or another backup is running: it runs as soon as it can start.",
@@ -84,6 +84,24 @@ export const CHANGELOG = [
       "A message sent to a sleeping agent is no longer lost when the agent wakes up on a question of its own, such as an offer to install a plugin. Every message is now kept on disk until the agent's conversation holds it, and sent again when it was lost, even if you close the app or Noyau restarts. It is never sent again when it may already have arrived: your inbox then asks you to check, and it also tells you when a message could not be delivered.",
       "A long message sent to an agent whose window is narrow is delivered once, instead of being typed again and again into its input.",
       "Test machine: a browser test run stopped before its end no longer leaves its web server running.",
+      "Full autonomy: an agent now goes further on its own. It accepts the terms, agreements and permission windows that its task needs and lists them in its report, signs in with your open session or the project's vault, and asks you once for everything that is left. Captchas, phone and identity checks and payments stay yours. A mode you turned on before this version does not cover terms: turn it on again to include them.",
+      "On the computer's real screen, a vault value is no longer typed into a field when Noyau sees that it sits in another site's frame.",
+      "Full autonomy: when a site e-mails a sign-in code, Noyau can type it for the agent. You choose, in Settings > Connections > Google, the projects your mailbox serves. Noyau only uses a message that the site sent to that account after the sign-in began, and does not give the code to the agent. In this mode, an agent's Gmail tools no longer show sign-in codes, password links or security alerts.",
+      "Choose how long a vault stays open: 15 minutes, 8 hours or until Noyau restarts. One password opens every vault that uses it, \"Lock all\" closes them, and work waiting for a locked vault asks once and then goes on by itself.",
+      "Update my Bitwarden: one encrypted file for all your projects, a folder for each, with only new or changed keys if you want, and a quiet count of the keys not backed up yet.",
+      "A browser test no longer takes three times the memory it needs, which could crash the page of another test.",
+      "The link that opens a Jira issue in the browser shows its icon again.",
+      "Permission requests now show the exact command or file, with the agent's description below it and marked as its own words. Long commands can be read to the end, hidden characters are written out, and a yes only counts for the request that was shown. This applies to the conversation, the side panel, notifications, the Chrome extension and Telegram.",
+      "A phone paired with a computer keeps working on that computer's other port: the key measured there is checked first, then the session is reused. When one port does not answer the other is tried, sign-in and start-up screens no longer wait for ever and say why a password is asked, and an older Android app explains why it has no live link.",
+      "In a conversation, a command that needs your permission now says it is waiting for you instead of looking as if it runs, and the header no longer says Connected while the connection is lost.",
+      "Vault: an agent can only have an e-mail, a user name or a phone number typed in a text field. API keys, tokens and recovery codes go in password fields only. It can no longer replace the password of an account from another site or while the vault is locked, nor give an address to an entry that you still have to fill in.",
+      "On a computer restored from a backup, opening a vault no longer wakes the agents that waited for it while outgoing actions are paused. They go on once you turn these actions on.",
+      "Test machine: dependencies are no longer installed again in a folder where they did not change.",
+      "In a conversation, the time shown for a command no longer includes the time it spent waiting for your permission, the agent's timer stops while the connection is lost, and a choice cut by a narrow terminal is shown whole.",
+      "The browser tests that start agents no longer lose 15 seconds at each one.",
+      "The browser tests free their memory as they go, so more of them can run side by side without crashing a page.",
+      "Full autonomy: a test keeps a default mode turned on in an older version from covering terms and agreements.",
+      "The browser extension's test now draws the same permission dialog as Claude Code, frame included.",
     ] },
   },
   {

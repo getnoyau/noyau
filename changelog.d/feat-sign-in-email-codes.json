@@ -1,6 +1,0 @@
-{
-  "kind": "minor",
-  "en": [
-    "Full autonomy: when a site e-mails a sign-in code, Noyau can type it for the agent. You choose, in Settings > Connections > Google, the projects your mailbox serves. Noyau only uses a message that the site sent to that account after the sign-in began, and does not give the code to the agent. In this mode, an agent's Gmail tools no longer show sign-in codes, password links or security alerts."
-  ]
-}

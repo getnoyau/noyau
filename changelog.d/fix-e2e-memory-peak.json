@@ -1,6 +1,0 @@
-{
-  "kind": "patch",
-  "en": [
-    "A browser test no longer takes three times the memory it needs, which could crash the page of another test."
-  ]
-}

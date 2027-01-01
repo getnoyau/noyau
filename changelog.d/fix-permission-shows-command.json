@@ -1,6 +1,0 @@
-{
-  "kind": "patch",
-  "en": [
-    "Permission requests now show the exact command or file, with the agent's description below it and marked as its own words. Long commands can be read to the end, hidden characters are written out, and a yes only counts for the request that was shown. This applies to the conversation, the side panel, notifications, the Chrome extension and Telegram."
-  ]
-}

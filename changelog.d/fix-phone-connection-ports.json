@@ -1,6 +1,0 @@
-{
-  "kind": "patch",
-  "en": [
-    "A phone paired with a computer keeps working on that computer's other port: the key measured there is checked first, then the session is reused. When one port does not answer the other is tried, sign-in and start-up screens no longer wait for ever and say why a password is asked, and an older Android app explains why it has no live link."
-  ]
-}

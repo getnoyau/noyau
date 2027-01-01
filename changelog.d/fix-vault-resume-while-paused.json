@@ -1,6 +1,0 @@
-{
-  "kind": "patch",
-  "en": [
-    "On a computer restored from a backup, opening a vault no longer wakes the agents that waited for it while outgoing actions are paused. They go on once you turn these actions on."
-  ]
-}

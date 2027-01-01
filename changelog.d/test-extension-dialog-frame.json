@@ -1,6 +1,0 @@
-{
-  "kind": "patch",
-  "en": [
-    "The browser extension's test now draws the same permission dialog as Claude Code, frame included."
-  ]
-}

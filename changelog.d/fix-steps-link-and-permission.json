@@ -1,6 +1,0 @@
-{
-  "kind": "patch",
-  "en": [
-    "In a conversation, a command that needs your permission now says it is waiting for you instead of looking as if it runs, and the header no longer says Connected while the connection is lost."
-  ]
-}

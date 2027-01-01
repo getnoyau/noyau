@@ -1,6 +1,0 @@
-{
-  "kind": "minor",
-  "en": [
-    "Choose how long a vault stays open: 15 minutes, 8 hours or until Noyau restarts. One password opens every vault that uses it, \"Lock all\" closes them, and work waiting for a locked vault asks once and then goes on by itself."
-  ]
-}

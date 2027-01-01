@@ -1,6 +1,0 @@
-{
-  "kind": "patch",
-  "en": [
-    "The browser tests free their memory as they go, so more of them can run side by side without crashing a page."
-  ]
-}
