@@ -1,6 +1,0 @@
-{
-  "kind": "patch",
-  "en": [
-    "New versions are checked faster: five groups of tests no longer stay open after their last test."
-  ]
-}
