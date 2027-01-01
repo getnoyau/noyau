@@ -22,6 +22,14 @@ const STAGES = [CHEAP_STEPS, UNIT_STEPS];
 const stageOf = (name) => { const stage = STAGES.findIndex((names) => names.includes(name)); return stage < 0 ? STAGES.length : stage; };
 /** In a proof, a red step ends the run before the next, longer stage; the steps of its own stage still run, to name all that is red. */
 export const isStoppedBy = (failed, name) => stageOf(failed) < stageOf(name);
+// Seconds a version may take on the test machine (founder, 2027-01-01). Past one of them, remove or shorten tests: never more workers than the memory holds.
+export const BUDGET_S = { total: 300, "build, checks and unit tests": 90, "screen tests": 180 };
+const durationOf = (steps, names) => Math.max(0, ...steps.filter(({ name }) => names.includes(name)).map((step) => step.durationMs));
+/** The limits a run went past, in words. The build comes first, then its group runs side by side: its longest step counts. */
+export function overBudget(steps, totalMs) {
+  const spent = { total: totalMs, "build, checks and unit tests": durationOf(steps, ["build"]) + durationOf(steps, [...CHEAP_STEPS, ...UNIT_STEPS]), "screen tests": durationOf(steps, ["e2e"]) };
+  return Object.entries(BUDGET_S).filter(([name, limit]) => spent[name] > limit * 1000).map(([name, limit]) => `${name}: ${Math.round(spent[name] / 1000)} s, limit ${limit} s`);
+}
 export const PROOF_MAX_AGE_MS = 24 * 3_600_000;
 const KEPT_PROOFS_MS = 7 * PROOF_MAX_AGE_MS;
 const SPEC_STEPS = ["e2e", "site"];
@@ -45,11 +53,10 @@ function checksumOf(proof) {
  * releases: hash of the release list the site was built with, null when the build had to look it up alone or did not run.
  * exported: hash of the public export its unit tests ran on, null without one.
  * Tests that only passed when run again stay named, under flaky.
- * specResults: { file: { passed, skipped, failed, at } }, at being when it really ran: a result kept from an earlier proof stays that old.
  */
-export function buildProof({ branches, main, tree, environment, specs, releases = null, exported = null, specResults = {}, verdict, at = new Date().toISOString() }) {
+export function buildProof({ branches, main, tree, environment, specs, releases = null, exported = null, verdict, at = new Date().toISOString() }) {
   const steps = verdict.steps.map(({ name, ok, counts, failures, flaky, durationMs }) => ({ name, ok, counts, failures, flaky: flaky || [], durationMs }));
-  const proof = { branches, sha: verdict.sha, main, tree, environment, specs, releases, exported, specResults, status: verdict.status, steps, logDir: verdict.logDir, at };
+  const proof = { branches, sha: verdict.sha, main, tree, environment, specs, releases, exported, status: verdict.status, steps, logDir: verdict.logDir, at };
   return { ...proof, checksum: checksumOf(proof) };
 }
 
@@ -63,14 +70,15 @@ export function writeProof(folder, proof, now = Date.now()) {
   }
 }
 
-const passedTests = (proof) => proof.steps.filter((step) => SPEC_STEPS.includes(step.name)).reduce((total, step) => total + (step.counts?.passed || 0), 0);
+// Documents alone select no spec: the unit tests are then what the proof holds.
+const passedTests = (proof) => proof.steps.filter((step) => (proof.specs?.length === 0 ? UNIT_STEPS : SPEC_STEPS).includes(step.name)).reduce((total, step) => total + (step.counts?.passed || 0), 0);
 const isIntact = (proof) => Array.isArray(proof?.branches) && Array.isArray(proof.steps) && proof.checksum === checksumOf(proof);
 
 /** Why this proof does not let `sha` into the queue, or null when it does. */
 export function proofProblem(proof, { branch, sha }) {
   const name = `${branch}@${shortSha(sha)}`;
   const howTo = `run node scripts/merge-queue.mjs prove ${branch}, with the other branches of the batch if any`;
-  if (!proof) return `${name}: no proof that its affected specs passed: ${howTo}`;
+  if (!proof) return `${name}: no proof that it passed: ${howTo}`;
   if (!isIntact(proof)) return `${name}: the proof is damaged or was edited: ${howTo}`;
   const proven = proof.branches.find((entry) => entry.branch === branch);
   if (proven?.sha !== sha) return `${name}: the proof is for ${proven ? `${branch}@${shortSha(String(proven.sha))}` : "other branches"}, not for this commit: ${howTo}`;
@@ -99,36 +107,6 @@ export function reuseProblem(proof, { tree, main, environment, specs, now = Date
   return null;
 }
 
-/** Every proof of the folder, the newest first. Unreadable or damaged ones are left out. */
-export function readProofs(folder) {
-  const names = fs.existsSync(folder) ? fs.readdirSync(folder).filter((name) => /^tree-\w+\.json$/.test(name)) : [];
-  const proofs = names.flatMap((name) => { try { return [JSON.parse(fs.readFileSync(path.join(folder, name), "utf8"))]; } catch { return []; } });
-  return proofs.filter(isIntact).sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
-}
-
-/**
- * The results of earlier proofs that still hold for a new tree: a spec that passed, and that nothing changed since can touch.
- * affectedSince(sha): the specs that the difference between that proven commit and the new one selects, "all", or null when unknown.
- * The newest proof that ran a spec decides for it: an older pass does not hide a later failure. Any doubt runs the spec again.
- */
-export function keptResults(proofs, { environment, wanted, affectedSince, now = Date.now(), mostProofs = 5 }) {
-  const kept = {};
-  const open = new Set(environment ? wanted : []);
-  const isRecent = ({ at }) => now - Date.parse(at) >= 0 && now - Date.parse(at) < PROOF_MAX_AGE_MS;
-  const usable = proofs.filter((proof) => proof.specResults && JSON.stringify(proof.environment) === JSON.stringify(environment)).slice(0, mostProofs);
-  for (const proof of usable) {
-    const known = [...open].filter((spec) => Object.hasOwn(proof.specResults, spec));
-    if (!known.length) continue;
-    const affected = affectedSince(proof.sha);
-    for (const spec of known) {
-      const result = proof.specResults[spec];
-      open.delete(spec);
-      if (Array.isArray(affected) && !affected.includes(spec) && result.passed > 0 && !result.failed && isRecent(result)) kept[spec] = result;
-    }
-  }
-  return kept;
-}
-
 /** Why the gate must run the unit tests (`unit`, or `export` for those of the public export), or null. On the same conditions as the e2e, and the same export. */
 export function unitReuseProblem(proof, tested, name) {
   if (isIntact(proof) && !proof.steps.some((step) => step.name === name)) return "the proof did not run them";
@@ -141,8 +119,6 @@ export function unitReuseProblem(proof, tested, name) {
 export function siteReuseProblem(proof, tested) {
   const problem = reuseProblem(proof, tested, "site");
   if (problem) return problem;
-  // Only the tour of the app was selected: the published site is not read.
-  if (tested.isSiteBuilt === false) return null;
   if (!proof.steps.some((step) => step.name === "site-build")) return "the proof did not build the site";
   if (!proof.releases) return "the proof's release list was not pinned";
   if (!tested.releases) return "the release list cannot be read";

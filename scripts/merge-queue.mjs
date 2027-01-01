@@ -82,7 +82,7 @@ async function prove(...branches) {
     const exportProblem = exportTree();
     if (exportProblem) throw new BranchError(`not proven, no spec was run: ${exportProblem}`);
     // The clone and the export are free again once sent: the machine may be busy for long.
-    verdict = await gateOn(prepared.tip, { base: prepared.main, only: [...CHEAP_STEPS, ...UNIT_STEPS, ...PROOF_STEPS], proofBranches: entries, canKeep: true }, { onSent: release, onRed: (red) => tellRed(red, entries) });
+    verdict = await gateOn(prepared.tip, { base: prepared.main, only: [...CHEAP_STEPS, ...UNIT_STEPS, ...PROOF_STEPS], proofBranches: entries }, { onSent: release, onRed: (red) => tellRed(red, entries) });
   } finally {
     release();
   }
@@ -92,7 +92,7 @@ async function prove(...branches) {
     const problem = proofProblem(readProof(branch), { branch, sha });
     if (problem) throw new BranchError(problem);
   }
-  console.log(`proven ${names}: ${describeSteps(verdict.steps)}`);
+  console.log(`proven ${names}: ${describeSteps(verdict.steps)}${overTime(verdict)}`);
 }
 
 function add(branch) {
@@ -250,7 +250,7 @@ function exportTree() {
 async function gate(prepared) {
   const exportProblem = exportTree();
   if (exportProblem) return { ok: false, reason: exportProblem, steps: [], isExportProblem: true };
-  return gateOn(prepared.tip, { base: prepared.main, isFailFast: false, ...(options["full-e2e"] ? { fullReason: "asked by the integrator" } : { canReuse: true, canKeep: true }) }, { onRed: (red) => tellRed(red, prepared.kept) });
+  return gateOn(prepared.tip, { base: prepared.main, isFailFast: false, ...(options["full-e2e"] ? { fullReason: "asked by the integrator" } : { canReuse: true }) }, { onRed: (red) => tellRed(red, prepared.kept) });
 }
 
 // A failure is told when it is sure, not when the run ends: its author can fix it meanwhile. The integrator who runs this command reads it here.
@@ -258,6 +258,11 @@ function tellRed(red, entries) {
   const { text, agents } = describeRed(red, { entries: entries.map((entry) => ({ ...entry, agent: entry.agent || authorOf(entry.branch) })) });
   log(text);
   for (const agent of new Set([CONFIG.integrator, ...agents])) if (agent !== process.env.NOYAU_SESSION_ID) notify(agent, text);
+}
+
+// The time a version may take is a rule (branch-proof.mjs, BUDGET_S): a run past it says so everywhere its steps are shown.
+function overTime({ durationMs, overBudget = [] }) {
+  return ` · ${Math.round(durationMs / 1000)} s in all${overBudget.length ? ` · OVER THE TIME LIMIT: ${overBudget.join("; ")}` : ""}`;
 }
 
 async function gateOn(sha, request, { onSent = () => {}, onRed = () => {} } = {}) {
@@ -273,7 +278,7 @@ async function gateOn(sha, request, { onSent = () => {}, onRed = () => {} } = {}
   } catch (error) {
     throw new QueueStop(`the gate did not run on ${name}: ${String(error.stderr || error.message).trim().split("\n").slice(-3).join(" ")}`);
   }
-  log(`gate ${shortSha(sha)}: ${verdict.status}, ${describeSteps(verdict.steps)}${verdict.notReused ? ` · e2e not reused: ${verdict.notReused}` : ""}${verdict.siteNotReused ? ` · site not reused: ${verdict.siteNotReused}` : ""}${verdict.memory ? ` · lowest available memory ${verdict.memory.lowestAvailableMb} MB, swap ${verdict.memory.highestSwapMb} MB` : ""}${verdict.otherRuns?.length ? ` · other runs on the machine: ${verdict.otherRuns.map(({ folder, peakMb }) => `${folder} (${peakMb} MB)`).join(", ")}` : ""}`);
+  log(`gate ${shortSha(sha)}: ${verdict.status}, ${describeSteps(verdict.steps)}${overTime(verdict)}${verdict.notReused ? ` · e2e not reused: ${verdict.notReused}` : ""}${verdict.siteNotReused ? ` · site not reused: ${verdict.siteNotReused}` : ""}${verdict.memory ? ` · lowest available memory ${verdict.memory.lowestAvailableMb} MB, swap ${verdict.memory.highestSwapMb} MB` : ""}${verdict.otherRuns?.length ? ` · other runs on the machine: ${verdict.otherRuns.map(({ folder, peakMb }) => `${folder} (${peakMb} MB)`).join(", ")}` : ""}`);
   return { ...verdict, ok: verdict.status === "pass", reason: failureReason(verdict) };
 }
 
@@ -359,7 +364,7 @@ async function merge(prepared, verdict) {
   for (const agent of new Set(kept.map((entry) => entry.agent).filter((id) => id && id !== CONFIG.integrator))) {
     notify(agent, `Merged into main as ${release.version} (${shortSha(tip)}): ${kept.filter((entry) => entry.agent === agent).map((entry) => entry.branch).join(", ")}. Commits were replayed, so start new work from origin/main; the remote branch is deleted.`);
   }
-  notify(CONFIG.integrator, `Merge queue: main is ${tip}, version ${release.version}. Merged: ${list}.\nGate: ${describeSteps(verdict.steps)}; ${verdict.specs} spec file(s). Public export check: clean. Public push is yours.`);
+  notify(CONFIG.integrator, `Merge queue: main is ${tip}, version ${release.version}. Merged: ${list}.\nGate: ${describeSteps(verdict.steps)}${overTime(verdict)}; ${verdict.specs} spec file(s). Public export check: clean. Public push is yours.`);
   return true;
 }
 

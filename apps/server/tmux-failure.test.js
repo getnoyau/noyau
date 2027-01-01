@@ -1,10 +1,25 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import test from "node:test";
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, rmSync } from "node:fs";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { TmuxController, tmuxFailure } from "./tmux.js";
+
+// A stubbed launch still draws its failure screen with real tmux: on a server of this file's own, never the machine's.
+// Under /tmp: a socket path has about 100 characters at most.
+const sockets = mkdtempSync("/tmp/noyau-tmux-test-");
+process.env.TMUX_TMPDIR = sockets;
+delete process.env.TMUX;
+// At exit, not after the tests: work can still run then, and tmux uses the machine's socket once this folder is gone.
+process.on("exit", () => {
+  // Session by session on this socket: its server ends with the last one.
+  const own = (...args) => execFileSync("tmux", ["-S", `${sockets}/tmux-${process.getuid?.()}/default`, ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+  try { for (const name of own("list-sessions", "-F", "#{session_name}").split("\n").filter(Boolean)) own("kill-session", "-t", `=${name}`); } catch { /* no server was started */ }
+  rmSync(sockets, { recursive: true, force: true });
+});
 
 test("a tmux error does not copy the command, the token or the instruction", () => {
   const raw = Object.assign(new Error("Command failed: tmux -u new-session -d -s a -e NOYAU_AGENT_TOKEN=nya_secret claude --mémoire Consigne privée\nerror connecting to /tmp/x (File name too long)\n"), { code: 1, stderr: "error connecting to /tmp/x (File name too long)\n" });

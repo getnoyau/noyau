@@ -9,19 +9,17 @@ import fs from "node:fs";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
-import { buildProof, isStoppedBy, keptResults, pinReleases, PROOF_STEPS, PROOFS_FOLDER, readEnvironment, readProofs, RELEASES_FILE, reuseProblem, siteReuseProblem, treeProofFile, UNIT_STEPS, unitReuseProblem, writeProof } from "./branch-proof.mjs";
-import { loadQuarantine, onlyFailed, parsePlaywrightReport, parseTap, resultsBySpec, splitQuarantined } from "./suites-queue.mjs";
+import { buildProof, isStoppedBy, overBudget, pinReleases, PROOF_STEPS, PROOFS_FOLDER, readEnvironment, RELEASES_FILE, reuseProblem, siteReuseProblem, treeProofFile, UNIT_STEPS, unitReuseProblem, writeProof } from "./branch-proof.mjs";
+import { loadQuarantine, onlyFailed, parsePlaywrightReport, parseTap, splitQuarantined } from "./suites-queue.mjs";
 import { checkTmpSpace, createRunTmpDir, GATE_TMP_PREFIX, processesIn, readProcesses, removeDeadRunTmpDirs, removeRunTmpDir } from "./suites-tmp.mjs";
 import { isMainScript } from "./main-script.mjs";
 
 /** Starts the line that tells a failure as soon as its second run confirms it: the verdict comes with the end of the run, a quarter of an hour later at times. */
 export const RED_PREFIX = "NOYAU_GATE_RED ";
 export const VERDICT_PREFIX = "VERDICT ";
-export const SMOKE_SPECS = ["e2e/a11y-smoke.spec.mjs", "e2e/stable-loading.spec.mjs", "e2e/stable-nav.spec.mjs"];
 const SITE_SPEC = "e2e/site.spec.mjs";
-// The tour of the app's demo: it needs a demo server, not the site.
-const TOUR_SPEC = "e2e/demo-tour.spec.mjs";
-const SITE_SPECS = [SITE_SPEC, TOUR_SPEC];
+// A version that changes nothing else has no screen to check.
+const WITHOUT_SPECS = /^(docs|changelog\.d)\//;
 // What scripts/build-site.mjs reads, besides the documents its manifest names.
 const SITE_SOURCES = /^(apps\/site\/|docs\/store\/|examples\/plugins\/|catalog\/skills\/|scripts\/(build-site|build-demo|og-images|sync-plugin-registry)\.mjs$|scripts\/install\.|docker-compose\.yml$|apps\/server\/plugins\/installer\.js$|apps\/web\/src\/plugins\/catalog-model\.js$|packages\/shared\/plugin-manifest\.js$|e2e\/site\.spec)/;
 const SITE_MANIFEST = "apps/site/docs/manifest.mjs";
@@ -36,7 +34,9 @@ const WORKERS = Number(process.env.NOYAU_SUITES_WORKERS) || 16;
 // The full e2e in this many passes, one after the other: each starts with new browsers, which keeps a small machine out of trouble.
 const PARTS = Number(process.env.NOYAU_SUITES_PARTS) || 1;
 // A selection of specs gets one pass per this many files, never more than the full e2e.
-const SPECS_PER_PART = 90;
+const SPECS_PER_PART = 120;
+// The tests of the tree and of its export each take this many files at once, beside the specs. Mostly waiting: more of them than processors left.
+const UNIT_WORKERS = Number(process.env.NOYAU_SUITES_UNIT_WORKERS) || 8;
 const MEMORY_SAMPLE_MS = 2000;
 const OTHER_RUNS_SAMPLE_MS = 10_000;
 const RUN_PROGRAMS = /^(node|npm|npx|chrom|firefox|webkit|esbuild)/i;
@@ -50,11 +50,10 @@ const CHECKS = ["node scripts/i18n-check.mjs", "node scripts/perf/bundle-budget.
 // The public CI checks that the export can break on its own: it adds license lines and leaves private files out.
 const EXPORT_CHECKS = ["lint", "typecheck", "check:architecture"].map((name) => `npm run -s --if-present ${name}`);
 
-/** The specs to run: the affected ones when the tree can tell, else the smoke set plus the specs the change touches. */
-export function pickSpecs({ affected, changed, exists }) {
-  if (affected) return affected;
-  const touched = changed.filter((file) => /^e2e\/.+\.spec\.mjs$/.test(file));
-  return [...new Set([...SMOKE_SPECS, ...touched])].filter(exists);
+/** Every spec for every version, the site's own only when the site can change, none for documents alone. changed: the files of the branches, the version commit left out. */
+export function pickSpecs({ changed, all, isSiteChanged }) {
+  const app = changed.length && changed.every((file) => WITHOUT_SPECS.test(file)) ? [] : all.filter((file) => file !== SITE_SPEC);
+  return [...app, ...(isSiteChanged && all.includes(SITE_SPEC) ? [SITE_SPEC] : [])];
 }
 
 /** Whether the published site can change with this file. manifest: the text of its list of documents. */
@@ -62,12 +61,6 @@ export function isSiteInput(file, manifest) {
   if (VERSION_FILES.test(file)) return false;
   const name = /^docs\/([\w-]+)\.md$/.exec(file)?.[1];
   return SITE_SOURCES.test(file) || Boolean(name && new RegExp(`["'/]${name}["'.]`).test(manifest));
-}
-
-/** Output of scripts/affected-specs.mjs: "all", or one spec path per line. */
-export function parseAffected({ status, stdout }) {
-  const lines = String(stdout || "").split("\n").map((line) => line.trim()).filter(Boolean);
-  return status !== 0 || lines.includes("all") ? "all" : lines;
 }
 
 /** Test files named by the failures of a node --test TAP report, relative to the tree. */
@@ -153,7 +146,8 @@ async function install(log) {
 const tellRed = (log, failures) => process.stdout.write(`${RED_PREFIX}${JSON.stringify({ step: path.basename(log, ".txt").replace(/-\d+$/, ""), failures, logDir: path.dirname(log) })}\n`);
 
 async function runUnit({ cwd, log, only = [] }) {
-  const code = await run(["npm", "test", ...(only.length ? ["--", ...only] : [])], { cwd, log });
+  // The two runs of a gate go side by side: without this, run-tests.mjs makes one wait for the other.
+  const code = await run(["npm", "test", "--", `--test-concurrency=${UNIT_WORKERS}`, ...only], { cwd, log, env: { NOYAU_TEST_QUEUE: "0" } });
   const tap = fs.readFileSync(log, "utf8");
   const parsed = parseTap(tap);
   if (code === 0) return { ok: true, counts: parsed.counts, failures: [] };
@@ -194,50 +188,30 @@ function keepFailures(report, runDir, name) {
   }
 }
 
-// A file can be shared between two parts. One part whose report is missing leaves a doubt on all of them.
-function joinResults(parts) {
-  if (parts.some((part) => !part.specResults)) return null;
-  const joined = {};
-  for (const part of parts) for (const [file, result] of Object.entries(part.specResults)) {
-    const total = (joined[file] ??= { passed: 0, skipped: 0, failed: 0 });
-    for (const key of Object.keys(total)) total[key] += result[key];
-  }
-  return joined;
-}
-
 /** One outcome out of those of the parts. A failure is confirmed only when every part that failed says so. */
 export function joinParts(parts) {
   const all = (key) => parts.flatMap((part) => part[key] || []);
   const counts = {};
   for (const part of parts) for (const [key, count] of Object.entries(part.counts || {})) counts[key] = (counts[key] || 0) + count;
   const failed = parts.filter((part) => !part.ok);
-  return { counts, quarantined: all("quarantined"), flaky: all("flaky"), failures: all("failures"), specResults: joinResults(parts), ok: !failed.length, ...(failed.length ? { isConfirmed: failed.every((part) => part.isConfirmed) } : {}) };
+  return { counts, quarantined: all("quarantined"), flaky: all("flaky"), failures: all("failures"), ok: !failed.length, ...(failed.length ? { isConfirmed: failed.every((part) => part.isConfirmed) } : {}) };
 }
 
 /** Passes for this many selected spec files; none selected means all of them. */
 export const partsFor = (selected, most = PARTS) => (selected ? Math.min(most, Math.ceil(selected / SPECS_PER_PART)) : most);
 
-async function runAppSpecs(options) {
+// alongside: the steps that run at the same time, in the folders that killLeftovers empties.
+async function runAppSpecs({ alongside, ...options }) {
   const count = partsFor(options.specs.length);
   if (count === 1) return runSpecs(options);
   const parts = [];
   for (let part = 1; part <= count; part += 1) {
     parts.push(await runSpecs({ ...options, name: `${options.name}-${part}`, shard: [`--shard=${part}/${count}`] }));
     // The next part needs the memory that what a test left behind still holds.
+    await alongside;
     killLeftovers();
   }
   return joinParts(parts);
-}
-
-// The specs already proven run no more; the counts say what holds for this tree, `kept` how much of it was not run now.
-async function runMissing(specs, kept, runThem) {
-  const missing = specs.filter((spec) => !kept[spec]);
-  const known = specs.filter((spec) => kept[spec]).map((spec) => kept[spec]);
-  const ran = missing.length ? await runThem(missing) : { ok: true, failures: [], flaky: [], specResults: {} };
-  if (!known.length) return ran;
-  const counts = { failed: 0, flaky: 0, ...ran.counts };
-  for (const key of ["passed", "skipped"]) counts[key] = known.reduce((total, result) => total + result[key], ran.counts?.[key] || 0);
-  return { ...ran, counts, kept: { specs: known.length, of: specs.length, oldestAt: known.map(({ at }) => at).sort()[0] } };
 }
 
 async function runSpecs({ name, specs, env = {}, runDir, quarantine, shard = [], isRerun = false }) {
@@ -248,15 +222,13 @@ async function runSpecs({ name, specs, env = {}, runDir, quarantine, shard = [],
     cwd: WORK, log, env: { PW_BROWSER: "chromium", PW_PORT: String(await freePort()), PLAYWRIGHT_JSON_OUTPUT_NAME: report, ...env },
   });
   let parsed;
-  let specResults;
   try {
     const content = JSON.parse(fs.readFileSync(report, "utf8"));
     parsed = parsePlaywrightReport(content);
-    specResults = parsed.errors.length ? null : resultsBySpec(content);
     keepFailures(content, runDir, path.basename(log, ".txt"));
   } catch { return { ok: false, failures: [] }; }
   const { blocking, quarantined } = splitQuarantined(parsed.failures, quarantine, "chromium");
-  const outcome = { counts: parsed.counts, quarantined, flaky: parsed.flaky, specResults };
+  const outcome = { counts: parsed.counts, quarantined, flaky: parsed.flaky };
   if (code === 0 || (parsed.failures.length && !blocking.length && !parsed.errors.length)) return { ...outcome, ok: true, failures: [] };
   if (!isRerun && blocking.length && new Set(blocking.map(({ id }) => id)).size <= MAX_RERUN_TESTS && !parsed.errors.length) {
     const again = await runSpecs({ name, specs: onlyFailed(blocking), env, runDir, quarantine, isRerun: true });
@@ -270,19 +242,16 @@ async function runSpecs({ name, specs, env = {}, runDir, quarantine, shard = [],
 }
 
 async function runSiteSpecs({ specs, runDir, quarantine }) {
-  const [sitePort, demoPort] = [await freePort(), await freePort()];
-  const isSiteBuilt = specs.includes(SITE_SPEC);
-  const servers = [
-    ...(isSiteBuilt ? [start(["node", "scripts/suites-runner.mjs", "static", "dist-site", String(sitePort)], { cwd: WORK, log: path.join(runDir, "site-server.txt") })] : []),
-    start(["node", "node_modules/vite/bin/vite.js", "--host", "127.0.0.1", "--port", String(demoPort), "--strictPort"], { cwd: WORK, env: { VITE_NOYAU_DEMO: "1" }, log: path.join(runDir, "demo-server.txt") }),
-  ];
-  const urls = { ...(isSiteBuilt ? { SITE_URL: `http://127.0.0.1:${sitePort}` } : {}), DEMO_URL: `http://127.0.0.1:${demoPort}` };
-  await Promise.all(Object.values(urls).map((url) => waitForUrl(`${url}/`)));
+  const port = String(await freePort());
+  const server = start(["node", "scripts/suites-runner.mjs", "static", "dist-site", port], { cwd: WORK, log: path.join(runDir, "site-server.txt") });
+  const SITE_URL = `http://127.0.0.1:${port}`;
+  await waitForUrl(`${SITE_URL}/`);
   try {
-    // Two files, one worker each otherwise. Their tests share nothing that changes, so every worker takes some.
-    return await runSpecs({ name: "site", specs, env: urls, runDir, quarantine, shard: ["--fully-parallel"] });
+    // One file, one worker otherwise. Its tests share nothing that changes, so every worker takes some.
+    return await runSpecs({ name: "site", specs, env: { SITE_URL }, runDir, quarantine, shard: ["--fully-parallel"] });
   } finally {
-    for (const server of servers) { killGroup(server); children.delete(server); }
+    killGroup(server);
+    children.delete(server);
   }
 }
 
@@ -345,22 +314,18 @@ function findProven(tested, names, problemOf) {
   return { steps: Object.fromEntries(proof.steps.filter(({ name }) => names.includes(name)).map(({ name, counts, flaky }) => [name, { ok: true, failures: [], counts, flaky, provenAt: proof.at, provenLogs: proof.logDir }])) };
 }
 
-// The specs that the difference with an already proven commit can touch, or null when that commit is gone.
-function changedSince(proven, readAffected) {
-  if (spawnSync("git", ["cat-file", "-e", `${proven}^^{commit}`], { cwd: WORK }).status !== 0) return null;
-  return readAffected("--direct", "--base", `${proven}^`);
-}
-
 // only and onlySpecs: the steps and spec files to repeat on main, to tell a broken main from a broken branch.
 // proofBranches: this run makes a proof for them. canReuse: a proof of the same tree may stand for the unit, e2e and site passes.
 // fullReason: why the caller wants all of them in any case, for the verdict.
-// canKeep: the specs that earlier proofs ran, and that nothing changed since can touch, are not run again.
-async function gate({ sha, base, isFailFast = false, only = null, onlySpecs = null, proofBranches = null, canReuse = false, canKeep = false, fullReason = null }, runDir) {
+// Once built, everything starts together (founder, 2027-01-01: five minutes for a version). A red step stops none of those under way, so one run names all that is red.
+async function gate({ sha, base, isFailFast = false, only = null, onlySpecs = null, proofBranches = null, canReuse = false, fullReason = null }, runDir) {
   const steps = [];
+  const order = [];
   const step = async (name, action, { isFatal = false } = {}) => {
     if (only && !isFatal && !only.includes(name)) return;
     if (steps.some((done) => !done.ok && (done.isFatal || isFailFast || (proofBranches && isStoppedBy(done.name, name))))) return;
     process.stderr.write(`${new Date().toISOString().slice(11, 19)} ${name}\n`);
+    order.push(name);
     const started = Date.now();
     const outcome = await action(path.join(runDir, `${name}.txt`));
     steps.push({ name, isFatal, failures: [], ...(typeof outcome === "number" ? { ok: outcome === 0 } : outcome), durationMs: Date.now() - started });
@@ -370,7 +335,8 @@ async function gate({ sha, base, isFailFast = false, only = null, onlySpecs = nu
   checkout(sha);
   // Each commit comes on its own ref: drop the earlier ones.
   for (const ref of git(["for-each-ref", "--format=%(refname)", "refs/heads/gate-*"], REPO).split("\n").filter((name) => name && !name.endsWith(sha))) git(["update-ref", "-d", ref], REPO);
-  const changed = git(["diff", "--name-only", base, sha]).split("\n").filter(Boolean);
+  // The last commit is the queue's version bump: it must not select the site's spec (changelog) on every merge.
+  const changed = git(["diff", "--name-only", base, `${sha}^`]).split("\n").filter(Boolean);
   const exists = (file) => fs.existsSync(path.join(WORK, file));
   const quarantine = exists("e2e/quarantine.json") ? loadQuarantine(JSON.parse(fs.readFileSync(path.join(WORK, "e2e/quarantine.json"), "utf8"))) : [];
 
@@ -378,55 +344,43 @@ async function gate({ sha, base, isFailFast = false, only = null, onlySpecs = nu
   await step("build", command(["npm", "run", "build", "--", "--manifest"]), { isFatal: true });
   const isExported = fs.existsSync(path.join(EXPORT, "package.json"));
   const exported = isExported ? prepareExport() : null;
-  await step("checks", (log) => runChecks(CHECKS, { cwd: WORK, log }));
-  if (isExported) await step("export-checks", (log) => runChecks(EXPORT_CHECKS, { cwd: EXPORT, log }));
 
-  // The last commit is the queue's version bump: it must not select the site suite (changelog) on every merge.
-  const readAffected = (...from) => (exists("scripts/affected-specs.mjs") ? parseAffected(spawnSync("node", ["scripts/affected-specs.mjs", ...from, "--head", `${sha}^`], { cwd: WORK, encoding: "utf8" })) : null);
-  const affected = onlySpecs ?? readAffected("--base", base);
-  const specs = pickSpecs({ affected, changed, exists });
+  const allSpecs = exists("e2e") ? fs.readdirSync(path.join(WORK, "e2e")).filter((name) => name.endsWith(".spec.mjs")).sort().map((name) => `e2e/${name}`) : [];
   const manifest = exists(SITE_MANIFEST) ? fs.readFileSync(path.join(WORK, SITE_MANIFEST), "utf8") : "";
-  const isSiteChanged = changed.some((file) => isSiteInput(file, manifest));
-  const siteSpecs = SITE_SPECS.filter((file) => specs === "all" || specs.includes(file) || (file === SITE_SPEC && isSiteChanged));
-  const appSpecs = specs === "all" ? [] : specs.filter((file) => !SITE_SPECS.includes(file));
+  const specs = onlySpecs ?? pickSpecs({ changed, all: allSpecs, isSiteChanged: changed.some((file) => isSiteInput(file, manifest)) });
+  const appSpecs = specs.filter((file) => file !== SITE_SPEC);
+  const isSiteTested = specs.includes(SITE_SPEC);
   const tested = readTested(sha, base, specs);
   if (tested) tested.exported = exported;
   const isReuseAllowed = canReuse && !fullReason;
   const runUnits = { unit: (log) => runUnit({ cwd: WORK, log }), export: () => runUnit({ cwd: EXPORT, log: path.join(runDir, "export-unit.txt") }) };
-  for (const name of UNIT_STEPS.filter((name) => name !== "export" || isExported)) {
+  const startUnits = (name) => {
     const provenUnits = isReuseAllowed ? findProven(tested, [name], (proof) => unitReuseProblem(proof, tested, name)) : { problem: fullReason };
     if (provenUnits.problem) console.error(`${name} tests run: ${provenUnits.problem}`);
-    await step(name, (log) => provenUnits.steps?.[name] ?? runUnits[name](log));
-  }
+    return step(name, (log) => provenUnits.steps?.[name] ?? runUnits[name](log));
+  };
   await step("browsers", command(["npx", "playwright", "install", "chromium", "webkit"]), { isFatal: true });
   const proven = isReuseAllowed ? findProven(tested, ["e2e"], reuseProblem) : { problem: fullReason };
   if (proven.problem) console.error(`e2e runs in full: ${proven.problem}`);
-  const wanted = specs === "all" ? fs.readdirSync(path.join(WORK, "e2e")).filter((name) => name.endsWith(".spec.mjs")).map((name) => `e2e/${name}`).filter((file) => file !== SITE_SPEC) : specs.filter((file) => file !== SITE_SPEC);
-  const kept = canKeep && !fullReason && tested ? keptResults(readProofs(path.join(ROOT, PROOFS_FOLDER)), { environment: tested.environment, wanted, affectedSince: (proven) => changedSince(proven, readAffected) }) : {};
-  const specResults = { ...kept };
-  // Null: a report was missing, nothing of this pass can be kept later.
-  const keepResults = (outcome) => { const at = new Date().toISOString(); for (const [file, result] of Object.entries(outcome.specResults || {})) specResults[file] = { ...result, at }; const shown = { ...outcome }; delete shown.specResults; return shown; };
-  const runApp = async () => {
-    const all = wanted.filter((file) => file !== TOUR_SPEC);
-    // No list at all means every spec: the files are only named when some of them are left out.
-    return keepResults(await runMissing(all, kept, (missing) => runAppSpecs({ name: "e2e", specs: specs === "all" && missing.length === all.length ? [] : missing, runDir, quarantine })));
-  };
-  if (specs === "all" || appSpecs.length) await step("e2e", () => proven.steps?.e2e ?? runApp());
-  let releases = null;
-  let provenSite = {};
-  if (siteSpecs.length) {
-    const isSiteBuilt = siteSpecs.includes(SITE_SPEC);
-    if (isSiteBuilt) releases = readReleaseList(runDir);
-    if (tested) Object.assign(tested, { isSiteBuilt, releases: releases?.digest ?? null });
-    provenSite = isReuseAllowed ? findProven(tested, ["site-build", "site"], siteReuseProblem) : { problem: fullReason };
-    if (provenSite.problem) console.error(`the site is built and tested: ${provenSite.problem}`);
-    if (isSiteBuilt) await step("site-build", (log) => provenSite.steps?.["site-build"] ?? run(["npm", "run", "build:site"], { cwd: WORK, log, env: releases ? { NOYAU_RELEASES_FILE: releases.file } : {} }));
-    if (!isSiteBuilt || (steps.at(-1)?.name === "site-build" && steps.at(-1).ok)) await step("site", async () => provenSite.steps?.site ?? keepResults(await runMissing(siteSpecs, kept, (missing) => runSiteSpecs({ specs: missing, runDir, quarantine }))));
-  }
-  const verdict = { sha, status: steps.every((done) => done.ok) ? "pass" : "fail", specs: specs === "all" ? "all" : specs.length, steps, logDir: runDir, ...(proven.problem ? { notReused: proven.problem } : {}), ...(provenSite.problem ? { siteNotReused: provenSite.problem } : {}) };
+  const releases = isSiteTested ? readReleaseList(runDir) : null;
+  if (tested) tested.releases = releases?.digest ?? null;
+  const provenSite = !isSiteTested ? {} : isReuseAllowed ? findProven(tested, ["site-build", "site"], siteReuseProblem) : { problem: fullReason };
+  if (provenSite.problem) console.error(`the site is built and tested: ${provenSite.problem}`);
+  const alongside = Promise.all([
+    step("checks", (log) => runChecks(CHECKS, { cwd: WORK, log })),
+    ...(isExported ? [step("export-checks", (log) => runChecks(EXPORT_CHECKS, { cwd: EXPORT, log }))] : []),
+    ...UNIT_STEPS.filter((name) => name !== "export" || isExported).map(startUnits),
+    ...(isSiteTested ? [step("site-build", (log) => provenSite.steps?.["site-build"] ?? run(["npm", "run", "build:site"], { cwd: WORK, log, env: releases ? { NOYAU_RELEASES_FILE: releases.file } : {} }))] : []),
+  ]);
+  const app = appSpecs.length ? step("e2e", () => proven.steps?.e2e ?? runAppSpecs({ alongside, name: "e2e", specs: appSpecs, runDir, quarantine })) : null;
+  await Promise.all([alongside, app]);
+  // After the app's specs: Playwright empties the results folder that both use.
+  if (steps.some((done) => done.name === "site-build" && done.ok)) await step("site", async () => provenSite.steps?.site ?? runSiteSpecs({ specs: [SITE_SPEC], runDir, quarantine }));
+  steps.sort((a, b) => order.indexOf(a.name) - order.indexOf(b.name));
+  const verdict = { sha, status: steps.every((done) => done.ok) ? "pass" : "fail", specs: specs.length, steps, logDir: runDir, ...(proven.problem ? { notReused: proven.problem } : {}), ...(provenSite.problem ? { siteNotReused: provenSite.problem } : {}) };
   // A pass that fails here contradicts any proof of this tree: the next run must not reuse it.
   if (tested && steps.some((done) => [...UNIT_STEPS, ...PROOF_STEPS].includes(done.name) && !done.ok)) fs.rmSync(path.join(ROOT, PROOFS_FOLDER, treeProofFile(tested.tree)), { recursive: true, force: true });
-  if (proofBranches && tested) writeProof(path.join(ROOT, PROOFS_FOLDER), buildProof({ branches: proofBranches, ...tested, specResults, verdict }));
+  if (proofBranches && tested) writeProof(path.join(ROOT, PROOFS_FOLDER), buildProof({ branches: proofBranches, ...tested, verdict }));
   return verdict;
 }
 
@@ -509,7 +463,8 @@ async function main() {
   for (const timer of sampling) clearInterval(timer);
   killLeftovers();
   closeTmpDir();
-  const line = JSON.stringify({ ...verdict, memory: memory.result(), otherRuns: others.result(), durationMs: Date.now() - started });
+  const durationMs = Date.now() - started;
+  const line = JSON.stringify({ ...verdict, memory: memory.result(), otherRuns: others.result(), durationMs, overBudget: overBudget(verdict.steps, durationMs) });
   fs.writeFileSync(path.join(runDir, "verdict.json"), line);
   process.stdout.write(`${VERDICT_PREFIX}${line}\n`, () => process.exit(0));
 }

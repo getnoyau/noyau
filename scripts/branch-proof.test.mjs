@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildProof, PROOF_MAX_AGE_MS, proofProblem, reuseProblem } from "./branch-proof.mjs";
+import { buildProof, overBudget, PROOF_MAX_AGE_MS, proofProblem, reuseProblem } from "./branch-proof.mjs";
 
 const SHA = "a".repeat(40);
 const OTHER_SHA = "b".repeat(40);
@@ -46,4 +46,16 @@ test("reuse: only the same tree, main, environment and selection, green and unde
   assert.match(problem({}, proofOf({ at, steps: [step("site")] })), /not green/);
 });
 
-// --- The real gate script on a small repository, with a playwright that only counts its runs.
+test("proof: documents alone run no spec, so the unit tests stand for them", () => {
+  const ofDocs = (steps) => buildProof({ branches: [{ branch, sha: SHA }], ...tested, specs: [], verdict: { sha: SHA, status: "pass", steps, logDir: "/runs/1" } });
+  assert.equal(proofProblem(ofDocs([step("unit")]), { branch, sha: SHA }), null);
+  assert.match(proofProblem(ofDocs([step("build", { counts: undefined })]), { branch, sha: SHA }), /no passed test/);
+  assert.match(proofProblem(proofOf({ steps: [step("unit")] }), { branch, sha: SHA }), /no passed test/);
+});
+
+test("time limit: each overrun is named, with the steps that run side by side counted once", () => {
+  const steps = (unit, e2e) => [step("build", { durationMs: 10_000 }), step("unit", { durationMs: unit }), step("export", { durationMs: 70_000 }), step("e2e", { durationMs: e2e })];
+  assert.deepEqual(overBudget(steps(75_000, 170_000), 250_000), []);
+  assert.deepEqual(overBudget(steps(81_000, 181_000), 301_000), ["total: 301 s, limit 300 s", "build, checks and unit tests: 91 s, limit 90 s", "screen tests: 181 s, limit 180 s"]);
+});
+
