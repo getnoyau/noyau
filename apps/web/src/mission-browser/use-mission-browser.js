@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { useCallback, useEffect, useRef, useState } from "react";
+import { tr } from "../i18n.js";
 import { apiEventStream } from "../app/api.js";
 import { browserKind } from "./user-chrome.js";
 
@@ -26,6 +27,7 @@ const frameOf = (payload) => ({ src: `data:image/jpeg;base64,${payload.data}`, w
 
 // The mission browser of one agent: its server state, the live frames and the user's commands.
 // path "/browser/handover": the same live view of a page opened in the user's own Chrome.
+const TAP_NOTE_MS = 8000;
 export function useMissionBrowser({ api, sessionId, path = "/browser" }) {
   const base = `/api/sessions/${encodeURIComponent(sessionId)}${path}`;
   const [chrome, setChrome] = useState(null);
@@ -36,6 +38,8 @@ export function useMissionBrowser({ api, sessionId, path = "/browser" }) {
   const [steps, setSteps] = useState([]);
   const [recordings, setRecordings] = useState([]);
   const [error, setError] = useState(null);
+  // A refusal told where the person tapped, not in the bar under the screen.
+  const [tapNote, setTapNote] = useState("");
   const [isUnavailable, setIsUnavailable] = useState(false);
   // The browser closed while the agent was waiting on the user: say so rather than offer a blank new one.
   const [closedDuringAsk, setClosedDuringAsk] = useState(false);
@@ -159,9 +163,11 @@ export function useMissionBrowser({ api, sessionId, path = "/browser" }) {
     try {
       const result = await api(`${base}${path}`, { method, body: body ? JSON.stringify(body) : undefined });
       setError(null);
+      setTapNote("");
       return result;
     } catch (failure) {
-      if (failure.status === 503) setIsUnavailable(true);
+      if (failure.code === "consent") setTapNote(tr("screenControl.macDialog"));
+      else if (failure.status === 503) setIsUnavailable(true);
       else setError(failure.message);
       return null;
     }
@@ -194,6 +200,12 @@ export function useMissionBrowser({ api, sessionId, path = "/browser" }) {
     return next;
   }, [call]);
 
+  useEffect(() => {
+    if (!tapNote) return undefined;
+    const timer = setTimeout(() => setTapNote(""), TAP_NOTE_MS);
+    return () => clearTimeout(timer);
+  }, [tapNote]);
+
   const setController = useCallback((controller, note) => call("/control", { controller, ...(note ? { note } : {}) }).then((next) => { if (next) setState(next); return next; }), [call]);
 
   return {
@@ -209,6 +221,7 @@ export function useMissionBrowser({ api, sessionId, path = "/browser" }) {
     error,
     refresh,
     clearError: () => setError(null),
+    tapNote,
     open,
     navigate,
     act,

@@ -5001,6 +5001,7 @@
   "screenControl.historyEmpty": "This agent has not used the screen yet.",
   "screenControl.liveScreen": "Live screen",
   "screenControl.nextClick": "What the next tap does",
+  "screenControl.macDialog": "macOS is showing its own window here. Noyau cannot click it: answer it on the computer itself.",
   "screenControl.openScreen": "Show the screen",
   "screenControl.projectHint": "For every agent of this project: file pickers, system dialogs, other apps. Off by default. You watch it live and can stop it at any time (Ctrl+{0}+Esc on this computer). An agent's own setting wins.",
   "screenControl.optionHint": "For what a browser cannot see: file pickers, system dialogs, other apps. You watch it live and take the screen back at any time by moving the mouse; Ctrl+{0}+Esc on this computer stops the agent. Applies at once; a running agent learns about it at its next start.",

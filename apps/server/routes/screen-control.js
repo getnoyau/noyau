@@ -17,6 +17,8 @@ import { isSignedInPerson } from "../http/signed-in-person.js";
 const STREAM_PING_MS = 25_000;
 const ASK_ID = /^ask-[a-z0-9]+-[0-9a-f]{6}$/;
 const REGION_FIELDS = ["x", "y", "width", "height"];
+// The helper words this refusal for an agent ("never answer it"): the person who tapped is told in their own words.
+const PERSON_CONSENT = "macOS is showing its own window here. Noyau cannot click it: answer it on the computer itself.";
 
 // notifyAsk(sessionId, ask): pushes "Your turn on the screen"; tellAgent(sessionId): the user gave the screen back.
 // setEnabled(sessionId, isEnabled): keeps the setting on the agent; setProjectEnabled(projectId, isEnabled): on the project.
@@ -371,7 +373,8 @@ export function screenControlRoutes({ isCreatingKey = () => false, sendGuard = n
     } : null;
     await recheck?.();
     const { type, label, ...options } = request.body || {};
-    const step = actor === "agent" && type === "click" && label !== undefined ? await session.clickNamed(label, { ...options, recheck }) : await session.act(actor, actor === "agent" ? { ...(request.body || {}), fromShot: true } : request.body || {}, { recheck });
+    const tellPerson = (error) => { throw actor === "user" && error.code === "consent" ? Object.assign(new Error(PERSON_CONSENT), { statusCode: 409, publicCode: "consent" }) : error; };
+    const step = actor === "agent" && type === "click" && label !== undefined ? await session.clickNamed(label, { ...options, recheck }) : await session.act(actor, actor === "agent" ? { ...(request.body || {}), fromShot: true } : request.body || {}, { recheck }).catch(tellPerson);
     return { step, state: session.state() };
   }));
 

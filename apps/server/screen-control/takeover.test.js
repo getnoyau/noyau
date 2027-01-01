@@ -140,7 +140,7 @@ async function serve(t) {
     setEnabled: async (id, isEnabled) => { entries[id].screenControl = isEnabled; }, tellAgent: (id) => told.push(id),
     setMaster: async (isEnabled) => { master.on = isEnabled; }, notifyEnable: (id) => told.push(`enable:${id}`),
   }));
-  app.use((error, _request, response, _next) => response.status(error.statusCode || 500).json({ error: error.message }));
+  app.use((error, _request, response, _next) => response.status(error.statusCode || 500).json({ error: error.message, ...(error.publicCode ? { code: error.publicCode } : {}) }));
   const server = http.createServer(app);
   await new Promise((resolve) => { server.listen(0, "127.0.0.1", resolve); });
   t.after(async () => {
@@ -327,4 +327,19 @@ test("what the screen answers to an agent carries no key, errors included", asyn
     assert.match(JSON.stringify(reply.body), /secret hidden/);
     assert.ok(!JSON.stringify(reply.body).includes(key.slice(0, 24)));
   }
+});
+
+test("a tap macOS refuses is told to the person in their words, and to the agent in its own", async (t) => {
+  const { call, manager } = await serve(t);
+  await call("POST", screenOf(OWN, "/action"), { agent: OWN, body: PRESS });
+  const session = manager.get(OWN);
+  session.driver.button = async () => { throw Object.assign(new Error("never answer it"), { statusCode: 409, code: "consent" }); };
+  const click = { type: "click", x: 10, y: 10 };
+  const agent = await call("POST", screenOf(OWN, "/action"), { agent: OWN, body: click });
+  assert.deepEqual([agent.status, agent.body.code], [409, undefined]);
+  assert.match(agent.body.error, /never answer it/);
+  await call("POST", screenOf(OWN, "/control"), { body: { controller: "user" } });
+  const person = await call("POST", screenOf(OWN, "/action"), { body: click });
+  assert.deepEqual([person.status, person.body.code], [409, "consent"]);
+  assert.match(person.body.error, /answer it on the computer itself/);
 });

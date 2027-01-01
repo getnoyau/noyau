@@ -83,7 +83,7 @@ export async function apiEventStream(path, { onEvent, signal }) {
   const response = await fetch(path, { signal, headers: { accept: "text/event-stream", ...(profileId ? { "X-Noyau-Profile": profileId } : {}), ...(token ? { "Authorization": `Bearer ${token}` } : {}) } });
   if (!response.ok || !response.body) {
     const body = await response.json().catch(() => ({}));
-    throw Object.assign(new Error(body.error ? tr(body.error) : tr("common.error2", response.status)), { status: response.status });
+    throw Object.assign(new Error(body.error ? tr(body.error) : tr("common.error2", response.status)), { status: response.status, code: body.code });
   }
   const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
   let buffer = "";

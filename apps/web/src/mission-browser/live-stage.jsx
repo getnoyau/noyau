@@ -36,7 +36,8 @@ function clampPan(pan, zoom, fit) {
 
 // The page as the server renders it. When the user drives: tap = click, drag = scroll (or pan once zoomed; with forwardDrag a drag is a real press-drag-release on the screen and only the Move-the-view tool pans),
 // pinch or ctrl+wheel = zoom, hardware keys go to the page. The point and box tools annotate whoever drives.
-export const LiveStage = React.forwardRef(function LiveStage({ frame, viewport, tool, canInteract, forwardDrag = false, panning = false, isTyping = false, keepFocus = false, label = tr("missionBrowser.livePage"), waitingText = tr("missionBrowser.waitingFirstFrame"), onAct, onPoint, onBox, onZoomChange, region = null }, ref) {
+const NOTE_GAP_PX = 24;
+export const LiveStage = React.forwardRef(function LiveStage({ frame, viewport, tool, canInteract, forwardDrag = false, panning = false, isTyping = false, keepFocus = false, label = tr("missionBrowser.livePage"), waitingText = tr("missionBrowser.waitingFirstFrame"), onAct, onPoint, onBox, onZoomChange, region = null, note = "" }, ref) {
   const stageRef = useRef(null);
   const screenRef = useRef(null);
   const typedRef = useRef({ text: "", timer: null });
@@ -45,6 +46,8 @@ export const LiveStage = React.forwardRef(function LiveStage({ frame, viewport, 
   const pasteRef = useRef({ timer: null, done: false });
   const scrollRef = useRef({ deltaY: 0, timer: null });
   const pointersRef = useRef(new Map());
+  // Where the last tap landed, as the side of the stage the note hangs from.
+  const [noteAt, setNoteAt] = useState(null);
   const gestureRef = useRef(null);
   const dragRef = useRef({ latest: null, timer: null, inFlight: false });
   const lastTapRef = useRef(null);
@@ -269,6 +272,9 @@ export const LiveStage = React.forwardRef(function LiveStage({ frame, viewport, 
     if (tool === "point") return onPoint(point);
     if (!canInteract) return;
     lastTapRef.current = point;
+    const stage = stageRef.current.getBoundingClientRect();
+    const tapY = event.clientY - stage.top;
+    setNoteAt(tapY > stage.height / 2 ? { bottom: `${stage.height - tapY + NOTE_GAP_PX}px` } : { top: `${tapY + NOTE_GAP_PX}px` });
     if (!keepFocus) stageRef.current?.focus({ preventScroll: true });
     flushTyped();
     onAct({ type: "click", ...point });
@@ -374,6 +380,7 @@ export const LiveStage = React.forwardRef(function LiveStage({ frame, viewport, 
         {frame ? <img src={frame.src} alt={label} draggable={false} /> : <span className="mission-browser-waiting">{waitingText}</span>}
         {box && <span className="mission-browser-box" style={{ left: `${box.left / view.zoom}px`, top: `${box.top / view.zoom}px`, width: `${box.width / view.zoom}px`, height: `${box.height / view.zoom}px` }} />}
       </div>
+      {note && <p className="mission-browser-tapnote" role="alert" style={noteAt || { top: "var(--ny-space-3)" }}>{note}</p>}
     </div>
   );
 });

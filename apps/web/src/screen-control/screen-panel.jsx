@@ -146,6 +146,7 @@ export function ScreenPanel({ session, api }) {
         keepFocus={isTyping}
         onAct={act}
         onZoomChange={setZoom}
+        note={screen.tapNote}
       />
       {isTyping && isUserDriving && <TypeBar onAct={act} onClose={() => setIsTyping(false)} />}
       {isFullscreen && error}

@@ -62,6 +62,7 @@ async function mockServer(page, context, initial = {}) {
     if (pathname === `${BASE}/mode`) { server.modes.push(body.mode); Object.assign(server, { mode: body.mode, unattended: null, planApproved: false, pendingStop: null }); return json({ mode: body.mode }); }
     if (pathname === `${BASE}/stop-action`) { Object.assign(server, { stoppedActions: server.stoppedActions + 1, planApproved: false, pendingStop: null }); return json({ ok: true }); }
     if (pathname.startsWith(`${BASE}/confirm/`)) { server.answers.push([pathname, body]); Object.assign(server, { confirm: null, planApproved: body.approved }); return json({ status: body.approved ? "approved" : "declined" }); }
+    if (pathname === `${BASE}/action` && server.isMacDialog) return json({ error: "refused", code: "consent" }, 409);
     if (pathname === `${BASE}/action`) { server.actions.push(body); return json({ step: { actor: "user", action: body.type }, state: state() }); }
     if (pathname === `${BASE}/frame`) return server.isScreenLocked ? json({ error: "The screen is locked." }, 400) : json({ data: frame, ...SCREEN });
     if (pathname === `${BASE}/stream`) return route.fulfill({ status: 200, contentType: "text/event-stream", body: `event: state\ndata: ${JSON.stringify(state())}\n\n${server.isScreenLocked ? "" : `event: frame\ndata: ${JSON.stringify({ data: frame, ...SCREEN })}\n\n`}` });
@@ -131,6 +132,12 @@ for (const viewport of VIEWPORTS.slice(0, 1)) {
       expect([right.button, plain.button]).toEqual(["right", undefined]);
       expect(Math.abs(right.x - 960)).toBeLessThanOrEqual(6);
       expect(Math.abs(right.y - 540)).toBeLessThanOrEqual(6);
+      // A window of macOS that cannot be clicked says so where the tap landed.
+      server.isMacDialog = true;
+      await screen.click(middle);
+      await expect(live.locator(".mission-browser-tapnote")).toContainText("answer it on the computer itself");
+      await page.screenshot({ path: shotPath(`screen-mac-dialog-${viewport.name}-${theme}.png`) });
+      server.isMacDialog = false;
       await live.getByTestId("screen-control-takeover").click();
       await expect(live).not.toHaveClass(/is-fullscreen/);
 
