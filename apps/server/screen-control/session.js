@@ -868,8 +868,9 @@ export class ScreenSession {
       if (isBack) return { action: "open", fields: { site: new URL(url).origin } };
       const before = isOwn ? await this.noted("front") : null;
       check();
+      const since = this.now();
       const site = await this.openPage(url, browser, { isNewWindow: action.isNewWindow === true });
-      if (isOwn) await this.noted("opened", url, before);
+      if (isOwn) await this.noted("opened", url, before, since);
       return { action: "open", fields: { site }, ...(this.driver.id === "windows" ? { result: { hint: OPEN_UNCHECKED } } : {}) };
     }
     if (actor === "agent" && type === "open-app") {

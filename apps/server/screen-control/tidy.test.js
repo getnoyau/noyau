@@ -161,7 +161,7 @@ test("after a restart nothing is closed until the agent is gone and the person i
   await again.manager.tidyForgotten();
   assert.equal(again.urls().length, 2);
 
-  made.state.idleMs = 10 * 60_000;
+  made.state.idleMs = 2 * FORGOTTEN_AFTER_MS;
   again.clock.ms += FORGOTTEN_AFTER_MS;
   await again.manager.tidyForgotten();
   assert.deepEqual(again.urls(), [MINE]);
@@ -213,4 +213,49 @@ test("the journal says what was closed and why the rest stayed, with the site on
     ["kept", A, "https://a.example", "filled", "done", "org.mozilla.firefox"],
   ]);
   assert.doesNotMatch(JSON.stringify(lines), /secret|token|Title of/);
+});
+
+// The same page each time in a new tab: the person's tab is in front between two openings.
+const openThrice = async (state, open) => {
+  for (let turn = 0; turn < 3; turn += 1) {
+    state.active = 0;
+    await open(THREE[0]);
+  }
+};
+
+test("the agent's own tabs are not its twins: three of the same page, three closed", async (t) => {
+  const { manager, state, open, urls } = await setup(t);
+  await openThrice(state, open);
+  assert.equal(urls().length, 4);
+  await manager.release(A);
+  assert.deepEqual(urls(), [MINE]);
+});
+
+test("a page the person already had open once: none is closed", async (t) => {
+  const { manager, state, open, urls } = await setup(t);
+  state.tabs.push({ url: THREE[0], title: `Title of ${THREE[0]}`, fields: [] });
+  await openThrice(state, open);
+  const done = await manager.release(A);
+  assert.equal(urls().length, 5);
+  assert.equal(state.pressed.includes("Meta+w"), false);
+  assert.ok(done.note);
+});
+
+test("a tab of the agent closed by hand never costs the person theirs", async (t) => {
+  for (const isReopened of [false, true]) {
+    const { manager, state, open, urls } = await setup(t);
+    await open(THREE[0]);
+    // The person closes it and opens the same page: to the eye, the same tab.
+    await new Promise((resolve) => { setTimeout(resolve, 30); });
+    state.tabs[1] = { url: THREE[0], title: `Title of ${THREE[0]}`, fields: [], isPersons: true };
+    state.idleMs = 10;
+    if (isReopened) {
+      state.active = 0;
+      await open(THREE[0]);
+      state.idleMs = 60_000;
+    }
+    await manager.release(A);
+    assert.equal(state.tabs.some((tab) => tab.isPersons), true);
+    assert.equal(urls().filter((url) => url === THREE[0]).length, isReopened ? 2 : 1);
+  }
 });

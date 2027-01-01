@@ -41,7 +41,7 @@ export function isForgotten(entry, { isAgentGone, lastActiveAt, now }) {
 export function leftOpenNote(reasons) {
   const count = reasons.filter((reason) => reason && !["kept", "asked"].includes(reason)).length;
   if (!count) return "";
-  return `${count === 1 ? "One page or window you opened stays open" : `${count} pages or windows you opened stay open`}: Noyau could not see that closing loses nothing (typed in, filled, changed, behind another tab, or like one of the person's).`;
+  return `${count === 1 ? "One page or window you opened stays open" : `${count} pages or windows you opened stay open`}: Noyau could not see that closing loses nothing (typed in, filled, changed, behind another tab, like one of the person's, or the computer was used since).`;
 }
 
 // Tidying never takes the screen from an agent at work or from the person.
@@ -72,7 +72,7 @@ export class AgentWindows {
 
   // kind "page": a tab (url, title, browser); kind "window": an app window (windowId, appId, wasRunning).
   opened(fields) {
-    return this.change((entries) => { entries.push({ id: crypto.randomUUID(), hasTyped: false, isKept: false, ...fields, usedAt: this.now() }); });
+    return this.change((entries) => { entries.push({ id: crypto.randomUUID(), hasTyped: false, isKept: false, openedAt: this.now(), ...fields, usedAt: this.now() }); });
   }
 
   // An entry that is not in the ledger is not Noyau's and is never added here.

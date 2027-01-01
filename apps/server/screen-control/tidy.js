@@ -26,6 +26,13 @@ export class Tidy {
   get canSee() { return Boolean(this.driver.chromeWindows && this.driver.windows); }
   mine() { return this.ledger.of(this.agentId); }
 
+  // Which entries are surely still the tabs the agent opened: a tab has no id, so only those nobody could have touched since.
+  // By hand the person may have closed one and opened the same page. A computer that cannot tell vouches for none.
+  async sureSince() {
+    const idleMs = await this.driver.personIdleMs?.().catch(() => null);
+    return Number.isFinite(idleMs) ? (entry) => entry.openedAt > this.ledger.now() - idleMs : () => false;
+  }
+
   // The browser window in front, with the address and title it shows.
   async front() {
     if (!this.canSee) return null;
@@ -44,7 +51,7 @@ export class Tidy {
   // Goes back to the agent's own tab when it is the one in front on this site: the address is typed in its bar.
   async goBack(url, check) {
     const at = await this.entryInFront();
-    if (!at || !sameSite(at.entry.url, url) || at.entry.hasTyped || at.entry.isKept || at.entry.isAsked || at.entry.isDoubtful) return false;
+    if (!at || !sameSite(at.entry.url, url) || at.entry.hasTyped || at.entry.isKept || at.entry.isAsked || at.entry.isDoubtful || !(await this.sureSince())(at.entry)) return false;
     check();
     await this.driver.press(this.chord("l"));
     check();
@@ -70,25 +77,31 @@ export class Tidy {
     return null;
   }
 
-  async opened(url, before) {
+  // since: when the opening began, so that a hand on the computer meanwhile counts too.
+  async opened(url, before, since) {
     const shown = await this.settled((front) => sameSite(front.url, url) || front.url !== before?.url);
     if (!shown) return;
-    // The page asked for was already in front: it may be the person's tab, or a twin of it.
-    const wasInFront = Boolean(before) && (before.url === shown.url || before.url === new URL(url).href);
-    // Another site than asked (a sign-in redirect) is still the new page; an address the browser already showed is not.
-    if (!sameSite(shown.url, url) && (await this.mine()).some((entry) => isSamePage(entry, shown))) return;
-    await this.ledger.opened({ agentId: this.agentId, kind: "page", browser: shown.window.appId || shown.window.app, url: shown.url, title: shown.title, isDoubtful: wasInFront || !await this.isOnlyTab(shown.title) });
+    const browser = shown.window.appId || shown.window.app;
+    const isSure = await this.sureSince();
+    const own = (await this.mine()).filter((entry) => entry.kind === "page" && entry.browser === browser && !entry.isDoubtful && isSure(entry));
+    // The page asked for was already in front, and not as the agent's own: it may be the person's tab.
+    const wasInFront = Boolean(before) && (before.url === shown.url || before.url === new URL(url).href) && !own.some((entry) => isSamePage(entry, before));
+    // Another window already showing it is not the agent's to tell apart.
+    const isElsewhere = (await this.driver.chromeWindows()).some((window) => !window.active && window.url === shown.url);
+    // One tab of this title beside the agent's own: the one just opened. None or more, or a list read in part, proves nothing.
+    const tabs = await this.tabsTitled(shown.title);
+    const isNewOne = tabs !== null && tabs - own.filter((entry) => plainTitle(entry.title) === plainTitle(shown.title)).length === 1;
+    await this.ledger.opened({ agentId: this.agentId, kind: "page", browser, url: shown.url, title: shown.title, openedAt: since, isDoubtful: wasInFront || isElsewhere || !isNewOne });
   }
 
-  // Two tabs under one title cannot be told apart at `done`. A list that shows none, or was read in part, proves nothing.
-  async isOnlyTab(title) {
+  // How many tabs of the window in front go by this title; null when the list cannot be read to its end.
+  async tabsTitled(title) {
     const page = await this.driver.readPage?.().catch(() => null);
-    if (!page || page.isPartial) return false;
+    if (!page || page.isPartial) return null;
     const wanted = plainTitle(title);
     // A Mac lists a tab as a radio button; Chrome may add its state after the title.
-    const tabs = (page.controls || []).filter((control) => (control.tag === "tab" || control.type === "radio")
-      && (plainTitle(control.label) === wanted || plainTitle(control.label).startsWith(`${wanted} - `)));
-    return tabs.length === 1;
+    return (page.controls || []).filter((control) => (control.tag === "tab" || control.type === "radio")
+      && (plainTitle(control.label) === wanted || plainTitle(control.label).startsWith(`${wanted} - `))).length;
   }
 
   // A link or an Enter in the agent's own page: the tab keeps being its own under its new address.
@@ -96,7 +109,7 @@ export class Tidy {
     if (action.type === "click" && this.session.lastPressPoint && this.session.lastPressPoint.y - at.front.window.y < CHROME_BARS_PX) return;
     await pause(this.lookMs);
     const front = await this.front();
-    if (!front || front.window.id !== at.front.window.id || !sameSite(front.url, at.entry.url)) return;
+    if (!front || front.window.id !== at.front.window.id || !sameSite(front.url, at.entry.url) || !(await this.sureSince())(at.entry)) return;
     await this.ledger.update(at.entry.id, { url: front.url, title: front.title });
   }
 
@@ -194,7 +207,11 @@ export class Tidy {
         const seen = await this.driver.readDocument().catch(() => null);
         const entry = seen && pages.find((one) => left.has(one.id) && one.url === seen.url);
         if (!entry) break;
-        const reason = keepReason(entry, seen);
+        // Asked again before each one: a hand on the computer can come at any time.
+        const isSure = await this.sureSince();
+        const twins = pages.filter((one) => left.has(one.id) && one.browser === entry.browser && plainTitle(one.title) === plainTitle(entry.title) && isSure(one)).length;
+        const tabs = await this.tabsTitled(seen.title);
+        const reason = keepReason(entry, seen) || (!isSure(entry) ? "touched" : tabs === null || tabs > twins ? "twin" : null);
         if (reason) { left.set(entry.id, reason); break; }
         await this.session.assertNotDenied();
         check();
@@ -202,7 +219,9 @@ export class Tidy {
         await this.driver.press(this.chord("w"));
         await pause(this.settleMs);
         const after = await this.front().catch(() => null);
-        if (after?.window.id === id && isSamePage(entry, after)) {
+        // A twin of the agent's own can show next: only the count says whether this one left.
+        const remaining = after?.window.id === id && isSamePage(entry, after) ? await this.tabsTitled(seen.title) : 0;
+        if (remaining === null || remaining >= tabs && tabs > 0) {
           // Still there: the page asked to stay. Escape answers "stay".
           check();
           await this.driver.press("Escape");
