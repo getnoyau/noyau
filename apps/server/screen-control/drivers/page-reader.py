@@ -458,6 +458,9 @@ def read_page(title=None, wanted=None):
                     item = {"tag": tag, "type": kind, "label": label[:120], "x": box.x + box.width // 2, "y": box.y + box.height // 2, "width": box.width, "height": box.height}
                     if name in ("CHECK_BOX", "RADIO_BUTTON", "TOGGLE_BUTTON"):
                         item["checked"] = has(node, Atspi.StateType.CHECKED)
+                    # As a Mac says it: tidying walks a window's tabs only when it knows which one to come back to.
+                    if name == "PAGE_TAB":
+                        item["checked"] = has(node, Atspi.StateType.SELECTED)
                     if name == "LINK" and has_own_lists:
                         item["href"] = link_url(node)
                     if tag == "menuitem" and is_in_open_menu(node):

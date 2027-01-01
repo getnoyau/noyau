@@ -1,0 +1,6 @@
+{
+  "kind": "patch",
+  "en": [
+    "On Linux, tidying now also closes the agent's tabs that are behind the one in front."
+  ]
+}
