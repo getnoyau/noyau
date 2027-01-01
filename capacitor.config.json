@@ -5,7 +5,8 @@
   "bundledWebRuntime": false,
   "backgroundColor": "#0a0d0c",
   "android": {
-    "path": "apps/mobile/android"
+    "path": "apps/mobile/android",
+    "minWebViewVersion": 107
   },
   "ios": {
     "path": "apps/mobile/ios"
