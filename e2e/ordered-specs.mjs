@@ -12,7 +12,7 @@ export const ORDERED_SPECS = [
   "remote-control-button", "sandbox-file-upload", "service-worker-offline", "session-changes", "site-capture", "site", "skill-rights", "skills-manager",
   "stable-loading", "stable-nav", "storage-maintenance", "stuck-browser-storage", "subscription-shares", "subscriptions-host-plan", "subscriptions",
   "systems", "terminal-view", "thread-pins-shared", "todo-phone", "todo-render-steps", "todo-table-server", "todo-unreachable", "useful-comments",
-  "vault-previous-values", "voice-agenda", "voice-assistant", "voice-commands", "voice-computer", "voice-delegate", "voice-intents",
+  "vault-previous-values", "vault-stay", "voice-agenda", "voice-assistant", "voice-commands", "voice-computer", "voice-delegate", "voice-intents",
   "voice-plugin-declared", "voice-plugin-pages", "voice-propose", "voice-speech", "voice-two-windows",
 ].map((name) => `${name}.spec.mjs`);
 
