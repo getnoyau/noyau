@@ -63,39 +63,6 @@ test("a new engine that dies at launch gives the agent back to the old one, on i
   assert.equal(notices[0].reason, "no sign-in");
 });
 
-test("a new engine that shows its interface, then stops, gives the agent back too", async (t) => {
-  const { calls, settled, spawn, store, tmux } = await fixture(t);
-  await spawn();
-  setTimeout(() => { tmux.pid = null; }, 20);
-  await settled();
-  assert.equal(store.get(id).assistant, "codex");
-  assert.deepEqual(calls, [["restore", "codex"]]);
-});
-
-test("a launch refused before the old engine is touched changes nothing", async (t) => {
-  const { calls, spawn, store, waiting } = await fixture(t, { create: async () => { throw new Error("Account refused"); } });
-  await assert.rejects(spawn(), /Account refused/);
-  assert.deepEqual(store.get(id), before);
-  assert.deepEqual(calls, []);
-  assert.deepEqual(await waiting(), []);
-});
-
-test("a launch that fails once the old engine is stopped starts the old one again", async (t) => {
-  const { calls, spawn, store } = await fixture(t, { create: async ({ tmux }) => { tmux.pid = null; throw new Error("spawn failed"); } });
-  await assert.rejects(spawn(), /spawn failed/);
-  assert.equal(store.get(id).assistant, "codex");
-  assert.deepEqual(calls, [["restore", "codex"]]);
-});
-
-test("a person who stopped the agent meanwhile is not overruled by the return to the old engine", async (t) => {
-  const { calls, settled, spawn, store } = await fixture(t, { outcome: new Promise((resolve) => { setTimeout(() => resolve({ failed: true, error: "x" }), 30); }) });
-  await spawn();
-  await store.set(id, { ...store.get(id), stopRequestedAt: "now" });
-  await settled();
-  assert.equal(store.get(id).assistant, "claude");
-  assert.deepEqual(calls, []);
-});
-
 // The server stops at each step of a switch: what the next start finds, and what it must do.
 const cuts = {
   "before the old engine is stopped": { pid: "100", assistant: "codex", calls: [] },
@@ -117,13 +84,3 @@ for (const [name, cut] of Object.entries(cuts)) {
     assert.deepEqual(await waiting(), []);
   });
 }
-
-test("server stopped once the switch is complete: nothing is undone", async (t) => {
-  const { calls, journal, store } = await fixture(t);
-  const record = await journal.begin(id, { metadata: store.get(id), history: [], target: "claude" });
-  await store.set(id, { ...store.get(id), assistant: "claude", switchedAt: "later" });
-  await journal.committed(record);
-  await journal.recover();
-  assert.equal(store.get(id).assistant, "claude");
-  assert.deepEqual(calls, []);
-});

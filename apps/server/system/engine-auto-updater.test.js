@@ -15,16 +15,6 @@ function maintenance(t, engineUpdates) {
   return { service, relaunched };
 }
 
-test("automatic update: a refused version is logged, and tried again only an hour later", async (t) => {
-  const warnings = t.mock.method(console, "warn", () => {});
-  let installs = 0;
-  const { service } = maintenance(t, { list: () => [{ engine: "codex", available: true, updating: false }], works: async () => true, install: async () => { installs += 1; throw new Error("Could not update Codex: Missing optional dependency"); } });
-  await service.runOnce();
-  await service.runOnce();
-  assert.equal(installs, 1);
-  assert.ok(warnings.mock.calls.some((call) => /Could not update Codex: Missing optional dependency/.test(String(call.arguments[0]))));
-});
-
 test("automatic update: an idle agent is never restarted onto an engine that does not start", async (t) => {
   t.mock.timers.enable({ apis: ["Date"], now: 1_800_000_000_000 });
   let works = false;

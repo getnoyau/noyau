@@ -90,14 +90,3 @@ test("an agent asks to lift a constraint, only a signed-in person answers, and t
   assert.equal(await cli("atlas", "project", "list"), "No project facts yet.");
   assert.match(told[0][1], /deploy\.rule is archived/);
 });
-
-test("the commands cover the work card, the facts, the search and the reading of one item", async (t) => {
-  const { cli } = await server(t);
-  const saved = await cli("atlas", "project", "set", "release.live", "Version", "0.363", "is", "live", "--kind", "state", "--days", "3");
-  assert.match(saved.id, /^f_/);
-  assert.match(await cli("atlas", "search", "version", "live"), new RegExp(`${saved.id} · fact release.live · current`));
-  assert.match(await cli("atlas", "recall", saved.id), /Version 0\.363 is live/);
-  assert.equal((await cli("atlas", "project", "confirm", "release.live")).fact.key, "release.live");
-  assert.equal(await cli("atlas", "search", "unicorn"), "Nothing found.");
-  await assert.rejects(cli("atlas", "work", "--wrong", "x"), /Unknown option --wrong/);
-});

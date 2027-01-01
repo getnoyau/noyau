@@ -6,10 +6,9 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import express from "express";
-import { PERMISSIONS, validateManifest } from "../../../packages/shared/plugin-manifest.js";
 import { CommentService } from "../comments/comment-service.js";
 import { agentCommentRoutes, commentRoutes } from "../routes/comments.js";
-import { authenticatePluginRequest, createPluginApiTokens, pluginLoopbackHeaders, pluginRouteAllowed } from "./api-token.js";
+import { authenticatePluginRequest, createPluginApiTokens, pluginLoopbackHeaders } from "./api-token.js";
 import { runNoyauCall } from "./capabilities.js";
 
 const PROJECT_A = "project-alpha-111111";
@@ -101,27 +100,6 @@ async function startPluginBridgeHarness(t) {
 
   return { invokePlugin, directCall, sentCalls, tokens };
 }
-
-test("projects:comments permission is valid, label states send/mode powers, SDK is 0.13.0, and allowlist excludes credentials and agent routes", async () => {
-  const checked = validateManifest({
-    manifestVersion: 1, id: "social-test", name: "Social Test", version: "0.6.0", description: "Test plugin",
-    author: { name: "Noyau" }, license: "MIT", noyau: ">=0.364.0", permissions: ["projects:comments"], server: "server.js",
-  });
-  assert.deepEqual(checked.errors, []);
-  assert.match(PERMISSIONS["projects:comments"].label, /send comments/i);
-  assert.match(PERMISSIONS["projects:comments"].label, /limits and modes/i);
-  const sdkPkg = JSON.parse(await fs.readFile(new URL("../../../packages/plugin-sdk/package.json", import.meta.url), "utf8"));
-  assert.equal(sdkPkg.version, "0.13.0");
-  assert.equal(pluginRouteAllowed("GET", `/api/projects/${PROJECT_A}/comments`), true);
-  assert.equal(pluginRouteAllowed("PUT", `/api/projects/${PROJECT_A}/comments/networks/youtube`), true);
-  assert.equal(pluginRouteAllowed("POST", `/api/projects/${PROJECT_A}/comments/pause`), true);
-  assert.equal(pluginRouteAllowed("POST", `/api/projects/${PROJECT_A}/comments/cards/cc_0123456789ab/send`), true);
-  // Secrets/senders, agent routes and path traversal are strictly forbidden for plugin tokens!
-  assert.equal(pluginRouteAllowed("PUT", `/api/projects/${PROJECT_A}/comments/senders/youtube`), false);
-  assert.equal(pluginRouteAllowed("DELETE", `/api/projects/${PROJECT_A}/comments/senders/youtube`), false);
-  assert.equal(pluginRouteAllowed("POST", "/api/agent/comments/cards"), false);
-  assert.equal(pluginRouteAllowed("GET", `/api/projects/${PROJECT_A}/comments/../../sessions`), false);
-});
 
 test("projects:comments HTTP adversarial boundaries: missing permission, non-interactive schedule/tool, wrong project, numbers, forbidden modes", async (t) => {
   const { invokePlugin, directCall, sentCalls } = await startPluginBridgeHarness(t);

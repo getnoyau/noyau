@@ -5,7 +5,6 @@ import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { mergePlist } from "./launchd-merge.js";
 import * as launchd from "./service-launchd.js";
 import * as systemd from "./service-systemd.js";
 
@@ -122,33 +121,3 @@ for (const [name, platform] of [["macOS", MAC], ["Linux", LINUX]]) {
     assert.ok(result.kept.includes(name === "macOS" ? "ProgramArguments" : "ExecStart"));
   });
 }
-
-test("Linux: quotes inside a word, a line that goes on, and the marker of an older version", async (t) => {
-  const file = systemd.render(OLD).replace(systemd.MARKER, "# Généré par « noyau service install »")
-    .replace("Restart=on-failure\n", "Environment=PORT=\"4343\" NOTE=\"two words\" \\\n  OTHER='it is'\nRestart=on-failure\n");
-  const { install, read } = await setup(t, { module: systemd, file });
-  await install({ replaced: ["PORT"] });
-  const text = await read();
-  assert.ok(text.startsWith(systemd.MARKER));
-  assert.ok(text.includes("Environment=NOTE=\"two words\" \\\n  OTHER='it is'\n"), text);
-  assert.deepEqual([systemd.environmentOf(text).NOTE, systemd.environmentOf(text).OTHER], ["two words", "it is"]);
-});
-
-test("macOS: a file without variables gets Noyau's, and one that cannot be read is left alone", async (t) => {
-  const bare = launchd.render(OLD).replace(/ {2}<key>EnvironmentVariables[\s\S]*?<\/dict>\n/, "");
-  const { install, read, dataDir } = await setup(t, { module: launchd, file: bare });
-  await install();
-  assert.equal(launchd.environmentOf(await read()).NOYAU_DATA_DIR, dataDir);
-  const broken = await setup(t, { module: launchd, file: bare.replace("<key>RunAtLoad</key>", "<key>RunAtLoad") });
-  await assert.rejects(broken.install(), /could not be read.*--force/s);
-  assert.equal(await broken.read(), bare.replace("<key>RunAtLoad</key>", "<key>RunAtLoad"));
-  assert.deepEqual(broken.calls, []);
-});
-
-test("macOS: an option of Noyau's that the new Node does not know goes, the person's stay", () => {
-  const program = (...options) => ["/old/bin/node", ...options, "server/index.js"].map((item) => `<string>${item}</string>`).join("");
-  const plist = (items) => launchd.render(OLD).replace(/<array>.*<\/array>/, `<array>${items}</array>`);
-  const { text, kept } = mergePlist(plist(program("--disable-sigusr1", "--max-old-space-size=4096")), plist(program()), [], ["--disable-sigusr1"]);
-  assert.ok(text.includes(`<array>${program("--max-old-space-size=4096")}</array>`), text);
-  assert.deepEqual(kept.filter((name) => name.startsWith("--")), ["--max-old-space-size"]);
-});

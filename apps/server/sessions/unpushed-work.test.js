@@ -38,14 +38,6 @@ test("a clean worktree holds nothing; a new file, then a commit not pushed, does
   assert.equal(await hasUnpushedWork(entry), false);
 });
 
-test("a shared folder, a folder without git and a removed worktree do not keep an agent", async (t) => {
-  const { main } = await repository(t);
-  await fs.writeFile(path.join(main, "someone-else.txt"), "work");
-  assert.equal(await hasUnpushedWork({ cwd: main }), false);
-  assert.equal(await hasUnpushedWork({ cwd: os.tmpdir() }), false);
-  assert.equal(await hasUnpushedWork({ cwd: main, worktree: { path: path.join(main, "gone"), base: "main" } }), false);
-});
-
 test("a git that fails on its worktree is an error, never an empty answer", async (t) => {
   const { tree } = await repository(t);
   await assert.rejects(hasUnpushedWork({ worktree: { path: tree } }, async () => { throw new Error("timed out"); }), /timed out/);

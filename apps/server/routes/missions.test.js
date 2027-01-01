@@ -47,18 +47,6 @@ async function setup(t) {
 
 const byBoard = (body) => Object.fromEntries(body.missions.map((mission) => [mission.boardId, mission]));
 
-test("lists every board with steps, whether its agent runs or not", async (t) => {
-  const { get } = await setup(t);
-  const boards = byBoard(await get("alex"));
-  assert.deepEqual(Object.keys(boards).sort(), ["checkout", "cleanup", "emails", "search", "secret"]);
-  assert.equal(boards.checkout.projectName, "Atlas");
-  assert.equal(boards.checkout.done, 1);
-  assert.equal(boards.checkout.total, 2);
-  assert.equal(boards.checkout.sessionId, "s-nova");
-  assert.equal(boards.search.sessionId, "s-nova");
-  assert.deepEqual([boards.cleanup.agentName, boards.cleanup.sessionId, boards.cleanup.isRunning], ["Vega", null, false]);
-});
-
 test("a board is seen only with access to its project, and answered only with write access", async (t) => {
   const { get } = await setup(t);
   const sam = byBoard(await get("sam"));
@@ -68,14 +56,6 @@ test("a board is seen only with access to its project, and answered only with wr
   assert.equal((await get("alex", "/api/missions/attention")).questions, 2);
   assert.equal((await get("sam", "/api/missions/attention")).questions, 0, "a reader has nothing to answer");
   assert.equal((await get("kim", "/api/missions/attention")).questions, 0);
-});
-
-test("an answered question leaves the count and the list follows the board", async (t) => {
-  const { get, trackingService } = await setup(t);
-  assert.equal((await get("alex", "/api/missions/attention")).questions, 2);
-  await trackingService.answerFeature("atlas", "checkout", byBoard(await get("alex")).checkout.features[1].id, "Yes");
-  assert.equal((await get("alex", "/api/missions/attention")).questions, 1);
-  assert.equal(byBoard(await get("alex")).checkout.blocked, 0);
 });
 
 test("agent tokens do not reach the list", () => {

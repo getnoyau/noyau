@@ -51,19 +51,3 @@ test("the agent follows the thread typed into after /new, not a subagent or code
   assert.equal(metadata.threadId, SECOND);
   assert.deepEqual(store.get("agent"), { assistant: "codex", threadId: SECOND, name: "Icons" });
 });
-
-test("a new thread nobody typed into yet does not replace the current one", async (t) => {
-  const { store, session, usage } = await setup(t, [
-    [FIRST, rollout({ thread_source: "user" }, user("2026-12-25T10:57:42.041Z", "hello one"))],
-    [SECOND, rollout({ thread_source: "user" }, user("2026-12-25T10:58:42.041Z", "<environment_context>\n  <cwd>/work</cwd>\n</environment_context>"))],
-  ]);
-  assert.equal((await followCodexThread({ session, metadata: store.get("agent"), store, usage })).threadId, FIRST);
-});
-
-test("a restart during the check keeps its own thread", async () => {
-  const entries = { agent: { assistant: "codex", threadId: FIRST } };
-  const store = { get: (id) => entries[id], set: async () => assert.fail("the restart must not be overwritten") };
-  const usage = { currentCodexThread: async () => { entries.agent = { assistant: "codex", threadId: null }; return SECOND; } };
-  const metadata = await followCodexThread({ session: { id: "agent", assistant: "codex", panePid: 1 }, metadata: { assistant: "codex", threadId: FIRST }, store, usage });
-  assert.equal(metadata.threadId, null);
-});

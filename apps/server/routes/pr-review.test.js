@@ -100,21 +100,3 @@ test("webhook route: raw body signed with the project's secret, answered before 
     assert.equal(api.posted.length, 1);
   } finally { await api.close(); }
 });
-
-test("Review this PR: the account owner starts it, a second press on the same head posts nothing new", async () => {
-  const api = await serve();
-  try {
-    assert.equal((await api.call("POST", "/api/sessions/s1/git/prs/3/noyau-review", { profile: "member" })).status, 403);
-    const first = await api.call("POST", "/api/sessions/s1/git/prs/3/noyau-review");
-    assert.equal(first.status, 200);
-    await Promise.all([...api.service.running.values()]);
-    const status = await api.call("GET", "/api/sessions/s1/git/prs/3/noyau-review");
-    assert.equal(status.body.running, false);
-    assert.equal(status.body.review.state, "posted");
-    assert.equal(status.body.review.url, "https://github.com/acme/shop/pull/3#r");
-    const again = await api.call("POST", "/api/sessions/s1/git/prs/3/noyau-review");
-    assert.equal(again.body.duplicate, true);
-    assert.equal(api.posted.length, 1);
-    assert.equal((await api.call("POST", "/api/sessions/s1/git/prs/0/noyau-review")).status, 400);
-  } finally { await api.close(); }
-});

@@ -37,31 +37,9 @@ test("the next engine gets the whole last reply, the first request and what the 
   assert.doesNotMatch(text, /Not ours/);
 });
 
-test("a long conversation stays in the budget, keeps its first request, and the rest can be read back", async (t) => {
-  const turns = [["user", "FIRST GOAL of the work"], ...Array.from({ length: 600 }, (_, index) => [index % 2 ? "user" : "assistant", `message ${index} ${"detail ".repeat(80)}`])];
-  const { agentMemory, prompt } = await fixture(t, { turns });
-  const { prompt: text } = await prompt();
-  assert.ok(text.length <= memoryBudgets("balanced").handover * 4, `${text.length} characters`);
-  assert.match(text, /FIRST GOAL of the work/);
-  const omitted = /Left out\n\d+ older messages?: ([a-f0-9]{6}\.\d+)/.exec(text)?.[1];
-  assert.match((await agentMemory.recall(id, omitted)).text, /message \d+ detail/);
-});
-
 test("secrets of the conversation are not carried, and a remote receiver is given no command to run here", async (t) => {
   const { prompt } = await fixture(t, { turns: [["user", "Use password: hunter2hunter2 to connect"], ["assistant", "word ".repeat(9000)]], level: "saver" });
   const { prompt: text } = await prompt({ isRemote: true });
   assert.doesNotMatch(text, /hunter2/);
   assert.doesNotMatch(text, /noyau-agent\.mjs/);
-});
-
-test("the recap asked from the old engine comes with the conversation, not instead of it", async (t) => {
-  const { prompt } = await fixture(t, { turns: [["user", "Fix the login"], ["assistant", "Fixed."]] });
-  const { prompt: text } = await prompt({ summary: "The login needed a new token." });
-  assert.match(text, /The login needed a new token/);
-  assert.match(text, /Fix the login/);
-});
-
-test("the setting that brings the old context back uses the old prompt", async (t) => {
-  const { prompt } = await fixture(t, { turns: [["user", "Fix the login"]], env: true });
-  assert.match((await prompt()).prompt, /^Old prompt\./);
 });

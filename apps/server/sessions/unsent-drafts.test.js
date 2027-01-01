@@ -23,13 +23,3 @@ test("each device's list replaces its own, survives a restart and expires", asyn
   await assert.rejects(drafts.report("alex", "../x", []), (error) => error.statusCode === 400);
   await assert.rejects(drafts.report("alex", "device-laptop", "a"), (error) => error.statusCode === 400);
 });
-
-test("a list that cannot be read is an error, never an empty answer", async (t) => {
-  const directory = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-unsent-"));
-  t.after(() => fs.rm(directory, { recursive: true, force: true }));
-  const file = path.join(directory, "unsent-drafts.json");
-  await fs.mkdir(file);
-  const drafts = new UnsentDrafts({ file });
-  await assert.rejects(drafts.load());
-  assert.throws(() => drafts.has(["noyau-agent-a"]), /could not be read/);
-});

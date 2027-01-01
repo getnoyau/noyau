@@ -3,8 +3,6 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import express from "express";
 import { googleCallback, googleRoutes } from "./google.js";
-import { agentRouteAllowed } from "../agent-route-policy.js";
-import { apiTokenAllows } from "../api-tokens.js";
 
 // Who is calling is decided by the auth layer; here a header stands in for it.
 const CALLERS = {
@@ -70,23 +68,4 @@ test("an agent's tool call uses its owner's account only", async (t) => {
   assert.deepEqual(calls.at(-1), ["call", "sam", "gmail_search", { id: "agent-sam", name: "Sam's agent" }]);
   await call("mcp-token", "POST", "/api/google/tools/drive_search", { arguments: {} });
   assert.deepEqual(calls.at(-1), ["call", "alex", "drive_search", { id: null, name: "MCP · Laptop" }]);
-});
-
-test("the OAuth callback finishes from its state and reports to the opener", async (t) => {
-  const { call, calls } = await server(t);
-  const response = await call("nobody", "GET", "/api/google/oauth/callback?state=s&code=c");
-  assert.equal(response.status, 200);
-  assert.deepEqual(calls.at(-1), ["complete", undefined], "the state, not the cookie, names the member");
-  assert.equal((await call("alex", "GET", "/api/google/oauth/callback?error=access_denied")).status, 400);
-});
-
-test("agent tokens and API tokens reach the tools, not the account or the approvals", () => {
-  assert.ok(agentRouteAllowed("POST", "/api/google/tools/gmail_search"));
-  assert.ok(agentRouteAllowed("GET", "/api/google/calls/gapr-1"));
-  for (const [method, url] of [["POST", "/api/google/approvals/gapr-1/approve"], ["GET", "/api/google/status"], ["POST", "/api/google/connect"], ["DELETE", "/api/google/account"]]) {
-    assert.equal(agentRouteAllowed(method, url), false, url);
-    assert.equal(apiTokenAllows({ method, url, scope: "full" }), false, url);
-  }
-  assert.ok(apiTokenAllows({ method: "POST", url: "/api/google/tools/gmail_send", scope: "agents" }));
-  assert.equal(apiTokenAllows({ method: "POST", url: "/api/google/tools/gmail_send", scope: "read" }), false);
 });

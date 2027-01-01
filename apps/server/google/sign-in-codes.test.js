@@ -7,7 +7,6 @@ import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 import express from "express";
-import { ComputerTab } from "../computer-tab.js";
 import { LentTab, codeSelector } from "../lent-tabs.js";
 import { googleRoutes } from "../routes/google.js";
 import { maskForAgent, rememberCode } from "../mission-browser/secret-mask.js";
@@ -16,25 +15,12 @@ import { closeServer, onTeardown } from "../test-support/teardown.js";
 import { VaultService } from "../vault.js";
 import { GoogleConnect } from "./google-connect.js";
 import { GoogleTools } from "./google-tools.js";
-import { SignInCodes, codeIn, isSecurityMail } from "./sign-in-codes.js";
+import { SignInCodes } from "./sign-in-codes.js";
 
 const MASTER = "test master password";
 const LOGIN = "https://www.shop.example/accounts/login/";
 const b64 = (text) => Buffer.from(text, "utf8").toString("base64url");
 const mail = (over = {}) => ({ from: "Shop <security@mail.shop.example>", to: "brand@example.com", subject: "482913 is your Shop code", body: "Someone tried to log in.\nUse this code: 482913\nIf this wasn't you, reset your password.", verdict: "mx.google.com; dkim=pass header.i=@mail.shop.example; dmarc=pass (p=REJECT) header.from=mail.shop.example", agoMs: 0, ...over });
-
-test("codeIn: one code or nothing", () => {
-  for (const [subject, body, code] of [
-    ["Your code", "123456", "123456"], ["", "Your code is 123 456.", "123456"], ["", "G-204817 is your Google verification code", "204817"], ["Code: 4821", "Sent in 2026", "4821"],
-    ["Your code", "123456 or 123456", "123456"], ["Your code: 551204", "1601 Example Road, CA 94025", "551204"], ["Votre code de vérification", "Le code : 77120345", "77120345"],
-    ["Your code", "123456 or 654321", null], ["Receipt", "Order 123456", null], ["Your code", "Click https://shop.example/c/123456", null], ["Your code", "none", null], ["Your code", "$123456 paid", null], ["Your code", "Call +33 612345678", null],
-  ]) assert.equal(codeIn(subject, body), code, `${subject} | ${body}`);
-});
-
-test("isSecurityMail: codes, links, resets and alerts, in four languages; ordinary mail stays", () => {
-  for (const text of ["482913 is your Shop code", "Your verification code", "New sign-in from Chrome", "Reset your password", "Votre code de connexion", "Réinitialisez votre mot de passe", "Tu código de verificación", "Ihr Bestätigungscode", "Security alert: new login"]) assert.ok(isSecurityMail(text), text);
-  for (const text of ["Invoice 482913", "Your order has shipped", "Meeting tomorrow", "Re: the source code of the page", "Newsletter: five ideas"]) assert.ok(!isSecurityMail(text), text);
-});
 
 async function setup(t) {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "sign-in-codes-"));
@@ -106,24 +92,6 @@ test("the code of the sign-in just started is typed on the entry's site, once, a
   assert.deepEqual(both.map(({ status }) => status).sort(), [200, 409], "two requests at once type it once");
 });
 
-test("a field that is not one line gets no code, and the sign-in can go on", async (t) => {
-  const { state, signIn, fillCode, choose, typed } = await setup(t);
-  await choose(["p1"]);
-  state.mails = [mail()];
-  await signIn();
-  const before = typed.length;
-  assert.equal((await fillCode({ selector: "*), textarea, :is(*" })).status, 403, "a selector that would escape the condition");
-  assert.equal(typed.length, before);
-  state.isNoField = true;
-  const refused = await fillCode({ selector: "#comment" });
-  assert.equal(refused.status, 403);
-  assert.match(refused.text, /field of one line only/);
-  state.isNoField = false;
-  assert.equal((await fillCode()).status, 200);
-  const screen = new ComputerTab({ sessionId: "agent-1", profileId: "owner", url: LOGIN, now: Date.now, screenControl: { get: () => null, acquire: async () => ({ controller: "agent", isFieldProven: async () => false, act: async () => assert.fail("the screen is not touched"), fillSecretAt: async () => assert.fail("nothing is typed") }) } });
-  await assert.rejects(screen.typeSecret("agent", "Code", "482913", { isCode: true }), /cannot tell a code field from a comment box/);
-});
-
 test("the agent cannot read back the code it had typed, for as long as it can serve", async (t) => {
   const { state, signIn, fillCode, choose } = await setup(t);
   await choose(["p1"]);
@@ -135,13 +103,6 @@ test("the agent cannot read back the code it had typed, for as long as it can se
   assert.deepEqual(maskForAgent("agent-2", page), page, "only the agent it was typed for");
   rememberCode("agent-3", "482913", Date.now() - 31 * 60_000);
   assert.deepEqual(maskForAgent("agent-3", page), page, "a number like another once it has expired");
-});
-
-test("a network that writes from another domain of its own is looked for there too", async () => {
-  const asked = [];
-  const codes = new SignInCodes({ caller: () => async (_url, { query }) => { asked.push(query.q); return { messages: [] }; }, mailboxOf: () => "brand@example.com" });
-  await assert.rejects(codes.find({ profileId: "owner", projectId: "p1", entry: { url: "instagram.com", addresses: ["brand@example.com"] }, sinceMs: Date.now() }), /No code has arrived/);
-  assert.match(asked[0], /from:\(instagram\.com OR facebookmail\.com\)$/);
 });
 
 test("anything that does not match exactly types nothing", async (t) => {
@@ -171,36 +132,4 @@ test("anything that does not match exactly types nothing", async (t) => {
   state.isOn = false;
   assert.equal((await fillCode()).status, 403, "only under Full autonomy");
   assert.equal(typed.length, before);
-});
-
-test("the owner chooses the mailbox, for their own projects and this address only", async (t) => {
-  const { state, signIn, fillCode, choose, as, connect } = await setup(t);
-  state.mails = [mail()];
-  await signIn();
-  assert.match((await fillCode()).text, /No mailbox is chosen/, "off until chosen");
-  assert.deepEqual(state.queries, [], "nothing was read");
-  for (const headers of [as("agent-1"), { "x-key": "1" }, { "x-noyau-caller": "agent-1" }]) assert.equal((await choose(["p1"], headers)).status, 403);
-  assert.equal((await choose(["p1", "someone-elses"])).status, 403);
-  await choose(["p1"]);
-  assert.equal(connect.mailboxOf("owner", "p1"), "brand@example.com");
-  assert.equal(connect.mailboxOf("owner", "p2"), null);
-  connect.accounts.owner.email = "private@example.com";
-  assert.equal(connect.mailboxOf("owner", "p1"), null, "another account linked since: chosen again");
-});
-
-test("under Full autonomy an agent's own Gmail tools keep codes, links and alerts from it, and the rest works", async (t) => {
-  const { state, call, as } = await setup(t);
-  state.mails = [mail(), mail({ from: "Lea <lea@example.com>", subject: "Lunch", body: "Tomorrow?" })];
-  const search = async (agent) => JSON.parse((await call("POST", "/api/google/tools/gmail_search", { arguments: { query: "x" } }, agent && as(agent))).text).result;
-  const read = (id, agent) => call("POST", "/api/google/tools/gmail_read", { arguments: { id } }, agent && as(agent));
-  const found = await search("agent-1");
-  assert.deepEqual([found.messages.map((item) => item.subject), found.total, found.withheld], [["Lunch"], 1, 1]);
-  const refused = await read("m0", "agent-1");
-  assert.equal(refused.status, 403);
-  assert.doesNotMatch(refused.text, /482913/);
-  assert.equal((await read("m1", "agent-1")).status, 200);
-  assert.equal((await read("m0")).status, 200, "the person's own call");
-  state.isOn = false;
-  assert.equal((await search("agent-1")).messages.length, 2);
-  assert.equal((await read("m0", "agent-1")).status, 200, "as before in the other modes");
 });

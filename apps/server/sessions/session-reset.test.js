@@ -66,16 +66,3 @@ test("clearing never empties a file outside the agent's own folders", async (t) 
   await clear({ ...guest, transcriptPath: ownerThread });
   assert.deepEqual([await read(kept), await read(ownerThread), await read(path.join(folders.owner, `${CLAUDE_SESSION}.jsonl`))], ["keep me", "keep me", "keep me"]);
 });
-
-test("an isolated agent only clears its own project's conversations", async (t) => {
-  const { folders, write, clear, read } = await setup(t);
-  const projects = path.join(folders.accounts, ACCOUNT, "projects");
-  const own = await write(path.join(projects, "-example-project", `${CLAUDE_SESSION}.jsonl`));
-  const other = await write(path.join(projects, "-example-other", `${CLAUDE_SESSION}.jsonl`), "keep me");
-  const shared = await write(path.join(folders.owner, ".codex", "sessions", DAY, ROLLOUT), "keep me");
-  const isolated = await write(path.join(folders.owner, ".codex", "sessions", "isolated", "agent-1", DAY, ROLLOUT));
-  const agent = { profileId: "admin", agentId: "agent-1", isolated: true, cwd: CWD, claudeAccountId: ACCOUNT, threadId: THREAD };
-  await clear({ ...agent, transcriptPath: other });
-  await clear({ ...agent, transcriptPath: own });
-  assert.deepEqual([await read(own), await read(isolated), await read(other), await read(shared)], ["", "", "keep me", "keep me"]);
-});

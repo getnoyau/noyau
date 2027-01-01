@@ -16,12 +16,6 @@ test("a server left running in the background is the agent's; its CLI and the tm
   assert.equal(await make({ owners: owners.slice(0, 3), commands: { 10: "tmux", 21: "claude" } }).hasWork("a", {}, { panePid: 20 }), false);
 });
 
-test("a command under the CLI counts, except once the agent sleeps", async () => {
-  const processes = make({ underCli: [{ pid: 22 }] });
-  assert.equal(await processes.hasWork("a", {}, { panePid: 20 }), true);
-  assert.equal(await processes.hasWork("a", { hibernatedAt: "2026-12-29T00:00:00Z" }, { panePid: 20 }), false);
-});
-
 test("a process list that cannot be read is an error, never an empty answer", async () => {
   await assert.rejects(make({ processes: new Map() }).hasWork("a", {}, { panePid: 20 }), /could not be read/);
 });

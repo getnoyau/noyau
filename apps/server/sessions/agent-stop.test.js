@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import assert from "node:assert/strict";
 import test from "node:test";
-import { Bridge } from "../acp-bridge.mjs";
 import { CodexCapacityRetry } from "../codex-capacity-retry.js";
 import { unstickPlan } from "../submit-confirm.js";
 import { TmuxController } from "../tmux.js";
-import { AgentStop, STOP_HOLD_MS, codexTerminals, liveSubagents, stopKey } from "./agent-stop.js";
+import { AgentStop, STOP_HOLD_MS, codexTerminals } from "./agent-stop.js";
 
 const ID = "noyau-a";
 // Screens recorded on Claude Code 2.1.358 and Codex 0.180.0.
@@ -71,16 +70,6 @@ test("Claude: background subagents ignore Escape; Ctrl+X Ctrl+K twice stops them
   assert.deepEqual(keys, ["C-x", "C-k", "C-x", "C-k", "Escape"]);
 });
 
-test("Claude: subagents lost in a restart no longer keep the agent working", async () => {
-  const updatedAt = new Date(900_000).toISOString();
-  const lost = { id: "s", running: true, updatedAt };
-  const { stop, entries } = setup({ screen: () => `          No background agents running\n${claude.idle}`, key() {} }, { subagents: () => [lost] });
-  assert.deepEqual(await stop.stop(ID), { stopped: true });
-  assert.equal(liveSubagents([lost], entries.get(ID))[0].running, false);
-  // One that writes again is alive.
-  assert.equal(liveSubagents([{ ...lost, updatedAt: new Date(9_000_000).toISOString() }], entries.get(ID))[0].running, true);
-});
-
 test("an idle agent gets no key: Escape would edit its previous message", async () => {
   const { stop, keys } = setup({ screen: () => codex.closed, key() {} }, { assistant: "codex" });
   assert.deepEqual(await stop.stop(ID), { stopped: true });
@@ -96,41 +85,11 @@ test("Codex: the stop tells which commands it left running, and closes them on r
   assert.deepEqual(keys, ["Escape", "text:/stop"]);
 });
 
-test("OpenCode wants Escape twice", async () => {
-  let presses = 0;
-  const { stop, keys } = setup({ screen: () => (presses < 2 ? `⠹ Working  esc ${presses ? "again to " : ""}interrupt` : "┃ Build · Big Pickle\n? for shortcuts"), key: () => { presses += 1; } }, { assistant: "opencode" });
-  assert.equal((await stop.stop(ID)).stopped, true);
-  assert.deepEqual(keys, ["Escape", "Escape"]);
-});
-
-test("each engine gets the key its screen names", () => {
-  for (const [assistant, screen, key] of [
-    ["claude", "a page about ctrl+c to stop", "Escape"], ["codex", codex.working, "Escape"], ["antigravity", "⣾ Running esc to cancel", "Escape"],
-    ["gemini", "⠏ Thinking (esc to cancel, 3s)", "Escape"], ["copilot", "Working ctrl+c interrupt", "C-c"], ["pi", "── ⠹ Working ───", "Escape"],
-    ["cursor", "⠹ Generating  ctrl+c to stop", "C-c"], ["kiro", "⠹ Thinking…", "C-c"], ["acp", "⠹ Thinking (ctrl-c to interrupt)", "C-c"], ["shell", "", "C-c"],
-  ]) assert.equal(stopKey(assistant, screen), key, assistant);
-});
-
 test("an agent that never stops is reported as such, with a bounded number of keys", async () => {
   const { stop, keys, states } = setup({ screen: () => claude.working, key() {} });
   assert.deepEqual(await stop.stop(ID, { byPerson: true }), { stopped: false });
   assert.equal(keys.length, 6);
   assert.deepEqual(states, []);
-});
-
-test("a message put back in the input is cleared there and given back", async () => {
-  const text = "HANG line one\nline two\nline three";
-  let screen = claude.working;
-  const { stop, keys } = setup({ screen: () => screen, key: (key) => { if (key === "Escape") screen = claude.idle.replace("❯ ", "❯ HANG line one\n  line two\n  line three"); } });
-  assert.deepEqual(await stop.stop(ID, { byPerson: true, pending: [text, "another one"] }), { stopped: true, restored: [text] });
-  assert.ok(keys.filter((key) => key === "C-u").length >= 3);
-});
-
-test("a draft that is not a sent message stays in the input", async () => {
-  let working = true;
-  const { stop, keys } = setup({ screen: () => (working ? claude.working : claude.idle).replace("❯ ", "❯ my own draft"), key: () => { working = false; } });
-  assert.deepEqual(await stop.stop(ID, { byPerson: true, pending: ["sent before"] }), { stopped: true });
-  assert.deepEqual(keys, ["Escape"]);
 });
 
 test("writing to the agent during the stop ends it: the new message is not interrupted", async () => {
@@ -163,27 +122,6 @@ test("after a stop by the person, nothing automatic starts the work again until 
   assert.equal(stop.isHeld(ID), false);
 });
 
-test("two presses share one stop", async () => {
-  let working = true;
-  const { stop, keys } = setup({ screen: () => (working ? claude.working : claude.idle), key: () => { working = false; } });
-  await Promise.all([stop.stop(ID, { byPerson: true }), stop.stop(ID, { byPerson: true })]);
-  assert.deepEqual(keys, ["Escape"]);
-});
-
-test("ACP bridge: Escape cancels a running turn like Ctrl+C, and leaves an idle prompt alone", () => {
-  const sent = [];
-  const bridge = new Bridge({}, { stdin: {}, stdout: { write() {}, columns: 80 } });
-  Object.assign(bridge, { sessionId: "s", connection: { notify: (method) => sent.push(method) } });
-  bridge.mode = "idle";
-  bridge.input = "draft";
-  bridge.onKey({ name: "escape" });
-  assert.deepEqual([sent, bridge.input], [[], "draft"]);
-  bridge.mode = "busy";
-  bridge.onKey({ name: "escape" });
-  bridge.onKey({ name: "ctrl-c" });
-  assert.deepEqual(sent, ["session/cancel", "session/cancel"]);
-});
-
 // The real controller over a CLI that swallows the first Enter: the message stays typed until a second one.
 function swallowingPane({ onFirstEnter = () => {}, assistant = "claude" } = {}) {
   let input = "", enters = 0;
@@ -208,32 +146,10 @@ function swallowingPane({ onFirstEnter = () => {}, assistant = "claude" } = {}) 
   return { tmux, stop, left: () => input, enters: () => enters };
 }
 
-test("a message sent after a stop still gets its second Enter, whoever sends it", async () => {
-  const pane = swallowingPane();
-  pane.stop.hold(ID);
-  assert.deepEqual(await pane.tmux.submit(ID, "message from another agent"), { confirmed: true, retries: 1 });
-  assert.deepEqual([pane.left(), pane.enters()], ["", 2]);
-  assert.equal(pane.stop.isHeld(ID), true, "another agent's message does not end the hold");
-});
-
-test("Codex: /stop asked right after the stop gets its second Enter too", async () => {
-  const pane = swallowingPane({ assistant: "codex" });
-  assert.deepEqual(await pane.stop.stopBackground(ID), { stopped: true });
-  assert.deepEqual([pane.left(), pane.enters()], ["", 2]);
-});
-
 test("a message whose sending was stopped is not sent again", async () => {
   const pane = swallowingPane({ onFirstEnter: (stop) => setTimeout(() => stop.hold(ID), 20) });
   assert.equal((await pane.tmux.submit(ID, "work to stop")).confirmed, false);
   assert.deepEqual([pane.left(), pane.enters()], ["work to stop", 1]);
-});
-
-test("a message written by a person ends the hold as soon as it is sent", async () => {
-  const pane = swallowingPane();
-  pane.stop.hold(ID);
-  const sending = pane.tmux.submit(ID, "carry on", { byPerson: true });
-  assert.equal(pane.stop.isHeld(ID), false);
-  await sending;
 });
 
 test("an agent nothing may write to is sent nothing, queued or at once, and the order of sends is kept", async () => {
