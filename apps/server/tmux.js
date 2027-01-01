@@ -256,6 +256,8 @@ export class TmuxController {
     /** @type {Map<string, number> | undefined} */ this.outputAt;
     /** @type {((id: string) => void) | null} a message reached this agent */
     this.onDelivered = null;
+    /** @type {((id: string) => void) | null} */
+    this.onLaunched = null;
     /** @type {Map<string, Promise<any>> | undefined} */ this.launches;
     /** @type {Map<string, Promise<any>> | undefined} */ this.submitQueues;
     /** @type {Map<string, Promise<any>> | undefined} */ this.automaticQueues;
@@ -1082,7 +1084,7 @@ export class TmuxController {
     const paused = pauseAtCreation(this.store, { replaceId, migratedFrom, creatorId, missionParent, screenPaused });
     if (paused) entry.screenPaused = paused;
     await this.store.set(id, entry);
-    if (assistant !== "shell" && !isCliMissing) this.watchLaunch(id, assistant);
+    if (assistant !== "shell" && !isCliMissing) { this.watchLaunch(id, assistant); this.onLaunched?.(id); }
     return { id, ...entry, managed: true };
   }
 
@@ -1587,7 +1589,8 @@ export class TmuxController {
     // Codex does not say which conversation it opened, and once stopped it can no longer be asked.
     if (metadata.assistant === "codex" && !metadata.threadId && this.findCodexThread) {
       const threadId = await this.findCodexThread(id).catch(() => null);
-      if (!threadId && metadata.workedAt) return false;
+      // `any`: this machine stops its agents whatever becomes of them.
+      if (!threadId && metadata.workedAt && !any) return false;
       if (threadId) await this.store.set(id, { ...this.store.get(id), threadId });
       metadata = this.store.get(id);
     }

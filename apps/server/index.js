@@ -119,6 +119,7 @@ import { createKeepReason } from "./sessions/agent-keep-reasons.js";
 import { AgentProcesses } from "./sessions/agent-processes.js";
 import { AgentRevival } from "./sessions/agent-revival.js";
 import { UnsentDrafts } from "./sessions/unsent-drafts.js";
+import { createCodexThreadKeeper } from "./sessions/codex-thread.js";
 import { MessageInbox } from "./sessions/message-inbox.js";
 import { inboxMaxBytes } from "./sessions/inbox-line.js";
 import { transcriptJoined } from "./sessions/transcript-joined.js";
@@ -1681,10 +1682,16 @@ async function refreshOllama() {
 if (process.env.NODE_ENV !== "test" || process.env.NOYAU_OLLAMA_PROBE === "1") void refreshOllama().catch(() => {});
 // OpenCode reads OPENCODE_CONFIG alongside its own configuration; Ollama model names use the ollama/ prefix.
 const opencodeEnvironment = () => (opencodeOllamaReady ? { OPENCODE_CONFIG: opencodeOllamaConfig } : {});
-tmux.findCodexThread = async (id) => {
-  const session = (await tmux.list()).find((item) => item.id === id);
-  return session?.panePid ? usage.discoverCodexThread(session.panePid, store.get(id)) : null;
-};
+const codexThreads = createCodexThreadKeeper({
+  store,
+  find: async (id) => {
+    const session = (await tmux.list()).find((item) => item.id === id);
+    return session?.panePid ? usage.ownCodexThread(session.panePid, store.get(id)) : null;
+  },
+});
+const keepCodexThread = (id, delayMs) => void codexThreads.keep(id, delayMs).catch(swallow("codex-thread.keep", { repeatMs: HOURLY }));
+tmux.findCodexThread = codexThreads.lookUp;
+tmux.onLaunched = (id) => keepCodexThread(id, 30_000);
 tmux.engineEnvironment = (id) => (id === "opencode" ? opencodeEnvironment() : {});
 engineProviders.extraEnvironment = (id) => (id === "opencode" ? opencodeEnvironment() : {});
 const engineCatalog = new EngineCatalog({ antigravityBinary, providers: engineProviders });
@@ -1843,7 +1850,7 @@ const { memoryGuard, memoryHistory } = startAgentMemoryGuard({
 });
 
 const workClock = new AgentWorkClock({ store });
-tmux.onDelivered = (id) => workClock.worked(id);
+tmux.onDelivered = (id) => { workClock.worked(id); keepCodexThread(id); };
 const agentToolsStatus = { status: (id, pane, session, metadata) => agentStatus(session, metadata, promptWatcher.isWaiting(id), Date.now(), pane) };
 const threadPins = await new ThreadPinStore(path.join(dataDir, "thread-pins.json")).load();
 const agentCommunication = new AgentCommunicationService({ workClock, modelCatalog: (engine) => engineCatalog.options(engine), engineQuota: { probe: async (engine, context) => { const health = await engineHealth.check(engine); return health.ok ? quotaSwitchService.engineQuota(engine, context) : { exhausted: false, failed: health.error }; }, allowed: (engine) => installedAssistants[engine] !== false && !adminDisabledEngines().includes(engine), priority: (profileId) => quotaSwitchService.creationRows(profileId || primaryProfileId) }, tmux, store, projects, handover, agentStatus: agentToolsStatus, workspaceRoot: root, projectFiles: projectFilesService, memory: agentMemory, projectSetup, access: { pinned: (profileId, id, metadata) => threadPins.view(profileId, id, metadata).favorite, sessionVisible: (...args) => sessionVisible(...args), sessionWritable: (...args) => sessionWritable(...args), projectVisible: (...args) => projectVisible(...args), projectWritable: (...args) => projectWritable(...args), assertLimits: (profileId, assistant) => assertProfileLimits(profileId, assistant), assertDirectory: (profileId, directory) => assertDirectoryAllowed(profileId, directory), defaultDirectory: (profileId, name) => (profileService.isAdmin(profileId) ? null : scratchDirectory(dataDir, name || "agent", undefined, undefined, profileId)) } });

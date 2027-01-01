@@ -52,6 +52,8 @@ test("a Codex agent is not put to sleep before the id that resumes its conversat
   unknown.controller.findCodexThread = async () => null;
   assert.equal(await unknown.controller.hibernate(ID), false);
   assert.equal(unknown.commands.length, 0);
+  // Another machine has taken over: every agent stops here, found or not.
+  assert.equal(await unknown.controller.hibernate(ID, { any: true }), true);
   // Never asked anything: there is no conversation to lose.
   const fresh = controllerWith({ assistant: "codex" });
   fresh.controller.findCodexThread = async () => null;

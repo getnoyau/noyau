@@ -364,6 +364,22 @@ export class UsageService {
     return null;
   }
 
+  /**
+   * The one conversation this pane's processes hold open, or null: none, or more than one. An environment variable is
+   * not trusted here, as it may be inherited from whatever started tmux.
+   */
+  async ownCodexThread(panePid, entry = null, openFiles = platform.openFiles) {
+    const threads = new Set();
+    for (const pid of await this.processTree(panePid)) {
+      for (const target of await openFiles(pid).catch(() => [])) {
+        const id = target.match(OPEN_ROLLOUT)?.[1];
+        const file = id && await this.codexFile(id, entry);
+        if (file && await isTypedThread(file)) threads.add(id);
+      }
+    }
+    return threads.size === 1 ? [...threads][0] : null;
+  }
+
   // The thread shown by the pane, checked every few seconds. Null when it cannot be told: the known one stays.
   async currentCodexThread(panePid, entry) {
     const seen = this.shownThreads.get(panePid);

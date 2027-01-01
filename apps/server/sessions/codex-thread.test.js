@@ -1,53 +1,46 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import test from "node:test";
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
-import { once } from "node:events";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import test from "node:test";
 import { UsageService } from "../usage.js";
-import { followCodexThread } from "./codex-thread.js";
+import { createCodexThreadKeeper } from "./codex-thread.js";
 
-const FIRST = "01a2acd9-6590-7e72-9aaa-bfa64ec70f39";
-const SECOND = "01a2acd9-872b-7e52-935c-946a354306ef";
-const SUBAGENT = "01a2acd9-d788-7110-9b9f-2d85c6f79232";
-const EXEC = "01a2acd9-e788-7110-9b9f-2d85c6f79233";
+const ID = "noyau-codex-a";
+const storeWith = (data) => ({ get: (id) => data[id] || null, set: async (id, value) => { data[id] = value; }, all: () => data });
 
-const user = (at, text) => ({ timestamp: at, type: "response_item", payload: { type: "message", role: "user", content: [{ type: "input_text", text }] } });
-const rollout = (meta, ...entries) => `${[{ type: "session_meta", payload: { base_instructions: "x".repeat(30_000), ...meta } }, ...entries].map((entry) => JSON.stringify(entry)).join("\n")}\n`;
+test("the id is looked up once when something happens to an agent that lacks it, then never again", async () => {
+  const data = { [ID]: { assistant: "codex" }, other: { assistant: "claude" } };
+  let looks = 0, answer = null;
+  const keeper = createCodexThreadKeeper({ store: storeWith(data), find: async () => { looks += 1; return answer; }, wait: async () => {} });
+  await keeper.keep(ID);
+  await keeper.keep("other");
+  assert.deepEqual([looks, data[ID].threadId], [1, undefined]);
+  answer = "thread-1";
+  await Promise.all([keeper.keep(ID), keeper.keep(ID)]);
+  await keeper.keep(ID);
+  assert.deepEqual([looks, data[ID].threadId], [2, "thread-1"]);
+});
 
-// A process holding the files open stands for the pane's Codex, which keeps every thread of its session open.
-async function openIn(t, files) {
-  const child = spawn(process.execPath, ["-e", 'for (const file of process.argv.slice(1)) require("fs").openSync(file, "a"); console.log("ready"); setInterval(() => {}, 1000)', ...files], { stdio: ["ignore", "pipe", "ignore"] });
-  t.after(() => child.kill());
-  await once(child.stdout, "data");
-  return child.pid;
-}
-
-async function setup(t, threads) {
-  const codexRoot = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-codex-thread-"));
-  t.after(() => fs.rm(codexRoot, { recursive: true, force: true }));
-  const files = [];
-  for (const [id, text] of threads) {
-    const file = path.join(codexRoot, `rollout-2026-12-25T11-57-38-${id}.jsonl`);
-    await fs.writeFile(file, text);
-    files.push(file);
-  }
-  const entries = { agent: { assistant: "codex", threadId: FIRST, name: "Icons" } };
-  const store = { get: (id) => entries[id], set: async (id, value) => { entries[id] = value; } };
-  const session = { id: "agent", assistant: "codex", panePid: await openIn(t, files) };
-  return { store, session, usage: new UsageService({ codexRoot }) };
-}
-
-test("the agent follows the thread typed into after /new, not a subagent or codex exec", async (t) => {
-  const { store, session, usage } = await setup(t, [
-    [FIRST, rollout({ source: "vscode", thread_source: "user" }, user("2026-12-25T10:57:42.041Z", "hello one"))],
-    [SECOND, rollout({ source: "vscode", thread_source: "user" }, user("2026-12-25T10:57:50.564Z", "hello two"))],
-    [SUBAGENT, rollout({ source: { subagent: {} }, thread_source: "subagent" }, user("2026-12-25T10:59:00.000Z", "check the icons"))],
-    [EXEC, rollout({ source: "exec", thread_source: "user" }, user("2026-12-25T10:59:30.000Z", "one-off"))],
-  ]);
-  const metadata = await followCodexThread({ session, metadata: store.get("agent"), store, usage });
-  assert.equal(metadata.threadId, SECOND);
-  assert.deepEqual(store.get("agent"), { assistant: "codex", threadId: SECOND, name: "Icons" });
+test("a thread is an agent's own only when its processes hold that one alone, and no other agent has it", async (t) => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), "codex-own-"));
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  const ids = ["11111111-1111-4111-8111-111111111111", "22222222-2222-4222-8222-222222222222"];
+  const rollout = (id) => path.join(root, `rollout-2027-01-01T10-00-00-${id}.jsonl`);
+  await fs.writeFile(rollout(ids[0]), `{"type":"session_meta","payload":{"source":"cli"}}\n`);
+  await fs.writeFile(rollout(ids[1]), `{"type":"session_meta","payload":{"source":"cli"}}\n`);
+  let held = [];
+  const usage = new UsageService({ codexRoot: root });
+  usage.processTree = async () => [1, 2];
+  const own = () => usage.ownCodexThread(1, {}, async (pid) => (pid === 2 ? held.map(rollout) : []));
+  assert.equal(await own(), null);
+  held = [ids[0]];
+  assert.equal(await own(), ids[0]);
+  held = ids;
+  assert.equal(await own(), null);
+  const data = { [ID]: { assistant: "codex" }, b: { assistant: "codex", threadId: ids[0] } };
+  const keeper = createCodexThreadKeeper({ store: storeWith(data), find: async () => ids[0], wait: async () => {} });
+  await keeper.keep(ID);
+  assert.equal(data[ID].threadId, undefined);
 });
