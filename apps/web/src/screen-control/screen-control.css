@@ -233,5 +233,10 @@
 .settings-page .settings-list article .screen-off-agents li span { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
 .settings-page .settings-list article .screen-off-agents li small { margin: 0; }
 .settings-page .settings-list article .screen-left-tab > div { display: flex; flex: none; gap: var(--ny-space-2); }
-@media (max-width: 640px) { .settings-page .settings-list article .screen-left-tab { flex-wrap: wrap; } .settings-page .settings-list article .screen-left-tab > span { flex-basis: 100%; } }
+.settings-page .settings-list article .screen-left-tab button { margin: 0; }
+@media (max-width: 640px) {
+  .settings-page .settings-list article .screen-left-tab { flex-wrap: wrap; gap: var(--ny-space-2); padding-block: var(--ny-space-2); }
+  .settings-page .settings-list article .screen-left-tab > span, .settings-page .settings-list article .screen-left-tab > div { flex: 1 0 100%; }
+  .settings-page .settings-list article .screen-left-tab button { flex: 1 1 0; width: auto; min-width: 0; min-height: var(--ny-touch-target); }
+}
 .settings-page .settings-list article .screen-off-agents li b { font-size: var(--ny-text-sm); font-weight: var(--ny-weight-strong); }
