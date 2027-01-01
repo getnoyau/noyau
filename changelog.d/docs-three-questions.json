@@ -1,0 +1,6 @@
+{
+  "kind": "patch",
+  "en": [
+    "Agents that hand over a large or sensitive change now say what happens when an answer is missing, when the state changes meanwhile, and for other people or devices."
+  ]
+}
