@@ -55,14 +55,8 @@ async function openTerminal(page, id, phone) {
       await page.getByRole("group", { name: "Raccourcis" }).getByRole("button", { name: "Afficher le terminal" }).tap({ timeout: 2000 });
     }).toPass({ timeout: 30_000 });
   } else {
-    await expect(async () => {
-      // The header toggle stays at the same spot in both views; "•••" offers it too.
-      const header = page.locator(".agent-chat-toggle");
-      if (await header.isVisible()) { await header.click({ timeout: 2000 }); return; }
-      const shortcuts = page.getByRole("group", { name: "Raccourcis" });
-      if (!(await shortcuts.isVisible())) await page.locator(".ny-tmenu-trigger").click({ timeout: 2000 });
-      await shortcuts.getByRole("button", { name: "Afficher le terminal" }).click({ timeout: 2000 });
-    }).toPass({ timeout: 30_000 });
+    // The header toggle stays at the same spot in both views.
+    await page.locator(".agent-chat-toggle").click({ timeout: 30_000 });
   }
   await expect(page.locator(".xterm-rows")).toContainText(/READY|PRET/, { timeout: 20_000 });
 }
