@@ -14,6 +14,7 @@ import { asProofRun } from "./machine-lock.mjs";
 import { RED_PREFIX, SITE_SPEC, VERDICT_PREFIX } from "./merge-gate.mjs";
 import { describeRed, describeSteps, eachLine, failureKeys, failureReason, isConfirmedFailure, landBatch, QueueStop } from "./merge-queue-batch.mjs";
 import { BranchError, commitVersion, git, openClone, replayBranch, resetToMain } from "./merge-queue-git.mjs";
+import { readyProblem } from "./ready.mjs";
 import { agentsForBranch, connectSeconds, parseLsRemote, parseWorktreeList, shortSha } from "./suites-queue.mjs";
 
 const REPO_ROOT = path.resolve(import.meta.dirname, "..");
@@ -72,7 +73,7 @@ try {
 // The same replay as run, version commit included: the gate then finds the very tree that was tested.
 async function prove(...branches) {
   if (!branches.length) throw new BranchError("prove needs at least one branch");
-  const entries = [...new Set(branches)].map((branch) => ({ branch, sha: headOf(branch, "prove") }));
+  const entries = [...new Set(branches)].map((branch) => ({ branch, sha: readyHeadOf(branch, "prove") }));
   const release = lockQueue();
   let verdict;
   try {
@@ -96,7 +97,7 @@ async function prove(...branches) {
 
 function add(branch) {
   // Only reads origin and writes the queue file: a run may be using the clone.
-  const sha = headOf(branch, "add");
+  const sha = readyHeadOf(branch, "add");
   const agent = options.agent || authorOf(branch);
   const entry = { branch, sha, agent, addedAt: readQueue().find((other) => other.branch === branch)?.addedAt || new Date().toISOString() };
   writeJson(queueFile(branch), entry);
@@ -107,6 +108,14 @@ function headOf(branch, commandName) {
   if (!branch || branch === "main") throw new BranchError(`${commandName} needs a branch`);
   const sha = parseLsRemote(git(MAIN_REPO, ["ls-remote", "origin", `refs/heads/${branch}`]))[branch];
   if (!sha) throw new BranchError(`${branch}: no such branch on origin`);
+  return sha;
+}
+
+// Checked before the test machine is asked for anything: a lint error found there costs every branch of the run.
+function readyHeadOf(branch, commandName) {
+  const sha = headOf(branch, commandName);
+  const problem = readyProblem(branch, sha);
+  if (problem) throw new BranchError(problem);
   return sha;
 }
 

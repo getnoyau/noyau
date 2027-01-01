@@ -49,6 +49,7 @@
     "build:android": "node scripts/build-mobile.mjs android",
     "build:ios": "node scripts/build-mobile.mjs ios",
     "app": "python3 scripts/noyau-app.py",
+    "ready": "node scripts/ready.mjs",
     "typecheck": "node scripts/typecheck.mjs",
     "lint": "node scripts/lint.mjs",
     "check:architecture": "node scripts/check-architecture.mjs",

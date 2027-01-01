@@ -42,7 +42,7 @@ export function versionProblems({ baseVersion, version, lockVersions, fragments 
 }
 
 // Unit tests for the touched files: changed test files, then tests that name a changed file (sibling first).
-export function targetedTests(files, { exists = fs.existsSync, mentioning = () => [] } = {}) {
+export function targetedTests(files, { exists = fs.existsSync, mentioning = () => [], limit = MAX_TEST_FILES } = {}) {
   const picked = new Set();
   for (const file of files) {
     if (file.startsWith("test/journey/") || file.endsWith(".spec.mjs")) continue;
@@ -53,8 +53,11 @@ export function targetedTests(files, { exists = fs.existsSync, mentioning = () =
     for (const candidate of mentioning(file)) picked.add(candidate);
   }
   if (files.some((file) => ["package.json", "package-lock.json", "apps/site/changelog.mjs"].includes(file) || isFragmentPath(file))) picked.add("test/changelog.test.js");
-  return [...picked].filter((file) => !file.startsWith("test/journey/") && exists(file)).slice(0, MAX_TEST_FILES);
+  return [...picked].filter((file) => !file.startsWith("test/journey/") && exists(file)).slice(0, limit);
 }
+
+/** Files the commits changed, deleted ones included. */
+export const changedFiles = (root, base, head) => git(root, ["diff", "--name-only", base, head])?.split("\n").filter(Boolean) || [];
 
 export const needsBuild = (files) => files.some((file) => BUILD_ROOTS.test(file));
 
@@ -150,7 +153,7 @@ function main() {
     if (!verdict.block) { if (verdict.warning) process.stderr.write(`stop-check: ${head.slice(0, 8)} was blocked ${MAX_BLOCKS} times, letting you stop. Report these as open: ${cached.problems.join(" ")}\n`); return 0; }
     return report(cached.problems, cache.set(key, { ...cached, blocks: cached.blocks + 1 }).blocks);
   }
-  const files = git(root, ["diff", "--name-only", base, head])?.split("\n").filter(Boolean) || [];
+  const files = changedFiles(root, base, head);
   if (!files.length) return 0;
 
   const problems = [];
