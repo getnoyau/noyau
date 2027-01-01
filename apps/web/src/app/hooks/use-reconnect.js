@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { useCallback, useEffect, useState } from "react";
 import { rememberSessionToken } from "../../session-token.js";
-import { isNative } from "../../native-mobile.js";
+import { isNative, nativeServer } from "../../native-mobile.js";
+import { knownServer } from "../../known-servers.js";
+import { certificateProblem, nativePairing } from "../../wifi-pairing-native.js";
 import { tr } from "../../i18n.js";
 import { PROBE_TIMEOUT_MS, reconnectNow } from "../../server-link.js";
 import { SIGNED_IN_KEY } from "../profile.js";
@@ -13,6 +15,13 @@ const AUTO_RECONNECT_MS = 8_000;
 const SOCKET_RETRY_MS = 5_000;
 // Without a limit, one request lost on a dead connection would hold back every later attempt.
 const readSession = () => api("/api/auth/session", { timeoutMs: PROBE_TIMEOUT_MS });
+
+// The computer answers with another key than the one paired: trying again cannot help, only pairing again can.
+async function hasNewIdentity() {
+  if (!isNative) return false;
+  const origin = nativeServer(); const pin = origin ? knownServer(origin)?.pin : null;
+  return Boolean(pin) && await certificateProblem({ origin, pin, pairing: nativePairing() }) === "changed";
+}
 
 // Leaving the offline mode: by the « Retry » button, or on its own when the network comes back.
 export function useReconnect({ offlineMode, setOfflineMode, setAuth, refresh, nativeOfflineExplicitRef }) {
@@ -42,6 +51,7 @@ export function useReconnect({ offlineMode, setOfflineMode, setAuth, refresh, na
       } else sessionExpired();
     } catch (error) {
       if (error.status === 401) sessionExpired();
+      else if (await hasNewIdentity()) setReconnect({ state: "identity", message: tr("offline.identityChanged") });
       else setReconnect({ state: "failed", message: tr("app.noyauNotRespondingYetCheck") });
     }
   }, [resumeOnline, sessionExpired]);
@@ -58,10 +68,12 @@ export function useReconnect({ offlineMode, setOfflineMode, setAuth, refresh, na
       } catch (error) {
         // No alert on an automatic attempt: only an expired session is worth saying.
         if (error.status === 401) sessionExpired();
+        else if (await hasNewIdentity()) setReconnect({ state: "identity", message: tr("offline.identityChanged") });
       } finally {
         isPending = false;
       }
     };
+    if (offlineMode) void syncIfPossible();
     window.addEventListener("online", syncIfPossible);
     window.addEventListener("noyau:network-return", syncIfPossible);
     const interval = setInterval(syncIfPossible, AUTO_RECONNECT_MS);

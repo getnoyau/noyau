@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 package com.getnoyau.app;
 
-import java.security.cert.Certificate;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
@@ -49,18 +48,7 @@ public final class NoyauWebSocket {
     private static OkHttpClient client(X509TrustManager trust) throws Exception {
         SSLContext context = SSLContext.getInstance("TLS");
         context.init(null, new TrustManager[] { trust }, null);
-        // A pinned computer is known by its key, not by a name: its address changes with the network.
-        HostnameVerifier verifier = (host, session) -> {
-            try {
-                String expected = NoyauPins.pinned(NoyauPins.origin(host, session.getPeerPort()));
-                if (expected == null) return HttpsURLConnection.getDefaultHostnameVerifier().verify(host, session);
-                Certificate leaf = session.getPeerCertificates()[0];
-                // Not java.util.Base64: Android 7 does not have it.
-                return expected.equals(NoyauPins.measure(leaf));
-            } catch (Exception error) {
-                return false;
-            }
-        };
+        HostnameVerifier verifier = NoyauPinnedTrust.names(HttpsURLConnection.getDefaultHostnameVerifier());
         return new OkHttpClient.Builder()
             .sslSocketFactory(context.getSocketFactory(), trust)
             .hostnameVerifier(verifier)

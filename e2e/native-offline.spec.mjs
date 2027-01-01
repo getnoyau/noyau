@@ -13,13 +13,13 @@ test.use({ serviceWorkers: "block" });
 // http(s) origin is taken for the server itself since remote updates (nativeServer).
 const openApp = (page) => page.goto(test.info().project.use.baseURL.replace("127.0.0.1", "localhost") + "/");
 
-async function mockNative(page, { cached = false, connected = false, biometric = false, slowSession = false, platform = "ios" } = {}) {
-  await page.addInitScript(({ cached, connected, biometric, slowSession, platform }) => {
+async function mockNative(page, { cached = false, connected = false, biometric = false, slowSession = false, platform = "ios", measured = "" } = {}) {
+  await page.addInitScript(({ cached, connected, biometric, slowSession, platform, measured }) => {
     window.CapacitorCustomPlatform = { name: platform };
     const headers = {
       BiometricVault: ["status", "enroll", "unlock", "clear"], CapacitorHttp: ["request"], Network: ["addListener", "removeListener", "getStatus"], App: ["addListener", "removeListener"],
       LocalNotifications: ["addListener", "removeListener", "checkPermissions", "getPending", "cancel", "schedule"],
-      PushNotifications: ["addListener", "removeListener"], Preferences: ["get", "set", "remove"], CapacitorCookies: ["deleteCookie"],
+      PushNotifications: ["addListener", "removeListener"], NoyauPairing: ["probe"], Preferences: ["get", "set", "remove"], CapacitorCookies: ["deleteCookie"],
     };
     window.Capacitor = {
       PluginHeaders: Object.entries(headers).map(([name, methods]) => ({ name, methods: methods.map((method) => ({ name: method, rtype: method === "addListener" || method === "removeListener" ? "callback" : "promise" })) })),
@@ -27,6 +27,7 @@ async function mockNative(page, { cached = false, connected = false, biometric =
       nativePromise: async (plugin, method, options) => {
         if (plugin === "BiometricVault" && method === "status") return { available: biometric, label: "Face ID" };
         if (plugin === "BiometricVault" && method === "enroll") { window.__vaultEnrollment = options.scope; return {}; }
+        if (plugin === "NoyauPairing" && method === "probe") { if (!measured) throw Error("offline"); return { spki: measured }; }
         if (plugin === "Network" && method === "getStatus") return { connected, connectionType: connected ? "wifi" : "none" };
         // Every first-party request, POST included, goes through CapacitorHttp on the phone.
         if (plugin === "CapacitorHttp" && method === "request" && biometric) {
@@ -34,6 +35,7 @@ async function mockNative(page, { cached = false, connected = false, biometric =
           const json = { "/api/auth": { profile: { id: "owner" } }, "/api/auth/biometric/devices": { id: "device", token: "temporary-test-token", profileId: "owner", expiresAt: Date.now() + 86400000 }, "/api/auth/biometric/session": { profile: { id: "owner" } } }[path];
           if (json) return { status: 200, headers: { "content-type": "application/json" }, data: json };
         }
+        if (plugin === "CapacitorHttp" && method === "request") window.__requests = (window.__requests || 0) + 1;
         if (plugin === "CapacitorHttp" && method === "request") { if (slowSession && options.url?.includes("/api/auth/session")) await new Promise(resolve => setTimeout(resolve, 1500)); if (!connected) throw Error("offline"); return { status: 401, headers: { "content-type": "application/json" }, data: { authenticated: false } }; }
         if (plugin === "LocalNotifications" && method === "checkPermissions") return { display: "denied" };
         if (plugin === "LocalNotifications" && method === "getPending") return { notifications: [] };
@@ -52,7 +54,7 @@ async function mockNative(page, { cached = false, connected = false, biometric =
       open.onupgradeneeded = () => open.result.createObjectStore("kv");
       open.onsuccess = () => { const tx = open.result.transaction("kv", "readwrite"); tx.objectStore("kv").put(contributions, `${origin}:owner|snap|plugins:contributions`); tx.oncomplete = () => open.result.close(); };
     }
-  }, { cached, connected, biometric, slowSession, platform });
+  }, { cached, connected, biometric, slowSession, platform, measured });
   await page.route("**/native-home.json", (route) => route.fulfill({ json: { homeUrl: "https://home.example:4242", hasCertificate: true } }));
   await page.route("https://home.example:4242/**", (route) => {
     if (!biometric) return route.abort("internetdisconnected");
@@ -201,3 +203,46 @@ for (const [platform, width, button] of [["ios", 390, "Voir WireGuard dans l’A
     await expect(shortcut).toHaveCount(0);
   });
 }
+
+const PAIRED = `${"A".repeat(43)}=`;
+async function openPaired(page, measured) {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await mockNative(page, { cached: true, connected: true, measured });
+  // Paired over the Wi-Fi: a private address with the key compared at pairing. Nothing answers there over HTTP.
+  await page.addInitScript((pin) => {
+    const origin = "https://192.168.50.20:4243";
+    localStorage.setItem("noyau:native-server", origin);
+    localStorage.setItem("noyau:known-servers", JSON.stringify([{ origin, name: "Desk", pin }]));
+    const send = window.Capacitor.nativePromise;
+    window.Capacitor.nativePromise = async (plugin, method, options) => {
+      if (plugin === "CapacitorHttp" && method === "request") { window.__requests = (window.__requests || 0) + 1; throw Error("TLS"); }
+      return send(plugin, method, options);
+    };
+  }, PAIRED);
+  await page.route("https://192.168.50.20:4243/**", (route) => route.abort("connectionfailed"));
+  await openApp(page);
+}
+
+test("a computer with another key says so, promises no retry and offers to pair again", async ({ page }) => {
+  await openPaired(page, `${"B".repeat(43)}=`);
+  await expect(page.getByText("This computer's identity has changed")).toBeVisible();
+  await expect(page.getByText(/Nothing was sent/)).toBeVisible();
+  // No banner may keep promising a retry over it.
+  await expect(page.locator(".nysl")).toHaveCount(0);
+  expect(await auditUi(page, { scope: ".ny-offline", touchMin: 40 })).toEqual([]);
+  await page.screenshot({ path: shotPath("offline-new-identity-390.png") });
+  // The checks behind the screen fail at the handshake: the words must not change back to a promised retry.
+  await page.waitForTimeout(9000);
+  await expect(page.getByText("This computer's identity has changed")).toBeVisible();
+  await expect(page.getByText(/Nouvel essai automatique/)).toHaveCount(0);
+  await page.getByRole("button", { name: "Pair this phone again" }).click();
+  await expect(page.getByRole("heading", { name: /identité différente/ })).toBeVisible();
+});
+
+test("a silent computer with the paired key keeps being retried", async ({ page }) => {
+  await openPaired(page, PAIRED);
+  await expect(home(page)).toBeVisible();
+  const sent = await page.evaluate(() => window.__requests || 0);
+  await expect.poll(() => page.evaluate(() => window.__requests || 0)).toBeGreaterThan(sent);
+  await expect(page.getByText("This computer's identity has changed")).toHaveCount(0);
+});

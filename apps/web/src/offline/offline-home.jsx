@@ -72,7 +72,8 @@ export function OfflineHome({ modules = {}, summaries = {}, pluginTiles = [], no
   const reason = connectionState({ online, native, store: STORE_BUILD, address }, tr);
   const checking = reconnect.state === "checking";
   const expired = reconnect.state === "expired";
-  const failed = reconnect.state === "failed" || expired;
+  const newIdentity = reconnect.state === "identity";
+  const failed = reconnect.state === "failed" || expired || newIdentity;
   const tiles = [
     modules.notes && { view: "notes", icon: "note", title: tr("common.notes"), line: notesLine(summaries.notes) },
     modules.todos && { view: "todos", icon: "task", title: tr("common.tasks"), line: todosLine(summaries.todos) },
@@ -88,9 +89,10 @@ export function OfflineHome({ modules = {}, summaries = {}, pluginTiles = [], no
         <span className={`ny-state-dot ${failed ? "error" : "asleep"}`} aria-hidden="true" />
         <span className={failed ? "ny-state-text error" : "ny-state-text"}>{checking ? tr("offline.lookingNoyau") : failed ? reconnect.message || tr("offline.noyauNotRespondingYet") : status}</span>
       </p>
-      {!expired && <p className="ny-offline-reason" data-state={reason.kind}>{reason.title}{address && online && <> · <span className="ny-offline-address">{address}</span></>}</p>}
-      {network && <p className="ny-offline-network">{network}</p>}
-      {!expired && <p className="ny-offline-network">{online ? tr("offline.automaticRetryEvery8S") : tr("offline.resumesAutomaticallyWhenNetworkBack")}</p>}
+      {newIdentity && <p className="ny-offline-reason">{tr("offline.identityChangedHelp")}{address && <> <span className="ny-offline-address">{address}</span></>}</p>}
+      {!expired && !newIdentity && <p className="ny-offline-reason" data-state={reason.kind}>{reason.title}{address && online && <> · <span className="ny-offline-address">{address}</span></>}</p>}
+      {network && !newIdentity && <p className="ny-offline-network">{network}</p>}
+      {!expired && !newIdentity && <p className="ny-offline-network">{online ? tr("offline.automaticRetryEvery8S") : tr("offline.resumesAutomaticallyWhenNetworkBack")}</p>}
     </header>
 
     {tiles.length > 0 && <section className="ny-offline-section" aria-labelledby="ny-offline-modules">
@@ -119,8 +121,10 @@ export function OfflineHome({ modules = {}, summaries = {}, pluginTiles = [], no
     <footer className="ny-offline-actions ny-offline-actions-sticky">
       {expired && onFullLogin
         ? <button type="button" className="ny-offline-primary" onClick={onFullLogin}>{tr("offline.signAgain")}</button>
+        : newIdentity && onSettings
+        ? <button type="button" className="ny-offline-primary" onClick={onSettings}>{tr("offline.pairAgain")}</button>
         : <button type="button" className="ny-offline-primary" onClick={onRetry} disabled={checking}>{checking ? tr("common.verifying") : tr("offline.tryConnectingAgain")}</button>}
-      {native && onSettings && <button type="button" className="ny-offline-secondary" onClick={onSettings}>{tr("common.connectionSettings")}</button>}
+      {native && onSettings && !newIdentity && <button type="button" className="ny-offline-secondary" onClick={onSettings}>{tr("common.connectionSettings")}</button>}
       {native && onWireGuard && <button type="button" className="ny-offline-secondary" onClick={onWireGuard}>{wireGuardStore ? tr("offline.viewWireguardAppStore") : tr("offline.openWireguard")}</button>}
       {onWireGuard && wireGuardError && <p className="ny-offline-hint" role="status">{wireGuardError}</p>}
       {onFullLogin && !expired && <button type="button" className="ny-offline-link" onClick={onFullLogin}>{tr("offline.fullConnection")}</button>}
@@ -131,7 +135,7 @@ export function OfflineHome({ modules = {}, summaries = {}, pluginTiles = [], no
 // Compact strip above a module opened offline: back to home and reconnect.
 export function OfflineBar({ title, reconnect = {}, onHome, onRetry }) {
   const checking = reconnect.state === "checking";
-  const failed = reconnect.state === "failed";
+  const failed = reconnect.state === "failed" || reconnect.state === "identity";
   return <div className="ny-offline-bar" role="status">
     <button type="button" className="ny-offline-bar-back" onClick={onHome} aria-label={tr("offline.backOfflineHome")}><Chevron dir="left" /></button>
     <span className={`ny-state-dot ${failed ? "error" : "asleep"}`} aria-hidden="true" />

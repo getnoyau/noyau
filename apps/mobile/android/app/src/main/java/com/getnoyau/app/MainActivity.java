@@ -7,6 +7,7 @@ import android.os.Bundle;
 public class MainActivity extends BridgeActivity {
     @Override public void onCreate(Bundle state) {
         NoyauPins.init(this);
+        NoyauPinnedTrust.installNames();
         NoyauLiveUiPlugin.dropBrokenPersistedUi(this);
         registerPlugin(BiometricVaultPlugin.class);
         registerPlugin(NoyauSecureStorePlugin.class);

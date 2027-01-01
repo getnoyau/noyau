@@ -5,7 +5,10 @@ import android.annotation.SuppressLint;
 import java.net.Socket;
 import java.security.KeyStore;
 import java.security.cert.CertificateException;
+import java.security.cert.Certificate;
 import java.security.cert.X509Certificate;
+import javax.net.ssl.HostnameVerifier;
+import javax.net.ssl.HttpsURLConnection;
 import javax.net.ssl.SSLEngine;
 import javax.net.ssl.TrustManager;
 import javax.net.ssl.TrustManagerFactory;
@@ -28,6 +31,30 @@ public final class NoyauPinnedTrust extends X509ExtendedTrustManager {
             if (manager instanceof X509ExtendedTrustManager) return new NoyauPinnedTrust((X509ExtendedTrustManager) manager);
         }
         throw new IllegalStateException("No platform trust manager");
+    }
+
+    // A pinned computer is known by its key, not by a name: its address changes with the network. Only that exact key
+    // stands in for the name; an origin without a pin keeps the platform's check.
+    static HostnameVerifier names(HostnameVerifier platformNames) {
+        return (host, session) -> {
+            try {
+                String expected = NoyauPins.pinned(NoyauPins.origin(host, session.getPeerPort()));
+                if (expected == null) return platformNames.verify(host, session);
+                Certificate leaf = session.getPeerCertificates()[0];
+                return expected.equals(NoyauPins.measure(leaf));
+            } catch (Exception error) {
+                return false;
+            }
+        };
+    }
+
+    // CapacitorHttp's connections only take our socket factory (SSLPinning): their name check is the default one.
+    private static boolean namesInstalled;
+
+    public static synchronized void installNames() {
+        if (namesInstalled) return;
+        HttpsURLConnection.setDefaultHostnameVerifier(names(HttpsURLConnection.getDefaultHostnameVerifier()));
+        namesInstalled = true;
     }
 
     // Returns true when the origin is pinned and the key matches; throws when pinned and it does not.

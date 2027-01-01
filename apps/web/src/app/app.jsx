@@ -522,7 +522,7 @@ export function App() {
       {isNative && nativeDemoActive() && <NativeDemoBar />}
       {teamLaunch && <React.Suspense fallback={null}><TeamLaunchDialog engineStatus={(id) => engineCardStatus(id, assistants, quotas)} renderProjectIcon={renderProjectIcon} project={projects.find((item) => item.id === teamLaunch.projectId) || null} projects={projects} api={api} onClose={() => setTeamLaunch(null)} onCreated={() => refresh?.()} /></React.Suspense>}
       {workflowsOpen && <React.Suspense fallback={null}><WorkflowsModal api={api} onClose={() => setWorkflowsOpen(false)} /></React.Suspense>}
-      {serverLost && !updateReady && <ServerLostBanner sessionId={activeId} view={view} />}
+      {serverLost && !updateReady && reconnect.state !== "identity" && <ServerLostBanner sessionId={activeId} view={view} />}
       {updateReady && <button type="button" className="update-ready" onClick={applyUpdate} title={tr("app.willApplyOwnWhenTab")}><AppIcon name="refresh" size={14} /><span>{tr("app.newVersionReady")}</span><b>{tr("common.reload")}</b></button>}
       {!offlineMode && <NotificationToasts api={api} sessions={orderedSessions} projects={projects} renderProjectIcon={renderProjectIcon} renderAgentIcon={renderAgentIcon} onOpenAgent={openAgentSession} />}
       {!offlineMode && auth && <UpdateAvailabilityWatch admin={isAdmin} profileId={profileId} />}

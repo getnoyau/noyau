@@ -4,10 +4,14 @@ package com.getnoyau.app;
 import android.content.Context;
 import android.content.SharedPreferences;
 import java.io.IOException;
+import java.net.URL;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import javax.net.ssl.HttpsURLConnection;
+import javax.net.ssl.SSLContext;
+import javax.net.ssl.TrustManager;
 import okhttp3.Request;
 import okhttp3.WebSocket;
 import okio.ByteString;
@@ -45,11 +49,29 @@ public final class Harness {
         for (int attempt = 0; attempt < 2; attempt++) System.out.println(sockets.connect("a", url) ? "accepted" : "refused");
     }
 
+    // A request as CapacitorHttp makes it: the pinned trust on the connection, the name check installed by default.
+    private static void https(String url) throws Exception {
+        NoyauPinnedTrust.installNames();
+        SSLContext context = SSLContext.getInstance("TLS");
+        context.init(null, new TrustManager[] { NoyauPinnedTrust.create() }, null);
+        HttpsURLConnection connection = (HttpsURLConnection) new URL(url).openConnection();
+        connection.setSSLSocketFactory(context.getSocketFactory());
+        try {
+            System.out.println("status " + connection.getResponseCode());
+        } catch (IOException error) {
+            System.out.println("refused");
+        }
+    }
+
     public static void main(String[] args) throws Exception {
         NoyauPins.init(new Store());
         if (args.length > 2) {
             NoyauPins.observe(args[1], args[2]);
             if (!NoyauPins.store(args[1], args[2])) throw new IllegalStateException("pin not stored");
+        }
+        if ("https".equals(System.getProperty("mode"))) {
+            https(args[0]);
+            return;
         }
         if ("fast-failure".equals(System.getProperty("mode"))) {
             fastFailure(args[0]);

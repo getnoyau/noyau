@@ -51,6 +51,33 @@ test("Android pinned socket: right key, wrong key, no pin", { skip: !jars || !ex
   assert.deepEqual(await connect(url.replace("/ws/terminal/agent", "/api/anything"), origin, pin), ["refused"]);
   assert.equal(upgrades.length, 1, "a wrong key or no pin never reaches the server's socket");
 
+  // Requests: the key stands in for the name, and nothing else does.
+  const request = async (target, { pinned, key, trusted }) => (await run("java", ["-Dmode=https", ...(trusted ? [`-Djavax.net.ssl.trustStore=${trusted}`, "-Djavax.net.ssl.trustStorePassword=changeit"] : []),
+    "-cp", [path.join(work, "classes"), classpath].join(path.delimiter), "com.getnoyau.app.Harness", `${target}/api/auth/session`, ...(pinned ? [pinned, key] : [])])).stdout.trim();
+  server.on("request", (_request, response) => response.end("ok"));
+  assert.equal(await request(origin, { pinned: origin, key: pin }), "status 200", "right key, a name that does not match");
+  assert.equal(await request(origin, { pinned: origin, key: `${"A".repeat(43)}=` }), "refused", "wrong key");
+  assert.equal(await request(origin, {}), "refused", "no pin, unknown certificate");
+
+  // The attack: a certificate with the right name that the system trusts, but not the pinned key.
+  const other = (file) => path.join(work, file);
+  execFileSync("openssl", ["req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1", "-subj", "/CN=127.0.0.1", "-addext", "subjectAltName=IP:127.0.0.1", "-keyout", other("named-key.pem"), "-out", other("named.pem")], { stdio: "ignore" });
+  execFileSync("keytool", ["-importcert", "-noprompt", "-alias", "named", "-file", other("named.pem"), "-keystore", other("trusted.p12"), "-storepass", "changeit", "-storetype", "PKCS12"], { stdio: "ignore" });
+  execFileSync("keytool", ["-importcert", "-noprompt", "-alias", "elsewhere", "-file", other("cert.pem"), "-keystore", other("trusted.p12"), "-storepass", "changeit", "-storetype", "PKCS12"], { stdio: "ignore" });
+  const named = https.createServer({ cert: await fs.readFile(other("named.pem")), key: await fs.readFile(other("named-key.pem")) }, (_request, response) => response.end("ok"));
+  const attacked = [];
+  new WebSocketServer({ server: named }).on("connection", () => attacked.push("socket"));
+  await new Promise((resolve) => named.listen(0, "127.0.0.1", resolve));
+  t.after(() => named.close());
+  const impostor = `https://127.0.0.1:${named.address().port}`;
+  const trusted = other("trusted.p12");
+  assert.equal(await request(impostor, { trusted }), "status 200", "without a pin, the system's trust and name decide");
+  assert.equal(await request(impostor, { pinned: impostor, key: pin, trusted }), "refused", "right name, wrong key");
+  assert.deepEqual(await connect(`${impostor.replace("https", "wss")}/ws/terminal/agent`, impostor, pin), ["close"]);
+  assert.deepEqual(attacked, []);
+  // Without a pin, a trusted certificate for another name stays refused.
+  assert.equal(await request(origin, { trusted }), "refused", "no pin, trusted certificate, wrong name");
+
   // A failure faster than the call: reported, and the id is free again.
   const fast = (await run("java", ["-Dmode=fast-failure", "-cp", [path.join(work, "classes"), classpath].join(path.delimiter), "com.getnoyau.app.Harness", url, origin, pin])).stdout.trim().split("\n");
   assert.deepEqual(fast, ["close", "accepted", "close", "accepted"]);
