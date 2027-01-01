@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Pure help mode logic (guided tour, checklist): tested by guide-logic.test.js, no DOM or i18n.
+// Pure help mode logic (guided tour, checklist): no DOM or i18n.
 
 export const GUIDE_KEY = "noyau:guide";
 export const TOUR_EVENT = "noyau:tour";

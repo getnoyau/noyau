@@ -74,12 +74,12 @@ CI runs the same checks on Linux and macOS for every pull request.
 ## Code conventions
 
 - Follow [docs/code-conventions.md](docs/code-conventions.md) (naming, units, structure, no dead code).
-- Code, comments, test titles, CI step names, commit messages and PR text are in English (`test/english-code.test.js` checks comments, titles and CI names).
+- Code, comments, test titles, CI step names, commit messages and PR text are in English.
 - Match the style of the surrounding code; there is no formatter to argue with.
 - Prefer new small files over growing `apps/server/index.js` or `apps/web/src/main.jsx`.
 - Comments explain a non-obvious *why*, in one line.
 - New source files start with `// SPDX-License-Identifier: AGPL-3.0-only` (`/* … */` in CSS, `#` in shell), or `MIT` in `packages/plugin-sdk/` and `examples/`.
-- Add or update tests for behaviour you change: `node:test` next to the service, Playwright specs in `e2e/` for the interface. Tests that create temporary folders delete them.
+- Tests: [when to write one](docs/code-conventions.md#tests), and when not to. `node:test` next to the service, Playwright specs in `e2e/` for the interface. Tests that create temporary folders delete them.
 - Never commit secrets (even fake ones that look real), `.env` files, `.data/`, databases, logs, build output or personal information.
 - Don't bump the version: maintainers do it at release time.
 

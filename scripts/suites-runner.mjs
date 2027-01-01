@@ -7,7 +7,7 @@ import fs from "node:fs";
 import http from "node:http";
 import os from "node:os";
 import path from "node:path";
-import { cancelJobs, checksScript, countLockWaiters, dropStaleJobs, enqueueJob, findStackingBranch, isFullSuiteJob, isStackedBySubjects, jobId, parseListeners, pickPorts, PORT_IN_USE, RUNNER_PORT_RANGE, takenPortsMessage, nightlyDue, parseAffectedSpecs, SITE_SPECS, MAIN_BRANCH, staleReason, judgePlaywrightStep, loadQuarantine, parseFinishedSpecs, parseTap, restoreState, runStatus, specPattern, withFailures, takeNextJob } from "./suites-queue.mjs";
+import { cancelJobs, checksScript, countLockWaiters, dropStaleJobs, enqueueJob, findStackingBranch, isFullSuiteJob, isStackedBySubjects, jobId, parseListeners, pickPorts, PORT_IN_USE, RUNNER_PORT_RANGE, takenPortsMessage, nightlyDue, SITE_SPECS, MAIN_BRANCH, staleReason, judgePlaywrightStep, loadQuarantine, parseFinishedSpecs, parseTap, restoreState, runStatus, specPattern, withFailures, takeNextJob } from "./suites-queue.mjs";
 import { checkTmpSpace, createRunTmpDir, processesIn, removeDeadRunTmpDirs, removeRunTmpDir, SUITES_TMP_PREFIX } from "./suites-tmp.mjs";
 
 const ROOT = process.env.NOYAU_SUITES_ROOT || path.join(os.homedir(), "noyau-suites");
@@ -258,7 +258,6 @@ async function runJob(job) {
   log(`${resume ? "resume" : "start"} ${job.branch}@${job.sha.slice(0, 8)}${resume ? ` after ${steps.map((step) => step.name).join(", ") || "checkout"}` : ""}`);
   let isFatal = false;
   let mainSha = resume?.mainSha ?? null;
-  let scope = resume?.scope ?? null;
   setRunningStep(WAITING_FOR_LOCK);
   const releaseLock = await acquireMachineLock();
   try {
@@ -268,12 +267,11 @@ async function runJob(job) {
       git(["worktree", "prune"], { isChecked: false });
       git(["worktree", "add", "--detach", "--force", workDir, job.sha]);
       mainSha = mergeMain(job, workDir, runDir);
-      scope = selectScope(job, workDir, runDir, mainSha);
     }
     ports = pickJobPorts();
     const quarantine = readQuarantine(workDir);
     const finished = new Set(steps.map((step) => step.name));
-    for (const step of jobSteps(workDir, runDir, scope ?? { isFull: true })) {
+    for (const step of jobSteps(workDir, runDir, isFullSuiteJob(job) ? BROWSERS : [GATING_E2E_BROWSER])) {
       if (finished.has(step.name)) continue;
       absorbInbox(); // a branch deleted or merged meanwhile is cancelled here
       if (current.isCancelled) break;
@@ -300,14 +298,14 @@ async function runJob(job) {
   if (current.isYielded) {
     log(`yielded ${job.branch}@${job.sha.slice(0, 8)} after ${steps.map((step) => step.name).join(", ") || "checkout"}`);
     current = null;
-    return { ...job, resume: { steps, mainSha, scope } };
+    return { ...job, resume: { steps, mainSha } };
   }
   const result = {
     ...job,
     startedAt,
     finishedAt: new Date().toISOString(),
     mainSha,
-    ...(scope ? { scope } : {}),
+    isChromiumOnly: !isFullSuiteJob(job),
     status: current.isCancelled ? "cancelled" : runStatus(steps),
     ...(current.cancelReason ? { cancelReason: current.cancelReason } : {}),
     logDir: runDir,
@@ -355,19 +353,7 @@ function mergeMain(job, workDir, runDir) {
   return mainSha;
 }
 
-// A pushed branch runs the specs its change affects (scripts/affected-specs.mjs, on the branch merged with main);
-// anything else, or a tree without the script, runs the full suite.
-function selectScope(job, workDir, runDir, mainSha) {
-  const script = path.join(workDir, "scripts", "affected-specs.mjs");
-  if (isFullSuiteJob(job) || !mainSha || !fs.existsSync(script)) return { isFull: true };
-  const selection = spawnSync(process.execPath, [script, "--base", mainSha, "--explain"], { cwd: workDir, encoding: "utf8" });
-  fs.writeFileSync(path.join(runDir, "affected-specs.txt"), `${selection.stderr}\n${selection.stdout}`);
-  if (selection.status !== 0) return { isFull: true };
-  return parseAffectedSpecs(selection.stdout);
-}
-
-function jobSteps(workDir, runDir, scope = { isFull: true }) {
-  const browsers = scope.isFull && !scope.isChromiumOnly ? BROWSERS : [GATING_E2E_BROWSER];
+function jobSteps(workDir, runDir, browsers) {
   // Branches older than the config quarantine ignore PW_BROWSER: they get the --browser flag instead.
   const browserFlag = (browser) => (readText(path.join(workDir, "playwright.config.mjs")).includes("PW_BROWSER") ? [] : [`--browser=${browser}`]);
   // specs: what to run, all of them when empty. A resumed step passes only the spec files it has not finished.
@@ -377,7 +363,7 @@ function jobSteps(workDir, runDir, scope = { isFull: true }) {
     browser,
     kind: "e2e",
     isGating: browser === GATING_E2E_BROWSER,
-    specs: scope.isFull ? [] : scope.appSpecs,
+    specs: [],
     argvFor: playwright(browser),
     env: { PW_BROWSER: browser, PW_PORT: String(ports.app), PLAYWRIGHT_JSON_OUTPUT_NAME: path.join(runDir, `e2e-${browser}.json`) },
   }));
@@ -387,7 +373,7 @@ function jobSteps(workDir, runDir, scope = { isFull: true }) {
     browser,
     kind: "e2e",
     needsSiteServers: true,
-    specs: scope.isFull ? SITE_SPECS : scope.siteSpecs,
+    specs: SITE_SPECS,
     argvFor: playwright(browser),
     env: { ...siteEnv, PW_BROWSER: browser, PLAYWRIGHT_JSON_OUTPUT_NAME: path.join(runDir, `site-${browser}.json`) },
   }));
@@ -401,16 +387,7 @@ function jobSteps(workDir, runDir, scope = { isFull: true }) {
     { name: "unit", kind: "unit", argv: ["npm", "test"] },
   ];
   const siteBuild = { name: "site build", isFatal: true, argv: ["npm", "run", "build:site"] };
-  if (scope.isFull) return [...common, siteBuild, ...checks, ...e2e.filter((step) => step.isGating), ...site, ...e2e.filter((step) => !step.isGating)];
-  // Affected specs: Chromium only (WebKit and Firefox run each night on main), the site step only for site specs.
-  const isGatingBrowser = (step) => step.browser === GATING_E2E_BROWSER;
-  return [
-    ...common,
-    ...(scope.siteSpecs.length ? [siteBuild] : []),
-    ...checks,
-    ...(scope.appSpecs.length ? e2e.filter(isGatingBrowser) : []),
-    ...(scope.siteSpecs.length ? site.filter(isGatingBrowser) : []),
-  ];
+  return [...common, siteBuild, ...checks, ...e2e.filter((step) => step.isGating), ...site, ...e2e.filter((step) => !step.isGating)];
 }
 
 // Other agents run servers on this machine: a job takes the first three free ports of its range.

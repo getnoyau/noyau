@@ -1,0 +1,6 @@
+{
+  "kind": "patch",
+  "en": [
+    "Noyau's own test suite keeps only the tests that protect something you would miss, so each new version is checked much faster."
+  ]
+}

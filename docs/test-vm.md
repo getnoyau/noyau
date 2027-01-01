@@ -64,6 +64,6 @@ The machine runs code from every branch, so it must not reach anything of the Ma
 | `hostLoopback: false` (Lima) | the ports of the Mac's own address, databases included |
 | `scripts/test-vm/host.sb`, a macOS sandbox on the process that carries the network | the Mac under its other addresses, and everything but web ports elsewhere; root inside the machine cannot lift it |
 | Firewall inside the machine, test account without sudo | the local network |
-| Group `noyau-offline`, under which every Playwright command runs (`e2e/helpers/offline.mjs`) | any real site: specs, browsers and the programs they start only reach the machine itself; `e2e/offline-network.spec.mjs` proves it |
+| Group `noyau-offline`, under which every Playwright command runs (`e2e/helpers/offline.mjs`) | any real site: specs, browsers and the programs they start only reach the machine itself |
 
 Each start tests the sandbox in both directions and refuses to go on if the Mac can be reached, or the web cannot. Left open: root inside the machine can open web pages (ports 80 and 443) of the local network; the test account cannot.

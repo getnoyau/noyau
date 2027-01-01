@@ -15,7 +15,7 @@ const NIGHTLY_WINDOW_HOURS = 4;
 /** How long ssh waits for the test machine: one that starts on demand may first wait for memory (scripts/suites-vm.mjs). */
 export const connectSeconds = ({ onDemand = false } = {}) => (onDemand ? 1200 : 10);
 // Served by a static dist-site and a demo vite: run in the site step, not with the app's e2e.
-export const SITE_SPECS = ["e2e/site.spec.mjs", "e2e/demo-tour.spec.mjs"];
+export const SITE_SPECS = ["e2e/site.spec.mjs"];
 // Ports on the CI machine: the runner picks its free ones in its range at each job; agents' own servers there use
 // AGENT_PORT_RANGE and the integrator's manual runs 4381-4384.
 export const RUNNER_PORT_RANGE = [4390, 4399];
@@ -125,17 +125,9 @@ export function checksScript(scripts, hasFile) {
   return lines.join("\n");
 }
 
-// The full suite for main, the nightly run, integrate/* and jobs queued by hand; a pushed branch runs its affected specs.
+// Every job runs every spec. WebKit and Firefox only for main, the nightly run, integrate/* and jobs queued by hand.
 export function isFullSuiteJob(job) {
   return job.branch === MAIN_BRANCH || Boolean(job.isNightly || job.isManual) || job.branch.startsWith(INTEGRATE_PREFIX);
-}
-
-// stdout of scripts/affected-specs.mjs -> { isFull: true, isChromiumOnly: true } or { isFull: false, appSpecs, siteSpecs }.
-// A branch whose change touches everything still runs Chromium only: WebKit and Firefox run on main each night.
-export function parseAffectedSpecs(stdout) {
-  const lines = String(stdout).split("\n").map((line) => line.trim()).filter(Boolean);
-  if (lines.includes("all")) return { isFull: true, isChromiumOnly: true };
-  return { isFull: false, appSpecs: lines.filter((spec) => !SITE_SPECS.includes(spec)), siteSpecs: lines.filter((spec) => SITE_SPECS.includes(spec)) };
 }
 
 // The local day (YYYY-MM-DD) whose nightly run is due at now, or null: once a day, from NIGHTLY_HOUR for a few hours
@@ -424,7 +416,7 @@ export function formatSummary(result, { baselineKeys = null, host = "ci-machine"
   const head = `Suites ${result.branch} @${shortSha(result.sha)}: ${result.status.toUpperCase()} in ${minutes} min on ${host} (gate: build, checks, unit, Chromium e2e, site specs).`;
   const lines = [head];
   if (result.mainSha) lines.push(`Tested merged with main @${shortSha(result.mainSha)}.`);
-  if (result.scope) lines.push(result.scope.isFull ? (result.scope.isChromiumOnly ? "Full suite, Chromium only (WebKit and Firefox run on main each night)." : "Full suite.") : `Affected specs only: ${result.scope.appSpecs.length + result.scope.siteSpecs.length} (the full suite runs on main each night).`);
+  lines.push(result.isChromiumOnly ? "Every spec, Chromium only (WebKit and Firefox run on main each night)." : "Every spec.");
   lines.push(result.steps.map(stepLine).join(" · "));
   const gating = result.steps.filter((step) => step.isGating !== false)
     .flatMap((step) => (step.failures || []).map((failure) => ({ step: step.name, ...failure })));

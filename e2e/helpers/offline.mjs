@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // No test may reach a real site. The whole Playwright command runs under a system group whose traffic the test machine's firewall keeps
-// on the machine (scripts/test-vm/provision.sh): specs, browsers, servers and every program they start. e2e/offline-network.spec.mjs proves it.
+// on the machine (scripts/test-vm/provision.sh): specs, browsers, servers and every program they start.
 import { spawn } from "node:child_process";
 import fs from "node:fs";
 

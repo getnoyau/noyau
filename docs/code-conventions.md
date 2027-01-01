@@ -36,9 +36,17 @@ Modules, data flow and who may import what: [architecture.md](architecture.md) (
 - One responsibility per file; split files above ~600 lines. `apps/server/index.js` and `apps/web/src/main.jsx` only wire things together.
 - Order inside a file: imports, constants, types/helpers, main export, private helpers.
 
+## Tests
+
+- Write a test only if one sentence says what a person would lose without it, and no other test already sees that loss.
+- Always cover accounts, secrets, sending, data, backup, updates, stopping agents and screen control, and any real bug that a person met.
+- Change the existing test first: a new case of a known behaviour goes into the file that covers it, not into a new file or spec for each feature.
+- No test for wording, style, layout, a constant, the demo or our own test tools: lint, types and `e2e/visual-pass.spec.mjs` see those. On screen: one path per view, one width, one theme; the phone only where it behaves differently.
+- At most 1,500 unit tests, 100 specs and 5 minutes for a version; 5 s for a unit file, 60 s for a spec. At the limit, merge or remove one before adding one.
+
 ## Interface guards
 
-Both run in `npm test` (`test/ui-lint.test.js`) and in public CI. Existing violations sit in a versioned suppressions file; only new ones fail, and the file only shrinks.
+Both run in the merge gate and in public CI. Existing violations sit in a versioned suppressions file; only new ones fail, and the file only shrinks.
 
 ### CSS tokens
 

@@ -9,9 +9,9 @@ import os from "node:os";
 import path from "node:path";
 import { parseArgs } from "node:util";
 import { tryLock } from "../apps/server/check-lock.js";
-import { admitBranch, branchProofFile, CHEAP_STEPS, describeSuspects, GATE_SCRIPTS, pinReleases, PROOF_STEPS, proofProblem, PROOFS_FOLDER, RELEASES_FILE, UNIT_STEPS } from "./branch-proof.mjs";
+import { admitBranch, branchProofFile, CHEAP_STEPS, GATE_SCRIPTS, pinReleases, PROOF_STEPS, proofProblem, PROOFS_FOLDER, RELEASES_FILE, UNIT_STEPS } from "./branch-proof.mjs";
 import { asProofRun } from "./machine-lock.mjs";
-import { parseAffected, RED_PREFIX, VERDICT_PREFIX } from "./merge-gate.mjs";
+import { RED_PREFIX, VERDICT_PREFIX } from "./merge-gate.mjs";
 import { describeRed, describeSteps, eachLine, failureReason, isConfirmedFailure, isSameFailure, landBatch, QueueStop } from "./merge-queue-batch.mjs";
 import { BranchError, commitVersion, git, openClone, replayBranch, resetToMain } from "./merge-queue-git.mjs";
 import { agentsForBranch, connectSeconds, parseLsRemote, parseWorktreeList, shortSha } from "./suites-queue.mjs";
@@ -76,30 +76,23 @@ async function prove(...branches) {
   const entries = [...new Set(branches)].map((branch) => ({ branch, sha: headOf(branch, "prove") }));
   const release = lockQueue();
   let verdict;
-  let selections;
   try {
     const prepared = await prepare(entries);
     if (prepared.refused.length) throw new BranchError(prepared.refused.map(({ entry, reason }) => `${entry.branch}: ${reason}`).join("\n"));
-    selections = selectionsOf(entries);
     const exportProblem = exportTree();
     if (exportProblem) throw new BranchError(`not proven, no spec was run: ${exportProblem}`);
     // The clone and the export are free again once sent: the machine may be busy for long.
-    verdict = await gateOn(prepared.tip, { base: prepared.main, only: [...CHEAP_STEPS, ...UNIT_STEPS, ...PROOF_STEPS], proofBranches: entries, canKeep: true }, { onSent: release, onRed: (red) => tellRed(red, entries, selections) });
+    verdict = await gateOn(prepared.tip, { base: prepared.main, only: [...CHEAP_STEPS, ...UNIT_STEPS, ...PROOF_STEPS], proofBranches: entries, canKeep: true }, { onSent: release, onRed: (red) => tellRed(red, entries) });
   } finally {
     release();
   }
   const names = entries.map((entry) => `${entry.branch}@${shortSha(entry.sha)}`).join(", ");
-  if (!verdict.ok) throw new BranchError(`not proven: ${names}\n${verdict.reason}\n${describeSuspects(verdict.steps, selections)}`);
+  if (!verdict.ok) throw new BranchError(`not proven: ${names}\n${verdict.reason}`);
   for (const { branch, sha } of entries) {
     const problem = proofProblem(readProof(branch), { branch, sha });
     if (problem) throw new BranchError(problem);
   }
   console.log(`proven ${names}: ${describeSteps(verdict.steps)}`);
-}
-
-// The specs each branch selects by its own changes, read in the clone as prepared. "all" when the script cannot tell.
-function selectionsOf(entries) {
-  return entries.map(({ branch, sha }) => ({ branch, specs: parseAffected(spawnSync(process.execPath, ["scripts/affected-specs.mjs", "--base", "refs/remotes/origin/main", "--head", sha, "--no-smoke"], { cwd: CLONE, encoding: "utf8" })) }));
 }
 
 function add(branch) {
@@ -257,14 +250,12 @@ function exportTree() {
 async function gate(prepared) {
   const exportProblem = exportTree();
   if (exportProblem) return { ok: false, reason: exportProblem, steps: [], isExportProblem: true };
-  const verdict = await gateOn(prepared.tip, { base: prepared.main, isFailFast: false, ...(options["full-e2e"] ? { fullReason: "asked by the integrator" } : { canReuse: true, canKeep: true }) }, { onRed: (red) => tellRed(red, prepared.kept, selectionsOf(prepared.kept)) });
-  if (verdict.ok || prepared.kept.length < 2) return verdict;
-  return { ...verdict, reason: [verdict.reason, describeSuspects(verdict.steps, selectionsOf(prepared.kept))].filter(Boolean).join("\n") };
+  return gateOn(prepared.tip, { base: prepared.main, isFailFast: false, ...(options["full-e2e"] ? { fullReason: "asked by the integrator" } : { canReuse: true, canKeep: true }) }, { onRed: (red) => tellRed(red, prepared.kept) });
 }
 
 // A failure is told when it is sure, not when the run ends: its author can fix it meanwhile. The integrator who runs this command reads it here.
-function tellRed(red, entries, selections) {
-  const { text, agents } = describeRed(red, { entries: entries.map((entry) => ({ ...entry, agent: entry.agent || authorOf(entry.branch) })), selections });
+function tellRed(red, entries) {
+  const { text, agents } = describeRed(red, { entries: entries.map((entry) => ({ ...entry, agent: entry.agent || authorOf(entry.branch) })) });
   log(text);
   for (const agent of new Set([CONFIG.integrator, ...agents])) if (agent !== process.env.NOYAU_SESSION_ID) notify(agent, text);
 }

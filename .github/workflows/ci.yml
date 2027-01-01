@@ -81,7 +81,7 @@ jobs:
       - run: npm rebuild node-pty esbuild
       - run: node scripts/prepare.mjs
       - run: npx playwright install --with-deps chromium
-      - run: PW_PORT=5370 npx playwright test e2e/a11y-smoke.spec.mjs
+      - run: PW_PORT=5370 npx playwright test e2e/visual-pass.spec.mjs
 
   install:
     name: Installer (${{ matrix.os }})

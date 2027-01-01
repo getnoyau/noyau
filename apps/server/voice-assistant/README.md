@@ -80,7 +80,7 @@ Validated in `packages/shared/plugin-manifest.js` (`validateVoice`), permission 
 
 ## Tests
 - Loop and tools: `apps/server/voice-assistant/*.test.js` with a scripted model (`loop.test.js` shows how); node `--test` on the named file only.
-- Screens: e2e with a scripted model behind `NOYAU_LLM_PROXY_URL` (`e2e/voice-assistant.spec.mjs`). Wait for `/api/voice/events` before the first sentence.
+- Screens: e2e with a scripted model behind `NOYAU_LLM_PROXY_URL`. Wait for `/api/voice/events` before the first sentence.
 - Evaluation: items of `EVAL.md` are frozen; never tune a prompt or tool to one item.
 
 ## task tools

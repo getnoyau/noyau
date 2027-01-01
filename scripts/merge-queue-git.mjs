@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // SPDX-License-Identifier: AGPL-3.0-only
 // Merge queue, Git side (docs/merge-queue.md): replays branches on main in the queue's own clone and writes the version
-// commit. Also the merge drivers of that clone: node merge-queue-git.mjs merge-version|merge-known <base> <ours> <theirs>
+// commit. Also the merge driver of that clone: node merge-queue-git.mjs merge-version <base> <ours> <theirs>
 import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
@@ -21,7 +21,6 @@ const ATTRIBUTES = [
   ...VERSION_FILES.map((file) => `/${file} merge=noyau-version`),
   `/${CHANGELOG_FILE} merge=noyau-changelog`,
   ...CATALOG_FILES.map((file) => `/${file} merge=noyau-ours`),
-  "/e2e/ui-matrix-known/*.json merge=noyau-known",
 ];
 
 /** Why a branch cannot be merged; its author gets the message. */
@@ -41,17 +40,6 @@ export function cleanMessage(message) {
     .join("\n").replace(/\n{3,}/g, "\n\n").trim();
 }
 
-/** Known UI findings ({ width: [finding] }): what either side removed is gone, what either side added stays. */
-export function mergeKnown(base, ours, theirs) {
-  const merged = {};
-  for (const width of new Set([...Object.keys(ours), ...Object.keys(theirs)])) {
-    const [o, a, b] = [base, ours, theirs].map((side) => side[width] || []);
-    const isRemoved = (item) => o.includes(item) && !(a.includes(item) && b.includes(item));
-    merged[width] = [...new Set([...a, ...b])].filter((item) => !isRemoved(item));
-  }
-  return merged;
-}
-
 /** Creates or updates the queue's clone; nothing in it is shared with the agents' worktrees. */
 export function openClone(directory, { origin, reference, user }) {
   if (!fs.existsSync(path.join(directory, ".git"))) {
@@ -64,7 +52,6 @@ export function openClone(directory, { origin, reference, user }) {
     // The repository's own hooks check every replayed commit (public hygiene, AI attribution).
     "core.hooksPath": ".githooks",
     "merge.noyau-version.driver": `"${process.execPath}" "${SELF}" merge-version %O %A %B`,
-    "merge.noyau-known.driver": `"${process.execPath}" "${SELF}" merge-known %O %A %B`,
     "merge.noyau-ours.driver": "true",
   };
   for (const [key, value] of Object.entries(config)) git(directory, ["config", key, value]);
@@ -180,17 +167,13 @@ export async function commitVersion(clone, legacyNotes, { date, extraFiles = asy
   return { version, entry, sha: git(clone, ["rev-parse", "HEAD"]) };
 }
 
-function mergeDriver(command, [baseFile, oursFile, theirsFile]) {
+function mergeVersion([baseFile, oursFile, theirsFile]) {
   const read = (file) => fs.readFileSync(file, "utf8");
-  if (command === "merge-known") {
-    fs.writeFileSync(oursFile, `${JSON.stringify(mergeKnown(...[baseFile, oursFile, theirsFile].map((file) => JSON.parse(read(file) || "{}"))), null, 2)}\n`);
-    return 0;
-  }
   const version = JSON.parse(read(oursFile)).version;
   for (const file of [baseFile, theirsFile]) fs.writeFileSync(file, setVersion(read(file), version));
   return spawnSync("git", ["merge-file", "--quiet", oursFile, baseFile, theirsFile]).status;
 }
 
-if (isMainScript(import.meta.url) && ["merge-version", "merge-known"].includes(process.argv[2])) {
-  process.exitCode = mergeDriver(process.argv[2], process.argv.slice(3));
+if (isMainScript(import.meta.url) && process.argv[2] === "merge-version") {
+  process.exitCode = mergeVersion(process.argv.slice(3));
 }

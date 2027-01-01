@@ -173,18 +173,6 @@ export function readEnvironment(root, { browsersPath, scriptsPath = import.meta.
   };
 }
 
-/** The branches whose own changes select this spec. */
-export const suspectsOf = (file, selections) => selections.filter(({ specs }) => specs === "all" || specs.includes(file)).map(({ branch }) => branch);
-
-/** For each failed spec, the branches whose own changes select it. selections: [{ branch, specs: [...] | "all" }]. */
-export function describeSuspects(steps, selections) {
-  const files = new Set(steps.filter((step) => !step.ok).flatMap((step) => step.failures).map((failure) => failure.id.replace(/:\d+$/, "")).filter((id) => /^e2e\/.+\.spec\.mjs$/.test(id)));
-  return [...files].map((file) => {
-    const branches = suspectsOf(file, selections);
-    return `- ${file} is selected by ${branches.join(", ") || "none of these branches"}`;
-  }).join("\n");
-}
-
 /** Whether `add` may queue this commit: { override: null | reason }, or an error naming what is missing. */
 export function admitBranch({ branch, sha, proof, overrideReason, sessionId, integrator }) {
   if (overrideReason === undefined) {
