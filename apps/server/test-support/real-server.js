@@ -7,7 +7,7 @@ import https from "node:https";
 import net from "node:net";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { cleanUpIfKilled } from "./killed.js";
+import { cleanUpIfKilled, killTmuxServer } from "./killed.js";
 import { stopChild } from "./teardown.js";
 import { shortTmpDir } from "./short-tmp.js";
 
@@ -66,7 +66,7 @@ export async function startServer(t, { prepare, env: extraEnv = {} } = {}) {
   let port, env, child, stderr, master;
   const release = cleanUpIfKilled(() => {
     child?.kill("SIGKILL");
-    if (env) spawnSync("tmux", ["kill-server"], { env });
+    if (env) killTmuxServer(env);
     rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   });
   // A server that never starts registers no cleanup below, so its folder is removed here.
@@ -85,7 +85,7 @@ export async function startServer(t, { prepare, env: extraEnv = {} } = {}) {
     }
   } catch (error) {
     if (child) await stopChild(child);
-    if (env) spawnSync("tmux", ["kill-server"], { env });
+    if (env) killTmuxServer(env);
     await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
     release();
     throw error;
@@ -93,7 +93,7 @@ export async function startServer(t, { prepare, env: extraEnv = {} } = {}) {
   const { pid } = child;
   const serverEnv = env;
   // The server of the moment, which a restart replaces: one still running would start its agents, and their tmux, again.
-  t.after(async () => { await stopChild(child); spawnSync("tmux", ["kill-server"], { env: serverEnv }); await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); release(); });
+  t.after(async () => { await stopChild(child); killTmuxServer(serverEnv); await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); release(); });
   const tokens = { alex: master };
   for (const id of ["sam", "kim"]) {
     const set = await request(port, master, "POST", `/api/profiles/${id}/password`, { json: { password: "motdepasse-test-1" } });

@@ -9,6 +9,7 @@ import { promisify } from "node:util";
 import { PHONE } from "./helpers/devices.mjs";
 import { seedStorage } from "./helpers/storage.mjs";
 import { shortTmpDir } from "../apps/server/test-support/short-tmp.js";
+import { killTmuxServer } from "../apps/server/test-support/killed.js";
 
 const exec = promisify(execFile);
 // A terminal remount right after the tap must not steal the focus during this window.
@@ -212,7 +213,7 @@ test("agent terminal accepts typing after switching views on desktop and touch",
     server.kill("SIGTERM");
     const force = setTimeout(() => server.kill("SIGKILL"), 5000);
     await exited; clearTimeout(force);
-    await exec("tmux", ["kill-server"], { env }).catch(() => {});
+    killTmuxServer(env);
     await fs.rm(directory, { recursive: true, force: true });
   }
 });

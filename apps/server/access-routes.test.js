@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Refusals per route family, against the real server on an isolated port and data folder (fictitious profiles only).
 import assert from "node:assert/strict";
-import { spawn, spawnSync } from "node:child_process";
+import { spawn } from "node:child_process";
 import fs from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
 import { ATLAS, ORBIT, freePort, hasTmux, request, root, startServer } from "./test-support/real-server.js";
 import { shortTmpDir } from "./test-support/short-tmp.js";
+import { killTmuxServer } from "./test-support/killed.js";
 
 test("every route family refuses what a profile may not reach", { skip: !hasTmux && "tmux missing", timeout: 180_000 }, async (t) => {
   const { alex, sam, kim, anyone } = await startServer(t);
@@ -246,7 +247,7 @@ test("first run: a one-time setup code, separate from the access key, creates th
   const port = await freePort();
   const env = { PATH: process.env.PATH, HOME: path.join(dir, "home"), TMUX_TMPDIR: path.join(dir, "tmux"), NOYAU_POWER: "off", NOYAU_DATA_DIR: data, PORT: String(port), NOYAU_HTTPS_PORT: String(await freePort()), HOST: "127.0.0.1", NODE_ENV: "test" };
   const child = spawn(process.execPath, ["apps/server/index.js"], { cwd: root, env, stdio: ["ignore", "ignore", "ignore"] });
-  t.after(async () => { const exited = new Promise((resolve) => child.once("exit", resolve)); child.kill(); await exited; spawnSync("tmux", ["kill-server"], { env }); await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); });
+  t.after(async () => { const exited = new Promise((resolve) => child.once("exit", resolve)); child.kill(); await exited; killTmuxServer(env); await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); });
   for (const deadline = Date.now() + 75_000; Date.now() < deadline && !(await request(port, "", "GET", "/api/auth/status").then(() => true, () => false));) await new Promise((resolve) => setTimeout(resolve, 250));
   const file = path.join(data, "setup-code");
   const code = (await fs.readFile(file, "utf8")).trim();

@@ -6,9 +6,9 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import net from "node:net";
 import https from "node:https";
-import { spawn, spawnSync, execFile } from "node:child_process";
+import { spawn, execFile } from "node:child_process";
 import { promisify } from "node:util";
-import { cleanUpIfKilled } from "../apps/server/test-support/killed.js";
+import { cleanUpIfKilled, killTmuxServer } from "../apps/server/test-support/killed.js";
 import { shortTmpDir } from "../apps/server/test-support/short-tmp.js";
 
 const exec = promisify(execFile);
@@ -83,7 +83,7 @@ export async function startIsolatedNoyau({ claudeScript, files = {}, env: extraE
   let server = null;
   const release = cleanUpIfKilled(() => {
     server?.kill("SIGKILL");
-    spawnSync("tmux", ["kill-server"], { env });
+    killTmuxServer(env);
     rmSync(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }, { signals: [] });
   let errors = "";
@@ -145,7 +145,7 @@ export async function startIsolatedNoyau({ claudeScript, files = {}, env: extraE
     halt, start,
     async stop() {
       await halt();
-      await exec("tmux", ["kill-server"], { env }).catch(() => {});
+      killTmuxServer(env);
       await fs.rm(directory, { recursive: true, force: true });
       release();
     },

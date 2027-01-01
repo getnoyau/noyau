@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import assert from "node:assert/strict";
-import { spawn, spawnSync } from "node:child_process";
+import { spawn } from "node:child_process";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { freePort, root, startServer } from "./test-support/real-server.js";
 import { shortTmpDir } from "./test-support/short-tmp.js";
+import { killTmuxServer } from "./test-support/killed.js";
 
 // Fake docker, xset and gdbus that only log their calls: a test server must never reach the host's tools.
 async function fakeTools() {
@@ -53,7 +54,7 @@ test("a test server exits when the test process that started it is killed", { ti
   const serverPid = Number(await new Promise((resolve) => parent.stdout.once("data", (chunk) => resolve(String(chunk).trim()))));
   t.after(async () => {
     if (alive(serverPid)) process.kill(serverPid, "SIGKILL");
-    spawnSync("tmux", ["kill-server"], { env });
+    killTmuxServer(env);
     await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
   });
   const until = async (check, timeoutMs) => { const end = Date.now() + timeoutMs; while (Date.now() < end) { if (await check()) return true; await new Promise((resolve) => setTimeout(resolve, 100)); } return false; };

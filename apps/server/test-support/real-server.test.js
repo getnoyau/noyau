@@ -2,12 +2,14 @@
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import test from "node:test";
+import { killTmuxServer, tmuxSocket } from "./killed.js";
 import { hasTmux, root, startServer } from "./real-server.js";
 
 const skip = hasTmux ? false : "tmux is missing";
-const hasTmuxServer = (tmuxDir) => spawnSync("tmux", ["list-sessions"], { env: { PATH: process.env.PATH, TMUX_TMPDIR: tmuxDir } }).status === 0;
+const hasTmuxServer = (tmuxDir) => spawnSync("tmux", ["-S", tmuxSocket({ TMUX_TMPDIR: tmuxDir }), "list-sessions"]).status === 0;
 // A process killed a moment ago stays visible until the system has collected it.
 const isGone = async (pid) => {
   for (let i = 0; i < 100; i += 1) {
@@ -16,6 +18,15 @@ const isGone = async (pid) => {
   }
   return false;
 };
+
+test("the tmux of a test is stopped by its own socket, even when its folder is gone: never the machine's", (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "noyau-kill-tmux-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  fs.writeFileSync(path.join(dir, "tmux"), `#!/bin/sh\necho "$@" > '${dir}/asked'\n`, { mode: 0o755 });
+  const gone = path.join(dir, "gone");
+  killTmuxServer({ PATH: `${dir}:${process.env.PATH}`, TMUX_TMPDIR: gone });
+  assert.equal(fs.readFileSync(path.join(dir, "asked"), "utf8"), `-S ${gone}/tmux-${process.getuid()}/default kill-server\n`);
+});
 
 test("a test file stopped from outside takes its server, its tmux and its folder with it", { skip, timeout: 120_000 }, async (t) => {
   const script = `import { spawnSync } from "node:child_process";

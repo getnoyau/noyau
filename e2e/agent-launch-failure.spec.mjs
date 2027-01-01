@@ -8,6 +8,7 @@ import { spawn, execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { auditUi } from "./ui-audit.mjs";
 import { shortTmpDir } from "../apps/server/test-support/short-tmp.js";
+import { killTmuxServer } from "../apps/server/test-support/killed.js";
 
 // A Codex install broken like on 2026-12-09: new agents must not vanish, they fall back or stay with the error.
 const exec = promisify(execFile);
@@ -134,7 +135,7 @@ ln -s ../lib/node_modules/@openai/codex/bin/codex.js "$prefix/bin/codex"
     }
   } finally {
     server.kill("SIGTERM");
-    await exec("tmux", ["kill-server"], { env }).catch(() => {});
+    killTmuxServer(env);
     await fs.rm(directory, { recursive: true, force: true });
   }
 });

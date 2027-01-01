@@ -6,15 +6,14 @@ import { onPageError } from "./helpers/page-errors.mjs";
 import fs from "node:fs/promises";
 import path from "node:path";
 import https from "node:https";
-import { spawn, execFile } from "node:child_process";
-import { promisify } from "node:util";
+import { spawn } from "node:child_process";
 import { auditLayout, scrollAllToBottom } from "./mobile-audit.lib.mjs";
 import { openProjectFiles } from "./helpers/open-project-files.mjs";
 import { seedStorage } from "./helpers/storage.mjs";
 import { waitForAnimations } from "./helpers/settle.mjs";
 import { shortTmpDir } from "../apps/server/test-support/short-tmp.js";
+import { killTmuxServer } from "../apps/server/test-support/killed.js";
 
-const exec = promisify(execFile);
 const OUT = path.resolve(process.argv[2] || "finition-shots");
 const PORT = Number(process.argv[3] || 4710);
 if (PORT < 4700) throw new Error("port >= 4700 required");
@@ -125,7 +124,7 @@ async function startServer() {
   for (let i = 0; i < 120 && !(await ready(PORT)); i++) { if (server.exitCode !== null) throw new Error(errors); await new Promise((r) => setTimeout(r, 250)); }
   return {
     url: `https://127.0.0.1:${PORT}`, directory,
-    async stop() { server.kill("SIGTERM"); await new Promise((r) => setTimeout(r, 800)); server.kill("SIGKILL"); await exec("tmux", ["kill-server"], { env }).catch(() => {}); await fs.rm(directory, { recursive: true, force: true }); },
+    async stop() { server.kill("SIGTERM"); await new Promise((r) => setTimeout(r, 800)); server.kill("SIGKILL"); killTmuxServer(env); await fs.rm(directory, { recursive: true, force: true }); },
   };
 }
 
