@@ -357,7 +357,6 @@ export class ScreenSession {
     if (isKeeping) { await this.noted("keep"); return ""; }
     if (this.mode === "supervised" && !this.planApproved) return leftOpenNote(await this.tidy.leave("noPlan"));
     const turn = this.turn;
-    this.isTidyOver = false;
     // Also stops when another session has waited long enough for the screen.
     const check = () => { if (this.turn !== turn || this.isClosed || this.isTidyOver) throw httpError(TAKEN_OVER, 409); };
     const reasons = await this.tidy.close(await this.tidy.mine(), check).catch((error) => { console.warn(`[screen-control] tidy of ${this.sessionId}: ${error.message}`); return null; });

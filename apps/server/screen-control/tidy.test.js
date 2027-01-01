@@ -503,10 +503,63 @@ test("a tidy that lasts too long stops and leaves the screen to the next session
   assert.match((await released).note, /stays open/);
 });
 
-test("the server's account check keeps its tabs", async (t) => {
+test("an account check that asks closes its own tab, and only that one", async (t) => {
   const { manager, urls } = await setup(t);
   const check = await manager.acquire("noyau-check-1f2e");
   await check.act("agent", { type: "open", url: THREE[0] });
+  await manager.tidySession("noyau-check-1f2e");
   await manager.release("noyau-check-1f2e");
+  assert.deepEqual(urls(), [MINE]);
+});
+
+test("a check that does not ask leaves its tab to the person for good, restart and sweep included", async (t) => {
+  const { manager, state, urls, folder, clock } = await setup(t, { isAgentGone: () => true });
+  const check = await manager.acquire("noyau-check-1f2e");
+  await check.act("agent", { type: "open", url: THREE[0] });
+  await manager.release("noyau-check-1f2e");
+  assert.deepEqual(JSON.parse(await fs.readFile(path.join(folder, "screen-control", "windows.json"), "utf8")).windows, []);
+  clock.ms += 2 * FORGOTTEN_AFTER_MS;
+  state.idleMs = 2 * FORGOTTEN_AFTER_MS;
+  await manager.tidyForgotten();
   assert.deepEqual(urls(), [MINE, THREE[0]]);
+});
+
+test("a driver that never answers: the next session is refused after the two bounds, and nothing acts beside the tidy", async (t) => {
+  const made = computer();
+  const { readDocument } = made.driver;
+  let answer = null;
+  let isMute = false;
+  made.driver.readDocument = () => (isMute ? new Promise((resolve) => { answer = () => resolve(readDocument()); }) : readDocument());
+  const { manager, state, open, urls } = await setup(t, { made });
+  Object.assign(manager, { tidyWaitMs: 20, tidyStopMs: 20 });
+  await open(THREE[0]);
+  isMute = true;
+  const released = manager.release(A);
+  await assert.rejects(manager.acquire("noyau-agent-b"), /Another agent has the screen/);
+  // The driver answers at last: the stopped tidy lets go without having pressed anything, and the screen is free.
+  isMute = false;
+  answer();
+  await released;
+  assert.equal(state.pressed.includes("Meta+w"), false);
+  assert.equal(urls().length, 2);
+  await manager.acquire("noyau-agent-b");
+});
+
+test("a tidy told to stop does not go on to the browser's other windows", async (t) => {
+  const made = computer();
+  const focused = [];
+  const { focusWindow } = made.driver;
+  let isStopped = false;
+  made.driver.focusWindow = async (id) => { focused.push(id); return focusWindow(id); };
+  made.state.other = page("https://person.example/other");
+  const { manager, state, open } = await setup(t, { made });
+  await open(THREE[0]);
+  const { readPage } = made.driver;
+  made.driver.readPage = async () => {
+    if (!isStopped) { isStopped = true; manager.sessions.get(A).isTidyOver = true; }
+    return readPage();
+  };
+  await manager.release(A);
+  assert.equal(focused.includes(2), false);
+  assert.equal(state.pressed.includes("Meta+w"), false);
 });

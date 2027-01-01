@@ -74,8 +74,8 @@ export function createAccountBrowser({ sessions, lentTabs, computerBrowser, wayO
       goto: open,
       read: async () => { const tab = browser.get(id); if (!tab) throw stopped(); return tab.readWhole(); },
       click: (control) => browser.get(id).act("agent", { type: "click", selector: `@${control.center.x},${control.center.y}` }),
-      // Its tabs stay open: on a screen nothing proves that the tab in front is Noyau's own, and the person's could hold a draft.
-      closeTab: async () => {},
+      // The tab the check itself opened, and only that one (screen-control/tidy.js). In an agent's session it waits for its done.
+      closeTab: async () => { if (!own) await browser.tidy(id); },
       release: () => { if (!own) browser.stop(id); },
     };
   }

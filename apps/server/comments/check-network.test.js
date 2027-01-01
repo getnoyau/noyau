@@ -113,13 +113,19 @@ test("on the screen: a stop ends the check for good, and no key is ever sent", a
   const acts = [];
   const act = async (_actor, action) => { acts.push(action.type); };
   const tab = { read: async () => ({ url: front }), act, perform: act, dispatch: (action) => act("agent", action) };
-  const computer = { route: async ({ body }) => { log.push(body.url); front = body.url; return {}; }, get: (id) => (sessions.has(id) ? tab : null), stop: () => {} };
+  const computer = { route: async ({ body }) => { log.push(body.url); front = body.url; return {}; }, get: (id) => (sessions.has(id) ? tab : null), tidy: async () => { tidied.push(front); }, stop: () => {} };
+  const tidied = [];
   const browser = createAccountBrowser({ sessions, lentTabs: () => ({ extensionReachable: () => false }), computerBrowser: () => computer, retryMs: 0 });
   const who = { projectId: "p1", profileId: "me" };
   await browser.use(who, async (page) => { await page.goto("https://x.com/home"); await page.goto("https://x.com/account"); return "match"; }, { closesTab: () => true });
   assert.deepEqual(log, ["https://x.com/home", "https://x.com/account"]);
   await browser.use(who, async (page) => { await page.goto("https://x.com/home"); await page.click({ center: { x: 1, y: 2 } }); return "match"; }, { closesTab: () => true });
   assert.deepEqual(acts, ["click"], "only the click asked for: a tab in front, even of the same site, may be the person's");
+  // The check's tab closes when the right account was read, never otherwise, and an agent's waits for its done.
+  tidied.length = 0;
+  for (const result of ["otherAccount", "match"]) await browser.use(who, async (page) => { await page.goto(`https://x.com/${result}`); return result; }, { closesTab: (seen) => seen === "match" });
+  await browser.use({ ...who }, async () => "match", { closesTab: () => true, agentSession: "agent-1" });
+  assert.deepEqual(tidied, ["https://x.com/match"]);
   log.length = 0;
   await assert.rejects(browser.use(who, async (page) => { await page.goto("https://x.com/home"); sessions.clear(); await page.goto("https://x.com/account"); }), { code: "stopped" });
   assert.deepEqual(log, ["https://x.com/home"]);

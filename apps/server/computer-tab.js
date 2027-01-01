@@ -692,6 +692,11 @@ export class ComputerBrowser {
     return tab;
   }
 
+  // Closes what this session opened, awaited (an account check that read the right account).
+  tidy(sessionId) {
+    return this.screenControl.tidySession(sessionId);
+  }
+
   stop(sessionId) {
     const tab = this.tabs.get(sessionId);
     this.tabs.delete(sessionId);

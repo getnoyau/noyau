@@ -240,11 +240,12 @@ export class Tidy {
   }
 
   // Every tab under this title in the browser of this window, its other windows included; null when one cannot be counted.
-  async tabsAcross(id, title) {
+  async tabsAcross(id, title, check) {
     const windows = await this.driver.windows();
     const appId = windows.find((window) => window.id === id)?.appId;
     let total = 0;
     for (const window of windows.filter((one) => one.appId === appId && !isPopup(one))) {
+      check();
       const count = !window.isMinimized && await this.show(window.id) ? await this.tabsTitled(title) : null;
       if (count === null) return null;
       total += count;
@@ -253,11 +254,11 @@ export class Tidy {
   }
 
   // Why copies, or a single page, stay beyond what the page itself says. opened: every page entry, as `done` began.
-  async doubt(entry, pages, opened, left, id, title) {
+  async doubt(entry, pages, opened, left, id, title, check) {
     const isSure = await this.sureSince();
     const isSingle = opened.filter((one) => isCopy(one, entry)).length === 1;
     if ((this.isSweep || !isSingle) && !isSure(entry)) return "touched";
-    if (isSingle) return await this.tabsAcross(id, title) === 1 ? null : "twin";
+    if (isSingle) return await this.tabsAcross(id, title, check) === 1 ? null : "twin";
     const copies = pages.filter((one) => left.has(one.id) && isCopy(one, entry) && isSure(one)).length;
     const tabs = await this.tabsTitled(title);
     return tabs === null || tabs > copies ? "twin" : null;
@@ -323,7 +324,7 @@ export class Tidy {
   // Closes the tab in front, the agent's own `entry`, unless something says to keep it. -> true once it is gone.
   async closeFront(id, entry, seen, pages, opened, left, check) {
     // Asked again before each one: a hand on the computer, or a new tab, can come at any time.
-    const reason = keepReason(entry, seen) || await this.doubt(entry, pages, opened, left, id, seen.title);
+    const reason = keepReason(entry, seen) || await this.doubt(entry, pages, opened, left, id, seen.title, check);
     if (reason) {
       left.set(entry.id, reason);
       // For the recount only: the title it opened with stays the one that says whether a tab may be closed.
