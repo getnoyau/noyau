@@ -13,7 +13,7 @@ export const ORDERED_SPECS = [
   "stable-loading", "stable-nav", "storage-maintenance", "stuck-browser-storage", "subscription-shares", "subscriptions-host-plan", "subscriptions",
   "systems", "terminal-view", "thread-pins-shared", "todo-phone", "todo-render-steps", "todo-table-server", "todo-unreachable", "useful-comments",
   "vault-previous-values", "vault-stay", "voice-agenda", "voice-assistant", "voice-commands", "voice-computer", "voice-delegate", "voice-intents",
-  "voice-plugin-declared", "voice-plugin-pages", "voice-propose", "voice-speech", "voice-two-windows",
+  "voice-plugin-declared", "voice-plugin-pages", "voice-propose", "voice-speech", "voice-two-windows", "waiting-banner",
 ].map((name) => `${name}.spec.mjs`);
 
 // These share nothing, but a page of theirs takes up to 500 MB: eight at once left the test machine 750 MB. One worker each.

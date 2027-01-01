@@ -128,7 +128,7 @@ test("a setting that Noyau refuses stops the installer with the reason", async (
 test("the installer never stops without a word", async () => {
   const head = installer.slice(installer.indexOf("say() {"), installer.indexOf("run() {"));
   const stop = (command) => new Promise((resolve) => {
-    const child = spawn("bash", ["-c", `set -euo pipefail\n${head}\n${command}\necho after`], { stdio: ["ignore", "ignore", "pipe"] });
+    const child = spawn("bash", ["--norc", "-c", `set -euo pipefail\n${head}\n${command}\necho after`], { stdio: ["ignore", "ignore", "pipe"] });
     let errors = "";
     child.stderr.on("data", (chunk) => { errors += chunk; });
     child.on("close", (code) => resolve({ code, errors }));
