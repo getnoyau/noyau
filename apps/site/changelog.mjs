@@ -5,7 +5,7 @@
 // package.json's version (test/changelog.test.js). A release translates it, then takes its notes from it (scripts/release-notes.mjs).
 export const CHANGELOG = [
   {
-    from: "0.387.1", to: "0.404.0", start: "2026-12-30", end: "2027-01-01",
+    from: "0.387.1", to: "0.405.0", start: "2026-12-30", end: "2027-01-01",
     en: { title: "Latest improvements", items: [
       "Updated two build tools to versions with security fixes.",
       "\"Copy now\" between paired computers is no longer lost when memory is short or another backup is running: it runs as soon as it can start.",
@@ -161,6 +161,8 @@ export const CHANGELOG = [
       "The Reddit and Threads playbooks now need you twice at most: you sign up or join in a few taps, then press once to publish the first post. Their run screen shows these two moments first, with every value ready to copy, and folds what the agent does. Zernio is now off unless you choose it in every account playbook.",
       "On a computer, the Terminal button is back in the bar at the top of a conversation: one click shows the terminal, one more returns to the conversation. Administration is back at the bottom of the sidebar, beside Settings, and the icons of that row are evenly spaced.",
       "An updated Android app keeps the live terminal of a computer it was already paired with, and messages are sent even when the live link cannot open.",
+      "Internal working rules: a finished change no longer waits for unfinished ones before it is tested and delivered.",
+      "In the sidebar, each project now always shows its arrow: down when the project is open, right when it is closed.",
     ] },
   },
   {

@@ -1,6 +1,0 @@
-{
-  "kind": "patch",
-  "en": [
-    "Internal working rules: a finished change no longer waits for unfinished ones before it is tested and delivered."
-  ]
-}
