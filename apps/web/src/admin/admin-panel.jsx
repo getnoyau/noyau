@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { lazyPart } from "../lazy-component.jsx";
 import { cachedApi, clearAdminCache, useCachedSync } from "./admin-cache.js";
 import { AdminSkeleton } from "./admin-skeleton.jsx";
 import { AppIcon } from "../app-icon.jsx";
@@ -34,16 +35,16 @@ import { SettingsRow } from "../ui/settings-row.jsx";
 import { Switch } from "../ui/switch.jsx";
 import { useUpdateAvailability } from "./update-store.js";
 
-const BackupPanel = React.lazy(() => import("./backup-panel.jsx"));
-const PeerPanel = React.lazy(() => import("./peer-panel.jsx"));
-const PluginManager = React.lazy(() => import("../plugins/manager.jsx"));
-const GatewaySettings = React.lazy(() => import("../gateway-settings.jsx"));
-const ExposurePanel = React.lazy(() => import("../exposure-panel.jsx"));
-const EasyAddressPanel = React.lazy(() => import("./easy-address-panel.jsx"));
-const NoyauHomePanel = React.lazy(() => import("../noyau-home-panel.jsx"));
-const NoyauConnectCard = React.lazy(() => import("../noyau-home-panel.jsx").then((module) => ({ default: module.NoyauConnectCard })));
-const ServerSettings = React.lazy(() => import("../server-settings.jsx"));
-const OllamaPanel = React.lazy(() => import("../admin-ollama.jsx"));
+const BackupPanel = lazyPart(() => import("./backup-panel.jsx"));
+const PeerPanel = lazyPart(() => import("./peer-panel.jsx"));
+const PluginManager = lazyPart(() => import("../plugins/manager.jsx"));
+const GatewaySettings = lazyPart(() => import("../gateway-settings.jsx"));
+const ExposurePanel = lazyPart(() => import("../exposure-panel.jsx"));
+const EasyAddressPanel = lazyPart(() => import("./easy-address-panel.jsx"));
+const NoyauHomePanel = lazyPart(() => import("../noyau-home-panel.jsx"));
+const NoyauConnectCard = lazyPart(() => import("../noyau-home-panel.jsx").then((module) => ({ default: module.NoyauConnectCard })));
+const ServerSettings = lazyPart(() => import("../server-settings.jsx"));
+const OllamaPanel = lazyPart(() => import("../admin-ollama.jsx"));
 
 const ago = (value) => (value ? compactRelativeTime(value, Date.now(), LOCALE, { now: tr("common.justNow"), minute: tr("common.min"), hour: tr("common.h"), day: tr("common.d") }) : "");
 const lazy = (node, kind = "panel", count = 3) => <React.Suspense fallback={<AdminSkeleton kind={kind} count={count} />}>{node}</React.Suspense>;

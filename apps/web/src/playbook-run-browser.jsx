@@ -1,15 +1,16 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // A playbook run's agents in their mission browser: an ask (captcha, code, sign-in) is answered from the run itself.
 import React, { useEffect, useState } from "react";
+import { lazyPart } from "./lazy-component.jsx";
 import { AppIcon } from "./app-icon.jsx";
 import { LANGUAGE, tr } from "./i18n.js";
 import { BrowserAskCard } from "./conversation/browser-ask-card.jsx";
 import { Skeleton } from "./ui/skeleton.jsx";
 import { AgentLive, agentPhase, openConversation } from "./playbook-run-agent-live.jsx";
 
-const MissionBrowserPanel = React.lazy(() => import("./mission-browser/mission-browser-panel.jsx").then((module) => ({ default: module.MissionBrowserPanel })));
+const MissionBrowserPanel = lazyPart(() => import("./mission-browser/mission-browser-panel.jsx").then((module) => ({ default: module.MissionBrowserPanel })));
 
-const ScreenPanel = React.lazy(() => import("./screen-control/screen-panel.jsx").then((module) => ({ default: module.ScreenPanel })));
+const ScreenPanel = lazyPart(() => import("./screen-control/screen-panel.jsx").then((module) => ({ default: module.ScreenPanel })));
 
 const POLL_MS = 4000;
 // Same width as the mission browser's own phone layout.

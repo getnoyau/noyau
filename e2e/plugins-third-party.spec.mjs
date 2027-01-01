@@ -38,6 +38,25 @@ test("install the Bonjour example, its blocks view and its iframe page", async (
   await context.close();
 });
 
+test("a page that cannot be downloaded says so, and opens by itself once Noyau answers", async ({ browser }) => {
+  const context = await browser.newContext({ ignoreHTTPSErrors: true, serviceWorkers: "block" });
+  await noyau.login(context);
+  const page = await context.newPage();
+  let isCut = true;
+  await page.route(/\/api\/plugins\/contributions|\/assets\/missions-view-|\/version\.json/, (route) => isCut ? route.abort("internetdisconnected") : route.continue());
+  const message = page.getByRole("alert").filter({ has: page.getByRole("button", { name: "Réessayer" }) });
+  for (const [view, content] of [["plugin:hello/home", page.locator(".nyplug-stat")], ["missions", page.locator(".missions-page")]]) {
+    isCut = true;
+    await page.goto(`${noyau.url}/?view=${encodeURIComponent(view)}`);
+    await expect(message).toBeVisible();
+    isCut = false;
+    await page.evaluate(() => window.dispatchEvent(new Event("online")));
+    await expect(message).toHaveCount(0);
+    await expect(content).toBeVisible();
+  }
+  await context.close();
+});
+
 test("a member sees the admin-only plugin and requests it; admins see the request", async ({ browser }) => {
   const admin = await browser.newContext({ ignoreHTTPSErrors: true });
   await noyau.login(admin);

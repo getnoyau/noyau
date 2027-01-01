@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import React, { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import React, { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { lazyPart } from "./lazy-component.jsx";
 import { usePhone } from "./use-phone.js";
 import { NoyauLoading } from "./noyau-loader.jsx";
 import ReactMarkdown from "react-markdown";
@@ -22,8 +23,7 @@ import { noyauConfirm } from "./dialog-host.jsx";
 export { relativeDate, internalTarget };
 
 // Visual editor loaded separately: tiptap only weighs on the Notes view.
-const loadRichEditor = () => import("./note-rich-editor.jsx");
-const RichEditor = lazy(loadRichEditor);
+const RichEditor = lazyPart(() => import("./note-rich-editor.jsx"));
 
 const SAVE_DELAY = 700;
 const MODE_KEY = "noyau:notes-mode";
@@ -232,7 +232,7 @@ export function NotesView({ api, cache = null, sessions = [], projects = [], onO
   const focusAfterOpen = useRef(null);
   // Enter in the title before the editor finishes loading: the cursor waits for it.
   const pendingRichFocus = useRef(null);
-  useEffect(() => { loadRichEditor(); }, []);
+  useEffect(() => { RichEditor.preload(); }, []);
   const timer = useRef(null);
 
   // Height: the view fills the screen under the header, each column scrolls on its own.

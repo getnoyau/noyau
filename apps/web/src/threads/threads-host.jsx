@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { lazyPart } from "../lazy-component.jsx";
 import { tr, LOCALE } from "../i18n.js";
 import { AppIcon } from "../app-icon.jsx";
 import { writeClipboard } from "../copy-text.js";
@@ -10,7 +11,7 @@ import { THREAD_MENU_EVENT, THREAD_ACTION_EVENT, THREAD_TOAST_EVENT, runThreadAc
 import { projectManagerAction } from "../app/project-manager.js";
 import { ThreadIcon } from "./thread-icons.jsx";
 
-const ShareDialog = React.lazy(() => import("../share-dialog.jsx"));
+const ShareDialog = lazyPart(() => import("../share-dialog.jsx"));
 export const SHARE_AGENT_EVENT = "noyau:share-agent";
 const UNDO_MS = 5000;
 const editable = (target) => target?.closest?.("input, textarea, select, [contenteditable=''], [contenteditable='true'], .xterm");

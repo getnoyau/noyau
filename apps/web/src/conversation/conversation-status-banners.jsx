@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import React, { useState } from "react";
+import { lazyPart } from "../lazy-component.jsx";
 import { AppIcon } from "../app-icon.jsx";
 import { GoogleApprovalCard } from "../google-approvals.jsx";
 import { AntigravityFirstRunCard, AntigravitySignInCard, ClaudeSignInCard } from "../claude-sign-in.jsx";
@@ -7,8 +8,8 @@ import { tr } from "../i18n.js";
 import { McpSignInCard } from "../mcp-sign-in.jsx";
 import { PanePromptCard, PanePromptOutcome } from "../pane-prompt-card.jsx";
 import { WorkingElapsed } from "../working-elapsed.jsx";
-const SignInModal = React.lazy(() => import("../sign-in-modal.jsx").then((m) => ({ default: m.SignInModal })));
-const SecretRequestCard = React.lazy(() => import("./secret-request-card.jsx").then((m) => ({ default: m.SecretRequestCard })));
+const SignInModal = lazyPart(() => import("../sign-in-modal.jsx").then((m) => ({ default: m.SignInModal })));
+const SecretRequestCard = lazyPart(() => import("./secret-request-card.jsx").then((m) => ({ default: m.SecretRequestCard })));
 import { engineLabel } from "./conversation-cache.js";
 import { QuotaSwitchProposal } from "./engine-switch-card.jsx";
 import { TerminalMenuCard } from "./terminal-menu-card.jsx";

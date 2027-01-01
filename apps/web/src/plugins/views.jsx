@@ -7,6 +7,7 @@ import { AppIcon } from "../app-icon.jsx";
 import { tr } from "../i18n.js";
 import { createPluginCache } from "./cache.js";
 import { lazyComponent } from "../lazy-component.jsx";
+import { LoadProblem, useIsStuck } from "../load-problem.jsx";
 import "./views.css";
 
 // The sandboxed page and its bridge download once the account has a plugin with a page: ahead of its opening, and kept offline.
@@ -105,7 +106,8 @@ export async function refreshPluginContributions() {
     void pluginCache()?.purge(keepCaches).catch(() => {});
   } catch {
     if (sequence !== refreshSequence || scope !== navKey() || (state.loaded && state.scope === scope)) return;
-    state = { scope, plugins: [], reinstall: [], loaded: true };
+    // Nothing is known of this account's plugins: no page may say that one is missing.
+    state = { scope, plugins: [], reinstall: [], loaded: true, isUnreachable: true };
   }
   emit();
   if (typeof navigator === "undefined" || navigator.onLine !== false) void prefetchPlugins().catch(() => {});
@@ -167,8 +169,8 @@ export function offlinePluginViews(plugins = state.plugins) {
 }
 
 export function usePluginNav(place) {
-  const { plugins: live, loaded } = usePluginContributions();
-  const plugins = loaded ? live : cachedPluginNav() || live;
+  const { plugins: live, loaded, isUnreachable } = usePluginContributions();
+  const plugins = loaded && !isUnreachable ? live : cachedPluginNav() || live;
   const out = [];
   for (const plugin of plugins) {
     if (plugin.kind === "bundled") continue;
@@ -228,11 +230,12 @@ function Block({ block, act, busy }) {
 export function PluginBlocks({ pluginId, source, api, compact = false }) {
   const [data, setData] = useState(null);
   const [error, setError] = useState("");
+  const [isUnreachable, setIsUnreachable] = useState(false);
   const [busy, setBusy] = useState(false);
   const [queued, setQueued] = useState(false);
   const loadRef = useRef(null);
   const load = useCallback(async () => {
-    try { setData(await api(source)); setError(""); } catch (failure) { setError(failure.message); }
+    try { setData(await api(source)); setError(""); setIsUnreachable(false); } catch (failure) { setError(failure.message); setIsUnreachable(!failure.status); }
   }, [api, source]);
   loadRef.current = load;
 
@@ -242,7 +245,8 @@ export function PluginBlocks({ pluginId, source, api, compact = false }) {
     return () => window.removeEventListener("noyau:offline-synced", synced);
   }, []);
 
-  useEffect(() => { setData(null); void load(); }, [load]);
+  useEffect(() => { setData(null); setIsUnreachable(false); void load(); }, [load]);
+  const isStuck = useIsStuck(!data && !error);
 
   const act = useCallback(async (action, payload) => {
     setBusy(true); setError("");
@@ -255,6 +259,7 @@ export function PluginBlocks({ pluginId, source, api, compact = false }) {
     } catch (failure) { setError(failure.message); return false; } finally { setBusy(false); }
   }, [api, pluginId, load]);
 
+  if (!data && (isUnreachable || isStuck)) return <LoadProblem onRetry={load} />;
   return <div className={`nyplug-blocks${compact ? " compact" : ""}`} data-plugin-blocks={pluginId}>
     {!data && !error && <NoyauLoading deferred size={36} />}
     {data?.blocks.map((block, index) => <Block key={index} block={block} act={act} busy={busy} />)}
@@ -266,6 +271,11 @@ export function PluginBlocks({ pluginId, source, api, compact = false }) {
 const EMPTY_PLUGINS = [];
 const MAX_RETAINED_VIEWS = 4;
 const pluginPage = "page workspace-index-page nyplug-page";
+
+function PluginListWait({ isUnreachable }) {
+  const isStuck = useIsStuck(!isUnreachable);
+  return isUnreachable || isStuck ? <LoadProblem onRetry={refreshPluginContributions} /> : <NoyauLoading deferred size={36} />;
+}
 
 export function PluginViews({ view, api, onView }) {
   const contributions = usePluginContributions();
@@ -287,7 +297,7 @@ export function PluginViews({ view, api, onView }) {
   const mounted = [...new Set([...(currentAvailable ? [view] : []), ...recents])].filter((id) => available.has(id)).slice(0, MAX_RETAINED_VIEWS).sort();
   return <>
     {view && !currentAvailable && <section className={pluginPage}>
-      {scoped && contributions.loaded ? <p className="nyplug-notice">{tr("plugins.pluginNotAvailableAccount")}</p> : <NoyauLoading deferred size={36} />}
+      {scoped && contributions.loaded && !contributions.isUnreachable ? <p className="nyplug-notice">{tr("plugins.pluginNotAvailableAccount")}</p> : <PluginListWait isUnreachable={scoped && contributions.isUnreachable} />}
     </section>}
     {mounted.map((id) => {
       const { plugin, entry } = available.get(id);

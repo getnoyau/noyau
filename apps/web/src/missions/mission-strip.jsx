@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Under the thread header: the mission the agent is on, how far it is and its current step. A click lists every step; a finished one can be closed.
 import React, { Suspense, useCallback, useEffect, useId, useRef, useState } from "react";
+import { lazyPart } from "../lazy-component.jsx";
 import { tr } from "../i18n.js";
 import { AppIcon } from "../app-icon.jsx";
 import { noyauAlert } from "../dialog-host.jsx";
@@ -10,7 +11,7 @@ import { StepProgress } from "../ui/step-progress.jsx";
 import { useDismiss } from "../use-dismiss.js";
 import "./mission-strip.css";
 
-const MissionDetails = React.lazy(() => import("./mission-details.jsx"));
+const MissionDetails = lazyPart(() => import("./mission-details.jsx"));
 
 export function MissionStrip({ mission, api }) {
   const [open, setOpen] = useState(false);

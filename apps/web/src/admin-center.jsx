@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import React, { useCallback, useEffect, useLayoutEffect, useState } from "react";
+import { lazyPart } from "./lazy-component.jsx";
 import { onCachedUpdate, peekCached } from "./admin/admin-cache.js";
 import { AdminSkeleton } from "./admin/admin-skeleton.jsx";
 import "./admin-center.css";
@@ -7,7 +8,7 @@ import { LOCALE, tr, trKey } from "./i18n.js";
 import { MenuSelect } from "./shell/menu-select.jsx";
 import { Modal } from "./ui/modal.jsx";
 import { compactRelativeTime } from "./shell/relative-time.js";
-const PluginManager = React.lazy(() => import("./plugins/manager.jsx"));
+const PluginManager = lazyPart(() => import("./plugins/manager.jsx"));
 import EnginesPanel from "./admin-engines.jsx";
 import { friendlyError } from "./admin/friendly-error.js";
 import OllamaPanel from "./admin-ollama.jsx";

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import React, { useState, useEffect, useCallback } from "react";
+import { lazyPart } from "../lazy-component.jsx";
 import { tr, trKey } from "../i18n.js";
 import { projectFolder } from "../../../../packages/shared/project-folder.js";
 import { useDirty, Modal } from "../ui/modal.jsx";
@@ -18,7 +19,7 @@ import { activeProfileId } from "../app/profile.js";
 import { ProjectImage } from "../app/project-icons.jsx";
 import { ImageCandidateGrid } from "../ui/image-candidate-grid.jsx";
 
-const RepoPicker = React.lazy(() => import("../git-accounts.jsx").then((module) => ({ default: module.RepoPicker })));
+const RepoPicker = lazyPart(() => import("../git-accounts.jsx").then((module) => ({ default: module.RepoPicker })));
 
 // Only what changed is sent: a preset sent unchanged would reset a project's finer default mode.
 function guardrailsBody(next, initial) {

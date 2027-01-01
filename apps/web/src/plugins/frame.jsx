@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Sandboxed iframe view host, postMessage bridge handlers, offline frame cache and package asset loader.
 import React, { useCallback, useEffect, useRef, useState } from "react";
+import { lazyPart } from "../lazy-component.jsx";
+import { LoadProblem, useIsStuck } from "../load-problem.jsx";
 import { assetPath, withFrameImages } from "../../../../packages/shared/plugin-manifest.js";
 import { NoyauLoading } from "../noyau-loader.jsx";
 import { noyauConfirm } from "../dialog-host.jsx";
@@ -17,9 +19,9 @@ import {
 import { projectVideoStill } from "./video-still.js";
 import { FRAME_ITEM_EVENT, frameOpening, takeFrameItem } from "./frame-item.js";
 
-const ShareDialog = React.lazy(() => import("../share-dialog.jsx"));
-const AccessCreateDialog = React.lazy(() => import("../access-create.jsx"));
-const CommentRequestDialog = React.lazy(() => import("../views/comments/comment-request-dialog.jsx"));
+const ShareDialog = lazyPart(() => import("../share-dialog.jsx"));
+const AccessCreateDialog = lazyPart(() => import("../access-create.jsx"));
+const CommentRequestDialog = lazyPart(() => import("../views/comments/comment-request-dialog.jsx"));
 
 const ASSET_CACHE = "plugin-assets";
 const ASSET_MEMORY_MAX = 64;
@@ -232,6 +234,9 @@ export function PluginFrame({ plugin, viewId, title, api, onView, host, offlineS
   const [source, setSource] = useState(null);
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState("");
+  const [isUnreachable, setIsUnreachable] = useState(false);
+  const isStuck = useIsStuck(!source && !error);
+  const loading = useRef(null);
   const [sharing, setSharing] = useState(null);
   const [connecting, setConnecting] = useState(null);
   const [commentRequest, setCommentRequest] = useState(null);
@@ -239,16 +244,26 @@ export function PluginFrame({ plugin, viewId, title, api, onView, host, offlineS
   const commentGate = useRef(null);
   commentGate.current ||= dialogGate({ gesture: userGesture });
 
+  const load = useCallback(() => {
+    if (loading.current) return loading.current;
+    const run = frameSource(api, host, pluginId, viewId, plugin.permissions || []).then((next) => {
+      if (loading.current === run) { setIsUnreachable(false); setSource(next); }
+    }, (failure) => {
+      if (loading.current !== run) return;
+      if (failure.status) setError(failure.message); else setIsUnreachable(true);
+    }).finally(() => { if (loading.current === run) loading.current = null; });
+    loading.current = run;
+    return run;
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- compare permissions by value so re-renders do not reload the iframe
+  }, [api, host, pluginId, viewId, plugin.version, (plugin.permissions || []).join(" ")]);
   useEffect(() => {
-    let alive = true;
     setSource(null);
     setLoaded(false);
     setError("");
-    frameSource(api, host, pluginId, viewId, plugin.permissions || [])
-      .then((next) => { if (alive) setSource(next); }, (failure) => { if (alive) setError(failure.message); });
-    return () => { alive = false; };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- compare permissions by value so re-renders do not reload the iframe
-  }, [api, host, pluginId, viewId, plugin.version, (plugin.permissions || []).join(" ")]);
+    setIsUnreachable(false);
+    void load();
+    return () => { loading.current = null; };
+  }, [load]);
 
   const post = useCallback((message) => { frame.current?.contentWindow?.postMessage(message, "*"); }, []);
 
@@ -385,6 +400,7 @@ export function PluginFrame({ plugin, viewId, title, api, onView, host, offlineS
   }, [active, api, host, offlineStore, onView, plugin, pluginCache, pluginId, viewId]);
 
   if (error) return <p className="nyplug-notice tone-danger" role="alert">{error}</p>;
+  if (!source && (isUnreachable || isStuck)) return <LoadProblem onRetry={load} />;
   const closeShare = (value) => { sharing?.resolve(value); setSharing(null); };
   return <>
     {!loaded && <NoyauLoading deferred size={36} className="nyplug-frame-loading" />}

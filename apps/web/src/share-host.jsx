@@ -38,5 +38,5 @@ export function ShareHost({ sessions, projects, recent, api, renderAgentIcon, on
   };
 
   return <ShareSheet share={share} sessions={sessions} projects={projects} recent={recent} api={api} readFile={readShareFile} renderAgentIcon={renderAgentIcon}
-    onSent={onSent} onCancel={() => drop(share)} onLater={() => drop(share)} />;
+    onSent={onSent} onClose={() => drop(share)} onCancel={() => drop(share)} onLater={() => drop(share)} />;
 }

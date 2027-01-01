@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import "./vault.css";
+import { lazyPart } from "./lazy-component.jsx";
 import { tr, trCount, LOCALE, trKey } from "./i18n.js";
 import { RefusedSaves, useRefusedSaves, useStillOpen } from "./ui/refused-saves.jsx";
 import { noyauConfirm } from "./dialog-host.jsx";
@@ -13,7 +14,7 @@ import { onVaultEntryAsked, takeVaultEntry } from "./vault-entry-target.js";
 import { TodoCardMenu } from "./todo-card-menu.jsx";
 
 // The duration controls load only once a vault is on screen.
-const stayPart = (name) => React.lazy(() => import("./vault-stay.jsx").then((parts) => ({ default: parts[name] })));
+const stayPart = (name) => lazyPart(() => import("./vault-stay.jsx").then((parts) => ({ default: parts[name] })));
 const StayField = stayPart("StayField");
 const VaultChoice = stayPart("VaultChoice");
 const VaultStayDialog = stayPart("VaultStayDialog");

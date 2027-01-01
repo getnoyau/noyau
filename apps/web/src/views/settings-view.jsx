@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import "./settings-view.css";
 import React, { useState, useEffect } from "react";
+import { lazyPart } from "../lazy-component.jsx";
 import { usePhone } from "../use-phone.js";
 import { friendlyError } from "../admin/friendly-error.js";
 import { chooseDictationLanguage, chosenDictationLanguage } from "../dictation-language.js";
@@ -59,29 +60,29 @@ import { getPasswordFeedback } from "../app/password-feedback.js";
 import { CONFIRM_KEY, LANGUAGE_OPTIONS, OSK_KEY, PHYSICAL_KEY, oskMode, wantsOnScreenKeyboard } from "../app/preferences.js";
 import { THEMES, applyTheme } from "../app/theme.js";
 
-const AiWorkersSettings = React.lazy(() => import("../ai-workers-settings.jsx"));
+const AiWorkersSettings = lazyPart(() => import("../ai-workers-settings.jsx"));
 
-const ApiAccessSettings = React.lazy(() => import("../api-access-settings.jsx"));
-const ChromeExtensionSettings = React.lazy(() => import("../chrome-extension-settings.jsx"));
-const TelegramSettings = React.lazy(() => import("../telegram-settings.jsx"));
+const ApiAccessSettings = lazyPart(() => import("../api-access-settings.jsx"));
+const ChromeExtensionSettings = lazyPart(() => import("../chrome-extension-settings.jsx"));
+const TelegramSettings = lazyPart(() => import("../telegram-settings.jsx"));
 
-const GatewaySettings = React.lazy(() => import("../gateway-settings.jsx"));
+const GatewaySettings = lazyPart(() => import("../gateway-settings.jsx"));
 
 import { PHONE_PAIRED_EVENT } from "../phone-approval.jsx";
-const ConnectPhone = React.lazy(() => import("../connect-phone.jsx"));
+const ConnectPhone = lazyPart(() => import("../connect-phone.jsx"));
 
-const RunnersSettings = React.lazy(() => import("../runners-settings.jsx"));
+const RunnersSettings = lazyPart(() => import("../runners-settings.jsx"));
 
-const GitAccountsSettings = React.lazy(() => import("../git-accounts.jsx"));
-const McpServersSettings = React.lazy(() => import("../mcp-servers-settings.jsx").then((m) => ({ default: m.McpServersSettings })));
-const GoogleConnectionsSettings = React.lazy(() => import("../google-connections-settings.jsx").then((m) => ({ default: m.GoogleConnectionsSettings })));
-const ThreadRowAndKeybindingsSettings = React.lazy(() => import("../t3-workspace-settings.jsx").then((m) => ({ default: m.ThreadRowAndKeybindingsSettings })));
-const LinearSettings = React.lazy(() => import("../t3-workspace-settings.jsx").then((m) => ({ default: m.LinearSettings })));
-const LinkedEnvironmentsAndSimulatorsSettings = React.lazy(() => import("../t3-workspace-settings.jsx").then((m) => ({ default: m.LinkedEnvironmentsAndSimulatorsSettings })));
+const GitAccountsSettings = lazyPart(() => import("../git-accounts.jsx"));
+const McpServersSettings = lazyPart(() => import("../mcp-servers-settings.jsx").then((m) => ({ default: m.McpServersSettings })));
+const GoogleConnectionsSettings = lazyPart(() => import("../google-connections-settings.jsx").then((m) => ({ default: m.GoogleConnectionsSettings })));
+const ThreadRowAndKeybindingsSettings = lazyPart(() => import("../t3-workspace-settings.jsx").then((m) => ({ default: m.ThreadRowAndKeybindingsSettings })));
+const LinearSettings = lazyPart(() => import("../t3-workspace-settings.jsx").then((m) => ({ default: m.LinearSettings })));
+const LinkedEnvironmentsAndSimulatorsSettings = lazyPart(() => import("../t3-workspace-settings.jsx").then((m) => ({ default: m.LinkedEnvironmentsAndSimulatorsSettings })));
 
-const AutomationsSettings = React.lazy(() => import("../automations-settings.jsx"));
-const ToolImportPanel = React.lazy(() => import("../tool-import-panel.jsx"));
-const SystemsPanel = React.lazy(() => import("../systems-panel.jsx"));
+const AutomationsSettings = lazyPart(() => import("../automations-settings.jsx"));
+const ToolImportPanel = lazyPart(() => import("../tool-import-panel.jsx"));
+const SystemsPanel = lazyPart(() => import("../systems-panel.jsx"));
 
 // theme: theme chosen by the profile; appearance (apps/web/src/appearance.js) may show light when the device is.
 const THEME_CHOICES = Object.entries(THEMES).map(([id, item]) => ({ id, label: item.label }));

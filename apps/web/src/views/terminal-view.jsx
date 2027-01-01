@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import "./terminal-view.css";
+import { lazyPart } from "../lazy-component.jsx";
 import { useIsPaused } from "../screen-control/paused-card.jsx";
 import { ScreenPillSlot } from "../screen-control/pill-slot.jsx";
 import React, { useMemo, useState, useRef, useEffect, useCallback } from "react";
@@ -63,10 +64,10 @@ import { useTerminalViewport } from "./terminal/use-terminal-viewport.js";
 import { visibleStateLabel } from "../shell/state-words.js";
 import { stopAgentOrFail } from "../stop-agent.js";
 
-const ScreenPanel = React.lazy(() => import("../screen-control/screen-panel.jsx").then((module) => ({ default: module.ScreenPanel })));
-const GitPanel = React.lazy(() => import("../git-panel.jsx").then((module) => ({ default: module.GitPanel })));
-const SplitNotesView = React.lazy(() => import("../notes.jsx").then((module) => ({ default: module.NotesView })));
-const SplitTodosView = React.lazy(() => import("./todos-view.jsx").then((module) => ({ default: module.TodosView })));
+const ScreenPanel = lazyPart(() => import("../screen-control/screen-panel.jsx").then((module) => ({ default: module.ScreenPanel })));
+const GitPanel = lazyPart(() => import("../git-panel.jsx").then((module) => ({ default: module.GitPanel })));
+const SplitNotesView = lazyPart(() => import("../notes.jsx").then((module) => ({ default: module.NotesView })));
+const SplitTodosView = lazyPart(() => import("./todos-view.jsx").then((module) => ({ default: module.TodosView })));
 
 const OFFLINE_BANNER_DELAY_MS = 2_500;
 const CHANGES_POLL_MS = 45_000;

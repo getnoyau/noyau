@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import React, { useState } from "react";
+import { lazyPart } from "../../lazy-component.jsx";
 import { LOCALE, tr } from "../../i18n.js";
 import { AppIcon } from "../../app-icon.jsx";
 import { noyauConfirm } from "../../dialog-host.jsx";
@@ -10,7 +11,7 @@ import { LazyViewLoading } from "../../app/boot-screens.jsx";
 import { ModuleSchedule, ModuleBoard, ModuleKnowledge } from "./module-knowledge.jsx";
 import { ModuleDeviceBuild, ModuleLongAction } from "./module-device-build.jsx";
 
-const ChannelChat = React.lazy(() => import("../../channel-chat.jsx"));
+const ChannelChat = lazyPart(() => import("../../channel-chat.jsx"));
 
 // Action labels come from module manifests: the icon only hints at what they do, the label stays in the tooltip.
 function moduleActionIcon(label) {

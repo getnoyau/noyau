@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import React, { useEffect, useMemo, useState } from "react";
 import "./command-palette.css";
+import { lazyPart } from "./lazy-component.jsx";
 import { AGENT_ASKS, agentKey, dismissInboxItem, forgetEnded, readDismissed } from "./inbox-model.js";
 
 const COPILOT_KEY = "noyau:copilot-enabled";
@@ -42,8 +43,7 @@ export function useInbox(api, { interval = 20000, enabled = true } = {}) {
 }
 
 // Ctrl+K: go to an agent, a project or a view, handle what is waiting, search conversations or drive Noyau with AI.
-const CommandPalettePanel = React.lazy(() => import("./command-palette-panel.jsx"));
-const loadPanel = () => import("./command-palette-panel.jsx");
+const CommandPalettePanel = lazyPart(() => import("./command-palette-panel.jsx"));
 
 // The palette itself loads on first use (or when idle): only the shortcut listener is in the first bundle.
 export function CommandPalette(props) {
@@ -75,9 +75,9 @@ export function CommandPalette(props) {
   }, []);
   useEffect(() => { if (open) setWanted(true); }, [open]);
   useEffect(() => {
-    const id = typeof window.requestIdleCallback === "function" ? window.requestIdleCallback(() => loadPanel().catch(() => {}), { timeout: 10000 }) : setTimeout(() => loadPanel().catch(() => {}), 5000);
+    const id = typeof window.requestIdleCallback === "function" ? window.requestIdleCallback(CommandPalettePanel.preload, { timeout: 10000 }) : setTimeout(CommandPalettePanel.preload, 5000);
     return () => { if (typeof window.cancelIdleCallback === "function") window.cancelIdleCallback(id); else clearTimeout(id); };
   }, []);
   if (!wanted) return null;
-  return <React.Suspense fallback={null}><CommandPalettePanel {...props} open={open} setOpen={setOpen} aiMode={aiMode} setAiMode={setAiMode}/></React.Suspense>;
+  return <React.Suspense fallback={null}><CommandPalettePanel {...props} open={open} setOpen={setOpen} onClose={() => setOpen(false)} aiMode={aiMode} setAiMode={setAiMode}/></React.Suspense>;
 }

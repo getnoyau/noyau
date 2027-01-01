@@ -27,6 +27,12 @@ const MAIN_SCRIPT_SELECTORS = [
   "MemberExpression[object.type='MetaProperty'][property.name='main']",
 ];
 
+const MAIN_SCRIPT_RULES = MAIN_SCRIPT_SELECTORS.map((selector) => ({ selector, message: MAIN_SCRIPT_MESSAGE }));
+
+// React.lazy keeps a failed download until the page reloads, without a message or a second try.
+const LAZY_RULES = ["CallExpression[callee.object.name='React'][callee.property.name='lazy']", "ImportDeclaration[source.value='react'] ImportSpecifier[imported.name='lazy']"]
+  .map((selector) => ({ selector, message: "Use lazyPart or lazyComponent from apps/web/src/lazy-component.jsx: they say that a download failed and try again." }));
+
 const ERROR_RULES = {
   ...js.configs.recommended.rules,
   "no-unused-vars": ["error", { args: "none", caughtErrors: "none", ignoreRestSiblings: true, varsIgnorePattern: "^(_|React$)" }],
@@ -35,7 +41,7 @@ const ERROR_RULES = {
   "no-control-regex": "off",
   // Empty catch blocks are a documented pattern in this codebase (best-effort cleanup).
   "no-empty": ["error", { allowEmptyCatch: true }],
-  "no-restricted-syntax": ["error", ...MAIN_SCRIPT_SELECTORS.map((selector) => ({ selector, message: MAIN_SCRIPT_MESSAGE }))],
+  "no-restricted-syntax": ["error", ...MAIN_SCRIPT_RULES],
   "no-useless-escape": "off",
   "no-regex-spaces": "off",
   // `(match || [, fallback])[1]` is a deliberate idiom here.
@@ -82,6 +88,6 @@ export default [
   {
     files: ["apps/web/src/**/*.{js,jsx}"],
     plugins: { "react-hooks": reactHooks },
-    rules: { "react-hooks/rules-of-hooks": "error" },
+    rules: { "react-hooks/rules-of-hooks": "error", "no-restricted-syntax": ["error", ...MAIN_SCRIPT_RULES, ...LAZY_RULES] },
   },
 ];

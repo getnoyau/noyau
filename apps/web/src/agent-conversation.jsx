@@ -88,6 +88,7 @@ import { MemoryRequestCard, useMemoryRequests } from "./conversation/memory-requ
 import { PluginConnectCard, usePluginConnections } from "./conversation/plugin-connect-card.jsx";
 import { useAgentRequests } from "./conversation/use-agent-requests.js";
 import { lazyComponent } from "./lazy-component.jsx";
+import { InlineLoadProblem } from "./load-problem.jsx";
 import { ConversationStatusBanners } from "./conversation/conversation-status-banners.jsx";
 import { LaunchErrorCard } from "./conversation/launch-error-card.jsx";
 import { useGoogleApprovals } from "./google-approvals.jsx";
@@ -108,7 +109,7 @@ import "./conversation/composer-line.css";
 export { reformulateRequest, fallbackRecap, findMatchingTodo };
 
 // Closer than this to the end, the message field keeps showing what is inserted; further up, the person is reading back.
-const ChangeRequestCard = lazyComponent(() => import("./conversation/change-request-card.jsx"), "ChangeRequestCard");
+const ChangeRequestCard = lazyComponent(() => import("./conversation/change-request-card.jsx"), "ChangeRequestCard", null, InlineLoadProblem);
 const INSERT_FOLLOW_PX = 40;
 // Longest wait for the session list after a confirmed stop: past it, "working" is news again.
 const STOP_CONFIRMED_MS = 10_000;

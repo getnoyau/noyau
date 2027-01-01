@@ -36,13 +36,13 @@ export function codeTitle(meta) {
 let core = null;
 const loaded = new Map();
 async function hljs() {
-  core ||= import("highlight.js/lib/core").then((mod) => mod.default);
+  core ||= import("highlight.js/lib/core").then((mod) => mod.default, (error) => { core = null; throw error; });
   return core;
 }
 export async function highlightCode(code, lang) {
   if (!lang || !LANGS[lang] || code.length > MAX_CHARS) return null;
   const engine = await hljs();
-  if (!loaded.has(lang)) loaded.set(lang, LANGS[lang]().then((mod) => engine.registerLanguage(lang, mod.default)));
+  if (!loaded.has(lang)) loaded.set(lang, LANGS[lang]().then((mod) => engine.registerLanguage(lang, mod.default), (error) => { loaded.delete(lang); throw error; }));
   await loaded.get(lang);
   return engine.highlight(code, { language: lang, ignoreIllegals: true }).value;
 }

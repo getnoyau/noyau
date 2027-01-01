@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { lazyPart } from "../lazy-component.jsx";
 import { tr, LOCALE, trKey } from "../i18n.js";
 import { AppIcon } from "../app-icon.jsx";
 import { FileTypeIcon } from "../file-type-icon.jsx";
@@ -19,7 +20,7 @@ import { SkeletonBar } from "../ui/skeleton.jsx";
 const CHIP_WIDTHS = ["64px", "88px", "84px", "104px"];
 const EMPTY_META = { access: null, scope: "project", folderSharing: {}, folderAccess: {} };
 
-const ShareDialog = React.lazy(() => import("../share-dialog.jsx"));
+const ShareDialog = lazyPart(() => import("../share-dialog.jsx"));
 
 const KIND_LABELS = { all: "common.allEverything", image: "projectFiles.kindImages", video: "projectFiles.kindVideos", document: "projectFiles.kindDocuments", archive: "module.archiveNounPlural", code: "Code", other: "Other" };
 const SORT_LABELS = { name: trKey("common.name"), size: trKey("common.size"), date: trKey("api.date"), type: trKey("common.type") };

@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import React, { useRef, useState } from "react";
+import { lazyPart } from "../lazy-component.jsx";
 import { AppIcon } from "../app-icon.jsx";
 import { tr } from "../i18n.js";
 import { QuietMenu } from "./quiet-menu.jsx";
 import { gridStyle, hueOf, splitViews, useSidebarDisplay, useSidebarFavorites } from "./sidebar-favorites.js";
 
 const loadEdit = () => import("./calm-views-edit.jsx");
-const CalmViewsEdit = React.lazy(loadEdit);
+const CalmViewsEdit = lazyPart(loadEdit);
 
 const BADGE_MAX = 99;
 const Badge = ({ count }) => <b className="nav-badge">{count > BADGE_MAX ? `${BADGE_MAX}+` : count}</b>;

@@ -2,13 +2,14 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { startAuthentication } from "@simplewebauthn/browser";
 import "./vault-transfer.css";
+import { lazyPart } from "./lazy-component.jsx";
 import { tr } from "./i18n.js";
 import { cancelledByUser } from "./passkeys/passkey-client.js";
 import { downloadBase64, toBase64 } from "./vault-bytes.js";
 
 // Import, export and server pull of the vault. Values stay on the server: the preview only lists names,
 // and exports come back as a file to download.
-const BitwardenUpdateCard = React.lazy(() => import("./vault-backup.jsx").then((parts) => ({ default: parts.BitwardenUpdateCard })));
+const BitwardenUpdateCard = lazyPart(() => import("./vault-backup.jsx").then((parts) => ({ default: parts.BitwardenUpdateCard })));
 const MAX_IMPORT_BYTES = 10 * 1024 * 1024;
 const STATUS = {
   new: { label: "vault.statusNew", pick: "add" },

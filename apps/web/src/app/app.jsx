@@ -182,7 +182,8 @@ export function App() {
       return undefined;
     }
     const refreshPlugins = () => {
-      if (!document.hidden && navigator.onLine !== false) void refreshPluginContributions();
+      // Without a connection, the device answers with the last known list.
+      if (!document.hidden) void refreshPluginContributions();
     };
     refreshPlugins();
     const timer = setInterval(refreshPlugins, 30_000);

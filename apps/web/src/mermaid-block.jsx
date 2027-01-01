@@ -8,7 +8,7 @@ import "./mermaid-block.css";
 const RENDER_DELAY_MS = 250;
 let loader = null;
 let sequence = 0;
-const loadMermaid = () => (loader ||= Promise.all([import("mermaid"), import("./mermaid-sanitize.js")]).then(([mermaid, sanitizer]) => ({ mermaid: mermaid.default, sanitizeSvg: sanitizer.sanitizeSvg })));
+const loadMermaid = () => (loader ||= Promise.all([import("mermaid"), import("./mermaid-sanitize.js")]).then(([mermaid, sanitizer]) => ({ mermaid: mermaid.default, sanitizeSvg: sanitizer.sanitizeSvg }), (error) => { loader = null; throw error; }));
 // Brand palette: neutral surfaces, a single green accent.
 const PALETTE = {
   dark: { darkMode: true, background: "transparent", primaryColor: "#18201b", primaryBorderColor: "#4ade80", primaryTextColor: "#e6ede7", secondaryColor: "#1f2722", secondaryBorderColor: "#5b6b5f", secondaryTextColor: "#e6ede7", tertiaryColor: "#141a16", tertiaryBorderColor: "#3a463d", lineColor: "#8b978d", textColor: "#e6ede7", edgeLabelBackground: "#0f1311", clusterBkg: "#121714", clusterBorder: "#3a463d", noteBkgColor: "#1f2722", noteBorderColor: "#5b6b5f", noteTextColor: "#e6ede7", actorBkg: "#18201b", actorBorder: "#4ade80", actorTextColor: "#e6ede7", signalColor: "#c7d0c9", signalTextColor: "#e6ede7" },

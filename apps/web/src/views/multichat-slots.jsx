@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import React, { useEffect, useMemo, useState } from "react";
+import { lazyPart } from "../lazy-component.jsx";
 import { AppIcon } from "../app-icon.jsx";
 import { tr } from "../i18n.js";
 import { NotesView, TodosView, TerminalView } from "../app/lazy-views.jsx";
@@ -13,8 +14,8 @@ import { useProjectImage } from "../app/project-icons.jsx";
 import { Mark } from "../noyau-mark.jsx";
 
 // Heavy panes load with the first slot that shows them, never with the grid.
-const TodoCalendar = React.lazy(() => Promise.all([import("./todos/todo-calendar.jsx"), import("./todos-view.css")]).then(([module]) => ({ default: module.TodoCalendar })));
-const MissionBrowserPanel = React.lazy(() => import("../mission-browser/mission-browser-panel.jsx").then((module) => ({ default: module.MissionBrowserPanel })));
+const TodoCalendar = lazyPart(() => Promise.all([import("./todos/todo-calendar.jsx"), import("./todos-view.css")]).then(([module]) => ({ default: module.TodoCalendar })));
+const MissionBrowserPanel = lazyPart(() => import("../mission-browser/mission-browser-panel.jsx").then((module) => ({ default: module.MissionBrowserPanel })));
 
 export const AGENT_DRAG = "application/x-noyau-agent";
 export const MODULE_DRAG = "application/x-noyau-module";

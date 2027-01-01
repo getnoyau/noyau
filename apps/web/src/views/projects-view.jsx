@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import "./projects-view.css";
 import React, { useState, useEffect, useCallback, useRef, useLayoutEffect } from "react";
+import { lazyPart } from "../lazy-component.jsx";
 import { LOCALE, tr, trCount, trPlural } from "../i18n.js";
 import { AppIcon } from "../app-icon.jsx";
 import { normalizeProjectLayout, tabShown, tabModuleId, setTabShown } from "../../../../packages/shared/project-layout.js";
@@ -31,9 +32,9 @@ import { ProjectReporting } from "./projects/project-reporting.jsx";
 import { projectMonthlyBudget, ProjectBudgetSection } from "./projects/project-budget.jsx";
 import { reportWhen } from "./projects/report-date.js";
 
-const ProjectMemory = React.lazy(() => import("./projects/project-memory.jsx"));
-const ProjectReports = React.lazy(() => import("./projects/project-reports.jsx"));
-const VaultView = React.lazy(() => import("../vault-view.jsx"));
+const ProjectMemory = lazyPart(() => import("./projects/project-memory.jsx"));
+const ProjectReports = lazyPart(() => import("./projects/project-reports.jsx"));
+const VaultView = lazyPart(() => import("../vault-view.jsx"));
 
 // Keeps a tab this far from the bar's edges: clear of the fade, with a glimpse of the next tab.
 const TAB_CLEARANCE_PX = 36;
