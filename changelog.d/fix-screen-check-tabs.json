@@ -1,7 +1,0 @@
-{
-  "kind": "patch",
-  "en": [
-    "Noyau closes the tab it opened to check which account is signed in, once the right account is confirmed, and no longer leaves other agents waiting when tidying stalls.",
-    "When tidying, Noyau now recognizes browser popups on any screen scale and keeps every page an agent may have typed or pasted in."
-  ]
-}

@@ -1,6 +1,0 @@
-{
-  "kind": "patch",
-  "en": [
-    "Test tools: a command lists the few specs of the area a branch touches, for its author to run before the branch joins a batch."
-  ]
-}

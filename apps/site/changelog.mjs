@@ -5,7 +5,7 @@
 // package.json's version (test/changelog.test.js). A release translates it, then takes its notes from it (scripts/release-notes.mjs).
 export const CHANGELOG = [
   {
-    from: "0.387.1", to: "0.398.0", start: "2026-12-30", end: "2027-01-01",
+    from: "0.387.1", to: "0.399.0", start: "2026-12-30", end: "2027-01-01",
     en: { title: "Latest improvements", items: [
       "Updated two build tools to versions with security fixes.",
       "\"Copy now\" between paired computers is no longer lost when memory is short or another backup is running: it runs as soon as it can start.",
@@ -130,6 +130,13 @@ export const CHANGELOG = [
       "A phone now reaches a paired computer after its address changed, and says so when the computer's identity changed instead of retrying forever.",
       "Agents now close the pages they opened even when another tab sits in front of them, including in Chrome, and only announce as still open the tabs that really are.",
       "A conversation opens on its last message and stays there when a font or the text size changes its height, on an iPhone in particular.",
+      "Merge queue: a failure that a second run confirms is told at once, with the test, its error, the branches that may cause it and their authors. The run goes on and stays red.",
+      "Test machine: a check that the batch being landed waits for goes before the other heavy runs (--batch), and unit test files named one by one can run beside a heavy run (--light).",
+      "Test tools: a command lists the few specs of the area a branch touches, for its author to run before the branch joins a batch.",
+      "A project can have a Google Chrome of its own, signed in to its accounts: create it from the project's settings or its Comments page, and its comments are sent from there without switching accounts in your browser.",
+      "Groundwork for a browser of its own per project: nothing changes until one is created.",
+      "Noyau closes the tab it opened to check which account is signed in, once the right account is confirmed, and no longer leaves other agents waiting when tidying stalls.",
+      "When tidying, Noyau now recognizes browser popups on any screen scale and keeps every page an agent may have typed or pasted in.",
     ] },
   },
   {

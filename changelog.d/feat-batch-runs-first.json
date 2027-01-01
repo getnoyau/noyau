@@ -1,6 +1,0 @@
-{
-  "kind": "patch",
-  "en": [
-    "Test machine: a check that the batch being landed waits for goes before the other heavy runs (--batch), and unit test files named one by one can run beside a heavy run (--light)."
-  ]
-}
