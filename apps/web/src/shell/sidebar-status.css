@@ -34,7 +34,6 @@
 
 /* Short screens: the gauge takes one line, so the agents and projects keep their height. */
 @media (max-height: 800px) {
-  .ny-sidebar-foot .agent-archives.compact > summary { padding-block: var(--ny-space-1); }
   .nysb-quota { display: flex; align-items: center; justify-content: space-between; gap: var(--ny-space-2); min-height: var(--ny-control-md); padding-block: 0; }
   /* Out of sight, still the accessible name of the button. */
   .nysb-quota > .nysb-title, .nysb-engine-name { position: absolute; clip-path: inset(50%); }

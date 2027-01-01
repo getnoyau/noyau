@@ -24,7 +24,7 @@ const startsWith = (history, start) => start.length <= history.length && isDeepS
 // What a screen is told: whether there is a conversation, never where it is.
 export function archiveView(item) {
   const { threadId, agentSessionId, transcriptPath, settings, hasHistory, ...shown } = item;
-  return { ...shown, hasConversation: hasConversation(item) };
+  return { ...shown, ...(settings?.description ? { description: settings.description } : {}), hasConversation: hasConversation(item) };
 }
 
 export class AgentArchiveService {

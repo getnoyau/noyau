@@ -20,7 +20,8 @@ import { cachedView, storeView } from "./view-cache.js";
 import { profileCacheKey } from "./profile.js";
 import { api } from "./api.js";
 import { AgentIcon, ProjectIcon } from "./project-icons.jsx";
-import { DashboardAgentCard, AgentArchives } from "./dashboard-cards.jsx";
+import { DashboardAgentCard } from "./dashboard-cards.jsx";
+import { ArchivesButton } from "../archives/archives-button.jsx";
 import { antigravityNotice, claudeAccountNotice, oldNotice, formatReset, quotaAccounts, quotaSources, resetShort, resetCountdown } from "./quotas.js";
 import { AGENT_SORT_TOOLTIPS } from "./agent-list.jsx";
 import { ResourcesPanel } from "./resources-panel.jsx";
@@ -421,7 +422,7 @@ export function Dashboard({ primaryProfile = false, sessions, projects, onProjec
             </button>
           )}
         </div>
-        <AgentArchives onOpen={onOpen} />
+        <ArchivesButton projects={projects} onOpen={onOpen} />
       </section>
 
       <section className="panel project-preview">

@@ -14,7 +14,6 @@ import { PluginGlyph, usePluginNav, usePluginNavKnown } from "../plugins/views.j
 import { Skeleton } from "../ui/skeleton.jsx";
 import { arrangeNav, moveNav, startNavDrag, useNavLayout } from "./nav-layout.js";
 import { AgentNavigator } from "./agent-navigator.jsx";
-import { Modal } from "../ui/modal.jsx";
 import { CalmViews } from "./calm-views.jsx";
 import { ResizeHandle } from "../ui/resize-handle.jsx";
 import { SIDEBAR_WIDTH, resetSidebarWidth, setSidebarSide, setSidebarWidth, useSidebarLayout } from "./sidebar-layout.js";
@@ -180,7 +179,7 @@ export function ShellSidebar({ missionQuestions = 0, playbookLeft = 0, sessions,
           <SettingsFootButton active={!activeId && view === "settings"} onClick={() => go("settings")} />
         </div>
       </footer>
-      {isArchivesOpen && <Modal title={tr("app.archivedAgents")} size="md" onClose={() => setIsArchivesOpen(false)}>{renderArchives(() => setIsArchivesOpen(false))}</Modal>}
+      {isArchivesOpen && renderArchives(() => setIsArchivesOpen(false))}
     </aside>
   );
 }

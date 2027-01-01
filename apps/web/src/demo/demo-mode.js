@@ -30,6 +30,7 @@ import { createBrowserDemo } from "./browser-demo.js";
 import { TASK_SCENE_STEPS, TEAM_ID, seededTeam, teamConversation, teamSessions, teamTodos } from "./team-demo.js";
 import { applyThreadAction, organizeSnapshot } from "../../../../packages/shared/thread-lanes.js";
 import { demoManagerAutonomy } from "./manager-demo.js";
+import { demoArchives } from "./archives-demo.js";
 
 // Thread organization in the demo: same rules as the server, applied in memory.
 function demoOrganize(state, body, at) {
@@ -342,7 +343,7 @@ export function createDemoRouter(data = demoData(), now = () => Date.now()) {
       }
       if (pathname === "/api/projects/orbit/chat") return { messages: demoProjectChat(now()), pending: false };
       if (pathname === "/api/map") return withMachineScene(state.map(new URL(url, "http://demo.local").searchParams.get("project")), now());
-      if (pathname === "/api/agents/archives") return { archives: [] };
+      if (pathname === "/api/agents/archives") return { archives: demoArchives(now()), limit: 100 };
       if (pathname === "/api/notifications/feed") return demoFeed(state, now());
       // Gateway: off, with no provider or key (complete shapes, the screen reads models.length and policy.profiles).
       if (pathname === "/api/gateway/status") return { enabled: false, maxBodyMb: 8, admin: state.profile.role === "admin", rule: { models: null, rpm: null, tokensPerDay: null }, tokensToday: 0, models: [] };

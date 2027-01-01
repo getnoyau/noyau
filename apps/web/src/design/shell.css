@@ -160,9 +160,7 @@
 
 /* Footer: archives, profile, settings */
 .ny-sidebar-foot { flex-shrink: 0; margin: 0 calc(-1 * var(--ny-space-2)); border-top: 1px solid var(--ny-border-subtle); padding-bottom: max(var(--ny-space-2), var(--ny-safe-bottom)); }
-.ny-sidebar-foot .agent-archives.compact { border-top: 0; background: transparent; }
-.ny-sidebar-foot .agent-archives.compact > summary { padding: var(--ny-space-2) var(--ny-space-4); font-size: var(--ny-text-xs); color: var(--ny-text-muted); }
-.ny-sidebar-foot .agent-archives.compact > summary strong { font-size: var(--ny-text-xs); font-weight: var(--ny-weight-medium); }
+.ny-sidebar-foot .agent-archives { min-height: var(--ny-control-md); border-top: 0; font-size: var(--ny-text-xs); }
 .ny-foot-row { display: grid; grid-template-columns: minmax(0, 1fr); grid-auto-flow: column; grid-auto-columns: auto; gap: var(--ny-space-1); align-items: center; padding: var(--ny-space-1) var(--ny-space-2) 0; }
 .ny-sidebar-foot .profile-switcher { margin: 0; }
 .ny-sidebar-foot .profile-chip { height: 36px; gap: var(--ny-space-1); padding: 0 var(--ny-space-1) 0 var(--ny-space-2); border: 0; border-radius: var(--ny-radius-md); background: transparent; }

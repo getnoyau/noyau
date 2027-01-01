@@ -88,7 +88,6 @@
 .nycl :is(.nysb-quota > .nysb-title, .nysb-engine-name) { position: absolute; clip-path: inset(50%); }
 .nycl .nysb-engine { display: inline-flex; gap: var(--ny-space-1); }
 .nycl .nysb-bar { display: none; }
-.agent-archives.is-flat { margin: 0; border: 0; background: transparent; }
 
 /* The agents are in the sidebar: the strip over the conversation only shows when messages are pinned. */
 .terminal-page.is-calm.has-agent-switcher { grid-template-rows: 66px auto minmax(0, 1fr) auto; }

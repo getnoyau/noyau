@@ -27,10 +27,10 @@ test("the setting is kept by the account, the archived list says why, and a draf
     await noyau.halt();
     const archive = (id, name, details, hours) => ({ id: `noyau-agent-${id}`, name, assistant: "claude", profileId: "admin", cwd: noyau.directory, agentSessionId: "0b6f3c1e-7a52-4f5e-9d3c-000000000001", settings: {}, archivedAt: new Date(Date.now() - hours * HOUR_MS).toISOString(), ...details });
     await fs.writeFile(path.join(noyau.directory, "agent-archives.json"), JSON.stringify([
-      archive("three", "Landing page review", { reason: "inactive", inactiveDays: 3 }, 1),
+      archive("three", "Landing page review", { reason: "inactive", inactiveDays: 3, settings: { description: "Checks the page before the launch" } }, 1),
       archive("one", "Tests of the calendar", { reason: "inactive", inactiveDays: 1 }, 2),
       archive("lead", "Banner fix", { reason: "closed", closedBy: "Coordinator of the release" }, 3),
-      archive("hand", "Closed by hand", { reason: "closed" }, 4),
+      archive("hand", "Closed by hand", { reason: "closed", agentSessionId: null }, 4),
     ]));
     await noyau.start();
 
@@ -58,20 +58,31 @@ test("the setting is kept by the account, the archived list says why, and a draf
         await page.getByRole("button", { name: "Agent filters" }).click();
         await page.getByRole("menuitem", { name: "Archived agents" }).click();
       }
-      const list = page.locator(width < 760 ? ".agent-archives" : ".agent-archives.is-flat").filter({ visible: true }).first();
-      if (width < 760) await list.locator("summary").click();
-      const row = (name) => list.locator(".agent-archive-row").filter({ hasText: name });
-      await expect(row("Landing page review").locator(".agent-archive-reason")).toHaveText("Archived after 3 days without activity");
-      await expect(row("Tests of the calendar").locator(".agent-archive-reason")).toHaveText("Archived after 1 day without activity");
-      await expect(row("Banner fix").locator(".agent-archive-reason")).toHaveText("Closed by Coordinator of the release");
-      await expect(row("Closed by hand").locator(".agent-archive-reason")).toHaveCount(0);
-      expect(await auditUi(page, { scope: ".agent-archives" })).toEqual([]);
-      await list.scrollIntoViewIfNeeded();
+      if (width < 760) await page.locator(".agent-archives").filter({ visible: true }).first().click();
+      const archives = page.getByRole("dialog", { name: "Archived agents" });
+      const row = (name) => archives.locator("[data-archive]").filter({ hasText: name });
+      if (width >= 760) await expect(row("Landing page review")).toContainText("Archived after 3 days without activity");
+      await expect(row("Tests of the calendar")).toContainText("Archived after 1 day without activity");
+      await expect(row("Banner fix")).toContainText("Closed by Coordinator of the release");
+      await expect(row("Closed by hand")).toContainText("No conversation to resume");
+      expect(await auditUi(page, { scope: ".nyar" })).toEqual([]);
       await page.screenshot({ path: shotPath(`auto-archive-list-${width}.png`, SHOTS), animations: "disabled" });
-      if (width < 760) {
-        await row("Tests of the calendar").locator(".agent-archive-restore").click();
-        await expect.poll(async () => JSON.parse(await fs.readFile(path.join(noyau.directory, "agent-archives.json"), "utf8")).map((item) => item.name)).toEqual(["Landing page review", "Banner fix", "Closed by hand"]);
-      }
+      const search = archives.getByRole("searchbox");
+      await search.fill("CALENDÁR claude");
+      await expect(archives.locator("[data-archive]")).toHaveCount(1);
+      await search.fill("nothing like this");
+      await archives.getByRole("button", { name: "Clear search" }).last().click();
+      await expect(archives.locator("[data-archive]")).toHaveCount(width < 760 ? 3 : 4);
+      if (width >= 760) {
+        // From the search field: down to the first agent, Enter shows what it was, Enter again restores it.
+        await search.press("ArrowDown");
+        await page.keyboard.press("ArrowDown");
+        await page.keyboard.press("Enter");
+        await expect(row("Landing page review")).toContainText("Checks the page before the launch");
+        await page.keyboard.press("Enter");
+      } else await row("Tests of the calendar").getByRole("button", { name: "Restore Tests of the calendar" }).click();
+      await expect(archives).toHaveCount(0);
+      await expect.poll(async () => JSON.parse(await fs.readFile(path.join(noyau.directory, "agent-archives.json"), "utf8")).map((item) => item.name)).toEqual([...(width < 760 ? [] : ["Tests of the calendar"]), "Banner fix", "Closed by hand"]);
       await context.close();
     }
 

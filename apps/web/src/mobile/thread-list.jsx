@@ -13,7 +13,7 @@ import { MenuSelect } from "../shell/menu-select.jsx";
 import { AppIcon } from "../app-icon.jsx";
 import { Mark } from "../noyau-mark.jsx";
 import { EngineLogo, hasEngineLogo } from "../engine-logo.jsx";
-import { AgentArchives } from "../app/dashboard-cards.jsx";
+import { ArchivesButton } from "../archives/archives-button.jsx";
 
 export const THREAD_SORT_KEY = "noyau:fils-tri";
 const SORT_LABELS = { project: trKey("app.perProject"), recent: trKey("misc.recentFirst"), name: trKey("misc.name"), state: trKey("misc.status") };
@@ -102,7 +102,7 @@ export function ThreadList({ sessions = [], projects = [], activeId, onOpen, onN
           })
         : visible.map((session) => <ThreadRow key={session.id} session={session} active={session.id === activeId} now={now} agentIcon={agentIcon} onOpen={onOpen} showProject={!project} interactedAt={interactions?.[session.id]} />)}
       {!visible.length && <p className="ny-m-empty">{query.trim() ? tr("mobile.noThreadMatches") : filter === "attention" ? tr("mobile.nothingReview") : filter === "working" ? tr("mobile.noAgentWorking") : tr("mobile.noThreadsYet")}</p>}
-      {!query.trim() && <div className="ny-m-group ny-m-group-archives" data-thread-section="archives"><AgentArchives onOpen={onOpen} compact /></div>}
+      {!query.trim() && <div className="ny-m-group ny-m-group-archives" data-thread-section="archives"><ArchivesButton projects={projects} onOpen={onOpen} /></div>}
     </div>
   </section>;
 }

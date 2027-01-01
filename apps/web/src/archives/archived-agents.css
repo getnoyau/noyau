@@ -1,0 +1,78 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* Window of the archived agents (nyar-). */
+.nyar-keys { --nyar-line: calc(var(--ny-control-lg) + var(--ny-space-2)); display: flex; flex: 1; flex-direction: column; min-height: 0; }
+.nyar-bar { display: flex; flex: none; flex-wrap: wrap; align-items: center; gap: var(--ny-space-2); padding: 0 var(--ny-modal-pad) var(--ny-space-3); border-bottom: 1px solid var(--ny-border-subtle); }
+.nyar-search { flex: 1 1 240px; min-width: 0; }
+.nyar-count { flex: 1 0 auto; color: var(--ny-text-muted); font-size: var(--ny-text-xs); font-variant-numeric: tabular-nums; }
+/* The search and the filters on a line, the count and the choice of view under them. */
+.nyar-bar::after { content: ""; order: 1; flex-basis: 100%; height: 0; margin-top: calc(-1 * var(--ny-space-2)); }
+.nyar-bar > :is(.nyar-count, .nyar-view) { order: 2; }
+.nyar-notices { display: grid; flex: none; gap: var(--ny-space-2); padding: var(--ny-space-3) var(--ny-modal-pad) 0; }
+.nyar-list { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 var(--ny-space-3) var(--ny-space-4); }
+.nyar-list > :is(.nysk, .nyp-empty) { margin: var(--ny-space-4) var(--ny-space-2); }
+
+.nyar-group h3 { position: sticky; top: 0; z-index: 1; margin: 0; padding-top: var(--ny-space-2); background: var(--ny-surface-raised); }
+.nyar-group h3 > button { display: flex; align-items: center; gap: var(--ny-space-2); width: 100%; min-height: var(--ny-control-md); padding: 0 var(--ny-space-2); border: 0; border-radius: var(--ny-radius-md); background: transparent; color: var(--ny-text); font: var(--ny-weight-medium) var(--ny-text-sm)/1.3 var(--ny-font-sans); text-align: left; cursor: pointer; }
+.nyar-group h3 > button:disabled { cursor: default; }
+.nyar-group h3 > button:not(:disabled):hover { background: var(--ny-surface-hover); }
+.nyar-group-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nyar-group h3 small { flex: 1; color: var(--ny-text-muted); font-size: var(--ny-text-xs); font-weight: var(--ny-weight-regular); font-variant-numeric: tabular-nums; }
+.nyar-chevron { display: grid; place-items: center; flex: none; width: var(--ny-control-sm); color: var(--ny-text-muted); transition: transform var(--ny-duration) var(--ny-ease); }
+.nyar-group h3 > button[aria-expanded="false"] .nyar-chevron { transform: rotate(-90deg); }
+.nyar-group ul { margin: 0; padding: 0; list-style: none; }
+.nyar :is(.nyar-folder, .agent-icon.small) { display: grid; place-items: center; flex: none; width: var(--ny-space-5); height: var(--ny-space-5); border-radius: var(--ny-radius-sm); font-size: var(--ny-text-2xs); }
+.nyar .agent-icon.project-logo img { border-radius: var(--ny-radius-sm); }
+.nyar-folder { color: var(--ny-text-muted); }
+
+.nyar-row { border-radius: var(--ny-radius-md); content-visibility: auto; contain-intrinsic-size: auto 48px; }
+.nyar-row.is-open { margin-bottom: var(--ny-space-2); background: var(--ny-surface-hover); }
+.nyar-line { display: flex; align-items: center; gap: var(--ny-space-1); min-height: var(--nyar-line); padding-right: var(--ny-space-2); border-radius: var(--ny-radius-md); }
+.nyar-row:not(.is-open) .nyar-line:hover { background: var(--ny-surface-hover); }
+.nyar-main { display: flex; flex: 1; align-items: center; gap: var(--ny-space-2); min-width: 0; min-height: var(--nyar-line); padding: 0 var(--ny-space-2); border: 0; border-radius: var(--ny-radius-md); background: transparent; color: var(--ny-text); font-family: var(--ny-font-sans); text-align: left; cursor: pointer; }
+/* By project, the name of the agent starts where the name of its project does. */
+.is-by-project .nyar-main { padding-left: calc(var(--ny-space-2) * 2 + var(--ny-space-5)); }
+.nyar :is(.nyar-main, h3 > button):focus-visible { outline: 2px solid var(--ny-focus); outline-offset: -2px; }
+.nyar-text { display: grid; flex: 1; gap: calc(var(--ny-space-1) / 2); min-width: 0; }
+.nyar-text > * { overflow: hidden; line-height: 1.35; text-overflow: ellipsis; white-space: nowrap; }
+.nyar-text strong { font-size: var(--ny-text-sm); font-weight: var(--ny-weight-medium); }
+.nyar-text small { color: var(--ny-text-muted); font-size: var(--ny-text-xs); }
+.nyar-engine { display: grid; place-items: center; flex: none; width: var(--ny-space-4); color: var(--ny-text-muted); }
+.nyar-main time { flex: none; min-width: 48px; color: var(--ny-text-muted); font-size: var(--ny-text-xs); font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
+.nyar-actions { display: flex; flex: none; align-items: center; gap: var(--ny-space-1); }
+/* Open, its details hold both actions. */
+.is-open .nyar-actions { visibility: hidden; }
+.nyar-forget { opacity: 0; }
+.nyar-line:is(:hover, :focus-within) .nyar-forget { opacity: 1; }
+
+.nyar-details { display: grid; gap: var(--ny-space-3); padding: var(--ny-space-1) var(--ny-space-3) var(--ny-space-3) calc(var(--ny-space-2) * 2 + var(--ny-space-5)); color: var(--ny-text); font-size: var(--ny-text-sm); line-height: 1.5; }
+.nyar-details p { margin: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
+.nyar-details dl { display: grid; gap: var(--ny-space-1); margin: 0; }
+.nyar-details dl > div { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: var(--ny-space-3); }
+.nyar-details dt { color: var(--ny-text-muted); }
+.nyar-details dd { margin: 0; overflow-wrap: anywhere; }
+.nyar-details .nyar-note { display: flex; align-items: center; gap: var(--ny-space-2); color: var(--ny-text-muted); }
+.nyar-note svg { flex: none; }
+.nyar-details-actions { display: flex; justify-content: flex-end; gap: var(--ny-space-2); }
+.nyar-more { display: flex; margin: var(--ny-space-3) auto 0; }
+
+/* On touch, deleting is in the details: a line keeps one button. */
+@media (max-width: 759px), (pointer: coarse) { .nyar-forget { display: none; } }
+@media (max-width: 759px) {
+  .nyar-search { flex-basis: 100%; }
+  .nyar-bar > .nyp-select { flex: 1 1 0; }
+  .nyar-bar .ny-menu-select-trigger { width: 100%; min-width: 0; }
+  .nyar-list { padding-bottom: max(var(--ny-space-4), var(--ny-safe-bottom, env(safe-area-inset-bottom))); }
+  .nyar-keys { --nyar-line: calc(var(--ny-control-lg) + var(--ny-space-4)); }
+  .nyar-group h3 > button { min-height: var(--ny-control-touch); }
+  /* The name has the whole width; engine and age start the second line. Columns counted from the end: by project, there is no icon. */
+  .nyar-main { display: grid; grid-template-columns: auto auto auto minmax(0, 1fr); align-content: center; gap: calc(var(--ny-space-1) / 2) var(--ny-space-2); }
+  .is-by-project .nyar-main { grid-template-columns: auto auto minmax(0, 1fr); }
+  .nyar-text { display: contents; }
+  .nyar-text strong { grid-row: 1; grid-column: -4 / -1; }
+  .nyar-text small { grid-row: 2; grid-column: -2 / -1; }
+  .nyar-main > :is(.agent-icon, .nyar-folder) { grid-row: 1 / 3; grid-column: 1; }
+  .nyar-engine { grid-row: 2; grid-column: -4 / -3; }
+  .nyar-main time { grid-row: 2; grid-column: -3 / -2; min-width: 0; }
+  .nyar-details-actions > * { flex: 1; }
+}
+
