@@ -24,7 +24,7 @@
 .nyar .agent-icon.project-logo img { border-radius: var(--ny-radius-sm); }
 .nyar-folder { color: var(--ny-text-muted); }
 
-.nyar-row { border-radius: var(--ny-radius-md); content-visibility: auto; contain-intrinsic-size: auto 48px; }
+.nyar-row { border-radius: var(--ny-radius-md); content-visibility: auto; contain-intrinsic-size: auto var(--nyar-line); }
 .nyar-row.is-open { margin-bottom: var(--ny-space-2); background: var(--ny-surface-hover); }
 .nyar-line { display: flex; align-items: center; gap: var(--ny-space-1); min-height: var(--nyar-line); padding-right: var(--ny-space-2); border-radius: var(--ny-radius-md); }
 .nyar-row:not(.is-open) .nyar-line:hover { background: var(--ny-surface-hover); }
