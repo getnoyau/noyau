@@ -228,7 +228,8 @@ public class NoyauSocketPlugin: CAPPlugin, CAPBridgedPlugin, URLSessionWebSocket
     public let pluginMethods: [CAPPluginMethod] = [
         CAPPluginMethod(name: "connect", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "send", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "close", returnType: CAPPluginReturnPromise)
+        CAPPluginMethod(name: "close", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "capabilities", returnType: CAPPluginReturnPromise)
     ]
     private var tasks: [String: URLSessionWebSocketTask] = [:]
     private var sessions: [String: URLSession] = [:]
@@ -243,6 +244,8 @@ public class NoyauSocketPlugin: CAPPlugin, CAPBridgedPlugin, URLSessionWebSocket
         tasks[id] = task; sessions[id] = session; lock.unlock()
         task.resume(); call.resolve(); receive(task, id: id)
     }
+    // Offering this method is how the web app knows that voice and session changes may come this way.
+    @objc func capabilities(_ call: CAPPluginCall) { call.resolve(["audio": true]) }
     // The app's own sockets, the same list as NoyauWebSocket.java.
     private static func isAppPath(_ path: String) -> Bool {
         return path.hasPrefix("/ws/terminal/") || path == "/ws/voice" || path == "/ws/session-changes"

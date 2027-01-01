@@ -115,3 +115,12 @@ test("frames are cut off from native code before the first page, and the app say
   assert.match(await read("node_modules/@capacitor/ios/Capacitor/Capacitor/WebViewDelegationHandler.swift"), /private let handlerName = "bridge"/);
   assert.match(await read(`${app}/NoyauFrameGuard.swift`), /static let handlerName = "bridge"/);
 });
+
+test("the pinned socket says it carries the app's other sockets and sends audio as bytes", async () => {
+  const bridge = await read(`${app}/NoyauBridgeViewController.swift`);
+  const plugin = bridge.slice(bridge.indexOf("class NoyauSocketPlugin"), bridge.indexOf("class WireGuardLauncherPlugin"));
+  assert.match(plugin, /CAPPluginMethod\(name: "capabilities"/);
+  assert.match(plugin, /@objc func capabilities/);
+  for (const path of ["/ws/terminal/", "/ws/voice", "/ws/session-changes"]) assert.ok(plugin.includes(`"${path}"`), path);
+  assert.match(plugin, /message = \.data\(bytes\)/);
+});
