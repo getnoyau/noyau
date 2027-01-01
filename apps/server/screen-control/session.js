@@ -121,13 +121,13 @@ const centerOf = ({ x, y, width, height }) => ({ x: Math.round(x + width / 2), y
 // onActionStopped(): the user stopped an announced action within its 3 seconds; getGrant(): the owner's "Full autonomy" while it
 // lasts, else null; getMode(): the mode once it has ended; onUnasked(kind): something was done that would have needed a card.
 export class ScreenSession {
-  constructor({ sessionId, driver, now = () => Date.now(), onStep = () => {}, onStop = () => {}, openPage = null, mode = "supervised", onMode = () => {}, onKept = null, onActionStopped = () => {}, getGrant = () => null, getMode = () => "supervised", onUnasked = () => {} }) {
+  constructor({ sessionId, driver, now = () => Date.now(), onStep = () => {}, onStop = () => {}, openPage = null, mode = "supervised", onMode = () => {}, onKept = null, onActionStopped = () => {}, refuseWindow = null, getGrant = () => null, getMode = () => "supervised", onUnasked = () => {} }) {
     this.onKept = onKept;
     Object.assign(this, { getGrant, getMode, onUnasked });
     this.unaskedNow = [];
     this.unaskedNotes = new Map();
     this.unaskedCount = 0;
-    Object.assign(this, { sessionId, driver, now, onStep, onStop, openPage, onMode, onActionStopped });
+    Object.assign(this, { sessionId, driver, now, onStep, onStop, openPage, onMode, onActionStopped, refuseWindow });
     this.openedAtMs = now();
     this.mode = MODES.includes(mode) || (mode === UNATTENDED && getGrant()) ? mode : "supervised";
     this.planApproved = false;
@@ -483,6 +483,9 @@ export class ScreenSession {
     const targets = [...new Set([front, ...pressed.flat()])].filter(Boolean);
     const opened = this.trackOpenedWindows(windows);
     this.powerGuard.seen(windows);
+    // Which browser the action lands in: a project's own, or the person's (project-browser-rules.js).
+    const outside = action && MUTATING.has(action.type) ? await this.refuseWindow?.(targets, action) : "";
+    if (outside) { this.logStep("agent", "denied", { reason: "project-browser" }); throw httpError(outside, 403); }
     const reasons = targets.map((window) => deniedWindow(window, { ownTerminal: !this.driver.keepsOwnTerminalsOff && opened.has(window.id) })).filter(Boolean);
     // The most protected one names the refusal. Escape on a launcher alone only closes it.
     const reason = reasons.find((found) => found !== "launcher") || (isCancel(action) ? null : reasons[0]);

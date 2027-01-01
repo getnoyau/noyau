@@ -47,7 +47,7 @@ const DATA = new Map([
   // The key browsers of this computer trust: it never leaves it.
   ["easy-address", "never"],
   ...names(`backup backups captures e2e-artifacts e2e-engine-scroll e2e-full.out e2e-results e2e-wireguard-evidence
-    last-crash.json launch llm logo-thumbs matrix-logs mission-browser mobile-builds mobile-web net-gate noyau-ios-workdir
+    last-crash.json launch llm logo-thumbs project-browsers matrix-logs mission-browser mobile-builds mobile-web net-gate noyau-ios-workdir
     runners scratch screen-control secret-inputs setup-code share-shots site-proto storage-usage.json thumb-cache tmp update
     vite voice`).map((name) => [name, "never"]),
 ]);

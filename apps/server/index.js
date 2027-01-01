@@ -187,6 +187,8 @@ import { ReviewService } from "./reviews.js";
 import { agentReviewRoutes, reviewRoutes } from "./review-routes.js";
 import { CommentService } from "./comments/comment-service.js";
 import { createAccountBrowser } from "./comments/account-browser.js";
+import { ProjectBrowsers } from "./project-browser.js";
+import { refusedInBrowser } from "./project-browser-rules.js";
 import { checkAccount, useAccount } from "./comments/account-check.js";
 import { proveOwnPost } from "./comments/own-posts.js";
 import { AccountLeases } from "./comments/account-leases.js";
@@ -815,7 +817,9 @@ if (legacyProjects.length) await projects.setMany(legacyProjects);
   if (opened.length) await projects.setMany(opened);
   if (!marker?.migratedAt) await featureStore.set("agent-secrets", { migratedAt: new Date().toISOString(), allowed: opened.length });
 }
-const guardrailsOf = (agent) => agentGuardrails({ agent, project: agent?.projectId ? projects.get(agent.projectId) || null : null, testMachine: serverConfig.testMachine });
+const projectBrowsers = new ProjectBrowsers({ dataDir, platformName: platform.name, listCommands: () => platform.listCommands(), freeMemoryMb: () => platform.memoryInfo().then((info) => info ? Math.round(info.availableKb / 1024) : null, () => null) });
+await projectBrowsers.load();
+const guardrailsOf = (agent) => agentGuardrails({ agent, project: agent?.projectId ? projects.get(agent.projectId) || null : null, testMachine: serverConfig.testMachine, hasBrowsers: projectBrowsers.isUsed });
 const { projectAccessLevel, projectVisible, projectWritable, projectOwned, scopedProjects, ownedProjects, foreignSharedProjects, sessionVisible, sessionWritable, sessionOwned, migrateLegacySharing } = createProjectAccess({ projects, sessions: store, profiles: profileService, primaryProfileId: () => primaryProfileId, sandboxed: (profileId) => Boolean(tmux.sandbox?.applies(profileId)) });
 await migrateLegacySharing();
 // Protect the core agent from deletion because it works on the Noyau repository itself.
@@ -1143,6 +1147,13 @@ const screenControlEnabled = (sessionId, launching = null) => Boolean(screenPerm
 // Created before the agents are restored: their launch and their instructions ask it. What it calls is defined further down.
 const setScreenControl = (sessionId, isEnabled) => store.set(sessionId, { ...store.get(sessionId), screenControl: isEnabled, screenControlRun: undefined });
 // The helper application of a Mac. Its service details serve to repair a service made before it.
+const screenProjectOf = (sessionId) => store.get(sessionId)?.projectId || noyauBrowserSessions.get(sessionId)?.projectId || null;
+// A project's browser closes once it holds no window; one that cannot be attributed (minimized) keeps it open.
+const closeIdleBrowser = async (projectId) => {
+  const windows = await screenControl.pick().driver?.windows?.().catch(() => null);
+  if (!windows || windows.some((window) => window.project === projectId || (window.isMinimized && /chrome/i.test(`${window.app} ${window.appId}`)))) return false;
+  return projectBrowsers.close(projectId);
+};
 const macScreenHelper = screenHelperApp({ service: { dataDir, port: serverConfig.port, host: serverConfig.host, version: appVersion } });
 const SERVICE_UPGRADE_DELAY_MS = 60_000;
 const screenControl = new ScreenControl({
@@ -1150,6 +1161,12 @@ const screenControl = new ScreenControl({
   dataDir, isEnabled: screenControlEnabled, isMasterOn: () => featureStore.get("computerControl")?.enabled === true,
   canRequest: (sessionId) => store.get(sessionId)?.screenControl !== false && store.get(sessionId)?.assistant !== "shell",
   onActionStopped: (sessionId) => stopAnswer(sessionId),
+  markWindows: (windows) => projectBrowsers.mark(windows),
+  refuseWindow: (sessionId, targets, action) => projectBrowsers.isUsed ? refusedInBrowser({
+    browsers: projectBrowsers, projectId: screenProjectOf(sessionId), targets, action,
+    isCommentWork: Boolean(accountLeases.forSession(sessionId)), hasOpened: (window) => screenControl.hasOpened(sessionId, window),
+  }) : "",
+  onReleased: async (sessionId) => { const projectId = screenProjectOf(sessionId); if (projectBrowsers.has(projectId)) await closeIdleBrowser(projectId); },
   pauses: storePauses(store),
   grants: storeGrants(store),
   // A session Noyau opened for a few seconds has no record to pause: its permission goes with it.
@@ -1170,6 +1187,12 @@ const screenControl = new ScreenControl({
   openPage: async (sessionId, address, browser = null, { isNewWindow = false } = {}) => {
     const url = missionBrowserUrl(address, [port, httpsPort].filter(Boolean));
     if (!url) throw Object.assign(new Error("Only http(s) addresses are allowed, and never Noyau itself."), { statusCode: 400 });
+    // A project with a browser of its own: every page of its agents goes there, whatever browser is named.
+    const projectId = screenProjectOf(sessionId);
+    if (projectBrowsers.has(projectId)) {
+      await projectBrowsers.open(projectId, url.toString(), { isNewWindow, canClose: closeIdleBrowser });
+      return url.origin;
+    }
     // Our own answers use the Chrome profile whose site accounts were checked, whatever Claude account their agent runs on.
     const accountId = isAnswerWork(sessionId, url.toString()) ? null : store.get(sessionId)?.claudeAccountId;
     // The browser the person uses, whichever it is; on macOS they may name another.
@@ -1937,9 +1960,11 @@ const computerMissing = ({ projectId, profileId }) => {
 };
 const ownerOfProject = (projectId) => projects.get(projectId)?.profileId || primaryProfileId;
 // How Noyau reaches the person's own browser: this computer first, Noyau for Chrome when it cannot be used.
-const browserWay = ({ projectId, profileId }) => (!computerMissing({ projectId, profileId }) ? "screen" : lentTabs.extensionReachable(profileId) ? "extension" : null);
+// A project's own browser is reached on the screen only: Noyau for Chrome lives in the person's browser.
+const extensionFor = (projectId, profileId) => !projectBrowsers.has(projectId) && lentTabs.extensionReachable(profileId);
+const browserWay = ({ projectId, profileId }) => (!computerMissing({ projectId, profileId }) ? "screen" : extensionFor(projectId, profileId) ? "extension" : null);
 // The way of the agent itself: what it sees and what Noyau reads must be the same browser. No agent left: only the extension goes unseen.
-const agentWay = (sessionId, projectId) => claimedWay(sessionId) || (sessionId && computerBrowser.usable(sessionId) ? "screen" : lentTabs.extensionReachable(ownerOfProject(projectId)) ? "extension" : null);
+const agentWay = (sessionId, projectId) => claimedWay(sessionId) || (sessionId && computerBrowser.usable(sessionId) ? "screen" : extensionFor(projectId, ownerOfProject(projectId)) ? "extension" : null);
 const accountBrowser = createAccountBrowser({ sessions: noyauBrowserSessions, lentTabs: () => lentTabs, computerBrowser: () => computerBrowser, wayOf: browserWay, whyNot: (asked) => computerMissing(asked)?.message });
 // Computers whose reader passed screen-control/page-contract in a real browser. Until then nothing is sent, nor said to be sent, on its word:
 // the Mac waits for that trial in Safari, Firefox and Chrome, even once its helper can read a page.
@@ -1948,7 +1973,7 @@ const PROVEN_READERS = new Set(["linux"]);
 const answerWay = (projectId, network) => {
   const profileId = ownerOfProject(projectId);
   const isOnScreen = !computerMissing({ projectId, profileId }) && PROVEN_READERS.has(platform.name) && screenControl.readsDocuments() && (showsAccountOnPost(network) || screenControl.closesWindows());
-  return isOnScreen ? "screen" : !OWN_ON_COMMENT_PAGE.has(network) && lentTabs.extensionReachable(profileId) ? "extension" : null;
+  return isOnScreen ? "screen" : !OWN_ON_COMMENT_PAGE.has(network) && extensionFor(projectId, profileId) ? "extension" : null;
 };
 const cardOfClaim = (lease) => comments.state(lease.projectId).cards.find(({ id }) => id === lease.cardId) || null;
 // The way of the answer this agent has claimed, null for any other work.
@@ -2034,8 +2059,9 @@ const comments = new CommentService({
       if (!missing || ["screenPermission", "screenHelper", "screenService"].includes(missing.code)) await helperPermissions.refresh();
     },
     checkAccount: ({ projectId, network, wanted, signal }) => accountBrowser.use({ projectId, profileId: projects.get(projectId)?.profileId || primaryProfileId }, (browser) => checkAccount({ network, wanted, browser }), { signal, closesTab: ({ outcome }) => outcome === "match" }),
+    hasOwnBrowser: (projectId) => projectBrowsers.has(projectId),
     useAccount: ({ projectId, network, wanted, sessionId, canSwitch, remember, from }) => accountBrowser.use(
-      { projectId, profileId: projects.get(projectId)?.profileId || primaryProfileId }, (browser) => useAccount({ network, wanted, browser, canSwitch, remember, from }), { agentSession: sessionId, way: agentWay(sessionId, projectId), closesTab: ({ outcome }) => outcome === "match" },
+      { projectId, profileId: projects.get(projectId)?.profileId || primaryProfileId }, (browser) => useAccount({ network, wanted, browser, canSwitch: canSwitch && !projectBrowsers.has(projectId), remember, from }), { agentSession: sessionId, way: agentWay(sessionId, projectId), closesTab: ({ outcome }) => outcome === "match" },
     ),
     // On the screen the agent's own page is read: a second tab would come in front of the text it typed.
     readAccount: async ({ projectId, network, sessionId }) => {

@@ -18,11 +18,13 @@ const ALWAYS_RUNNING = new Set(["com.apple.finder"]);
 const pause = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
 const isCopy = (one, entry) => one.kind !== "window" && one.browser === entry.browser && plainTitle(one.title) === plainTitle(entry.title);
 const isBrowser = (window) => BROWSERS.test(`${window.app} ${window.appId || ""}`);
+// A project's own Chrome is another browser than the person's, although the same application.
+const browserOf = (window) => `${window.appId || window.app}${window.project ? `#${window.project}` : ""}`;
 // A system names a window after its application when the window has no title of its own.
 const isUntitled = (window) => !window.title || window.title === window.app;
 // A browser's autofill, tooltip or tab preview, which a Mac names active: by level and title, never a fixed size (screen scales differ).
 export const isPopup = (window, windows) => isBrowser(window) && (window.layer > 0 || (isUntitled(window)
-  && windows.some((one) => one.appId === window.appId && !isUntitled(one) && one.width > window.width && one.height > window.height)));
+  && windows.some((one) => browserOf(one) === browserOf(window) && !isUntitled(one) && one.width > window.width && one.height > window.height)));
 // What puts text in a field or takes it out: typing, a printable key, an erasing key, a paste or a cut.
 export function isWriting(action) {
   if (action?.type === "type") return true;
@@ -39,7 +41,7 @@ const pageWindows = (windows) => windows.filter((window) => window.id && isBrows
 function frontOf(windows) {
   const active = windows.find((window) => window.isActive);
   if (!active || !isPopup(active, windows)) return active;
-  return windows.find((window) => window.appId === active.appId && !isPopup(window, windows) && !window.isMinimized) || active;
+  return windows.find((window) => browserOf(window) === browserOf(active) && !isPopup(window, windows) && !window.isMinimized) || active;
 }
 // A Mac lists a tab as a radio button; Chrome may add its state after the title.
 const isTab = (control) => control.tag === "tab" || control.type === "radio";
@@ -114,7 +116,7 @@ export class Tidy {
   async opened(url, before, since) {
     const shown = await this.settled((front) => sameSite(front.url, url) || front.url !== before?.url);
     if (!shown) return;
-    const browser = shown.window.appId || shown.window.app;
+    const browser = browserOf(shown.window);
     const isSure = await this.sureSince();
     const own = (await this.mine()).filter((entry) => entry.kind === "page" && entry.browser === browser && !entry.isDoubtful && isSure(entry));
     // The page asked for was already in front, and not as the agent's own: it may be the person's tab.
@@ -180,7 +182,7 @@ export class Tidy {
     if (window && !isBrowser(window)) return;
     const pages = entries.filter((entry) => entry.kind === "page");
     const known = front ? pages.filter((entry) => isSamePage(entry, front)) : [];
-    const written = known.length ? known : pages.filter((entry) => !window || entry.browser === (window.appId || window.app));
+    const written = known.length ? known : pages.filter((entry) => !window || entry.browser === browserOf(window));
     for (const entry of written) await this.ledger.update(entry.id, { hasTyped: true });
   }
 
@@ -263,9 +265,9 @@ export class Tidy {
   // Every tab under this title in the browser of this window, its other windows included; null when one cannot be counted.
   async tabsAcross(id, title, check) {
     const windows = await this.driver.windows();
-    const appId = windows.find((window) => window.id === id)?.appId;
+    const wanted = windows.find((window) => window.id === id);
     let total = 0;
-    for (const window of windows.filter((one) => one.appId === appId && !isPopup(one, windows))) {
+    for (const window of windows.filter((one) => wanted && browserOf(one) === browserOf(wanted) && !isPopup(one, windows))) {
       check();
       const count = !window.isMinimized && await this.show(window.id) ? await this.tabsTitled(title) : null;
       if (count === null) return null;
@@ -384,7 +386,7 @@ export class Tidy {
     const browsers = new Map();
     for (const window of windows) {
       check();
-      const name = window.appId || window.app;
+      const name = browserOf(window);
       const tabs = !window.isMinimized && await this.show(window.id) ? await this.strip(window.id) : null;
       browsers.set(name, tabs && browsers.get(name) !== null ? [...(browsers.get(name) || []), ...tabs] : null);
     }

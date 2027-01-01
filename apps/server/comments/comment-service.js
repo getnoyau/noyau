@@ -59,10 +59,11 @@ const communityName = (value) => {
   if (!COMMUNITY.test(name)) throw fail("Enter a subreddit name, for example selfhosted.");
   return name;
 };
-const accountRefusal = ({ network, account }, { outcome, seen }) => {
+// browser: "Your browser", or the project's own when it has one.
+const accountRefusal = ({ network, account }, { outcome, seen }, browser = "Your browser") => {
   const { label } = COMMENT_NETWORKS[network];
-  if (outcome === "signedOut") return `Your browser is signed out of ${label}: sign in to ${account} there. The comment stays in the list.`;
-  if (outcome === "otherAccount") return `Your browser is signed in to ${label} as ${seen}: sign in to ${account} there. The comment stays in the list.`;
+  if (outcome === "signedOut") return `${browser} is signed out of ${label}: sign in to ${account} there. The comment stays in the list.`;
+  if (outcome === "otherAccount") return `${browser} is signed in to ${label} as ${seen}: sign in to ${account} there. The comment stays in the list.`;
   return `${label} did not show which account is signed in: nothing is sent. The comment stays in the list.`;
 };
 const oneLine = (value, max) => clean(value, max).replace(/\s+/g, " ");
@@ -1066,7 +1067,7 @@ export class CommentService {
       return claim;
     }
     await this.unclaim(lease);
-    throw fail(accountRefusal(lease, found), 409, "accountMissing");
+    throw fail(accountRefusal(lease, found, this.deps.hasOwnBrowser?.(lease.projectId) ? "This project's browser" : "Your browser"), 409, "accountMissing");
   }
 
   // Our own post, proved by the profile page of the account that is now in front, in the same Chrome that is about to answer.

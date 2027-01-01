@@ -55,8 +55,18 @@ export class ScreenControl {
   // agent may ask for it (an agent the owner stopped may not).
   // getDefaultGrant, setDefaultGrant(grant): "Full autonomy" as the default mode; isCovered(sessionId): the default may reach this agent.
   // forgetModes(sessionIds): these agents have no mode of their own any more.
-  constructor({ dataDir, isEnabled, isMasterOn = () => true, canRequest = () => true, pauses = memoryPauses(), grants = memoryGrants(), onStopped = () => {}, chromeHolder = () => null, openPage = null, pick = pickDriver, nameOf = () => "", getMode = null, saveMode = () => {}, forgetModes = async () => {}, getDefaultMode = () => null, getDefaultGrant = () => null, setDefaultGrant = async () => {}, isCovered = () => false, setupNeed = null, onKept = null, onActionStopped = () => {}, now = () => Date.now(), presenceCheckMs = PRESENCE_CHECK_MS, probeTimeoutMs = PROBE_TIMEOUT_MS, isAgentGone = () => false, tidyPacing = {}, tidyWaitMs = TIDY_WAIT_MS, tidyStopMs = TIDY_STOP_MS }) {
-    Object.assign(this, { root: path.join(dataDir, "screen-control"), isEnabled, isMasterOn, canRequest, pauses, grants, onStopped, chromeHolder, openPage, pick, nameOf, saveMode, forgetModes, getDefaultMode, getDefaultGrant, setDefaultGrant, isCovered, setupNeed, now, presenceCheckMs, probeTimeoutMs, onKept, onActionStopped });
+  constructor({ dataDir, isEnabled, isMasterOn = () => true, canRequest = () => true, pauses = memoryPauses(), grants = memoryGrants(), onStopped = () => {}, chromeHolder = () => null, openPage = null, pick = pickDriver, nameOf = () => "", getMode = null, saveMode = () => {}, forgetModes = async () => {}, getDefaultMode = () => null, getDefaultGrant = () => null, setDefaultGrant = async () => {}, isCovered = () => false, setupNeed = null, onKept = null, onActionStopped = () => {}, markWindows = null, refuseWindow = null, onReleased = () => {}, now = () => Date.now(), presenceCheckMs = PRESENCE_CHECK_MS, probeTimeoutMs = PROBE_TIMEOUT_MS, isAgentGone = () => false, tidyPacing = {}, tidyWaitMs = TIDY_WAIT_MS, tidyStopMs = TIDY_STOP_MS }) {
+    Object.assign(this, { root: path.join(dataDir, "screen-control"), isEnabled, isMasterOn, canRequest, pauses, grants, onStopped, chromeHolder, openPage, pick, nameOf, saveMode, forgetModes, getDefaultMode, getDefaultGrant, setDefaultGrant, isCovered, setupNeed, now, presenceCheckMs, probeTimeoutMs, onKept, onActionStopped, refuseWindow, onReleased });
+    // Every listed window says whose browser it is (project-browser.js).
+    if (markWindows) this.pick = () => {
+      const found = pick();
+      const driver = found.driver;
+      if (driver?.windows && !driver.marksProjects) {
+        const listed = driver.windows.bind(driver);
+        Object.assign(driver, { marksProjects: true, windows: async () => markWindows(await listed()) });
+      }
+      return found;
+    };
     this.alerted = new Set();
     Object.assign(this, { isAgentGone, tidyPacing, tidyWaitMs, tidyStopMs, tidying: new Set(), tidiedAtMs: -Infinity, ledger: new AgentWindows({ file: path.join(this.root, "windows.json"), now }) });
     // Agents whose old summary is getting its date now.
@@ -542,6 +552,7 @@ export class ScreenControl {
       onKept: () => this.onKept?.(sessionId),
       onActionStopped: () => this.onActionStopped(sessionId),
       openPage: this.openPage && ((url, browser, options) => this.openPage(sessionId, url, browser, options)),
+      refuseWindow: this.refuseWindow && ((targets, action) => this.refuseWindow(sessionId, targets, action)),
       onStep: ({ atMs: _atMs, actor, action, ...details }) => { if (isLogged()) void this.logOf(sessionId).record({ actorId: actor, action, details }); },
     });
   }
@@ -643,8 +654,17 @@ export class ScreenControl {
       if (sessionId.startsWith(ACCOUNT_CHECK)) for (const entry of await this.ledger.of(sessionId)) await this.ledger.forget(entry.id);
       else if (session) note = await session.tidyUp({ isKeeping });
       if (this.get(sessionId)?.controller === "user") return { closed: false };
-      return { closed: await this.close(sessionId), ...(note ? { note } : {}) };
+      const closed = await this.close(sessionId);
+      await Promise.resolve(this.onReleased(sessionId)).catch((error) => console.warn(`[screen-control] after ${sessionId}: ${error.message}`));
+      return { closed, ...(note ? { note } : {}) };
     });
+  }
+
+  // Whether the page in front of this window of a project's browser is one this agent opened.
+  async hasOpened(sessionId, window) {
+    const shown = (await this.pick().driver?.chromeWindows?.().catch(() => []) || []).find((one) => one.active);
+    const browser = `${window.appId || window.app}#${window.project}`;
+    return Boolean(shown?.url) && (await this.ledger.of(sessionId)).some((entry) => entry.kind === "page" && entry.browser === browser && entry.url === shown.url);
   }
 
   // The tab an account check opened, closed under the same rules as at `done`, and awaited by the check itself.

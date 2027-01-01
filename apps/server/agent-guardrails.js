@@ -28,6 +28,10 @@ export const SECRET_DENY_RULES = [
   "Edit(**/release-keys/**)",
   "Bash(cv-secret get:*)",
 ];
+// The browsers of the projects hold their sign-ins: no agent reads them, whatever its preset. A guard against mistakes,
+// not against a hostile program of the same user.
+export const BROWSER_DENY_RULES = ["Read(**/project-browsers/**)", "Edit(**/project-browsers/**)", "Bash(cat *project-browsers*)"];
+const BROWSER_PATTERN = /(^|[\s'"=:(<]|\/)project-browsers(\/|(?=$|[\s'";|&)>]))/;
 // The plainest forms only, in case the hook cannot run: command-guard.js covers the rest without refusing harmless variants.
 export const DANGER_DENY_RULES = [
   "Bash(rm -rf /:*)",
@@ -51,13 +55,13 @@ const SECRET_PATTERNS = [
 const PATH_FIELDS = ["file_path", "path", "notebook_path", "pattern"];
 
 /** Guardrails of one agent: what its Claude settings must enforce. */
-export function agentGuardrails({ agent = {}, project = null, testMachine = "", now = Date.now() } = {}) {
+export function agentGuardrails({ agent = {}, project = null, testMachine = "", hasBrowsers = false, now = Date.now() } = {}) {
   const preset = agentPreset(agent, project);
   const isSecretAccessGranted = Number(agent?.secretAccessUntil) > now;
   const secrets = preset !== "free" && projectSecretMode(project) === "ask" && !isSecretAccessGranted;
   const danger = preset !== "free";
   const rules = preset === "free" ? finishRules(null) : finishRules(project?.finishRules);
-  return { preset, secrets, danger, rules, autoMode: autoModeRules(project?.autoMode), nativeAuto: nativeAutoMode(agent, project), ...(testMachine ? { testMachine } : {}) };
+  return { preset, secrets, danger, rules, autoMode: autoModeRules(project?.autoMode), nativeAuto: nativeAutoMode(agent, project), ...(testMachine ? { testMachine } : {}), ...(hasBrowsers ? { browsers: true } : {}) };
 }
 
 /**
@@ -67,12 +71,12 @@ export function agentGuardrails({ agent = {}, project = null, testMachine = "", 
  */
 export function claudeGuardrailSettings(guardrails, { stateFile, serverDir = SERVER_DIR, hasOwnStopHook = false } = {}) {
   if (!guardrails) return null;
-  const deny = [...(guardrails.secrets ? SECRET_DENY_RULES : []), ...(guardrails.danger ? DANGER_DENY_RULES : [])];
+  const deny = [...(guardrails.secrets ? SECRET_DENY_RULES : []), ...(guardrails.danger ? DANGER_DENY_RULES : []), ...(guardrails.browsers ? BROWSER_DENY_RULES : [])];
   const hooks = {};
   const script = shellQuote(path.join(serverDir, GUARDRAIL_HOOK_SCRIPT));
-  const { testMachine } = guardrails;
-  if (guardrails.secrets || guardrails.danger || testMachine) {
-    const config = encodeConfig({ secrets: guardrails.secrets, danger: guardrails.danger, ...(testMachine ? { testMachine } : {}) });
+  const { testMachine, browsers } = guardrails;
+  if (guardrails.secrets || guardrails.danger || testMachine || browsers) {
+    const config = encodeConfig({ secrets: guardrails.secrets, danger: guardrails.danger, ...(testMachine ? { testMachine } : {}), ...(browsers ? { browsers } : {}) });
     hooks.PreToolUse = [{ matcher: "Bash|Read|Edit|Write|MultiEdit|Grep|Glob|NotebookEdit", hooks: [{ type: "command", command: `node ${script} pre ${config}` }] }];
   }
   // The repository's own Stop hook already checks the work: a second one would run the tests twice.
@@ -109,11 +113,14 @@ export function repositoryStopHook(dir) {
 }
 
 /** Why a tool call is refused, or null. toolInput is the hook's tool_input. */
-export function blockedToolCall(toolName, toolInput = {}, { secrets = false, danger = false, testMachine = "" } = {}) {
+export function blockedToolCall(toolName, toolInput = {}, { secrets = false, danger = false, testMachine = "", browsers = false } = {}) {
   const command = toolName === "Bash" ? String(toolInput?.command || "") : "";
   // Grep's pattern is the searched text, not a path.
   const fields = toolName === "Bash" ? [] : toolName === "Grep" ? ["path"] : PATH_FIELDS;
   const paths = fields.map((field) => toolInput?.[field]).filter((value) => typeof value === "string");
+  if (browsers && (command ? [command] : paths.map((value) => ` ${value}`)).some((target) => BROWSER_PATTERN.test(target))) {
+    return "This folder holds the browsers of the projects, with their sign-ins: no agent reads or changes it.";
+  }
   if (secrets) {
     const targets = command ? [command] : paths.map((value) => ` ${value}`);
     if (targets.some((target) => SECRET_PATTERNS.some((pattern) => pattern.test(target)))) {
