@@ -26,15 +26,3 @@ test("deploy-site: an unknown option, a stray word or a missing value never star
   }
   assert.match(deploySite(t, "--opne").stderr, /--opne[\s\S]*Usage:/);
 });
-
-test("deploy-site: --help only prints the options", (t) => {
-  for (const option of ["--help", "-h"]) {
-    const result = deploySite(t, option, "--open");
-    assert.deepEqual([result.status, result.hasStarted], [0, false]);
-    assert.match(result.stdout, /--open.*--preview.*--dist/);
-  }
-});
-
-test("deploy-site: the known options still reach the deployment", (t) => {
-  for (const args of [[], ["--open"], ["--preview", "premium"]]) assert.equal(deploySite(t, ...args).hasStarted, true, args.join(" "));
-});

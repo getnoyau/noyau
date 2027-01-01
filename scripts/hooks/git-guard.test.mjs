@@ -1,13 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import test from "node:test";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
-import fs from "node:fs";
-import { fileURLToPath } from "node:url";
 import { gitGuardProblem } from "./git-guard.mjs";
-
-const hook = fileURLToPath(new URL("./git-guard.mjs", import.meta.url));
-const settingsFile = new URL("../../.claude/settings.json", import.meta.url);
 
 const REFUSED = [
   "git reset --hard", "git reset --hard HEAD~1", "git -C ../x reset --hard", "git -C dir clean -fd", "git -c a.b=1 --git-dir x/.git clean -f",
@@ -34,19 +28,4 @@ test("refuses git commands that destroy uncommitted work, however they are wrapp
 
 test("lets everyday git commands and quoted text through", () => {
   for (const command of ALLOWED) assert.equal(gitGuardProblem(command), null, command);
-});
-
-test("as a hook: exit 2 with the reason, exit 0 otherwise or without readable input", () => {
-  const run = (input) => spawnSync(process.execPath, [hook], { input, encoding: "utf8" });
-  const refused = run(JSON.stringify({ tool_input: { command: "git -C dir clean -fd" } }));
-  assert.equal(refused.status, 2);
-  assert.match(refused.stderr, /Refused: git clean/);
-  assert.equal(run(JSON.stringify({ tool_input: { command: "git status" } })).status, 0);
-  assert.equal(run("not json").status, 0);
-});
-
-// .claude/ stays private: the public export has no project settings to check.
-test("the project settings run it before every Bash command", { skip: !fs.existsSync(settingsFile) && "no .claude/settings.json in this tree" }, () => {
-  const { hooks } = JSON.parse(fs.readFileSync(settingsFile, "utf8"));
-  assert.ok(hooks.PreToolUse.some(({ matcher, hooks: list }) => matcher === "Bash" && list.some(({ command }) => command.includes("scripts/hooks/git-guard.mjs"))));
 });

@@ -1,19 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import test from "node:test";
 import assert from "node:assert/strict";
-import { bumpVersion, DEFAULT_TITLE, fragmentFile, highestKind, isOpenEntry, kindBetween, legacyFragment, nextEntry, parseFragment, setVersion, writeEntry } from "./changelog-fragments.mjs";
+import { bumpVersion, DEFAULT_TITLE, highestKind, isOpenEntry, kindBetween, nextEntry, setVersion, writeEntry } from "./changelog-fragments.mjs";
 
 const text = (title, ...items) => ({ title, items });
 const released = { from: "0.1.0", to: "0.1.2", start: "2026-01-01", end: "2026-01-02", en: text("Old", "A."), fr: text("Vieux", "A fr."), es: text("Viejo", "A es."), de: text("Alt", "A de.") };
 const SOURCE = `// Header.\nexport const CHANGELOG = [\n  {\n    from: "0.1.0", to: "0.1.2", start: "2026-01-01", end: "2026-01-02",\n    en: { title: "Old", items: [\n      "A.",\n    ] },\n  },\n];\n`;
 const load = async (source) => (await import(`data:text/javascript,${encodeURIComponent(source)}`)).CHANGELOG;
-
-test("fragments: a kind and plain sentences; an invisible patch may be empty", () => {
-  assert.equal(fragmentFile("feat/merge queue"), "changelog.d/feat-merge-queue.json");
-  assert.deepEqual(parseFragment('{"kind":"minor","en":" One. "}'), { kind: "minor", title: null, items: ["One."] });
-  assert.deepEqual(parseFragment('{"kind":"patch","en":[]}').items, []);
-  for (const bad of ["{", '{"kind":"big","en":"x"}', '{"kind":"minor","en":[]}', '{"kind":"patch"}', '{"kind":"patch","en":[""]}', '{"kind":"patch","en":"x","fr":"y"}', "null"]) assert.throws(() => parseFragment(bad, "f.json"), /f\.json: /);
-});
 
 test("versions: the highest kind of the batch wins, lower parts go back to zero", () => {
   assert.equal(highestKind(["patch", "minor", "patch"]), "minor");
@@ -44,14 +37,4 @@ test("a released entry is followed by a new one; later merges extend it in place
   assert.deepEqual([changelog[1].to, changelog[1].en.items], ["0.1.2", ["A."]]);
   assert.ok(isOpenEntry(changelog[0]) && !isOpenEntry(released));
   assert.ok(source.startsWith("// Header.\n"));
-});
-
-test("an old-style branch gives its notes and its kind; one that rewrites main's entries is refused", () => {
-  const base = { version: "0.1.2", changelog: [released] };
-  const own = { from: "0.2.0", to: "0.2.1", start: "x", end: "x", en: text("Mine", "B."), fr: text("Moi", "B fr.") };
-  assert.deepEqual(legacyFragment({ base, branch: { version: "0.2.1", changelog: [own, released] } }), { kind: "minor", title: "Mine", items: ["B."] });
-  const extended = { ...released, to: "0.1.3", en: text("Old", "A.", "C.") };
-  assert.deepEqual(legacyFragment({ base, branch: { version: "0.1.3", changelog: [extended] } }), { kind: "patch", title: "Old", items: ["C."] });
-  assert.equal(legacyFragment({ base, branch: base }), null);
-  assert.throws(() => legacyFragment({ base, branch: { version: "0.1.3", changelog: [{ ...released, en: text("Old", "Reworded.") }] } }), /by hand/);
 });

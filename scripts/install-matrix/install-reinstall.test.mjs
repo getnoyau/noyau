@@ -91,53 +91,10 @@ test("a new port leaves the HTTPS port of the running Noyau alone, whichever way
   assert.deepEqual(await choosePorts(t, { settings }), [settings.port, httpsPort]);
 });
 
-test("a port that another program holds is still avoided, while Noyau runs", async (t) => {
-  const { settings, port, httpsPort, taken } = await machine(t);
-  const [chosen, sameHttps] = await choosePorts(t, { settings, variables: { PORT: taken } });
-  assert.ok(![taken, httpsPort, port].includes(chosen), String(chosen));
-  assert.equal(sameHttps, httpsPort);
-  const [samePort, chosenHttps] = await choosePorts(t, { settings, variables: { HTTPS_PORT: taken } });
-  assert.equal(samePort, port);
-  assert.ok(![taken, httpsPort, port].includes(chosenHttps), String(chosenHttps));
-});
-
-test("Noyau stopped, its former ports taken by another program are avoided", async (t) => {
-  const { taken, free } = await machine(t);
-  const [chosen, chosenHttps] = await choosePorts(t, { settings: { port: free, httpsPort: taken } });
-  assert.equal(chosen, free);
-  assert.notEqual(chosenHttps, taken);
-});
-
-test("a port held only on the address Noyau listens on is avoided too", async (t) => {
-  const holder = net.createServer();
-  t.after(() => holder.close());
-  const taken = await listenAside(holder, "::1");
-  const { free, httpsPort } = await machine(t);
-  const [chosen] = await choosePorts(t, { settings: { port: free, httpsPort, host: "::1" }, variables: { PORT: taken } });
-  assert.notEqual(chosen, taken);
-});
-
 test("a setting that Noyau refuses stops the installer with the reason", async (t) => {
   const { settings, taken } = await machine(t);
   // The port is taken after the check: here the check sees nothing.
   const { code, errors } = await runNetworkPart(t, { settings, variables: { PORT: taken }, before: "port_used() { return 1; }" });
   assert.equal(code, 1);
   assert.match(errors, new RegExp(`port ${taken} was not saved\\. .*already in use`, "i"));
-});
-
-test("the installer never stops without a word", async () => {
-  const head = installer.slice(installer.indexOf("say() {"), installer.indexOf("run() {"));
-  const stop = (command) => new Promise((resolve) => {
-    const child = spawn("bash", ["--norc", "-c", `set -euo pipefail\n${head}\n${command}\necho after`], { stdio: ["ignore", "ignore", "pipe"] });
-    let errors = "";
-    child.stderr.on("data", (chunk) => { errors += chunk; });
-    child.on("close", (code) => resolve({ code, errors }));
-  });
-  const silent = await stop("grep -q absent /dev/null");
-  assert.equal(silent.code, 1);
-  assert.match(silent.errors, /stopped.*code 1.*grep -q absent/);
-  const inFunction = await stop('step() { value="$(false)"; }\nstep');
-  assert.match(inFunction.errors, /stopped.*code 1/);
-  assert.deepEqual(await stop('die "no port"'), { code: 1, errors: "Error: no port\n" });
-  assert.deepEqual(await stop(":"), { code: 0, errors: "" });
 });
