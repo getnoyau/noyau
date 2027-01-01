@@ -389,8 +389,11 @@ struct NoyauMediumView: View {
                 if #available(iOS 17.0, *) {
                     WidgetTabs(snapshot: snapshot, tab: tab, theme: theme)
                 }
-                MediumContent(snapshot: snapshot, tab: currentTab, theme: theme, stale: stale)
-                Spacer(minLength: 0)
+                // The rows share the height left under the tabs.
+                VStack(alignment: .leading, spacing: 4) {
+                    MediumContent(snapshot: snapshot, tab: currentTab, theme: theme, stale: stale)
+                }
+                .frame(maxHeight: .infinity)
             }
             .frame(maxWidth: .infinity)
         }
@@ -417,7 +420,7 @@ struct MediumContent: View {
                 Text(snapshot.label("noTasks", "No open task", "Aucune tâche ouverte")).font(.system(size: 12)).foregroundColor(theme.secondary)
             } else {
                 ForEach(snapshot.taskList.prefix(3)) { task in
-                    Link(destination: todoLink(task.id)) { TaskRow(task: task, snapshot: snapshot, theme: theme) }
+                    Link(destination: todoLink(task.id)) { TaskRow(task: task, snapshot: snapshot, theme: theme).frame(maxHeight: .infinity) }
                 }
             }
         case "quotas":
@@ -425,7 +428,7 @@ struct MediumContent: View {
                 Text("—").font(.system(size: 12)).foregroundColor(theme.secondary)
             } else {
                 ForEach(snapshot.quotaList.prefix(3)) { quota in
-                    Link(destination: noyauLink("quotas")) { QuotaBar(quota: quota, theme: theme) }
+                    Link(destination: noyauLink("quotas")) { QuotaBar(quota: quota, theme: theme).frame(maxHeight: .infinity) }
                 }
             }
         default:
@@ -434,7 +437,7 @@ struct MediumContent: View {
             } else {
                 // The first agent already fills the square beside this list.
                 ForEach(snapshot.agentList.dropFirst().prefix(3)) { agent in
-                    Link(destination: agentLink(agent.id)) { AgentRow(look: AgentLook(agent: agent, snapshot: snapshot, theme: theme, stale: stale), narrow: true) }
+                    Link(destination: agentLink(agent.id)) { AgentRow(look: AgentLook(agent: agent, snapshot: snapshot, theme: theme, stale: stale), narrow: true).frame(maxHeight: .infinity) }
                 }
             }
         }

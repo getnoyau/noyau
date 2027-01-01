@@ -20,7 +20,9 @@
 <TextView android:id="@+id/tab_tasks" android:layout_width="0dp" android:layout_height="wrap_content" android:textSize="10sp" android:textColor="@color/noyau_widget_muted" android:maxLines="1" android:ellipsize="end" android:includeFontPadding="false" android:textStyle="bold" android:layout_weight="1" android:text="@string/widget_tasks" android:gravity="center" android:background="@drawable/widget_chip" android:paddingTop="4dp" android:paddingBottom="4dp" android:layout_marginEnd="4dp" />
 <TextView android:id="@+id/tab_quotas" android:layout_width="0dp" android:layout_height="wrap_content" android:textSize="10sp" android:textColor="@color/noyau_widget_muted" android:maxLines="1" android:ellipsize="end" android:includeFontPadding="false" android:textStyle="bold" android:layout_weight="1" android:text="@string/widget_quotas" android:gravity="center" android:background="@drawable/widget_chip" android:paddingTop="4dp" android:paddingBottom="4dp" android:layout_marginEnd="4dp" />
 </LinearLayout>
-<LinearLayout android:id="@+id/r0" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical" android:paddingTop="3dp" android:paddingBottom="3dp" android:visibility="gone">
+<!-- The rows share the height left under the tabs. -->
+<LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:orientation="vertical" android:layout_marginTop="6dp">
+<LinearLayout android:id="@+id/r0" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:orientation="horizontal" android:gravity="center_vertical" android:visibility="gone">
 <ImageView android:id="@+id/r0_dot" android:layout_width="24dp" android:layout_height="24dp" android:importantForAccessibility="no" />
 <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:orientation="horizontal" android:layout_weight="1" android:layout_marginStart="8dp">
 <TextView android:id="@+id/r0_title" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textSize="13sp" android:textColor="@color/noyau_widget_text" android:maxLines="1" android:ellipsize="end" android:includeFontPadding="false" android:textStyle="bold" android:maxWidth="130dp" />
@@ -29,7 +31,7 @@
 <Chronometer android:id="@+id/r0_time" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textSize="12sp" android:textColor="@color/noyau_widget_accent" android:maxLines="1" android:ellipsize="end" android:includeFontPadding="false" android:textStyle="bold" android:visibility="gone" />
 <TextView android:id="@+id/r0_meta" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textSize="11sp" android:textColor="@color/noyau_widget_muted" android:maxLines="1" android:ellipsize="end" android:includeFontPadding="false" android:textStyle="bold" android:layout_marginStart="6dp" />
 </LinearLayout>
-<LinearLayout android:id="@+id/r1" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical" android:paddingTop="3dp" android:paddingBottom="3dp" android:visibility="gone">
+<LinearLayout android:id="@+id/r1" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:orientation="horizontal" android:gravity="center_vertical" android:visibility="gone">
 <ImageView android:id="@+id/r1_dot" android:layout_width="24dp" android:layout_height="24dp" android:importantForAccessibility="no" />
 <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:orientation="horizontal" android:layout_weight="1" android:layout_marginStart="8dp">
 <TextView android:id="@+id/r1_title" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textSize="13sp" android:textColor="@color/noyau_widget_text" android:maxLines="1" android:ellipsize="end" android:includeFontPadding="false" android:textStyle="bold" android:maxWidth="130dp" />
@@ -38,7 +40,7 @@
 <Chronometer android:id="@+id/r1_time" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textSize="12sp" android:textColor="@color/noyau_widget_accent" android:maxLines="1" android:ellipsize="end" android:includeFontPadding="false" android:textStyle="bold" android:visibility="gone" />
 <TextView android:id="@+id/r1_meta" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textSize="11sp" android:textColor="@color/noyau_widget_muted" android:maxLines="1" android:ellipsize="end" android:includeFontPadding="false" android:textStyle="bold" android:layout_marginStart="6dp" />
 </LinearLayout>
-<LinearLayout android:id="@+id/r2" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical" android:paddingTop="3dp" android:paddingBottom="3dp" android:visibility="gone">
+<LinearLayout android:id="@+id/r2" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:orientation="horizontal" android:gravity="center_vertical" android:visibility="gone">
 <ImageView android:id="@+id/r2_dot" android:layout_width="24dp" android:layout_height="24dp" android:importantForAccessibility="no" />
 <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:orientation="horizontal" android:layout_weight="1" android:layout_marginStart="8dp">
 <TextView android:id="@+id/r2_title" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textSize="13sp" android:textColor="@color/noyau_widget_text" android:maxLines="1" android:ellipsize="end" android:includeFontPadding="false" android:textStyle="bold" android:maxWidth="130dp" />
@@ -46,6 +48,7 @@
 </LinearLayout>
 <Chronometer android:id="@+id/r2_time" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textSize="12sp" android:textColor="@color/noyau_widget_accent" android:maxLines="1" android:ellipsize="end" android:includeFontPadding="false" android:textStyle="bold" android:visibility="gone" />
 <TextView android:id="@+id/r2_meta" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textSize="11sp" android:textColor="@color/noyau_widget_muted" android:maxLines="1" android:ellipsize="end" android:includeFontPadding="false" android:textStyle="bold" android:layout_marginStart="6dp" />
+</LinearLayout>
 </LinearLayout>
 <TextView android:id="@+id/list_empty" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textSize="12sp" android:textColor="@color/noyau_widget_muted" android:maxLines="1" android:ellipsize="end" android:includeFontPadding="false" android:layout_marginTop="8dp" android:visibility="gone" />
 </LinearLayout>
