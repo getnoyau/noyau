@@ -11,6 +11,7 @@ import { SwipeRow } from "./swipe-row.jsx";
 import { useLongPress } from "./long-press.js";
 import { MenuSelect } from "../shell/menu-select.jsx";
 import { AppIcon } from "../app-icon.jsx";
+import { ScreenPillSlot } from "../screen-control/pill-slot.jsx";
 import { Mark } from "../noyau-mark.jsx";
 import { EngineLogo, hasEngineLogo } from "../engine-logo.jsx";
 import { ArchivesButton } from "../archives/archives-button.jsx";
@@ -81,6 +82,7 @@ export function ThreadList({ sessions = [], projects = [], activeId, onOpen, onN
   return <section className="ny-m-screen ny-m-threads" aria-label={tr("common.agents")}>
     <header className="ny-m-screen-head">
       <h1>{tr("common.agents")}</h1>
+      <ScreenPillSlot />
       <MenuSelect className="ny-m-sort" listClassName="ny-m-sort-list" label={tr("common.sortAgents")} value={sort} onChange={setSort} options={THREAD_SORTS.map((id) => ({ value: id, label: tr(SORT_LABELS[id]) }))} />
       {onNew && <button type="button" className="ny-m-new" onClick={onNew} aria-label={tr("common.newAgent")}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg><span>{tr("common.new")}</span></button>}
     </header>

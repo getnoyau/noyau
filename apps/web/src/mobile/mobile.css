@@ -85,6 +85,8 @@
 
   /* Bottom sheets */
   .ny-modal-body.ny-sheet-body { padding: 4px 8px max(12px, env(safe-area-inset-bottom)); }
+  .ny-sheet :is(.nyp-button, .ny-menu-select-trigger) { min-height: var(--ny-touch-target); }
+  .ny-sheet .ny-modal-close { width: var(--ny-touch-target); height: var(--ny-touch-target); }
   .ny-sheet-list { display: grid; gap: 2px; }
   .ny-sheet-row { display: grid; grid-template-columns: 36px minmax(0, 1fr) auto; align-items: center; gap: 12px; min-height: 52px; padding: 6px 12px; border: 0; border-radius: var(--ny-radius-md); background: transparent; color: var(--ny-text); text-align: left; }
   .ny-sheet-row:active, .ny-sheet-row[aria-current] { background: var(--ny-surface-hover); }
@@ -178,14 +180,14 @@
   .ny-m-settings-text strong { font-size: 15px; font-weight: 600; }
   .ny-m-settings-text small { color: var(--ny-text-muted); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .ny-m-settings-row .ny-m-chevron { flex: none; color: var(--ny-text-faint, var(--ny-text-muted)); }
-  .ny-m-settings-head { display: grid; grid-template-columns: 40px minmax(0, 1fr); align-items: center; gap: 4px; margin-left: -8px; }
+  .ny-m-settings-head { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; align-items: center; gap: 4px; margin-left: -8px; }
   .ny-m-settings-head h2 { margin: 0; font-size: 20px; font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .ny-m-settings-back { display: grid; place-items: center; width: 40px; height: 44px; border: 0; border-radius: var(--ny-radius-pill); background: transparent; color: var(--ny-text); }
   .ny-m-settings-back:active { background: var(--ny-surface-hover); }
   .ny-m-settings-intro { margin: calc(-1 * var(--ny-space-2)) 0 0; color: var(--ny-text-muted); font-size: 14px; }
   /* Mockup 07: round header, grouped cards without description, value on the right. */
   .ny-settings.phone > .ny-settings-side:has(.ny-m-settings-top) { padding-top: var(--ny-space-3); }
-  .ny-m-settings-top { display: grid; grid-template-columns: 48px minmax(0, 1fr) 48px; align-items: center; margin-bottom: var(--ny-space-3); }
+  .ny-m-settings-top { display: grid; grid-template-columns: 48px minmax(0, 1fr) auto 48px; align-items: center; margin-bottom: var(--ny-space-3); }
   .ny-m-settings-top .ny-settings-title { margin: 0; text-align: center; font-size: 19px; font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .ny-m-settings-round { display: grid; place-items: center; width: 48px; height: 48px; min-height: 48px; padding: 0; border: 1px solid var(--ny-border-subtle); border-radius: var(--ny-radius-pill); background: var(--ny-surface-raised); color: var(--ny-text); }
   .ny-m-settings-round:active { background: var(--ny-surface-active); }

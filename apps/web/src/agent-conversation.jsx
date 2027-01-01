@@ -75,7 +75,7 @@ import {
 import { ConversationFeedItem } from "./conversation/conversation-message.jsx";
 import { AgentThreadPane, RequestHistoryPane } from "./conversation/conversation-side-panel.jsx";
 import { StepProgress } from "./ui/step-progress.jsx";
-import { MissionStrip } from "./missions/mission-strip.jsx";
+import { MissionStrip, StepsLine } from "./missions/mission-strip.jsx";
 import { WorkbenchEssentials } from "./conversation/workbench-essentials.jsx";
 import { ActivityPane, ConversationWorkbench, DiffPane, PendingPane, PlanPane, PlanSteps, useWorkbenchPane, useWorkbenchWidth } from "./conversation/conversation-workbench.jsx";
 import { usePersona } from "./use-persona.js";
@@ -129,7 +129,9 @@ function rememberDismissedSecret(id) {
 }
 const COMPOSER_PILLS = new Set(["engine", "permissions"]);
 
-export function AgentConversation({ session, connected, onLinkLost, isLinkLossShown = null, api, dictating = false, quotaAlternatives = [], onQuotaMigrate, engineCards = [], onSubmit, onForceSubmit, onAutoUnstick, onTerminal, onOpenChanges, agents = [], renderAgentIcon, onTagTodo, onCreateNote, onDictation, insertRequest, onInsertConsumed, draftStore, held = 0, queued = 0, onClear, gitRepo = false, onOpenTodoRef, workbenchSlots = EMPTY_ARRAY, project = null, contextPercent = null, contextPanel = null, onSidePanelChange, branch = null, changeCount = 0, contextControl = null, variant = "page", postMessage = null, isOldAndroidApp = false }) {
+const chooseAgent = () => window.dispatchEvent(new Event("noyau:choose-agent"));
+
+export function AgentConversation({ session, headSlot, connected, onLinkLost, isLinkLossShown = null, api, dictating = false, quotaAlternatives = [], onQuotaMigrate, engineCards = [], onSubmit, onForceSubmit, onAutoUnstick, onTerminal, onOpenChanges, agents = [], renderAgentIcon, onTagTodo, onCreateNote, onDictation, insertRequest, onInsertConsumed, draftStore, held = 0, queued = 0, onClear, gitRepo = false, onOpenTodoRef, workbenchSlots = EMPTY_ARRAY, project = null, contextPercent = null, contextPanel = null, onSidePanelChange, branch = null, changeCount = 0, contextControl = null, variant = "page", postMessage = null, isOldAndroidApp = false }) {
   // "cell": one tile of the Multichat grid, without the side panel.
   const cell = variant === "cell";
   const [accountSwitch, setAccountSwitch] = useState({ busy: false, error: "" });
@@ -1249,8 +1251,8 @@ export function AgentConversation({ session, connected, onLinkLost, isLinkLossSh
       onDrop={(event) => { if (!hasDroppedFiles(event)) return; event.preventDefault(); dragDepth.current = 0; setDragOver(false); if (session.canEdit === false) return; const files = [...(event.dataTransfer?.files || [])]; if (files.length) void addFiles(files); }}
     >
       {dragOver && <div className="agent-chat-dropzone" aria-live="polite"><div className="agent-chat-dropzone-card"><AppIcon name="paperclip" size={26} /><strong>{tr("agent.dropFilesHere")}</strong><span>{tr("agent.theyWillAttachedNextMessage", session.name)}</span></div></div>}
-      {!cell && <MissionStrip mission={session.mission} api={api} />}
-      {feed.autonomy && <AutonomyBanner session={session} autonomy={feed.autonomy} api={api} onChange={feed.setAutonomy} messages={splitMessages} onShowMessage={scrollToMessage} />}
+      {!cell && !phone && <MissionStrip mission={session.mission} api={api} />}
+      {feed.autonomy && <AutonomyBanner headSlot={cell ? undefined : headSlot} onSwitchAgent={agents.length > 1 ? chooseAgent : null} session={session} autonomy={feed.autonomy} api={api} onChange={feed.setAutonomy} messages={splitMessages} onShowMessage={scrollToMessage} />}
       {/* Conversation column (thread + composer) beside the side panel, which runs the full height. */}
       <div className="agent-chat-split">
       <div className="agent-chat-column">
@@ -1342,7 +1344,8 @@ export function AgentConversation({ session, connected, onLinkLost, isLinkLossSh
       </div>
 
       <div className="agent-chat-bottom">
-        {feed.planSteps?.steps?.length > 0 && (
+        {phone && !cell && <StepsLine key={session.id} mission={session.mission} planSteps={feed.planSteps} api={api} />}
+        {(!phone || cell) && feed.planSteps?.steps?.length > 0 && (
           <details className="agent-chat-steps" open={feed.planSteps.done < feed.planSteps.total || session.agentStatus?.state === "working"}>
             <summary className="agent-chat-steps-head">
               <AppIcon name="list" size={14} />

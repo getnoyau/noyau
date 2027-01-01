@@ -2,6 +2,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { usePhone } from "../use-phone.js";
 import { tr, trKey } from "../i18n.js";
+import { ScreenPillSlot } from "../screen-control/pill-slot.jsx";
 import { PhoneSettings } from "../mobile/settings-phone.jsx";
 import { NyMark } from "../mobile/space-screen.jsx";
 import { SectionSlotContext } from "./section-actions.jsx";
@@ -309,6 +310,7 @@ export function SettingsLayout({ children, scope = "settings", title = "", class
         {phone && phoneHeader ? <header className="ny-m-settings-top">
           <button type="button" className="ny-m-settings-round" aria-label={tr("shell.closeSettings")} onClick={phoneHeader.onClose}><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M6 6l12 12M18 6 6 18" /></svg></button>
           <h1 className="ny-settings-title">{title || tr("common.settings")}</h1>
+          <ScreenPillSlot />
           {phoneHeader.info ? <button type="button" className="ny-m-settings-round" aria-label={tr("common.about")} onClick={() => open(phoneHeader.info)}><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round"><circle cx="12" cy="12" r="8.5" /><path d="M12 11v5.5M12 7.6v.1" /></svg></button> : <span />}
         </header> : <h1 className="ny-settings-title">{title || tr("common.settings")}</h1>}
         <label className="ny-settings-search">

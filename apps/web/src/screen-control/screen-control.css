@@ -43,9 +43,29 @@
 .nyds-pill .nyds-pill-icon { width: 2rem; padding: 0; justify-content: center; }
 .nyds-pill .nyds-pill-hide { border: 0; background: transparent; }
 @media (max-width: 1023px) { .nyds-pill .ny-btn, .nyds-pill-open { height: 2.25rem; min-height: 2.25rem; } .nyds-pill .nyds-pill-icon { width: 2.25rem; } }
-@media (max-width: 640px) { .nyds-pill { padding-block: 0; } .nyds-pill .ny-btn, .nyds-pill-open { height: 2.75rem; min-height: 2.75rem; } .nyds-pill .nyds-pill-icon { width: 2.75rem; } }
-/* A 44 px target that looks like a 32 px button. */
-@media (max-width: 640px) { .nyds-pill .nyds-pill-icon.ny-btn--danger, .nyds-banner.nyds-strip .nyds-strip-stop { padding: .3125rem; background-clip: content-box; } }
+/* On a phone: one sign in the header, the size of its neighbours, and a sheet. */
+.nyds-sign { position: relative; display: grid; place-items: center; flex: none; width: var(--ny-touch-target); height: var(--ny-touch-target); min-height: var(--ny-touch-target); padding: 0; border: 0; border-radius: var(--ny-radius-pill); background: transparent; color: var(--ny-text-muted); }
+.nyds-sign.is-agent { color: var(--ny-accent); }
+.nyds-sign.is-next { background: color-mix(in srgb, var(--ny-state-waiting) 18%, transparent); color: var(--ny-state-waiting); }
+.nyds-sign.is-unattended { color: var(--ny-state-error); }
+.nyds-sign > i { position: absolute; top: var(--ny-space-2); right: var(--ny-space-2); width: .5rem; height: .5rem; border-radius: 50%; background: currentColor; box-shadow: 0 0 0 2px var(--ny-canvas); }
+.nyds-sign.is-agent > i { animation: nyds-pulse 1.4s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .nyds-sign > i { animation: none !important; } }
+.nyds-sign-floating { position: fixed; z-index: 95; top: calc(var(--ny-safe-top, 0px) + var(--ny-viewbar-height)); right: var(--ny-space-3); border: 1px solid var(--ny-border); border-radius: var(--ny-radius-pill); background: var(--ny-surface-raised); box-shadow: var(--ny-shadow-pop); }
+.ny-modal-body:has(> .nyds-sheet-actions) { display: flex; flex-direction: column; gap: var(--ny-space-4); padding: var(--ny-space-2) var(--ny-space-4) var(--ny-space-4); }
+.nyds-over-sheet > .nyds-banner { z-index: calc(var(--ny-z-modal) + 1); }
+.nyds-sheet-status, .nyds-sheet-error { margin: 0; color: var(--ny-text-muted); font-size: var(--ny-text-sm); overflow-wrap: anywhere; }
+.nyds-sheet-status.is-unattended, .nyds-sheet-error { color: var(--ny-state-error); }
+.nyds-sheet-plan h3 { margin: 0 0 var(--ny-space-2); font-size: var(--ny-text-sm); font-weight: var(--ny-weight-medium); }
+.nyds-sheet-plan ol { display: grid; gap: var(--ny-space-2); margin: 0; padding-inline-start: var(--ny-space-5); font-size: var(--ny-text-sm); line-height: 1.45; overflow-wrap: anywhere; }
+.nyds-sheet-plan li::marker { color: var(--ny-text-muted); font-variant-numeric: tabular-nums; }
+.nyds-sheet-last { display: grid; gap: var(--ny-space-1); margin: 0; font-size: var(--ny-text-sm); }
+.nyds-sheet-last > span { color: var(--ny-text-muted); font-size: var(--ny-text-xs); }
+.nyds-sheet-last > strong { font-weight: var(--ny-weight-medium); overflow-wrap: anywhere; }
+.nyds-sheet-actions { display: flex; flex-wrap: wrap; gap: var(--ny-space-2); }
+.nyds-sheet-actions > * { flex: 1 1 8rem; }
+.nyds-sheet .nyds-mode, .nyds-sheet .nyds-sheet-stop { width: 100%; }
+.nyds-sheet .nyds-sheet-stop { height: 3rem; }
 /* Opened: one quiet line. The chevron keeps the pill's place for its own, at the start. */
 .nyds-banner.nyds-strip { flex-wrap: nowrap; gap: var(--ny-space-1); padding: var(--ny-space-1); }
 .nyds-banner.nyds-strip[data-controller] { max-width: min(960px, calc(100vw - 24px)); }
@@ -99,9 +119,9 @@
   .nyds-banner-text { flex: 1 1 calc(100% - 24px); margin-right: 0; }
   .nyds-fold ~ .nyds-banner-text { flex-basis: calc(100% - 80px); }
   .nyds-banner-text strong { white-space: normal; }
-  .nyds-strip .nyds-banner-text { flex: 1 1 0; }
   .nyds-banner .ny-btn { flex: 1 1 0; height: 40px; justify-content: center; }
   .nyds-banner.nyds-confirm { width: auto; padding: var(--ny-space-3); }
+  .nyds-confirm .nyp-button { min-height: var(--ny-touch-target); }
   .nyds-confirm-foot { flex-direction: column; align-items: stretch; }
   .nyds-confirm-more { justify-content: space-between; }
   .nyds-confirm-actions { margin-left: 0; }

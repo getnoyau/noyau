@@ -68,9 +68,8 @@ export function MobileDashboard({ onConnectEngine, onView, sessions, projects, g
     <header className="ny-home-top">
       <button type="button" className="ny-round-button" aria-label={tr("common.menu")} onClick={() => window.dispatchEvent(new CustomEvent("noyau:mobile-menu"))}><SpaceGlyph name="menu" /></button>
       <span className="ny-home-brand" aria-hidden="true"><NyMark />Noyau</span>
-      <div className="ny-home-top-end">{api && <UsageRings api={api} />}{api && <NotificationBell api={api} />}<button type="button" data-tour="search" className="ny-round-button mobile-home-search" aria-label={tr("common.search")} title={tr("common.searchControlNoyauAiCtrl")} onClick={() => window.dispatchEvent(new Event("noyau:palette"))}><AppIcon name="search" size={20} /></button></div>
+      <div className="ny-home-top-end"><ScreenPillSlot />{api && <UsageRings api={api} />}{api && <NotificationBell api={api} />}<button type="button" data-tour="search" className="ny-round-button mobile-home-search" aria-label={tr("common.search")} title={tr("common.searchControlNoyauAiCtrl")} onClick={() => window.dispatchEvent(new Event("noyau:palette"))}><AppIcon name="search" size={20} /></button></div>
     </header>
-    <ScreenPillSlot />
     <div className="ny-home-intro">
       <section className="ny-home-hello">
         <h1 title={profileName || undefined}>{greeting}{first ? `, ${first}` : ""}</h1>

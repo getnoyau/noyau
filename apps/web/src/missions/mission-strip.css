@@ -45,14 +45,12 @@
 .nyms-board-progress .nyms-bar { flex: 1; width: auto; }
 .nyms-board .nyms-steps { padding: 0; overflow: visible; }
 
-/* Phone: mission and count on the first line, current step and bar on the second. */
-@media (max-width: 759px) {
-  .nyms-summary { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto auto; column-gap: var(--ny-space-2); row-gap: 0; min-height: calc(var(--ny-control-touch) + var(--ny-space-3)); padding-block: var(--ny-space-1); }
-  .nyms-title { grid-area: 1 / 2 / auto / span 2; max-width: none; }
-  .nyms-chevron { grid-area: 1 / 5; margin: 0; }
-  .nyms-current { grid-area: 2 / 2; }
-  .nyms-summary > .nyms-bar { grid-area: 2 / 4; width: 64px; justify-self: end; }
-  .nyms-count { grid-area: 1 / 4; text-align: right; }
-  .nyms-blocked { grid-area: 2 / 3; }
-  .nyms-panel { max-height: calc(60dvh / var(--ny-zoom, 1)); }
-}
+/* Phone: one line above the message field, the rest in a sheet. */
+.nyms-line-button { display: flex; align-items: center; gap: var(--ny-space-2); box-sizing: border-box; width: 100%; min-width: 0; height: var(--ny-touch-target); min-height: var(--ny-touch-target); margin: 0 0 var(--ny-space-2); padding: 0 var(--ny-space-3); border: 1px solid var(--ny-border-subtle); border-radius: var(--ny-radius-lg); background: var(--ny-surface); color: var(--ny-text); font: var(--ny-weight-regular) var(--ny-text-xs)/1.4 var(--ny-font-sans); text-align: left; }
+.nyms-line-button > strong { flex: none; font-weight: var(--ny-weight-medium); font-variant-numeric: tabular-nums; }
+.nyms-line-button > .nyms-current { flex: 1 1 0; }
+.nyms-sheet .ny-sheet-body { display: grid; gap: var(--ny-space-3); padding-inline: var(--ny-space-4); }
+.nyms-sheet .nyms-steps { padding-inline: 0; overflow: visible; }
+.nyms-sheet h3 { margin: 0; font-size: var(--ny-text-sm); font-weight: var(--ny-weight-medium); }
+.nyms-sheet .agent-chat-steps-list { max-height: none; padding-inline: 0; border-top: 0; }
+.nyms-sheet .nyms-foot { padding-inline: 0; border-top: 0; }

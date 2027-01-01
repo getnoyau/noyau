@@ -377,7 +377,9 @@ html.terminal-open, body.terminal-open { position: fixed; inset: 0; width: 100%;
 .terminal-pins-btn { flex: none; display: inline-flex; align-items: center; gap: 5px; height: 30px; padding: 0 10px; border: 1px solid var(--ny-border-subtle, var(--line)); border-radius: 999px; background: transparent; color: var(--ny-text-muted, var(--muted)); font: inherit; font-size: 12px; font-weight: 500; cursor: pointer; }
 .terminal-pins-btn:hover, .terminal-pins-btn.is-open { color: var(--ny-text, var(--text)); background: var(--ny-surface-hover, rgba(255, 255, 255, 0.06)); border-color: var(--ny-border, var(--line)); }
 .terminal-pins-btn.has-pins { color: var(--ny-accent, var(--green)); border-color: color-mix(in srgb, var(--ny-accent, var(--green)) 40%, var(--ny-border, var(--line))); background: var(--ny-accent-soft); }
-@media (max-width: 720px) { .terminal-page .terminal-pins-btn { height: 40px; padding: 0 12px; } }
+.ny-sheet .terminal-pins-list { max-height: none; }
+.ny-sheet .terminal-pin-jump { min-height: var(--ny-touch-target); }
+.ny-sheet .terminal-pin-remove { align-self: stretch; width: var(--ny-touch-target); height: auto; margin: 0; }
 .terminal-pins-backdrop { position: fixed; inset: 0; z-index: 40; }
 .terminal-pins-popover { position: absolute; top: calc(100% + 6px); right: 0; z-index: 41; width: min(360px, calc(calc(100vw / var(--ny-zoom, 1)) - 24px)); border: 1px solid var(--ny-border, var(--line)); border-radius: 12px; background: var(--ny-surface, #121714); box-shadow: var(--ny-shadow-pop, 0 16px 40px rgba(0, 0, 0, 0.5)); overflow: hidden; }
 .terminal-pins-popover-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--ny-border-subtle, var(--line)); font-size: 13px; color: var(--ny-text, var(--text)); }

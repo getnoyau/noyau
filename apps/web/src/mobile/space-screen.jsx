@@ -3,6 +3,7 @@ import React, { useMemo, useRef, useState } from "react";
 import { tr } from "../i18n.js";
 import { useLongPress } from "./long-press.js";
 import { filterTiles } from "./nav-pins.js";
+import { ScreenPillSlot } from "../screen-control/pill-slot.jsx";
 import "./space.css";
 
 // Noyau logo (heart and two orbits), same drawing as public/icon.svg.
@@ -56,6 +57,7 @@ export function SpaceScreen({ tiles, entries = [], pins, onPin, onMenu, onSettin
   return <section className="ny-m-screen ny-space" aria-label={tr("common.space")}>
     <header className="ny-space-top">
       <button type="button" className="ny-round-button" onClick={onMenu} aria-label={tr("common.menu")}><SpaceGlyph name="menu" /></button>
+      <ScreenPillSlot />
       <button type="button" className="ny-round-button" onClick={onSettings} aria-label={tr("common.settings")}><SpaceGlyph name="gear" /></button>
     </header>
     <div className="ny-space-grid">

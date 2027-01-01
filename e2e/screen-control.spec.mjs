@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { test, expect } from "@playwright/test";
 import { auditUi } from "./ui-audit.mjs";
+import { openBusyThread } from "./helpers/busy-thread.mjs";
 import { shotPath } from "./helpers/shots.mjs";
 
 test.use({ serviceWorkers: "block", locale: "en-US" });
@@ -231,3 +232,22 @@ for (const viewport of VIEWPORTS.slice(0, 1)) {
     });
   }
 }
+
+test("on a phone, pins, screen control, a manager and a mission leave one bar, and Stop is two taps away", async ({ browser }) => {
+  const context = await browser.newContext({ baseURL: test.info().project.use.baseURL, serviceWorkers: "block", locale: "en-US", viewport: { width: 360, height: 780 }, hasTouch: true, isMobile: true });
+  const page = await context.newPage();
+  const server = await openBusyThread(page);
+  const sign = page.locator(".terminal-toolbar").getByTestId("screen-control-sign");
+  await expect(sign).toBeVisible();
+  await expect(page.getByTestId("thread-head-line")).toContainText("Next review in 23 hours");
+  await expect(page.getByTestId("steps-line")).toContainText("3/5");
+  const bandsPx = await page.evaluate(() => document.querySelector(".agent-chat-feed").getBoundingClientRect().top - document.querySelector(".terminal-toolbar").getBoundingClientRect().bottom);
+  expect(bandsPx).toBeLessThanOrEqual(1);
+  expect(await auditUi(page, { scope: ".terminal-toolbar", touchMin: 44 })).toEqual([]);
+  await sign.tap();
+  await expect(page.getByTestId("screen-control-plan").getByRole("listitem")).toHaveCount(3);
+  await page.getByRole("dialog").getByRole("button", { name: "Stop", exact: true }).tap();
+  await expect(sign).toHaveCount(0);
+  expect(server.stops).toBe(1);
+  await context.close();
+});

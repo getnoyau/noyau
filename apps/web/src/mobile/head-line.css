@@ -1,0 +1,21 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+@media (max-width: 759px) {
+  /* Two lines beside the mark, and one target over both: two of 44 px do not fit in the bar. */
+  .terminal-page .terminal-toolbar .terminal-identity.has-line > strong { display: grid; flex: 1 1 0; grid-template-columns: 28px minmax(0, 1fr); align-content: center; gap: 0 var(--ny-space-2); min-height: var(--ny-touch-target); }
+  .terminal-page .terminal-toolbar .terminal-identity.has-line > strong > :is(.ny-m-thead-logo, .ny-m-thead-engine) { grid-area: 1 / 1 / span 2; align-self: center; }
+  .terminal-page .terminal-toolbar .terminal-identity.has-line > strong > i.agent-state-dot { bottom: var(--ny-space-2); }
+  .terminal-page .terminal-toolbar .terminal-identity.has-line > strong > span:not([class]) { grid-area: 1 / 2; }
+  .terminal-page .terminal-toolbar .terminal-identity.has-line > strong > .ny-m-thead-line { grid-area: 2 / 2; height: var(--ny-space-4); overflow: visible; }
+  .terminal-page .terminal-identity.has-line > .ny-m-thead-meta:not(:has(> .ny-m-thead-offline)) { display: none; }
+  .ny-head-line { --ny-head-tone: var(--ny-state-available); position: absolute; inset: 0; display: flex; align-items: flex-end; gap: var(--ny-space-1); width: 100%; min-width: 0; min-height: 0; padding: 0 0 var(--ny-space-1) calc(var(--ny-space-8) + var(--ny-space-1)); border: 0; border-radius: var(--ny-radius-md); background: transparent; color: var(--ny-text-muted); font: var(--ny-weight-regular) var(--ny-text-xs)/var(--ny-space-4) var(--ny-font-sans); letter-spacing: 0; text-align: left; }
+  .ny-head-line > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ny-head-line > i { flex: none; align-self: flex-end; width: 6px; aspect-ratio: 1; margin-bottom: .3125rem; border-radius: 50%; background: var(--ny-head-tone); }
+  .ny-head-line[data-tone="live"] { --ny-head-tone: var(--ny-state-working); }
+  .ny-head-line[data-tone="warn"] { --ny-head-tone: var(--ny-state-waiting); }
+  .ny-head-line[data-tone="bad"] { --ny-head-tone: var(--ny-state-error); }
+  .ny-head-line[data-tone="off"] { --ny-head-tone: var(--ny-text-muted); }
+  /* The band of the computer's layout, as the content of a sheet. */
+  .ny-head-sheet .ny-sheet-body { padding-inline: var(--ny-space-4); }
+  .ny-head-sheet :is(.nymg-panel, .autonomy-banner) { --nymg-gutter: 0px; padding-inline: 0; border: 0; background: transparent; }
+  .ny-head-sheet .nymg-details { max-height: none; overflow: visible; }
+}

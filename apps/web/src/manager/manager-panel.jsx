@@ -50,8 +50,9 @@ function LastReview({ mission, messages, onShowMessage }) {
 }
 
 // The bar above a project manager's conversation: role, state and next review, then its settings and last findings.
-export function ManagerPanel({ session, autonomy, messages, error, isBusy, isDisabled, onPatch, onReview, onTogglePause, onShowMessage, children }) {
-  const [isOpen, setIsOpen] = useState(false);
+// isSheet: the content of a phone's sheet, whose title is the role; the two actions carry their names and the details are open.
+export function ManagerPanel({ session, autonomy, messages, error, isBusy, isDisabled, onPatch, onReview, onTogglePause, onShowMessage, isSheet = false, children }) {
+  const [isOpen, setIsOpen] = useState(isSheet);
   const { mission } = autonomy;
   const status = autonomyStatus(autonomy);
   const budget = mission.budgets[autonomy.assistant];
@@ -59,19 +60,19 @@ export function ManagerPanel({ session, autonomy, messages, error, isBusy, isDis
   const isReviewBlocked = isDisabled || isBusy || mission.running || mission.requested || autonomy.paused || mission.budgetState?.status === "capped";
   const pauseLabel = autonomy.paused ? tr("common.resume") : tr("common.pause");
   const levels = autonomy.allowedLevels?.length ? autonomy.allowedLevels : Object.keys(LEVEL_LABELS);
-  return <section className="nymg-panel" data-tone={status.tone} aria-label={tr("manager.role")}>
+  return <section className={`nymg-panel${isSheet ? " is-sheet" : ""}`} data-tone={status.tone} aria-label={tr("manager.role")}>
     <div className="nymg-head">
-      <button type="button" className="nymg-main" aria-expanded={isOpen} onClick={() => setIsOpen((value) => !value)} title={isOpen ? tr("autonomy.hideDetails") : tr("manager.showDetails")}>
+      {!isSheet && <button type="button" className="nymg-main" aria-expanded={isOpen} onClick={() => setIsOpen((value) => !value)} title={isOpen ? tr("autonomy.hideDetails") : tr("manager.showDetails")}>
         <span className="nymg-mark" aria-hidden="true"><AppIcon name="manager" size={16}/></span>
         <span className="nymg-copy">
           <strong>{projectName ? tr("manager.roleOf", projectName) : tr("manager.role")}</strong>
           <small role="status" title={status.at ? fullDate(status.at) : undefined}><i aria-hidden="true"/><span>{status.label}</span></small>
         </span>
         <AppIcon name="chevron-down" size={16}/>
-      </button>
-      {budget && <BudgetMeter name={tr("common.budget")} budget={budget}/>}
+      </button>}
+      {budget && !isSheet && <BudgetMeter name={tr("common.budget")} budget={budget}/>}
       <button type="button" className="nymg-button nymg-review" disabled={isReviewBlocked} onClick={onReview} aria-label={tr("projects.managerReviewNow")} title={tr("projects.managerReviewNow")}><AppIcon name="play" size={14}/><span>{tr("projects.managerReviewNow")}</span></button>
-      <button type="button" className="nymg-button nymg-icon" disabled={isDisabled || isBusy} onClick={onTogglePause} aria-label={pauseLabel} title={autonomy.paused ? tr("manager.resumeHint") : tr("manager.pauseHint")}><AppIcon name={autonomy.paused ? "refresh" : "pause"} size={14}/></button>
+      <button type="button" className="nymg-button nymg-icon" disabled={isDisabled || isBusy} onClick={onTogglePause} aria-label={pauseLabel} title={autonomy.paused ? tr("manager.resumeHint") : tr("manager.pauseHint")}><AppIcon name={autonomy.paused ? "refresh" : "pause"} size={14}/>{isSheet && <span>{pauseLabel}</span>}</button>
     </div>
     {(error || autonomy.lastError) && <p className="nymg-error" role="alert">{error || autonomy.lastError}</p>}
     {isOpen && <div className="nymg-details">

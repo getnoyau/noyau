@@ -1,14 +1,10 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 /* Loaded with the slot itself, in the first bundle: the banner loads later, and for the computer owner only.
-   An empty slot not hidden yet takes a gap on the phone's home and moves it under the finger. */
-/* On a phone, a row of its own under the header. */
+   An empty slot takes no room and no gap in the header. */
 .nyds-pill-slot { display: none; }
-@media (max-width: 640px) {
-  .nyds-pill-slot:not(:empty) { display: flex; flex: none; justify-content: flex-start; padding: var(--ny-space-1) var(--ny-space-3); }
-  .nyds-pill-slot .nyds-pill { position: static; transform: none; max-width: 100%; box-shadow: none; }
-  .nyds-pill-slot .nyds-pill-name { max-width: 20ch; }
-  .nyds-pill-slot .nyds-banner.nyds-strip { position: static; flex: 1 1 0; width: auto; min-width: 0; box-shadow: none; }
-  /* A conversation fills its screen: it gives the row its height instead of pushing the message box off. */
-  .agent-workspace:has(> .nyds-pill-slot:not(:empty)) { display: flex; flex-direction: column; }
-  .agent-workspace:has(> .nyds-pill-slot:not(:empty)) > :is(.agent-conversation, .terminal-frame) { flex: 1 1 0; height: auto; min-height: 0; }
+@media (max-width: 759px) {
+  .nyds-pill-slot:not(:empty) { display: inline-flex; flex: none; }
+  /* No room for the word beside the sign at 360 px: the button keeps its name for screen readers. */
+  .ny-m-screen-head:has(> .nyds-pill-slot:not(:empty)) > .ny-m-new > span { display: none; }
+  :is(.ny-space-top, .ny-m-screen-head) > .nyds-pill-slot { margin-inline-start: auto; }
 }

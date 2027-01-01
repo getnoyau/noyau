@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import React, { useEffect, useRef, useState } from "react";
 import { tr } from "../i18n.js";
+import { ScreenPillSlot } from "../screen-control/pill-slot.jsx";
 import { groupSections } from "./settings-groups.js";
 import { useBackLayer } from "./use-back-layer.js";
 
@@ -26,6 +27,7 @@ export function PhoneSettings({ sections = [], renderSection, initialId = "", ba
       <header className="ny-m-settings-head">
         <button type="button" className="ny-m-settings-back" aria-label={backLabel || tr("common.backSettings")} onClick={close}><Chevron dir="left"/></button>
         <h2>{current.title}</h2>
+        <ScreenPillSlot />
       </header>
       {current.description && <p className="ny-m-settings-intro">{current.description}</p>}
       <div className="ny-m-settings-body">{renderSection?.(current.id)}</div>

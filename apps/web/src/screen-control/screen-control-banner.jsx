@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { AppIcon } from "../app-icon.jsx";
 import { tr } from "../i18n.js";
+import { usePhone } from "../use-phone.js";
 import { BannerStrip, FoldButton } from "./banner-strip.jsx";
 import { ConfirmCard } from "./confirm-card.jsx";
 import { LeftTabsCard } from "./left-tabs.jsx";
@@ -14,7 +15,7 @@ import "./screen-control.css";
 import { stopKeyName } from "./stop-keys.js";
 import { errorKey, NEED_KEYS } from "./setup-steps.js";
 import { openComputerSetup, publishComputer } from "./setup-store.js";
-import { PlacedPill } from "./pill-slot.jsx";
+import { PhoneScreenSheet, PhoneScreenSign } from "./phone-sheet.jsx";
 import { markTab } from "./tab-signal.js";
 import { publishScreenHolder, setScreenSignHidden, turnOf, useScreenHolder } from "./screen-holder.js";
 
@@ -51,6 +52,7 @@ function BannerOfNow({ api, isEnabled, onOpen }) {
   // Folded to a pill until the person opens it; a turn on the screen starts folded.
   const [openTurn, setOpenTurn] = useState("");
   const holder = useScreenHolder();
+  const isPhone = usePhone();
   useEffect(() => { publishScreenHolder(polled); }, [polled]);
   // Gone with the owner: what it told the rest of the app no longer holds.
   useEffect(() => () => { publishComputer(null); publishScreenHolder(null); }, []);
@@ -69,7 +71,7 @@ function BannerOfNow({ api, isEnabled, onOpen }) {
   const watchedId = useWatchedScreen();
   const isWatched = Boolean(polled) && watchedId === polled.sessionId;
   const live = useScreenEvents(isWatched ? null : polled?.sessionId, reload);
-  const active = polled && live ? { ...polled, ...Object.fromEntries(LIVE_FIELDS.map((field) => [field, live[field]])) } : polled;
+  const active = polled && live ? { ...polled, ...Object.fromEntries(LIVE_FIELDS.map((field) => [field, live[field]])), step: live.steps?.at(-1) || polled.step } : polled;
 
   const isWaiting = Boolean(computer?.requests?.length || plans.length || active?.confirm || active?.ask || active?.isKeptWaiting);
   useEffect(() => { markTab(isWaiting); return () => markTab(false); }, [isWaiting]);
@@ -175,6 +177,19 @@ function BannerOfNow({ api, isEnabled, onOpen }) {
   const turn = turnOf(active);
   const fold = () => { setOpenTurn(""); setError(""); };
   const isOpen = isNeeded || (openTurn === turn && !isPlanShown);
+  const giveOrTake = () => setController(isAgentDriving ? "user" : "agent");
+  // Only what waits for the person stays a card over a phone's view; the rest is one small sign in its header.
+  if (isPhone && !isTurnNeeded) {
+    const isSheetOpen = openTurn === turn;
+    return (
+      <>
+        {/* A demand that comes while the sheet is open stays in sight, above it. */}
+        <div className={isSheetOpen ? "nyds-over-sheet" : undefined}>{card}{confirmCard}</div>
+        <PhoneScreenSign active={active} title={title} isOpen={isSheetOpen} onOpen={() => setOpenTurn(turn)} />
+        {isSheetOpen && <PhoneScreenSheet api={api} active={active} title={title} error={error} isBusy={isBusy} onClose={fold} onWatch={() => { fold(); onOpen(active.sessionId); }} onStop={stop} onStopAction={stopAction} onMode={setMode} onControl={giveOrTake} onUnattended={reload} />}
+      </>
+    );
+  }
   const stopButton = <button type="button" className="ny-btn ny-btn--danger" disabled={isBusy} title={tr("screenControl.stopHint", stopKeyName())} onClick={stop} data-testid="screen-control-banner-stop">{tr("screenControl.stop")}</button>;
   if (!isOpen) {
     if (holder.turn === turn && holder.isHidden) return card || confirmCard || null;
@@ -182,23 +197,20 @@ function BannerOfNow({ api, isEnabled, onOpen }) {
       <>
         {card}
         {confirmCard}
-        <PlacedPill>
-          <aside className={`nyds-pill${isAgentDriving ? " is-agent" : ""}${active.unattended ? " is-unattended" : ""}`} role="status" data-testid="screen-control-pill" data-controller={active.controller} {...swipeAway(() => setScreenSignHidden(true))}>
-            <button type="button" className="nyds-pill-open" aria-expanded="false" aria-label={title} title={title} onClick={() => setOpenTurn(turn)} data-testid="screen-control-pill-open">
-              <AppIcon name="chevron-down" size={16} />
-              <span className="nyds-banner-dot" aria-hidden="true" />
-              <span className="nyds-pill-name">{name}</span>
-              {active.unattended && <span className="nyds-pill-mode">{tr("screenControl.unattended.short")}</span>}
-            </button>
-            {active.pendingStop && <StopActionButton isBusy={isBusy} onStop={stopAction} />}
-            <button type="button" className="ny-btn ny-btn--danger nyds-pill-icon" disabled={isBusy} aria-label={tr("screenControl.stop")} title={tr("screenControl.stopHint", stopKeyName())} onClick={stop} data-testid="screen-control-banner-stop"><AppIcon name="stop" size={14} /></button>
-            <button type="button" className="ny-btn nyds-pill-icon nyds-pill-hide" aria-label={tr("screenControl.hide")} title={tr("screenControl.hide")} onClick={() => setScreenSignHidden(true)} data-testid="screen-control-pill-hide"><AppIcon name="close" size={14} /></button>
-          </aside>
-        </PlacedPill>
+        <aside className={`nyds-pill${isAgentDriving ? " is-agent" : ""}${active.unattended ? " is-unattended" : ""}`} role="status" data-testid="screen-control-pill" data-controller={active.controller} {...swipeAway(() => setScreenSignHidden(true))}>
+          <button type="button" className="nyds-pill-open" aria-expanded="false" aria-label={title} title={title} onClick={() => setOpenTurn(turn)} data-testid="screen-control-pill-open">
+            <AppIcon name="chevron-down" size={16} />
+            <span className="nyds-banner-dot" aria-hidden="true" />
+            <span className="nyds-pill-name">{name}</span>
+            {active.unattended && <span className="nyds-pill-mode">{tr("screenControl.unattended.short")}</span>}
+          </button>
+          {active.pendingStop && <StopActionButton isBusy={isBusy} onStop={stopAction} />}
+          <button type="button" className="ny-btn ny-btn--danger nyds-pill-icon" disabled={isBusy} aria-label={tr("screenControl.stop")} title={tr("screenControl.stopHint", stopKeyName())} onClick={stop} data-testid="screen-control-banner-stop"><AppIcon name="stop" size={14} /></button>
+          <button type="button" className="ny-btn nyds-pill-icon nyds-pill-hide" aria-label={tr("screenControl.hide")} title={tr("screenControl.hide")} onClick={() => setScreenSignHidden(true)} data-testid="screen-control-pill-hide"><AppIcon name="close" size={14} /></button>
+        </aside>
       </>
     );
   }
-  const giveOrTake = () => setController(isAgentDriving ? "user" : "agent");
   if (!isNeeded) return <>{card}<BannerStrip active={active} name={name} title={title} isBusy={isBusy} onFold={fold} onWatch={() => onOpen(active.sessionId)} onStop={stop} onStopAction={stopAction} onMode={setMode} onControl={giveOrTake} onUnattended={reload} /></>;
   return (
     <>

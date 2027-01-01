@@ -21,7 +21,7 @@ import { AutonomousBadge } from "../autonomous-badge.jsx";
 import { IsolatedBadge } from "../isolated-badge.jsx";
 import { PrChips } from "../pr-chips.jsx";
 import { AppIcon } from "../app-icon.jsx";
-import { PinnedStrip } from "../conversation/pinned-strip.jsx";
+import { PinnedSheet, PinnedStrip, usePins } from "../conversation/pinned-strip.jsx";
 import { ThreadMenu } from "../threads/thread-menu.jsx";
 import { THREAD_TOAST_EVENT } from "../threads/thread-actions.js";
 import { EngineUpdateBar } from "../engine-controls.jsx";
@@ -129,6 +129,9 @@ export function LoadedTerminalView({ session, sessions, projects = [], onOpenMap
   const [uploading, setUploading] = useState(false);
   const [migrating, setMigrating] = useState(session.migrationState === "summarizing");
   const [descOpen, setDescOpen] = useState(false);
+  const [isPinsOpen, setIsPinsOpen] = useState(false);
+  // Where the phone header shows the second line of an agent that works on its own; null until it is on the page.
+  const [headSlot, setHeadSlot] = useState(null);
   const [menuAnchor, setMenuAnchor] = useState(null);
 
   const conversationModeRef = useRef(conversationMode);
@@ -677,10 +680,16 @@ export function LoadedTerminalView({ session, sessions, projects = [], onOpenMap
   // The side panel of the conversation holds changes and files: the header does not repeat them.
   // The "•••" menu lists them for everyone: the panel does not show the changes to a non-technical profile.
   const hasPanel = isCalm && notShell && conversationMode;
+  const pins = usePins(session);
   const managerAction = projectManagerAction(session, attachedProject, api);
+  // On a phone the line under the name is the manager's: a tap on both opens its sheet. Without it, the name changes agent.
+  const hasHeadLine = phone && conversationMode && Boolean(session.autonomous);
+  const isNameSwitch = sessions.length > 1;
+  const chooseAgent = () => window.dispatchEvent(new Event("noyau:choose-agent"));
+  const onName = () => (isNameSwitch ? chooseAgent() : setDescOpen(true));
   const threadMenuGroups = [
     { id: "quick", label: tr("common.shortcuts"), tiles: true, items: [
-      sessions.length > 1 && { id: "switch", icon: "swap", label: tr("terminal.switchAgent"), phoneOnly: true, onSelect: () => window.dispatchEvent(new Event("noyau:choose-agent")) },
+      sessions.length > 1 && { id: "switch", icon: "swap", label: tr("terminal.switchAgent"), phoneOnly: true, onSelect: chooseAgent },
       notShell && { id: "view", icon: conversationMode ? "terminal" : "chat", label: conversationMode ? tr("common.terminal") : tr("common.conversation"), ariaLabel: conversationMode ? tr("terminal.showTerminal") : tr("terminal.showConversation"), phoneOnly: isCalm || isRepo || !conversationMode, onSelect: () => (conversationMode ? showTerminal() : setConversationMode(true)) },
       attachedProject && { id: "files", icon: "folder", label: tr("common.files"), ariaLabel: tr("common.projectFiles"), phoneOnly: !hasPanel, onSelect: () => setProjectFilesOpen(true) },
       notShell && isRepo && { id: "changes", icon: "code", label: tr("common.changes"), ariaLabel: tr("terminal.agentChanges"), badge: changeCount || null, badgeTone: "accent", phoneOnly: !hasPanel, onSelect: () => setChangesOpen({ tab: "changes" }) },
@@ -697,9 +706,10 @@ export function LoadedTerminalView({ session, sessions, projects = [], onOpenMap
       managerAction && { id: "manager", icon: "manager", label: managerAction.label, onSelect: async () => {
         try { const message = await managerAction.save(); window.dispatchEvent(new CustomEvent(THREAD_TOAST_EVENT, { detail: { message } })); onRefresh?.(); } catch (error) { noyauAlert(error.message); }
       } },
-      !phone && { id: "desc", icon: "info", label: tr("common.agentDescription"), onSelect: () => setDescOpen(true) },
+      { id: "desc", icon: "info", label: tr("common.agentDescription"), onSelect: () => setDescOpen(true) },
     ] },
     { id: "thread", label: tr("terminal.thread"), items: [
+      notShell && pins.length > 0 && { id: "pins", icon: "pin", label: tr("conversation.pinnedMessages", pins.length), phoneOnly: true, onSelect: () => setIsPinsOpen(true) },
       notShell && { id: "timeline", icon: "task", label: tr("conversation.sidePanel"), phoneOnly: true, onSelect: () => { setConversationMode(true); window.dispatchEvent(new Event("noyau:open-timeline")); } },
       notShell && { id: "browser", icon: "globe", label: tr("common.builtBrowser"), title: tr("terminal.multiViewportBrowserPreviewElement"), onSelect: () => openSidePane("browser") },
       canWatchScreen && { id: "screen", icon: "screen", label: tr("screenControl.title"), onSelect: () => openSidePane("screen") },
@@ -734,20 +744,20 @@ export function LoadedTerminalView({ session, sessions, projects = [], onOpenMap
   const stateShown = visibleStateLabel(session.agentStatus?.state || "available", session.agentStatus?.label || "Available");
 
   return (
-    <div className={`terminal-page ${showAgentSwitcher || notShell ? "has-agent-switcher" : ""}${isCalm ? " is-calm" : ""} ${conversationMode ? "conversation-mode" : ""}`}>
+    <div className={`terminal-page ${showAgentSwitcher || (notShell && !phone) ? "has-agent-switcher" : ""}${isCalm ? " is-calm" : ""} ${conversationMode ? "conversation-mode" : ""}`}>
       <div className="terminal-toolbar">
         {/* Desktop keeps the sidebar to move around: the back arrow only led home. */}
         {phone && <button className="icon-button terminal-back" onClick={onBack} aria-label={waitingElsewhere ? `${tr("common.back")} · ${tr("shell.review", waitingElsewhere)}` : tr("common.back")}><span className="ny-m-desk-glyph" aria-hidden="true">‹</span><span className="ny-m-phone-glyph" aria-hidden="true"><AppIcon name="chevron-left" size={22} /></span>{waitingElsewhere > 0 && <b className="ny-m-thead-waiting" aria-hidden="true">{waitingElsewhere}</b>}</button>}
         <AgentIcon autonomous={session.autonomous} assistant={session.assistant} logoUrl={session.logoUrl} small />
-        <div className="terminal-identity">
+        <div className={`terminal-identity${hasHeadLine ? " has-line" : ""}`}>
           <strong>
             <i className={`agent-state-dot ${session.agentStatus?.state || "available"}`} />
-            {phone
-              ? <span role="button" tabIndex={0} aria-haspopup="dialog" title={tr("common.agentDescription")} onClick={() => setDescOpen(true)} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); setDescOpen(true); } }}>{session.name}</span>
+            {phone && !hasHeadLine
+              ? <span role="button" tabIndex={0} aria-haspopup="dialog" title={tr(isNameSwitch ? "terminal.switchAgent" : "common.agentDescription")} onClick={onName} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); onName(); } }}>{session.name}</span>
               : <span>{session.name}</span>}
             {phoneLogo ? <span className="ny-m-thead-logo"><AgentIcon assistant={session.assistant} logoUrl={phoneLogo} small /></span>
               : hasEngine && <EngineMark id={session.assistant} className="small ny-m-thead-engine" />}
-            <AutonomousBadge autonomous={session.autonomous} withLabel />
+            {hasHeadLine ? <span className="ny-m-thead-line" ref={setHeadSlot} /> : <AutonomousBadge autonomous={session.autonomous} withLabel />}
             {!phone && <IsolatedBadge isolated={session.isolated} />}
           </strong>
           {descOpen && (
@@ -773,6 +783,7 @@ export function LoadedTerminalView({ session, sessions, projects = [], onOpenMap
         </div>
         {sessions.length > 1 && <button type="button" className="ny-thread-files ny-thread-switch" aria-label={tr("terminal.switchAgent")} title={tr("terminal.switchAgent")} onClick={() => window.dispatchEvent(new Event("noyau:choose-agent"))}><AppIcon name="search" size={20} /></button>}
         {attachedProject && <button type="button" className="ny-thread-files" data-tour="files" aria-label={tr("common.projectFiles")} title={tr("common.projectFiles")} onClick={() => setProjectFilesOpen(true)}><AppIcon name="folder" size={20} /></button>}
+        <ScreenPillSlot />
         {notShell && <button type="button" className="ny-thread-files ny-thread-chat" aria-label={conversationMode ? tr("terminal.showTerminal") : tr("terminal.backConversation")} title={conversationMode ? tr("terminal.showTerminal") : tr("terminal.backConversation")} onClick={() => (conversationMode ? showTerminal() : setConversationMode(true))}><AppIcon name={conversationMode ? "terminal" : "chat"} size={19} /></button>}
         <button type="button" className="ny-thread-more" data-tour="thread-more" aria-label={tr("terminal.threadActions")} aria-haspopup="dialog" aria-expanded={phoneActions} onClick={(event) => setMenuAnchor(event.currentTarget)}><AppIcon name="more" size={20} /></button>
         <div className="terminal-actions">
@@ -793,20 +804,19 @@ export function LoadedTerminalView({ session, sessions, projects = [], onOpenMap
         <ThreadMenu open={phoneActions} anchor={menuAnchor} onClose={() => setPhoneActions(false)} label={tr("terminal.threadActions")} title={session.name} subtitle={[tr(session.agentStatus?.label || "Available"), assistantMeta[session.assistant]?.label, attachedProject?.name, phone && branch].filter(Boolean).join(" · ")} groups={threadMenuGroups} panels={threadMenuPanels} />
       </div>
 
-      {(showAgentSwitcher || notShell) && (
+      {(showAgentSwitcher || (notShell && !phone)) && (
         <TerminalAgentSwitcher
           session={session}
           sessions={sessions}
           onOpen={onSwitchAgent}
           isListHidden={isCalm || phone}
-          rightSlot={notShell ? <PinnedStrip isHiddenWhenEmpty={isCalm || phone} session={session} onReveal={() => setConversationMode(true)} /> : null}
+          rightSlot={notShell && !phone ? <PinnedStrip isHiddenWhenEmpty={isCalm} session={session} onReveal={() => setConversationMode(true)} /> : null}
         />
       )}
 
       {isWithoutLiveLink && <p className="ny-live-needs-app" role="status">{tr("terminal.messagesWorkWithoutLive")}</p>}
 
       <div className="agent-workspace">
-        <ScreenPillSlot />
         <EngineUpdateBar session={session} api={api} onDone={onRefresh} />
         <div className="terminal-frame" ref={terminalNode} />
         {terminalLink && !conversationMode && (
@@ -836,6 +846,7 @@ export function LoadedTerminalView({ session, sessions, projects = [], onOpenMap
               onSidePanelChange={isCalm ? setIsSidePanelOpen : undefined}
               contextPercent={contextPercent}
               contextPanel={<ContextPanel session={session} onRefresh={onRefresh} className="context-control-inline" />}
+              headSlot={phone ? headSlot : undefined}
               branch={notShell && isRepo ? branch : null}
               changeCount={changeCount}
               contextControl={<ContextControl session={session} onRefresh={onRefresh} compact />}
@@ -869,6 +880,7 @@ export function LoadedTerminalView({ session, sessions, projects = [], onOpenMap
         )}
       </div>
 
+      {isPinsOpen && <PinnedSheet session={session} pins={pins} onClose={() => setIsPinsOpen(false)} onReveal={() => setConversationMode(true)} />}
       {changesOpen && <React.Suspense fallback={null}><GitPanel session={session} api={api} initialPath={changesOpen.path} initialTab={changesOpen.tab} initialPr={changesOpen.pr} initialShip={Boolean(changesOpen.ship)} request={changesOpen.request} onClose={() => setChangesOpen(false)} onInsert={insertConversation} onSend={(text) => { onInteract?.(); transmit({ type: "submit", data: text }); }} /></React.Suspense>}
       {projectFilesOpen && attachedProject && <Modal onClose={() => setProjectFilesOpen(false)} size="lg" phone="full" className="agent-project-files-modal" title={`${tr("common.projectFiles")} · ${attachedProject.name}`}><ProjectFilesSection project={attachedProject} agents={sessions.filter((agent) => agent.projectId === attachedProject.id)} onOpenAgent={(id) => { setProjectFilesOpen(false); onSwitchAgent(id); }} startOpen /></Modal>}
       {snapshot !== null && <TerminalSnapshotModal snapshot={snapshot} onClose={() => setSnapshot(null)} onCopyText={copyText} />}

@@ -56,7 +56,7 @@
 .nymg-row > span, .nymg-budgets > span { color: var(--ny-text-muted); }
 .nymg-row .ny-menu-select { flex: 0 1 180px; }
 .nymg-budgets { display: grid; gap: 8px; padding-top: 10px; border-top: 1px solid var(--ny-border-subtle); }
-.nymg-budgets .nymg-meter { grid-template-columns: 48px minmax(0, 1fr) 72px; }
+.nymg-budgets .nymg-meter { grid-template-columns: 48px minmax(0, 1fr) minmax(72px, auto); }
 .nymg-budgets .nymg-meter > span { color: var(--ny-text); }
 .nymg-budgets .nymg-meter small { text-align: right; }
 .nymg-budgets > small.is-over { color: var(--ny-state-waiting); }
@@ -73,5 +73,9 @@
   .nymg-details { grid-template-columns: minmax(0, 1fr); max-height: calc(48dvh / var(--ny-zoom, 1)); }
   .nymg-block { padding-right: 0; }
   .nymg-settings { padding: 16px 0 0; border-top: 1px solid var(--ny-border-subtle); border-left: 0; }
-  .nymg-row .ny-menu-select-trigger { min-height: 40px; }
+  .nymg-row .ny-menu-select-trigger { min-height: var(--ny-touch-target); }
 }
+
+.nymg-panel.is-sheet .nymg-head > .nymg-button { flex: 1 1 0; height: var(--ny-touch-target); }
+.nymg-panel.is-sheet .nymg-review span { display: inline; }
+.nymg-panel.is-sheet .nymg-details { border-top: 0; }

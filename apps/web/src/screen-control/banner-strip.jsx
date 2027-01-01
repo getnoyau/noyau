@@ -7,7 +7,6 @@ import { tr } from "../i18n.js";
 import { IconButton } from "../ui/icon-button.jsx";
 import { useDismiss } from "../use-dismiss.js";
 import { useMediaQuery } from "../use-phone.js";
-import { PlacedPill } from "./pill-slot.jsx";
 import { stopKeyName } from "./stop-keys.js";
 import { ModeSelect, StopActionButton, supervisionLine } from "./supervision.jsx";
 
@@ -24,7 +23,7 @@ function StripMenu({ status, children }) {
   const anchor = useRef(null);
   const panel = useRef(null);
   useDismiss(isOpen, () => setIsOpen(false), anchor, panel);
-  // Outside the strip: the header row that holds it on a phone would clip the menu.
+  // Outside the strip, which would clip the menu.
   useLayoutEffect(() => {
     if (!isOpen) return undefined;
     const measure = () => {
@@ -57,24 +56,22 @@ export function BannerStrip({ active, name, title, isBusy, onFold, onWatch, onSt
   const mode = <ModeSelect mode={active.mode} agent={{ sessionId: active.sessionId, name: active.name, onDone: onUnattended }} isBusy={isBusy} onChange={onMode} />;
   const control = <button type="button" className={`ny-btn${isAgentDriving ? "" : " ny-btn--primary"}`} disabled={isBusy} aria-busy={isBusy} onClick={onControl} data-testid="screen-control-banner-control">{tr(isAgentDriving ? "screenControl.takeBack" : "screenControl.giveBack")}</button>;
   return (
-    <PlacedPill>
-      <aside className={`nyds-banner nyds-strip${isAgentDriving ? " is-agent" : ""}${active.unattended ? " is-unattended" : ""}`} role="status" aria-label={title} data-testid="screen-control-banner" data-controller={active.controller}>
-        <FoldButton onFold={onFold} />
-        <span className="nyds-banner-dot" aria-hidden="true" />
-        <span className={`nyds-banner-text${isActionPending ? " is-next" : ""}`} title={`${title}\n${status}`}>
-          {/* The three seconds of an announced action: on a narrow line it matters more than the name. */}
-          {!(isNarrow && isActionPending) && <strong>{isNarrow || isAgentDriving ? name : title}</strong>}
-          {isAgentDriving && (!isNarrow || isActionPending) && <small data-testid="screen-control-next">{isNarrow ? active.pendingStop.label : status}</small>}
-        </span>
-        {active.pendingStop && (isNarrow
-          ? <IconButton variant="danger" label={tr("screenControl.stopAction")} disabled={isBusy} onClick={onStopAction} data-testid="screen-control-stop-action"><AppIcon name="close" size={16} /></IconButton>
-          : <StopActionButton isBusy={isBusy} onStop={onStopAction} />)}
-        {!isNarrow && mode}
-        <IconButton label={tr("screenControl.watch")} onClick={onWatch} data-testid="screen-control-banner-open"><AppIcon name="eye" size={16} /></IconButton>
-        {!isNarrow && control}
-        <button type="button" className="ny-btn ny-btn--danger nyds-strip-stop" disabled={isBusy} aria-label={tr("screenControl.stop")} title={tr("screenControl.stopHint", stopKeyName())} onClick={onStop} data-testid="screen-control-banner-stop"><AppIcon name="stop" size={14} /></button>
-        {isNarrow && <StripMenu status={status}>{mode}{control}</StripMenu>}
-      </aside>
-    </PlacedPill>
+    <aside className={`nyds-banner nyds-strip${isAgentDriving ? " is-agent" : ""}${active.unattended ? " is-unattended" : ""}`} role="status" aria-label={title} data-testid="screen-control-banner" data-controller={active.controller}>
+      <FoldButton onFold={onFold} />
+      <span className="nyds-banner-dot" aria-hidden="true" />
+      <span className={`nyds-banner-text${isActionPending ? " is-next" : ""}`} title={`${title}\n${status}`}>
+        {/* The three seconds of an announced action: on a narrow line it matters more than the name. */}
+        {!(isNarrow && isActionPending) && <strong>{isNarrow || isAgentDriving ? name : title}</strong>}
+        {isAgentDriving && (!isNarrow || isActionPending) && <small data-testid="screen-control-next">{isNarrow ? active.pendingStop.label : status}</small>}
+      </span>
+      {active.pendingStop && (isNarrow
+        ? <IconButton variant="danger" label={tr("screenControl.stopAction")} disabled={isBusy} onClick={onStopAction} data-testid="screen-control-stop-action"><AppIcon name="close" size={16} /></IconButton>
+        : <StopActionButton isBusy={isBusy} onStop={onStopAction} />)}
+      {!isNarrow && mode}
+      <IconButton label={tr("screenControl.watch")} onClick={onWatch} data-testid="screen-control-banner-open"><AppIcon name="eye" size={16} /></IconButton>
+      {!isNarrow && control}
+      <button type="button" className="ny-btn ny-btn--danger nyds-strip-stop" disabled={isBusy} aria-label={tr("screenControl.stop")} title={tr("screenControl.stopHint", stopKeyName())} onClick={onStop} data-testid="screen-control-banner-stop"><AppIcon name="stop" size={14} /></button>
+      {isNarrow && <StripMenu status={status}>{mode}{control}</StripMenu>}
+    </aside>
   );
 }

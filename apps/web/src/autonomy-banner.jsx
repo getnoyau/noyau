@@ -3,6 +3,8 @@ import React, { useEffect, useState } from "react";
 import { AppIcon } from "./app-icon.jsx";
 import { tr, LOCALE } from "./i18n.js";
 import { ManagerPanel } from "./manager/manager-panel.jsx";
+import { autonomyStatus } from "./manager/manager-model.js";
+import { HeadLine } from "./mobile/head-line.jsx";
 import { ForecastLine, LEVEL_LABELS, MEASURE_REASONS, cadenceLabel, modelLabel } from "./mission-form.jsx";
 
 const LEVELS = ["eco", "normal", "max"];
@@ -179,8 +181,21 @@ function WatchPanel({ autonomy, api, onPatch, disabled, sessionProjectId }) {
   </div>;
 }
 
-export function AutonomyBanner({ session, autonomy, api, onChange, messages, onShowMessage }) {
-  const [open, setOpen] = useState(false);
+// headSlot: on a phone, the place under the agent's name; the band then becomes one line there and a sheet. Without it (undefined), the band.
+export function AutonomyBanner({ headSlot, ...props }) {
+  const { session, autonomy, onShowMessage } = props;
+  if (headSlot === undefined) return <AutonomyBand {...props} />;
+  const { mission, lastError } = autonomy;
+  const isManager = mission?.kind === "review";
+  const state = isManager ? autonomyStatus(autonomy) : mission ? missionState(autonomy) : stateOf(autonomy);
+  const title = isManager ? (session.project?.name ? tr("manager.roleOf", session.project.name) : tr("manager.role")) : tr("common.autonomousAgent");
+  return <HeadLine slot={headSlot} tone={lastError ? "bad" : state.tone} label={lastError || state.label} title={title} onSwitchAgent={props.onSwitchAgent}>
+    {(close) => <AutonomyBand {...props} isSheet onShowMessage={(id) => { close(); onShowMessage(id); }} />}
+  </HeadLine>;
+}
+
+function AutonomyBand({ session, autonomy, api, onChange, messages, onShowMessage, isSheet = false }) {
+  const [open, setOpen] = useState(isSheet);
   const [level, setLevel] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -230,7 +245,7 @@ export function AutonomyBanner({ session, autonomy, api, onChange, messages, onS
       {autonomy.levelPending && !level && <span className="autonomy-pending">{tr("autonomy.appliedWhenTurnEnds")}</span>}
   </>;
   if (autonomy.mission?.kind === "review") {
-    return <ManagerPanel session={session} autonomy={autonomy} messages={messages} error={error} isBusy={busy || cycleBusy} isDisabled={disabled} onReview={runCycle} onTogglePause={togglePause} onShowMessage={onShowMessage}
+    return <ManagerPanel isSheet={isSheet} session={session} autonomy={autonomy} messages={messages} error={error} isBusy={busy || cycleBusy} isDisabled={disabled} onReview={runCycle} onTogglePause={togglePause} onShowMessage={onShowMessage}
       onPatch={(change) => { setError(""); return patch(change).catch((reason) => setError(reason.message)); }}>
       {autonomy.mission.watchIncidents && <WatchPanel autonomy={autonomy} api={api} onPatch={patch} disabled={disabled} sessionProjectId={session.projectId || null}/>}
     </ManagerPanel>;
