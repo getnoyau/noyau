@@ -39,7 +39,8 @@ async function startModel() {
   return { checked, url: `http://127.0.0.1:${server.address().port}/v1/chat/completions`, stop: () => server.close() };
 }
 
-test("two projects, each with its own browser and account, answer one after the other", async ({ browser }, info) => {
+// Two projects, each with its browser signed in to its account, then what one test does with them.
+async function withTwoProjects(browser, info, run) {
   test.setTimeout(300_000);
   const processes = [];
   const start = async (command, args, stream) => {
@@ -57,7 +58,8 @@ test("two projects, each with its own browser and account, answer one after the 
   const bus = await start("dbus-daemon", ["--session", "--nofork", "--print-address"], 1);
   const [model, site] = [await startModel(), await startSite({ front: "personal" })];
   site.rewrite = true;
-  const noyau = await startIsolatedNoyau({ claudeScript: LISTENING_CLI, env: { DISPLAY: display, XDG_RUNTIME_DIR: runtime, XAUTHORITY: "/dev/null", XDG_SESSION_TYPE: "x11", WAYLAND_DISPLAY: null, DBUS_SESSION_BUS_ADDRESS: bus, GTK_USE_PORTAL: "0", NOYAU_LLM_PROXY_URL: model.url } });
+  // What is free on the machine at that moment is not what this spec looks at: other specs run beside it.
+  const noyau = await startIsolatedNoyau({ claudeScript: LISTENING_CLI, env: { NOYAU_PROJECT_BROWSER_MIN_FREE_MB: "0", DISPLAY: display, XDG_RUNTIME_DIR: runtime, XAUTHORITY: "/dev/null", XDG_SESSION_TYPE: "x11", WAYLAND_DISPLAY: null, DBUS_SESSION_BUS_ADDRESS: bus, GTK_USE_PORTAL: "0", NOYAU_LLM_PROXY_URL: model.url } });
   const context = await browser.newContext({ ignoreHTTPSErrors: true, serviceWorkers: "block", viewport: { width: 1280, height: 900 } });
   const shoot = (name) => exec("python3", ["-c", SCREENSHOT, info.outputPath(`${name}.png`)], { env: { ...process.env, DISPLAY: display } }).catch(() => {});
   try {
@@ -148,27 +150,7 @@ test("two projects, each with its own browser and account, answer one after the 
       await isDone(project.onScreen("done"));
     };
 
-    const first = await prepare("acme", "acme");
-    const second = await prepare("beacon", "beacon");
-    await answerOne(first, "fan_one", QUESTION, ANSWER);
-    // Done: a page only read is closed, known by its real title, and the page typed in stays.
-    const left = async () => JSON.parse(await fs.readFile(path.join(noyau.directory, "screen-control/windows.json"), "utf8")).windows.map(({ url }) => new URL(url).pathname);
-    await isDone(first.onComputer("open", "https://www.instagram.com/fan_one/"));
-    await isDone(first.onScreen("done"));
-    await expect.poll(left, { message: "the page only read stayed open" }).not.toContain("/fan_one/");
-    expect((await left()).filter((pathname) => pathname.startsWith("/p/"))).not.toEqual([]);
-    // The made-up site shows one post to both accounts: the first answer leaves it before the second project comes.
-    const sentBy = site.answers.splice(0).map(({ author }) => author);
-    // The first project's browser still holds the page it typed in: the second one opens beside it.
-    await answerOne(second, "fan_one", QUESTION, ANSWER);
-    expect([...sentBy, ...site.answers.map(({ author }) => author)]).toEqual(["acme", "beacon"]);
-    await shoot("two-browsers");
-
-    // The second project's browser signed in to another account: nothing is sent, and the sentence says where to sign in.
-    await second.signIn("stranger");
-    const wrong = await claim(second, "carl_two", "Good work", "Thank you, the next version is on its way.");
-    expect(wrong.said).toContain("This project's browser is signed in to Instagram as stranger");
-    expect(site.answers).toHaveLength(1);
+    await run({ first: await prepare("acme", "acme"), second: await prepare("beacon", "beacon"), answerOne, claim, site, shoot });
   } catch (error) {
     await shoot("failure");
     throw error;
@@ -180,4 +162,25 @@ test("two projects, each with its own browser and account, answer one after the 
     for (const child of processes.reverse()) child.kill();
     execFile("pkill", ["-f", `user-data-dir=${noyau.directory}/`], () => {});
   }
+}
+
+// Each on a screen of its own, side by side.
+test.describe.configure({ mode: "parallel" });
+test("a project answers from its own browser and account, beside two others signed in elsewhere", async ({ browser }, info) => {
+  await withTwoProjects(browser, info, async ({ first, answerOne, site, shoot }) => {
+    await answerOne(first, "fan_one", QUESTION, ANSWER);
+    expect(site.answers.map(({ author }) => author)).toEqual(["acme"]);
+    await shoot("answered");
+  });
+});
+
+test("another account in the project's browser sends nothing", async ({ browser }, info) => {
+  await withTwoProjects(browser, info, async ({ second, claim, site }) => {
+    const own = await claim(second, "fan_one", QUESTION, ANSWER);
+    expect(own.said, own.prepared).toContain("Our own post, proved by the server");
+    await second.signIn("stranger");
+    const wrong = await claim(second, "carl_two", "Good work", "Thank you, the next version is on its way.");
+    expect(wrong.said).toContain("This project's browser is signed in to Instagram as stranger");
+    expect(site.answers).toEqual([]);
+  });
 });

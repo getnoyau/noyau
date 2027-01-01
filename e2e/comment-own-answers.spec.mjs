@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Answers under our own posts from the person's computer, without an API: the settings in Noyau, then the agent's own commands on a real
-// screen of their own (Xvfb), with a real Chrome on made-up YouTube, Instagram, TikTok and Threads pages. No real site and no account is reached.
+// screen of their own (Xvfb), with a real Chrome on a made-up Threads page. No real site and no account is reached.
 import { execFile, execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
 import fs from "node:fs/promises";
@@ -49,7 +49,8 @@ const isAnnounced = (banner, pressing) => Promise.race([
 
 // Each on a screen of its own, side by side.
 test.describe.configure({ mode: "parallel" });
-for (const network of ["threads"]) test(`own answers on the screen, ${network}: allowed in Noyau, under the right comment, once, and held back by a Stop`, async ({ browser }, info) => {
+for (const part of ["sent once, under the right comment", "held back by a Stop"]) test(`an answer allowed in Noyau is ${part}`, async ({ browser }, info) => {
+  const network = "threads";
   test.setTimeout(300_000);
   const processes = [];
   const start = async (command, args, stream) => {
@@ -130,21 +131,13 @@ for (const network of ["threads"]) test(`own answers on the screen, ${network}: 
     }
 
     await isDone(comments("start"));
-    expect(await isDone(comments("incoming"))).toContain({ youtube: "https://www.youtube.com/@acme/videos", instagram: "https://www.instagram.com/acme/", tiktok: "https://www.tiktok.com/@acme", threads: "https://www.threads.com/@acme" }[network]);
+    expect(await isDone(comments("incoming"))).toContain("https://www.threads.com/@acme");
     const answer = (network, author, incoming, text) => comments("answer", "--network", network, "--url", POSTS[network], "--author", shownName(network, author), "--title", "Version 2 is out", "--incoming", incoming, "--text", text);
-    const placeOf = async (network, label) => {
-      const said = await isDone(onComputer("read"));
-      const line = said.split("\n").findLast((item) => item.includes(label) && /@\d+,\d+/.test(item));
-      expect(line, `${network}: ${label} in\n${said}`).toBeTruthy();
-      return /@\d+,\d+/.exec(line)[0];
-    };
     // The mouse and the keyboard of the real screen go around the page tools: refused on these pages, where only looking stays.
     const isScreenRefused = async (when) => {
       for (const step of [["click", "600", "400"], ["click", "Reply"], ["type", "Hello"], ["press", "Enter"]]) expect(await onScreen(...step), `${when}: ${step.join(" ")}`).toContain("Claim the answer first");
       await isDone(onScreen("scroll", "100"));
     };
-    const publish = { youtube: "Reply", instagram: "Post", tiktok: "Post", threads: "Post" };
-    const box = { youtube: "Add a reply...", instagram: "Add a comment…", tiktok: "Add a reply..." };
     // The box of Threads has no name: it is the only field of the page.
     const windowBox = async () => { const said = await isDone(onComputer("read")); const place = said.split("\n").findLast((item) => /^\d+\. \[input\b.*@\d+,\d+/.test(item)); expect(place, said).toBeTruthy(); return /@\d+,\d+/.exec(place)[0]; };
     const claimAndType = async (network, author, incoming, text) => {
@@ -153,18 +146,17 @@ for (const network of ["threads"]) test(`own answers on the screen, ${network}: 
       expect(claimed).toContain("Our own post, proved by the server");
       // On Threads the answer is given on the page of the comment, at the address the server read.
       const address = /^(?:Post URL|Open this address.*?): (https\S+)$/m.exec(claimed)[1];
-      if (network === "threads") expect(address).toBe(`https://www.threads.com${commentPath(network, COMMENTS[at(author)], at(author))}`);
+      expect(address).toBe(`https://www.threads.com${commentPath(network, COMMENTS[at(author)], at(author))}`);
       await isDone(onComputer("open", address));
-      if (author === "last_one" && network !== "threads") await isDone(onComputer("scroll", "3000"));
       // Every comment has a button with that name: the server clicks the one of this comment.
       await isDone(onComputer("click", "Reply"));
-      await isDone(onComputer("type", network === "threads" ? await windowBox() : await placeOf(network, box[network]), text));
+      await isDone(onComputer("type", await windowBox(), text));
       return cardId;
     };
 
-    {
-      // On Threads a comment older than Noyau's log waits for a person: the made-up ones say 6 seconds at most.
-      if (network === "threads") await expect.poll(() => Date.now() - loggedSince, { timeout: 15_000 }).toBeGreaterThan(8_000);
+    // On Threads a comment older than Noyau's log waits for a person: the made-up ones say 6 seconds at most.
+    await expect.poll(() => Date.now() - loggedSince, { timeout: 15_000 }).toBeGreaterThan(8_000);
+    if (part !== "held back by a Stop") {
       await isDone(onComputer("open", POSTS[network]));
       await isScreenRefused("before a claim");
       expect(await answer(network, "fan_one", "Something nobody wrote", ANSWER)).toContain("parentUnreadable");
@@ -175,35 +167,34 @@ for (const network of ["threads"]) test(`own answers on the screen, ${network}: 
 
       const sent = await claimAndType(network, "fan_one", QUESTION, ANSWER);
       await shoot(`${network}-typed`);
-      expect(site.answers.filter((item) => item.network === network)).toEqual([]);
+      expect(site.answers).toEqual([]);
       const banner = page.getByTestId("comment-action-banner");
       await expect(banner, "the screen has its own sign until the 3 seconds").toHaveCount(0);
-      const pressing = onComputer("click", publish[network]);
+      const pressing = onComputer("click", "Post");
       await isAnnounced(banner, pressing);
       await expect(banner).toContainText("une réponse de acme");
       await page.screenshot({ path: info.outputPath(`${network}-banner-390.png`) });
-      if (network === "youtube") expect(await auditUi(page, { scope: ".nyds-banner--comment" })).toEqual([]);
       await isDone(pressing);
       await shoot(`${network}-sent`);
       expect(await isDone(comments("result", sent, "sent"))).toContain("sent");
-      const text = network === "instagram" ? `@fan_one ${ANSWER}` : ANSWER;
-      expect(site.answers.filter((item) => item.network === network)).toEqual([{ network, of: at("fan_one"), author: "acme", text }]);
+      expect(site.answers).toEqual([{ network, of: at("fan_one"), author: "acme", text: ANSWER }]);
       expect(await answer(network, "fan_one", QUESTION, ANSWER)).toContain("already answered");
       expect((await cardOf(sent)).status).toBe("sent");
+      return;
     }
 
     // Stop, from Noyau, within the 3 seconds: nothing leaves, and the agent cannot press afterwards.
     await isDone(onComputer("open", POSTS[network]));
     const stopped = await claimAndType(network, "last_one", "Nice", THANKS);
-    const pressing = onComputer("click", publish[network]);
+    const pressing = onComputer("click", "Post");
     await isAnnounced(page.getByTestId("comment-action-banner"), pressing);
     await page.getByTestId("comment-action-stop").click();
     expect(await pressing).toContain("REFUSED");
-    expect(await onComputer("click", publish[network])).toContain("REFUSED");
+    expect(await onComputer("click", "Post")).toContain("REFUSED");
     expect(await onComputer("press", "Enter")).toContain("REFUSED");
     await isScreenRefused("after a Stop, the text still in the box");
     expect(await cardOf(stopped)).toMatchObject({ status: "ready", fallbackCode: "stoppedByPerson" });
-    expect(site.answers).toHaveLength(1);
+    expect(site.answers).toEqual([]);
   } catch (error) {
     await shoot("failure");
     throw error;
