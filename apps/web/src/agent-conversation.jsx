@@ -92,6 +92,7 @@ import { ConversationStatusBanners } from "./conversation/conversation-status-ba
 import { LaunchErrorCard } from "./conversation/launch-error-card.jsx";
 import { useGoogleApprovals } from "./google-approvals.jsx";
 import { followEnd, followsAfterScroll } from "./conversation/stick-to-end.js";
+import { useWaitingCardInView } from "./conversation/waiting-card.js";
 import { useConversationFeed } from "./conversation/use-conversation-feed.js";
 import { usePinnedMessages } from "./conversation/use-pinned-messages.js";
 import { useConversationSideData } from "./conversation/use-conversation-side-data.js";
@@ -536,6 +537,7 @@ export function AgentConversation({ session, connected, onLinkLost, isLinkLossSh
   useLayoutEffect(() => { const position = pendingCaret.current; const field = input.current; if (position === null || !field) return; pendingCaret.current = null; field.focus(); field.setSelectionRange(position, position); }, [draft]);
   // Another conversation opens at its end: a scroll in the one before says nothing about it.
   useLayoutEffect(() => { stick.current = true; lastUserScroll.current = 0; lastScrollTop.current = 0; if (scroll.current) scroll.current.scrollTop = scroll.current.scrollHeight; }, [session.id]);
+  useWaitingCardInView(session.id, scroll, stick);
   useEffect(() => (scroll.current ? followEnd(scroll.current, () => stick.current && !touching.current) : undefined), []);
 
   const { displayMessages, gapAt } = useMemo(() => {

@@ -10,6 +10,7 @@ import { MarkdownImage } from "../image-lightbox.jsx";
 import { MarkdownBlockquote } from "../markdown-callout.jsx";
 import { MarkdownTable } from "../markdown-table.jsx";
 import { remarkTodoRefs, todoRefFromHref } from "../todo-refs.js";
+import { internalHref, KIND_ICON, openOwnTarget, ownTarget } from "../note-links.js";
 import { useMath } from "../use-math.js";
 import { useStreamFade } from "../use-stream-fade.js";
 import { GFM_AS_TYPED, isFormattedMessage, remarkAsTyped, remarkKeepPositions } from "./as-typed.js";
@@ -46,6 +47,16 @@ export const ChatMarkdown = React.memo(function ChatMarkdown({ text, sessionId =
       const ref = todoRefFromHref(href);
       if (ref && onOpenTodo) {
         return <button type="button" className="todo-ref-pill agent-chat-todo-ref" onClick={() => onOpenTodo(ref)} title={tr("conversation.openTask", ref)}>{ref}</button>;
+      }
+      const target = ownTarget(href);
+      if (target) {
+        // A middle click, a modifier key or a long press keeps what the browser does with a link.
+        const open = (event) => {
+          if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+          event.preventDefault();
+          openOwnTarget(target);
+        };
+        return <a href={`/${internalHref(target.kind, target.id)}`} className="agent-chat-own-link" onClick={open}><AppIcon name={target.kind === "session" ? "robot" : KIND_ICON[target.kind]} size={14} />{props.children}</a>;
       }
       const label = typeof props.children === "string" ? props.children : "";
       const matchingFile = projectFiles.find((file) => {

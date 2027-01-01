@@ -323,6 +323,9 @@
   transition: background 0.15s ease;
 }
 
+/* The mark before the words says the link stays in Noyau. */
+.agent-chat-own-link > svg { margin-inline-end: var(--ny-space-1); vertical-align: -.15em; }
+
 .agent-chat-inline-file-link:hover {
   background: rgba(131, 207, 142, 0.28);
 }

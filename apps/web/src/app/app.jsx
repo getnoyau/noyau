@@ -56,6 +56,7 @@ import { UpdateAvailabilityWatch, Sidebar, Header, TouchSystemBar } from "./shel
 import { ViewScrollReset, ViewBoundary } from "./view-boundary.jsx";
 import { VoiceAnswerCard, VoiceConfirmCard, VoiceOverlay } from "./voice-overlay.jsx";
 import { knownProjectId } from "./project-address.js";
+import { sessionByAnyId } from "./session-identity.js";
 import { showProjectTasks } from "./voice-project-tasks.js";
 import { createAgentActions } from "./agent-actions.js";
 import { createModuleActions } from "./module-actions.js";
@@ -65,6 +66,7 @@ import { useMissionQuestions, usePlaybookAttention, useShareCount, useTodoUnread
 import { useBootAuth } from "./hooks/use-boot-auth.js";
 import { useClientUpdates, useBundledHomeReturn } from "./hooks/use-client-updates.js";
 import { usePhysicalKeyboardDetection, useUsageRequest } from "./hooks/use-keyboard.js";
+import { useConversationLinks } from "./hooks/use-conversation-links.js";
 import { useNavigation } from "./hooks/use-navigation.js";
 import { useNotifications } from "./hooks/use-notifications.js";
 import { useReconnect } from "./hooks/use-reconnect.js";
@@ -287,12 +289,12 @@ export function App() {
   useEffect(() => { publishQuotaState({ quotas, assistants, primaryProfile, refresh: refreshQuotas }); }, [quotas, assistants, primaryProfile, refreshQuotas]);
 
   const active = sessions.find((session) => session.id === activeId);
-  // Public identities and historical links resolve to the current terminal, never a name match.
-  const replacements = !activeId || active ? [] : sessions.filter((session) => session.agentId === activeId || session.agentAliases?.includes(activeId) || session.migratedFrom === activeId);
-  const replacementId = replacements.length === 1 ? replacements[0].id : null;
+  // Public identities and historical links resolve to the current terminal.
+  const replacementId = active ? null : sessionByAnyId(sessions, activeId)?.id || null;
   useEffect(() => { if (replacementId) setActiveId(replacementId); }, [replacementId]);
   // An agent gone from the list leaves the page on screen: the navigation must not believe a thread is still open.
   const openThreadId = active || replacementId ? activeId : null;
+  useConversationLinks(sessions, openAgentSession, setMenu);
 
   const editingSession = sessions.find((session) => session.id === editingId);
   const editingProject = projects.find((project) => project.id === projectModalId);

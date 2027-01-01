@@ -3653,6 +3653,7 @@
   "conversation.interAgent": "Inter-agent",
   "conversation.limitHasLiftedButAgent": "The {0} limit has lifted, but the agent is still waiting. Restart it so it picks the task back up.",
   "conversation.linkCreateTask": "Link or create a task",
+  "conversation.linkedAgentMissing": "This conversation is not available. The agent may be archived or deleted, or it is not shared with you.",
   "conversation.liveActivity": "Live activity",
   "conversation.mention": "Mention",
   "conversation.messageGoesOutOwnOrder": "The message goes out on its own, in order; nothing is lost.",
