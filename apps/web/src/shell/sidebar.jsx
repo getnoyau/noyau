@@ -176,7 +176,7 @@ export function ShellSidebar({ missionQuestions = 0, playbookLeft = 0, sessions,
           {profileSlot}
           <HelpButton className="ny-foot-help" />
           {isOwner && !isCalm && <button type="button" className="ny-foot-remote" aria-label={tr("remoteControl.title")} title={tr("remoteControl.title")} onClick={() => { openRemoteControl(); onClose?.(); }}><AppIcon name="screen" size={17}/></button>}
-          {isAdmin && !isCalm && <AdminFootButton active={!activeId && view === "admin"} onClick={() => go("admin")} />}
+          {isAdmin && <AdminFootButton active={!activeId && view === "admin"} onClick={() => go("admin")} />}
           <SettingsFootButton active={!activeId && view === "settings"} onClick={() => go("settings")} />
         </div>
       </footer>

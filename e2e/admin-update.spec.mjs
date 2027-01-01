@@ -39,12 +39,9 @@ test("admin, desktop: badge, banner, release notes, password asked again, progre
   await page.setViewportSize({ width: 1440, height: 900 });
   await prepare(page);
   await page.goto("/?demo=1");
-  // Administration is in the account menu: the account button tells the new version, with a dot, before the menu opens.
-  const account = page.locator(".profile-chip");
-  await expect(account).toHaveAccessibleName(new RegExp(`Administration · Noyau ${NEXT.replaceAll(".", "\\.")} disponible`));
-  await expect(account.locator(".ny-unread-dot")).toBeVisible();
-  await account.click();
-  const entry = page.locator(".profile-menu").getByRole("button", { name: `Administration · Noyau ${NEXT} disponible` });
+  // Administration is beside Settings at the bottom of the sidebar, with the mark of the new version.
+  const entry = page.locator(".ny-foot-row").getByRole("button", { name: `Administration · Noyau ${NEXT} disponible` });
+  await expect(entry.locator(".ny-update-pin")).toBeVisible();
   await entry.click();
 
   const admin = page.locator(".ny-admin");

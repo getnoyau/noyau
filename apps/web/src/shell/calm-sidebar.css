@@ -94,4 +94,13 @@
 .terminal-switcher-row.is-list-hidden { min-height: 0; }
 .terminal-switcher-row.is-list-hidden:not(:has(.terminal-pins-wrap)) { height: 0; border: 0; overflow: hidden; }
 .terminal-switcher-row.is-list-hidden:not(:has(.terminal-pins-wrap)) .terminal-switcher-right { padding: 0; }
-.ny-sidebar-foot .profile-chip .ny-unread-dot { flex: none; }
+
+/* Bottom row: same button size, and the same space (21 px) between the drawn edges of the chevron and of each icon.
+   The padlock is narrower than the other two: half the gap on each side of it makes up for it. */
+.nycl .ny-foot-row { gap: 0; }
+.nycl .ny-foot-row .profile-chip { padding-right: calc(var(--ny-space-3) / 2); }
+.nycl .ny-foot-row > button { width: var(--ny-control-md); min-width: var(--ny-control-md); margin-left: calc(var(--ny-space-1) / 2); padding: 0; }
+.nycl .ny-foot-row > :is(.ny-foot-admin, .ny-foot-admin + button) { margin-left: calc(var(--ny-space-1) / 4); }
+.nycl .ny-foot-row > button svg { width: var(--ny-space-4); height: var(--ny-space-4); }
+/* Clear of the padlock's shackle: cut by the mark's outline, it looked open. */
+.nycl .ny-foot-row .ny-update-pin { right: 2px; }

@@ -61,9 +61,6 @@ function revealAccountDevices() {
 }
 
 function AccountMenu({ profile, onView, onLogout, isCalm = false }) {
-  const update = useUpdateAvailability();
-  // Calm sidebar: no Administration button at the bottom, so the account button carries its mark.
-  const updateLabel = !isCalm || !isAdminProfile(profile) ? "" : update.available ? tr("common.administrationNoyauAvailable", update.version) : update.plugins > 0 ? tr("common.administrationPluginUpdates") : "";
   const [open, setOpen] = useState(false);
   const label = profile?.name || tr("common.myAccount");
   const ref = useRef(null);
@@ -79,16 +76,16 @@ function AccountMenu({ profile, onView, onLogout, isCalm = false }) {
             <button type="button" onClick={() => go("settings", "compte")}>{tr("common.myAccount")}</button>
             <button type="button" onClick={() => { go("settings", "compte"); revealAccountDevices(); }}>{tr("shell.devices")}</button>
             <button type="button" onClick={() => go("settings", "general")}>{tr("common.settings")}</button>
-            {isAdminProfile(profile) && <AdminMenuEntry onClick={() => go("admin")} />}
+            {/* The calm sidebar has Administration beside Settings. */}
+            {!isCalm && isAdminProfile(profile) && <AdminMenuEntry onClick={() => go("admin")} />}
             {isCalm && profile?.primary && <button type="button" onClick={() => { setOpen(false); openRemoteControl(); }}>{tr("remoteControl.title")}</button>}
             <button type="button" className="profile-logout" onClick={() => { setOpen(false); onLogout(); }}>{tr("common.signOut")}</button>
           </nav>
         </>
       )}
-      <button className="profile-chip" onClick={() => setOpen((value) => !value)} aria-label={[tr("app.sAccount", label), updateLabel].filter(Boolean).join(", ")} title={updateLabel || undefined} aria-expanded={open}>
+      <button className="profile-chip" onClick={() => setOpen((value) => !value)} aria-label={tr("app.sAccount", label)} title={label} aria-expanded={open}>
         <span><AvatarFace url={profile?.avatarUrl} name={label} size={64} /></span>
         <strong>{label}</strong>
-        {updateLabel && <b className="ny-unread-dot" aria-hidden="true" />}
         <i aria-hidden="true"><AppIcon name={open ? "chevron-up" : "chevron-down"} size={16} /></i>
       </button>
     </div>
