@@ -9,8 +9,11 @@ import ApplicationServices
 import Carbon.HIToolbox
 import CoreGraphics
 import Foundation
+import IOKit.pwr_mgt
 import ScreenCaptureKit
+import Security
 import UserNotifications
+import VideoToolbox
 
 // Events this helper posts carry this value, so its own input is never reported as the person's.
 // The source this was built from (build.sh writes it): an installed app older than Noyau is told apart by it.
@@ -29,6 +32,8 @@ final class Client {
     let input: Int32, output: Int32
     // What this connection left on the screen, let go of when it leaves: keys or a button it pressed, the banner it showed.
     var pressedInput = false, showsBanner = false
+    // The screen this connection is watching: it ends with the connection.
+    var screen: ScreenStream?
     private let writing = DispatchQueue(label: "noyau.write")
     init(input: Int32, output: Int32) { self.input = input; self.output = output }
     private func writeAll(_ data: Data) {
@@ -52,7 +57,7 @@ final class Client {
         }
     }
 }
-let inputCommands: Set<String> = ["move", "button", "wheel", "press", "type", "paste"]
+let inputCommands: Set<String> = ["move", "button", "wheel", "scroll", "press", "type", "paste"]
 let clientsLock = NSLock()
 var clients: [ObjectIdentifier: Client] = [:]
 var lastClientLeft = Date()
@@ -117,6 +122,15 @@ func isConsentProgram(_ pid: pid_t) -> Bool {
     consentPrograms.contains(NSRunningApplication(processIdentifier: pid)?.bundleIdentifier ?? "")
 }
 let consentRefusal = Failure(message: "macOS is asking the person something in a system dialog: nothing was done, and never answer it. Bring your own window to the front with focus, or run ask \"Answer the dialog of macOS on the screen\" and wait.", code: "consent")
+// A person signed in to Noyau may click the permission windows from the live view; passwords and Touch ID stay at the computer.
+let personClickPrograms: Set<String> = ["com.apple.UserNotificationCenter", "com.apple.accessibility.universalAccessAuthWarn"]
+let passwordPrograms: Set<String> = ["com.apple.SecurityAgent", "com.apple.LocalAuthentication.UIAgent"]
+let passwordRefusal = Failure(message: "macOS is asking for a password or Touch ID: nothing was done.", code: "consent-password")
+// nil: this click may go on.
+func clickRefusal(bundle: String, byPerson: Bool) -> Failure? {
+    if !consentPrograms.contains(bundle) || (byPerson && personClickPrograms.contains(bundle)) { return nil }
+    return byPerson && passwordPrograms.contains(bundle) ? passwordRefusal : consentRefusal
+}
 // Keys go to the front application, or to a panel that took the keyboard without becoming it.
 func requireNoConsentForKeys() throws {
     if let front = frontApplication(), isConsentProgram(front.processIdentifier) { throw consentRefusal }
@@ -127,13 +141,14 @@ func requireNoConsentForKeys() throws {
     if isConsentProgram(pid) { throw consentRefusal }
 }
 // A click goes to the window the system names at the pointer.
-@MainActor func requireNoConsentUnderPointer() throws {
+@MainActor func requireNoConsentUnderPointer(byPerson: Bool) throws {
     let point = pointerPoints()
     let primaryHeight = Double(CGDisplayBounds(CGMainDisplayID()).height)
     let number = NSWindow.windowNumber(at: NSPoint(x: Double(point.x), y: primaryHeight - Double(point.y)), belowWindowWithWindowNumber: 0)
     if number == 0 { return }
     guard let info = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] else { throw Failure(message: "The window list could not be read.", code: "unreadable") }
-    if let window = info.first(where: { ($0[kCGWindowNumber as String] as? Int) == number }), let pid = window[kCGWindowOwnerPID as String] as? Int32, isConsentProgram(pid) { throw consentRefusal }
+    if let window = info.first(where: { ($0[kCGWindowNumber as String] as? Int) == number }), let pid = window[kCGWindowOwnerPID as String] as? Int32,
+       let refusal = clickRefusal(bundle: NSRunningApplication(processIdentifier: pid)?.bundleIdentifier ?? "", byPerson: byPerson) { throw refusal }
 }
 
 // ---------- capture ----------
@@ -187,6 +202,183 @@ func capture(x: Double, y: Double, width: Double, height: Double, whole: Bool) a
     return (data, widthPx, heightPx)
 }
 
+// ---------- the screen as a video ----------
+// The owner watching from the Noyau page: the main display as H.264, pushed on the connection that asked, one event per
+// picture. Pictures are not encoded while the viewer lags behind, so the delay does not grow with a slow link.
+let maxPicturesAhead = 6
+
+// The lengths of the encoder's units become the start codes a browser reads without a description of the stream.
+func annexB(_ data: Data, parameterSets: [Data]) -> Data {
+    let start = Data([0, 0, 0, 1])
+    var out = Data()
+    for set in parameterSets { out.append(start); out.append(set) }
+    var offset = data.startIndex
+    while offset + 4 <= data.endIndex {
+        let length = data[offset..<offset + 4].reduce(0) { $0 << 8 | Int($1) }
+        offset += 4
+        if length <= 0 || offset + length > data.endIndex { break }
+        out.append(start)
+        out.append(data[offset..<offset + length])
+        offset += length
+    }
+    return out
+}
+// The name a browser gives this stream: profile, constraints and level of its first parameter set.
+func codecName(_ sps: Data) -> String {
+    let bytes = [UInt8](sps.prefix(4))
+    return bytes.count == 4 ? String(format: "avc1.%02x%02x%02x", bytes[1], bytes[2], bytes[3]) : "avc1.42002a"
+}
+// The video is never larger than the screen, and its sides are even.
+func videoSize(width: Int, height: Int, limit: Int) -> (Int, Int) {
+    let target = min(width, max(320, limit))
+    let scaled = Int((Double(height) * Double(target) / Double(max(1, width))).rounded())
+    return (target / 2 * 2, max(2, scaled / 2 * 2))
+}
+
+final class ScreenStream: NSObject, SCStreamOutput, SCStreamDelegate {
+    private weak var client: Client?
+    private let queue = DispatchQueue(label: "noyau.screen")
+    private var stream: SCStream?
+    private var encoder: VTCompressionSession?
+    private var last: CVPixelBuffer?
+    private var sent = 0, acknowledged = 0
+    private var wantsKey = true, isBehind = false, isStopped = false
+    private var width = 0, height = 0
+    private var awake = IOPMAssertionID(0)
+
+    init(client: Client) { self.client = client; super.init() }
+
+    func start(maxWidth: Int, bitrate: Int) async throws -> [String: Any] {
+        guard screenAllowed() else {
+            throw Failure(message: "Allow Screen Recording for Noyau Screen Helper: System Settings > Privacy & Security > Screen & System Audio Recording, then reopen it.", code: "permission-screen")
+        }
+        // A sleeping display is woken, and kept awake while someone watches.
+        var woken = IOPMAssertionID(0)
+        IOPMAssertionDeclareUserActivity("Noyau remote screen" as CFString, kIOPMUserActiveLocal, &woken)
+        IOPMAssertionCreateWithName(kIOPMAssertionTypePreventUserIdleDisplaySleep as CFString, IOPMAssertionLevel(kIOPMAssertionLevelOn), "Noyau remote screen" as CFString, &awake)
+        var found: SCDisplay?
+        for attempt in 0..<10 {
+            let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
+            found = content.displays.first { $0.displayID == mainDisplay }
+            if found != nil && CGDisplayIsAsleep(mainDisplay) == 0 { break }
+            if attempt == 9 { found = nil } else { try await Task.sleep(nanoseconds: 300_000_000) }
+        }
+        guard let display = found else { throw Failure(message: "No screen to capture.", code: "no-display") }
+        let bounds = CGDisplayBounds(display.displayID)
+        let full = (pixels(bounds.width), pixels(bounds.height))
+        (width, height) = videoSize(width: full.0, height: full.1, limit: maxWidth)
+        try makeEncoder(bitrate: max(500_000, min(40_000_000, bitrate)))
+        let config = SCStreamConfiguration()
+        config.width = width
+        config.height = height
+        config.pixelFormat = kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange
+        config.minimumFrameInterval = CMTime(value: 1, timescale: 60)
+        config.queueDepth = 5
+        config.showsCursor = true
+        let stream = SCStream(filter: SCContentFilter(display: display, excludingWindows: []), configuration: config, delegate: self)
+        try stream.addStreamOutput(self, type: .screen, sampleHandlerQueue: queue)
+        try await stream.startCapture()
+        let isLate = queue.sync { () -> Bool in if isStopped { return true }; self.stream = stream; return false }
+        if isLate { try? await stream.stopCapture(); throw Failure(message: "The screen was closed while it was opening.", code: "closed") }
+        // Where the video sits among the pixels the other commands speak in, and how large that part is.
+        return ["width": width, "height": height, "originX": pixelX(bounds.minX), "originY": pixelY(bounds.minY), "screenWidth": full.0, "screenHeight": full.1]
+    }
+
+    private func makeEncoder(bitrate: Int) throws {
+        var session: VTCompressionSession?
+        let spec = [kVTVideoEncoderSpecification_EnableLowLatencyRateControl: true] as CFDictionary
+        let status = VTCompressionSessionCreate(allocator: nil, width: Int32(width), height: Int32(height), codecType: kCMVideoCodecType_H264, encoderSpecification: spec,
+                                                imageBufferAttributes: nil, compressedDataAllocator: nil, outputCallback: nil, refcon: nil, compressionSessionOut: &session)
+        guard status == noErr, let session else { throw Failure(message: "This Mac could not start its video encoder.", code: "encoder") }
+        VTSessionSetProperty(session, key: kVTCompressionPropertyKey_RealTime, value: kCFBooleanTrue)
+        VTSessionSetProperty(session, key: kVTCompressionPropertyKey_AllowFrameReordering, value: kCFBooleanFalse)
+        VTSessionSetProperty(session, key: kVTCompressionPropertyKey_AverageBitRate, value: bitrate as CFNumber)
+        VTSessionSetProperty(session, key: kVTCompressionPropertyKey_ExpectedFrameRate, value: 60 as CFNumber)
+        VTSessionSetProperty(session, key: kVTCompressionPropertyKey_MaxKeyFrameInterval, value: 100_000 as CFNumber)
+        encoder = session
+    }
+
+    func stream(_ stream: SCStream, didOutputSampleBuffer sample: CMSampleBuffer, of type: SCStreamOutputType) {
+        guard type == .screen, !isStopped,
+              let attachments = CMSampleBufferGetSampleAttachmentsArray(sample, createIfNecessary: false) as? [[SCStreamFrameInfo: Any]],
+              let raw = attachments.first?[.status] as? Int, SCFrameStatus(rawValue: raw) == .complete,
+              let picture = CMSampleBufferGetImageBuffer(sample) else { return }
+        last = picture
+        encode()
+    }
+
+    // On the queue. The newest picture waits for room, so the last state of a screen that stops moving is always sent.
+    private func encode() {
+        guard let encoder, let picture = last, !isStopped else { return }
+        if sent - acknowledged >= maxPicturesAhead { isBehind = true; return }
+        isBehind = false
+        sent += 1
+        let number = sent
+        let properties = wantsKey ? [kVTEncodeFrameOptionKey_ForceKeyFrame: true] as CFDictionary : nil
+        wantsKey = false
+        let time = CMTime(value: CMTimeValue(DispatchTime.now().uptimeNanoseconds / 1000), timescale: 1_000_000)
+        VTCompressionSessionEncodeFrame(encoder, imageBuffer: picture, presentationTimeStamp: time, duration: .invalid, frameProperties: properties, infoFlagsOut: nil) { [weak self] status, _, encoded in
+            guard let self else { return }
+            guard status == noErr, let encoded else { self.queue.async { self.acknowledged += 1; self.wantsKey = true }; return }
+            self.deliver(encoded, number: number)
+        }
+    }
+
+    private func deliver(_ sample: CMSampleBuffer, number: Int) {
+        guard let client, let block = CMSampleBufferGetDataBuffer(sample) else { return }
+        var bytes = Data(count: CMBlockBufferGetDataLength(block))
+        let copied = bytes.withUnsafeMutableBytes { CMBlockBufferCopyDataBytes(block, atOffset: 0, dataLength: $0.count, destination: $0.baseAddress!) }
+        guard copied == kCMBlockBufferNoErr else { return }
+        let attachments = CMSampleBufferGetSampleAttachmentsArray(sample, createIfNecessary: false) as? [[CFString: Any]]
+        let isKey = (attachments?.first?[kCMSampleAttachmentKey_NotSync] as? Bool) != true
+        var sets: [Data] = []
+        if isKey, let format = CMSampleBufferGetFormatDescription(sample) {
+            var index = 0, count = 1
+            while index < count {
+                var pointer: UnsafePointer<UInt8>?
+                var size = 0
+                if CMVideoFormatDescriptionGetH264ParameterSetAtIndex(format, parameterSetIndex: index, parameterSetPointerOut: &pointer, parameterSetSizeOut: &size, parameterSetCountOut: &count, nalUnitHeaderLengthOut: nil) != noErr { break }
+                if let pointer { sets.append(Data(bytes: pointer, count: size)) }
+                index += 1
+            }
+        }
+        var event: [String: Any] = ["event": "picture", "number": number, "key": isKey]
+        if let first = sets.first { event["codec"] = codecName(first) }
+        client.send(event, bytes: annexB(bytes, parameterSets: sets))
+    }
+
+    func acknowledge(_ number: Int) {
+        queue.async {
+            self.acknowledged = max(self.acknowledged, min(number, self.sent))
+            if self.isBehind { self.encode() }
+        }
+    }
+
+    // A viewer that lost its place asks to start again from a whole picture.
+    func refresh() {
+        queue.async { self.wantsKey = true; self.acknowledged = self.sent; self.encode() }
+    }
+
+    func stream(_ stream: SCStream, didStopWithError error: Error) {
+        emit(["event": "screenLost"])
+        stop()
+    }
+
+    func stop() {
+        queue.async {
+            if self.isStopped { return }
+            self.isStopped = true
+            let stream = self.stream
+            self.stream = nil
+            if let encoder = self.encoder { VTCompressionSessionInvalidate(encoder) }
+            self.encoder = nil
+            self.last = nil
+            if self.awake != 0 { IOPMAssertionRelease(self.awake); self.awake = 0 }
+            if let stream { Task { try? await stream.stopCapture() } }
+        }
+    }
+}
+
 // ---------- input ----------
 var heldKeys = Set<CGKeyCode>()
 var heldButtons = Set<String>()
@@ -211,7 +403,7 @@ func movePointer(x: Double, y: Double) {
     lastPoint = target
 }
 
-func mouseButton(_ name: String, down: Bool) throws {
+func mouseButton(_ name: String, down: Bool, flags: CGEventFlags = []) throws {
     let types: [String: (CGEventType, CGEventType, CGMouseButton)] = [
         "left": (.leftMouseDown, .leftMouseUp, .left), "right": (.rightMouseDown, .rightMouseUp, .right), "middle": (.otherMouseDown, .otherMouseUp, .center),
     ]
@@ -227,12 +419,19 @@ func mouseButton(_ name: String, down: Bool) throws {
         heldButtons.remove(name)
     }
     event.setIntegerValueField(.mouseEventClickState, value: Int64(lastClick.count))
+    if !flags.isEmpty { event.flags = flags }
     event.post(tap: .cghidEventTap)
 }
 
 func wheel(_ direction: String) {
     let lines: Int32 = (direction == "up" ? 3 : -3) * (invertWheel ? -1 : 1)
     stamp(CGEvent(scrollWheelEvent2Source: source, units: .line, wheelCount: 1, wheel1: lines, wheel2: 0, wheel3: 0))?.post(tap: .cghidEventTap)
+}
+
+// A trackpad or a finger scrolls by pixels, both ways: what is positive moves the content down and right, as on a Mac.
+func scroll(dx: Double, dy: Double) {
+    let clamp = { (value: Double) -> Int32 in Int32(max(-2000, min(2000, value.isFinite ? value.rounded() : 0))) }
+    stamp(CGEvent(scrollWheelEvent2Source: source, units: .pixel, wheelCount: 2, wheel1: clamp(dy), wheel2: clamp(dx), wheel3: 0))?.post(tap: .cghidEventTap)
 }
 
 // US ANSI virtual key codes; modifiers by name. A virtual code is a place on the keyboard, not a letter: letters are looked
@@ -410,6 +609,25 @@ let controlRoles: [String: (String, String)] = [
 ]
 let textRoles: Set<String> = ["AXStaticText", "AXHeading"]
 
+// A box that a page makes editable without giving it a role (a reply box of YouTube) is a place to type too.
+func controlKind(_ role: String, isInPage: Bool, isEditableBox: () -> Bool) -> (String, String)? {
+    if let known = controlRoles[role] { return known }
+    return role == "AXGroup" && isInPage && isEditableBox() ? ("input", "text") : nil
+}
+// What a text box holds never names it.
+func controlLabel(_ type: String, _ name: String, _ value: () -> String) -> String {
+    String((type == "text" || type == "password" || !name.isEmpty ? name : value()).prefix(200))
+}
+// The box itself, not what it holds: browsers name the outermost editable element on itself and on all inside it.
+func isEditableBox(_ element: AXUIElement) -> Bool {
+    for name in ["AXHighestEditableAncestor", "AXEditableAncestor"] {
+        var found: CFTypeRef?
+        if AXUIElementCopyAttributeValue(element, name as CFString, &found) == .success, let ancestor = found, CFGetTypeID(ancestor) == AXUIElementGetTypeID() { return CFEqual(ancestor, element) }
+    }
+    var settable: DarwinBoolean = false
+    return AXUIElementIsAttributeSettable(element, kAXValueAttribute as CFString, &settable) == .success && settable.boolValue
+}
+
 let maxControls = 2000
 let maxNodes = 20000
 // menuRoots: the menu bar and the open menus, which are not part of the window's tree.
@@ -433,12 +651,12 @@ func readTree(root: AXUIElement?, title: String, menuRoots: [(AXUIElement, Bool)
         let label = text(node, kAXTitleAttribute).flatMap { $0.isEmpty ? nil : $0 } ?? text(node, kAXDescriptionAttribute).flatMap { $0.isEmpty ? nil : $0 } ?? text(node, kAXPlaceholderValueAttribute) ?? ""
         if textRoles.contains(role) {
             if let value = text(node, kAXValueAttribute) ?? Optional(label), !value.isEmpty { texts.append(value) }
-        } else if let (tag, type) = controlRoles[role] {
+        } else if let (tag, type) = controlKind(role, isInPage: webNodes.contains(CFHash(node)), isEditableBox: { isEditableBox(node) }) {
             // What a document or a message box holds is what the window says (a password field has its own role).
             if role == "AXTextArea", let value = text(node, kAXValueAttribute), !value.isEmpty, text(node, kAXSubroleAttribute) != "AXSecureTextField" { texts.append(String(value.prefix(20000))) }
             let hidden = (attribute(node, "AXHidden") as? Bool) == true
             if let box = frame(node), box.width > 0, box.height > 0, !hidden {
-                var entry: [String: Any] = ["tag": tag, "type": type, "label": String((role == "AXTextField" || role == "AXTextArea" ? label : (label.isEmpty ? (text(node, kAXValueAttribute) ?? "") : label)).prefix(200))]
+                var entry: [String: Any] = ["tag": tag, "type": type, "label": controlLabel(type, label, { text(node, kAXValueAttribute) ?? "" })]
                 entry.merge(pixelRect(box)) { $1 }
                 // x, y are the centre of the control; width and height are its size.
                 entry["x"] = pixelX(box.midX); entry["y"] = pixelY(box.midY)
@@ -631,7 +849,8 @@ func valueAt(x: Double, y: Double) -> String {
 // twice: the reply of the Linux reader (page-reader.py), line by line. Each line says what it is, so that words a person wrote
 // are never taken for a button of the site. What a field holds is never told. When in doubt, hasGap.
 // isEditableRoot: a box the person types in, whatever its role. isInEditable: something inside one.
-struct PageNode { var role = "", subrole = "", name = "", value: String? = nil, href = "", frame: CGRect? = nil, isHidden = false, isEditableRoot = false, isInEditable = false }
+// isDialog: a window the page opens over itself: what is in it is said apart from the page behind.
+struct PageNode { var role = "", subrole = "", name = "", value: String? = nil, href = "", frame: CGRect? = nil, isHidden = false, isEditableRoot = false, isInEditable = false, isDialog = false }
 // A call that failed is not an empty answer: what it would have said is lost.
 func isLostAnswer(_ status: AXError) -> Bool { status != .success && status != .noValue && status != .attributeUnsupported }
 // The first attribute that names an element. nil: none did and one of them failed, so the name is lost.
@@ -657,6 +876,7 @@ struct DocumentWalk<Node> {
     let deadline: Date
     var lines: [[String: Any]] = [], links: [[String: Any]] = [], fields: [[String: Any]] = []
     var parts = "", seen = 0, size = 0
+    var dialogs = 0, inDialog = 0
     var isTruncated = false, hasGap = false
 
     mutating func endLine(_ kind: String = "text", _ place: [String: Any]? = nil) {
@@ -664,6 +884,7 @@ struct DocumentWalk<Node> {
         if !line.isEmpty {
             var entry: [String: Any] = ["text": line, "kind": kind]
             if let place { entry["box"] = place }
+            if inDialog > 0 { entry["inDialog"] = true }
             lines.append(entry)
             size += line.count
         }
@@ -715,25 +936,59 @@ struct DocumentWalk<Node> {
         }
         return found
     }
+    // Where an element is, only while it shows whole.
+    func shownBox(_ frame: CGRect?) -> [String: Any]? {
+        guard let frame, frame.width > 0, frame.height > 0, viewport.insetBy(dx: -1, dy: -1).contains(frame) else { return nil }
+        return box(frame)
+    }
+    // Whether something the person can write in is inside. Too deep to know counts as inside.
+    mutating func holdsBox(_ node: Node, _ depth: Int = 0) throws -> Bool {
+        if depth > 8 { return true }
+        if Date() > deadline { throw OutOfRoom() }
+        for (child, info) in kids(node) where !info.isHidden {
+            if fieldRoles.contains(info.role) || info.isEditableRoot || info.isInEditable { return true }
+            if try holdsBox(child, depth + 1) { return true }
+        }
+        return false
+    }
     mutating func walk(_ node: Node, _ info: PageNode, _ depth: Int = 0, inSentence: Bool = false) throws {
         try count()
         if depth > maxDocumentDepth { hasGap = true; return }
         if info.isHidden { return }
+        if info.isDialog { endLine(); dialogs += 1; inDialog += 1 }
+        defer { if info.isDialog { endLine(); inDialog -= 1 } }
         if fieldRoles.contains(info.role) || info.isEditableRoot {
             let isSecret = info.role == "AXSecureTextField" || info.subrole == "AXSecureTextField"
             var filled: Any = NSNull()
+            var label = info.name
             if !isSecret {
                 // A box without a text role may hold its words as children: they are looked at, never told.
                 var held = info.value
                 if info.isEditableRoot && (held ?? "").isEmpty { held = try words(node, isHeld: true) }
                 if let held { filled = !held.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+                // A box without a text role may be named with what it holds.
+                let oneSpaced = { (value: String) in value.split(whereSeparator: { $0.isWhitespace }).joined(separator: " ") }
+                if !fieldRoles.contains(info.role), let held, !oneSpaced(held).isEmpty, oneSpaced(label).contains(oneSpaced(held)) { label = "" }
             }
-            fields.append(["label": String(info.name.prefix(120)), "isFilled": filled])
-            alone(info.name, "field")
+            var field: [String: Any] = ["label": String(label.prefix(120)), "isFilled": filled]
+            // In a window over the page a field is found by its place.
+            if inDialog > 0 {
+                field["inDialog"] = true
+                if let place = shownBox(info.frame) { field["box"] = place }
+            }
+            fields.append(field)
+            alone(label, "field")
             return
         }
         // Inside a box whose edge was not seen: it may be what the person has typed.
         if info.isInEditable { hasGap = true; return }
+        var info = info
+        // A link or a button around a box is named with what the box holds: it is read part by part instead.
+        if !info.name.isEmpty, info.role == "AXLink" || controlKinds[info.role] != nil, try holdsBox(node) {
+            if info.role == "AXLink" { links.append(["label": "", "href": info.href]) }
+            info.role = "AXGroup"
+            info.name = ""
+        }
         if info.role == "AXLink" {
             let text = try (info.name.isEmpty ? words(node) : info.name).trimmingCharacters(in: .whitespacesAndNewlines)
             links.append(["label": String(text.prefix(120)), "href": info.href])
@@ -743,7 +998,7 @@ struct DocumentWalk<Node> {
         if var kind = controlKinds[info.role] {
             if info.subrole == "AXTabButton" { kind = "tab" }
             var place: [String: Any]? = nil
-            if kind == "button", let frame = info.frame, frame.width > 0, frame.height > 0, viewport.insetBy(dx: -1, dy: -1).contains(frame) { place = box(frame) }
+            if kind == "button" { place = shownBox(info.frame) }
             alone(try info.name.isEmpty ? words(node) : info.name, kind, place)
             return
         }
@@ -804,7 +1059,7 @@ func readDocument() -> [String: Any] {
     walk.page(page.element)
     // A page that went elsewhere meanwhile was read in two halves.
     let hasGap = walk.hasGap || address(page.element) != page.url
-    return ["title": text(window, kAXTitleAttribute) ?? "", "url": page.url, "lines": walk.lines, "links": walk.links, "fields": walk.fields,
+    return ["title": text(window, kAXTitleAttribute) ?? "", "url": page.url, "lines": walk.lines, "links": walk.links, "fields": walk.fields, "dialogs": walk.dialogs,
             // Unknown with no tab seen: some browsers hide the bar of a single tab.
             "tabs": isSearched && tabs > 0 ? tabs as Any : NSNull(), "isTruncated": walk.isTruncated, "hasGap": hasGap]
 }
@@ -853,7 +1108,8 @@ func pageNode(_ element: AXUIElement) -> PageNode? {
         if isLostAnswer(AXUIElementCopyAttributeValue(element, kAXURLAttribute as CFString, &address)) { return nil }
         if let url = address as? URL, webAddress(url.absoluteString) != nil { node.href = url.absoluteString }
     }
-    if controlKinds[role] == "button" { node.frame = frame(element) }
+    node.isDialog = node.subrole == "AXApplicationDialog" || node.subrole == "AXApplicationAlertDialog"
+    if controlKinds[role] == "button" || fieldRoles.contains(role) || node.isEditableRoot { node.frame = frame(element) }
     return node
 }
 func pageChildren(_ element: AXUIElement) -> (nodes: [AXUIElement], isWhole: Bool) {
@@ -1129,6 +1385,74 @@ func fieldValue() -> Any {
     return NSNull()
 }
 
+// ---------- the focused field ----------
+// What the focused place takes: "password", "line" (one line), "number", "search", "list", "area" (several lines, an editor) or "other".
+func fieldKind(_ role: String, _ subrole: String, isEditableBox: () -> Bool) -> String {
+    if role == "AXSecureTextField" || subrole == "AXSecureTextField" { return "password" }
+    if subrole == "AXSearchField" { return "search" }
+    switch role {
+    case "AXTextField": return "line"
+    case "AXIncrementor": return "number"
+    case "AXComboBox": return "list"
+    case "AXTextArea": return "area"
+    default: return isEditableBox() ? "area" : "other"
+    }
+}
+// Scheme, host and port only: the address of a frame often carries a key. Another kind of document (about:, data:) gives its scheme alone.
+func siteOf(_ url: URL) -> String? {
+    guard let scheme = url.scheme?.lowercased(), !scheme.isEmpty else { return nil }
+    guard scheme == "http" || scheme == "https" else { return scheme + ":" }
+    guard let host = url.host?.lowercased(), !host.isEmpty else { return nil }
+    return scheme + "://" + (host.contains(":") && !host.hasPrefix("[") ? "[\(host)]" : host) + (url.port.map { ":\($0)" } ?? "")
+}
+struct FieldStep<Node> { var role: String, site: String? = nil, parent: Node? = nil }
+let maxFieldSteps = 400
+// The sites of the documents around a field, the closest first: more than one when it sits in a frame, none outside a page.
+// nil: something on the way up to the window could not be read, so another site's frame may be there.
+func sitesAround<Node>(_ field: Node, read: (Node) -> FieldStep<Node>?) -> [String]? {
+    var sites: [String] = [], node = field
+    for _ in 0..<maxFieldSteps {
+        guard let step = read(node) else { return nil }
+        if step.role == "AXWindow" { return sites }
+        if step.role == "AXWebArea" {
+            guard let site = step.site else { return nil }
+            sites.append(site)
+        }
+        guard let parent = step.parent else { return nil }
+        node = parent
+    }
+    return nil
+}
+// ---------- end of the focused field ----------
+// nil: this element did not say what it is, where it comes from or what holds it.
+func fieldStep(_ element: AXUIElement) -> FieldStep<AXUIElement>? {
+    guard let role = stringAnswer(element, kAXRoleAttribute).value else { return nil }
+    var step = FieldStep<AXUIElement>(role: role)
+    if role == "AXWindow" { return step }
+    if role == "AXWebArea" {
+        guard let address = attribute(element, kAXURLAttribute) else { return nil }
+        step.site = ((address as? URL) ?? (address as? String).flatMap { URL(string: $0) }).flatMap(siteOf)
+    }
+    guard let parent = attribute(element, kAXParentAttribute), CFGetTypeID(parent) == AXUIElementGetTypeID() else { return nil }
+    step.parent = (parent as! AXUIElement)
+    return step
+}
+// Never what the field holds. null: nothing is focused. Unknown is an error, as for isPasswordFocused.
+func focusedField() throws -> Any {
+    guard accessibilityTrusted() else { throw Failure(message: "Accessibility is not allowed, so the focused field cannot be checked.", code: "permission-accessibility") }
+    guard let app = keyboardApplication() else { throw Failure(message: "No front application could be found to check the focused field.", code: "unreadable") }
+    var value: CFTypeRef?
+    let status = AXUIElementCopyAttributeValue(appElement(app), kAXFocusedUIElementAttribute as CFString, &value)
+    if status == .noValue || status == .attributeUnsupported { return NSNull() }
+    guard status == .success, let focused = value else { throw Failure(message: "The focused field could not be read (accessibility error \(status.rawValue)).", code: "unreadable") }
+    let element = focused as! AXUIElement
+    // An unknown subrole may hide a password or a search field.
+    let role = stringAnswer(element, kAXRoleAttribute), subrole = stringAnswer(element, kAXSubroleAttribute)
+    guard let name = role.value, !subrole.isLost else { throw Failure(message: "The role of the focused field could not be read.", code: "unreadable") }
+    guard let sites = sitesAround(element, read: fieldStep) else { throw Failure(message: "The page around the focused field could not be read.", code: "unreadable") }
+    return ["kind": fieldKind(name, subrole.value ?? "", isEditableBox: { isEditableBox(element) }), "sites": sites] as [String: Any]
+}
+
 // Clipboard round trip: put the text there, Command+V, give the person's clipboard back.
 func paste(_ value: String) throws {
     let board = NSPasteboard.general
@@ -1374,8 +1698,19 @@ func dismissNotification(_ id: String) {
 // ---------- requests ----------
 func number(_ request: [String: Any], _ key: String) -> Double { (request[key] as? NSNumber)?.doubleValue ?? 0 }
 
-func handle(_ request: [String: Any]) async throws -> (Any, Data?) {
+func handle(_ request: [String: Any], from client: Client) async throws -> (Any, Data?) {
     switch request["cmd"] as? String ?? "" {
+    case "screenStart":
+        let screen = ScreenStream(client: client)
+        replaceScreen(of: client, with: screen)?.stop()
+        do { return (try await screen.start(maxWidth: Int(number(request, "maxWidth")), bitrate: Int(number(request, "bitrate"))), nil) }
+        catch { screen.stop(); throw error }
+    case "screenAck": watched(by: client)?.acknowledge(Int(number(request, "number"))); return (true, nil)
+    case "screenRefresh": watched(by: client)?.refresh(); return (true, nil)
+    case "screenStop": watched(by: client)?.stop(); return (true, nil)
+    // The person's own copied text, asked for by a button of the page.
+    case "clipboardText": return try await onMain { (String((NSPasteboard.general.string(forType: .string) ?? "").prefix(1_000_000)), nil) }
+    case "scroll": try requireInput(); return try await onMain { scroll(dx: number(request, "dx"), dy: number(request, "dy")); return (true, nil) }
     case "size": return (["widthPx": pixels(displayBounds().width), "heightPx": pixels(displayBounds().height), "scale": Double(scaleFactor())], nil)
     case "permissions": return (["accessibility": accessibilityTrusted(), "screen": screenAllowed(), "input": CGPreflightListenEventAccess(), "notifications": await notificationState(), "watching": tapCreated, "build": buildId], nil)
     case "requestPermissions":
@@ -1400,8 +1735,10 @@ func handle(_ request: [String: Any]) async throws -> (Any, Data?) {
     case "button":
         try requireInput()
         let name = request["name"] as? String ?? "left"; let down = request["down"] as? Bool ?? false
-        if down { try await requireNoConsentUnderPointer() }
-        return try await onMain { try mouseButton(name, down: down); return (true, nil) }
+        if down { try await requireNoConsentUnderPointer(byPerson: request["byPerson"] as? Bool == true) }
+        var flags = CGEventFlags()
+        for name in request["modifiers"] as? [String] ?? [] { if let found = modifierKeys[name] { flags.insert(found.1) } }
+        return try await onMain { try mouseButton(name, down: down, flags: flags); return (true, nil) }
     case "wheel": try requireInput(); let direction = request["direction"] as? String ?? "down"; return try await onMain { wheel(direction); return (true, nil) }
     case "press": try requireInput(); try requireNoConsentForKeys(); let combo = request["combo"] as? String ?? ""; return try await onMain { try press(combo); return (true, nil) }
     case "type": try requireInput(); try requireNoConsentForKeys(); let value = request["text"] as? String ?? ""; return try await onMain { typeText(value); return (true, nil) }
@@ -1429,6 +1766,7 @@ func handle(_ request: [String: Any]) async throws -> (Any, Data?) {
     case "fieldValue": return (fieldValue(), nil)
     case "paste": try requireInput(); try requireNoConsentForKeys(); let value = request["text"] as? String ?? ""; return try await onMain { try paste(value); return (true, nil) }
     case "passwordFocused": return (try isPasswordFocused(), nil)
+    case "focusedField": return (try focusedField(), nil)
     case "locked": return (try isLocked(), nil)
     case "readPage": return (readPage(), nil)
     case "document": return (readDocument(), nil)
@@ -1445,6 +1783,18 @@ func onMain<T>(_ work: @escaping () throws -> T) async throws -> T {
     try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<T, Error>) in
         DispatchQueue.main.async { continuation.resume(with: Result { try work() }) }
     }
+}
+
+// One screen per connection, read and changed under the lock of the clients.
+func replaceScreen(of client: Client, with screen: ScreenStream) -> ScreenStream? {
+    clientsLock.lock(); defer { clientsLock.unlock() }
+    let previous = client.screen
+    client.screen = screen
+    return previous
+}
+func watched(by client: Client) -> ScreenStream? {
+    clientsLock.lock(); defer { clientsLock.unlock() }
+    return client.screen
 }
 
 // The banner belongs to whoever showed it last; a request without a name takes it down.
@@ -1479,7 +1829,7 @@ func serve(_ client: Client, then finished: @escaping () -> Void) {
                 notePresence(of: client, object)
                 Task {
                     do {
-                        let (result, bytes) = try await handle(object)
+                        let (result, bytes) = try await handle(object, from: client)
                         client.send(["id": id, "ok": true, "result": result], bytes: bytes)
                     } catch let failure as Failure {
                         client.send(["id": id, "ok": false, "error": failure.message, "code": failure.code])
@@ -1489,6 +1839,7 @@ func serve(_ client: Client, then finished: @escaping () -> Void) {
                 }
             }
         }
+        client.screen?.stop()
         clientsLock.lock(); clients[ObjectIdentifier(client)] = nil; lastClientLeft = Date()
         let pressed = client.pressedInput, showed = client.showsBanner
         clientsLock.unlock()
@@ -1540,6 +1891,29 @@ func startedWithoutDebugSignal(_ pid: pid_t) -> Bool {
     // Node's own options come before the script.
     return arguments.dropFirst().prefix { $0.hasPrefix("-") }.contains("--disable-sigusr1")
 }
+// The application "Noyau", when launchd starts it in place of Node: the server is then the process it started.
+let appRequirement = "anchor apple generic and identifier \"app.noyau.service\" and certificate 1[field.1.2.840.113635.100.6.2.6] exists and certificate leaf[field.1.2.840.113635.100.6.1.13] exists and certificate leaf[subject.OU] = \"GC74C5ZJ8Z\""
+func isNoyauApp(_ pid: pid_t) -> Bool {
+    var code: SecCode?
+    var required: SecRequirement?
+    guard SecCodeCopyGuestWithAttributes(nil, [kSecGuestAttributePid: pid] as CFDictionary, [], &code) == errSecSuccess, let running = code,
+          SecRequirementCreateWithString(appRequirement as CFString, [], &required) == errSecSuccess else { return false }
+    return SecCodeCheckValidity(running, [], required) == errSecSuccess
+}
+// -> who started a process, and when it started (a pid is used again, a start time with it is not).
+func processFacts(_ pid: pid_t) -> (parent: pid_t, started: Int)? {
+    var name: [Int32] = [CTL_KERN, KERN_PROC, KERN_PROC_PID, pid]
+    var info = kinfo_proc()
+    var size = MemoryLayout<kinfo_proc>.stride
+    guard sysctl(&name, 4, &info, &size, nil, 0) == 0, size > 0 else { return nil }
+    let start = info.kp_proc.p_un.__p_starttime
+    return (info.kp_eproc.e_ppid, start.tv_sec * 1_000_000 + Int(start.tv_usec))
+}
+// The server is launchd's job itself, or, when the job is the application, the one process the application started. Never
+// a grandchild: nothing an agent or one of its scripts runs.
+func isTheServer(_ pid: pid_t, job: pid_t, isApp: (pid_t) -> Bool) -> Bool {
+    isApp(job) ? processFacts(pid)?.parent == job : pid == job
+}
 func isServed(_ fd: Int32) -> Bool {
     var uid = uid_t(), gid = gid_t()
     guard getpeereid(fd, &uid, &gid) == 0, uid == getuid() else { return false }
@@ -1547,7 +1921,8 @@ func isServed(_ fd: Int32) -> Bool {
     var length = socklen_t(MemoryLayout<pid_t>.size)
     // SOL_LOCAL and LOCAL_PEERPID of sys/un.h.
     guard getsockopt(fd, 0, 0x002, &pid, &length) == 0, pid > 0 else { return false }
-    return pid == servicePid() && startedWithoutDebugSignal(pid)
+    guard let job = servicePid(), let before = processFacts(pid) else { return false }
+    return isTheServer(pid, job: job, isApp: isNoyauApp) && startedWithoutDebugSignal(pid) && processFacts(pid)?.started == before.started
 }
 
 func listenOnSocket() -> Int32 {

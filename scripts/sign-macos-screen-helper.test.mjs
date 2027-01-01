@@ -6,7 +6,15 @@ import fsSync from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { infoPlist, sourceHash } from "../apps/server/screen-control/drivers/macos/app.js";
-import { check, checkKept, redact } from "./sign-macos-screen-helper.mjs";
+import { check, checkKept, redact, xcodeTeam } from "./sign-macos-screen-helper.mjs";
+
+test("with accounts but no team recorded (Xcode 27), only a named team goes on", async () => {
+  const newer = (accounts) => async (_command, args) => { if (args[2] === "DVTDeveloperAccountManagerAppleIDLists") return { stdout: accounts }; throw new Error("does not exist"); };
+  const signedIn = '{ "IDE.Identifiers.Prod" = ( { identifier = "A"; } ); }';
+  assert.equal(await xcodeTeam(newer(signedIn), "ABCDE12345"), "ABCDE12345");
+  await assert.rejects(xcodeTeam(newer(signedIn)), /no paid Apple developer team/);
+  await assert.rejects(xcodeTeam(newer('{ "IDE.Identifiers.Prod" = (); }'), "ABCDE12345"), /no paid team ABCDE12345/);
+});
 
 test("neither the account nor the holder's name is printed", () => {
   const text = redact('error: someone.else@example.org cannot use "Developer ID Application: Jane Doe (ABCDE12345)"');

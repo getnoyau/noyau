@@ -308,11 +308,16 @@ import { maskForAgent } from "./mission-browser/secret-mask.js";
 import { screenControlRoutes } from "./routes/screen-control.js";
 import { createRemoteControl } from "./remote-control.js";
 import { remoteControlRoutes } from "./routes/remote-control.js";
+import { remoteScreenRoutes } from "./routes/remote-screen.js";
+import { createRemoteScreen } from "./screen-control/remote/session.js";
+import { remoteScreenSocket } from "./screen-control/remote/socket.js";
+import { createUnlockTickets } from "./screen-control/remote/unlock.js";
+import { screenHelperApp, connectHelper, isInstalled as isHelperInstalled, isTestHelper } from "./screen-control/drivers/macos/app.js";
 import { createMacPermissions } from "./mac-permissions.js";
 import { macPermissionsRoutes } from "./routes/mac-permissions.js";
 import { folderAccess } from "./platform/protected-folders.js";
-import { screenHelperApp } from "./screen-control/drivers/macos/app.js";
 import { upgradeOwnService } from "./platform/service-upgrade.js";
+import { leaveWithApp } from "./macos-app/app-parent.js";
 import { ScreenControl } from "./screen-control/manager.js";
 import { pauseStoppedBefore, storePauses } from "./screen-control/pause.js";
 import { storeGrants } from "./screen-control/unattended.js";
@@ -4438,6 +4443,25 @@ app.use(computerTaskRoutes({ tasks: computerTasks, primaryProfileId }));
 const macPermissions = createMacPermissions({ dataDir, paths: () => [workspaceRoot, ...Object.values(projects.all()).map((project) => project.rootPath), ...Object.values(store.all()).map((session) => session.cwd), ...obsidian.autoServerLinks().map(([, link]) => link.path)] });
 app.use(macPermissionsRoutes({ macPermissions, primaryProfileId }));
 app.use(remoteControlRoutes({ remoteControl: createRemoteControl({ dataDirectory: dataDir }), primaryProfileId }));
+// The screen in the page, on a Mac: through the installed screen helper, which serves this service only.
+const isRemoteScreenAvailable = () => Boolean(macScreenHelper) && isHelperInstalled({ isTest: isTestHelper() });
+const remoteScreen = createRemoteScreen({
+  connect: (onEvent) => connectHelper({ isTest: isTestHelper(), onEvent }),
+  takeScreen: () => screenControl.takeForOwner(),
+  giveScreenBack: () => screenControl.giveBackFromOwner(),
+  record: (action, actorId, details) => { void adminAudit.record({ actorId, action, targetId: null, details }); },
+});
+const remoteScreenTickets = createUnlockTickets();
+const isRemoteScreenOn = () => featureStore.get("remoteScreen")?.enabled === true;
+app.use(remoteScreenRoutes({
+  remoteScreen, tickets: remoteScreenTickets, isAvailable: isRemoteScreenAvailable, primaryProfileId, isEnabled: isRemoteScreenOn,
+  setEnabled: async (enabled, actorId) => {
+    await featureStore.set("remoteScreen", { enabled });
+    await adminAudit.record({ actorId, action: enabled ? "remote-screen-on" : "remote-screen-off", targetId: null, details: {} });
+  },
+  // No server token here: agents of this computer can read it, a password or a passkey they cannot.
+  identityCheck: createIdentityCheck({ name: "remote-screen", profiles: profileService, passkeys: passkeyAuth, secret: "", throttle: createLoginThrottle({ limit: 5 }), rp: relyingParty }),
+}));
 app.use(screenControlRoutes({
   helperApp: macScreenHelper,
   notifySetup: (sessionId) => waitingAlerts.setup(sessionId),
@@ -4836,6 +4860,7 @@ const realtimeSockets = createRealtimeSockets({
   recordContextMarker, runnerHub, scopedProjects, sendLedger, serverConfig, sessionVisible, sessionWritable,
   messageOutbox, onPersonMessage, setAgentState, signInScreen, submitIds, skillsManager, snapshotSessionTurn, store, terminalClients, terminalPtys,
   textOnScreen, tmux, uploadsDir, voiceEvents, voiceHolder, voiceService, workspaceRoot,
+  onRemoteScreen: remoteScreenSocket({ remoteScreen, tickets: remoteScreenTickets, isEnabled: isRemoteScreenOn }),
 });
 const { sockets, voiceSockets, sessionChangeSockets } = realtimeSockets;
 realtimeSockets.attach(server, secureServer);
@@ -4911,6 +4936,7 @@ frontDoor.listen(port, host, () => {
   void syncEasyName();
   easyAddress.onChange(() => void syncEasyName());
   // macOS: a service made before the screen helper gets the option it asks for, once, after an update has settled.
+  if (process.platform === "darwin") leaveWithApp();
   if (process.platform === "darwin") setTimeout(() => { void upgradeOwnService({ dataDir, port: serverConfig.port, host: serverConfig.host, version: appVersion, isBusy: async () => (await readUpdateStatus(dataDir))?.state === "running" }).catch((error) => console.warn(`Service update: ${error.message}`)); }, SERVICE_UPGRADE_DELAY_MS).unref();
   // Former modules that left the core come back from the signed catalogue, in the background; a failure shows the admin banner.
   setTimeout(() => { void plugins.reinstallPending().catch((error) => console.warn(`Plugin reinstall: ${error.message}`)); }, 5000).unref();

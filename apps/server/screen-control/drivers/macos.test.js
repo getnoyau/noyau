@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import test from "node:test";
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -40,6 +41,8 @@ test("a state the helper could not read is an error, never 'not locked' or 'no p
   await driver.open(() => {});
   await assert.rejects(driver.isLocked(), /could not be read/);
   await assert.rejects(driver.isPasswordFocused(), /could not be read/);
+  await assert.rejects(driver.focusedField(), /could not be read/);
+  await assert.rejects(driver.focusedField(), /could not be read/);
   await assert.rejects(driver.windows(), /could not be read/);
   driver.close();
 });
@@ -86,4 +89,21 @@ test("a screen locked with a password stays locked after one wake, and nothing i
   assert.equal(await driver.isLocked({ canWake: true }), true);
   assert.deepEqual(calls(), ["-u -t 5"]);
   assert.deepEqual([...new Set(asked())], ["locked"]);
+});
+
+// The rule lives in the helper: its lines are compiled alone, on a Mac with the Swift tools.
+test("a person may click a permission window, never a password one; an agent neither", { skip: process.platform !== "darwin" && "needs swiftc" }, (t) => {
+  const source = fs.readFileSync(fileURLToPath(new URL("./macos/helper.swift", import.meta.url)), "utf8");
+  const rules = source.split("\n").filter((line) => /^let (consentPrograms|personClickPrograms|passwordPrograms|consentRefusal|passwordRefusal)\b|^ {36}"com\.apple\./.test(line)).join("\n");
+  const rule = source.match(/^func clickRefusal[\s\S]*?^}/m)[0];
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), "noyau-consent-"));
+  t.after(() => fs.rmSync(folder, { recursive: true, force: true }));
+  const file = path.join(folder, "main.swift");
+  fs.writeFileSync(file, `struct Failure: Error { let message: String; let code: String }\n${rules}\n${rule}
+for bundle in ["com.apple.UserNotificationCenter", "com.apple.accessibility.universalAccessAuthWarn", "com.apple.SecurityAgent", "com.apple.LocalAuthentication.UIAgent", "com.apple.coreservices.uiagent", "com.apple.Notes"] {
+    print(clickRefusal(bundle: bundle, byPerson: true)?.code ?? "ok", clickRefusal(bundle: bundle, byPerson: false)?.code ?? "ok")
+}\n`);
+  const binary = path.join(folder, "rules");
+  execFileSync("/usr/bin/xcrun", ["swiftc", "-o", binary, file]);
+  assert.deepEqual(execFileSync(binary, { encoding: "utf8" }).trim().split("\n"), ["ok consent", "ok consent", "consent-password consent", "consent-password consent", "consent consent", "ok ok"]);
 });

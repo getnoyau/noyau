@@ -10,6 +10,7 @@ import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { keepCopy, replaceFile } from "./service-file.js";
 import { LABEL, MARKER, unitPath } from "./service-launchd.js";
+import { startedByApp } from "../macos-app/app-parent.js";
 
 const execFileAsync = promisify(execFile);
 export const FLAG = "--disable-sigusr1";
@@ -28,19 +29,22 @@ export function readProgram(plist) {
   if (!array) return null;
   const items = [...array[1].matchAll(/(\s*)<string>([^<]*)<\/string>/g)];
   if (!items.length) return null;
-  const node = unxml(items[0][2]);
+  // "/bin/sh start.sh Noyau.app node …": Node comes after what starts it through the application.
+  const first = items[0][2] === "/bin/sh" && /\/start\.sh$/.test(items[1]?.[2] || "") ? 3 : 0;
+  if (!items[first]) return null;
+  const node = unxml(items[first][2]);
   if (!/^node[\d.]*$/.test(path.basename(node))) return null;
   // Node's own options come before the script.
   const options = [];
-  for (const item of items.slice(1)) {
+  for (const item of items.slice(first + 1)) {
     const value = unxml(item[2]);
     if (!value.startsWith("-")) break;
     options.push(value);
   }
   if (options.includes(FLAG)) return { node, hasFlag: true, next: plist };
-  const at = array.index + array[0].indexOf(array[1]) + items[0].index + items[0][0].length;
+  const at = array.index + array[0].indexOf(array[1]) + items[first].index + items[first][0].length;
   // Laid out like the line before it.
-  const space = items[0][1];
+  const space = items[first][1];
   return { node, hasFlag: false, next: `${plist.slice(0, at)}${space}<string>${FLAG}</string>${plist.slice(at)}` };
 }
 
@@ -54,9 +58,10 @@ export async function jobPid({ label = LABEL, run = execFileAsync } = {}) {
  * reason: "" | "not-service" | "node-old" | "option-missing". why (cannot repair): "" | "no-file" | "unreadable".
  * isOwn: the file was written by Noyau, so it may be repaired without asking.
  */
-export async function serviceState({ run = execFileAsync, pid = process.pid, execArgv = process.execArgv, flags = process.allowedNodeEnvironmentFlags, home = os.homedir(), label = LABEL, file = unitPath({ home }) } = {}) {
+export async function serviceState({ run = execFileAsync, pid = process.pid, execArgv = process.execArgv, flags = process.allowedNodeEnvironmentFlags, home = os.homedir(), label = LABEL, file = unitPath({ home }), app = startedByApp() } = {}) {
   const state = (reason, more = {}) => ({ reason, why: "", canRepair: false, isOwn: false, ...more });
-  if (await jobPid({ label, run }) !== pid) return state("not-service");
+  const job = await jobPid({ label, run });
+  if (!job || (job !== pid && job !== app)) return state("not-service");
   if (execArgv.includes(FLAG)) return state("");
   if (!flags.has(FLAG)) return state("node-old");
   const plist = await fs.readFile(file, "utf8").catch(() => null);

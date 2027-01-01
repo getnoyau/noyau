@@ -111,7 +111,7 @@ test("the agent never types in a password field, even reached halfway through a 
   await session.close();
 });
 
-async function serve(t) {
+async function serve(t, { now } = {}) {
   const dataDir = await fs.mkdtemp(path.join(os.tmpdir(), "screen-control-"));
   const entries = { [OWN]: { name: "Own", screenControl: true }, [OTHER]: { name: "Other" }, [FOREIGN]: { name: "Foreign", profileId: "guest", screenControl: true } };
   const projects = { shop: { name: "Shop" }, guests: { name: "Guests", profileId: "guest" } };
@@ -122,7 +122,7 @@ async function serve(t) {
   const availability = { reason: null };
   const master = { on: true };
   const manager = new ScreenControl({
-    dataDir, presenceCheckMs: 0, getMode: () => "autonomous", isMasterOn: () => master.on, canRequest: (id) => entries[id]?.screenControl !== false, isEnabled: (id) => Boolean(screenPermission(entries[id], projects[entries[id]?.projectId], "owner")),
+    ...(now ? { now } : {}), dataDir, presenceCheckMs: 0, getMode: () => "autonomous", isMasterOn: () => master.on, canRequest: (id) => entries[id]?.screenControl !== false, isEnabled: (id) => Boolean(screenPermission(entries[id], projects[entries[id]?.projectId], "owner")),
     chromeHolder: () => chrome.holder,
     openPage: async (_id, url) => new URL(url).origin,
     pick: () => (availability.reason ? { driver: null, reason: availability.reason } : { driver: drivers[drivers.push(fakeDriver()) - 1], reason: null }),
@@ -132,6 +132,7 @@ async function serve(t) {
   app.use((request, _response, next) => {
     request.agentSessionId = request.headers["x-agent"] || undefined;
     request.profile = { id: request.headers["x-profile"] || "owner" };
+    request.rawSessionToken = request.headers["x-session"];
     next();
   });
   const creating = new Set();
@@ -149,8 +150,8 @@ async function serve(t) {
     await new Promise((resolve) => { server.close(resolve); });
     await fs.rm(dataDir, { recursive: true, force: true });
   });
-  const call = async (method, url, { agent, profile, body } = {}) => {
-    const response = await fetch(`http://127.0.0.1:${server.address().port}${url}`, { method, headers: { "Content-Type": "application/json", ...(agent ? { "x-agent": agent } : {}), ...(profile ? { "x-profile": profile } : {}) }, body: body ? JSON.stringify(body) : undefined });
+  const call = async (method, url, { agent, profile, session, caller, body } = {}) => {
+    const response = await fetch(`http://127.0.0.1:${server.address().port}${url}`, { method, headers: { "Content-Type": "application/json", ...(agent ? { "x-agent": agent } : {}), ...(profile ? { "x-profile": profile } : {}), ...(session ? { "x-session": session } : {}), ...(caller ? { "x-noyau-caller": caller } : {}) }, body: body ? JSON.stringify(body) : undefined });
     const isJson = /json/.test(response.headers.get("content-type") || "");
     return { status: response.status, body: isJson ? await response.json() : await response.arrayBuffer() };
   };
@@ -342,4 +343,64 @@ test("a tap macOS refuses is told to the person in their words, and to the agent
   const person = await call("POST", screenOf(OWN, "/action"), { body: click });
   assert.deepEqual([person.status, person.body.code], [409, "consent"]);
   assert.match(person.body.error, /answer it on the computer itself/);
+});
+
+test("only a signed-in person's own click is marked as theirs", async (t) => {
+  let laterMs = 0;
+  const { call, manager } = await serve(t, { now: () => Date.now() + laterMs });
+  await call("POST", screenOf(OWN, "/action"), { agent: OWN, body: PRESS });
+  const session = manager.get(OWN);
+  const presses = [];
+  session.driver.button = async (_name, isDown, options) => { if (isDown) presses.push(options?.isByPerson === true); };
+  const click = { type: "click", x: 10, y: 10, isByPerson: true };
+  const act = (from) => call("POST", screenOf(OWN, "/action"), { ...from, body: click });
+  await act({ agent: OWN });
+  await call("POST", screenOf(OWN, "/control"), { body: { controller: "user" } });
+  laterMs = 60_000;
+  await act({});
+  await act({ session: "cookie-session" });
+  await act({ session: "cookie-session", caller: "a-script" });
+  await call("POST", screenOf(OWN, "/control"), { body: { controller: "agent" } });
+  // Its next click, once it has looked again.
+  await call("GET", screenOf(OWN, "/screenshot"), { agent: OWN });
+  await act({ agent: OWN });
+  assert.deepEqual(presses, [false, false, true, false, false]);
+});
+
+test("a person's click counts as theirs only once no agent has touched this computer for a moment", async (t) => {
+  let laterMs = 0;
+  const { call, manager, chrome } = await serve(t, { now: () => Date.now() + laterMs });
+  const presses = [];
+  const click = { type: "click", x: 10, y: 10 };
+  const tap = () => call("POST", screenOf(OWN, "/action"), { session: "cookie-session", body: click });
+  await call("GET", screenOf(OWN, "/screenshot"), { agent: OWN });
+  const session = manager.get(OWN);
+  // As the helper does: a window of macOS under the pointer lets only a person's own click through.
+  session.driver.button = async (_name, isDown, options) => {
+    if (!isDown) return;
+    presses.push(options?.isByPerson === true);
+    if (session.controller === "user" && !options?.isByPerson) throw Object.assign(new Error("never answer it"), { statusCode: 409, code: "consent" });
+  };
+  await call("POST", screenOf(OWN, "/control"), { body: { controller: "user" } });
+  assert.equal((await tap()).status, 200, "the person alone");
+
+  await call("POST", screenOf(OWN, "/control"), { body: { controller: "agent" } });
+  await call("GET", screenOf(OWN, "/screenshot"), { agent: OWN });
+  await call("POST", screenOf(OWN, "/action"), { agent: OWN, body: PRESS });
+  await call("POST", screenOf(OWN, "/control"), { body: { controller: "user" } });
+  for (const afterMs of [200, 2500]) {
+    laterMs = manager.agentInputAtMs + afterMs - Date.now();
+    const early = await tap();
+    assert.deepEqual([early.status, early.body.code], [409, "consent-later"], `${afterMs} ms after the agent`);
+    assert.match(early.body.error, /Try again in a moment/);
+  }
+  laterMs = manager.agentInputAtMs + 4000 - Date.now();
+  assert.equal((await tap()).status, 200);
+
+  chrome.holder = OTHER;
+  assert.deepEqual([(await tap()).body.code], ["consent-busy"]);
+  chrome.holder = null;
+  manager.personClickRefusal = () => { throw new Error("unknown"); };
+  assert.equal((await tap()).body.code, "consent-later", "a check that fails refuses");
+  assert.deepEqual(presses, [true, false, false, true, false, false]);
 });

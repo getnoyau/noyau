@@ -36,7 +36,7 @@ Coordinates are screen pixels, origin top left, of the whole desktop (primary sc
 | `capture(region?)` | `{x,y,width,height}` or none | `{ widthPx, heightPx, data }`, `data` = raw BGRA bytes (blue first, alpha ignored) `widthPx*heightPx*4` of the region (the core encodes PNG/JPEG) |
 | `pointer()` | none | `{ x, y, mask }` current pointer; `mask` = modifier mask (X11 style: Control 4, Alt 8) or 0 |
 | `move({x,y})` | point | move the pointer there, as a real move |
-| `button(name, isDown)` | `left\|middle\|right`, boolean | press or release at the current pointer |
+| `button(name, isDown, { isByPerson })` | `left\|middle\|right`, boolean | press or release at the current pointer; `isByPerson`: a signed-in person's own click, which on a Mac may reach a permission window |
 | `wheel(direction)` | `up\|down` | one notch |
 | `press(combo)` | `"Control+a"`, `"Enter"`, `"Alt+Left"`... (grammar in `keys.js` `parseCombo`) | press and release the chord |
 | `type(text, beforeEach)` | string, optional async callback called before each character (the core uses it to stop typing into a password field) | type the text as keystrokes, any Unicode |
@@ -61,6 +61,7 @@ Coordinates are screen pixels, origin top left, of the whole desktop (primary sc
 | `paste(text)` (optional) | string | put the text on the clipboard, press the paste shortcut, give the person's clipboard back; the core uses it for long or non-ASCII text (typing it key by key loses or doubles characters) |
 | `fieldValue()` (optional) | none | the text of the focused editable field, or `null` when nothing can say; the core reads it back after typing and retypes once through `paste` on a mismatch |
 | `isPasswordFocused()` | none | boolean: the focused field is a password field (accessibility API) |
+| `focusedField()` (optional, macOS) | none | `{ kind, sites }` of the focused field, or `null` when nothing is focused; never what it holds. `kind`: `line` (one line), `area` (several lines, an editor), `search`, `list`, `number`, `password`, `other`. A page that calls its own editor a one-line text box is given as `line`. `sites`: scheme, host and port of each document around the field, the closest first, so more than one means a frame; empty outside a page; another kind of document gives its scheme alone (`about:`). It fails when anything on the way up to the window cannot be read |
 | `isPasswordAsked()` (optional) | none | boolean: the desktop itself asks for a password in a surface that `windows()` does not list (GNOME's shell, for the keyring). Where it is an ordinary window, name its program in `isPasswordPrompt` (`deny.js`) instead, never its title, which is translated. `true` wherever its focus is and also when the person shows the password in clear; it fails when the desktop does not say. The agent then does nothing on the screen and gets no picture; in the browser, the person is asked once and the agent waits |
 | `isFieldProven()` (optional) | none | boolean: `focusedField()` was tried in the browser in front and told the kind of each field and the sites of its frames right. Without it no sign-in code is typed; with it, a field whose sites cannot be read gets nothing |
 

@@ -1,0 +1,12 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+.ny-screen { position: fixed; inset: 0; z-index: var(--ny-z-modal, 1000); display: flex; flex-direction: column; background: var(--ny-canvas); padding: var(--ny-safe-top, 0) 0 var(--ny-safe-bottom, 0); }
+.ny-screen-bar { display: flex; gap: var(--ny-space-1); padding: var(--ny-space-2); flex-wrap: wrap; flex-shrink: 0; border-bottom: 1px solid var(--ny-border-subtle); }
+.ny-screen-bar .ny-btn { flex: none; }
+.ny-screen-bar .ny-screen-stop { margin-left: auto; }
+.ny-screen-stage { position: relative; flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; }
+.ny-screen-picture { max-width: 100%; max-height: 100%; touch-action: none; user-select: none; outline: none; }
+.ny-screen-message { position: absolute; inset: 0; margin: auto; height: fit-content; display: flex; flex-direction: column; align-items: center; gap: var(--ny-space-3); padding: var(--ny-space-4); text-align: center; color: var(--ny-text); font-size: var(--ny-text-sm); }
+.ny-screen-message p { margin: 0; max-width: 40ch; }
+.ny-screen-notice { margin: 0; padding: var(--ny-space-2); text-align: center; font-size: var(--ny-text-xs); color: var(--ny-text-muted); }
+/* Keeps the keyboard of a phone and the text of every layout without being seen. 16px: a smaller one makes iOS zoom. */
+.ny-screen-field { position: absolute; left: 0; bottom: 0; width: 0.0625rem; height: 0.0625rem; opacity: 0; border: 0; padding: 0; resize: none; font-size: 1rem; }

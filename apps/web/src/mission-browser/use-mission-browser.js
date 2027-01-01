@@ -28,6 +28,7 @@ const frameOf = (payload) => ({ src: `data:image/jpeg;base64,${payload.data}`, w
 // The mission browser of one agent: its server state, the live frames and the user's commands.
 // path "/browser/handover": the same live view of a page opened in the user's own Chrome.
 const TAP_NOTE_MS = 8000;
+const MAC_NOTES = { consent: "screenControl.macDialog", "consent-password": "screenControl.macPassword", "consent-later": "screenControl.macLater", "consent-busy": "screenControl.macBusy" };
 export function useMissionBrowser({ api, sessionId, path = "/browser" }) {
   const base = `/api/sessions/${encodeURIComponent(sessionId)}${path}`;
   const [chrome, setChrome] = useState(null);
@@ -166,7 +167,7 @@ export function useMissionBrowser({ api, sessionId, path = "/browser" }) {
       setTapNote("");
       return result;
     } catch (failure) {
-      if (failure.body?.code === "consent") setTapNote(tr("screenControl.macDialog"));
+      if (MAC_NOTES[failure.body?.code]) setTapNote(tr(MAC_NOTES[failure.body.code]));
       else if (failure.status === 503) setIsUnavailable(true);
       else setError(failure.message);
       return null;

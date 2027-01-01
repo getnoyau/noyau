@@ -7,6 +7,9 @@ import path from "node:path";
 import { FLAG, upgradeService } from "./service-upgrade.js";
 
 // A service made before the option, then edited by its owner: no marker, their own PATH, port and data.
+// A strict umask, as on a hardened Mac: the upgraded file must keep its rights all the same.
+process.umask(0o077);
+
 const OLD = `<?xml version="1.0" encoding="UTF-8"?>
 <plist version="1.0"><dict>
   <key>Label</key><string>dev.noyau.server</string>

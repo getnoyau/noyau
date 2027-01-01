@@ -185,6 +185,7 @@ export function macosDriver({ env = process.env, command = null, args = [], isDo
     },
     keepAwake(isOn) { if (isOn) display.hold(); else display.release(); },
     isPasswordFocused: () => result("passwordFocused"),
+    focusedField: () => result("focusedField"),
     isPasswordAsked: () => result("passwordAsked"),
     // Asked of the screen each time: the browser in front may have changed.
     isFieldProven: async () => provenFieldBrowsers.length > 0 && provenFieldBrowsers.includes((await result("windows")).find((window) => window.isActive)?.appId),
@@ -208,7 +209,8 @@ export function macosDriver({ env = process.env, command = null, args = [], isDo
 
     pointer: () => result("pointer"),
     async move({ x, y }) { await result("move", { x, y }); },
-    async button(name, isDown) { await result("button", { name, down: Boolean(isDown) }); },
+    // isByPerson: the server saw a signed-in person make this click; the helper then lets it reach a permission window.
+    async button(name, isDown, { isByPerson = false } = {}) { await result("button", { name, down: Boolean(isDown), ...(isByPerson === true ? { byPerson: true } : {}) }); },
     async wheel(direction) { await result("wheel", { direction }); },
     async press(combo) { needKeyboardOwner(); await result("press", { combo }); },
 

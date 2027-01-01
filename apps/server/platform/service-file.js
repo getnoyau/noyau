@@ -18,10 +18,16 @@ export async function keepCopy(dataDir, file, stamp = Date.now()) {
 }
 
 // With the rights it had, and through a link to where it really is. The temporary name is not one launchd loads.
-export async function replaceFile(file, content) {
+export async function replaceFile(file, content, check = async () => {}) {
   const target = await fs.realpath(file);
   const { mode } = await fs.stat(target);
-  await fs.writeFile(`${target}.noyau-new`, content, { mode });
-  await fs.chmod(`${target}.noyau-new`, mode);
-  await fs.rename(`${target}.noyau-new`, target);
+  const next = `${target}.noyau-new`;
+  try {
+    await fs.writeFile(next, content, { mode });
+    await fs.chmod(next, mode);
+    await check(next);
+    await fs.rename(next, target);
+  } finally {
+    await fs.rm(next, { force: true });
+  }
 }

@@ -60,11 +60,10 @@ export class HelperClient {
       this.buffer = this.buffer.subarray(end + 1);
       let reply;
       try { reply = JSON.parse(line); } catch { continue; }
-      if (reply.event) {
-        if (reply.event === "ready") this.onReady(reply);
-        else if (reply.event === "refused") this.fail(Object.assign(new Error(`The macOS screen helper refused: ${reply.reason}`), { code: "refused" }));
-        else this.onEvent(reply);
-      } else if (reply.bytes > 0) {
+      if (reply.event === "ready") this.onReady(reply);
+      else if (reply.event === "refused") this.fail(Object.assign(new Error(`The macOS screen helper refused: ${reply.reason}`), { code: "refused" }));
+      // An event may carry bytes too: a picture of the screen being watched.
+      else if (reply.bytes > 0) {
         if (this.buffer.length < reply.bytes) {
           this.waiting = { reply, need: reply.bytes, chunks: [this.buffer], length: this.buffer.length };
           this.buffer = Buffer.alloc(0);
@@ -78,12 +77,13 @@ export class HelperClient {
   }
 
   settle(reply, bytes) {
+    if (reply.event) return this.onEvent(bytes ? { ...reply, data: Buffer.from(bytes) } : reply);
     const entry = this.pending.get(reply.id);
     if (!entry) return;
     this.pending.delete(reply.id);
     clearTimeout(entry.timer);
     if (reply.ok) entry.resolve({ result: reply.result, bytes: bytes ? Buffer.from(bytes) : null });
-    else entry.reject(Object.assign(new Error(reply.error || "The macOS screen helper failed."), { code: reply.code, ...(reply.code === "consent" ? { statusCode: 409, isForAgent: true } : {}) }));
+    else entry.reject(Object.assign(new Error(reply.error || "The macOS screen helper failed."), { code: reply.code, ...(["consent", "consent-password"].includes(reply.code) ? { statusCode: 409, isForAgent: true } : {}) }));
   }
 
   fail(error) {

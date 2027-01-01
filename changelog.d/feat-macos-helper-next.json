@@ -1,0 +1,7 @@
+{
+  "kind": "patch",
+  "en": [
+    "On a Mac, a reply box that a web page gives no role is now offered to the agent as a place to type.",
+    "On a Mac, the helper can tell a window a web page opens over itself from the page behind it, and no longer names a link or a button with what was typed inside it."
+  ]
+}

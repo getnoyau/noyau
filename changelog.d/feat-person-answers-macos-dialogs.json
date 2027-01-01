@@ -1,0 +1,6 @@
+{
+  "kind": "minor",
+  "en": [
+    "On a Mac, you can now answer a permission window of macOS from the live screen with your own click. Agents still cannot, and password or Touch ID windows are answered on the computer."
+  ]
+}

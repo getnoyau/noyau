@@ -12,7 +12,7 @@ readline.createInterface({ input: process.stdin }).on("line", (line) => {
   const request = JSON.parse(line);
   if (process.env.FAKE_LOG) fs.appendFileSync(process.env.FAKE_LOG, `${line}\n`);
   const reply = (result, bytes) => out({ id: request.id, ok: true, result }, bytes);
-  if (process.env.FAKE_UNREADABLE && ["locked", "passwordFocused", "windows"].includes(request.cmd)) return out({ id: request.id, ok: false, error: "The state could not be read.", code: "unreadable" });
+  if (process.env.FAKE_UNREADABLE && ["locked", "passwordFocused", "focusedField", "windows"].includes(request.cmd)) return out({ id: request.id, ok: false, error: "The state could not be read.", code: "unreadable" });
   switch (request.cmd) {
     // The file says how the screen is: "open", "asleep", "locked", or "gone" for a helper that stops when asked.
     case "locked": {
@@ -39,6 +39,7 @@ readline.createInterface({ input: process.stdin }).on("line", (line) => {
       ? out({ id: request.id, ok: false, error: "Unknown key.", code: "bad-request" })
       : reply(true);
     case "settingsPanel": return reply(request.window === 5 ? { isSettings: true, panel: "com.apple.Wi-Fi-Settings.extension" } : request.window === 6 ? { isSettings: true } : { isSettings: false });
+    case "focusedField": return reply({ kind: "line", sites: ["https://pay.example", "https://shop.example"] });
     case "fieldValue": return reply("typed text");
     case "emitInput": out({ event: "input", kind: "stop" }); return reply(true);
     default: return reply(true);

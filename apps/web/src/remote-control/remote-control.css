@@ -13,5 +13,7 @@
 .ny-remote-form label { font-size: var(--ny-text-xs); color: var(--ny-text-muted); }
 .ny-remote-links { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--ny-space-2); }
 .ny-remote-links a, .ny-remote-links button { display: inline-flex; align-items: center; min-height: var(--ny-control-lg); padding: 0; border: 0; background: none; font: inherit; color: var(--ny-accent); cursor: pointer; text-decoration: none; }
+.ny-remote-window { padding-bottom: var(--ny-space-4); margin-bottom: var(--ny-space-4); border-bottom: 1px solid var(--ny-border-subtle); }
 .ny-remote-error { margin: var(--ny-space-2) 0 0; font-size: var(--ny-text-sm); color: var(--red); }
 @media (pointer: coarse) { .ny-remote-address code, .ny-remote-form input, .ny-remote-address .ny-btn, .ny-remote-form .ny-btn { height: 2.75rem; min-height: var(--ny-control-touch); } .ny-remote-links a, .ny-remote-links button { min-height: var(--ny-control-touch); } }
+.ny-remote-switch { display: flex; align-items: center; justify-content: space-between; gap: var(--ny-space-3); min-height: 2.75rem; }

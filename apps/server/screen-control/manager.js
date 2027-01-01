@@ -49,6 +49,8 @@ const MAX_HISTORY = 100;
 export const NEEDS_ENABLE = "Screen control is off. The founder must turn it on: the Noyau client asks them for you and waits; do not work around it.";
 const pause = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
 
+const REAL_INPUT = ["move", "button", "wheel", "press", "type", "paste", "openApp"];
+const AGENT_INPUT_QUIET_MS = 3000;
 export class ScreenControl {
   // isEnabled(sessionId): the owner turned screen control on for this agent; pauses: who the owner stopped (pause.js),
   // whose set() applies at once, before its promise settles (the write to disk); onStopped(sessionId): a Stop happened;
@@ -70,7 +72,7 @@ export class ScreenControl {
       return found;
     };
     this.alerted = new Set();
-    Object.assign(this, { isAgentGone, isAgentWorking, tidyPacing, tidyWaitMs, tidyStopMs, tidying: new Set(), tidiedAtMs: -Infinity, forgotAtMs: -Infinity, toldGoneAtMs: -Infinity, ledger: new AgentWindows({ file: path.join(this.root, "windows.json"), now }) });
+    Object.assign(this, { isAgentGone, isAgentWorking, tidyPacing, tidyWaitMs, tidyStopMs, tidying: new Set(), tidiedAtMs: -Infinity, forgotAtMs: -Infinity, toldGoneAtMs: -Infinity, agentInputAtMs: -Infinity, ledger: new AgentWindows({ file: path.join(this.root, "windows.json"), now }) });
     // Agents whose old summary is getting its date now.
     this.dating = new Set();
     // Pauses the disk refused: they hold in memory, and the person is told until they are saved.
@@ -455,6 +457,14 @@ export class ScreenControl {
     return [...this.sessions.values()].find((session) => session.sessionId !== sessionId && isKept(session)) || null;
   }
 
+  // The owner watches and drives this computer from the page: an agent on the screen is stopped, none takes it meanwhile.
+  async takeForOwner() {
+    this.isOwnerDriving = true;
+    await Promise.all([...new Set([...this.sessions.keys(), this.opening?.sessionId].filter(Boolean))].map((id) => this.stop(id)));
+  }
+
+  giveBackFromOwner() { this.isOwnerDriving = false; }
+
   // The agent on the screen waits for an answer that does not come, and this one would get the screen: that card ends now. In one
   // step with taking the screen, so that an answer comes either before, and counts, or after, and is refused.
   endUnanswered(sessionId) {
@@ -526,6 +536,7 @@ export class ScreenControl {
   async acquire(sessionId, { isActing = false } = {}) {
     if (this.tidying.size && !await this.afterTidying()) throw httpError(SCREEN_BUSY, 409);
     this.assertEnabled(sessionId);
+    if (this.isOwnerDriving) throw httpError("The owner is controlling this computer from Noyau. Wait until they leave, then try again.", 409);
     this.endLatePlan(sessionId);
     if (isActing) this.assertPlanned(sessionId);
     const existing = this.sessions.get(sessionId);
@@ -545,21 +556,50 @@ export class ScreenControl {
     return this.opening.promise;
   }
 
+  // Real input that is not the person's: what reaches the driver while they are not the one driving, and pages opened for an agent.
+  stampAgentInput() { this.agentInputAtMs = this.now(); }
+
+  markAgentInput(session) {
+    const { driver } = session;
+    for (const name of REAL_INPUT) {
+      const send = driver?.[name];
+      if (!send) continue;
+      driver[name] = async (...args) => {
+        const isPersons = session.controller === "user";
+        if (!isPersons) this.stampAgentInput();
+        try { return await send.apply(driver, args); } finally { if (!isPersons) this.stampAgentInput(); }
+      };
+    }
+    return session;
+  }
+
+  // Why a click of the person may not count as theirs, so that it cannot answer a window of macOS; null when it does.
+  // An agent that clicks in a browser signed in to Noyau sends a "person's" click right after its own real one.
+  personClickRefusal(sessionId) {
+    const chromeHolder = this.chromeHolder();
+    if (this.busyWith(sessionId) || (chromeHolder && chromeHolder !== sessionId) || (this.opening && this.opening.sessionId !== sessionId)) return "busy";
+    if (this.tidying.size || this.now() - this.agentInputAtMs < AGENT_INPUT_QUIET_MS) return "later";
+    return null;
+  }
+
   newSession(sessionId, driver, { isLogged = () => true, onStop = () => {} } = {}) {
-    return new ScreenSession({
+    return this.markAgentInput(new ScreenSession({
       sessionId, driver, now: this.now, mode: this.modeOf(sessionId), getMode: () => this.modeOf(sessionId), getGrant: () => this.grantOf(sessionId),
       onUnasked: (kind) => { void this.grants.add(sessionId, kind, this.now()).catch((error) => console.warn(`[screen-control] unasked action of ${sessionId} not counted: ${error.message}`)); },
       onMode: (mode) => { this.modes.set(sessionId, mode); this.saveMode(sessionId, mode); },
       onStop: () => { onStop(); void this.stop(sessionId); },
       onKept: () => this.onKept?.(sessionId),
       onActionStopped: () => this.onActionStopped(sessionId),
-      openPage: this.openPage && ((url, browser, options) => this.openPage(sessionId, url, browser, options)),
+      openPage: this.openPage && (async (url, browser, options) => {
+        this.stampAgentInput();
+        try { return await this.openPage(sessionId, url, browser, options); } finally { this.stampAgentInput(); }
+      }),
       browserOfPage: this.browserOfPage && ((url) => this.browserOfPage(sessionId, url)),
       cardOfWrite: (action) => this.cardOfWrite(sessionId, action),
       postOf: this.postOf,
       refuseWindow: this.refuseWindow && ((targets, action) => this.refuseWindow(sessionId, targets, action)),
       onStep: ({ atMs: _atMs, actor, action, ...details }) => { if (isLogged()) void this.logOf(sessionId).record({ actorId: actor, action, details }); },
-    });
+    }));
   }
 
   async open(sessionId) {

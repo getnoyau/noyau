@@ -614,7 +614,7 @@ export class ScreenSession {
 
   // One action at a time, in order; "turn" makes a running one stop as soon as the screen changes hands.
   // recheck: the caller's own refusal, asked again once the 3 s of the announcement are over and after each Enter of a text.
-  act(actor, action, { recheck = null } = {}) {
+  act(actor, action, { recheck = null, isByPerson = false } = {}) {
     if (actor === "user") this.lastInputAtMs = this.now();
     if (actor === "agent" && this.task.isNext(action)) return this.task.run({ recheck });
     const running = { turn: null, isStarted: false };
@@ -654,7 +654,8 @@ export class ScreenSession {
         running.isStarted = true;
         const navigates = actor === "agent" && (action?.type === "click" || (action?.type === "press" && action.key === "Enter"));
         const from = navigates ? await this.noted("entryInFront") : null;
-        const detail = await this.perform(actor, action || {}, check, { ...verdict, recheck });
+        // Of this action alone, never of its body: an agent's action cannot carry it.
+        const detail = await this.perform(actor, action || {}, check, { ...verdict, recheck, isByPerson: actor === "user" && isByPerson === true });
         if (from) await this.noted("followed", from, action);
         if (actor === "agent" && isWriting(action)) await this.noted("typed", this.cardOfWrite?.(action) || null);
         const effect = actor === "agent" && NO_EFFECT[action?.type] && !action.skipsEffect ? await this.effectOf(action.type, check) : null;
@@ -750,7 +751,7 @@ export class ScreenSession {
     }
   }
 
-  async perform(actor, action, check, { isForEnter = false, recheck = null } = {}) {
+  async perform(actor, action, check, { isForEnter = false, recheck = null, isByPerson = false } = {}) {
     const view = actor === "agent" ? scaledSize(this.screen) : { ...this.screen, scale: 1 };
     const at = (point) => toScreenPoint(point, this.screen, view);
     const rounded = (point) => ({ x: Math.round(Number(point.x)), y: Math.round(Number(point.y)) });
@@ -766,7 +767,7 @@ export class ScreenSession {
       for (let index = 0; index < count; index += 1) {
         check();
         this.lastPressAtMs = performance.now();
-        await this.driver.button(button, true);
+        await this.driver.button(button, true, { isByPerson });
         await this.driver.button(button, false);
         if (index < count - 1) await pause(CLICK_SETTLE_MS);
       }
@@ -784,7 +785,7 @@ export class ScreenSession {
       await this.driver.move(at(action));
       if (phase === "down") {
         await pause(CLICK_SETTLE_MS);
-        await this.driver.button("left", true);
+        await this.driver.button("left", true, { isByPerson });
         this.heldPointer = { from: rounded(action) };
         return { silent: true };
       }
@@ -799,7 +800,7 @@ export class ScreenSession {
       await pause(CLICK_SETTLE_MS);
       await this.rememberScreen(actor, action);
       check();
-      await this.drag(at(action.from || {}), at(action.to || {}), check);
+      await this.drag(at(action.from || {}), at(action.to || {}), check, { isByPerson });
       return { action: "drag", fields: { ...rounded(action.from), toX: rounded(action.to).x, toY: rounded(action.to).y } };
     }
     if (type === "type") {
@@ -1165,11 +1166,11 @@ export class ScreenSession {
     throw httpError(PASSWORD_FIELD, 403);
   }
 
-  async drag(from, to, check) {
+  async drag(from, to, check, { isByPerson = false } = {}) {
     await this.driver.move(from);
     await pause(CLICK_SETTLE_MS);
     check();
-    await this.driver.button("left", true);
+    await this.driver.button("left", true, { isByPerson });
     for (let index = 1; index <= DRAG_STEPS; index += 1) {
       check();
       await this.driver.move({ x: Math.round(from.x + (to.x - from.x) * index / DRAG_STEPS), y: Math.round(from.y + (to.y - from.y) * index / DRAG_STEPS) });

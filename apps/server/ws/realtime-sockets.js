@@ -92,6 +92,7 @@ export function createRealtimeSockets({
   liveConnections,
   nativeWebSocketTickets,
   noteRefusedHost,
+  onRemoteScreen = null,
   isProbeAllowed = () => true,
   noyauHome,
   primaryProfileId,
@@ -130,6 +131,8 @@ export function createRealtimeSockets({
   const sessionChangeSockets = new WebSocketServer({ noServer: true, maxPayload: SMALL_WS_MAX_PAYLOAD_BYTES });
   const voiceSockets = new WebSocketServer({ noServer: true, maxPayload: VOICE_MAX_PAYLOAD_BYTES });
   const probeSockets = new WebSocketServer({ noServer: true, maxPayload: SMALL_WS_MAX_PAYLOAD_BYTES });
+  // Room for a pasted text of the screen's page.
+  const remoteScreenSockets = new WebSocketServer({ noServer: true, maxPayload: 1024 * 1024 });
 
   const sessionChanges = new SessionChangeHub({
     active: (profileId) => profileService.isActive(profileId),
@@ -165,6 +168,7 @@ export function createRealtimeSockets({
   startHeartbeat(sessionChangeSockets);
   startHeartbeat(sockets);
   startHeartbeat(voiceSockets);
+  startHeartbeat(remoteScreenSockets);
 
   // Browser microphone stream: client streams audio, Noyau host transcribes.
   voiceSockets.on("connection", (websocket, request) => {
@@ -290,6 +294,23 @@ export function createRealtimeSockets({
     const profile = resolved && profileService.isActive(resolved.id) ? resolved : null;
     const profileMatches = Boolean(profile) && (!requestedProfileId || requestedProfileId === profile.id);
     const validOrigin = nativeTicket || sameWebSocketOrigin({ origin: request.headers.origin, host: request.headers.host, secure });
+
+    // The computer's own screen: the owner signed in from a page, never an agent or an API token.
+    if (url.pathname === "/ws/remote-screen" && onRemoteScreen) {
+      // Not through the relay: it could see the screen and the keys of a plain browser.
+      if (!(!relayed && secure && validOrigin && verified && !request.agentSessionId && !request.apiTokenId && profileMatches && profile.id === primaryProfileId)) {
+        refuseUpgrade(socket);
+        return;
+      }
+      request.profileId = profile.id;
+      remoteScreenSockets.handleUpgrade(request, socket, head, (websocket) => {
+        guardSocket(websocket, "remote screen");
+        trackSocket(websocket, request);
+        answerPings(websocket);
+        onRemoteScreen(websocket, request);
+      });
+      return;
+    }
 
     if (url.pathname === "/ws/voice") {
       if (!(secure && validOrigin && verified && !request.agentSessionId && profileMatches)) {
