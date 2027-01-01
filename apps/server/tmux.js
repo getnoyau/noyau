@@ -1268,10 +1268,11 @@ export class TmuxController {
   // followed without them.
   // isAnswered: the sender no longer waits, so an error would reach nobody: the message stays, or its loss is reported.
   /** @param {string} id @param {unknown} text @param {{ durable?: boolean, awaitArrival?: boolean, isAnswered?: (() => boolean) | null, sender?: { profileId?: string | null, sessionId?: string | null } | null, force?: boolean, steer?: boolean, byPerson?: boolean }} [options] */
-  async submit(id, text, { durable = false, awaitArrival = false, isAnswered = null, sender = null, ...options } = {}) {
+  async submit(id, text, { durable = false, awaitArrival = false, isAnswered = null, sender = null, onSaved = null, ...options } = {}) {
     const data = String(text || "").trim().slice(0, MAX_MESSAGE_CHARS);
     const item = durable && this.outbox && this.store?.get(id)?.assistant !== "shell" ? this.outbox.add(id, data, sender) : null;
     try {
+      if (item && onSaved) { await this.outbox.saved(); await onSaved(); }
       const outcome = await this.submitAnywhere(id, data, item ? { ...options, onEnter: () => this.outbox.entered(item) } : options);
       this.outbox?.release(item);
       if (!item) return outcome;

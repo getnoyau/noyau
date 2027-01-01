@@ -7429,7 +7429,6 @@
   "terminal.itemRemovedAgentTokensPer": "{0} Element für diesen Agent entfernt · ~{1} Tokens pro Runde{2}.",
   "terminal.itemsRemovedAgentTokensPer": "{0} Elemente für diesen Agent entfernt · ~{1} Tokens pro Runde{2}.",
   "terminal.leftArrow": "Pfeil links",
-  "terminal.liveNeedsNewerApp": "Diese Android-App kann keine Live-Verbindung zu diesem Computer halten. Aktualisiere die App oder verbinde dich über Noyau Connect.",
   "terminal.locked": "{0} gesperrt",
   "terminal.messageAnotherAgentPendingWill": "Eine Nachricht eines anderen Agenten wartet: sie wird gesendet, sobald du deinen Prompt abschickst",
   "terminal.moreActionsCurlyApostrophe": "Weitere Aktionen",

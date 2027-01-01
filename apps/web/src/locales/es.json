@@ -7429,7 +7429,6 @@
   "terminal.itemRemovedAgentTokensPer": "{0} elemento retirado para este agente · ~{1} tokens por turno{2}.",
   "terminal.itemsRemovedAgentTokensPer": "{0} elementos retirados para este agente · ~{1} tokens por turno{2}.",
   "terminal.leftArrow": "Flecha izquierda",
-  "terminal.liveNeedsNewerApp": "Esta aplicación de Android no puede mantener una conexión en directo con este ordenador. Actualiza la aplicación o usa Noyau Connect.",
   "terminal.locked": "{0} bloqueado",
   "terminal.messageAnotherAgentPendingWill": "Hay un mensaje de otro agente en espera: saldrá en cuanto envíes tu prompt",
   "terminal.moreActionsCurlyApostrophe": "Más acciones",

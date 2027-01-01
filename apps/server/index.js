@@ -7,6 +7,7 @@ import { setHostExecPolicy } from "./host-exec-guard.js";
 import { httpErrorStatus, logHttpError, publicError, publicErrorMessage } from "./http-error.js";
 import { errorKeys } from "./error-keys.js";
 import { NotQuestionsStore } from "./not-questions.js";
+import { SubmitIds } from "./submit-ids.js";
 import { PromptTriage } from "./todos/prompt-triage.js";
 import { createLocalTlsServer, ensureLocalTls, refreshLocalTls } from "./local-tls.js";
 import { DevicePresence } from "./device-presence.js";
@@ -4027,7 +4028,8 @@ function browserAskOf(id) {
 }
 const conversationService = new ConversationService({ permissionWaits, browserAsk: browserAskOf, CONTEXT_TRANSITION_MAX_MS, agentMap, autonomousAgents, dataDir, handover, mcpSignInPending, personalClaude, projectVisible, projects, promptWatcher, providerState, recoverExpiredClaude: (id) => claudeSignInRecovery.recoverExpired(id), restartHelpsClaude: (id) => claudeSignInRecovery.restartHelps(id), store, subagentReader, tmux, usage });
 const buildSessionsResponse = createSessionsView({ adminDisabledEngines, engineUpdates, hostQuotas: (profileId, codexState) => quotaSwitchService.hostQuotas(profileId, codexState), installedAssistants, logoUrl, missionOf: async (profileId, session, metadata) => (projectVisible(profileId, session.projectId) ? trackingService.missionOf(session.projectId, [metadata.agentId, session.id]).catch(() => null) : null), primaryProfileId, profileService, projects, promptWatcher, providerState, screenControlEnabled, sessionVisible, sessionWritable, store, subagentReader, subscriptions, threadPins, tmux, usage });
-app.use(sessionRoutes({ reviveAgent, FULL_ACCESS_REFUSAL, assertDirectoryAllowed, assertProfileLimits, assertSessionOwned, assertSessionWritable, buildSessionsResponse, conversationService, dataDir, engineEntry, heavyReads, installedAssistants, agentStop, localLlm, logoUrl, profileService, projectImages, projectLogos, projectSetup, projectVisible, projectWritable, projects, refusal, scratchDirectory, sessionHandover, sessionOwned, sessionVisible, signInScreen, store, taskLifecycle, ticketToStart, tmux, usage, workspaceRoot }));
+const submitIds = new SubmitIds({ file: path.join(dataDir, "submitted-ids.json") });
+app.use(sessionRoutes({ reviveAgent, FULL_ACCESS_REFUSAL, assertDirectoryAllowed, assertProfileLimits, assertSessionOwned, assertSessionWritable, buildSessionsResponse, conversationService, dataDir, engineEntry, heavyReads, installedAssistants, agentStop, localLlm, logoUrl, profileService, projectImages, projectLogos, projectSetup, projectVisible, projectWritable, projects, refusal, scratchDirectory, sessionHandover, sessionOwned, sessionVisible, signInScreen, submitIds, store, taskLifecycle, ticketToStart, tmux, usage, workspaceRoot }));
 
 // One person's "not a question" choices: the primary keeps the legacy file, others their profile folder.
 const notQuestionStores = new Map();
@@ -4686,7 +4688,7 @@ const realtimeSockets = createRealtimeSockets({
   heavyReads, hostAllowed, inputGate, instanceId, isProbeAllowed, listModules, liveConnections, nativeWebSocketTickets, noteRefusedHost, noyauHome,
   primaryProfileId, profileService, profileUploadDir, projectOrderStore, promptTriage, promptWatcher,
   recordContextMarker, runnerHub, scopedProjects, sendLedger, serverConfig, sessionVisible, sessionWritable,
-  messageOutbox, setAgentState, signInScreen, skillsManager, snapshotSessionTurn, store, terminalClients, terminalPtys,
+  messageOutbox, setAgentState, signInScreen, submitIds, skillsManager, snapshotSessionTurn, store, terminalClients, terminalPtys,
   textOnScreen, tmux, uploadsDir, voiceEvents, voiceHolder, voiceService, workspaceRoot,
 });
 const { sockets, voiceSockets, sessionChangeSockets } = realtimeSockets;

@@ -68,10 +68,9 @@ const refusedByPlugin = new Set();
 if (iosCarriesAppSockets()) nativeSocket.capabilities().then((answer) => { bundledHome = answer?.home ?? null; }).catch(() => {});
 const isPinned = (url) => { try { return Boolean(knownServer(new URL(String(url).replace(/^ws/, "http")).origin)?.pin); } catch { return false; } };
 const needsNativeSocket = (url) => usesNativeSocket(url, { platform: Capacitor.getPlatform(), hasAndroidSocket: hasAndroidSocket(), iosCarriesAppSockets: iosCarriesAppSockets(), pinned: isPinned(url), bundledHome, refused: refusedByPlugin.has(originOf(url)) });
-// An Android app from before that socket, on a pinned computer: its live link can never open.
-export function liveLinkNeedsNewApp() {
-  return isNative && Capacitor.getPlatform() === "android" && !hasAndroidSocket() && !isHomeServer(nativeServer()) && isPinned(nativeServer());
-}
+// An Android app from before that socket: its live link may never open (a computer paired by its key), so messages
+// then go by HTTP.
+export const lacksAppSockets = () => isNative && Capacitor.getPlatform() === "android" && !hasAndroidSocket();
 function deviceSocket(url) {
   if (!isNative || demoActive() || !needsNativeSocket(url)) return new WebSocket(url);
   return createPinnedSocket(url, { plugin: nativeSocket, id: crypto.randomUUID(), states: WebSocket, onRefused: () => refusedByPlugin.add(originOf(url)) });

@@ -123,7 +123,7 @@ function rememberDismissedSecret(id) {
 }
 const COMPOSER_PILLS = new Set(["engine", "permissions"]);
 
-export function AgentConversation({ session, connected, onLinkLost, api, dictating = false, quotaAlternatives = [], onQuotaMigrate, engineCards = [], onSubmit, onForceSubmit, onAutoUnstick, onTerminal, onOpenChanges, agents = [], renderAgentIcon, onTagTodo, onCreateNote, onDictation, insertRequest, onInsertConsumed, draftStore, held = 0, queued = 0, onClear, gitRepo = false, onOpenTodoRef, workbenchSlots = EMPTY_ARRAY, project = null, contextPercent = null, contextPanel = null, onSidePanelChange, branch = null, changeCount = 0, contextControl = null, variant = "page" }) {
+export function AgentConversation({ session, connected, onLinkLost, api, dictating = false, quotaAlternatives = [], onQuotaMigrate, engineCards = [], onSubmit, onForceSubmit, onAutoUnstick, onTerminal, onOpenChanges, agents = [], renderAgentIcon, onTagTodo, onCreateNote, onDictation, insertRequest, onInsertConsumed, draftStore, held = 0, queued = 0, onClear, gitRepo = false, onOpenTodoRef, workbenchSlots = EMPTY_ARRAY, project = null, contextPercent = null, contextPanel = null, onSidePanelChange, branch = null, changeCount = 0, contextControl = null, variant = "page", postMessage = null }) {
   // "cell": one tile of the Multichat grid, without the side panel.
   const cell = variant === "cell";
   const [accountSwitch, setAccountSwitch] = useState({ busy: false, error: "" });
@@ -138,6 +138,10 @@ export function AgentConversation({ session, connected, onLinkLost, api, dictati
   const [attachments, setAttachments] = useState([]);
   const [annotatingIndex, setAnnotatingIndex] = useState(null);
   const [queue, setQueue] = useState([]);
+  // postMessage stands in for the live link where it cannot open (terminal-view.jsx).
+  const canSend = connected || Boolean(postMessage);
+  const [isPosting, setPosting] = useState(false);
+  const refusedSend = useRef(null);
   const [queuePaused, setQueuePaused] = useState(false);
   const [markdownPreview, setMarkdownPreview] = useState(false);
   const [visibleTools, setVisibleTools] = useState(() => readComposerTools());
@@ -322,7 +326,7 @@ export function AgentConversation({ session, connected, onLinkLost, api, dictati
     }
   }
 
-  function registerPendingPrompt(rawText, { steer = false } = {}) {
+  function registerPendingPrompt(rawText, { steer = false, delivered = false } = {}) {
     feed.setPaneQuotaExhausted(false);
     feed.setMcpSignIn(false);
     setStopConfirmed(false);
@@ -341,7 +345,13 @@ export function AgentConversation({ session, connected, onLinkLost, api, dictati
       ...(rawText !== text ? { sent: rawText } : {}),
     };
     feed.setPendingMessages((old) => keepPending(session.id, [...old, { ...newMsg, existingCount: existingCount + old.filter((item) => item.text?.trim() === text.trim()).length }]));
-    onSubmit(rawText, newMsg.id, { steer });
+    if (!delivered && !connected && postMessage) {
+      postMessage(rawText, newMsg.id, { steer }).catch((error) => {
+        feed.setPendingMessages((old) => keepPending(session.id, old.filter((item) => item.id !== newMsg.id)));
+        setSubmitError(error.message);
+        if (!store.get(session.id)?.draft) updateDraft(rawText);
+      });
+    } else if (!delivered) onSubmit(rawText, newMsg.id, { steer });
     scrollToBottom(false);
     requestAnimationFrame(() => {
       scrollToBottom(false);
@@ -603,14 +613,14 @@ export function AgentConversation({ session, connected, onLinkLost, api, dictati
 
   // Automatically drain queued messages as soon as the agent becomes idle.
   useEffect(() => {
-    if (!queuePaused && !["working", "limited"].includes(session.agentStatus?.state) && !session.agentStatus?.blocked && connected && queue.length > 0 && !feed.pendingMessages.length && !drainingRef.current) {
+    if (!queuePaused && !["working", "limited"].includes(session.agentStatus?.state) && !session.agentStatus?.blocked && canSend && queue.length > 0 && !feed.pendingMessages.length && !drainingRef.current) {
       drainingRef.current = true;
       const nextItem = queue[0];
       updateQueue((old) => old.slice(1));
       registerPendingPrompt(nextItem.text);
       setTimeout(() => { drainingRef.current = false; setQueueTick((tick) => tick + 1); }, 1200);
     }
-  }, [queuePaused, session.agentStatus?.state, session.agentStatus?.blocked, connected, queue.length, onSubmit, feed.messages, feed.pendingMessages.length, queueTick]);
+  }, [queuePaused, session.agentStatus?.state, session.agentStatus?.blocked, canSend, queue.length, onSubmit, feed.messages, feed.pendingMessages.length, queueTick]);
 
   // Tag & slash autocomplete.
   const tag = tagCaret === null ? null : tagAtCaret(draft, tagCaret);
@@ -824,6 +834,36 @@ export function AgentConversation({ session, connected, onLinkLost, api, dictati
     requestAnimationFrame(() => input.current?.focus());
   }
 
+  // The words stay in the field until the server has them.
+  async function sendByPost(text, { command = "" } = {}) {
+    const sessionId = session.id;
+    const sentDraft = draft;
+    // Retried with the same words: if the server took them before its answer was lost, they are not typed again.
+    const last = refusedSend.current;
+    const id = last?.sessionId === sessionId && last.text === text ? last.id : `pending-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    setPosting(true);
+    setSubmitError("");
+    try {
+      await postMessage(text, id, { steer: agentBusy });
+    } catch (error) {
+      refusedSend.current = { sessionId, text, id };
+      if (shownSession.current === sessionId) setSubmitError(error.message);
+      return;
+    } finally {
+      setPosting(false);
+    }
+    refusedSend.current = null;
+    const saved = store.get(sessionId) || {};
+    if (shownSession.current !== sessionId) { if (saved.draft === sentDraft) store.set(sessionId, { ...saved, draft: "", attachments: [] }); return; }
+    if (command) setCommandNotice(command);
+    else registerPendingPrompt(text, { delivered: true });
+    setMarkdownPreview(false);
+    setDelegating(false);
+    setReplyTo(null);
+    if (saved.draft === sentDraft) updateDraft("");
+    updateAttachments([]);
+  }
+
   function send(event) {
     event?.preventDefault?.();
     const attachmentText = attachments.map((file) => tr("common.attachedFile", file.path)).join("\n");
@@ -832,8 +872,9 @@ export function AgentConversation({ session, connected, onLinkLost, api, dictati
     const quoted = replyTo && request ? quoteReply(replyTo, request) : request;
     const planned = planFirst && !delegating && quoted ? planRequest(quoted) : quoted;
     const text = delegating && quoted ? delegateMessage(quoted) : planned;
-    if (!text || text.length > COMPOSER_LIMIT || !connected || uploading) return;
+    if (!text || text.length > COMPOSER_LIMIT || !canSend || isPosting || uploading) return;
     if (isSlashCommand(draft) && !attachments.length && slashCommandsFor.length) {
+      if (!connected) { void sendByPost(draft.trim(), { command: draft.trim().split(/\s/)[0] }); return; }
       setSubmitError("");
       setReplyTo(null);
       setDelegating(false);
@@ -848,6 +889,7 @@ export function AgentConversation({ session, connected, onLinkLost, api, dictati
       updateDraft("");
       return;
     }
+    if (!connected) { void sendByPost(text); return; }
     input.current?.blur();
     setMarkdownPreview(false);
     setSubmitError("");
@@ -986,10 +1028,12 @@ export function AgentConversation({ session, connected, onLinkLost, api, dictati
     setLeftRunning(0);
     try { setLeftRunning((await stopAgentWork(api, session.id, { background: true }))?.background || 0); } catch (error) { setSubmitError(error.message); }
   };
-  const handleForceSend = (msg) => { if (!msg?.id || forcedIds.has(msg.id)) return; setForcedIds((prev) => new Set([...prev, msg.id])); onForceSubmit?.(msg.sent || msg.text); };
+  // Typing Enter or Escape for a waiting message needs the live link.
+  const needsLiveLink = !connected && Boolean(postMessage);
+  const handleForceSend = (msg) => { if (needsLiveLink) { setSubmitError(tr("terminal.needsLiveLink")); return; } if (!msg?.id || forcedIds.has(msg.id)) return; setForcedIds((prev) => new Set([...prev, msg.id])); onForceSubmit?.(msg.sent || msg.text); };
   const replyToQuestion = (question) => { setReplyTo(question); if (window.innerWidth <= 800) setTimelineOpen(false); input.current?.focus(); };
-  const answerQuestion = (question, answer) => { if (!connected) return; stick.current = true; registerPendingPrompt(quoteReply(question, answer)); };
-  const approvePlan = () => { if (!connected) return; stick.current = true; registerPendingPrompt(PLAN_APPROVED); };
+  const answerQuestion = (question, answer) => { if (!canSend) return; stick.current = true; registerPendingPrompt(quoteReply(question, answer)); };
+  const approvePlan = () => { if (!canSend) return; stick.current = true; registerPendingPrompt(PLAN_APPROVED); };
   const [dismissedSecrets, setDismissedSecrets] = useState(readDismissedSecrets);
   const activeSecretRequest = feed.secretRequest && !dismissedSecrets.includes(feed.secretRequest.id) ? feed.secretRequest : null;
   const googleApprovals = useGoogleApprovals(api, session.id, { enabled: session.canEdit !== false });
@@ -998,7 +1042,7 @@ export function AgentConversation({ session, connected, onLinkLost, api, dictati
   const dismissSecret = (id) => { if (id) setDismissedSecrets(rememberDismissedSecret(id)); };
   const handleSecretSaved = (prompt, id) => {
     dismissSecret(id);
-    if (connected && prompt) { stick.current = true; registerPendingPrompt(prompt); }
+    if (canSend && prompt) { stick.current = true; registerPendingPrompt(prompt); }
   };
   const { togglePin, pinNotice } = usePinnedMessages({
     session, api, feed, messages: displayMessages, scrollRef: scroll, stickRef: stick,
@@ -1061,7 +1105,7 @@ export function AgentConversation({ session, connected, onLinkLost, api, dictati
       message={message}
       session={session}
       api={api}
-      connected={connected}
+      connected={canSend}
       activity={feed.activity}
       lostSinceMs={feed.lostSinceMs}
       waitingCallId={waitingCallId}
@@ -1103,7 +1147,7 @@ export function AgentConversation({ session, connected, onLinkLost, api, dictati
       onTogglePin={session.canEdit !== false ? stableActions.togglePin : null}
     />
   )), [
-    feedMessages, session, api, connected, agentBusy, feed.activity, feed.lostSinceMs, waitingCallId, findOpen,
+    feedMessages, session, api, connected, canSend, agentBusy, feed.activity, feed.lostSinceMs, waitingCallId, findOpen,
     isWorkingOnLastMsg, lastUserMsgIndex, skillAnchorMap, streamingId, rewindCut,
     rewinding, side.focusedExchange, sidePane, timelineOpen, projectId, side.projectFiles,
     messageFiles, side.todoRefs, side.questionsByMessage, forcedIds, lastPendingId,
@@ -1232,8 +1276,8 @@ export function AgentConversation({ session, connected, onLinkLost, api, dictati
           <ConversationStatusBanners
             session={session}
             api={api}
-            connected={connected}
-            isLinkLost={isLinkLost || !connected}
+            connected={canSend}
+            isLinkLost={isLinkLost || !canSend}
             quotaExhausted={quotaExhausted}
             paneQuotaDetail={feed.paneQuotaDetail}
             quotaBack={quotaBack}
@@ -1322,7 +1366,7 @@ export function AgentConversation({ session, connected, onLinkLost, api, dictati
           </details>
         )}
         {held > 0 && <div className="agent-chat-held-notice"><AppIcon name="chat" size={14} /> {held} {tr(held > 1 ? "messages" : "message")}{" "}{tr("agent.pendingInterAgent")}</div>}
-        {(session.canEdit !== false || session.canDrive) && <UnstickBar sessionId={session.id} pending={feed.pendingMessages} queued={queued} working={session.agentStatus?.state === "working"} onUnstick={(text) => onForceSubmit?.(text)} onAutoUnstick={onAutoUnstick} />}
+        {(session.canEdit !== false || session.canDrive) && !needsLiveLink && <UnstickBar sessionId={session.id} pending={feed.pendingMessages} queued={queued} working={session.agentStatus?.state === "working"} onUnstick={(text) => onForceSubmit?.(text)} onAutoUnstick={onAutoUnstick} />}
         {queued > 0 && <div className="agent-chat-held-notice"><AppIcon name="refresh" size={14} /> {queued} {tr(queued > 1 ? "messages" : "message")}{" "}{tr("agent.waitingSent")}</div>}
         {session.agentStatus?.launchError && <LaunchErrorCard session={session} api={api} engines={engineCards} onEngineSwitch={onQuotaMigrate} />}
         {leftRunning > 0 && <div className="agent-chat-held-notice agent-chat-unstick" role="status"><AppIcon name="terminal" size={14}/><span>{tr(leftRunning > 1 ? "conversation.commandsLeftRunning" : "conversation.commandLeftRunning", leftRunning)}</span><button type="button" className="agent-chat-unstick-btn" onClick={stopLeftRunning}><span>{tr("conversation.stopCommands")}</span></button></div>}
@@ -1544,14 +1588,14 @@ export function AgentConversation({ session, connected, onLinkLost, api, dictati
             {draft.length > COMPOSER_LIMIT * 0.8 && <span className={`agent-chat-counter${draft.length >= COMPOSER_LIMIT ? " full" : ""}`} aria-live="polite" title={tr("agent.pastPasteTextWillAttached")}>{tr("agent.characters2", draft.length.toLocaleString(LOCALE), COMPOSER_LIMIT.toLocaleString(LOCALE))}</span>}
             {!isLine && contextControl}
             {roundStop && <button type="button" className="agent-chat-stop-round" aria-label={tr("common.stopReply")} title={tr("common.stopReply")} disabled={stopping} onClick={stopAgent}><i aria-hidden="true" /></button>}
-            <button className="agent-chat-send" type="submit" aria-label={tr("common.send")} title={isLine ? tr("agent.enterSendShiftEnterNew") : tr("common.send")} onPointerDown={(event) => { event.preventDefault(); }} onTouchStart={(event) => { const touch = event.changedTouches[0]; sendTouch.current = touch ? { x: touch.clientX, y: touch.clientY } : null; }} onTouchCancel={() => { sendTouch.current = null; }} onTouchEnd={(event) => { const start = sendTouch.current; const touch = event.changedTouches[0]; sendTouch.current = null; if (!start || !touch || Math.abs(touch.clientX - start.x) > 12 || Math.abs(touch.clientY - start.y) > 12 || event.currentTarget.disabled) return; event.preventDefault(); send(); }} disabled={!connected || uploading || (!draft.trim() && !attachments.length)}><AppIcon name="arrowUp" size={19} /></button>
+            <button className="agent-chat-send" type="submit" aria-label={tr("common.send")} title={isLine ? tr("agent.enterSendShiftEnterNew") : tr("common.send")} onPointerDown={(event) => { event.preventDefault(); }} onTouchStart={(event) => { const touch = event.changedTouches[0]; sendTouch.current = touch ? { x: touch.clientX, y: touch.clientY } : null; }} onTouchCancel={() => { sendTouch.current = null; }} onTouchEnd={(event) => { const start = sendTouch.current; const touch = event.changedTouches[0]; sendTouch.current = null; if (!start || !touch || Math.abs(touch.clientX - start.x) > 12 || Math.abs(touch.clientY - start.y) > 12 || event.currentTarget.disabled) return; event.preventDefault(); send(); }} disabled={!canSend || isPosting || uploading || (!draft.trim() && !attachments.length)}><AppIcon name="arrowUp" size={19} /></button>
           </div>
         </form>
         {isLine && <div className="composer-meta">
           {branch && technical && <button type="button" className="agent-chat-branch-chip" title={tr("composer.branchTitle", branch)} onClick={() => onOpenChanges?.({})}><AppIcon name="gitBranch" size={13} /><code>{branch}</code></button>}
           <span className="composer-meta-pills">{toolOrder.filter((key) => pills[key] && visibleTools[key]).map((key) => pills[key]())}{contextControl}</span>
         </div>}
-        {(!connected || (!cell && !isLine)) && <small>{!connected ? tr("agent.connectionLostMessageKeptHere") : tr("agent.enterSendShiftEnterNew")}</small>}
+        {(!canSend || (!cell && !isLine)) && <small>{!canSend ? tr("agent.connectionLostMessageKeptHere") : tr("agent.enterSendShiftEnterNew")}</small>}
       </div>
       </div>
         {!cell && (narrowSide && timelineOpen

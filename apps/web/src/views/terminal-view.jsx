@@ -2,7 +2,7 @@
 import "./terminal-view.css";
 import { useIsPaused } from "../screen-control/paused-card.jsx";
 import { ScreenPillSlot } from "../screen-control/pill-slot.jsx";
-import React, { useState, useRef, useEffect, useCallback } from "react";
+import React, { useMemo, useState, useRef, useEffect, useCallback } from "react";
 import { useEscape } from "../use-dismiss.js";
 import { tr } from "../i18n.js";
 import { noyauConfirm, noyauAlert } from "../dialog-host.jsx";
@@ -46,7 +46,7 @@ import { WorkingElapsed } from "../working-elapsed.jsx";
 import "../working-elapsed.css";
 import "./conversation-phone-header.css";
 import { usePhone } from "../use-phone.js";
-import { liveLinkNeedsNewApp } from "../native-mobile.js";
+import { lacksAppSockets } from "../native-mobile.js";
 import { PhoneKeyBar, nextModifier } from "../terminal/phone-keys.jsx";
 import "../terminal/phone-keys.css";
 import { ContextControl, ContextPanel, contextLeft } from "./terminal/context-control.jsx";
@@ -79,6 +79,14 @@ export function LoadedTerminalView({ session, sessions, projects = [], onOpenMap
   // A cut link leaves the socket "open" for a long time: the conversation notices first.
   const [isLinkLost, setLinkLost] = useState(false);
   const offline = isSocketDown || isLinkLost;
+  const isOldAndroidApp = lacksAppSockets();
+  // The server answers but the live link does not open: nothing to announce as lost, messages go by HTTP.
+  const isWithoutLiveLink = isOldAndroidApp && isSocketDown && !isLinkLost;
+  const isUnreachable = offline && !isWithoutLiveLink;
+  // Null while the live link is open, so a message never takes both ways; the submitId covers the one resent after a cut.
+  const postMessage = useMemo(() => (isOldAndroidApp && !connected
+    ? (text, submitId, { steer = false } = {}) => api(`/api/sessions/${encodeURIComponent(session.id)}/message`, { method: "POST", body: JSON.stringify({ text, submitId, steer }) })
+    : null), [isOldAndroidApp, connected, session.id, api]);
   const [queued, setQueued] = useState(0);
   const [scrollAway, setScrollAway] = useState(false);
   const [held, setHeld] = useState(0);
@@ -171,6 +179,21 @@ export function LoadedTerminalView({ session, sessions, projects = [], onOpenMap
     const timer = setTimeout(() => setSocketDown(true), OFFLINE_BANNER_DELAY_MS);
     return () => clearTimeout(timer);
   }, [connected, session.id]);
+
+  // Messages left on a link that dropped right after sending: the server types each submitId once.
+  useEffect(() => {
+    const box = outboxRef.current;
+    if (!isWithoutLiveLink || !postMessage || box?.session !== session.id) return;
+    for (const item of box.items) {
+      const message = JSON.parse(item.raw);
+      if (message.type !== "submit" || !message.submitId || item.isPosting) continue;
+      item.isPosting = true;
+      postMessage(message.data, message.submitId, { steer: message.steer })
+        .then(() => { const at = box.items.indexOf(item); if (at >= 0) box.items.splice(at, 1); setQueued(box.items.length); })
+        // Refused: it stays queued for the live link.
+        .catch(() => { item.isPosting = false; });
+    }
+  }, [isWithoutLiveLink, postMessage, session.id]);
 
   useEffect(() => {
     if (!projectFilesOpen) return undefined;
@@ -719,13 +742,13 @@ export function LoadedTerminalView({ session, sessions, projects = [], onOpenMap
               </div>
             </>
           )}
-          <small className={stateShown ? undefined : "is-calm"}>{stateShown ? tr(stateShown) : <span className="ny-sr-only">{stateWord}</span>}<span className={offline ? "ny-sub-connection offline" : "ny-sub-connection"}><span className="ny-sub-sep"> · </span>{offline ? tr("terminal.reconnecting") : connected ? tr("common.connected") : tr("common.signing2")}</span><span className="ny-sub-cwd"> · {session.cwd}</span><span className="ny-sub-project"><span className="ny-sub-sep"> · </span>{attachedProject?.name || tr("common.noProject")}</span></small>
+          <small className={stateShown ? undefined : "is-calm"}>{stateShown ? tr(stateShown) : <span className="ny-sr-only">{stateWord}</span>}<span className={isUnreachable ? "ny-sub-connection offline" : "ny-sub-connection"}><span className="ny-sub-sep"> · </span>{offline ? tr("terminal.reconnecting") : connected ? tr("common.connected") : tr("common.signing2")}</span><span className="ny-sub-cwd"> · {session.cwd}</span><span className="ny-sub-project"><span className="ny-sub-sep"> · </span>{attachedProject?.name || tr("common.noProject")}</span></small>
           <span className="ny-m-thead-meta">
             {attachedProject?.name && <span className="ny-m-thead-project">{attachedProject.name}</span>}
             <span className={`ny-m-thead-state ${session.agentStatus?.state || "available"}`}><i aria-hidden="true" />{stateShown ? tr(stateShown) : <span className="ny-sr-only">{stateWord}</span>}</span>
             {phone && <IsolatedBadge isolated={session.isolated} />}
-            {offline && <span className="ny-m-thead-offline">{tr("terminal.reconnecting")}</span>}
-            <WorkingElapsed working={session.agentStatus?.state === "working"} lastPromptAt={session.agentStatus?.since} isLinkLost={offline} />
+            {isUnreachable && <span className="ny-m-thead-offline">{tr("terminal.reconnecting")}</span>}
+            <WorkingElapsed working={session.agentStatus?.state === "working"} lastPromptAt={session.agentStatus?.since} isLinkLost={isUnreachable} />
           </span>
           {notShell && isRepo && <PrChips api={api} sessionId={session.id} />}
         </div>
@@ -740,7 +763,7 @@ export function LoadedTerminalView({ session, sessions, projects = [], onOpenMap
           <NotificationBell api={api} listen />
           <MemoryWarning session={session} api={api} memoryOpen={memoryOpen} onOpen={() => setMemoryOpen(true)} />
           {held > 0 && <span className="terminal-held-pill" title={tr("terminal.messageAnotherAgentPendingWill")}> {held}</span>}
-          {!connected && <span className="terminal-link-pill" title={tr("terminal.connectionLostInputKeptWill")}>{queued ? tr("common.pending2", queued) : "⟳"}</span>}
+          {!connected && !isWithoutLiveLink && <span className="terminal-link-pill" title={tr("terminal.connectionLostInputKeptWill")}>{queued ? tr("common.pending2", queued) : "⟳"}</span>}
           {!conversationMode && <ContextControl session={session} onRefresh={onRefresh} />}
           {hasPanel && <button type="button" className="ny-thead-btn" aria-expanded={isSidePanelOpen} aria-label={isSidePanelOpen ? tr("workbench.hide") : tr("workbench.show")} title={isSidePanelOpen ? tr("workbench.hide") : tr("workbench.show")} onClick={() => window.dispatchEvent(new Event("noyau:toggle-timeline"))}><AppIcon name="sidebar" size={18} /></button>}
           {notShell && !hasPanel && <button type="button" className="ny-thead-btn agent-chat-toggle" data-tour="view-toggle" aria-label={conversationMode ? tr("terminal.showTerminal") : tr("terminal.showConversation")} title={conversationMode ? tr("terminal.showTerminal") : tr("terminal.showConversation")} onClick={() => (conversationMode ? showTerminal() : setConversationMode(true))}><AppIcon name={conversationMode ? "terminal" : "chat"} size={18} /></button>}
@@ -759,7 +782,7 @@ export function LoadedTerminalView({ session, sessions, projects = [], onOpenMap
         />
       )}
 
-      {offline && liveLinkNeedsNewApp() && <p className="ny-live-needs-app" role="alert">{tr("terminal.liveNeedsNewerApp")}</p>}
+      {isWithoutLiveLink && <p className="ny-live-needs-app" role="status">{tr("terminal.messagesWorkWithoutLive")}</p>}
 
       <div className="agent-workspace">
         <ScreenPillSlot />
@@ -781,6 +804,7 @@ export function LoadedTerminalView({ session, sessions, projects = [], onOpenMap
               session={session}
               connected={connected}
               onLinkLost={setLinkLost}
+              postMessage={postMessage}
               api={api}
               onOpenTodoRef={openTodoByRef}
               onOpenChanges={(options) => setChangesOpen({ tab: "changes", ...options })}

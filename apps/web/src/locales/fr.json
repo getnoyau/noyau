@@ -7430,7 +7430,6 @@
   "terminal.itemRemovedAgentTokensPer": "{0} élément retiré pour cet agent · ~{1} jetons par tour{2}.",
   "terminal.itemsRemovedAgentTokensPer": "{0} éléments retirés pour cet agent · ~{1} jetons par tour{2}.",
   "terminal.leftArrow": "Flèche gauche",
-  "terminal.liveNeedsNewerApp": "Cette application Android ne peut pas garder de liaison en direct avec cet ordinateur. Mets l'application à jour, ou passe par Noyau Connect.",
   "terminal.locked": "{0} verrouillé",
   "terminal.messageAnotherAgentPendingWill": "Message d'un autre agent en attente : il partira dès que tu auras envoyé ton prompt",
   "terminal.moreActionsCurlyApostrophe": "Plus d’actions",

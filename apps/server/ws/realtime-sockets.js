@@ -104,6 +104,7 @@ export function createRealtimeSockets({
   scopedProjects,
   messageOutbox,
   sendLedger,
+  submitIds,
   serverConfig,
   sessionVisible,
   sessionWritable,
@@ -399,6 +400,8 @@ export function createRealtimeSockets({
 
     // All typing goes through tmux send-keys in one ordered channel to prevent Enter from doubling trailing characters under load.
     const pendingTyping = [];
+    // The submitId being typed from this socket (submit-ids.js).
+    let claim = null;
     const drainTyping = async (leaveMobileCopyMode) => {
       const batch = pendingTyping.splice(0);
       if (socketClosed || !batch.length) return;
@@ -467,6 +470,17 @@ export function createRealtimeSockets({
         if (tracked) terminalInputSeq.set(message.client, { seq: message.seq, at: Date.now() });
         const ack = tracked ? { type: "ack", client: message.client, seq: message.seq } : null;
         if (message.type === "submit" || message.type === "force-submit") agentStop.release(request.sessionId);
+        await claim?.settle(false);
+        claim = null;
+        if (message.type === "submit" && typeof message.data === "string" && message.data.length) {
+          claim = await submitIds.claim(request.sessionId, message.submitId);
+          // Already sent by HTTP while this socket was away: acknowledged, never typed a second time.
+          if (!claim) {
+            acks.push({ type: "key-ack", key: "Enter" });
+            if (ack) acks.push(ack);
+            continue;
+          }
+        }
 
         if (message.type === "input" && typeof message.data === "string") {
           let data = message.data.slice(0, MAX_INPUT_CHARS);
@@ -633,7 +647,10 @@ export function createRealtimeSockets({
           const sentItem = assistant === "shell" ? null : messageOutbox.add(request.sessionId, data, { profileId: request.profileId });
           try {
             // On disk before it is typed, and before the device hears that it can forget it.
-            if (sentItem) await messageOutbox.saved();
+            if (sentItem) {
+              await messageOutbox.saved();
+              await claim.keep();
+            }
             commands.push(...submitTextCommands(request.sessionId, assistant, data));
             working = true;
             inputGate.typed(request.sessionId, false);
@@ -641,6 +658,7 @@ export function createRealtimeSockets({
           } catch (error) {
             error.failedPrompt = data;
             messageOutbox.remove(sentItem);
+            await claim.settle(false);
             throw error;
           }
           // Same pause as handover: let the agent finish absorbing pasted text before Enter.
@@ -648,6 +666,8 @@ export function createRealtimeSockets({
           // Not in the input: Enter would answer a menu. The outbox types it again once the input is back.
           if (sentItem && await tmux.readInput(request.sessionId, data) !== "taken") {
             messageOutbox.release(sentItem);
+            // Still in the outbox, which types it once the input is back.
+            await claim.settle(true);
             lastSubmitText = "";
             working = false;
             void setAgentState(request.sessionId, "available");
@@ -659,6 +679,7 @@ export function createRealtimeSockets({
           await messageOutbox.entered(sentItem);
           messageOutbox.release(sentItem);
           commands.push(["send-keys", "-t", request.sessionId, "C-m"]);
+          await claim.settle(true);
           const keys = message.steer === true && steerKeys(assistant);
           if (keys) {
             await flush();
@@ -702,7 +723,7 @@ export function createRealtimeSockets({
           pendingTyping.push(message);
           if (pendingTyping.length === 1) {
             keyQueue = keyQueue
-              .then(() => drainTyping(leaveMobileCopyMode).finally(() => sendLedger.settle(request.sessionId)))
+              .then(() => drainTyping(leaveMobileCopyMode).finally(() => { void claim?.settle(false); sendLedger.settle(request.sessionId); }))
               .catch((error) => {
                 reply({
                   type: "input-error",

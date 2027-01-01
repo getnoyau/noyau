@@ -398,11 +398,11 @@ html.terminal-open, body.terminal-open { position: fixed; inset: 0; width: 100%;
 /* No state word before the connection: drop its leading separator. */
 .terminal-identity small.is-calm > .ny-sub-connection > .ny-sub-sep { display: none; }
 
-/* An Android app too old for this computer: the cause and the way out, above the conversation. */
+/* An Android app without a live link: what still works, above the conversation. */
 .ny-live-needs-app {
   margin: 0;
   padding: var(--ny-space-2) var(--ny-space-3);
   border-bottom: 1px solid var(--ny-border);
   font-size: var(--ny-text-sm);
-  color: var(--ny-text);
+  color: var(--ny-text-muted);
 }
