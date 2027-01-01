@@ -148,16 +148,3 @@ export function readEnvironment(root, { browsersPath, scriptsPath = import.meta.
     scripts: Object.fromEntries(GATE_SCRIPTS.map((name) => [name, sha256(fs.readFileSync(path.join(scriptsPath, name)))])),
   };
 }
-
-/** Whether `add` may queue this commit: { override: null | reason }, or an error naming what is missing. */
-export function admitBranch({ branch, sha, proof, overrideReason, sessionId, integrator }) {
-  if (overrideReason === undefined) {
-    const problem = proofProblem(proof, { branch, sha });
-    if (problem) throw new Error(problem);
-    return { override: null };
-  }
-  if (!overrideReason.trim()) throw new Error("--without-proof needs a reason");
-  // Agents carry their session id; a person in a terminal has none.
-  if (sessionId && sessionId !== integrator) throw new Error("--without-proof is for the integrator only");
-  return { override: overrideReason.trim() };
-}

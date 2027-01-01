@@ -5,19 +5,21 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { landBatch, QueueStop } from "./merge-queue-batch.mjs";
+import { failureKeys, landBatch, QueueStop } from "./merge-queue-batch.mjs";
 import { commitVersion, git, openClone, replayBranch, resetToMain } from "./merge-queue-git.mjs";
 
-// --- Batches: a fake gate that is red as long as the tree holds a faulty branch.
+// --- Batches: a fake gate that is red as long as the tree holds a faulty branch. movesAt: the merge attempt that finds main moved.
 
-// flakyGates: gate runs that fail once whatever the tree holds. movesAt: the merge attempt that finds main moved.
 // The replay tests set their own git identities: one inherited from the shell (the integrator's gate settings) would win over them.
 for (const key of Object.keys(process.env)) if (/^GIT_(CONFIG|AUTHOR|COMMITTER)_/.test(key)) delete process.env[key];
 
-function fakeQueue({ faulty = [], isMainBroken = false, conflicts = {}, movesAt = 0, flakyGates = 0 } = {}) {
-  const state = { main: [], gates: [], ejected: [], merges: 0, flaky: flakyGates };
-  const isRed = (kept) => state.flaky-- > 0 || isMainBroken || kept.some((entry) => faulty.includes(entry));
-  const gate = async ({ kept }) => { state.gates.push(kept.join("")); return { ok: !isRed(kept), reason: "red", steps: [] }; };
+const FAILURE = "e2e/a.spec.mjs:3";
+
+// brokenBy: the failure each faulty branch brings. vanishes: what fails in the gate passes when run again on its own.
+function fakeQueue({ brokenBy = {}, isMainBroken = false, conflicts = {}, movesAt = 0, vanishes = false } = {}) {
+  const state = { main: [], gates: [], repeats: 0, ejected: {}, merges: 0 };
+  const failing = (kept) => [...new Set([...(isMainBroken ? [FAILURE] : []), ...kept.map((entry) => brokenBy[entry]).filter(Boolean)])];
+  const verdictOf = (failures) => ({ ok: !failures.length, reason: "red", steps: [{ name: "e2e", ok: !failures.length, failures: failures.map((id) => ({ id, title: "t" })) }] });
   const ops = {
     prepare: async (entries) => {
       const kept = [];
@@ -25,11 +27,11 @@ function fakeQueue({ faulty = [], isMainBroken = false, conflicts = {}, movesAt 
       for (const entry of entries) (conflicts[entry] && [...state.main, ...kept].includes(conflicts[entry]) ? refused.push({ entry, reason: "conflict" }) : kept.push(entry));
       return { kept, refused, main: state.main.join(), tip: [...state.main, ...kept].join() };
     },
-    gate,
-    confirm: async (prepared, verdict) => (flakyGates ? gate(prepared) : verdict),
+    gate: async ({ kept }) => { state.gates.push(kept.join("")); return verdictOf(failing(kept)); },
+    confirm: async (_prepared, verdict) => verdict,
     merge: async ({ kept }) => { if (++state.merges === movesAt) { state.main.push("*"); return false; } state.main.push(...kept); return true; },
-    isMainRed: async () => isMainBroken,
-    eject: async (entry) => { state.ejected.push(entry); },
+    failuresOf: async (entries) => { state.repeats += 1; return failureKeys(verdictOf(vanishes ? [] : failing(entries))); },
+    eject: async (entry, reason) => { state.ejected[entry] = reason; },
   };
   return { state, ops };
 }
@@ -37,22 +39,26 @@ function fakeQueue({ faulty = [], isMainBroken = false, conflicts = {}, movesAt 
 test("batch: green branches land together in one gate run", async () => {
   const { state, ops } = fakeQueue();
   await landBatch(["a", "b", "c"], ops);
-  assert.deepEqual([state.main, state.gates, state.ejected], [["a", "b", "c"], ["abc"], []]);
+  assert.deepEqual([state.main, state.gates, state.ejected], [["a", "b", "c"], ["abc"], {}]);
 });
 
-test("batch: a red one stays queued whole after one gate run, a lone red branch is ejected", async () => {
-  const { state, ops } = fakeQueue({ faulty: ["d"] });
-  await assert.rejects(landBatch(["a", "b", "c", "d"], ops), (error) => error instanceof QueueStop && /stays queued[\s\S]*red/.test(error.message));
-  assert.deepEqual([state.main, state.gates, state.ejected], [[], ["abcd"], []]);
-  const lone = fakeQueue({ faulty: ["d"] });
+test("batch: each red branch leaves with its own failure only, and the others land in the next gate run", async () => {
+  const { state, ops } = fakeQueue({ brokenBy: { b: "e2e/b.spec.mjs:7", e: "e2e/e.spec.mjs:9" } });
+  await landBatch(["a", "b", "c", "d", "e"], ops);
+  assert.deepEqual([state.main, state.gates], [["a", "c", "d"], ["abcde", "acd"]]);
+  assert.deepEqual(state.ejected, { b: "- [e2e] e2e/b.spec.mjs:7 t", e: "- [e2e] e2e/e.spec.mjs:9 t" });
+  assert.ok(state.repeats <= 9, `${state.repeats} partial runs`);
+  const lone = fakeQueue({ brokenBy: { d: FAILURE } });
   await landBatch(["d"], lone.ops);
-  assert.deepEqual([lone.state.main, lone.state.gates, lone.state.ejected], [[], ["d"], ["d"]]);
+  assert.deepEqual([lone.state.main, lone.state.gates, Object.keys(lone.state.ejected)], [[], ["d"], ["d"]]);
 });
 
-test("batch: main red on its own stops the queue and ejects nobody", async () => {
-  const { state, ops } = fakeQueue({ isMainBroken: true });
-  await assert.rejects(landBatch(["a", "b"], ops), QueueStop);
-  assert.deepEqual([state.main, state.ejected], [[], []]);
+test("batch: main red on its own, or a failure that does not come back, stops the queue: nobody is blamed and nothing lands", async () => {
+  for (const [options, message] of [[{ isMainBroken: true }, /main itself is red/], [{ brokenBy: { a: FAILURE }, vanishes: true }, /passed when run again/]]) {
+    const { state, ops } = fakeQueue(options);
+    await assert.rejects(landBatch(["a", "b"], ops), (error) => error instanceof QueueStop && message.test(error.message));
+    assert.deepEqual([state.main, state.ejected, state.gates], [[], {}, ["ab"]]);
+  }
 });
 
 test("batch: when main moves during the gate, the batch is replayed and gated again", async () => {

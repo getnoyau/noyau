@@ -1,0 +1,6 @@
+{
+  "kind": "patch",
+  "en": [
+    "A change that fails its checks no longer holds back the other changes of the same version."
+  ]
+}

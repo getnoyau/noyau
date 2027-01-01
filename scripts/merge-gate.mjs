@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Merge queue, CI machine side (docs/merge-queue.md): checks one commit, then prints its verdict as the last line.
 // scripts/merge-queue.mjs copies it with the other GATE_SCRIPTS of branch-proof.mjs to ~/noyau-merge-queue/bin and starts it over ssh, under the
-// machine lock: node merge-gate.mjs '{ "sha", "base", "isFailFast", "only", "onlySpecs", "proofBranches", "canReuse", "fullReason" }'. It stops when its stdin closes (ssh gone).
+// machine lock: node merge-gate.mjs '{ "sha", "base", "isFailFast", "only", "onlySpecs", "onlyUnits", "proofBranches", "canReuse", "fullReason" }'. It stops when its stdin closes (ssh gone).
 import { spawn, spawnSync } from "node:child_process";
 import crypto from "node:crypto";
 import fs from "node:fs";
@@ -17,7 +17,7 @@ import { isMainScript } from "./main-script.mjs";
 /** Starts the line that tells a failure as soon as its second run confirms it: the verdict comes with the end of the run, a quarter of an hour later at times. */
 export const RED_PREFIX = "NOYAU_GATE_RED ";
 export const VERDICT_PREFIX = "VERDICT ";
-const SITE_SPEC = "e2e/site.spec.mjs";
+export const SITE_SPEC = "e2e/site.spec.mjs";
 // A version that changes nothing else has no screen to check.
 const WITHOUT_SPECS = /^(docs|changelog\.d)\//;
 // What scripts/build-site.mjs reads, besides the documents its manifest names.
@@ -158,9 +158,17 @@ async function runUnit({ cwd, log, workers, only = [] }) {
     const again = await runUnit({ cwd, workers, log: log.replace(/\.txt$/, "-rerun.txt"), only: files });
     if (again.ok) return { ok: true, counts: parsed.counts, failures: [], flaky: parsed.failures };
     if (again.failures.length) tellRed(log, again.failures);
-    return { ok: false, counts: parsed.counts, failures: again.failures.length ? again.failures : parsed.failures, isConfirmed: again.failures.length > 0 };
+    return { ok: false, counts: parsed.counts, failures: again.failures.length ? again.failures : parsed.failures, isConfirmed: again.failures.length > 0, files };
   }
-  return { ok: false, counts: parsed.counts, failures: parsed.failures };
+  return { ok: false, counts: parsed.counts, failures: parsed.failures, files };
+}
+
+// The files that failed in another tree, those of this one only: a branch may bring its own. Red counts when it is red twice.
+async function runNamedUnits({ cwd, log, workers, files }) {
+  const only = files.filter((file) => fs.existsSync(path.join(cwd, file)));
+  if (!only.length) return { ok: true, failures: [] };
+  const first = await runUnit({ cwd, log, workers, only });
+  return first.ok ? first : runUnit({ cwd, log: log.replace(/\.txt$/, "-rerun.txt"), workers, only });
 }
 
 /** Folders where the failed tests of a Playwright report left their files (page state, screenshots, trace). */
@@ -316,12 +324,12 @@ function findProven(tested, names, problemOf) {
   return { steps: Object.fromEntries(proof.steps.filter(({ name }) => names.includes(name)).map(({ name, counts, flaky }) => [name, { ok: true, failures: [], counts, flaky, provenAt: proof.at, provenLogs: proof.logDir }])) };
 }
 
-// only and onlySpecs: the steps and spec files to repeat on main, to tell a broken main from a broken branch.
+// only, onlySpecs, onlyUnits ({ unit: files, export: files }): the steps, spec files and unit test files to repeat on main or on part of a batch, to find what broke them.
 // proofBranches: this run makes a proof for them. canReuse: a proof of the same tree may stand for the unit, e2e and site passes.
 // fullReason: why the caller wants all of them in any case, for the verdict.
 // Two waves, each side by side (founder, 2027-01-01: five minutes for a version): checks and unit tests, then the specs with the export's tests.
 // A red step stops nothing but a failed build does, so one run names all that is red.
-async function gate({ sha, base, isFailFast = false, only = null, onlySpecs = null, proofBranches = null, canReuse = false, fullReason = null }, runDir) {
+async function gate({ sha, base, isFailFast = false, only = null, onlySpecs = null, onlyUnits = null, proofBranches = null, canReuse = false, fullReason = null }, runDir) {
   const steps = [];
   const order = [];
   const step = async (name, action, { isFatal = false } = {}) => {
@@ -350,13 +358,14 @@ async function gate({ sha, base, isFailFast = false, only = null, onlySpecs = nu
 
   const allSpecs = exists("e2e") ? fs.readdirSync(path.join(WORK, "e2e")).filter((name) => name.endsWith(".spec.mjs")).sort().map((name) => `e2e/${name}`) : [];
   const manifest = exists(SITE_MANIFEST) ? fs.readFileSync(path.join(WORK, SITE_MANIFEST), "utf8") : "";
-  const specs = onlySpecs ?? pickSpecs({ changed, all: allSpecs, isSiteChanged: changed.some((file) => isSiteInput(file, manifest)) });
+  const specs = onlySpecs?.filter(exists) ?? pickSpecs({ changed, all: allSpecs, isSiteChanged: changed.some((file) => isSiteInput(file, manifest)) });
   const appSpecs = specs.filter((file) => file !== SITE_SPEC);
   const isSiteTested = specs.includes(SITE_SPEC);
   const tested = readTested(sha, base, specs);
   if (tested) tested.exported = exported;
   const isReuseAllowed = canReuse && !fullReason;
-  const runUnits = { unit: (log) => runUnit({ cwd: WORK, log, workers: UNIT_WORKERS }), export: () => runUnit({ cwd: EXPORT, log: path.join(runDir, "export-unit.txt"), workers: EXPORT_WORKERS }) };
+  const units = (name, options) => (onlyUnits?.[name]?.length ? runNamedUnits({ ...options, files: onlyUnits[name] }) : runUnit(options));
+  const runUnits = { unit: (log) => units("unit", { cwd: WORK, log, workers: UNIT_WORKERS }), export: () => units("export", { cwd: EXPORT, log: path.join(runDir, "export-unit.txt"), workers: EXPORT_WORKERS }) };
   const startUnits = (name) => {
     const provenUnits = isReuseAllowed ? findProven(tested, [name], (proof) => unitReuseProblem(proof, tested, name)) : { problem: fullReason };
     if (provenUnits.problem) console.error(`${name} tests run: ${provenUnits.problem}`);

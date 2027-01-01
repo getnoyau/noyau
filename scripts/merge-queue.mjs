@@ -1,18 +1,18 @@
 #!/usr/bin/env node
 // SPDX-License-Identifier: AGPL-3.0-only
 // Merge queue (docs/merge-queue.md): reviewed branches go to main without a manual rebase, bump or suite run.
-// The integrator adds a branch once reviewed; run lands everything that waits in one gate run on the CI machine,
-// once the planned work is finished: never one run per branch.
+// The integrator adds a branch once reviewed; run lands everything that waits in one gate run on the CI machine, then what
+// came meanwhile, until nothing waits. A red branch leaves and the others go on.
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { parseArgs } from "node:util";
 import { tryLock } from "../apps/server/check-lock.js";
-import { admitBranch, branchProofFile, CHEAP_STEPS, GATE_SCRIPTS, pinReleases, PROOF_STEPS, proofProblem, PROOFS_FOLDER, RELEASES_FILE, UNIT_STEPS } from "./branch-proof.mjs";
+import { branchProofFile, CHEAP_STEPS, GATE_SCRIPTS, pinReleases, PROOF_STEPS, proofProblem, PROOFS_FOLDER, RELEASES_FILE, UNIT_STEPS } from "./branch-proof.mjs";
 import { asProofRun } from "./machine-lock.mjs";
-import { RED_PREFIX, VERDICT_PREFIX } from "./merge-gate.mjs";
-import { describeRed, describeSteps, eachLine, failureReason, isConfirmedFailure, isSameFailure, landBatch, QueueStop } from "./merge-queue-batch.mjs";
+import { RED_PREFIX, SITE_SPEC, VERDICT_PREFIX } from "./merge-gate.mjs";
+import { describeRed, describeSteps, eachLine, failureKeys, failureReason, isConfirmedFailure, landBatch, QueueStop } from "./merge-queue-batch.mjs";
 import { BranchError, commitVersion, git, openClone, replayBranch, resetToMain } from "./merge-queue-git.mjs";
 import { agentsForBranch, connectSeconds, parseLsRemote, parseWorktreeList, shortSha } from "./suites-queue.mjs";
 
@@ -35,21 +35,20 @@ const LISTED_HISTORY = 5;
 const MS_PER_MINUTE = 60_000;
 
 const USAGE = `Usage: node scripts/merge-queue.mjs <command>
-  prove <branch>...                          Replay the branches of a batch together and run the specs they can affect, on the CI
-                                             machine: add asks for it, and the gate reuses it when it lands the same tree.
-  add <branch> [--agent <author agent id>]   Queue a reviewed branch at its current head on origin, once proven.
-                                             --without-proof "<reason>": integrator only, kept in the history.
+  add <branch> [--agent <author agent id>]   Queue a reviewed branch at its current head on origin. A run under way takes it next.
+  prove <branch>...                          Optional: gate these branches together without landing them. The next run reuses it
+                                             when it lands the same tree.
   remove <branch>                            Take a branch out of the queue.
   status                                     Waiting branches and the last results.
   preview <branch>                           Replay it locally: version, changelog entry, public export check. No push, no gate.
   run [--dry-run] [--full-e2e]
-                                             All the planned work is finished: land every waiting branch in one gate run, then exit.
+                                             Land every waiting branch in one gate run, then those added meanwhile, until none waits.
                                              --dry-run: gate the batch, push nothing. --full-e2e: run the e2e and the site even when a proof covers them.`;
 
 const commands = { prove, add, remove, status, preview, run };
 // Branches each command reads; prove alone takes a whole batch.
 const MOST_ARGUMENTS = { prove: Infinity, add: 1, remove: 1, status: 0, preview: 1, run: 0 };
-const { values: options, positionals } = parseArgs({ allowPositionals: true, options: { agent: { type: "string" }, "without-proof": { type: "string" }, "dry-run": { type: "boolean" }, "full-e2e": { type: "boolean" } } });
+const { values: options, positionals } = parseArgs({ allowPositionals: true, options: { agent: { type: "string" }, "dry-run": { type: "boolean" }, "full-e2e": { type: "boolean" } } });
 const [command, ...args] = positionals;
 if (!commands[command]) {
   console.error(USAGE);
@@ -96,20 +95,12 @@ async function prove(...branches) {
 }
 
 function add(branch) {
-  // Only reads origin and the proof, and writes the queue file: a run may be using the clone.
+  // Only reads origin and writes the queue file: a run may be using the clone.
   const sha = headOf(branch, "add");
-  const overrideReason = options["without-proof"];
-  let admission;
-  try {
-    admission = admitBranch({ branch, sha, proof: overrideReason === undefined ? readProof(branch) : null, overrideReason, sessionId: process.env.NOYAU_SESSION_ID, integrator: CONFIG.integrator });
-  } catch (error) {
-    throw new BranchError(error.message);
-  }
   const agent = options.agent || authorOf(branch);
   const entry = { branch, sha, agent, addedAt: readQueue().find((other) => other.branch === branch)?.addedAt || new Date().toISOString() };
-  if (admission.override) record(entry, "unproven", { reason: admission.override, by: process.env.NOYAU_SESSION_ID || os.userInfo().username });
   writeJson(queueFile(branch), entry);
-  console.log(`queued ${branch}@${shortSha(sha)}${agent ? `, author ${agent}` : ", author unknown: messages go to the integrator (--agent <id>)"}${admission.override ? `, WITHOUT PROOF: ${admission.override}` : ""}`);
+  console.log(`queued ${branch}@${shortSha(sha)}${agent ? `, author ${agent}` : ", author unknown: messages go to the integrator (--agent <id>)"}`);
 }
 
 function headOf(branch, commandName) {
@@ -163,17 +154,21 @@ async function preview(branch) {
 }
 
 async function run() {
+  await landWaiting();
+  // Added between the last look at the queue and the end of the run: nobody else would take it.
+  while (!options["dry-run"] && readQueue().length) await landWaiting();
+}
+
+async function landWaiting() {
   const release = lockQueue();
   try {
     const seen = new Set();
-    // A branch added during the gate waits for the next run.
-    const wave = new Set(readQueue().map((entry) => entry.branch));
     for (;;) {
-      const batch = readQueue().filter((entry) => wave.has(entry.branch));
+      const batch = readQueue();
       if (!batch.length) break;
       if (options["dry-run"]) return await dryRun(batch);
       log(`batch: ${batch.map((entry) => `${entry.branch}@${shortSha(entry.sha)}`).join(", ")}`);
-      const outcome = await landBatch(batch, { prepare, gate, confirm, merge, isMainRed, eject });
+      const outcome = await landBatch(batch, { prepare, gate, confirm, merge, failuresOf, eject });
       const key = batch.map((entry) => entry.sha).join();
       // Nothing left the queue twice in a row for the same batch: do not spin.
       if (!outcome.merged.length && !outcome.ejected.length && seen.has(key)) throw new QueueStop("no progress on this batch");
@@ -332,19 +327,26 @@ async function confirm(prepared, verdict) {
   return gateOn(prepared.tip, { base: prepared.main, isFailFast: true });
 }
 
-// Repeats on main only what failed, so a broken main or machine never ejects a branch.
-async function isMainRed(prepared, verdict) {
-  if (verdict.isExportProblem) {
-    git(CLONE, ["checkout", "--quiet", "--force", "--detach", prepared.main]);
-    return exportTree() !== null;
-  }
+// Repeats only what failed, on main alone ([]) or with some of the branches, so that the branch that broke it can leave.
+async function failuresOf(entries, verdict) {
+  const wanted = failureKeys(verdict);
+  const { tip, main } = entries.length ? await prepare(entries) : { tip: resetToMain(CLONE) };
+  // None of them applies without the branches that left: the next round refuses them with the reason.
+  if (!tip) return new Set();
+  if (verdict.isExportProblem) return new Set(exportTree() ? wanted : []);
   const failed = verdict.steps.filter((step) => !step.ok);
-  const specs = [...new Set(failed.flatMap((step) => step.failures).map((failure) => failure.id.replace(/:\d+$/, "")).filter((id) => id.startsWith("e2e/")))]
-    .filter((file) => git(CLONE, ["ls-tree", "--name-only", prepared.main, file]) !== "");
-  git(CLONE, ["checkout", "--quiet", "--force", "--detach", prepared.main]);
-  if (exportTree()) return false;
-  log("checking the same steps on main");
-  return isSameFailure(verdict, await gateOn(prepared.main, { base: prepared.main, only: failed.flatMap((step) => (step.name === "site" ? ["site-build", "site"] : [step.name])), onlySpecs: specs }));
+  // A tree that the export refuses is not the failure looked for here.
+  if (failed.some((step) => step.name.startsWith("export")) && exportTree()) return new Set();
+  const named = failed.flatMap((step) => step.failures).map((failure) => failure.id.replace(/:\d+$/, "")).filter((id) => id.startsWith("e2e/"));
+  const isSiteRed = failed.some((step) => step.name.startsWith("site"));
+  log(`looking for the cause on ${entries.map((entry) => entry.branch).join(", ") || "main alone"}`);
+  const found = failureKeys(await gateOn(tip, {
+    base: main || tip,
+    only: failed.flatMap((step) => (step.name === "site" ? ["site-build", "site"] : [step.name])),
+    onlySpecs: [...new Set([...named, ...(isSiteRed ? [SITE_SPEC] : [])])],
+    onlyUnits: Object.fromEntries(failed.filter((step) => step.files?.length).map((step) => [step.name, step.files])),
+  }));
+  return new Set([...wanted].filter((key) => found.has(key)));
 }
 
 async function merge(prepared, verdict) {
@@ -459,7 +461,7 @@ function record(entry, outcome, details) {
 function lockQueue() {
   fs.mkdirSync(STATE_DIR, { recursive: true });
   const release = tryLock(path.join(STATE_DIR, "run.lock"));
-  if (!release) throw new QueueStop("the queue is already running: the branch will be picked up");
+  if (!release) throw new QueueStop("the queue is busy. A run under way takes every branch added meanwhile; a proof or a preview does not: run again once it ends");
   return release;
 }
 
