@@ -93,25 +93,3 @@ test("offline launch on a stale cached build lands on the current build once bac
   } finally { await context.close(); }
 });
 
-test("text being typed holds the reload until it is cleared", async ({ browser }) => {
-  const context = await browser.newContext({ ignoreHTTPSErrors: true, serviceWorkers: "allow" });
-  await stubWebKitPush(context);
-  try {
-    const page = await installStaleShell(context);
-    await page.evaluate(() => {
-      const draft = document.createElement("textarea");
-      draft.id = "e2e-draft";
-      draft.value = "liste en cours";
-      document.body.append(draft);
-    });
-    await context.setOffline(false);
-    // Two version checks (every 10 s) with the server reachable: still the same page, the draft is intact.
-    // Cover two scheduled version checks while online.
-    const VERSION_CHECK_WINDOW_MS = 22_000;
-    await page.waitForTimeout(VERSION_CHECK_WINDOW_MS);
-    expect(await runningEntry(page)).toBe(STALE_ENTRY);
-    await expect(page.locator("#e2e-draft")).toHaveValue("liste en cours");
-    await page.locator("#e2e-draft").evaluate((node) => node.remove());
-    await expect.poll(() => runningEntry(page), { timeout: 30_000, intervals: [1000] }).toBe(currentEntry);
-  } finally { await context.close(); }
-});

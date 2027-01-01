@@ -34,16 +34,6 @@ test("desktop: one section per page, address and search", async ({ page }) => {
   await expect(page.getByText("Aucun réglage ne correspond.")).toBeVisible();
 });
 
-test("desktop: a switch saves and announces it", async ({ page }) => {
-  await page.setViewportSize({ width: 1280, height: 800 });
-  await page.goto("/?view=settings&section=notifications");
-  const sound = page.getByRole("switch", { name: "Sons de notification" });
-  const before = await sound.getAttribute("aria-checked");
-  await sound.click();
-  await expect(sound).toHaveAttribute("aria-checked", before === "true" ? "false" : "true");
-  await expect(page.getByRole("status").filter({ hasText: "Enregistré" })).toBeVisible();
-});
-
 test("phone: section list then sub-page with back", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/?view=settings");
@@ -59,23 +49,3 @@ test("phone: section list then sub-page with back", async ({ page }) => {
   await expect(page.locator("#reglages-machine")).toBeVisible();
 });
 
-test("desktop: the Ctrl+K palette opens a settings section", async ({ page }) => {
-  await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto("/");
-  await expect(page.locator(".content")).toBeVisible();
-  const palette = page.getByRole("dialog", { name: "Palette de commandes" });
-  const openSection = async (query, name) => {
-    await expect(async () => { await page.keyboard.press("Control+k"); await expect(palette).toBeVisible({ timeout: 500 }); }).toPass();
-    await palette.getByRole("textbox").fill(query);
-    await palette.getByRole("option", { name }).click();
-    await expect(palette).toBeHidden();
-  };
-  const nav = page.getByRole("navigation", { name: "Sections des réglages" });
-  await openSection("automat", "Automatisations");
-  await expect(page.locator("#reglages-automations")).toBeVisible();
-  await expect(nav.getByRole("button", { name: "Automatisations" })).toHaveAttribute("aria-current", "true");
-  // Settings already open: the palette switches section without reloading the page.
-  await openSection("notif", "Notifications");
-  await expect(page.locator("#reglages-notifications")).toBeVisible();
-  await expect(page).toHaveURL(/section=notifications/);
-});

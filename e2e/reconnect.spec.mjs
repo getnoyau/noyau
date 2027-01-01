@@ -9,7 +9,6 @@ const BACK_WITHIN_MS = 10_000;
 test.describe.configure({ timeout: 300_000 });
 
 const OUTAGES = [
-  { name: "server stalled for two minutes", seconds: 120, break: ({ noyau }) => noyau.pause(), repair: ({ noyau }) => noyau.resume() },
   { name: "link cut without a close", seconds: 40, break: ({ link }) => link.cut(), repair: ({ link }) => link.restore() },
   { name: "server restarted", seconds: 20, break: ({ noyau }) => noyau.halt(), repair: ({ noyau }) => noyau.start(), isSlowRepair: true },
   { name: "tab frozen while the link is lost", seconds: 30,

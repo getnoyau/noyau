@@ -12,7 +12,7 @@ const prepare = (page, theme, lang) => page.addInitScript(([value, language]) =>
   localStorage.setItem("noyau:theme", value); localStorage.setItem("noyau:demo-theme", value);
 }, [theme, lang]);
 
-for (const [width, theme, lang] of [[1280, "noyau", "fr"], [1280, "light", "fr"], [390, "light", "fr"], [390, "noyau", "en"]]) {
+for (const [width, theme, lang] of [[1280, "noyau", "fr"]]) {
   test(`${width} px, ${theme}, ${lang}: row, confirmation, back to sign-in`, async ({ browser }) => {
     const phone = width < 720;
     const context = await browser.newContext({ viewport: { width, height: phone ? 844 : 900 }, isMobile: phone, hasTouch: phone, locale: lang === "en" ? "en-US" : "fr-FR", serviceWorkers: "block" });

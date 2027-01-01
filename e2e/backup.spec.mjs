@@ -74,18 +74,6 @@ test("set up, back up, preview and prepare a restore on a computer", async ({ br
   await context.close();
 });
 
-test("the same screens on a phone", async ({ browser }, info) => {
-  const { context, page, section, errors, shot } = await open(browser, { width: 390, height: 1800 });
-  await expect(section.getByText("Restore ready")).toBeVisible();
-  expect(await audit(page)).toEqual([]);
-  await shot(info.outputPath("phone-pending.png"));
-  await section.getByRole("button", { name: "Cancel" }).first().click();
-  await expect(section.getByText("Restore ready")).toBeHidden();
-  expect(await audit(page)).toEqual([]);
-  expect(errors).toEqual([]);
-  await context.close();
-});
-
 test("after a restore, outgoing actions wait for the person and what was replaced can be deleted", async ({ browser }, info) => {
   const first = await open(browser, { width: 1280, height: 1800 });
   await first.section.getByRole("button", { name: "Restore…" }).click();

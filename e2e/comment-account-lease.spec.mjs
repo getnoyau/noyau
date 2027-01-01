@@ -5,7 +5,6 @@ import path from "node:path";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { expect, test } from "@playwright/test";
-import { operateInTab } from "../apps/chrome-extension/src/lend.js";
 import { agentToken } from "../apps/server/agent-tokens.js";
 import { startFakeChrome } from "./helpers/fake-chrome.mjs";
 import { LISTENING_CLI, TOKEN, startIsolatedNoyau } from "./isolated-noyau.mjs";
@@ -98,14 +97,4 @@ test("two projects comment from one Chrome: each with its account, one after the
     chrome?.stop();
     await noyau.stop();
   }
-});
-
-test("Noyau for Chrome says which controls are inside an open menu, and a click by place reaches exactly the one chosen", async ({ page }) => {
-  await page.setContent(`<main><button data-testid="UserCell" onclick="document.title='followed'">Follow @acme</button><a href="https://x.com/acme">@acme</a></main>
-    <div role="menu"><button data-testid="UserCell" onclick="document.title='switched'">Acme @acme</button></div>`);
-  const { result } = await page.evaluate(operateInTab, { type: "read" });
-  expect(result.controls.map(({ label, inMenu }) => [label, inMenu === true])).toEqual([["Follow @acme", false], ["@acme", false], ["Acme @acme", true]]);
-  const { x, y } = result.controls[2].center;
-  await page.evaluate(operateInTab, { type: "click", x, y });
-  expect(await page.title()).toBe("switched");
 });

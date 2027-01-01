@@ -2,7 +2,7 @@
 import fs from "node:fs";
 import { chromium } from "playwright";
 import { COPY, LOGO, FONTS, hl } from "./copy.mjs";
-// STORE_RAW: raw captures from e2e/store-capture.spec.mjs; STORE_OUT: where the framed screenshots go.
+// STORE_RAW: raw captures from e2e/store-capture.mjs; STORE_OUT: where the framed screenshots go.
 const RAW = `${process.env.STORE_RAW}/`, OUT = `${process.env.STORE_OUT}/`;
 if (!process.env.STORE_RAW || !process.env.STORE_OUT) throw new Error("STORE_RAW and STORE_OUT are required");
 fs.mkdirSync(OUT, { recursive: true });

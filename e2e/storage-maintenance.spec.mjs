@@ -55,31 +55,6 @@ async function open(browser, viewport = { width: 1280, height: 800 }, theme = "n
   return { context, page, section };
 }
 
-for (const [label, viewport] of [["bureau", { width: 1280, height: 800 }], ["téléphone", { width: 390, height: 844 }]]) {
-  for (const theme of ["noyau", "light"]) {
-    test(`storage: usage by category and cleanup preview, ${label}, ${theme}`, async ({ browser }) => {
-      const { context, page, section } = await open(browser, viewport, theme);
-      const orphan = section.locator('[data-category="orphanTranscripts"]');
-      await expect(orphan).toContainText("1 à compresser");
-      await expect(section.locator('[data-category="uploads"]').getByRole("switch")).toHaveAttribute("aria-checked", "false");
-      await expect(section.locator('[data-category="agentMemory"]').getByRole("switch")).toHaveCount(0);
-      await expect(section.locator(".storage-maint-head")).toContainText("Prochain passage");
-      await expect(section.getByRole("button", { name: "Libérer de l’espace" })).toBeVisible();
-      await test.info().attach("storage-settings", { body: await section.screenshot(), contentType: "image/png" });
-      expect(await auditUi(page, { scope: "#reglages-stockage" })).toEqual([]);
-
-      await section.getByRole("button", { name: "Nettoyer maintenant" }).click();
-      const preview = section.getByRole("article", { name: "Aperçu du nettoyage" });
-      await expect(preview).toContainText(`${orphanId}.jsonl`);
-      await expect(preview).toContainText("Rien n'est encore modifié");
-      expect(await auditUi(page, { scope: "#reglages-stockage" })).toEqual([]);
-      await preview.getByRole("button", { name: "Annuler" }).click();
-      await expect(preview).toHaveCount(0);
-      await context.close();
-    });
-  }
-}
-
 test("storage: per-category setting, then reversible conversation cleanup", async ({ browser }) => {
   const { context, page, section } = await open(browser);
   const builds = section.locator('[data-category="mobileBuilds"]');

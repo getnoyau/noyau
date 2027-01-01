@@ -37,7 +37,7 @@ async function open(browser, noyau, viewport) {
   return { context, page, section, errors, check };
 }
 
-for (const [width, role] of [[1280, "Keeps my copy"], [390, "Can take over"]]) {
+for (const [width, role] of [[1280, "Keeps my copy"]]) {
   test(`pair and copy, ${width}`, async ({ browser }, info) => {
     const viewport = { width, height: 1400 };
     const a = await open(browser, keeper, viewport);

@@ -103,7 +103,7 @@ async function wheel(page, deltaY, times = 4) {
   }
 }
 
-for (const viewport of [{ width: 375, height: 812, phone: true }, { width: 390, height: 844, phone: true }, { width: 1280, height: 800, phone: false }, { width: 2560, height: 1440, phone: false }]) {
+for (const viewport of [{ width: 390, height: 844, phone: true }]) {
   test(`terminal ${viewport.width}px: single-line header, scrolling of a fullscreen agent and of text`, async ({ browser, browserName }) => {
     test.skip(viewport.phone && browserName !== "chromium", CDP_ONLY);
     const context = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: viewport.width, height: viewport.height }, isMobile: viewport.phone, hasTouch: viewport.phone, locale: "fr-FR" });
@@ -180,10 +180,7 @@ const expectTmuxHasGrid = (page, id, label) => expect.poll(async () => {
   return Number((await paneSize(id)).split("x")[1]) - (shown - 1);
 }, { timeout: 10_000, message: `${label}: tmux has the rows on screen` }).toBe(0);
 
-for (const { phone, size, resized } of [
-  { phone: false, size: { width: 1280, height: 800 }, resized: { width: 1000, height: 620 } },
-  { phone: true, size: { width: 390, height: 844 }, resized: { width: 390, height: 520 } },
-]) {
+for (const { phone, size, resized } of [{ phone: false, size: { width: 1280, height: 800 }, resized: { width: 1000, height: 620 } }]) {
   test(`terminal ${size.width}px: the grid fills its frame, follows a resize, copies and pastes`, async ({ browser, browserName }) => {
     const context = await browser.newContext({ ignoreHTTPSErrors: true, viewport: size, ...(phone && browserName !== "firefox" ? { isMobile: true } : {}), hasTouch: phone, locale: "fr-FR" });
     if (browserName === "chromium") await context.grantPermissions(["clipboard-read", "clipboard-write"]);

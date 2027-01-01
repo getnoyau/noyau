@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Filming the live demo app: overlay (cursor, camera, rings), slow clock and screenshot loop, then x264 encoding.
-// Shared by scripts/render-showcase.mjs (homepage clips) and e2e/site-capture.spec.mjs (feature loops).
+// Shared by scripts/render-showcase.mjs (homepage clips) and e2e/site-capture.mjs (feature loops).
 import fs from "node:fs";
 import path from "node:path";
 import { spawnSync } from "node:child_process";

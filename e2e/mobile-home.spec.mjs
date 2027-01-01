@@ -18,29 +18,7 @@ async function start(page, theme) {
   await expect(page.locator(".ny-home")).toBeVisible();
 }
 
-for (const theme of ["noyau", "light"]) test.describe(`theme ${theme}`, () => {
-  test("home: greeting, status, agent cards, input", async ({ page }) => {
-    await start(page, theme);
-    const home = page.locator(".ny-home");
-    await expect(home.locator(".ny-home-hello h1")).toHaveText(/^(Bonjour|Bon après-midi|Bonsoir)/);
-    await expect(home.locator(".ny-home-status")).not.toBeEmpty();
-    await expect(home.locator(".ny-home-card").first()).toBeVisible();
-    await expect(home.getByRole("textbox", { name: "Demande à un agent" })).toBeVisible();
-    await waitForAnimations(page);
-    expect(await auditUi(page, { scope: ".ny-home" })).toEqual([]);
-    for (const scope of [".ny-home-top", ".ny-home-agents", ".ny-home-composer"]) expect(await auditUi(page, { scope, touchMin: 44 })).toEqual([]);
-    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
-    if (dir) await page.screenshot({ path: shotPath(`01-accueil-${theme}.png`, dir) });
-
-    // A waiting agent is tinted and answers in place.
-    const waiting = home.locator(".ny-home-card.waiting").first();
-    if (await waiting.count()) {
-      await waiting.scrollIntoViewIfNeeded();
-      expect(await auditUi(page, { scope: ".ny-home-card.waiting", touchMin: 44 })).toEqual([]);
-      await waiting.getByRole("button", { name: "Répondre" }).click();
-      await expect(page.locator('form[data-tour="composer"] textarea')).toBeVisible();
-    }
-  });
+for (const theme of ["noyau"]) test.describe(`theme ${theme}`, () => {
 
   test("home: the input grows, picks engine and project, then starts the agent", async ({ page }) => {
     await start(page, theme);

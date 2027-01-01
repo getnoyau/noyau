@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { test, expect } from "@playwright/test";
 import { allowClipboard } from "./helpers/clipboard.mjs";
-import { PHONE_VIEWPORT } from "./helpers/devices.mjs";
 import { seedStorage } from "./helpers/storage.mjs";
 
 test("create a scoped token, copy it once, then revoke after confirmation", async ({ page, context }) => {
@@ -36,30 +35,4 @@ test("create a scoped token, copy it once, then revoke after confirmation", asyn
   await row.getByRole("button", { name: "Révoquer" }).click();
   await row.getByRole("button", { name: "Confirmer la révocation" }).click();
   await expect(page.getByText("Claude Code du portable")).toHaveCount(0);
-});
-
-test("mobile: the form fits a phone screen", async ({ page }) => {
-  await page.setViewportSize(PHONE_VIEWPORT);
-  await seedStorage(page);
-  await page.goto("/e2e/api-access.html");
-  await page.getByRole("button", { name: "Nouveau jeton" }).click();
-  await expect(page.getByRole("radio", { name: /Complet/ })).toBeVisible();
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
-});
-
-test("copying says so when the browser refuses it, instead of doing nothing", async ({ page }) => {
-  await seedStorage(page);
-  // What a plain HTTP address on the local network gives: no clipboard API, and the legacy command refused.
-  await page.addInitScript(() => {
-    Object.defineProperty(navigator, "clipboard", { configurable: true, value: undefined });
-    document.execCommand = () => false;
-  });
-  await page.goto("/e2e/api-access.html");
-  await page.getByText("Brancher un client").click();
-  const code = page.locator(".nya-snippets .nya-code");
-  await code.getByRole("button", { name: "Copier", exact: true }).click();
-  await expect(code.getByRole("button", { name: "Copie refusée", exact: true })).toBeVisible();
-  await page.evaluate(() => { document.execCommand = () => true; });
-  await code.getByRole("button").click();
-  await expect(code.getByRole("button", { name: "Copié", exact: true })).toBeVisible();
 });

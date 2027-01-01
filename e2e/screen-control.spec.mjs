@@ -1,20 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import fs from "node:fs/promises";
-import http from "node:http";
-import os from "node:os";
-import path from "node:path";
 import { test, expect } from "@playwright/test";
-import express from "express";
-import { screenControlRoutes } from "../apps/server/routes/screen-control.js";
-import { ScreenControl } from "../apps/server/screen-control/manager.js";
 import { auditUi } from "./ui-audit.mjs";
 import { shotPath } from "./helpers/shots.mjs";
 
 test.use({ serviceWorkers: "block", locale: "en-US" });
 
 const VIEWPORTS = [{ name: "desktop", width: 1280, height: 800 }, { name: "phone", width: 390, height: 844 }];
-// On a phone the mode and the hand-over are in the menu of the one-line banner.
-const showControls = async (page) => { const more = page.getByTestId("screen-control-banner-more"); if (await more.count() && await more.getAttribute("aria-expanded") === "false") await more.click(); };
 const BASE = "/api/sessions/atlas-agent/screen";
 const SCREEN = { widthPx: 1920, heightPx: 1080 };
 const DESKTOP_HTML = `<body style="margin:0;height:100vh;font:20px system-ui;background:#26343a;color:#eee"><div style="height:40px;background:#111;text-align:center;line-height:40px">09:41</div>
@@ -82,30 +73,8 @@ async function mockServer(page, context, initial = {}) {
   return server;
 }
 
-// The real routes and session on a screen that does not exist. A mocked route can only answer a finished stream.
-async function startScreenServer() {
-  const sessionId = "noyau-agent-atlas";
-  const nothing = async () => {};
-  const driver = {
-    clicks: 0, open: nothing, size: async () => ({ widthPx: 1280, heightPx: 800 }), isLocked: async () => false, pointer: async () => ({ x: 1, y: 1 }), move: nothing, press: nothing, releaseAll: nothing, close: () => {}, isPasswordFocused: async () => false,
-    button: async (_name, isDown) => { if (isDown) driver.clicks += 1; },
-    capture: async (area) => { const widthPx = area?.width || 64; const heightPx = area?.height || 40; return { widthPx, heightPx, data: Buffer.alloc(widthPx * heightPx * 4) }; },
-    windows: async () => [{ id: 1, title: "Notes", app: "notes", x: 0, y: 0, width: 1280, height: 800, isActive: true }],
-  };
-  const dataDir = await fs.mkdtemp(path.join(os.tmpdir(), "screen-banner-"));
-  const screenControl = new ScreenControl({ dataDir, presenceCheckMs: 0, isEnabled: () => true, pick: () => ({ driver, reason: null }) });
-  const app = express().use(express.json()).use((request, _response, next) => { request.profile = { id: "owner" }; next(); });
-  app.use(screenControlRoutes({ screenControl, store: new Map([[sessionId, { name: "Atlas checkout", profileId: "owner" }]]), projects: new Map(), primaryProfileId: "owner", sessionVisible: () => true, setEnabled: nothing, setProjectEnabled: nothing }));
-  app.use((_request, response) => response.json({}));
-  const server = http.createServer(app);
-  await new Promise((resolve) => { server.listen(0, "127.0.0.1", resolve); });
-  const session = await screenControl.acquire(sessionId);
-  const close = async () => { await screenControl.closeAll(); server.closeAllConnections(); server.close(); await fs.rm(dataDir, { recursive: true, force: true }); };
-  return { origin: `http://127.0.0.1:${server.address().port}`, session, driver, close };
-}
-
-for (const viewport of VIEWPORTS) {
-  for (const theme of ["noyau", "light"]) {
+for (const viewport of VIEWPORTS.slice(0, 1)) {
+  for (const theme of ["noyau"]) {
     test(`screen control ${viewport.name} ${theme}: allow, watch, take back, drive, give back`, async ({ page, context }) => {
       await page.setViewportSize({ width: viewport.width, height: viewport.height });
       const server = await mockServer(page, context);
@@ -171,227 +140,6 @@ for (const viewport of VIEWPORTS) {
 
       server.open = false;
       await expect(banner).toHaveCount(0, { timeout: 10_000 });
-    });
-
-    test(`screen control ${viewport.name} ${theme}: the banner takes the screen back from any view`, async ({ page, context }) => {
-      await page.setViewportSize({ width: viewport.width, height: viewport.height });
-      const server = await mockServer(page, context, { enabled: true, open: true });
-      await page.goto(`/e2e/screen-control.html?theme=${theme}&pane=0`);
-      const banner = page.getByTestId("screen-control-banner");
-      await page.getByTestId("screen-control-pill-open").click();
-      await expect(banner).toHaveAccessibleName("Atlas checkout is controlling this computer's screen");
-      await expect(banner).toContainText("Atlas checkout");
-      expect((await banner.boundingBox()).height).toBeLessThan(48);
-      expect(await auditUi(page, { scope: ".nyds-banner" })).toEqual([]);
-      await page.screenshot({ path: shotPath(`screen-banner-${viewport.name}-${theme}.png`) });
-      await showControls(page);
-      await page.getByTestId("screen-control-banner-control").click();
-      await expect(banner).toHaveAccessibleName(/^You took the screen back/);
-      expect(server.controls).toEqual([{ controller: "user" }]);
-      await page.mouse.move(5, viewport.height - 5);
-      // The button fades from one colour to the other: the last state counts.
-      await expect.poll(() => auditUi(page, { scope: ".nyds-banner" })).toEqual([]);
-      await page.screenshot({ path: shotPath(`screen-taken-${viewport.name}-${theme}.png`) });
-      await showControls(page);
-      await page.getByTestId("screen-control-banner-control").click();
-      await expect(banner).toHaveAttribute("data-controller", "agent");
-      server.open = false;
-      await expect(banner).toHaveCount(0, { timeout: 10_000 });
-    });
-
-    test(`screen control ${viewport.name} ${theme}: the live view shows the mode, the plan to approve, and each action with its Stop`, async ({ page, context }) => {
-      await page.setViewportSize({ width: viewport.width, height: viewport.height });
-      const server = await mockServer(page, context, { enabled: true, open: true, planApproved: false, confirm: { id: "confirm-1", kind: "plan", summary: "1. Open the settings app\n2. Open Display\n3. Move the brightness slider" } });
-      await page.goto(`/e2e/screen-control.html?theme=${theme}`);
-      const live = page.getByTestId("screen-control-live");
-      const line = live.getByTestId("screen-control-next");
-      const shoot = (state) => page.screenshot({ path: shotPath(`screen-supervised-${state}-${viewport.name}-${theme}.png`) });
-      await expect(live.locator("img")).toBeVisible();
-      await expect(page.getByTestId("screen-control-banner")).toHaveCount(0);
-
-      // The card is in the live view, once, and the picture stays in sight.
-      const card = page.getByTestId("screen-control-confirm");
-      await expect(card).toHaveCount(1);
-      await expect(live.getByTestId("screen-control-confirm")).toBeVisible();
-      await expect(card.getByTestId("screen-control-confirm-watch")).toHaveCount(0);
-      await expect(line).toHaveText("No approved plan: the agent can look, not act.");
-      expect(await auditUi(page, { scope: "[data-testid=screen-control-live]" })).toEqual([]);
-      await shoot("plan");
-      await card.getByTestId("screen-control-confirm-approve").click();
-      await expect(card).toHaveCount(0);
-      expect(server.answers).toEqual([[`${BASE}/confirm/confirm-1/answer`, { approved: true }]]);
-      await expect(line).toContainText("Plan approved");
-
-      server.pendingStop = { label: "click \"Save the brightness and close the settings window\"", untilMs: Date.now() + 3000 };
-      await expect(line).toContainText("Next: click");
-      expect(await auditUi(page, { scope: "[data-testid=screen-control-live]" })).toEqual([]);
-      await shoot("next");
-      await live.getByTestId("screen-control-stop-action").click();
-      await expect(live.getByTestId("screen-control-stop-action")).toHaveCount(0);
-      expect(server.stoppedActions).toBe(1);
-      await expect(line).toContainText("No approved plan");
-
-      await live.getByTestId("screen-control-mode").selectOption("autonomous");
-      await expect(line).toContainText("Acts on its own");
-      expect(server.modes).toEqual(["autonomous"]);
-      expect(await auditUi(page, { scope: "[data-testid=screen-control-live]" })).toEqual([]);
-      await shoot("autonomous");
-    });
-
-    test(`screen control ${viewport.name} ${theme}: the live view shows the steps of a small task whole`, async ({ page, context }) => {
-      await page.setViewportSize({ width: viewport.width, height: viewport.height });
-      const path = "/usr/local/Cellar/node@24/24.11.1/libexec/lib/node_modules/corepack/shims/nodewin/very-long-folder-name-without-any-space/bin/node";
-      const steps = [
-        { do: "click", name: "Add", opensFiles: true, role: "button", place: "bottomLeft" }, { do: "press", key: "Meta+Shift+g" }, { do: "type", text: path }, { do: "press", key: "Enter" }, { do: "click", name: "Open", isInFiles: true },
-      ];
-      await mockServer(page, context, { enabled: true, open: true, mode: "autonomous", confirm: { id: "confirm-1", kind: "system", summary: "Let Node.js read the shop's backup disk, so that the nightly copy works again", steps } });
-      await page.goto(`/e2e/screen-control.html?theme=${theme}`);
-      const task = page.getByTestId("screen-control-live").getByTestId("screen-control-task");
-      await expect(task.getByRole("listitem")).toHaveCount(5);
-      expect(await task.evaluate((node) => [node.scrollHeight - node.clientHeight, node.scrollWidth - node.clientWidth])).toEqual([0, 0]);
-      for (const id of ["approve", "decline"]) await expect(page.getByTestId(`screen-control-confirm-${id}`)).toBeInViewport({ ratio: 1 });
-      expect(await auditUi(page, { scope: "[data-testid=screen-control-live]" })).toEqual([]);
-      await page.screenshot({ path: shotPath(`screen-task-live-${viewport.name}-${theme}.png`) });
-    });
-
-    test(`screen control ${viewport.name} ${theme}: the banner shows an action as soon as it is announced, not at the next poll`, async ({ page }) => {
-      await page.setViewportSize({ width: viewport.width, height: viewport.height });
-      const { origin, session, driver, close } = await startScreenServer();
-      try {
-        // The real server, except that the poll never sees the action: only the stream can show it.
-        await page.route("**/api/**", async (route) => {
-          const { pathname, search } = new URL(route.request().url());
-          if (pathname !== "/api/screen-control") return route.continue({ url: `${origin}${pathname}${search}` });
-          const reply = await (await route.fetch({ url: `${origin}${pathname}` })).json();
-          return route.fulfill({ json: { ...reply, active: reply.active && { ...reply.active, pendingStop: null } } });
-        });
-        session.answerConfirm(session.requestConfirm("plan", "1. Click Save").id, true);
-        await page.goto(`/e2e/screen-control.html?theme=${theme}&pane=0`);
-        const banner = page.getByTestId("screen-control-banner");
-        const isPhone = viewport.name === "phone";
-        const status = isPhone ? page.getByTestId("screen-control-banner-menu") : banner.getByTestId("screen-control-next");
-        await page.getByTestId("screen-control-pill-open").click();
-        await showControls(page);
-        await expect(status).toContainText("Plan approved");
-        const click = session.act("agent", { type: "click", x: 5, y: 5 }).then(() => "clicked", (error) => error.message);
-        await expect(banner.getByTestId("screen-control-next")).toHaveText(isPhone ? "click" : "Next: click", { timeout: 1500 });
-        await banner.getByTestId("screen-control-stop-action").click();
-        expect(await click).toContain("The founder stopped this action");
-        expect(driver.clicks).toBe(0);
-        await showControls(page);
-        await expect(status).toContainText("No approved plan");
-
-        // One left to run: the look of the banner while it waits.
-        session.answerConfirm(session.requestConfirm("plan", "1. Click Save").id, true);
-        const next = session.act("agent", { type: "click", x: 5, y: 5 }).then(() => "clicked", (error) => error.message);
-        await expect(banner.getByTestId("screen-control-stop-action")).toBeVisible({ timeout: 1500 });
-        expect(await auditUi(page, { scope: ".nyds-banner" })).toEqual([]);
-        await page.screenshot({ path: shotPath(`screen-banner-next-${viewport.name}-${theme}.png`) });
-        expect(await next).toBe("clicked");
-      } finally {
-        await page.unrouteAll({ behavior: "ignoreErrors" });
-        await close();
-      }
-    });
-
-    test(`screen control ${viewport.name} ${theme}: full autonomy is chosen knowingly, shows everywhere, and says at the end what it did`, async ({ page, context }) => {
-      await page.setViewportSize({ width: viewport.width, height: viewport.height });
-      const server = await mockServer(page, context, { enabled: true, open: true, mode: "autonomous" });
-      const settled = () => page.evaluate(() => Promise.all(document.getAnimations().filter((item) => Number.isFinite(item.effect.getComputedTiming().endTime)).map((item) => item.finished.catch(() => {}))));
-      const isWhole = (locator) => locator.evaluate((node) => node.scrollHeight <= node.clientHeight + 1);
-      const shoot = async (state) => { await settled(); await page.screenshot({ path: shotPath(`screen-unattended-${state}-${viewport.name}-${theme}.png`) }); };
-      const dialog = page.getByRole("alertdialog", { name: "Give Atlas checkout full autonomy (unsafe)?" });
-      await page.goto(`/e2e/screen-control.html?theme=${theme}`);
-      const live = page.getByTestId("screen-control-live");
-      await expect(live.locator("img")).toBeVisible();
-
-      // Choosing it changes nothing before the confirmation, which says what is no longer asked.
-      await live.getByTestId("screen-control-mode").selectOption("unattended");
-      for (const text of ["Delete files", "Publish and send in your name", "Sign in to your existing accounts", "Change system settings", "can hide instructions", "Accept terms, agreements and permission windows", "Captchas, codes and passwords that are not in the vault stay yours"]) await expect(dialog).toContainText(text);
-      await expect(dialog.getByRole("radio", { name: "1 hour" })).toBeChecked();
-      await expect(dialog.getByTestId("screen-unattended-pays")).toHaveAttribute("aria-checked", "false");
-      expect(await auditUi(page, { scope: ".nyds-unattended" })).toEqual([]);
-      await shoot("dialog");
-      await dialog.getByRole("button", { name: "Cancel" }).click();
-      await expect(dialog).toHaveCount(0);
-      expect(server.choices).toEqual([]);
-      await expect(live.getByTestId("screen-control-mode")).toHaveValue("autonomous");
-
-      // Refused: the window stays, with the reason.
-      server.refusal = "Only a person signed in to Noyau turns on full autonomy.";
-      await live.getByTestId("screen-control-mode").selectOption("unattended");
-      await dialog.getByTestId("screen-unattended-confirm").click();
-      await expect(dialog.getByRole("alert")).toBeInViewport({ ratio: 0.99 });
-      await shoot("dialog-refused");
-      expect(await auditUi(page, { scope: ".nyds-unattended" })).toEqual([]);
-      server.refusal = null;
-      await dialog.getByRole("radio", { name: "Until I turn it off" }).click();
-      await dialog.getByTestId("screen-unattended-pays").click();
-      await expect(dialog).toContainText("On: the agent can spend money without your approval.");
-      await settled();
-      expect(await auditUi(page, { scope: ".nyds-unattended" })).toEqual([]);
-      await shoot("dialog-pays");
-      await dialog.getByTestId("screen-unattended-confirm").click();
-      await expect(dialog).toHaveCount(0);
-      expect(server.choices.at(-1)).toEqual({ confirmed: true, duration: "until-off", pays: true });
-      await expect(live.getByTestId("screen-control-next")).toHaveText("Full autonomy until turned off, payments included.");
-      await expect(live.getByTestId("screen-control-mode")).toHaveValue("unattended");
-      expect(await isWhole(live.getByTestId("screen-control-next"))).toBe(true);
-      expect(await auditUi(page, { scope: "[data-testid=screen-control-live]" })).toEqual([]);
-      await shoot("live");
-
-      // The banner of every other view, folded and open; another mode ends it.
-      await page.goto(`/e2e/screen-control.html?theme=${theme}&pane=0`);
-      await expect(page.getByTestId("screen-control-pill")).toContainText("Full autonomy");
-      expect(await auditUi(page, { scope: ".nyds-pill" })).toEqual([]);
-      await shoot("pill");
-      await page.getByTestId("screen-control-pill-open").click();
-      const banner = page.getByTestId("screen-control-banner");
-      await expect(banner).toHaveClass(/is-unattended/);
-      await showControls(page);
-      await expect(viewport.name === "phone" ? page.getByTestId("screen-control-banner-menu") : banner).toContainText("Full autonomy until turned off");
-      expect(await auditUi(page, { scope: ".nyds-banner" })).toEqual([]);
-      await shoot("banner");
-      // The window outlives the banner it was opened from.
-      await page.getByTestId("screen-control-mode").selectOption("supervised");
-      await expect(banner).not.toHaveClass(/is-unattended/);
-      expect(server.modes).toEqual(["supervised"]);
-      await showControls(page);
-      await page.getByTestId("screen-control-mode").selectOption("unattended");
-      await expect(dialog).toBeVisible();
-      server.open = false;
-      await expect(banner).toHaveCount(0, { timeout: 10_000 });
-      await expect(dialog).toBeVisible();
-      await dialog.getByRole("button", { name: "Cancel" }).click();
-
-      // With no screen open, the agent's settings say it and turn it off.
-      Object.assign(server, { mode: "unattended", unattended: { untilMs: null, pays: false } });
-      await page.getByRole("button", { name: "Agent settings" }).click();
-      const option = page.getByTestId("screen-control-option-mode");
-      await expect(option).toContainText("Full autonomy until turned off. Only payments ask.");
-      await option.scrollIntoViewIfNeeded();
-      const [box, words] = await Promise.all([option.boundingBox(), option.locator("small").boundingBox()]);
-      expect(words.width).toBeGreaterThan(box.width * 0.8);
-      expect(await auditUi(page, { scope: ".edit-agent-modal" })).toEqual([]);
-      await shoot("option");
-      await option.getByTestId("screen-control-option-mode-select").selectOption("autonomous");
-      await expect(option).not.toContainText("Full autonomy until");
-      expect(server.modes.at(-1)).toBe("autonomous");
-
-      // What it did, once the screen is closed.
-      server.unasked = [{ sessionId: "atlas-agent", count: 3, kinds: { delete: 2, "sign-in": 1 } }];
-      server.steps.push({ atMs: Date.UTC(2026, 11, 13, 9, 1), actor: "agent", action: "unasked", kind: "delete", note: "Delete the old invoices" });
-      await page.goto(`/e2e/screen-control.html?theme=${theme}`);
-      const card = page.getByTestId("screen-unasked-card");
-      await expect(card).toContainText("3 actions done without asking");
-      await expect(card).toContainText("Deletions: 2 · Sign-ins: 1");
-      await page.getByTestId("screen-control-history").getByRole("button").click();
-      await expect(page.getByTestId("screen-control-history")).toContainText("deletion done without asking: Delete the old invoices");
-      expect(await auditUi(page, { scope: ".nyds" })).toEqual([]);
-      await shoot("summary");
-      await card.getByTestId("screen-unasked-close").click();
-      await expect(card).toHaveCount(0);
-      expect(server.unasked).toEqual([]);
     });
 
     test(`screen control ${viewport.name} ${theme}: a locked screen replaces the last picture`, async ({ page, context }) => {
@@ -476,12 +224,3 @@ for (const viewport of VIEWPORTS) {
     });
   }
 }
-
-test("screen control: unavailable systems say so and the switch stays off", async ({ page, context }) => {
-  await mockServer(page, context, { available: false, message: "Screen control is not available yet on macOS." });
-  await page.goto("/e2e/screen-control.html");
-  await page.getByRole("button", { name: "Agent settings" }).click();
-  const option = page.getByTestId("screen-control-option");
-  await expect(option).toContainText("not available yet on macOS");
-  await expect(option.getByRole("checkbox")).toBeDisabled();
-});

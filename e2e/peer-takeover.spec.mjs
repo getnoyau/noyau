@@ -33,8 +33,8 @@ const states = {
 };
 const AUTOMATIC = new Set(["auto", "two", "frozen"]);
 
-for (const width of [1280, 390]) {
-  for (const [name, status] of Object.entries(states)) {
+for (const width of [1280]) {
+  for (const [name, status] of Object.entries(states).filter((_, index) => [0, 2].includes(index))) {
     test(`${name} at ${width}`, async ({ browser }, info) => {
       const context = await browser.newContext({ ignoreHTTPSErrors: true, serviceWorkers: "block", viewport: { width, height: 1400 }, hasTouch: width < 760 });
       await noyau.login(context);

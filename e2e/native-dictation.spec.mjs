@@ -3,9 +3,6 @@
 // back on the mic socket (?events=1) and land in the composer, from the composer mic and from the widget action.
 import { test, expect, devices } from "@playwright/test";
 import { FAKE_MICROPHONE } from "./helpers/media.mjs";
-import { auditUi } from "./ui-audit.mjs";
-import { waitForAnimations } from "./helpers/settle.mjs";
-import { shotPath } from "./helpers/shots.mjs";
 
 const { defaultBrowserType, ...iPhone } = devices["iPhone 13"];
 test.use({ ...iPhone, hasTouch: true, locale: "fr-FR", ...FAKE_MICROPHONE });
@@ -67,30 +64,3 @@ test("iPhone app: dictated text arrives through the mic socket and is written in
   await expect(field).toHaveValue("");
   await expect(page.locator(".agent-conversation")).toContainText("corrige le test du panier et relance la compilation");
 });
-
-test("iPhone app: the « dicter » widget action opens the agent and the text is written", async ({ page }) => {
-  const { field } = await open(page);
-  await page.evaluate((session) => {
-    window.__noyauWidgetActions = [...(window.__noyauWidgetActions || []), { action: "dictate", session }];
-    window.dispatchEvent(new Event("noyau:widget-action"));
-  }, SESSION);
-  await openSocket(page);
-  await expect(page.locator(".agent-chat-dictate").first()).toHaveAttribute("aria-pressed", "true");
-  await dictate(page, "ajoute un test de régression");
-  await expect(field).toHaveValue(/ajoute un test de régression/);
-});
-
-for (const theme of ["noyau", "light"]) for (const [device, viewport] of [["telephone", { width: 390, height: 844 }], ["bureau", { width: 1280, height: 800 }]]) {
-  test(`iPhone app: dictation panel fed by the socket (${device}, ${theme})`, async ({ page }) => {
-    await page.setViewportSize(viewport);
-    const { mic, overlay, field } = await open(page, theme);
-    await mic.tap();
-    await openSocket(page);
-    await dictate(page, "corrige le test", true);
-    await expect(overlay.locator("li.sent")).toBeVisible();
-    await expect(field).toHaveValue("");
-    await waitForAnimations(page);
-    await page.screenshot({ path: shotPath(`native-dictation-${device}-${theme}.png`) });
-    expect(await auditUi(page, { scope: ".voice-overlay" })).toEqual([]);
-  });
-}

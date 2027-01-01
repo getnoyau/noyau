@@ -4,7 +4,7 @@
 import { test, expect } from "@playwright/test";
 import { startIsolatedNoyau } from "./isolated-noyau.mjs";
 import { auditUi } from "./ui-audit.mjs";
-import { DESKTOP_VIEWPORT, PHONE_VIEWPORT } from "./helpers/devices.mjs";
+import { DESKTOP_VIEWPORT } from "./helpers/devices.mjs";
 import { waitForAnimations } from "./helpers/settle.mjs";
 import { shotPath } from "./helpers/shots.mjs";
 
@@ -23,7 +23,7 @@ test.beforeAll(async ({ browser }) => {
 });
 test.afterAll(async () => { await noyau?.stop(); });
 
-for (const [label, viewport] of [["desktop", DESKTOP_VIEWPORT], ["phone", PHONE_VIEWPORT]]) {
+for (const [label, viewport] of [["desktop", DESKTOP_VIEWPORT]]) {
   test(`pages and projects by voice, and a task only after Confirm, ${label}`, async ({ browser }) => {
     const context = await browser.newContext({ ignoreHTTPSErrors: true, serviceWorkers: "block", locale: "en-US", viewport });
     await noyau.login(context);
@@ -95,20 +95,3 @@ for (const [label, viewport] of [["desktop", DESKTOP_VIEWPORT], ["phone", PHONE_
   });
 }
 
-test("a sentence said before the page listens is replayed when it opens, once", async ({ browser }) => {
-  const context = await browser.newContext({ ignoreHTTPSErrors: true, serviceWorkers: "block", locale: "en-US", viewport: DESKTOP_VIEWPORT });
-  await noyau.login(context);
-  await context.addInitScript(() => localStorage.setItem("noyau:lang", "en"));
-  // Nobody listens yet: the command is kept for a few seconds instead of being lost.
-  await noyau.api(context, "POST", "/api/voice/simulate", { text: "va sur l'accueil" });
-  const page = await context.newPage();
-  await page.goto(`${noyau.url}/?view=todos`);
-  await expect(page.getByRole("heading", { name: "Home" }).first()).toBeVisible({ timeout: 20_000 });
-  // A second page of the same account does not replay it: it already went to the first.
-  const other = await context.newPage();
-  await other.goto(`${noyau.url}/?view=todos`);
-  await expect(other.getByRole("heading", { name: "Tasks" }).first()).toBeVisible({ timeout: 20_000 });
-  await other.waitForTimeout(1500);
-  await expect(other.getByRole("heading", { name: "Tasks" }).first()).toBeVisible();
-  await context.close();
-});

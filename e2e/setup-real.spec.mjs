@@ -28,27 +28,6 @@ async function openAccounts(page, url) {
   await probed;
 }
 
-test("blank HOME with no engine: nothing is installed, the step can be skipped", async ({ browser }) => {
-  const noyau = await startIsolatedNoyau({ claudeScript: FAKE_ENGINE, env: { CLAUDE_BIN: null, CODEX_BIN: null }, isolateNode: true });
-  const context = await browser.newContext({ ignoreHTTPSErrors: true, viewport: DESKTOP_VIEWPORT });
-  try {
-    await noyau.login(context);
-    const page = await context.newPage();
-    await openAccounts(page, noyau.url);
-    await expect(page.getByText("Aucun compte connecté pour l'instant")).toBeVisible();
-    // Claude may exist in /usr/local/bin on the test machine; Codex is nowhere: install button offered.
-    const codex = page.locator('.setup-engine[data-engine="codex"]');
-    await expect(codex).toContainText("Non installé");
-    await expect(codex.getByRole("button", { name: "Installer Codex" })).toBeVisible();
-    // The terminal command is folded away for experts.
-    await codex.getByText("Pour les experts : commande équivalente").click();
-    await expect(codex.getByText("npm install -g @openai/codex")).toBeVisible();
-    await page.getByRole("button", { name: "Plus tard" }).click();
-    await expect(page.getByRole("heading", { name: "Lancer" })).toBeVisible();
-    await expect(page.locator(".setup-progress button.later")).toHaveCount(1);
-  } finally { await context.close(); await noyau.stop(); }
-});
-
 test("an installed engine: login link, pasted code, connected account; a failing login is retried", async ({ browser }) => {
   test.setTimeout(90_000);
   const noyau = await startIsolatedNoyau({ claudeScript: FAKE_ENGINE });

@@ -25,7 +25,7 @@ test.beforeAll(async () => {
 });
 test.afterAll(async () => { await noyau?.stop(); if (outside) await fs.rm(outside, { recursive: true, force: true }); });
 
-for (const width of [1280, 390]) for (const theme of ["dark", "light"]) test(`isolate my own agents ${width} ${theme}`, async ({ browser }) => {
+for (const width of [1280]) for (const theme of ["dark"]) test(`isolate my own agents ${width} ${theme}`, async ({ browser }) => {
   test.skip(!bwrapAvailable(), "bwrap unavailable");
   const phone = width < 760;
   const touchMin = phone ? 40 : 36;

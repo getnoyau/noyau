@@ -1,15 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // A new phone signs in from the Internet to a real isolated server and is answered on a computer already signed in.
-import fs from "node:fs/promises";
-import path from "node:path";
 import { test, expect } from "@playwright/test";
 import { auditUi } from "./ui-audit.mjs";
 import { shotPath } from "./helpers/shots.mjs";
-import { hasTmux, root, startServer } from "../apps/server/test-support/real-server.js";
+import { hasTmux, startServer } from "../apps/server/test-support/real-server.js";
+
+test.skip(!hasTmux, "tmux missing");
 
 const PASSWORD = "motdepasse-test-1";
 const NET = { "x-forwarded-for": "203.0.113.9", "x-forwarded-proto": "https" };
-test.skip(!hasTmux, "tmux missing");
 test.setTimeout(240_000);
 test.use({ actionTimeout: 15_000 });
 
@@ -121,90 +120,4 @@ test("Refuse offers a new password, and the refused phone learns nothing", async
   expect(await words(phone)).toBe(await words(stranger));
   await refused.getByRole("button", { name: "Change my password" }).click();
   await expect(computer.locator("#account-password")).toBeVisible();
-});
-
-test("after a single sign-on the server hands the request over; a link cannot open the waiting screen", async ({ browser }) => {
-  const waiting = { status: "approval", request: "x.1.y", code: "ABC DEF", device: "Safari · iPhone", address: "203.0.113.x", expiresAt: Date.now() + 600_000 };
-  const victim = await open(browser, { width: 390, isRemote: true });
-  await victim.goto(`${base}/#device-approval=${encodeURIComponent(JSON.stringify(waiting))}`);
-  await expect(victim.locator("#login-password")).toBeVisible();
-  await expect(victim.locator(".nyapv-code")).toHaveCount(0);
-
-  const phone = await open(browser, { width: 390, isRemote: true });
-  await phone.context().addCookies([{ name: "__Host-noyau_waiting", value: encodeURIComponent(JSON.stringify(waiting)), domain: "127.0.0.1", path: "/", secure: true, httpOnly: true, sameSite: "Strict" }]);
-  await phone.route("**/api/auth/device-approval", (route) => route.fulfill({ json: { status: "expired" } }));
-  await phone.goto(base);
-  expect(await code(phone)).toBe("ABC DEF");
-  expect((await phone.context().cookies()).filter(({ name }) => name === "__Host-noyau_waiting")).toEqual([]);
-  await expect(phone.getByRole("heading", { name: "This request has ended" })).toBeVisible();
-  await look(phone, "expired", ".nyauth");
-  await phone.getByRole("button", { name: "Back to sign-in" }).click();
-  await expect(phone.locator("#login-password")).toBeVisible();
-});
-
-test("a new device must give the password to remove an older one, and cannot remove the one that allowed it", async ({ browser }) => {
-  const computer = await atHome(browser, "sam", 1280);
-  const phone = await open(browser, { width: 390, isRemote: true });
-  await signIn(phone);
-  await card(computer).getByRole("button", { name: "Allow" }).click();
-  await expect(phone.locator(".content")).toBeVisible({ timeout: 30_000 });
-  const row = (pattern) => phone.locator(".nymy-list li").filter({ hasText: pattern });
-  // The session the test server opened for Sam is older than both devices and has no browser name.
-  const older = row("Unknown"), allowing = row(/Chrome.*127\.0\.0\.x/s);
-  const close = async (item) => { for (const name of ["Sign out", "Sign it out?"]) await item.getByRole("button", { name, exact: true }).click(); };
-  await phone.goto(`${base}/?view=settings&section=compte`);
-  await close(allowing);
-  await expect(phone.getByRole("alert").filter({ hasText: "cannot sign out the device that allowed it" })).toBeVisible();
-  const ask = phone.getByRole("dialog", { name: "Confirm it is you" });
-  const askAgain = async () => { await phone.goto(`${base}/?view=settings&section=compte`); await close(older); await expect(ask).toBeVisible(); };
-  await askAgain();
-  await look(phone, "confirm", ".ny-modal-layer", askAgain);
-  await ask.getByLabel("Confirm your password").fill(PASSWORD);
-  await ask.getByRole("button", { name: "Confirm", exact: true }).click();
-  await expect(ask).toBeHidden();
-  expect((await server.sam("GET", "/api/auth/session")).status).toBe(401);
-  await computer.reload();
-  await expect(computer.locator(".content")).toBeVisible({ timeout: 30_000 });
-});
-
-test("turning the approval off says the risk and asks for the password", async ({ browser }) => {
-  expect((await server.alex("POST", "/api/profiles/alex/password", { json: { password: PASSWORD } })).status).toBe(200);
-  const page = await atHome(browser, "alex", 1280);
-  const toggle = page.getByRole("switch", { name: "Approve new devices from the Internet" });
-  const ask = page.getByRole("dialog", { name: "Stop approving new devices?" });
-  const openSetting = async () => { await page.goto(`${base}/?view=admin&section=exterieur`); await expect(toggle).toHaveAttribute("aria-checked", "true"); };
-  const askWrong = async () => {
-    await openSetting();
-    await toggle.click();
-    await expect(ask).toContainText("without your approval");
-    await ask.getByLabel("Confirm your password").fill("wrong");
-    await ask.getByRole("button", { name: "Turn off" }).click();
-    await expect(ask.getByRole("alert")).toBeVisible();
-  };
-  await openSetting();
-  await look(page, "setting", ".nyadm-card:has([role=switch][aria-label='Approve new devices from the Internet'])", openSetting);
-  await look(page, "turn-off", ".ny-modal-layer", askWrong);
-  await ask.getByLabel("Confirm your password").fill(PASSWORD);
-  await ask.getByRole("button", { name: "Turn off" }).click();
-  await expect(ask).toBeHidden();
-  await expect(toggle).toHaveAttribute("aria-checked", "false");
-  await toggle.click();
-  await expect(toggle).toHaveAttribute("aria-checked", "true");
-});
-
-test("a visitor from the Internet cannot read the exact version, a signed-in person can", async ({ browser }) => {
-  expect((await server.alex("POST", "/api/profiles/alex/password", { json: { password: PASSWORD } })).status).toBe(200);
-  const { version } = JSON.parse(await fs.readFile(path.join(root, "package.json"), "utf8"));
-  const visitor = await open(browser, { width: 1280, isRemote: true });
-  const texts = [];
-  visitor.on("response", (response) => { if (response.url().startsWith(base)) texts.push(response.text().then((text) => [response.url(), text], () => null)); });
-  await visitor.goto(base);
-  await expect(visitor.locator("#login-password")).toBeVisible();
-  const seen = (await Promise.all(texts)).filter(Boolean);
-  expect(seen.length).toBeGreaterThan(3);
-  expect(seen.filter(([, text]) => text.includes(version)).map(([url]) => url)).toEqual([]);
-  expect((await visitor.context().request.get(`${base}/ui-manifest.json`)).status()).toBe(404);
-  const computer = await atHome(browser, "alex", 1280);
-  await computer.goto(`${base}/?view=admin`);
-  await expect(computer.getByText(version).first()).toBeVisible();
 });

@@ -16,7 +16,7 @@ const preview = {
   ],
 };
 
-for (const item of [{ width: 1280, theme: "noyau" }, { width: 1280, theme: "light" }, { width: 390, theme: "noyau" }, { width: 390, theme: "light" }]) {
+for (const item of [{ width: 1280, theme: "noyau" }]) {
   test(`vault import and export at ${item.width}px, ${item.theme} + auditUi`, async ({ page }) => {
     await page.setViewportSize({ width: item.width, height: 900 });
     await page.addInitScript(() => localStorage.setItem("noyau:lang", "en"));

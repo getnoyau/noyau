@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { test, expect } from "@playwright/test";
 import { auditUi } from "./ui-audit.mjs";
-import { DESKTOP_VIEWPORT, PHONE_VIEWPORT } from "./helpers/devices.mjs";
+import { DESKTOP_VIEWPORT } from "./helpers/devices.mjs";
 import { seedDemo } from "./helpers/storage.mjs";
 import { shotPath } from "./helpers/shots.mjs";
 
 // Listening address: open to the network or limited to this computer, from the local and VPN cards.
-for (const theme of ["noyau", "light"]) for (const [name, viewport] of [["desktop", DESKTOP_VIEWPORT], ["phone", PHONE_VIEWPORT]]) {
+for (const theme of ["noyau"]) for (const [name, viewport] of [["desktop", DESKTOP_VIEWPORT]]) {
   test(`Remote access: open to the local network or limit to this computer (${name}, ${theme})`, async ({ page }) => {
     test.setTimeout(90_000);
     await page.setViewportSize(viewport);

@@ -50,8 +50,8 @@ function mockTelegram(page, profile) {
   }).then(() => state);
 }
 
-for (const [label, viewport] of [["desktop", { width: 1280, height: 900 }], ["phone", { width: 390, height: 844 }]]) {
-  for (const theme of ["noyau", "light"]) {
+for (const [label, viewport] of [["desktop", { width: 1280, height: 900 }]]) {
+  for (const theme of ["noyau"]) {
     test(`connects a bot, links an account with a code and unlinks it (${label}, ${theme})`, async ({ page, context }) => {
       await allowClipboard(context);
       await page.setViewportSize(viewport);

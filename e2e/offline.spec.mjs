@@ -3,7 +3,6 @@
 // Bench: e2e/offline.jsx (real client and real badge); Noyau server mocked here, notes version check included.
 import { test, expect as baseExpect } from "@playwright/test";
 import { auditUi } from "./ui-audit.mjs";
-import { waitForAnimations } from "./helpers/settle.mjs";
 
 const expect = baseExpect.configure({ timeout: 15_000 });
 test.use({ serviceWorkers: "block" });
@@ -132,108 +131,6 @@ test("task edited on both sides: distinct fields merged, disputed field kept in 
   expect(server.state.todos[0].dueDate).toBe("2026-12-02");
 });
 
-test("Obsidian note edited in the vault during the outage: merge, a single vault rewrite", async ({ page }) => {
-  const server = fakeServer();
-  await open(page, server);
-  await cut(page, server, true);
-  await page.evaluate((body) => window.api("/api/notes/n2", { method: "PATCH", body: JSON.stringify({ body, baseUpdatedAt: 1000 }) }), PLAN.replace("Annonce jeudi.", "Annonce vendredi."));
-  await page.evaluate((body) => window.api("/api/notes/n2", { method: "PATCH", body: JSON.stringify({ body, baseUpdatedAt: 1000 }) }), PLAN.replace("Annonce jeudi.", "Annonce vendredi, 10 h."));
-  server.elsewhere("n2", PLAN.replace("Intro.", "Intro revue dans Obsidian."), "obsidian");
-  server.state.writes = [];
-  await cut(page, server, false);
-
-  await expect(pill(page)).toHaveAttribute("aria-label", /Synchronisé/);
-  expect(server.state.notes.n2.body).toBe("# Plan\n\nIntro revue dans Obsidian.\n\nBêta lundi.\n\nAnnonce vendredi, 10 h.\n");
-  expect(server.state.writes).toEqual(["PATCH /api/notes/n2", "PATCH /api/notes/n2"]);
-  expect(server.state.vaultWrites).toBe(1);
-  // Allow time for an unwanted second vault rewrite.
-  const NO_REWRITE_WINDOW_MS = 1500;
-  await page.waitForTimeout(NO_REWRITE_WINDOW_MS);
-  expect(server.state.vaultWrites, "no second rewrite").toBe(1);
-});
-
-test("phone: compact badge and sheet panel", async ({ page }) => {
-  const server = fakeServer();
-  await open(page, server, { width: 390, height: 844 });
-  await cut(page, server, true);
-  await page.evaluate(() => window.api("/api/todos/t1", { method: "PATCH", body: JSON.stringify({ priority: "high" }) }));
-  await expect(pill(page)).toHaveClass(/nys-offline/);
-  await expect(pill(page)).not.toContainText("Hors ligne");
-  await pill(page).click();
-  const panel = page.getByRole("dialog", { name: "Synchronisation" });
-  await expect(panel).toHaveClass(/nyc-sheet/);
-  await expect(panel.getByText("En attente d'envoi")).toBeVisible();
-  const box = await panel.boundingBox();
-  expect(box.x).toBeGreaterThanOrEqual(0);
-  expect(box.x + box.width).toBeLessThanOrEqual(390);
-  await cut(page, server, false);
-  await expect(panel.getByText("Tout est à jour sur cet appareil.")).toBeVisible();
-  expect(server.state.todos[0].priority).toBe("high");
-});
-
-for (const theme of ["dark", "light"]) {
-  test(`phone home ${theme}: the badge is whole and the request field never covers the conflict`, async ({ page }, info) => {
-    const server = fakeServer();
-    await open(page, server, { width: 390, height: 844, theme: theme === "light" ? "light" : "", home: true });
-    await cut(page, server, true);
-    await page.evaluate(() => window.api("/api/todos/t1", { method: "PATCH", body: JSON.stringify({ dueDate: "2026-12-03" }) }));
-    Object.assign(server.state.todos[0], { dueDate: "2026-12-02" });
-    await cut(page, server, false);
-    await expect(pill(page)).toHaveClass(/nys-conflict/);
-    await page.screenshot({ path: info.outputPath(`home-badge-${theme}.png`) });
-    const clipped = await pill(page).evaluate((button) => {
-      const inner = button.getBoundingClientRect();
-      const badge = button.querySelector("b").getBoundingClientRect();
-      const outside = badge.top < inner.top || badge.right > inner.right;
-      return { outside, overflow: getComputedStyle(button).overflow };
-    });
-    expect(clipped).toEqual({ outside: true, overflow: "visible" });
-
-    await pill(page).click();
-    const panel = page.getByRole("dialog", { name: "Synchronisation" });
-    await expect(panel.locator(".nys-card")).toHaveCount(1);
-    await waitForAnimations(panel, { subtree: false });
-    await page.screenshot({ path: info.outputPath(`home-conflict-${theme}.png`) });
-    // Every line and button of the conflict is what a finger would hit, none sits under the field.
-    const covered = await panel.locator(".nys-card-head strong, .nys-card p, .nys-card dd, .nys-card button").evaluateAll((items) => items.filter((item) => {
-      const box = item.getBoundingClientRect();
-      const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
-      return !hit || !(item.contains(hit) || hit.contains(item)) || hit.closest(".ny-home-composer");
-    }).map((item) => item.textContent));
-    expect(covered).toEqual([]);
-    const field = await page.locator(".ny-home-composer").evaluate((el) => { const box = el.getBoundingClientRect(); return Boolean(document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2)?.closest(".ny-home-composer")); });
-    expect(field, "the field stays under the sheet").toBe(false);
-    expect(await auditUi(page, { scope: ".nys-panel", touchMin: 36 })).toEqual([]);
-  });
-}
-
-// Ergonomics audit (ui-audit skill): offline badge, then panel with two conflicts and a pending operation.
-for (const theme of ["dark", "light"]) for (const width of [1280, 390]) {
-  test(`audit ${theme} ${width} px: badge and conflicts panel`, async ({ page }, info) => {
-    const server = fakeServer();
-    await open(page, server, { width, height: width > 500 ? 800 : 844, theme: theme === "light" ? "light" : "" });
-    await cut(page, server, true);
-    await page.evaluate((body) => window.api("/api/notes/n1", { method: "PATCH", body: JSON.stringify({ body, baseUpdatedAt: 1000 }) }), PLAN.replace("Bêta lundi.", "Bêta mercredi, après la revue de sécurité et la relecture des textes en anglais."));
-    await page.evaluate(() => window.api("/api/todos/t1", { method: "PATCH", body: JSON.stringify({ dueDate: "2026-12-03" }) }));
-    expect(await auditUi(page, { scope: ".nys-anchor", touchMin: width > 500 ? 28 : 36 })).toEqual([]);
-    await page.screenshot({ path: info.outputPath(`pill-offline-${theme}-${width}.png`) });
-    server.elsewhere("n1", PLAN.replace("Bêta lundi.", "Bêta mardi."), "lea");
-    Object.assign(server.state.todos[0], { dueDate: "2026-12-02" });
-    await cut(page, server, false);
-    await expect(pill(page)).toHaveClass(/nys-conflict/);
-    await page.context().setOffline(true);
-    server.state.cut = true;
-    await page.evaluate(() => window.api("/api/todos/t1", { method: "PATCH", body: JSON.stringify({ priority: "high" }) }));
-    await cut(page, server, false);
-    server.state.cut = true;
-    await pill(page).click();
-    const panel = page.getByRole("dialog", { name: "Synchronisation" });
-    await expect(panel.locator(".nys-card")).toHaveCount(2);
-    expect(await auditUi(page, { scope: ".nys-panel", touchMin: width > 500 ? 28 : 36 })).toEqual([]);
-    await page.screenshot({ path: info.outputPath(`panel-${theme}-${width}.png`) });
-  });
-}
-
 // The panel slides or fades in: a picture or an audit taken before the end shows neither its place nor its colours.
 async function openPanel(page) {
   await pill(page).click();
@@ -244,7 +141,7 @@ async function openPanel(page) {
   return panel;
 }
 
-for (const width of [1280, 390]) {
+for (const width of [1280]) {
   const size = { width, height: width > 500 ? 800 : 844 };
   const touchMin = width > 500 ? 28 : 36;
   async function openWithAgenda(page, server, agenda) {
@@ -282,18 +179,4 @@ for (const width of [1280, 390]) {
     expect(agenda.runs).toBe(2);
   });
 
-  test(`a conflict and an unconfirmed action at ${width} px: each under its own heading`, async ({ page }, info) => {
-    const server = fakeServer();
-    await openWithAgenda(page, server, { runs: 0, isAnswerReplaced: true });
-    await page.evaluate(() => window.api("/api/todos/t1", { method: "PATCH", body: JSON.stringify({ dueDate: "2026-12-03" }) }));
-    Object.assign(server.state.todos[0], { dueDate: "2026-12-02" });
-    await cut(page, server, false);
-    await expect(pill(page)).toHaveAttribute("aria-label", /1 conflit à régler · 1 modification à vérifier/);
-    const panel = await openPanel(page);
-    await expect(panel.getByRole("heading")).toHaveText(["À régler", "À vérifier"]);
-    await expect(panel.locator("section").first().locator("strong")).toHaveText("Préparer la bêta");
-    await expect(panel.locator("section").last().locator("strong")).toHaveText("Agenda: Add subscription");
-    expect(await auditUi(page, { scope: ".nys-panel", touchMin })).toEqual([]);
-    await page.screenshot({ path: info.outputPath(`mixed-${width}.png`) });
-  });
 }

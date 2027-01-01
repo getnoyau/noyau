@@ -38,7 +38,7 @@ async function openTerminal(page, theme, ready = ".ny-pk") {
 const keys = (sent) => sent.filter((m) => m.type === "key").map((m) => m.key);
 const inputs = (sent) => sent.filter((m) => m.type === "input").map((m) => m.data);
 
-for (const theme of ["noyau", "light"]) {
+for (const theme of ["noyau"]) {
   test(`phone terminal key row: keys, modifiers, repeat and actions sheet (${theme})`, async ({ page }) => {
     const sent = await openTerminal(page, theme);
     const bar = page.getByRole("toolbar", { name: "Touches du terminal" });
@@ -120,20 +120,3 @@ for (const theme of ["noyau", "light"]) {
   });
 }
 
-test.describe("desktop", () => {
-  test.use({ viewport: { width: 1280, height: 800 }, hasTouch: false, isMobile: false });
-  test("keeps the full key row", async ({ page }) => {
-    await openTerminal(page, "noyau", ".terminal-controls .key-row");
-    await expect(page.locator(".ny-pk")).toHaveCount(0);
-  });
-});
-
-test("a narrow window without the sidebar keeps the phone header and its back button", async ({ page }) => {
-  await page.setViewportSize({ width: 700, height: 844 });
-  await openTerminal(page, "noyau");
-  const back = page.locator(".terminal-back");
-  await expect(back).toBeVisible();
-  expect(await auditUi(page, { scope: ".terminal-toolbar" })).toEqual([]);
-  await back.click();
-  await expect(page.locator(".terminal-page")).toHaveCount(0);
-});

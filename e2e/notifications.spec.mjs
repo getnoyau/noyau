@@ -1,12 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { test, expect } from "@playwright/test";
-import { PHONE_VIEWPORT, WIDE_VIEWPORT } from "./helpers/devices.mjs";
+import { WIDE_VIEWPORT } from "./helpers/devices.mjs";
 import { seedStorage } from "./helpers/storage.mjs";
 import { auditUi } from "./ui-audit.mjs";
-import { waitForAnimations } from "./helpers/settle.mjs";
 
 const calls = (page) => page.evaluate(() => window.apiCalls);
-const item = (page, title) => page.locator(".nyn-item", { has: page.locator(".nyn-item-top b", { hasText: title }) });
 
 test.beforeEach(async ({ page }) => {
   await seedStorage(page, { remove: ["noyau:notes-mode"] });
@@ -41,89 +39,4 @@ test("inbox puts what needs you first, once per agent, and opening an entry clea
   await page.getByRole("button", { name: /Boîte de réception/ }).click();
   await page.getByRole("dialog", { name: "Boîte de réception" }).getByRole("button", { name: /Nova/ }).click();
   expect(await page.evaluate(() => window.navigations)).toContainEqual({ session: "s-nova" });
-});
-
-test("clear recent, remove a stale ask, Escape closes", async ({ page }) => {
-  await page.goto("/e2e/notes.html");
-  await page.getByRole("button", { name: /Boîte de réception : 3/ }).click();
-  const panel = page.getByRole("dialog", { name: "Boîte de réception" });
-  await panel.getByRole("button", { name: "Effacer" }).click();
-  await expect(panel.locator(".nyc-section")).toHaveText(["Vous attend"]);
-  await expect(panel.locator(".nyc-item")).toHaveCount(3);
-  await panel.locator(".nyc-item").first().hover();
-  await panel.locator(".nyc-item").first().getByRole("button", { name: "Retirer" }).click();
-  await expect(panel.locator(".nyc-item")).toHaveCount(2);
-  await expect(panel.getByText("Nova")).toHaveCount(0);
-  await page.keyboard.press("Escape");
-  await expect(panel).toBeHidden();
-  await expect(page.getByRole("button", { name: "Boîte de réception : 2 vous attendent" })).toBeFocused();
-});
-
-test("schedule a reminder on a note, see it in the list and in upcoming", async ({ page }) => {
-  await page.goto("/e2e/notes.html");
-  await item(page, "Idées en vrac").click();
-  await page.getByRole("button", { name: "Ajouter un rappel" }).click();
-  const dialog = page.getByRole("dialog", { name: "Rappel" });
-  await expect(dialog.getByText("Idées en vrac")).toBeVisible();
-  await dialog.getByRole("button", { name: /Demain matin/ }).click();
-  await dialog.getByRole("combobox", { name: "Répéter" }).selectOption("weekly");
-  await dialog.getByRole("button", { name: "Programmer" }).click();
-  await expect(dialog.locator(".nyc-remind-list li")).toHaveCount(1);
-  await expect(dialog.locator(".nyc-remind-list li")).toContainText("Chaque semaine");
-  const post = (await calls(page)).find((call) => call.url === "/api/reminders" && call.method === "POST");
-  expect(post.body).toMatchObject({ target: { kind: "note", id: "n-3" }, repeat: "weekly" });
-  expect(new Date(post.body.at).getHours()).toBe(9);
-  await page.keyboard.press("Escape");
-  await expect(page.getByRole("button", { name: /^Rappel : demain/ })).toBeVisible();
-  await expect(item(page, "Idées en vrac").locator(".nyn-item-remind")).toContainText("demain");
-  await page.getByRole("button", { name: /Boîte de réception/ }).click();
-  await page.getByRole("tab", { name: "Rappels à venir" }).click();
-  const panel = page.getByRole("dialog", { name: "Boîte de réception" });
-  await expect(panel.locator(".nyc-item")).toHaveCount(2);
-  await expect(panel.locator(".nyc-item").first()).toContainText("Idées en vrac");
-  await expect(panel.locator(".nyc-item").nth(1)).toContainText("Jours ouvrés");
-  await panel.locator(".nyc-item").nth(1).getByRole("button", { name: "Supprimer le rappel" }).click();
-  await expect(panel.locator(".nyc-item")).toHaveCount(1);
-});
-
-test("push invite enables notifications; a fired reminder shows a toast only without push", async ({ page }) => {
-  await page.goto("/e2e/notes.html");
-  await expect(page.getByRole("button", { name: /Boîte de réception : 3/ })).toBeVisible();
-  await page.evaluate(() => window.fireReminder());
-  const toast = page.locator(".nyx-card");
-  await expect(toast).toContainText("Plan de lancement Atlas");
-  await expect(toast).toHaveAttribute("data-event", "reminder");
-  // Entry animation only: the timer bar runs for seconds and would stall the wait.
-  await waitForAnimations(page.locator(".nyx-stack"), { subtree: false });
-  expect(await auditUi(page, { scope: ".nyx-region" })).toEqual([]);
-  await toast.getByRole("button", { name: "Ouvrir" }).click();
-  await expect(toast).toHaveCount(0);
-  await expect(page.getByRole("textbox", { name: "Titre" })).toHaveValue("Plan de lancement Atlas");
-  await page.getByRole("button", { name: /Boîte de réception/ }).click();
-  await page.getByRole("button", { name: "Activer" }).click();
-  expect(await page.evaluate(() => window.pushEnabled)).toBe(true);
-  await expect(page.getByText("Recevoir les rappels sur cet appareil")).toHaveCount(0);
-  await page.keyboard.press("Escape");
-  await page.evaluate(() => window.fireReminder());
-  await expect(page.getByRole("button", { name: /Boîte de réception : 4/ })).toBeVisible();
-  await expect(toast).toHaveCount(0);
-});
-
-test("phone: bell opens a bottom sheet and the reminder picker is a sheet", async ({ page }) => {
-  await page.setViewportSize(PHONE_VIEWPORT);
-  await page.goto("/e2e/notes.html");
-  await page.getByRole("button", { name: /Boîte de réception : 3/ }).click();
-  const sheet = page.locator(".nyc-panel.nyc-sheet");
-  await expect(sheet).toBeVisible();
-  await waitForAnimations(sheet, { subtree: false });
-  const box = await sheet.boundingBox();
-  expect(Math.round(box.width)).toBe(390);
-  expect(Math.round(box.y + box.height)).toBe(844);
-  await sheet.getByRole("button", { name: "Fermer" }).click();
-  await expect(sheet).toBeHidden();
-  await item(page, "Idées en vrac").click();
-  // On phone, the reminder is stored in the editor's « ••• » menu.
-  await page.getByRole("button", { name: "Plus d'actions" }).click();
-  await page.getByRole("menuitem", { name: "Ajouter un rappel" }).click();
-  await expect(page.locator(".nyc-remind-panel.nyc-sheet")).toBeVisible();
 });

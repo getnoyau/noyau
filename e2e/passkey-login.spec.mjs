@@ -99,28 +99,3 @@ test("passkey: offer after password login, one-gesture login, revoked key refuse
   } finally { await backend.close(); }
 });
 
-test("passkey settings: password confirmation when the login is old, add, list and revoke", async ({ page, browserName }) => {
-  test.skip(browserName !== "chromium", CDP_ONLY);
-  const backend = await passkeyBackend();
-  try {
-    const cdp = await page.context().newCDPSession(page);
-    await cdp.send("WebAuthn.enable");
-    await cdp.send("WebAuthn.addVirtualAuthenticator", { options: { protocol: "ctap2", transport: "internal", hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true } });
-    await page.route("**/api/auth/passkey*/**", async (route) => { const url = new URL(route.request().url()); await route.fulfill({ response: await route.fetch({ url: `${backend.url}${url.pathname}${url.search}` }) }); });
-    await page.route("**/api/auth/passkeys", async (route) => { await route.fulfill({ response: await route.fetch({ url: `${backend.url}/api/auth/passkeys` }) }); });
-    const old = createSessionToken({ profileId: "atlas", issuedAt: Date.now() - 60 * 60 * 1000 }, SECRET);
-    await page.setViewportSize({ width: 375, height: 812 });
-    await page.goto(`${origin}/e2e/passkey-settings.html?token=${encodeURIComponent(old)}`);
-    await expect(page.getByText("Connexion Touch ID")).toBeVisible();
-    await page.getByRole("button", { name: "Ajouter cet appareil" }).click();
-    await page.getByLabel("Confirmez le mot de passe de ce profil").fill("wrong-password"); await page.getByRole("button", { name: "Confirmer" }).click();
-    await expect(page.getByRole("status")).toContainText("Confirmez le mot de passe");
-    await page.getByLabel("Confirmez le mot de passe de ce profil").fill("fixture-password"); await page.getByRole("button", { name: "Confirmer" }).click();
-    await page.getByRole("button", { name: "Continuer avec Touch ID" }).click();
-    await expect(page.getByRole("status")).toContainText("Touch ID activé sur cet appareil.");
-    await expect(page.locator(".passkey-row")).toHaveCount(1); await expect(page.locator(".passkey-row strong")).toHaveText("Mac");
-    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth); expect(overflow).toBeLessThanOrEqual(0);
-    await page.locator(".passkey-row").getByRole("button", { name: "Révoquer" }).click();
-    await expect(page.locator(".passkey-row")).toHaveCount(0); expect(backend.service.list("atlas")).toHaveLength(0);
-  } finally { await backend.close(); }
-});

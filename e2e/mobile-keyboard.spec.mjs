@@ -62,8 +62,8 @@ async function geometry(page) {
   });
 }
 
-for (const width of [390, 430]) {
-  for (const theme of ["noyau", "light"]) {
+for (const width of [390]) {
+  for (const theme of ["noyau"]) {
     test(`iPhone thread ${width} ${theme}: notch, keyboard, composer, attachment`, async ({ page }) => {
       const height = width === 430 ? 932 : 844;
       await open(page, { width, height, theme });

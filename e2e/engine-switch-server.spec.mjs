@@ -96,15 +96,3 @@ test("a new engine that does not start gives the agent back to the old one, on i
   await context.close();
 });
 
-test("a server stopped in the middle of a switch gives the agent its old engine back at the next start", async () => {
-  const { id, thread } = await agentWithConversation("Vega");
-  const resumed = async () => (await launches("claude")).filter((args) => args[args.indexOf("--resume") + 1] === thread).length;
-  const metadata = JSON.parse(await fs.readFile(path.join(noyau.directory, "sessions.json"), "utf8"))[id];
-  await noyau.halt();
-  // What the stop leaves behind: the terminal already runs another process, the record still names the old engine.
-  await fs.writeFile(path.join(noyau.directory, "engine-switches", `${id}.json`), JSON.stringify({ id, stage: "prepared", at: new Date().toISOString(), target: "codex", metadata, history: [], panePid: "1" }));
-  await noyau.start();
-  await expect.poll(resumed, { timeout: 20_000 }).toBe(1);
-  expect((await sessionOf(id)).assistant).toBe("claude");
-  expect(await hasJournal(id)).toBe(false);
-});

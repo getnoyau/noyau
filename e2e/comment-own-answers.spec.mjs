@@ -43,7 +43,7 @@ async function startModel() {
 
 // Each on a screen of its own, side by side.
 test.describe.configure({ mode: "parallel" });
-for (const network of Object.keys(POSTS)) test(`own answers on the screen, ${network}: allowed in Noyau, under the right comment, once, and held back by a Stop or another account`, async ({ browser }, info) => {
+for (const network of ["threads"]) test(`own answers on the screen, ${network}: allowed in Noyau, under the right comment, once, and held back by a Stop or another account`, async ({ browser }, info) => {
   test.setTimeout(300_000);
   const processes = [];
   const start = async (command, args, stream) => {

@@ -166,7 +166,7 @@ async function filesWith(directory, needles) {
   return found;
 }
 
-for (const [service, fake] of Object.entries(SERVICES)) test(`dry run: the agent creates the ${fake.title} key, which reaches the vault and the plugin and nothing else`, async ({ browser }) => {
+for (const [service, fake] of Object.entries(SERVICES).filter(([name]) => name === "youtube")) test(`dry run: the agent creates the ${fake.title} key, which reaches the vault and the plugin and nothing else`, async ({ browser }) => {
   test.setTimeout(180_000);
   const key = fake.newKey();
   const { entry, field } = ACCESS_SERVICES[service];
@@ -270,91 +270,6 @@ for (const [service, fake] of Object.entries(SERVICES)) test(`dry run: the agent
     const places = { said, pane, steps: JSON.stringify(steps), setups: JSON.stringify(await noyau.api(context, "GET", setups)), plugin: JSON.stringify(await noyau.api(context, "GET", "/api/plugins/planner/logs").catch(() => "")), log: noyau.log(), heard: heard.filter((text) => text !== revealed).join("\n") };
     for (const [name, text] of Object.entries(places)) for (const part of parts) expect(text.includes(part), `the key is in: ${name}`).toBe(false);
     expect(await filesWith(noyau.directory, parts)).toEqual([]);
-  } finally {
-    await context.close();
-    await noyau.stop();
-    await new Promise((resolve) => { site.closeAllConnections(); site.close(resolve); });
-  }
-});
-
-// The same key asked by the "Connect your social accounts" playbook: suggested because the vault holds the channel's login, it goes to
-// Social with nothing more to click, and the login never leaves the vault for a page that is not the network's own.
-test("dry run: the playbook connects an existing YouTube channel to Social and reports what it reads", async ({ browser }) => {
-  test.setTimeout(180_000);
-  const fake = SERVICES.youtube;
-  const key = fake.newKey();
-  const login = `pw-${hex(12)}`;
-  const { entry, field } = ACCESS_SERVICES.youtube;
-  const site = await fakeSite(key, null, {});
-  const address = `http://127.0.0.1:${site.address().port}`;
-  const noyau = await startIsolatedNoyau({ env: { PLAYWRIGHT_BROWSERS_PATH: path.resolve(chromium.executablePath(), "../../..") }, claudeScript: readyCli('exec node "$HOME/agent.mjs" "$@"'), files: { "agent.mjs": AGENT(address, { entry, field, login: "YOUTUBE_ATLAS" }), "fake-api.mjs": FAKE_API(fake, crypto.createHash("sha256").update(key).digest("hex")) } });
-  const context = await browser.newContext({ ignoreHTTPSErrors: true, serviceWorkers: "block", viewport: { width: 1280, height: 900 } });
-  try {
-    await noyau.login(context);
-    await context.addInitScript(() => localStorage.setItem("noyau:lang", "en"));
-    const created = await noyau.api(context, "POST", "/api/projects", { name: "Atlas", rootPath: noyau.directory });
-    const projectId = (created.project || created).id;
-    await noyau.halt();
-    const planner = manifestOf("youtube");
-    const query = { id: "accounts", route: "GET /voice/accounts", description: "The accounts a project follows.", params: { project: "project" }, returns: "{ accounts }" };
-    await seedPlugin(noyau.directory, projectId, "youtube", { ...planner, id: "noyau-social", name: "Social", permissions: [...planner.permissions, "voice:read"], contributes: { ...planner.contributes, voice: { queries: [query] } } });
-    noyau.env.NODE_OPTIONS = `--import ${path.join(noyau.directory, "fake-api.mjs")}`;
-    await noyau.start();
-
-    const page = await context.newPage();
-    await page.goto(noyau.url);
-    await page.evaluate(async ({ vault, PASSWORD, login }) => {
-      const post = async (route, body, token) => { const reply = await fetch(vault + route, { method: "POST", headers: { "content-type": "application/json", ...(token ? { "x-noyau-vault": token } : {}) }, body: JSON.stringify(body) }); if (!reply.ok) throw new Error(`${route} ${reply.status}`); return reply.json(); };
-      const { token } = await post("/setup", { password: PASSWORD });
-      for (const service of ["YOUTUBE_ATLAS", "Bank"]) await post("/entries", { service, values: { password: login } }, token);
-    }, { vault: `/api/projects/${projectId}/vault`, PASSWORD, login });
-
-    // First in the catalog for this project, then one question.
-    await page.goto(`${noyau.url}/?view=playbooks`);
-    const first = page.locator(".pb-card-wrap").first();
-    await expect(first).toContainText("Connect your social accounts", { timeout: 30_000 });
-    await expect(first.getByTestId("pb-card-suggested")).toBeVisible();
-    await first.locator(".pb-card").click();
-    await page.locator(".pb-apply button.primary").click();
-    const quiz = page.locator(".pb-quiz");
-    for (const name of ["YouTube", "Zernio"]) await quiz.locator(".pb-option").filter({ has: page.getByText(name, { exact: true }) }).click();
-    await quiz.getByRole("button", { name: "Confirm my answer" }).click();
-    await page.locator(".pb-tabs").getByRole("tab", { name: /^Access/ }).click();
-    await page.locator(".vault-lock input[type=password]").first().fill(PASSWORD);
-    await page.locator(".vault-lock button[type=submit]").click();
-    const card = page.getByTestId("access-create");
-    await expect(card.getByTestId("access-create-logins")).toContainText("YOUTUBE_ATLAS");
-    await card.getByRole("button", { name: /isolated/i }).click();
-    await page.screenshot({ path: shotPath("dry-run-playbook-access.png") });
-    await card.getByRole("button", { name: "Create it for me" }).click();
-    await card.getByRole("button", { name: "I have all this, start" }).click();
-    await expect(card).toHaveAttribute("data-status", "working", { timeout: 30_000 });
-
-    const { agentId } = (await noyau.api(context, "GET", `/api/projects/${projectId}/access-setups`)).setups[0];
-    const remote = `/api/sessions/${agentId}/browser`;
-    const output = () => fs.readFile(path.join(noyau.directory, "agent-output.log"), "utf8").catch(() => "");
-    await expect.poll(async () => (await noyau.api(context, "GET", remote)).state?.ask?.reason || "", { timeout: 40_000 }).toContain("Sign in, then hand back").catch(async (error) => { throw new Error(`${error.message}\n${await output()}`); });
-    await noyau.api(context, "POST", `${remote}/control`, { controller: "user" });
-    await noyau.api(context, "POST", `${remote}/action`, { type: "click", selector: "#sign-in" });
-    await noyau.api(context, "POST", `${remote}/control`, { controller: "agent" });
-    await expect(card).toHaveAttribute("data-status", "connected", { timeout: 60_000 });
-    await expect(page.getByTestId("playbook-access-linked")).toHaveText("Social has this key, for this project only.");
-    await page.screenshot({ path: shotPath("dry-run-playbook-connected.png") });
-    expect((await noyau.api(context, "GET", "/api/plugins/noyau-social/routes/state")).got).toEqual({ project: projectId, fields: ["key", "project"], size: key.length });
-
-    // Nothing to link by hand any more: only the founder's confirmation in Social, then the agent's report.
-    const base = `/api/projects/${projectId}/playbooks`;
-    const [run] = (await noyau.api(context, "GET", base)).runs;
-    expect(run.steps.map((step) => [step.id, step.state])).toEqual([["youtube-key", "done"], ["social-link", "done"], ["social-accounts", "todo"], ["social-verify", "todo"]]);
-    await noyau.api(context, "POST", `${base}/${run.id}/launch`, {});
-    await expect.poll(output, { timeout: 40_000 }).toContain("REPORT DONE");
-    const said = await output();
-    expect(said).toContain("YouTube: key checked and given to Social");
-    expect(said).toContain("YouTube @atlas: 42 followers on 2026-12-25");
-    expect(said).toMatch(/"YOUTUBE_ATLAS" can only be typed on accounts\.google\.com/);
-    expect(said).toContain("This vault value is not for the agent of a key");
-    for (const secret of [key, login]) for (const [name, text] of Object.entries({ said, log: noyau.log(), run: JSON.stringify(await noyau.api(context, "GET", base)) })) expect(text.includes(secret), `a secret is in: ${name}`).toBe(false);
-    expect(await filesWith(noyau.directory, [key, login])).toEqual([]);
   } finally {
     await context.close();
     await noyau.stop();

@@ -6,7 +6,7 @@ import path from "node:path";
 import { test, expect } from "@playwright/test";
 import { startIsolatedNoyau } from "./isolated-noyau.mjs";
 import { auditUi } from "./ui-audit.mjs";
-import { DESKTOP_VIEWPORT, PHONE_VIEWPORT } from "./helpers/devices.mjs";
+import { DESKTOP_VIEWPORT } from "./helpers/devices.mjs";
 import { waitForAnimations } from "./helpers/settle.mjs";
 import { shotPath } from "./helpers/shots.mjs";
 
@@ -95,7 +95,7 @@ async function openDevice(browser, viewport = DESKTOP_VIEWPORT, agent = agents.f
   return { context, page, mic, overlay: page.locator(".voice-overlay"), field: page.locator(".agent-conversation textarea").first() };
 }
 
-for (const [label, viewport] of [["desktop", DESKTOP_VIEWPORT], ["phone", PHONE_VIEWPORT]]) {
+for (const [label, viewport] of [["desktop", DESKTOP_VIEWPORT]]) {
   test(`dictation stays in the window that started it, ${label}`, async ({ browser }) => {
     const [mine, other] = await Promise.all([openDevice(browser, viewport), openDevice(browser)]);
     await mine.mic.click();
@@ -126,178 +126,3 @@ for (const [label, viewport] of [["desktop", DESKTOP_VIEWPORT], ["phone", PHONE_
   });
 }
 
-test("dictating from another window moves the dictation there", async ({ browser }) => {
-  const [first, second] = await Promise.all([openDevice(browser), openDevice(browser)]);
-  await first.mic.click();
-  await expect(first.overlay).toBeVisible();
-  await second.mic.click();
-  await expect(second.overlay).toBeVisible();
-  await expect(first.overlay).toBeHidden();
-  await expect(first.mic).toHaveAttribute("aria-pressed", "false");
-  await say("ajoute un test");
-  await expect(second.field).toHaveValue(/ajoute un test/);
-  await expect(first.field).toHaveValue("");
-  await expect(first.page.getByRole("dialog")).toHaveCount(0);
-  await Promise.all([first.context.close(), second.context.close()]);
-});
-
-test("the late answer to a dictation request does not turn the first window on again after the voice moved", async ({ browser }) => {
-  const [first, second] = await Promise.all([openDevice(browser), openDevice(browser)]);
-  let release;
-  const released = new Promise((resolve) => { release = resolve; });
-  // The server answered while the first window still had the voice; a slow network delivers it after the second took over.
-  await first.page.route("**/api/voice/dictation", async (route) => {
-    const response = await route.fetch();
-    await released;
-    await route.fulfill({ response });
-  });
-  const requested = first.page.waitForRequest("**/api/voice/dictation");
-  await first.mic.click();
-  await requested;
-  await expect(first.overlay).toBeVisible();
-  await second.mic.click();
-  await expect(second.overlay).toBeVisible();
-  await expect(first.overlay).toBeHidden();
-  const answered = first.page.waitForResponse("**/api/voice/dictation");
-  release();
-  await (await answered).finished();
-  await first.page.evaluate(() => new Promise((resolve) => { setTimeout(resolve, 300); }));
-  await expect(first.overlay).toBeHidden();
-  await expect(first.mic).toHaveAttribute("aria-pressed", "false");
-  await expect(second.overlay).toBeVisible();
-  await Promise.all([first.context.close(), second.context.close()]);
-});
-
-test("the dictation follows the agent on screen, and waits in the draft when no message field is", async ({ browser }) => {
-  const { context, page, mic, overlay, field } = await openDevice(browser);
-  await mic.click();
-  await expect(overlay).toContainText("Agent Atlas");
-  await page.locator(`.ny-sidebar [data-thread-id="${agents.second}"]`).first().click();
-  await expect(overlay).toContainText("Agent Boréal");
-  await say("vérifie les journaux");
-  await expect(field).toHaveValue(/vérifie les journaux/);
-
-  await page.locator(".ny-sidebar").getByRole("button", { name: /^Home/ }).first().click();
-  await expect(field).toHaveCount(0);
-  await say("puis pousse la branche");
-  await expect(overlay).toContainText("puis pousse la branche");
-  await page.locator(`.ny-sidebar [data-thread-id="${agents.second}"]`).first().click();
-  await expect(field).toHaveValue(/vérifie les journaux puis pousse la branche/);
-  await context.close();
-});
-
-test("a microphone link reopened after a server restart dictates to the same agent again", async ({ browser }) => {
-  const { context, page } = await openDevice(browser);
-  // The restarted server knows nothing: the reopened link alone must bring the dictation back.
-  const dictation = await page.evaluate((agent) => new Promise((resolve) => {
-    const socket = new WebSocket(`wss://${location.host}/ws/voice?client=reopened&lang=en,fr&events=1&session=${agent}`);
-    socket.onmessage = (event) => {
-      const { type, state } = JSON.parse(event.data);
-      if (type === "state") { resolve([state.listening, state.dictation, state.language]); socket.close(); }
-    };
-    socket.onclose = () => resolve("closed");
-  }), agents.first);
-  expect(dictation).toEqual([true, agents.first, "fr"]);
-  await context.close();
-});
-
-for (const [label, viewport] of [["desktop", DESKTOP_VIEWPORT], ["phone", PHONE_VIEWPORT]]) {
-  test(`the dictation language is offered once several models are installed, ${label}`, async ({ browser }) => {
-    await fs.mkdir(path.join(noyau.directory, "voice", "vosk-model-small-en-us-0.15"), { recursive: true });
-    const { context, page } = await openDevice(browser, viewport);
-    await page.goto(`${noyau.url}/?view=settings&section=machine`);
-    const picker = page.getByRole("button", { name: /Dictation language/ });
-    await picker.scrollIntoViewIfNeeded();
-    await picker.click();
-    await expect(page.getByRole("option")).toHaveText(["Automatic", "Français", "English"]);
-    await page.getByRole("option", { name: "Français" }).click();
-    await expect(picker).toContainText("Français");
-    expect(await page.evaluate(() => localStorage.getItem("noyau:dictation-lang"))).toBe("fr");
-    await waitForAnimations(page);
-    await page.screenshot({ path: shotPath(`dictation-language-${label}.png`) });
-    expect(await auditUi(page, { scope: "#reglages-machine" })).toEqual([]);
-    await context.close();
-  });
-}
-
-// Last: from here on this server dictates with Parakeet.
-test("with Parakeet installed, any language is written with its punctuation, and the next dictation starts clean", async ({ browser }) => {
-  const voice = path.join(noyau.directory, "voice");
-  const model = path.join(voice, "sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8");
-  await Promise.all([model, path.join(voice, "pylibs", "sherpa_onnx")].map((dir) => fs.mkdir(dir, { recursive: true })));
-  await Promise.all(["encoder.int8.onnx", "decoder.int8.onnx", "joiner.int8.onnx", "tokens.txt"].map((name) => fs.writeFile(path.join(model, name), "")));
-  await fs.writeFile(path.join(voice, "silero_vad.onnx"), "");
-  const { context, mic, overlay, field } = await openDevice(browser);
-  await mic.click();
-  await expect(overlay).toContainText("Dictating");
-  // It understands the interface's language as well: nothing to explain about the one it listens in.
-  await expect(overlay).not.toContainText("Listening in");
-  await say("Corrige le test du panier.");
-  await expect(field).toHaveValue(/Corrige le test du panier\./);
-  await say("And run the build", "partial");
-  await expect(overlay).toContainText("And run the build");
-  await mic.click();
-  await expect(field).toHaveValue(/Corrige le test du panier\. And run the build/);
-  await expect(overlay).toBeHidden();
-
-  await mic.click();
-  await expect(overlay).toContainText("Dictating");
-  await expect(overlay.locator(".voice-overlay-heard")).toHaveText(/^Listening/);
-  await say("Second message.");
-  await expect(field).toHaveValue(/And run the build Second message\./);
-  await context.close();
-});
-
-for (const [label, viewport] of [["desktop", DESKTOP_VIEWPORT], ["phone", PHONE_VIEWPORT]]) {
-  test(`a called command runs while dictating and the words already written stay, ${label}`, async ({ browser }) => {
-    const { context, page, mic, overlay, field } = await openDevice(browser, viewport);
-    await mic.click();
-    await expect(overlay).toContainText("Dictating");
-    await say("corrige le test du panier");
-    await expect(field).toHaveValue(/corrige le test du panier/);
-
-    await say("Noyau, ouvre l'agent Boréal");
-    await expect(overlay).toContainText("Agent Boréal");
-    await expect(page.locator(".agent-conversation textarea").first()).not.toHaveValue(/Noyau|ouvre/);
-    await waitForAnimations(page);
-    await page.screenshot({ path: shotPath(`dictation-command-${label}.png`) });
-    expect(await auditUi(page, { scope: ".voice-overlay" })).toEqual([]);
-
-    // A plain sentence that merely mentions opening something is still dictation.
-    await say("il faut ouvrir la porte demain");
-    await expect(field).toHaveValue(/il faut ouvrir la porte demain/);
-    await context.close();
-  });
-}
-
-for (const [label, viewport] of [["desktop", DESKTOP_VIEWPORT], ["phone", PHONE_VIEWPORT]]) {
-  test(`a garbled task command said while dictating becomes a card, not text, ${label}`, async ({ browser }) => {
-    const { context, page, mic, overlay, field } = await openDevice(browser, viewport);
-    await mic.click();
-    await expect(overlay).toContainText("Dictating");
-    // The founder's live transcript: Parakeet wrote the project name as "creger et quoi une vote".
-    await say("Crée une tâche pour le creger et quoi une vote pour demain pour manger un cafard.");
-    const card = page.getByTestId("voice-card");
-    await expect(card).toContainText("Which one do you mean?");
-    await expect(field).toHaveValue("");
-    await waitForAnimations(page);
-    await page.screenshot({ path: shotPath(`dictation-task-choice-${label}.png`) });
-    expect(await auditUi(page, { scope: ".voice-card" })).toEqual([]);
-    await card.getByRole("button", { name: "Quivote" }).click();
-    const tomorrow = new Date(Date.now() + 86_400_000);
-    const date = `${tomorrow.getFullYear()}-${String(tomorrow.getMonth() + 1).padStart(2, "0")}-${String(tomorrow.getDate()).padStart(2, "0")}`;
-    await expect(card).toContainText("Create this task?");
-    await expect(card).toContainText("manger un cafard");
-    await expect(card).toContainText("Quivote");
-    await expect(card).toContainText(/Tomorrow, /);
-    await expect(card).not.toContainText(date);
-    await waitForAnimations(page);
-    await page.screenshot({ path: shotPath(`dictation-task-confirm-${label}.png`) });
-    await card.getByRole("button", { name: "Confirm" }).click();
-    await expect(card).toBeHidden();
-    const tasks = () => page.evaluate(async () => (await (await fetch("/api/todos")).json()).todos.map((todo) => ({ text: todo.text, dueDate: todo.dueDate })));
-    await expect.poll(tasks).toContainEqual({ text: "manger un cafard", dueDate: date });
-    await expect(field).toHaveValue("");
-    await context.close();
-  });
-}

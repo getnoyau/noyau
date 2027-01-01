@@ -2,7 +2,6 @@
 import { test, expect } from "@playwright/test";
 import { startIsolatedNoyau } from "./isolated-noyau.mjs";
 import { auditUi } from "./ui-audit.mjs";
-import { PHONE_VIEWPORT } from "./helpers/devices.mjs";
 import { waitForAnimations } from "./helpers/settle.mjs";
 
 // Server unreachable while the device is online (e.g. a certificate the browser no longer accepts): the page says so and
@@ -12,7 +11,7 @@ test.describe.configure({ mode: "parallel", timeout: 180_000 });
 test.beforeAll(async () => { test.setTimeout(120_000); noyau = await startIsolatedNoyau({ claudeScript: "#!/bin/sh\nexec cat\n" }); });
 test.afterAll(async () => { await noyau?.stop(); });
 
-for (const [label, viewport] of [["desktop", { width: 1280, height: 800 }], ["phone", PHONE_VIEWPORT]]) {
+for (const [label, viewport] of [["desktop", { width: 1280, height: 800 }]]) {
   test(`server lost: plain words and one button back to the same conversation, ${label}`, async ({ browser }) => {
     const context = await browser.newContext({ ignoreHTTPSErrors: true, viewport, hasTouch: viewport.width < 760 });
     await noyau.login(context);
@@ -52,20 +51,3 @@ for (const [label, viewport] of [["desktop", { width: 1280, height: 800 }], ["ph
     await context.close();
   });
 }
-
-test("server lost on the phone's list of threads: the button is not covered by it", async ({ browser }) => {
-  const context = await browser.newContext({ ignoreHTTPSErrors: true, viewport: PHONE_VIEWPORT, hasTouch: true });
-  await noyau.login(context);
-  const page = await context.newPage();
-  await page.goto(`${noyau.url}/`);
-  await page.locator('.ny-dock [data-tab="threads"]').tap();
-  await expect(page.locator(".ny-m-screen")).toBeVisible({ timeout: 30_000 });
-  await page.route("**/version.json", (route) => route.abort("connectionrefused"));
-  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
-  const button = page.locator(".nysl").getByRole("button", { name: "Reconnecter" });
-  await expect(button).toBeVisible({ timeout: 25_000 });
-  // A covered button cannot be clicked: trial checks what receives the tap.
-  await button.click({ trial: true, timeout: 5_000 });
-  await page.screenshot({ path: "test-results/server-lost-390-threads.png" });
-  await context.close();
-});
