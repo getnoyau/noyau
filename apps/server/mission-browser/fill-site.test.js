@@ -245,7 +245,7 @@ test("isolated browser: the field is held before the address is read, for every 
 test("real screen: the check goes down to the keyboard, with the entry and its site for the log", async (t) => {
   const fills = [];
   let page = { url: LOGIN, title: "", text: "", controls: [] };
-  const screen = { controller: "agent", isPasswordAsked: async () => false, browserWindows: async () => null, act: async () => ({ page }), fillSecretAt: async (_point, _value, options) => { fills.push(options); } };
+  const screen = { controller: "agent", isPasswordAsked: async () => false, browserWindows: async () => null, windowsOfPage: async () => null, act: async () => ({ page }), fillSecretAt: async (_point, _value, options) => { fills.push(options); } };
   const tab = new ComputerTab({ sessionId: "agent-1", profileId: "owner", url: LOGIN, now: Date.now, screenControl: { get: () => null, acquire: async () => screen } });
   const { fill } = await setup(t, { computer: tab });
   assert.equal((await fill({ selector: "@120,340" })).status, 200);

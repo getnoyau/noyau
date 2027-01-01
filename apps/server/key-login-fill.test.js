@@ -126,7 +126,7 @@ test("the founder's Chrome through the screen: nothing typed unless the address 
   const fills = [];
   let page = { url: SITE, title: "", text: "", controls: [] };
   const tab = new ComputerTab({ sessionId: AGENT, profileId: "owner", url: SITE, now: Date.now, screenControl: { get: () => null, acquire: async () => screen } });
-  const screen = { controller: "agent", isPasswordAsked: async () => false, browserWindows: async () => null, act: async () => ({ page }), fillSecretAt: async (point, _value, options) => { fills.push([point, options]); } };
+  const screen = { controller: "agent", isPasswordAsked: async () => false, browserWindows: async () => null, windowsOfPage: async () => null, act: async () => ({ page }), fillSecretAt: async (point, _value, options) => { fills.push([point, options]); } };
   const { fill } = await serve(t, { lent: tab });
   assert.equal((await fill({ selector: "@120,340" })).status, 200);
   const [[point, { assertPlace, ...options }]] = fills;
