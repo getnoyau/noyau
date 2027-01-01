@@ -212,4 +212,4 @@
 .settings-page .settings-list article .screen-off-agents li { display: flex; align-items: center; justify-content: space-between; gap: var(--ny-space-3); min-height: var(--ny-touch-target); }
 .settings-page .settings-list article .screen-off-agents li span { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
 .settings-page .settings-list article .screen-off-agents li small { margin: 0; }
-.settings-page .settings-list article .screen-off-agents li b { font-size: inherit; font-weight: var(--ny-weight-strong); }
+.settings-page .settings-list article .screen-off-agents li b { font-size: var(--ny-text-sm); font-weight: var(--ny-weight-strong); }

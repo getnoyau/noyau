@@ -25,7 +25,10 @@ export function ComputerControlSettings({ api }) {
   const [revision, setRevision] = useState(0);
   const [helper, setHelper] = useState(null);
   // Seen by the banner, which looks every few seconds: a permission given or withdrawn elsewhere.
-  const seenNeed = useComputer()?.need || "";
+  const seen = useComputer();
+  const seenNeed = seen?.need || "";
+  // Tabs closed from the card over every view.
+  const seenLeft = seen?.leftTabs?.count || 0;
   const [isSetupOpen, setSetupOpen] = useState(takeSetupRequest);
   useEffect(() => {
     const open = () => { takeSetupRequest(); setSetupOpen(true); };
@@ -37,7 +40,7 @@ export function ComputerControlSettings({ api }) {
     let isActive = true;
     api("/api/screen-control").then((reply) => { if (isActive) setComputer(reply?.computer || null); }).catch(() => {});
     return () => { isActive = false; };
-  }, [api, revision, seenNeed]);
+  }, [api, revision, seenNeed, seenLeft]);
   async function save(enabled, field = "enabled") {
     setError("");
     try {
