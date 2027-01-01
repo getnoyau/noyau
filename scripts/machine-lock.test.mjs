@@ -5,7 +5,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { asBatchRun, asProofRun } from "./machine-lock.mjs";
+import { asBatchRun, asProofRun, smallRun } from "./machine-lock.mjs";
 
 // --- With a real lock: `suites.mjs shell` through an ssh that runs the command here, in a home folder of its own.
 
@@ -83,3 +83,78 @@ test("a command that takes the lock by itself does not wait for itself", { skip:
   assert.equal(run.out, "ran npm test\n");
 });
 
+
+// A run that says when it is under way and ends when its file appears. npm is the false one: "ran npm" comes at its end.
+const small = (folder, extra = "") => `mkdir -p ~/${folder} && cd ~/${folder} && ${extra}npm run build; echo "port $PW_PORT"; touch up; until [ -e end ]; do sleep 0.1; done`;
+const isUp = (home, folder) => fs.existsSync(path.join(home, folder, "up"));
+const end = (home, folder) => fs.writeFileSync(path.join(home, folder, "end"), "");
+
+test("two small runs share the machine on ports of their own; a third, a full suite and an older version's run wait for both", { skip: !hasFlock, timeout: 60_000 }, async (t) => {
+  const { home, shell, run, hold } = fakeMachine(t);
+  const first = run(small("one"));
+  await until(() => isUp(home, "one"));
+  const second = shell(small("two"));
+  await until(() => isUp(home, "two"));
+  const older = hold();
+  const full = shell("echo full started; npm test");
+  await until(() => full.err.includes("waits for its turn"));
+  const third = shell(small("three"));
+  await until(() => third.err.includes("waits for its turn"));
+  end(home, "one");
+  await first.done;
+  // A place is free again, but the full suite came first: nothing small passes in front of it.
+  await new Promise((resolve) => setTimeout(resolve, 1500));
+  assert.deepEqual([isUp(home, "three"), full.out], [false, ""]);
+  end(home, "two");
+  await second.done;
+  (await older)();
+  await full.done;
+  await until(() => isUp(home, "three"));
+  end(home, "three");
+  await third.done;
+  assert.match(full.out, /full started/);
+  const ports = [first, second].map(({ out }) => /port (\d+)/.exec(out)[1]);
+  assert.notEqual(ports[0], ports[1]);
+});
+
+test("a small run waits for its own folder, for its port, for free memory and for a proof, and a killed one gives its place back", { skip: !hasFlock, timeout: 60_000 }, async (t) => {
+  const { home, shell, proof, setFreeMb } = fakeMachine(t);
+  const first = shell(small("one", "PW_PORT=4511 "));
+  await until(() => isUp(home, "one"));
+  const waitsFor = async (command, reason) => {
+    const waiting = shell(command);
+    await until(() => waiting.err.includes(reason));
+    waiting.child.kill("SIGTERM");
+    await waiting.done;
+  };
+  await waitsFor("cd ~/one && npm ci", "the other run in the folder one");
+  await waitsFor(small("two", "PW_PORT=4511 "), "the other run on port 4511");
+  setFreeMb(4900);
+  await waitsFor(small("two"), "5 GB of free memory");
+  setFreeMb(8000);
+  const gate = proof("echo proof started");
+  const late = shell(small("two"));
+  await until(() => late.err.includes("the run that holds the lock"));
+  assert.equal(gate.out, "");
+  first.child.kill("SIGKILL");
+  assert.equal(await gate.done, 0);
+  await until(() => isUp(home, "two"));
+  end(home, "two");
+  await late.done;
+});
+
+test("only a command whose every part is known to be small, in one folder, shares the machine", () => {
+  const shares = {
+    "cd ~/a && npm ci && npm run build && node .claude/skills/verify/scripts/smoke.mjs": { folder: "a", port: null },
+    "cd ~/a && PW_PORT=4511 npx playwright test e2e/x.spec.mjs e2e/y.spec.mjs:12 --workers=4 2>&1 | tail -5": { folder: "a", port: "4511" },
+    "cd $HOME/a && npm test -- a.test.js b.test.js": { folder: "a", port: null },
+  };
+  for (const [command, expected] of Object.entries(shares)) assert.deepEqual(smallRun(command), expected, command);
+  const alone = [
+    "cd ~/a && npm test", "cd ~/a && npx playwright test --workers=4", "cd ~/a && npx playwright test e2e --workers=2", "cd ~/a && npx playwright test e2e/x.spec.mjs",
+    "cd ~/a && npx playwright test e2e/x.spec.mjs --workers=8", "cd ~/a && npm run build && bash x.sh", "cd ~/a && npm run build && node everything.mjs",
+    "cd ~/a && npm run build & cd ~/a && npm ci", "npm run build", "cd /tmp/a && npm ci", "cd ~/$d && npm ci", "cd ~/a && npm ci; cd ~/b && npm ci", "cd ~/a && npm ci; cd ../b && npm ci",
+    "cd ~/a && PW_PORT=$P npx playwright test e2e/x.spec.mjs --workers=1",
+  ];
+  for (const command of alone) assert.equal(smallRun(command), null, command);
+});

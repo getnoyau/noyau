@@ -308,7 +308,7 @@ async function runCommand(...words) {
   }
   const quote = (text) => `'${text.replaceAll("'", "'\\''")}'`;
   const measured = WITH_MARGIN.replace("COMMAND", () => quote(command));
-  process.exitCode = await runTied("ssh", [...sshArgs(), `export PATH="$HOME/ci-node/bin:$PATH"; ${(wrap || asHeavyRun)(measured)}`]);
+  process.exitCode = await runTied("ssh", [...sshArgs(), `export PATH="$HOME/ci-node/bin:$PATH"; ${wrap ? wrap(measured) : asHeavyRun(measured, command)}`]);
 }
 
 async function status() {

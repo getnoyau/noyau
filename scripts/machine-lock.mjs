@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Who runs when on the test machine. Without it, an agent's full npm test ran in the middle of a proof and took the memory its browsers needed.
 // - Heavy runs (npm test, build, install, Playwright, smoke.mjs, and any shell script, which can hide one): one at a time, first come first served.
+// - Small runs, heavy ones whose every command is known to be small (smallRun): SMALL_SLOTS at a time, in the same line. They share the
+//   machine's lock, which every other run takes for itself alone, those of older branches included.
 // - Batch runs, heavy ones that the batch being landed waits for: before the other heavy runs, after a proof.
 // - Light runs, declared by their author: beside a heavy one, LIGHT_SLOTS at a time, while enough memory is free.
 // - The integrator's proofs and gates: before every waiting run, and alone.
@@ -11,6 +13,15 @@ const SUITE = "~/.suite.lock"; // the machine itself, also taken by the automati
 const PROOF = "~/.suite-proof.lock"; // held by a proof from the moment it waits: nothing new starts until it ends
 const TURN = "~/.suite-turn.lock"; // the first heavy run in line: the only one that competes with a proof
 const BATCH = "~/.suite-batch.lock"; // held by a batch run from the moment it waits until it starts
+const SMALL_SLOTS = 2;
+const smallSlot = (slot) => `~/.suite-small-${slot}.lock`;
+// What a small run may take. Measured: a build and one spec 2 GB, three specs and the checks 2.8 GB, of 9.9 GB.
+const SMALL_MAX_WORKERS = 4;
+const SMALL_MAX_SPECS = 12;
+// Left in the machine before a second one starts: its own share, and what the first may still take.
+const SMALL_FLOOR_MB = 5000;
+// Vite's port for a run that names none: on the common 4178, two runs would test each other's code.
+const SMALL_FIRST_PORT = 4600;
 const LIGHT_TURN = "~/.suite-light-turn.lock";
 const lightSlot = (slot) => `~/.suite-light-${slot}.lock`;
 const LIGHT_SLOTS = 2;
@@ -157,8 +168,8 @@ function workersOf(args) {
 const UNIT_TEST_FILE = /^[\w@./~-]+\.test\.[cm]?js$/;
 const isNpmTest = (words) => ["test", "t"].includes(words[0]) || (/^run(-script)?$/.test(words[0]) && words[1] === "test");
 
-// Why these arguments of npm test or node --test are not a few named files, or null. Each file is a process: two at once at most.
-function unitProblem(args) {
+// Why these arguments of npm test or node --test are not a few named files, or null. Each file is a process: `most` at once.
+function unitProblem(args, most = LIGHT_MAX_WORKERS) {
   const words = [];
   for (let i = 0; i < args.length; i += 1) {
     if (/^\d*[<>]+$/.test(args[i])) i += 1;
@@ -167,8 +178,8 @@ function unitProblem(args) {
   const files = words.filter((word) => !word.startsWith("-"));
   if (!files.length || !files.every((file) => UNIT_TEST_FILE.test(file))) return "unit tests need their files named one by one (a.test.js), never the whole npm test";
   const limits = words.filter((word) => word.startsWith("--test-concurrency")).map((word) => Number(word.split("=")[1]));
-  const isLimited = limits.length ? limits.every((limit) => limit >= 1 && limit <= LIGHT_MAX_WORKERS) : files.length <= LIGHT_MAX_WORKERS;
-  return isLimited ? null : `more than ${LIGHT_MAX_WORKERS} unit test files need --test-concurrency=1 or --test-concurrency=${LIGHT_MAX_WORKERS}`;
+  const isLimited = limits.length ? limits.every((limit) => limit >= 1 && limit <= most) : files.length <= most;
+  return isLimited ? null : `more than ${most} unit test files need --test-concurrency=1 or --test-concurrency=${most}`;
 }
 
 // The arguments of each node --test of a command, inside a text given to a shell too.
@@ -181,7 +192,7 @@ const nodeTests = (script) => simpleCommands(script).flatMap((words) => {
 
 /** Why a command declared light is not, or null. */
 export function lightProblem(script) {
-  const problems = nodeTests(script).map(unitProblem).filter(Boolean);
+  const problems = nodeTests(script).map((args) => unitProblem(args)).filter(Boolean);
   if (problems.length) return problems[0];
   for (const { tool, args } of heavyRuns(script)) {
     if (tool === "script") return "what a script file runs is not known: write its commands out";
@@ -195,6 +206,56 @@ export function lightProblem(script) {
     if (tool === "playwright" && !(workersOf(args) >= 1 && workersOf(args) <= LIGHT_MAX_WORKERS)) return `Playwright needs --workers=1 or --workers=${LIGHT_MAX_WORKERS}`;
   }
   return null;
+}
+
+const SPEC_FILE = /^[\w@./~-]+\.spec\.[cm]?js(:\d+)*$/;
+const PLAYWRIGHT_VALUES = /^(-c|-j|--config|--workers|--project|--reporter|--retries|--repeat-each|--timeout|--output|-g|--grep|--grep-invert|--max-failures|--trace|--global-timeout)$/;
+
+// The spec files named by the arguments of playwright test, or null when it may run others.
+function specsOf(args) {
+  const words = args.slice(args.indexOf("test") + 1);
+  const files = [];
+  for (let i = 0; i < words.length; i += 1) {
+    if (/^\d*[<>]+$/.test(words[i]) || PLAYWRIGHT_VALUES.test(words[i])) i += 1;
+    else if (SPEC_FILE.test(words[i])) files.push(words[i]);
+    else if (!/^(-|\d*[<>])/.test(words[i])) return null;
+  }
+  return files.length ? files : null;
+}
+
+function isSmallPart({ tool, args }) {
+  if (tool === "smoke") return true;
+  if (tool === "playwright") return workersOf(args) >= 1 && workersOf(args) <= SMALL_MAX_WORKERS && (specsOf(args)?.length ?? Infinity) <= SMALL_MAX_SPECS;
+  if (tool !== "npm") return false;
+  const words = args.filter((arg) => !arg.startsWith("-"));
+  if (["ci", "install", "i"].includes(words[0]) || (words[0] === "run" && words[1]?.startsWith("build"))) return true;
+  return isNpmTest(words) && !unitProblem(args.slice(args.indexOf(words[0] === "test" || words[0] === "t" ? words[0] : words[1]) + 1), SMALL_MAX_WORKERS);
+}
+
+// What a node script starts is not known, no more than what a shell one does. These are: they start nothing heavy, or are read as parts.
+const KNOWN_NODE = /(^|\/)(smoke\.mjs|run-tests\.mjs|bundle-budget\.mjs|playwright|playwright\/cli\.js|@playwright\/test\/cli\.js)$/;
+const startsUnknown = (script) => simpleCommands(script).some((words) => {
+  if (READERS.has(baseName(words[0]))) return false;
+  if (words.some((word) => ["xargs", "parallel"].includes(baseName(word)))) return true;
+  const node = words.findIndex((word) => baseName(word) === "node");
+  const file = node < 0 || words.some((word) => /^(--test|-e|-p|--eval|--print)$/.test(word)) ? null : words.slice(node + 1).find((word) => !/^(-|\d*[<>])/.test(word));
+  return Boolean(file && !KNOWN_NODE.test(file)) || words.some((word) => /\s/.test(word) && startsUnknown(word));
+});
+
+/**
+ * The folder and the port of a heavy command that may share the machine: { folder, port }, or null. Everything it starts must be known,
+ * small, and in one folder of its own: two runs in one folder would change each other's files.
+ */
+export function smallRun(script) {
+  const parts = heavyRuns(script);
+  if (!parts.length || !parts.every(isSmallPart) || startsUnknown(script) || nodeTests(script).some((args) => unitProblem(args, SMALL_MAX_WORKERS))) return null;
+  // Parts sent to the background run together, and a folder reached from another one is not known.
+  if (/(^|[^&>|\\])&(?![&>\d])/.test(script) || /\bcd\s+[^\s;&|)]*\.\.|--prefix|\bpushd\b/.test(script)) return null;
+  const moves = [...script.matchAll(/\bcd\s+([^\s;&|)]+)/g)].map(([, target]) => target.replace(/["']/g, ""));
+  const folders = new Set(moves.filter((target) => /^(~|\$HOME|\$\{HOME\}|\/)/.test(target)).map((target) => /^(?:~|\$HOME|\$\{HOME\}|\/home\/[\w-]+)\/([\w.-]+)/.exec(target)?.[1]));
+  const ports = new Set([...script.matchAll(/\bPW_PORT=(\S*)/g)].map(([, value]) => /^["']?(\d+)\b/.exec(value)?.[1]));
+  if (folders.size !== 1 || folders.has(undefined) || ports.size > 1 || ports.has(undefined)) return null;
+  return { folder: [...folders][0], port: [...ports][0] ?? null };
 }
 
 const quoted = (text) => `'${text.replaceAll("'", "'\\''")}'`;
@@ -231,7 +292,7 @@ stops() {
 }
 runs() {
   set -m
-  "$@" <&0 6>&- 7>&- 8>&- 9>&- &
+  "$@" <&0 3>&- 4>&- 5>&- 6>&- 7>&- 8>&- 9>&- &
   local pid=$! start=$SECONDS
   set +m
   while kill -0 $pid 2>/dev/null; do
@@ -267,20 +328,49 @@ const NPM = `npm() {
 }
 export -f npm`;
 
+const HOW_TO_SHARE = " and will run alone. Small ones share the machine: docs/test-vm.md says how to write them";
+
 const heavyScript = (kind) => `# noyau-run ${kind}
 ${COMMON}
 ${NPM}
 exec 6>>${PROOF} 7>>${kind === "batch" ? BATCH : TURN} 9>>${SUITE}
 ${kind === "batch" ? "" : `# A batch run that waits goes first, as a proof does.
 noproof() { flock -s "$@" 6 && flock -u 6 && { exec 8>>${BATCH}; flock -s "$@" 8 && flock -u 8; }; }`}
-flock -n 7 || { waits "another run holds the lock, this one waits for its turn"; inline 7; }
+flock -n 7 || { waits "another run holds the lock, this one waits for its turn${kind === "batch" ? "" : HOW_TO_SHARE}"; inline 7; }
 if ! { noproof -n && suite -n; }; then
-  waits "another run holds the lock, this one waits for its turn"
+  waits "another run holds the lock, this one waits for its turn${kind === "batch" ? "" : HOW_TO_SHARE}"
   until noproof -w 2 && suite -w 2; do waits; done
 fi
 starts
 exec 7>&-
 echo $$ > ${HEAVY_PID}
+most=\${NOYAU_HEAVY_MAX_SECONDS:-${HEAVY_MAX_SECONDS}}
+runs bash -c "$1"`;
+
+// Same line as the other heavy runs: the first in it waits for what it needs, and those behind it wait for it, so nothing small can
+// pass in front of a full suite for ever. It holds the machine's lock only once it starts: a proof never waits for one that waits.
+const smallScript = ({ folder, port }) => `# noyau-run small
+${COMMON}
+${NPM}
+exec 4>>"$HOME/.suite-folder-${folder}.lock" 6>>${PROOF} 7>>${TURN} 9>>${SUITE}${port ? ` 3>>~/.suite-port-${port}.lock` : ""}
+noproof() { flock -s "$@" 6 && flock -u 6 && { exec 8>>${BATCH}; flock -s "$@" 8 && flock -u 8; }; }
+slot() { ${Array.from({ length: SMALL_SLOTS }, (_, i) => `{ exec 5>>${smallSlot(i + 1)}; place=${i + 1}; flock -n 5; }`).join(" || ")}; }
+alone() { local i; for i in ${Array.from({ length: SMALL_SLOTS }, (_, i) => i + 1).join(" ")}; do [ $i = $place ] || flock -n ~/.suite-small-$i.lock true || return 1; done; }
+enough() { awk '/^MemAvailable/{found=1; if ($2 < ${SMALL_FLOOR_MB} * 1024) low=1} END{exit found ? low : 0}' "\${NOYAU_MEMINFO:-/proc/meminfo}" 2>/dev/null; }
+ready() {
+  why="one of the ${SMALL_SLOTS} places for small runs"; slot || return
+  why="the other run in the folder ${folder}"; flock -n 4 || return
+  ${port ? `why="the other run on port ${port}"; flock -n 3 || return` : ":"}
+  why="${SMALL_FLOOR_MB / 1000} GB of free memory"; alone || enough || return
+  why="the run that holds the lock"; noproof -n && suite -s -n
+}
+flock -n 7 || { waits "another run holds the lock, this one waits for its turn"; inline 7; }
+until ready; do waits "small run, waiting for $why"; sleep 0.5; done
+starts
+# The next one counts the memory that is left once this one has taken its own.
+sleep ${LIGHT_SPACING_SECONDS} 3>&- 4>&- 5>&- 6>&- 9>&- </dev/null >/dev/null 2>&1 &
+exec 7>&-
+export PW_PORT="\${PW_PORT:-$((${SMALL_FIRST_PORT} + place))}"
 most=\${NOYAU_HEAVY_MAX_SECONDS:-${HEAVY_MAX_SECONDS}}
 runs bash -c "$1"`;
 
@@ -340,8 +430,11 @@ runs bash -c "$1" gate "$2"`;
 // this one it would wait for itself.
 const OWN_LOCK = /\bflock\s+(?:(?:-[ox]|-w\s*\d+)\s+)*(?:~|\$HOME|\/home\/[\w-]+)\/\.suite\.lock\s+/g;
 
-/** Runs a command as a heavy one, whatever it is. */
-export const asHeavyRun = (script) => asBash(heavyScript("heavy"), script.replace(OWN_LOCK, ""));
+/** Runs a command as a heavy one: beside another when it is known to be small, alone otherwise. `read` is the command to judge when the script wraps it. */
+export function asHeavyRun(script, read = script) {
+  const small = smallRun(read.replace(OWN_LOCK, ""));
+  return asBash(small ? smallScript(small) : heavyScript("heavy"), script.replace(OWN_LOCK, ""));
+}
 
 /** Runs a heavy command that the batch being landed waits for: before the other heavy runs, never beside or before a proof. */
 export const asBatchRun = (script) => asBash(heavyScript("batch"), script.replace(OWN_LOCK, ""));

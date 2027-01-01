@@ -1,0 +1,6 @@
+{
+  "kind": "patch",
+  "en": [
+    "Two short checks can now run side by side on the development test machine, so they wait less for each other."
+  ]
+}
