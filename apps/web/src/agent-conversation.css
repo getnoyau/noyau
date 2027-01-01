@@ -111,6 +111,8 @@
 .agent-chat-message.assistant .agent-chat-bubble { background: var(--ny-surface-raised); border-color: var(--ny-border); }
 .agent-chat-markdown { white-space: normal; line-height: 1.6; }
 .agent-chat-markdown > :first-child { margin-top: 0; } .agent-chat-markdown > :last-child { margin-bottom: 0; }
+/* A person's formatted message sits in a bubble that keeps spaces: the gaps between blocks must not become lines. */
+.agent-chat-markdown.own { white-space: normal; }
 .agent-chat-markdown p { margin: 0 0 .85em; white-space: pre-wrap; } .agent-chat-markdown h1, .agent-chat-markdown h2, .agent-chat-markdown h3, .agent-chat-markdown h4 { margin: 1em 0 .45em; font-size: 1.1em; line-height: 1.3; }
 .agent-chat-markdown ul, .agent-chat-markdown ol { margin: .6em 0; padding-left: 1.4em; } .agent-chat-markdown li + li { margin-top: .25em; }
 .agent-chat-markdown code { font: .9em var(--ny-font-mono, "JetBrains Mono", ui-monospace, monospace); padding: .1em .35em; border-radius: 5px; background: color-mix(in srgb, var(--ny-text) 8%, transparent); box-shadow: inset 0 0 0 1px var(--ny-border-subtle, transparent); } .agent-chat-markdown pre { overflow-x: auto; padding: 12px; border-radius: 10px; background: color-mix(in srgb, var(--ny-canvas) 65%, transparent); } .agent-chat-markdown pre code { padding: 0; background: transparent; }
@@ -1300,6 +1302,7 @@
 }
 .agent-chat-tools-toggles { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; max-height: calc(44dvh / var(--ny-zoom, 1)); overflow-y: auto; }
 .agent-chat-tool-row { display: flex; align-items: stretch; gap: 4px; }
+.agent-chat-tool-row[hidden] { display: none; }
 .agent-chat-tool-chip {
   flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px;
   min-height: 36px; padding: 0 10px; border: 1px solid var(--ny-border); border-radius: var(--ny-radius-md, 10px);
@@ -1423,12 +1426,11 @@
 .agent-chat-queue-bar > span { flex: 1; min-width: 0; }
 .agent-chat-queue-bar > button { display: inline-flex; align-items: center; gap: 5px; min-height: 26px; padding: 0 10px; border: 1px solid var(--ny-border, var(--line)); border-radius: 8px; background: var(--ny-surface); color: var(--ny-text); font: inherit; font-size: 12px; font-weight: 500; cursor: pointer; }
 .agent-chat-queue-bar > button:hover { background: var(--ny-surface-hover, rgb(255 255 255 / .08)); }
-.agent-chat-markdown-preview { margin: 2px 4px 8px; border: 1px solid var(--ny-border, var(--line)); border-radius: 12px; background: var(--ny-surface); overflow: hidden; }
-.agent-chat-markdown-preview-head { display: flex; align-items: center; justify-content: space-between; padding: 5px 10px; border-bottom: 1px solid var(--ny-border, var(--line)); font-size: 11px; font-weight: 600; color: var(--ny-text-muted); }
-.agent-chat-markdown-preview-head button { border: 0; background: transparent; color: inherit; font-size: 15px; line-height: 1; cursor: pointer; padding: 0 4px; }
-.agent-chat-markdown-preview-body { max-height: 180px; overflow-y: auto; padding: 8px 12px; font-size: 13px; line-height: 1.5; }
+.agent-chat-markdown-preview { margin: 2px 4px 4px; }
+.agent-chat-markdown-preview-body { white-space: pre-wrap; overflow-wrap: anywhere; min-height: 52px; max-height: min(320px, 40vh); overflow-y: auto; padding: 8px 6px 4px; }
 .agent-chat-markdown-preview-body > :first-child { margin-top: 0; }
 .agent-chat-markdown-preview-body > :last-child { margin-bottom: 0; }
+.agent-chat-compose textarea[hidden] { display: none; }
 .agent-chat-tools-attach { position: relative; overflow: hidden; }
 .agent-chat-tools-attach input { position: absolute; inset: 0; opacity: 0; width: 100%; cursor: pointer; }
 

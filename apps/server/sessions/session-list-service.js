@@ -144,7 +144,13 @@ export function createSessionsView({
 
   return async function buildSessionsResponse(profileId) {
     const sessions = (await tmux.list()).filter((session) => sessionVisible(profileId, session.id));
-    const enriched = await Promise.all(sessions.map((session) => enrichSession(session, profileId)));
+    const visibleIds = new Set(sessions.map((session) => session.id));
+    const enriched = await Promise.all(sessions.map(async (session) => {
+      const metadata = store.get(session.id);
+      // The agent that created this one, only when the profile may see it too.
+      const creatorId = [metadata?.creatorId, metadata?.missionParent].find((id) => id && id !== session.id && visibleIds.has(id));
+      return { ...await enrichSession(session, profileId), creatorId: creatorId || null };
+    }));
     const codexState = await syncCodexQuotaFromSessions(enriched, providerState);
     return {
       assistants: installedAssistants,

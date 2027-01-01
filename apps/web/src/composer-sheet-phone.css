@@ -16,8 +16,11 @@ html.ny-keyboard-open .agent-chat-tools-layer .agent-chat-tools-panel.open.ny-cs
 .ny-cs-panel :is(.ny-cs-tile, .ny-cs-link, .ny-cs-row, .ny-cs-quiet, .prompt-stash-button):active { background: var(--ny-surface-hover); }
 .ny-cs-panel svg { flex: none; }
 
+/* Two per line: « Écrire un fichier » holds on one line down to 320 px. */
+.ny-cs-panel .ny-cs-attach { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.ny-cs-panel .ny-cs-tile:last-child:nth-child(odd) { grid-column: 1 / -1; }
 .ny-cs-panel .ny-cs-tile {
-  display: grid; justify-items: center; align-content: center; gap: var(--ny-space-2); padding: var(--ny-space-3) var(--ny-space-1);
+  display: flex; align-items: center; justify-content: center; gap: var(--ny-space-2); padding: var(--ny-space-2) var(--ny-space-1);
   border-radius: var(--ny-radius-xl); background: var(--ny-surface); text-align: center;
 }
 .ny-cs-panel .ny-cs-tile svg { color: var(--ny-accent); }

@@ -18,7 +18,9 @@ export function useSidebarStatus(api, sessions, activeId, onOpen) {
     loadStatus().then((component) => { if (mounted) setStatus(() => component); }, () => {});
     return () => { mounted = false; };
   }, [Status]);
-  return { askedId: Status ? asks[0]?.sessionId : undefined, status: Status && <Status api={api} asks={asks} onOpen={onOpen} /> };
+  return { askedId: Status ? asks[0]?.sessionId : undefined, status: Status && <Status api={api} asks={asks} onOpen={onOpen} />,
+    // Calm sidebar: the card sits in "For you", the gauge stays at the bottom.
+    askCard: Status && asks.length > 0 ? <Status part="ask" api={api} asks={asks} onOpen={onOpen} /> : null, gauge: Status && <Status part="gauge" api={api} asks={asks} /> };
 }
 
 export function PhoneMenuStatus({ api, sessions, activeId, onOpen }) {

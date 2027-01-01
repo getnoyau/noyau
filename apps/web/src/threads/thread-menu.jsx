@@ -95,7 +95,7 @@ export function ThreadMenu({ open, anchor, onClose, label, title, subtitle, grou
             <div className="ny-tmenu-body">
               {visibleGroups.map((group) => (
                 group.tiles ? (
-                  <div key={group.id} className={`ny-tmenu-tiles${phoneOnlyGroup(group) ? " ny-tmenu-phone" : ""}`} role="group" aria-label={group.label} style={{ "--tm-tiles": tileColumns(group.items.length) }}>
+                  <div key={group.id} className={`ny-tmenu-tiles${phoneOnlyGroup(group) ? " ny-tmenu-phone" : ""}`} role="group" aria-label={group.label} style={{ "--tm-tiles": tileColumns(group.items.length), "--tm-tiles-wide": tileColumns(group.items.filter((item) => !item.phoneOnly).length) }}>
                     {group.items.map((item) => <button key={item.id} type="button" className={`ny-tmenu-row ny-tmenu-tile${item.phoneOnly ? " ny-tmenu-phone" : ""}`} disabled={item.disabled} aria-label={item.ariaLabel} title={item.title} onClick={() => pick(item)}>
                       <span className="ny-tmenu-icon">{item.icon && <AppIcon name={item.icon} size={20}/>}{item.badge != null && item.badge !== "" && <b className={`ny-tmenu-badge${item.badgeTone ? ` ${item.badgeTone}` : ""}`}>{item.badge}</b>}</span>
                       <span className="ny-tmenu-label">{item.label}</span>

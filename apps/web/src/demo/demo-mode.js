@@ -364,7 +364,7 @@ export function createDemoRouter(data = demoData(), now = () => Date.now()) {
       // Composer model picker: a few fake models; the choice lives as long as the page.
       if (session?.[2] === "engine-options") return demoEngineOptions(state, decodeURIComponent(session[1]));
       if (session?.[2] === "conversation" && session[1] === "demo-team-1" && state.team) { const messages = sceneElapsed("tasks") != null ? teamConversation(state.sessions, sceneElapsed("tasks"), now(), "tasks") : teamConversation(state.sessions, sceneElapsed("team"), now()); return { available: true, messages, total: messages.length, contextEvents: [] }; }
-      if (session?.[2] === "conversation") return { available: true, messages: state.conversations[decodeURIComponent(session[1])] || [], total: (state.conversations[decodeURIComponent(session[1])] || []).length, contextEvents: state.contextEvents[decodeURIComponent(session[1])] || [], autonomy: demoManagerAutonomy(state, decodeURIComponent(session[1]), now()) };
+      if (session?.[2] === "conversation") return { available: true, tools: state.conversationTools?.[decodeURIComponent(session[1])] || [], messages: state.conversations[decodeURIComponent(session[1])] || [], total: (state.conversations[decodeURIComponent(session[1])] || []).length, contextEvents: state.contextEvents[decodeURIComponent(session[1])] || [], autonomy: demoManagerAutonomy(state, decodeURIComponent(session[1]), now()) };
       return {};
     }
     if (method === "POST" && session?.[2] === "engine-options") {

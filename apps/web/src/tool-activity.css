@@ -21,9 +21,16 @@
 .tool-group-delta { gap: 4px; font-variant-numeric: tabular-nums; }
 .tool-group-delta .add { color: var(--green); font-weight: 500; }
 .tool-group-delta .del { color: var(--ny-state-error, var(--red)); font-weight: 500; }
+.tool-line { display: flex; align-items: center; gap: var(--ny-space-2); min-width: 0; font-size: var(--ny-text-sm); }
+.tool-line-icon { display: inline-grid; flex: none; place-items: center; width: 16px; opacity: .8; }
+.tool-line-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tool-line :is(.tool-group-delta, .tool-group-clock, .tool-group-background, .tool-line-failed, .tool-line-waiting) { display: inline-flex; flex: none; font-size: var(--ny-text-xs); }
+.tool-line-failed { color: var(--ny-state-error); }
+.tool-line-waiting { color: var(--ny-state-waiting); }
+.tool-group-head:hover { color: var(--ny-text); }
 .tool-clock { font-variant-numeric: tabular-nums; }
 .tool-group-background { color: var(--ny-state-working); }
-.tool-group-chevron { display: grid; flex: none; place-items: center; margin-left: auto; opacity: .6; }
+.tool-group-chevron { display: grid; flex: none; place-items: center; opacity: .6; }
 .tool-group-head:hover .tool-group-chevron { opacity: 1; }
 .tool-last { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; opacity: .6; font-family: var(--ny-font-mono, ui-monospace, SFMono-Regular, Menlo, monospace); font-size: 11px; }
 @media (prefers-reduced-motion: reduce) { .tool-chip-spin { animation: none; } }

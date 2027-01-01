@@ -1,0 +1,30 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* Side panel at rest (nyes-): environment, usage, then the tools by name. */
+.nyes-title { flex: 1; min-width: 0; margin: 0; overflow: hidden; color: var(--ny-text); font: var(--ny-weight-medium) var(--ny-text-sm)/1.3 var(--ny-font-sans); text-overflow: ellipsis; white-space: nowrap; }
+.agent-workbench-head:has(.nyes-title:first-child) { padding-left: var(--ny-space-4); }
+.nyes-section { flex: none; padding: var(--ny-space-3) var(--ny-space-2); }
+.nyes-section + .nyes-section { border-top: 1px solid var(--ny-border-subtle); }
+.nyes-section > h3 { margin: 0; padding: 0 var(--ny-space-2) var(--ny-space-1); color: var(--ny-text-faint); font: var(--ny-weight-medium) var(--ny-text-xs)/1.5 var(--ny-font-sans); }
+.nyes-row { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; align-items: center; column-gap: var(--ny-space-2); width: 100%; min-height: var(--ny-row-height); padding: 0 var(--ny-space-2); border: 0; border-radius: var(--ny-radius-sm); background: transparent; color: var(--ny-text); font: var(--ny-weight-regular) var(--ny-text-sm)/1.3 var(--ny-font-sans); text-align: left; }
+button.nyes-row { cursor: pointer; }
+button.nyes-row:hover { background: var(--ny-surface-hover); }
+button.nyes-row:focus-visible { outline: 2px solid var(--ny-focus); outline-offset: -2px; }
+.nyes-row > svg { color: var(--ny-text-muted); }
+.nyes-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nyes-row small { margin-left: var(--ny-space-2); color: var(--ny-text-muted); font-size: var(--ny-text-xs); }
+.nyes-row > b { color: var(--ny-text-muted); font-weight: var(--ny-weight-regular); font-size: var(--ny-text-xs); font-variant-numeric: tabular-nums; }
+.nyes-row > b i { font-style: normal; }
+.nyes-row .add { color: var(--ny-state-available); }
+.nyes-row .del { color: var(--ny-state-error); }
+.nyes-row.has-meter { padding-block: var(--ny-space-2); row-gap: var(--ny-space-2); }
+.nyes-meter { --bar: var(--ny-text-muted); grid-column: 2 / -1; height: calc(var(--ny-space-1) / 2); overflow: hidden; border-radius: var(--ny-radius-pill); background: color-mix(in srgb, var(--ny-text) 12%, transparent); }
+.nyes-meter.is-warning { --bar: var(--ny-state-waiting); }
+.nyes-meter.is-critical { --bar: var(--ny-state-error); }
+.nyes-meter em { display: block; height: 100%; background: var(--bar); }
+.nyes-detail { padding: 0 var(--ny-space-2) var(--ny-space-2) var(--ny-space-6); }
+.nyes-detail .nyes-row { grid-template-columns: minmax(0, 1fr) auto; padding-inline: var(--ny-space-2); }
+.nyes-detail .nyes-meter { grid-column: 1 / -1; }
+.nyes-tools { display: grid; grid-template-columns: minmax(0, 1fr); margin: 0; padding: 0; list-style: none; }
+.nyes-tools .nyes-row { color: var(--ny-text-muted); }
+.nyes-tools .nyes-row:hover { color: var(--ny-text); }
+@media (max-width: 900px) { .nyes-row { min-height: var(--ny-control-touch); } }

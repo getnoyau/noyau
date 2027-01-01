@@ -1,0 +1,38 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* Desktop composer: one line at rest, and under it, without a frame, what the message is sent with. */
+.agent-conversation .agent-chat-compose.is-line { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--ny-space-1); padding: var(--ny-space-1); border-color: var(--ny-border); border-radius: var(--ny-radius-xl); background: var(--ny-surface); }
+.agent-chat-compose.is-line > .agent-chat-markdown-preview { flex: 1 0 100%; }
+.agent-conversation .agent-chat-compose.is-line > textarea:not([hidden]) { flex: 1 1 0; width: auto; min-width: 0; min-height: 0; padding: var(--ny-space-2) var(--ny-space-1); font-size: var(--ny-text-md); line-height: 1.4; field-sizing: content; }
+.agent-chat-compose.is-line > .agent-chat-more-tools, .agent-chat-compose.is-line .agent-chat-actions > :is(.agent-chat-tool, .agent-chat-attach, .agent-chat-send, .agent-chat-stop-round) { display: inline-grid; flex: none; place-items: center; width: var(--ny-control-md); min-width: var(--ny-control-md); height: var(--ny-control-md); padding: 0; border: 0; border-radius: var(--ny-radius-pill); }
+.agent-chat-compose.is-line > .agent-chat-more-tools { background: transparent; color: var(--ny-text-muted); cursor: pointer; }
+.agent-chat-compose.is-line > .agent-chat-more-tools:is(:hover, .active) { background: var(--ny-surface-hover); color: var(--ny-text); }
+/* Its own content gives the row its width, so it cannot be a size container. */
+.agent-chat-compose.is-line .agent-chat-actions { flex: 0 1 auto; gap: var(--ny-space-1); max-width: 60%; container-type: normal; }
+.agent-chat-compose.is-line .agent-chat-actions > .agent-chat-tool, .agent-chat-compose.is-line .agent-chat-actions > .agent-chat-attach { color: var(--ny-text-muted); }
+
+.composer-meta { display: flex; align-items: center; justify-content: space-between; gap: var(--ny-space-3); min-width: 0; padding: var(--ny-space-1) var(--ny-space-2) 0; }
+.composer-meta-pills { display: flex; align-items: center; gap: var(--ny-space-1); min-width: 0; margin-left: auto; }
+.composer-meta .composer-pill-wrap, .composer-meta .permission-chip-wrap { position: relative; display: inline-flex; flex: 0 1 auto; min-width: 0; }
+.composer-meta :is(.composer-pill, .agent-chat-branch-chip, .context-control-toggle) { display: inline-flex; align-items: center; gap: var(--ny-space-1); min-width: 0; height: var(--ny-control-sm); min-height: 0; padding: 0 var(--ny-space-2); border: 0; border-radius: var(--ny-radius-sm); background: transparent; color: var(--ny-text-muted); font: var(--ny-weight-regular) var(--ny-text-xs)/1.4 var(--ny-font-sans); white-space: nowrap; cursor: pointer; }
+.composer-meta :is(.composer-pill, .agent-chat-branch-chip, .context-control-toggle):is(:hover, [aria-expanded="true"]) { background: var(--ny-surface-hover); color: var(--ny-text); }
+.composer-meta :is(.composer-pill, .agent-chat-branch-chip, .context-control-toggle):focus-visible { outline: 2px solid var(--ny-focus); outline-offset: -2px; }
+.composer-meta .composer-pill > span { overflow: hidden; text-overflow: ellipsis; }
+.composer-meta .composer-pill > :is(svg, .ny-engine-mark, .ny-level-gauge) { flex: none; }
+.composer-meta .composer-pill .ny-engine-mark { width: var(--ny-space-4); height: var(--ny-space-4); background: transparent; }
+.composer-meta .permission-chip.mode-full { color: var(--ny-state-waiting); }
+.composer-meta .agent-chat-branch-chip > svg { color: inherit; }
+.composer-meta .agent-chat-branch-chip code { color: inherit; font-family: var(--ny-font-mono); }
+/* The ring keeps its colour; its figure sits beside it at a readable size. */
+.composer-meta .context-control.compact { display: inline-flex; }
+.composer-meta .agent-context-ring { position: relative; width: var(--ny-space-4); height: var(--ny-space-4); margin-right: 4ch; }
+.composer-meta .agent-context-ring b { position: absolute; left: calc(100% + var(--ny-space-1)); color: inherit; font: inherit; font-variant-numeric: tabular-nums; }
+/* Narrow column: the model keeps its name; the level and the permission keep their icon, named for screen readers and on hover. */
+.composer-meta { container-type: inline-size; }
+@container (max-width: 440px) {
+  .composer-meta :is(.effort-pill, .permission-chip) > span:last-child { display: none; }
+  .composer-meta .composer-pill-wrap { flex-shrink: 0; }
+}
+@media (pointer: coarse) {
+  .agent-chat-compose.is-line > .agent-chat-more-tools, .agent-chat-compose.is-line .agent-chat-actions > :is(.agent-chat-tool, .agent-chat-attach, .agent-chat-send, .agent-chat-stop-round) { width: var(--ny-control-touch); min-width: var(--ny-control-touch); height: var(--ny-control-touch); }
+  .composer-meta :is(.composer-pill, .agent-chat-branch-chip, .context-control-toggle) { height: var(--ny-control-touch); }
+}

@@ -16,6 +16,9 @@ import { isJustDone } from "./sidebar-status-model.js";
 import { filterThreads } from "../mobile/thread-groups.js";
 import { MissionBar, missionLabel } from "../missions/mission-bar.jsx";
 import { lazyList } from "../lazy-mount.jsx";
+import { QuietMenu } from "./quiet-menu.jsx";
+import { agentTree, restingAgents } from "./agent-tree.js";
+import "./calm-sidebar.css";
 import "./agent-navigator.css";
 import "../core-agent.css";
 
@@ -96,6 +99,7 @@ const ThreadRow = React.memo(function ThreadRow({ session, lane, active, now, at
           {(session.shared || foreign) && <b className="shared-star" title={sharedTitle}>⇄{foreign && session.owner?.name ? ` ${session.owner.name}` : ""}</b>}
           <MissionBar mission={session.mission} />
         </span>
+        {session.favorite && !showProject && !session.core && <span className="nycl-pin" role="img" aria-label={tr("shell.pinned")} title={tr("shell.pinned")}><AppIcon name="pin" size={12}/></span>}
         {session.autonomous?.isManager && <span className="ny-row-manager" role="img" aria-label={tr("manager.role")} title={tr("manager.role")}><AppIcon name="manager" size={13}/></span>}
         {hasScreen && <span className="ny-row-screen" role="img" aria-label={tr("screenControl.onScreen")} data-testid="screen-control-row-sign"><AppIcon name="eye" size={13} /></span>}
         {unread && <i className="ny-unread-dot" role="img" aria-label={tr("shell.newActivity")} />}
@@ -120,9 +124,9 @@ const ThreadRow = React.memo(function ThreadRow({ session, lane, active, now, at
 
 // Desktop agent list: « Pour toi » and pinned first, then flat collapsible project headers; filters and keyboard navigation.
 // askedId: the agent of the "Waiting for you" card, the single place to answer it; "For you" does not repeat it.
-export function AgentNavigator({ askedId, sessions, projects = [], activeId, onOpen, onOpenMap, onNew, onClose, storageKey, sortMode = "recent", onCycleSort, sortLabel, lastInteractedMap = {}, renderProjectIcon, renderTeamGroups, agentLabel }) {
+export function AgentNavigator({ askedId, sessions, projects = [], activeId, onOpen, onOpenMap, onNew, onClose, storageKey, sortMode = "recent", onCycleSort, sortLabel, lastInteractedMap = {}, renderProjectIcon, renderTeamGroups, agentLabel, isCalm = false, renderHead = null, askCard = null }) {
   const now = useMinute();
-  const shortScreen = useMediaQuery(SHORT_SCREEN);
+  const shortScreen = useMediaQuery(SHORT_SCREEN) && !isCalm;
   const [rowPrefs] = useThreadRowPrefs();
   const seen = useSeen(storageKey, activeId, sessions);
   const [collapsed, setCollapsed] = useState(() => readJson(storageKey));
@@ -169,7 +173,8 @@ export function AgentNavigator({ askedId, sessions, projects = [], activeId, onO
 
   const groups = useMemo(() => {
     const map = new Map();
-    for (const session of lanes.active) {
+    // Calm sidebar: one list per project, pinned agents first, no "Pinned" nor "Working" group beside it.
+    for (const session of isCalm ? [...lanes.pinned, ...lanes.working, ...lanes.active] : lanes.active) {
       if (attentionIds.has(session.id)) continue;
       const id = session.projectId || NO_PROJECT;
       if (!map.has(id)) {
@@ -187,10 +192,12 @@ export function AgentNavigator({ askedId, sessions, projects = [], activeId, onO
     }
     const order = (a, b) => (sortMode === "alpha" ? byName(a, b) : (timestamp(b, lastInteractedMap) - timestamp(a, lastInteractedMap)) || byName(a, b));
     const list = [...map.values()];
-    list.forEach((group) => group.sessions.sort(order));
+    // Calm sidebar: pinned, then at work, then the latest.
+    const rankOf = (session) => (!isCalm ? 0 : session.favorite ? 0 : sessionState(session) === "working" ? 1 : 2);
+    list.forEach((group) => group.sessions.sort((a, b) => (rankOf(a) - rankOf(b)) || order(a, b)));
     list.sort((a, b) => (a.projectId === NO_PROJECT) - (b.projectId === NO_PROJECT) || (sortMode === "alpha" ? byName(a, b) : (b.time - a.time) || byName(a, b)));
     return list;
-  }, [lanes.active, working, attention, attentionIds, projectsById, sortMode, lastInteractedMap]);
+  }, [isCalm, lanes, working, attention, attentionIds, projectsById, sortMode, lastInteractedMap]);
 
   const filtering = filter !== "all" || query.trim().length > 0;
   const filtered = useMemo(() => {
@@ -211,6 +218,15 @@ export function AgentNavigator({ askedId, sessions, projects = [], activeId, onO
   const renderRow = (showProject) => (session) => <ThreadRow key={session.id} session={session} lane={laneOf.get(session.id) || "active"} active={activeId === session.id} now={now} at={timestamp(session, lastInteractedMap)} unread={unreadIds.has(session.id)} showProject={showProject} rowPrefs={rowPrefs} live={live} />;
   const renderFlat = renderRow(true);
   const renderInGroup = renderRow(false);
+
+  const renderTree = (list) => {
+    const branches = new Map(agentTree(list).map((branch) => [branch.session.id, branch]));
+    return renderTeamGroups([...branches.values()].map((branch) => branch.session), (session) => {
+      const { children } = branches.get(session.id);
+      if (!children.length) return renderInGroup(session);
+      return <div className="nycl-branch" key={`branch-${session.id}`}>{renderInGroup(session)}<div className="nycl-children" role="group" aria-label={tr("shell.openedBy", session.name)}>{children.map(renderInGroup)}</div></div>;
+    });
+  };
 
   const pinDrop = {
     onDragOver: (event) => { if (event.dataTransfer.types.includes(DRAG_TYPE)) { event.preventDefault(); event.dataTransfer.dropEffect = "move"; } },
@@ -266,16 +282,25 @@ export function AgentNavigator({ askedId, sessions, projects = [], activeId, onO
     </section>
   );
 
+  const filterMenu = isCalm && <QuietMenu className={`nycl-icon${filtering ? " is-on" : ""}`} width={208} label={tr("shell.agentFilters")} trigger={<><AppIcon name="sliders" size={15}/>{filter === "all" && unreadIds.size > 0 && <i className="ny-unread-dot" aria-hidden="true" />}</>}>
+    {(close) => <>
+      {chips.map((chip) => <button type="button" role="menuitemradio" key={chip.id} aria-checked={filter === chip.id} onClick={() => { setFilter(chip.id); close(); }}><span>{chip.label}</span><small>{chip.count}</small></button>)}
+      <hr />
+      <button type="button" role="menuitem" onClick={() => { toggleSearch(); close(); }}><span>{tr("shell.filterAgents")}</span></button>
+      {onCycleSort && <button type="button" role="menuitem" title={sortLabel} onClick={onCycleSort}><span>{tr("common.sort")}</span><small>{sortMode === "alpha" ? tr("shell.z") : sortMode === "project" ? tr("common.project") : tr("common.recent")}</small></button>}
+    </>}
+  </QuietMenu>;
+
   return (
     <>
-      <div className="sidebar-title ny-section-head ny-agents-head">
+      {isCalm ? renderHead(filterMenu) : <div className="sidebar-title ny-section-head ny-agents-head">
         <span>{tr("common.agents")}</span>
         <span className="ny-agents-tools">
           <button type="button" className="ny-agents-tool" aria-pressed={searching} aria-label={tr("shell.filterAgents")} title={tr("shell.filterAgents")} onClick={toggleSearch}><AppIcon name="search" size={14}/></button>
           {onCycleSort && <button type="button" className="sidebar-sort-btn ny-sort ny-agents-tool" onClick={onCycleSort} title={sortLabel}><AppIcon name={sortMode === "alpha" ? "list" : "swap"} size={14}/><span className="ny-sort-label">{sortMode === "alpha" ? tr("shell.z") : sortMode === "project" ? tr("common.project") : tr("common.recent")}</span></button>}
           <button type="button" className="nysb-add" aria-label={tr("common.newAgent")} title={tr("common.newAgent")} onClick={() => { onNew(); onClose?.(); }}><AppIcon name="plus" size={14}/></button>
         </span>
-      </div>
+      </div>}
       {searching && <div className="ny-agents-query">
         <AppIcon name="search" size={13}/>
         <input ref={queryRef} type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder={tr("shell.nameProjectDescription")} aria-label={tr("shell.filterAgents")}
@@ -285,27 +310,31 @@ export function AgentNavigator({ askedId, sessions, projects = [], activeId, onO
             if (event.key === "Enter" && filtered[0]) { event.preventDefault(); open(filtered[0].id); }
           }} />
       </div>}
-      <div className="ny-agent-chips" role="toolbar" aria-label={tr("shell.agentFilters")}>
+      {!isCalm && <div className="ny-agent-chips" role="toolbar" aria-label={tr("shell.agentFilters")}>
         {chips.map((chip) => <button type="button" key={chip.id} className={`ny-agent-chip${filter === chip.id ? " active" : ""}`} aria-pressed={filter === chip.id} onClick={() => setFilter(chip.id)}>
           {chip.dot && <i className={chip.dot === "unread" ? "ny-unread-dot" : `ny-state-dot ${chip.dot}`} aria-hidden="true" />}{chip.label}<small>{chip.count}</small>
         </button>)}
-      </div>
-      <div className={`session-list ny-threads ny-agent-nav${dragging ? " is-dragging" : ""}`} ref={listRef} onKeyDown={onListKey}>
+      </div>}
+      <div className={`session-list ny-threads ny-agent-nav${isCalm ? " nycl-list" : ""}${dragging ? " is-dragging" : ""}`} ref={listRef} onKeyDown={onListKey}>
         {filtering ? <section className="ny-lane ny-nav-section lane-filtered" data-thread-lane="filtered" aria-label={tr("shell.results")}>
           {filtered.length ? filtered.map(renderFlat) : <p className="ny-agents-none">{tr("shell.noAgentMatches")}</p>}
         </section> : <>
           {core && <section className="ny-lane ny-nav-section lane-core" data-thread-lane="core" aria-label={core.name}>
             <ThreadRow session={core} lane="core" active={activeId === core.id} now={now} at={timestamp(core, lastInteractedMap)} unread={unreadIds.has(core.id)} showProject={false} rowPrefs={rowPrefs} live={live} />
           </section>}
-          {section("attention", tr("shell.forYou"), attention.filter((session) => session.id !== askedId), { role: "group" })}
-          {pinned.length > 0
+          {isCalm && askCard ? <section className="ny-lane ny-nav-section lane-attention" data-thread-lane="attention" role="group" aria-label={tr("shell.forYou")}>
+            <h4 className="ny-lane-head">{tr("shell.forYou")}<b>{attention.filter((session) => session.id !== askedId).length + 1}</b></h4>
+            {askCard}
+            {attention.filter((session) => session.id !== askedId).map(renderFlat)}
+          </section> : section("attention", tr("shell.forYou"), attention.filter((session) => session.id !== askedId), { role: "group" })}
+          {!isCalm && pinned.length > 0
             ? <section className={`ny-lane ny-nav-section lane-pinned${dragging ? " is-drop" : ""}`} data-thread-lane="pinned" aria-label={tr("shell.pinned")} {...pinDrop}>
                 <h4 className="ny-lane-head">{tr("shell.pinned")}</h4>
                 {pinned.map(renderFlat)}
               </section>
             : dragging && <div className="ny-pin-drop" {...pinDrop}><AppIcon name="pin" size={13}/>{tr("shell.dropHerePin")}</div>}
-          {section("working", tr("common.workingLane"), working)}
-          {groups.length > 0 && <h4 className="ny-lane-head ny-projects-head">{tr("common.projects")}<button type="button" className="nysb-add" aria-label={tr("shell.newProject")} title={tr("shell.newProject")} onClick={() => { window.dispatchEvent(new CustomEvent("noyau:create", { detail: { kind: "project" } })); onClose?.(); }}><AppIcon name="plus" size={14}/></button></h4>}
+          {!isCalm && section("working", tr("common.workingLane"), working)}
+          {!isCalm && groups.length > 0 && <h4 className="ny-lane-head ny-projects-head">{tr("common.projects")}<button type="button" className="nysb-add" aria-label={tr("shell.newProject")} title={tr("shell.newProject")} onClick={() => { window.dispatchEvent(new CustomEvent("noyau:create", { detail: { kind: "project" } })); onClose?.(); }}><AppIcon name="plus" size={14}/></button></h4>}
           {groups.map((group) => {
             const hasActive = activeId && group.sessions.some((session) => session.id === activeId);
             const isOpen = !collapsed[group.projectId] || Boolean(hasActive);
@@ -331,9 +360,11 @@ export function AgentNavigator({ askedId, sessions, projects = [], activeId, onO
                   <button type="button" className="sidebar-map-btn" title={tr("shell.map", group.name)} aria-label={tr("shell.map", group.name)} onClick={(event) => { event.preventDefault(); event.stopPropagation(); onOpenMap?.(group.projectId); onClose?.(); }}><AppIcon name="map" size={14}/></button>
                 </span>}
                 {(() => {
-                  const limit = 6;
+                  const resting = isCalm ? restingAgents(group.sessions, (session) => session.favorite || session.id === activeId || sessionState(session) === "working") : null;
+                  // One agent too many stays: the "others" line would take its place.
+                  const limit = isCalm ? (group.sessions.length - resting.length <= 1 ? group.sessions.length : resting.length) : 6;
                   const showAll = Boolean(expandedGroups[group.projectId]) || group.sessions.length <= limit;
-                  let visible = showAll ? group.sessions : group.sessions.slice(0, limit);
+                  let visible = showAll ? group.sessions : resting || group.sessions.slice(0, limit);
                   if (!showAll && activeId && !visible.some((s) => s.id === activeId)) {
                     const activeItem = group.sessions.find((s) => s.id === activeId);
                     if (activeItem) visible = [...visible.slice(0, limit - 1), activeItem];
@@ -341,10 +372,10 @@ export function AgentNavigator({ askedId, sessions, projects = [], activeId, onO
                   const hiddenCount = group.sessions.length - visible.length;
                   return (
                     <div className="sidebar-group-items" data-thread-lane="active">
-                      {lazyList(renderTeamGroups(visible, renderInGroup), { name: `group-${group.projectId}`, keep: [activeId] })}
+                      {lazyList(isCalm ? renderTree(visible) : renderTeamGroups(visible, renderInGroup), { name: `group-${group.projectId}`, keep: [activeId] })}
                       {group.sessions.length > limit && (
                         <button type="button" className="ny-group-more" onClick={() => setExpandedGroups((prev) => ({ ...prev, [group.projectId]: !prev[group.projectId] }))}>
-                          {showAll ? tr("nav.showLess") : tr("nav.showMore", hiddenCount)}
+                          {showAll ? tr("nav.showLess") : isCalm ? tr("shell.others", hiddenCount) : tr("nav.showMore", hiddenCount)}
                         </button>
                       )}
                     </div>

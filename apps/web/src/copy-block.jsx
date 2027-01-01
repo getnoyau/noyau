@@ -15,7 +15,7 @@ const COPIED_MS = 2000;
 const WRAP_KEY = "noyau:code-wrap";
 const SHELL = new Set(["bash"]);
 
-export function CopyBlock({ children, node }) {
+export function CopyBlock({ children, node, asTyped = false }) {
   const code = React.Children.toArray(children)[0];
   const text = String(code?.props?.children ?? "").replace(/\n$/, "");
   const raw = /language-(\S+)/.exec(code?.props?.className || "")?.[1] || "";
@@ -46,8 +46,8 @@ export function CopyBlock({ children, node }) {
   function toggleWrap() {
     setWrap((on) => { try { localStorage.setItem(WRAP_KEY, on ? "0" : "1"); } catch {} return !on; });
   }
-  if (mermaid) return <MermaidBlock text={text}/>;
-  if (isInteractiveVisual(baseLang, text)) {
+  if (mermaid && !asTyped) return <MermaidBlock text={text}/>;
+  if (!asTyped && isInteractiveVisual(baseLang, text)) {
     return <HtmlRenderBlock text={text} lang={baseLang} label={title || tr(baseLang === "svg" ? "htmlRender.svgVisual" : "htmlRender.interactivePreview")} initialLive />;
   }
   if (prose) return <div className="agent-chat-copy-block prose">

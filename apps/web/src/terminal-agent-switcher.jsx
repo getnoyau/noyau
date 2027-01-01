@@ -49,7 +49,8 @@ export function stepAgent(list, currentId, direction) {
   return list[(index + direction + list.length) % list.length].id;
 }
 
-export function TerminalAgentSwitcher({ session, sessions, onOpen, rightSlot = null }) {
+// isListHidden: the calm sidebar already lists the agents; the shortcuts and the pinned messages stay.
+export function TerminalAgentSwitcher({ session, sessions, onOpen, rightSlot = null, isListHidden = false }) {
   const list = agentsInSameProject(session, sessions);
   const nav = useRef(null);
   const [now, setNow] = useState(Date.now);
@@ -86,8 +87,8 @@ export function TerminalAgentSwitcher({ session, sessions, onOpen, rightSlot = n
 
   if (list.length < 2 && !rightSlot) return null;
   return (
-    <div className="terminal-switcher-row">
-      {list.length >= 2 && <nav className="terminal-agent-switcher" ref={nav} aria-label={tr("terminal.projectAgents")} aria-keyshortcuts="Alt+Shift+ArrowLeft Alt+Shift+ArrowRight">
+    <div className={`terminal-switcher-row${isListHidden ? " is-list-hidden" : ""}`}>
+      {list.length >= 2 && !isListHidden && <nav className="terminal-agent-switcher" ref={nav} aria-label={tr("terminal.projectAgents")} aria-keyshortcuts="Alt+Shift+ArrowLeft Alt+Shift+ArrowRight">
         {list.map((agent) => {
           const status = agentChipStatus(agent, now);
           return <button type="button" key={agent.id} className={`agent-chip is-${status.state}`} aria-current={agent.id === session.id ? "page" : undefined} title={`${agent.name} · ${statusTitle(status)}`} onClick={() => { if (agent.id !== session.id) onOpen(agent.id); }}>

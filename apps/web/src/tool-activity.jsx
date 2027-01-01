@@ -175,19 +175,14 @@ export function toolChips(calls, technical, waitingId = null) {
   return [...chips.values()];
 }
 
-function ChipMark({ chip, isLost }) {
-  if (isLost && (chip.running || chip.background || chip.waiting)) return <AppIcon name="cloud-off" size={11} />;
-  if (chip.waiting) return <AppIcon name="bell" size={11} />;
-  if (chip.background && !chip.running) return <AppIcon name="clock" size={11} />;
-  if (chip.running) return <i className="tool-chip-spin" aria-hidden="true" />;
-  return <AppIcon name={chip.failed ? "close" : "check"} size={11} />;
-}
+// The kind that says most about a group: what it changed, then what it ran, then what it only looked at.
+const mainKind = (summary) => ["edit", "command"].find((kind) => summary.parts.some((part) => part.kind === kind)) || summary.parts[0]?.kind;
 
-// Group of consecutive calls: one row of tool chips, expandable into the detailed rows.
+// Group of consecutive calls: its work in one line of words, expandable into the detailed rows.
 export function ToolGroup({ calls, api, sessionId, live, chatId, expanded, lostSinceMs = null, waitingId = null }) {
   const { technical } = usePersona();
   const summary = summarizeGroup(calls);
-  const [openState, setOpen] = useState(() => summary.running > 0 || (summary.failed > 0 && calls.length <= 6));
+  const [openState, setOpen] = useState(false);
   const open = expanded ?? openState;
   const last = calls[calls.length - 1];
   // Collapsed, the group still shows the running call.
@@ -200,21 +195,18 @@ export function ToolGroup({ calls, api, sessionId, live, chatId, expanded, lostS
   const running = [...calls].reverse().find((call) => call.status === "running" && call !== waiting);
   const added = calls.reduce((sum, call) => sum + (call.changes || []).reduce((total, item) => total + (item.added || 0), 0), 0);
   const removed = calls.reduce((sum, call) => sum + (call.changes || []).reduce((total, item) => total + (item.removed || 0), 0), 0);
-  const chips = toolChips(calls, technical, waiting?.id);
   const label = summaryParts(summary).join(" · ");
   return <section className={`tool-group${summary.failed ? " has-error" : ""}${summary.running ? " is-running" : ""}`} data-chat-id={chatId} aria-label={tr("tool.agentActivity")}>
     <button type="button" className="tool-group-head" aria-expanded={open} title={label} onClick={() => setOpen((value) => !value)}>
       <span className="tool-summary tool-sr">{label}{summary.failed > 0 ? ` · ${tr(summary.failed > 1 ? "{0} failures" : "{0} failure", summary.failed)}` : ""}</span>
-      <span className="tool-chips" aria-hidden="true">
-        {chips.map((chip) => <span key={chip.label} className={`tool-chip${chip.waiting ? " waiting" : chip.failed ? " error" : chip.running ? " running" : " ok"}`}>
-          <AppIcon name={KIND_ICONS[chip.kind] || "code"} size={12}/>
-          <span className="tool-chip-label">{chip.label}</span>
-          {chip.count > 1 && <small>×{chip.count}</small>}
-          <ChipMark chip={chip} isLost={Boolean(lostSinceMs)}/>
-        </span>)}
-        {(added > 0 || removed > 0) && <span className="tool-chip tool-group-delta">{added > 0 && <b className="add">+{added}</b>}{removed > 0 && <b className="del">−{removed}</b>}</span>}
-        {running && !lostSinceMs && <span className="tool-chip tool-group-clock"><RunClock since={startOf(running)}/></span>}
-        {summary.background > 0 && <span className="tool-chip tool-group-background">{trCount(summary.background, "tool.backgroundOne", "tool.backgroundMany")}</span>}
+      <span className="tool-line" aria-hidden="true">
+        <span className="tool-line-icon">{running && !lostSinceMs ? <i className="tool-chip-spin" /> : <AppIcon name={lostSinceMs && running ? "cloud-off" : waiting ? "bell" : KIND_ICONS[mainKind(summary)] || "code"} size={14}/>}</span>
+        <span className="tool-line-text">{summaryParts(summary).join(", ")}</span>
+        {(added > 0 || removed > 0) && <span className="tool-group-delta">{added > 0 && <b className="add">+{added}</b>}{removed > 0 && <b className="del">−{removed}</b>}</span>}
+        {summary.failed > 0 && <span className="tool-line-failed">{tr(summary.failed > 1 ? "{0} failures" : "{0} failure", summary.failed)}</span>}
+        {waiting && <span className="tool-line-waiting">{tr("tool.waitingYou")}</span>}
+        {running && !lostSinceMs && <span className="tool-group-clock"><RunClock since={startOf(running)}/></span>}
+        {summary.background > 0 && <span className="tool-group-background">{trCount(summary.background, "tool.backgroundOne", "tool.backgroundMany")}</span>}
       </span>
       {!open && !summary.running && last?.title && technical && <span className="tool-last">{last.title}</span>}
       <span className="tool-group-chevron" aria-hidden="true"><AppIcon name={open ? "chevron-up" : "chevron-down"} size={14}/></span>

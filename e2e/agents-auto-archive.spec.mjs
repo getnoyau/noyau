@@ -54,8 +54,12 @@ test("the setting is kept by the account, the archived list says why, and a draf
     for (const [width, height] of VIEWPORTS) {
       const { context, page } = await open(width, height, "/?lang=en");
       if (width < 760) await page.locator('.workspace-dock button[aria-label^="Agents"]').click();
-      const list = page.locator(".agent-archives").filter({ visible: true }).first();
-      await list.locator("summary").click();
+      else {
+        await page.getByRole("navigation", { name: "Views" }).getByRole("button").click();
+        await page.getByRole("menuitem", { name: "Archived agents" }).click();
+      }
+      const list = page.locator(width < 760 ? ".agent-archives" : ".agent-archives.is-flat").filter({ visible: true }).first();
+      if (width < 760) await list.locator("summary").click();
       const row = (name) => list.locator(".agent-archive-row").filter({ hasText: name });
       await expect(row("Landing page review").locator(".agent-archive-reason")).toHaveText("Archived after 3 days without activity");
       await expect(row("Tests of the calendar").locator(".agent-archive-reason")).toHaveText("Archived after 1 day without activity");

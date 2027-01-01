@@ -5,21 +5,60 @@ import { onPageError } from "./helpers/page-errors.mjs";
 // Allow late content growth to settle before measuring the scroll gap.
 const FEED_GROWTH_SETTLE_MS = 200;
 test.beforeEach(async ({page}) => { await page.addInitScript(() => localStorage.setItem('noyau:lang','fr')); });
-test('conversation mounts and remains usable when folding side panel modules', async ({ page }) => {
+test('conversation mounts and remains usable when opening the side panel tools', async ({ page }) => {
  const errors = [];
  onPageError(page, (error) => errors.push(error.message));
  await page.setViewportSize({ width: 1280, height: 860 });
  await page.goto('/e2e/agent-conversation.html');
  await expect(page.getByLabel('Message à l’agent')).toBeVisible();
- // Fold and unfold every Overview module.
- for (const name of ['Historique', 'Terminal']) {
-  const head = page.locator('.agent-workbench-module-head button').filter({ hasText: name }).first();
-  await head.click();
-  await expect(head).toHaveAttribute('aria-expanded', 'false');
-  await head.click();
-  await expect(head).toHaveAttribute('aria-expanded', 'true');
- }
+ const panel = page.locator('.agent-workbench');
+ await panel.getByRole('button', { name: 'Historique', exact: true }).click();
+ await expect(panel.getByRole('region', { name: 'Historique', exact: true })).toBeVisible();
+ await panel.locator('.agent-workbench-head button').first().click();
+ await expect(panel.locator('.nyes-tools')).toBeVisible();
+ // The terminal opens at once, without a pane in between.
+ await panel.getByRole('button', { name: 'Terminal', exact: true }).click();
+ await expect.poll(() => page.evaluate(() => window.terminal)).toBe(true);
  expect(errors).toEqual([]);
+});
+
+test('the side panel shows nothing of the previous agent after a switch, even when its answer comes late', async ({ page }) => {
+ await page.setViewportSize({ width: 1280, height: 860 });
+ await page.addInitScript(() => {
+  window.fixturePrs = [];
+  window.held = {};
+  const state = (branch) => ({ repo: true, branch, base: 'main', onBase: true, dirty: false, links: [] });
+  window.fixtureApi = (url) => {
+   if (url === '/api/system/resources') return Promise.resolve({ cpu: { percent: 20 }, memory: { percent: 30 } });
+   if (url === '/api/sessions/test/git/state') return Promise.resolve(state('branch-one'));
+   if (url === '/api/sessions/other/git/state') return new Promise((resolve) => { window.held.other = () => resolve(state('branch-two')); });
+   return null;
+  };
+ });
+ await page.goto('/e2e/agent-conversation.html');
+ const panel = page.locator('.agent-workbench');
+ const swap = page.getByRole('button', { name: 'Changer de test' });
+ await expect(panel.getByText('branch-one')).toBeVisible();
+ await panel.getByRole('button', { name: /^Machine/ }).click();
+ await expect(panel.locator('.nyes-detail')).toBeVisible();
+ // Read in the page right after the switch: a later look would also pass once the new answer has come.
+ const seen = await swap.evaluate(async (button) => {
+  button.click();
+  await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+  const view = document.querySelector('.agent-workbench');
+  return { branch: view.textContent.includes('branch-one'), details: view.querySelectorAll('.nyes-detail').length };
+ });
+ expect(seen).toEqual({ branch: false, details: 0 });
+ await expect.poll(() => page.evaluate(() => Boolean(window.held.other))).toBe(true);
+ await swap.click();
+ await expect(panel.getByText('branch-one')).toBeVisible();
+ await page.evaluate(async () => { window.held.other(); await new Promise((done) => setTimeout(done, 200)); });
+ await expect(panel.getByText('branch-one')).toBeVisible();
+ await expect(panel.getByText('branch-two')).toHaveCount(0);
+ // An agent without a repository.
+ await page.evaluate(() => { window.fixturePrs = undefined; });
+ await swap.click();
+ await expect(panel.getByText('branch-one')).toHaveCount(0);
 });
 
 test('drafts stay separate when switching between agents', async ({page}) => {
@@ -35,7 +74,8 @@ const tool = async (page, name) => { await page.getByRole('button',{name:'Plus d
 test('draft and pending attachment survive a reload and clear after sending', async ({page}) => {
  await page.goto('/e2e/agent-conversation.html');
  await page.getByLabel('Message à l’agent').fill('Texte à conserver');
- await page.locator('input[type=file]').setInputFiles({ name: 'photo.png', mimeType: 'image/png', buffer: Buffer.from('png') });
+ await page.getByRole('button',{name:'Plus d’outils'}).click();
+ await page.getByRole('dialog',{name:'Outils du message'}).locator('input[type=file]').first().setInputFiles({ name: 'photo.png', mimeType: 'image/png', buffer: Buffer.from('png') });
  await expect(page.getByText('photo.png')).toBeVisible(); await page.reload();
  await expect(page.getByLabel('Message à l’agent')).toHaveValue('Texte à conserver'); await expect(page.getByText('photo.png')).toBeVisible();
  await page.getByRole('button',{name:/Envoyer/}).click(); await page.reload();
@@ -79,7 +119,7 @@ test('requests stay pending without replies and assistant questions stay individ
  await page.setViewportSize({width:1440,height:900});
  await page.addInitScript(()=>{window.fixtureMessages=Array.from({length:5},(_,i)=>({direction:'in',kind:'founder',text:`Demande ${i+1}`,at:1700000000000+i}));});
  await page.goto('/e2e/agent-conversation.html');
- 
+ await page.locator('.agent-workbench').getByRole('button',{name:'Historique',exact:true}).click();
  await expect(page.locator('.agent-chat-timeline-item.user .agent-chat-timeline-status-dot.working')).toHaveCount(5);
  await page.evaluate(()=>{window.fixtureMessages=[{direction:'in',kind:'founder',text:'Planifie',at:1},{direction:'out',kind:'reply',text:'Quel jour ?\nQuel lieu ?',at:2},{direction:'in',kind:'founder',text:'> Quel jour ?\n\nLundi',at:3}];});
  const reply=page.locator('.agent-chat-timeline-item.assistant');await expect(reply).toHaveCount(1,{timeout:8000});await expect(reply.locator('.agent-chat-timeline-status-dot.question')).toBeVisible();await expect(reply.locator('.agent-chat-unanswered')).toContainText('Quel lieu ?');await expect(reply.locator('.agent-chat-unanswered')).not.toContainText('Quel jour ?', {timeout:8000});

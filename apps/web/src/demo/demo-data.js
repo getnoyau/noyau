@@ -36,11 +36,11 @@ export function demoData(now = Date.now()) {
     agent("noyau", "Noyau", null, "claude", "available", "Disponible", 900, { core: true, description: "Pilote tout ton espace : agents, projets, plugins et modules" }),
     agent("atlas-checkout", "Paiement en un geste", "atlas", "claude", "working", "Travaille", 1, { description: "Apple Pay et Google Pay dans le tunnel de réservation", favorite: true }),
     agent("atlas-tests", "Tests de bout en bout", "atlas", "codex", "waiting", "Waiting for you", 3, { description: "Couvrir l'annulation et le remboursement" }),
-    agent("atlas-a11y", "Accessibilité", "atlas", "gemini", "available", "Disponible", 48, { description: "Contraste, lecteur d'écran, tailles tactiles" }),
+    agent("atlas-a11y", "Accessibilité", "atlas", "gemini", "available", "Disponible", 48, { creatorId: "demo-atlas-checkout", description: "Contraste, lecteur d'écran, tailles tactiles" }),
     agent("orbit-billing", "Facturation Stripe", "orbit", "claude", "working", "Travaille", 6, { description: "Plans annuels, avoirs et factures PDF" }),
     agent("orbit-perf", "Performance", "orbit", "codex", "limited", "Limite atteinte", 140, { description: "Temps de chargement du tableau de bord" }),
     agent("helix-ingest", "Ingestion temps réel", "helix", "claude", "available", "Disponible", 22, { description: "Kafka vers Postgres, reprise sur erreur" }),
-    agent("helix-api", "API publique v2", "helix", "codex", "working", "Travaille", 9, { description: "Pagination, limites de débit, documentation" }),
+    agent("helix-api", "API publique v2", "helix", "codex", "working", "Travaille", 9, { creatorId: "demo-helix-ingest", description: "Pagination, limites de débit, documentation" }),
     agent("lumen-blog", "Articles de lancement", "lumen", "claude", "available", "Disponible", 260, { favorite: true, threadRank: 1 }),
     agent("lumen-newsletter", "Newsletter de mars", "lumen", "gemini", "available", "Disponible", 30, { snoozedUntil: ago(-14 * 60), snoozedAt: ago(30) }),
     agent("orbit-seo", "Audit SEO", "orbit", "claude", "available", "Disponible", 1500, { settledAt: ago(400), settledBy: "founder" }),
@@ -65,6 +65,15 @@ export function demoData(now = Date.now()) {
     "demo-helix-api": [
       { direction: "in", kind: "founder", text: "Ajoute la pagination par curseur à l'API v2 et documente-la.", at: at(55) },
       { direction: "out", kind: "reply", text: "Pagination par curseur ajoutée sur `/v2/events` et `/v2/sources`. Je rédige la page de documentation avec des exemples `curl`.", at: at(9) },
+    ],
+  };
+  const call = (id, kind, title, minutes, extra = {}) => ({ id: `demo-tool-${id}`, kind, title, status: "ok", at: at(minutes), endedAt: at(minutes) + 2400, ...extra });
+  const conversationTools = {
+    "demo-atlas-checkout": [
+      call(1, "read", "CheckoutScreen.tsx", 41.6), call(2, "search", "ApplePay", 41.4), call(3, "read", "payment.ts", 41.2),
+      call(4, "edit", "PaymentSheet.tsx", 30, { changes: [{ path: "src/PaymentSheet.tsx", added: 18, removed: 2 }] }),
+      call(5, "edit", "CheckoutScreen.tsx", 20, { changes: [{ path: "src/CheckoutScreen.tsx", added: 5, removed: 6 }] }),
+      call(6, "command", "npm test", 8, { exitCode: 0 }),
     ],
   };
   const inbox = [
@@ -130,7 +139,7 @@ export function demoData(now = Date.now()) {
     timestamp: Date.now(),
   };
   const english = demoEnglish();
-  const data = { profile, projects, sessions, conversations, inbox, todos, todoFolders, quotas, hardware, resources };
+  const data = { profile, projects, sessions, conversations, conversationTools, inbox, todos, todoFolders, quotas, hardware, resources };
   return { ...(english ? inEnglish(data) : data), map: (projectId) => { const map = demoMap(projectId, projects, sessions); return english ? inEnglish(map) : map; } };
 }
 

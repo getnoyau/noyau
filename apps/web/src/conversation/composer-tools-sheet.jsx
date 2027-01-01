@@ -88,7 +88,7 @@ export function ComposerToolsSheet({
             <p className="agent-chat-manage-help">{tr("conversation.dragHandleChangeOrderTouch")}</p>
             <div className={`agent-chat-tools-toggles${toolSort.drag ? " is-sorting" : ""}`} ref={toolSort.listRef}>
               {toolSort.visible.map((key) => (
-                <div key={key} {...toolSort.rowProps(key)} className={`agent-chat-tool-row${visibleTools[key] ? " on" : ""}${toolSort.rowState(key)}`}>
+                <div key={key} {...toolSort.rowProps(key)} hidden={!phone && key === "attach"} className={`agent-chat-tool-row${visibleTools[key] ? " on" : ""}${toolSort.rowState(key)}`}>
                   {composerToolRow(key)}
                 </div>
               ))}
@@ -139,7 +139,7 @@ export function ComposerToolsSheet({
                 {hasCamera && fileTile("camera", "camera", tr("conversation.cameraCamera"), { accept: "image/*", capture: "environment" })}
                 {fileTile("photo", "image", tr("conversation.photo"), { accept: "image/*" })}
                 {fileTile("file", "paperclip", tr("common.file"))}
-                {onCreateNote && tile("note", "text-tool", tr("common.text2"), tr("common.attachText"), onCreateNote)}
+                {onCreateNote && tile("note", "file", tr("composer.writeFile"), tr("composer.writeFile"), onCreateNote)}
               </div>
               {links.length > 0 && <div className="ny-cs-links">{links}</div>}
               <div className="ny-cs-send">
@@ -166,7 +166,7 @@ export function ComposerToolsSheet({
               <AppIcon name="paperclip" size={18} /><span className="agent-chat-tool-label">{tr("common.file")}</span>
             </label>
             {onTagTodo && <button type="button" className="agent-chat-tool" aria-label={tr("common.tagTask")} title={tr("common.tagTask")} onClick={onTagTodo}><AppIcon name="task" size={18} /><span className="agent-chat-tool-label">{tr("common.task")}</span></button>}
-            {onCreateNote && <button type="button" className="agent-chat-tool" aria-label={tr("common.attachText")} title={tr("common.writePasteTextTokenConfig")} onClick={onCreateNote}><AppIcon name="edit" size={18} /><span className="agent-chat-tool-label">{tr("conversation.attachedText")}</span></button>}
+            {onCreateNote && <button type="button" className="agent-chat-tool" aria-label={tr("composer.writeFile")} title={tr("common.writePasteTextTokenConfig")} onClick={onCreateNote}><AppIcon name="file" size={18} /><span className="agent-chat-tool-label">{tr("composer.writeFile")}</span></button>}
             {agentsCount > 1 && <button type="button" className="agent-chat-tool" aria-label={tr("common.mentionAgent")} title={tr("common.mentionAgent")} onClick={() => setAgentPicker((open) => !open)}><span className="agent-chat-at">@</span><span className="agent-chat-tool-label">{tr("conversation.mention")}</span></button>}
             {gitRepo && <button type="button" className={`agent-chat-tool agent-chat-pr-tool${prPicker ? " active" : ""}`} aria-expanded={prPicker} aria-label={tr("common.citePullRequest")} title={tr("common.citePullRequestType")} onClick={() => setPrPicker((open) => !open)}><span className="agent-chat-at">#</span><span className="agent-chat-tool-label">{tr("conversation.pr")}</span></button>}
             <PromptStash formRef={composeForm} draft={draft} attachments={attachments} uploading={uploading} origin={sessionName} onRestore={restoreStashed} onStashed={onStashed} shortcut={false} />

@@ -25,7 +25,7 @@ function useInlineCount(ref) {
 
 // Discord-style pinned bar beside the agent switcher. The conversation owns the pins and
 // broadcasts them (noyau:pins-changed); jumps and removals go back through window events.
-export function PinnedStrip({ session, onReveal }) {
+export function PinnedStrip({ session, onReveal, isHiddenWhenEmpty = false }) {
   const [pins, setPins] = useState(() => (Array.isArray(session.pinnedMessages) ? session.pinnedMessages : []));
   const [open, setOpen] = useState(false);
   const wrap = useRef(null);
@@ -55,6 +55,7 @@ export function PinnedStrip({ session, onReveal }) {
   const remove = (pin) => window.dispatchEvent(new CustomEvent("noyau:remove-pin", { detail: { sessionId: session.id, pinId: pin.id } }));
   const preview = (pin) => pin.preview || tr("conversation.pinnedMessage");
 
+  if (isHiddenWhenEmpty && !pins.length) return null;
   return (
     <div className="terminal-pins-wrap" ref={wrap}>
       {pins.length > 0 && inline > 0 && (

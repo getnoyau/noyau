@@ -39,7 +39,7 @@ export function CreateFileModal({ session, api, onClose, onSend }) {
 
   return (
     <Modal onClose={onClose} size="md" phone="full" as="form" onSubmit={submit} className="nycf" dismissible={!saving} dirty={files.some((file) => file.content.trim() || file.name.trim())} titleId="nycf-title"
-      title={tr("common.attachText")} description={tr("create.tokenConfigLongTextSent")}
+      title={tr("composer.writeFile")} description={tr("create.tokenConfigLongTextSent")}
       initialFocus={firstArea}
       footStart={<button type="button" className="ny-btn ny-btn--ghost nycf-add" onClick={() => setFiles((old) => [...old, blank()])}><AppIcon name="plus" size={14}/>{tr("create.addAnotherText")}</button>}
       actions={[

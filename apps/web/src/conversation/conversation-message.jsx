@@ -17,7 +17,7 @@ import { downloadProjectFile, formatFileBytes, getFileBadgeClass, getFileCategor
 import { ToolGroup } from "../tool-activity.jsx";
 import { TurnFold } from "../turn-fold.jsx";
 import { AvatarFace } from "../user-avatar.jsx";
-import { ChatMarkdown, ReplyMarkdown } from "./chat-markdown.jsx";
+import { ChatMarkdown, OwnText, ReplyMarkdown } from "./chat-markdown.jsx";
 import { assistantName, stamp } from "./conversation-cache.js";
 import { EngineSwitchCard } from "./engine-switch-card.jsx";
 import { useProjectImage } from "../app/project-icons.jsx";
@@ -354,9 +354,10 @@ export const ConversationFeedItem = React.memo(function ConversationFeedItem({
           ) : (() => {
             const { text: shown, files: joined } = splitAttachments(message.text);
             const { quotes, body } = splitQuote(shown || "");
+            const own = (text) => <OwnText text={text} sessionId={session.id} projectId={projectId} projectFiles={projectFiles} onPreview={onPreviewFile} todoRefs={todoRefs} onOpenTodo={onOpenTodoRef} />;
             return (
               <>
-                {shown && <FoldedText text={shown}>{quotes.length ? <>{quotes.map((quote, idx) => <blockquote className="agent-chat-quote" key={idx}>{quote}</blockquote>)}{body}</> : shown}</FoldedText>}
+                {shown && <FoldedText text={shown}>{quotes.length ? <>{quotes.map((quote, idx) => <blockquote className="agent-chat-quote" key={idx}>{quote}</blockquote>)}{own(body)}</> : own(shown)}</FoldedText>}
                 {joined.length > 0 && (
                   <div className={`agent-chat-sent-files${shown ? "" : " alone"}${joined.length > 1 ? " many" : ""}`} aria-label={tr("conversation.attachments")}>
                     {joined.map((file) => <AttachmentChip key={file} className="agent-chat-sent-file" inlineImage name={attachmentName(file)} path={file} preview={uploadPreview(file, localStorage.getItem("noyau:profile") || "")} onOpen={onPreviewFile} />)}

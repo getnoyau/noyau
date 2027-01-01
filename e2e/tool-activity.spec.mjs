@@ -33,14 +33,10 @@ test("grouped tools, detail, diff and display levels", async ({ page }) => {
   await expect(group).toHaveCount(1);
   await expect(group.locator(".tool-group-head")).toContainText("2 commandes · 1 fichier modifié");
   await expect(group.locator(".tool-group-head")).toContainText("1 échec");
-  // Developer profile: one chip per raw tool name, failures marked.
-  await expect(group.locator(".tool-chip-label")).toHaveText(["Bash", "Edit"]);
-  await expect(group.locator(".tool-chip.error")).toContainText("Bash×2");
-  // A failure opens the group automatically; a click collapses it.
-  await expect(group.locator(".tool-row")).toHaveCount(3);
-  await group.locator(".tool-group-head").click();
+  // One line at rest, the failure named on it; a click opens the actions.
   await expect(group.locator(".tool-row")).toHaveCount(0);
   await group.locator(".tool-group-head").click();
+  await expect(group.locator(".tool-row")).toHaveCount(3);
   await expect(group.locator(".tool-row.error")).toContainText("échec · code 2");
   await group.locator(".tool-row.error .tool-row-main").click();
   await expect(group.locator(".tool-output.error")).toHaveText("Error: build cassé");
@@ -56,6 +52,8 @@ test("grouped tools, detail, diff and display levels", async ({ page }) => {
   await page.screenshot({ path: shotPath("tool-activity-all.png") });
 
   await page.getByRole("radio", { name: "Masquer les réussis" }).click();
+  await expect(page.locator(".tool-group-head")).toContainText("1 échec");
+  await page.locator(".tool-group-head").click();
   await expect(page.locator(".tool-row")).toHaveCount(1);
   await expect(page.locator(".agent-chat-markdown", { hasText: "Je regarde les tests." })).toBeVisible();
   await page.getByRole("radio", { name: "Zen" }).click();

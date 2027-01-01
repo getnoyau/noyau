@@ -66,6 +66,7 @@ const SplitTodosView = React.lazy(() => import("./todos-view.jsx").then((module)
 
 const OFFLINE_BANNER_DELAY_MS = 2_500;
 const CHANGES_POLL_MS = 45_000;
+const NO_REPO = { sessionId: null, isRepo: false, changeCount: 0, branch: null };
 const MAX_UPLOAD_BYTES = 500 * 1024 * 1024;
 const MAX_OUTBOX_ITEMS = 5_000;
 const SNAPSHOT_MAX_ROWS = 600;
@@ -88,9 +89,9 @@ export function LoadedTerminalView({ session, sessions, projects = [], onOpenMap
   const [todoPicker, setTodoPicker] = useState(false);
   const [projectFilesOpen, setProjectFilesOpen] = useState(false);
   const [changesOpen, setChangesOpen] = useState(false);
-  const [changeCount, setChangeCount] = useState(0);
-  const [isRepo, setIsRepo] = useState(false);
-  const [branch, setBranch] = useState(null);
+  const [repo, setRepo] = useState(NO_REPO);
+  // Another agent: nothing of the previous one's repository until its own answer comes.
+  const { changeCount, isRepo, branch } = repo.sessionId === session.id ? repo : NO_REPO;
   const [todoDetail, setTodoDetail] = useState(null);
   const [remoteOpen, setRemoteOpen] = useState(false);
   const [createFileModal, setCreateFileModal] = useState(false);
@@ -137,6 +138,9 @@ export function LoadedTerminalView({ session, sessions, projects = [], onOpenMap
   const handlersRef = useRef({});
 
   const phone = usePhone();
+  // Same condition as the calm sidebar: it lists the agents, and the side panel holds the tools.
+  const isCalm = !phone && !TOUCH_MODE;
+  const [isSidePanelOpen, setIsSidePanelOpen] = useState(false);
   const showAgentSwitcher = agentsInSameProject(session, sessions).length > 1;
   const attachedProject = projects.find((project) => project.id === session.projectId);
   const phoneActions = Boolean(menuAnchor);
@@ -195,8 +199,8 @@ export function LoadedTerminalView({ session, sessions, projects = [], onOpenMap
     const load = () => {
       if (document.visibilityState === "hidden") return;
       api(`/api/sessions/${encodeURIComponent(session.id)}/changes?summary=1`)
-        .then((value) => { if (alive) { setIsRepo(Boolean(value.repo)); setChangeCount(value.repo ? value.files : 0); setBranch(value.repo && value.branch && value.branch !== "HEAD" ? value.branch : null); } })
-        .catch(() => { if (alive) { setIsRepo(false); setChangeCount(0); setBranch(null); } });
+        .then((value) => { if (alive) setRepo({ sessionId: session.id, isRepo: Boolean(value.repo), changeCount: value.repo ? value.files : 0, branch: value.repo && value.branch && value.branch !== "HEAD" ? value.branch : null }); })
+        .catch(() => { if (alive) setRepo(NO_REPO); });
     };
     load();
     const timer = setInterval(load, CHANGES_POLL_MS);
@@ -627,13 +631,16 @@ export function LoadedTerminalView({ session, sessions, projects = [], onOpenMap
     }
   }
 
+  // The side panel of the conversation holds changes, files and terminal: the header does not repeat them.
+  // The "•••" menu lists them for everyone: the panel shows neither changes nor terminal to a non-technical profile.
+  const hasPanel = isCalm && notShell && conversationMode;
   const managerAction = projectManagerAction(session, attachedProject, api);
   const threadMenuGroups = [
     { id: "quick", label: tr("common.shortcuts"), tiles: true, items: [
       sessions.length > 1 && { id: "switch", icon: "swap", label: tr("terminal.switchAgent"), phoneOnly: true, onSelect: () => window.dispatchEvent(new Event("noyau:choose-agent")) },
-      notShell && { id: "view", icon: conversationMode ? "terminal" : "chat", label: conversationMode ? tr("common.terminal") : tr("common.conversation"), ariaLabel: conversationMode ? tr("terminal.showTerminal") : tr("terminal.showConversation"), phoneOnly: isRepo || !conversationMode, onSelect: () => (conversationMode ? showTerminal() : setConversationMode(true)) },
-      attachedProject && { id: "files", icon: "folder", label: tr("common.files"), ariaLabel: tr("common.projectFiles"), phoneOnly: true, onSelect: () => setProjectFilesOpen(true) },
-      notShell && isRepo && { id: "changes", icon: "code", label: tr("common.changes"), ariaLabel: tr("terminal.agentChanges"), badge: changeCount || null, badgeTone: "accent", phoneOnly: true, onSelect: () => setChangesOpen({ tab: "changes" }) },
+      notShell && { id: "view", icon: conversationMode ? "terminal" : "chat", label: conversationMode ? tr("common.terminal") : tr("common.conversation"), ariaLabel: conversationMode ? tr("terminal.showTerminal") : tr("terminal.showConversation"), phoneOnly: !hasPanel && (isRepo || !conversationMode), onSelect: () => (conversationMode ? showTerminal() : setConversationMode(true)) },
+      attachedProject && { id: "files", icon: "folder", label: tr("common.files"), ariaLabel: tr("common.projectFiles"), phoneOnly: !hasPanel, onSelect: () => setProjectFilesOpen(true) },
+      notShell && isRepo && { id: "changes", icon: "code", label: tr("common.changes"), ariaLabel: tr("terminal.agentChanges"), badge: changeCount || null, badgeTone: "accent", phoneOnly: !hasPanel, onSelect: () => setChangesOpen({ tab: "changes" }) },
       { id: "inbox", icon: "bell", label: tr("inbox.title"), badge: inboxNeeds || null, badgeTone: "warning", phoneOnly: true, onSelect: () => window.dispatchEvent(new Event("noyau:open-inbox")) },
       notShell && { id: "find", icon: "search", label: tr("common.search"), ariaLabel: tr("common.searchConversation"), phoneOnly: true, onSelect: () => { setConversationMode(true); requestAnimationFrame(() => window.dispatchEvent(new Event("noyau:open-find"))); } },
     ] },
@@ -684,7 +691,7 @@ export function LoadedTerminalView({ session, sessions, projects = [], onOpenMap
   const stateShown = visibleStateLabel(session.agentStatus?.state || "available", session.agentStatus?.label || "Available");
 
   return (
-    <div className={`terminal-page ${showAgentSwitcher || notShell ? "has-agent-switcher" : ""} ${conversationMode ? "conversation-mode" : ""}`}>
+    <div className={`terminal-page ${showAgentSwitcher || notShell ? "has-agent-switcher" : ""}${isCalm ? " is-calm" : ""} ${conversationMode ? "conversation-mode" : ""}`}>
       <div className="terminal-toolbar">
         {/* Desktop keeps the sidebar to move around: the back arrow only led home. */}
         {phone && <button className="icon-button terminal-back" onClick={onBack} aria-label={tr("common.back")}><span className="ny-m-desk-glyph" aria-hidden="true">‹</span><span className="ny-m-phone-glyph" aria-hidden="true"><AppIcon name="chevron-left" size={22} /></span></button>}
@@ -728,14 +735,15 @@ export function LoadedTerminalView({ session, sessions, projects = [], onOpenMap
         <button type="button" className="ny-thread-more" data-tour="thread-more" aria-label={tr("terminal.threadActions")} aria-haspopup="dialog" aria-expanded={phoneActions} onClick={(event) => setMenuAnchor(event.currentTarget)}><AppIcon name="more" size={20} /></button>
         <div className="terminal-actions">
           {notShell && conversationMode && <button type="button" className="ny-thead-btn" aria-label={tr("common.searchConversation")} title={tr("agent.searchConversationCtrlF")} onClick={() => window.dispatchEvent(new Event("noyau:open-find"))}><AppIcon name="search" size={18} /></button>}
-          {notShell && isRepo && <button type="button" className="ny-thead-btn agent-project-files-button" aria-label={changeCount > 0 ? `${changeCount} · ${tr("terminal.agentChanges")}` : tr("terminal.agentChanges")} title={tr("terminal.reviewAgentsDiffCommentMerge")} onClick={() => setChangesOpen({ tab: "changes" })}><AppIcon name="code" size={18} />{changeCount > 0 && <b className="changes-count">{changeCount}</b>}</button>}
-          {attachedProject && <button type="button" className="ny-thead-btn agent-project-files-button" data-tour="files" aria-label={tr("common.projectFiles")} title={tr("common.projectFiles")} onClick={() => setProjectFilesOpen(true)}><AppIcon name="folder" size={18} /></button>}
+          {notShell && isRepo && !hasPanel && <button type="button" className="ny-thead-btn agent-project-files-button" aria-label={changeCount > 0 ? `${changeCount} · ${tr("terminal.agentChanges")}` : tr("terminal.agentChanges")} title={tr("terminal.reviewAgentsDiffCommentMerge")} onClick={() => setChangesOpen({ tab: "changes" })}><AppIcon name="code" size={18} />{changeCount > 0 && <b className="changes-count">{changeCount}</b>}</button>}
+          {attachedProject && !hasPanel && <button type="button" className="ny-thead-btn agent-project-files-button" data-tour="files" aria-label={tr("common.projectFiles")} title={tr("common.projectFiles")} onClick={() => setProjectFilesOpen(true)}><AppIcon name="folder" size={18} /></button>}
           <NotificationBell api={api} listen />
           <MemoryWarning session={session} api={api} memoryOpen={memoryOpen} onOpen={() => setMemoryOpen(true)} />
           {held > 0 && <span className="terminal-held-pill" title={tr("terminal.messageAnotherAgentPendingWill")}> {held}</span>}
           {!connected && <span className="terminal-link-pill" title={tr("terminal.connectionLostInputKeptWill")}>{queued ? tr("common.pending2", queued) : "⟳"}</span>}
           {!conversationMode && <ContextControl session={session} onRefresh={onRefresh} />}
-          {notShell && <button type="button" className="ny-thead-btn agent-chat-toggle" data-tour="view-toggle" aria-label={conversationMode ? tr("terminal.showTerminal") : tr("terminal.showConversation")} title={conversationMode ? tr("terminal.showTerminal") : tr("terminal.showConversation")} onClick={() => (conversationMode ? showTerminal() : setConversationMode(true))}><AppIcon name={conversationMode ? "terminal" : "chat"} size={18} /></button>}
+          {hasPanel && <button type="button" className="ny-thead-btn" aria-expanded={isSidePanelOpen} aria-label={isSidePanelOpen ? tr("workbench.hide") : tr("workbench.show")} title={isSidePanelOpen ? tr("workbench.hide") : tr("workbench.show")} onClick={() => window.dispatchEvent(new Event("noyau:toggle-timeline"))}><AppIcon name="sidebar" size={18} /></button>}
+          {notShell && !hasPanel && <button type="button" className="ny-thead-btn agent-chat-toggle" data-tour="view-toggle" aria-label={conversationMode ? tr("terminal.showTerminal") : tr("terminal.showConversation")} title={conversationMode ? tr("terminal.showTerminal") : tr("terminal.showConversation")} onClick={() => (conversationMode ? showTerminal() : setConversationMode(true))}><AppIcon name={conversationMode ? "terminal" : "chat"} size={18} /></button>}
           <button type="button" className="ny-thead-btn ny-tmenu-trigger" data-tour="thread-more" aria-label={tr("terminal.agentActions")} title={tr("terminal.moreActionsCurlyApostrophe")} aria-haspopup="dialog" aria-expanded={phoneActions} onClick={(event) => (phoneActions ? setPhoneActions(false) : setMenuAnchor(event.currentTarget))}><AppIcon name="more" size={18} /></button>
         </div>
         <ThreadMenu open={phoneActions} anchor={menuAnchor} onClose={() => setPhoneActions(false)} label={tr("terminal.threadActions")} title={session.name} subtitle={[tr(session.agentStatus?.label || "Available"), assistantMeta[session.assistant]?.label, attachedProject?.name].filter(Boolean).join(" · ")} groups={threadMenuGroups} panels={threadMenuPanels} />
@@ -746,7 +754,8 @@ export function LoadedTerminalView({ session, sessions, projects = [], onOpenMap
           session={session}
           sessions={sessions}
           onOpen={onSwitchAgent}
-          rightSlot={notShell ? <PinnedStrip session={session} onReveal={() => setConversationMode(true)} /> : null}
+          isListHidden={isCalm}
+          rightSlot={notShell ? <PinnedStrip isHiddenWhenEmpty={isCalm} session={session} onReveal={() => setConversationMode(true)} /> : null}
         />
       )}
 
@@ -776,6 +785,10 @@ export function LoadedTerminalView({ session, sessions, projects = [], onOpenMap
               onOpenTodoRef={openTodoByRef}
               onOpenChanges={(options) => setChangesOpen({ tab: "changes", ...options })}
               workbenchSlots={workbenchSlots}
+              project={attachedProject}
+              onSidePanelChange={isCalm ? setIsSidePanelOpen : undefined}
+              contextPercent={contextPercent}
+              contextPanel={<ContextPanel session={session} onRefresh={onRefresh} className="context-control-inline" />}
               branch={notShell && isRepo ? branch : null}
               changeCount={changeCount}
               contextControl={<ContextControl session={session} onRefresh={onRefresh} compact />}

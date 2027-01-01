@@ -11,7 +11,7 @@ export const COMPOSER_TOOLS_META = [
   ["engine", trKey("plans.model")],
   ["permissions", trKey("permission.permissions")],
   ["task", trKey("common.task")],
-  ["note", trKey("conversation.attachedText")],
+  ["note", trKey("composer.writeFile")],
   ["mention", trKey("conversation.mention")],
   ["pr", "PR"],
   ["stash", trKey("prompt.stash")],

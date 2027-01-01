@@ -20,6 +20,8 @@ import { networkLabel } from "../native-connection.js";
 import { SyncStatus } from "../offline/sync-status.jsx";
 import { tr, LOCALE } from "../i18n.js";
 import { PhoneViewBar } from "../mobile/view-bar.jsx";
+import { usePhone } from "../use-phone.js";
+import { TOUCH_MODE } from "./preferences.js";
 import { assistantMeta } from "./engines.js";
 import { profileCacheKey, isAdminProfile } from "./profile.js";
 import { api } from "./api.js";
@@ -88,9 +90,10 @@ function AccountMenu({ profile, onView, onLogout }) {
 }
 
 export function Sidebar({ missionQuestions = 0, playbookLeft = 0, sessions, projects = [], activeId, view, onOpen, onView, onOpenMap, onNew, onLogout, open, onClose, profiles, profileId, todoUnread = 0, shareCount = 0, sortMode = "recent", onCycleSort, lastInteractedMap = {}, folded = false, onToggleFold }) {
-  const { askedId, status } = useSidebarStatus(api, sessions, activeId, (id) => { onOpen(id); onClose?.(); });
+  const isCalm = !usePhone() && !TOUCH_MODE;
+  const { askedId, status, askCard, gauge } = useSidebarStatus(api, sessions, activeId, (id) => { onOpen(id); onClose?.(); });
   return <ShellSidebar missionQuestions={missionQuestions} askedId={askedId} playbookLeft={playbookLeft} folded={folded} onToggleFold={onToggleFold} sessions={sessions} projects={projects} activeId={activeId} view={view} onOpen={onOpen} onView={onView} onOpenMap={onOpenMap} onNew={onNew} open={open} onClose={onClose} storageKey={profileCacheKey("agents-collapsed-projects")} todoUnread={todoUnread} shareCount={shareCount} profileCount={Array.isArray(profiles) ? profiles.length : 1} sortMode={sortMode} onCycleSort={onCycleSort} sortLabel={AGENT_SORT_TOOLTIPS[sortMode] || tr("common.sortAgents")} lastInteractedMap={lastInteractedMap}
-    brand={<Mark />} isAdmin={isAdminProfile(profiles.find((item) => item.id === profileId))} isOwner={Boolean(profiles.find((item) => item.id === profileId)?.primary)} profileSlot={<AccountMenu profile={profiles.find((item) => item.id === profileId)} onView={(next) => { onView(next); onClose?.(); }} onLogout={onLogout} />} statusSlot={status} footerSlot={<AgentArchives onOpen={(id) => { onOpen(id); onClose(); }} compact />}
+    brand={<Mark />} isAdmin={isAdminProfile(profiles.find((item) => item.id === profileId))} isOwner={Boolean(profiles.find((item) => item.id === profileId)?.primary)} profileSlot={<AccountMenu profile={profiles.find((item) => item.id === profileId)} onView={(next) => { onView(next); onClose?.(); }} onLogout={onLogout} />} isCalm={isCalm} askCard={askCard} renderArchives={isCalm ? (close) => <AgentArchives flat onOpen={(id) => { close(); onOpen(id); onClose?.(); }} /> : null} statusSlot={isCalm ? gauge : status} footerSlot={isCalm ? null : <AgentArchives onOpen={(id) => { onOpen(id); onClose(); }} compact />}
     renderAgentIcon={(session) => <AgentIcon autonomous={session.autonomous} assistant={session.assistant} logoUrl={session.logoUrl} small />} renderProjectIcon={(project) => <ProjectIcon project={project} small />} renderTeamGroups={renderTeamGroups} agentLabel={(session) => assistantMeta[session.assistant]?.label || session.assistant || ""} />;
 }
 

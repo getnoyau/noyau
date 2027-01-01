@@ -12,6 +12,7 @@ import { MarkdownTable } from "../markdown-table.jsx";
 import { remarkTodoRefs, todoRefFromHref } from "../todo-refs.js";
 import { useMath } from "../use-math.js";
 import { useStreamFade } from "../use-stream-fade.js";
+import { GFM_AS_TYPED, isFormattedMessage, remarkAsTyped, remarkKeepPositions } from "./as-typed.js";
 
 // Allow http(s), mailto, tel, relative links, and file:/// workspace links (still blocking javascript: and data:).
 function chatUrlTransform(url) {
@@ -23,10 +24,20 @@ function chatUrlTransform(url) {
   return "";
 }
 
+const TypedCodeBlock = (props) => <CopyBlock {...props} asTyped />;
+
+// A person's message, and its preview while it is written: formatted only when that keeps every character.
+export function OwnText({ text, ...markdown }) {
+  const isFormatted = useMemo(() => isFormattedMessage(text), [text]);
+  if (!isFormatted) return text;
+  return <div className="agent-chat-markdown own"><ChatMarkdown asTyped text={text} {...markdown} /></div>;
+}
+
 // Re-parsing Markdown on every keystroke or poll stalls long conversations.
-export const ChatMarkdown = React.memo(function ChatMarkdown({ text, sessionId = "", projectId = "", projectFiles, onPreview, todoRefs, onOpenTodo }) {
+export const ChatMarkdown = React.memo(function ChatMarkdown({ text, sessionId = "", projectId = "", projectFiles, onPreview, todoRefs, onOpenTodo, asTyped = false }) {
   const components = useMemo(() => ({
-    pre: CopyBlock,
+    // A pasted page or diagram stays code: what a person wrote is never run or drawn.
+    pre: asTyped ? TypedCodeBlock : CopyBlock,
     blockquote: MarkdownBlockquote,
     table: MarkdownTable,
     img: MarkdownImage,
@@ -84,11 +95,12 @@ export const ChatMarkdown = React.memo(function ChatMarkdown({ text, sessionId =
       }
       return <a {...props} target="_blank" rel="noopener noreferrer" />;
     },
-  }), [sessionId, projectFiles, onPreview, onOpenTodo]);
+  }), [asTyped, sessionId, projectFiles, onPreview, onOpenTodo]);
 
-  const math = useMath(text);
-  const remarkPlugins = useMemo(() => [remarkGfm, ...math.remark, [remarkTodoRefs, { known: todoRefs }]], [math.remark, todoRefs]);
-  return <HtmlProjectContext.Provider value={projectId}><ReactMarkdown urlTransform={chatUrlTransform} remarkPlugins={remarkPlugins} rehypePlugins={math.rehype} skipHtml components={components}>{math.text}</ReactMarkdown></HtmlProjectContext.Provider>;
+  // Amounts in a person's message ("$5 and $10") are not formulas.
+  const math = useMath(asTyped ? "" : text);
+  const remarkPlugins = useMemo(() => [...(asTyped ? [[remarkGfm, GFM_AS_TYPED], remarkKeepPositions, remarkAsTyped] : [remarkGfm, ...math.remark]), [remarkTodoRefs, { known: todoRefs }]], [asTyped, math.remark, todoRefs]);
+  return <HtmlProjectContext.Provider value={projectId}><ReactMarkdown urlTransform={chatUrlTransform} remarkPlugins={remarkPlugins} rehypePlugins={math.rehype} skipHtml components={components}>{asTyped ? text : math.text}</ReactMarkdown></HtmlProjectContext.Provider>;
 });
 
 export function ReplyMarkdown({ streaming, children }) {

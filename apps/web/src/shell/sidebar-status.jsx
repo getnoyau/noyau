@@ -18,9 +18,10 @@ const ENGINE_NAMES = { claude: "Claude", codex: "Codex", antigravity: "Antigravi
 const ACTIONS = { prompt: "shell.answer", question: "shell.answer", plan: "shell.reviewPlan" };
 
 // Bottom of the sidebar, and top of the phone menu: the latest agent waiting for an answer, then what is left on each engine.
-export function SidebarStatus({ api, asks, onOpen }) {
+export function SidebarStatus({ api, asks, onOpen, part = "all" }) {
+  if (part === "ask") return <WaitingCard key={asks[0].sessionId} ask={asks[0]} count={asks.length} onOpen={onOpen} />;
   return <div className="nysb-status">
-    {asks.length > 0 && <WaitingCard key={asks[0].sessionId} ask={asks[0]} count={asks.length} onOpen={onOpen} />}
+    {part === "all" && asks.length > 0 && <WaitingCard key={asks[0].sessionId} ask={asks[0]} count={asks.length} onOpen={onOpen} />}
     <QuotaGauge api={api} />
   </div>;
 }

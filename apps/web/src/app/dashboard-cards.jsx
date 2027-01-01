@@ -119,9 +119,10 @@ function archiveReason(archive) {
   return archive.closedBy ? tr("app.archivedClosedBy", archive.closedBy) : "";
 }
 
-export function AgentArchives({ onOpen, compact = false }) {
+// flat: the list alone, always open, inside a window that already carries the title.
+export function AgentArchives({ onOpen, compact = false, flat = false }) {
   const [archives, setArchives] = useState([]);
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(flat);
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
   const [limit, setLimit] = useState(0);
@@ -178,13 +179,7 @@ export function AgentArchives({ onOpen, compact = false }) {
   // The one the next closed agent will delete by itself: only a full archive, only one without a conversation.
   const next = limit > 0 && archives.length >= limit ? archives.findLast((archive) => !archive.hasConversation) : null;
 
-  return (
-    <details className={`agent-archives ${compact ? "compact" : ""}`} open={open} onToggle={(event) => setOpen(event.currentTarget.open)}>
-      <summary>
-        <span className="agent-group-chevron">›</span>
-        <strong>{tr("app.archivedAgents")}</strong>
-        <small>{archives.length ? tr(archives.length > 1 ? "misc.restorablePlural" : "{0} restorable", archives.length) : tr("common.none")}</small>
-      </summary>
+  const list = <>
       {error && <p className="finance-error">{error}</p>}
       {next && <p className="agent-archive-limit" role="status">{tr("app.archiveFullNext", next.name)}</p>}
       <div className="agent-archive-list">
@@ -209,6 +204,16 @@ export function AgentArchives({ onOpen, compact = false }) {
         {archives.length > shown && <button type="button" className="agent-archive-more" onClick={() => setShown((count) => count + ARCHIVES_SHOWN)}>{tr("app.archivesShowMore", archives.length - shown)}</button>}
         {!archives.length && <p className="todo-column-empty">{tr("app.noArchivedAgentsYet")}</p>}
       </div>
+  </>;
+  if (flat) return <div className="agent-archives is-flat">{list}</div>;
+  return (
+    <details className={`agent-archives ${compact ? "compact" : ""}`} open={open} onToggle={(event) => setOpen(event.currentTarget.open)}>
+      <summary>
+        <span className="agent-group-chevron">›</span>
+        <strong>{tr("app.archivedAgents")}</strong>
+        <small>{archives.length ? tr(archives.length > 1 ? "misc.restorablePlural" : "{0} restorable", archives.length) : tr("common.none")}</small>
+      </summary>
+      {list}
     </details>
   );
 }

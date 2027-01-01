@@ -1,0 +1,6 @@
+{
+  "kind": "patch",
+  "en": [
+    "The Markdown preview now takes the place of the message field, never shows as an empty box, and the \"Text\" tile of the + menu is now called \"Write a file\"."
+  ]
+}

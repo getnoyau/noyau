@@ -1,7 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import ReactMarkdown from "react-markdown";
-import remarkGfm from "remark-gfm";
 import { UnstickBar } from "./unstick-bar.jsx";
 import { DisplayLevelPicker, useDisplayLevel } from "./tool-activity.jsx";
 import { ThreadFind, takeThreadFind } from "./thread-find.jsx";
@@ -13,6 +11,8 @@ import { quoteReply } from "../../../packages/shared/conversation-timeline.js";
 import { oneLine, splitInterAgent } from "../../../packages/shared/inter-agent-thread.js";
 import { usePhone } from "./use-phone.js";
 import { AppIcon } from "./app-icon.jsx";
+import { Segmented } from "./ui/segmented.jsx";
+import { OwnText } from "./conversation/chat-markdown.jsx";
 import { CoreAgentStarters, shouldOfferCoreStarters } from "./core-agent-starters.jsx";
 import { Modal } from "./ui/modal.jsx";
 import { SubagentPromote } from "./subagent-promote.jsx";
@@ -75,6 +75,7 @@ import { ConversationFeedItem } from "./conversation/conversation-message.jsx";
 import { AgentThreadPane, RequestHistoryPane } from "./conversation/conversation-side-panel.jsx";
 import { StepProgress } from "./ui/step-progress.jsx";
 import { MissionStrip } from "./missions/mission-strip.jsx";
+import { WorkbenchEssentials } from "./conversation/workbench-essentials.jsx";
 import { ActivityPane, ConversationWorkbench, DiffPane, PendingPane, PlanPane, PlanSteps, useWorkbenchPane, useWorkbenchWidth } from "./conversation/conversation-workbench.jsx";
 import { usePersona } from "./use-persona.js";
 import { BrowserAskCard } from "./conversation/browser-ask-card.jsx";
@@ -98,6 +99,7 @@ import "./conversation-canvas.css";
 import "./composer-mentions.css";
 import "./working-elapsed.css";
 import "./composer-sheet-phone.css";
+import "./conversation/composer-line.css";
 
 export { reformulateRequest, fallbackRecap, findMatchingTodo };
 
@@ -121,7 +123,7 @@ function rememberDismissedSecret(id) {
 }
 const COMPOSER_PILLS = new Set(["engine", "permissions"]);
 
-export function AgentConversation({ session, connected, onLinkLost, api, dictating = false, quotaAlternatives = [], onQuotaMigrate, engineCards = [], onSubmit, onForceSubmit, onAutoUnstick, onTerminal, onOpenChanges, agents = [], renderAgentIcon, onTagTodo, onCreateNote, onDictation, insertRequest, onInsertConsumed, draftStore, held = 0, queued = 0, onClear, gitRepo = false, onOpenTodoRef, workbenchSlots = EMPTY_ARRAY, branch = null, changeCount = 0, contextControl = null, variant = "page" }) {
+export function AgentConversation({ session, connected, onLinkLost, api, dictating = false, quotaAlternatives = [], onQuotaMigrate, engineCards = [], onSubmit, onForceSubmit, onAutoUnstick, onTerminal, onOpenChanges, agents = [], renderAgentIcon, onTagTodo, onCreateNote, onDictation, insertRequest, onInsertConsumed, draftStore, held = 0, queued = 0, onClear, gitRepo = false, onOpenTodoRef, workbenchSlots = EMPTY_ARRAY, project = null, contextPercent = null, contextPanel = null, onSidePanelChange, branch = null, changeCount = 0, contextControl = null, variant = "page" }) {
   // "cell": one tile of the Multichat grid, without the side panel.
   const cell = variant === "cell";
   const [accountSwitch, setAccountSwitch] = useState({ busy: false, error: "" });
@@ -167,6 +169,7 @@ export function AgentConversation({ session, connected, onLinkLost, api, dictati
       return value;
     });
   }, []);
+  useEffect(() => { onSidePanelChange?.(timelineOpen); }, [timelineOpen, onSidePanelChange]);
   const [narrowSide, setNarrowSide] = useState(() => typeof window !== "undefined" && Boolean(window.matchMedia?.("(max-width: 900px)").matches));
   const [sidePane, setSidePane] = useWorkbenchPane();
   const [workbenchWidth, setWorkbenchWidth] = useWorkbenchWidth();
@@ -399,10 +402,13 @@ export function AgentConversation({ session, connected, onLinkLost, api, dictati
     }
     // The browser pane's "Back to the conversation": on a narrow screen the pane covers the thread.
     const closeNarrow = () => { if (window.innerWidth <= 900) setTimelineOpen(false); };
+    const toggle = () => setTimelineOpen((value) => !value);
+    window.addEventListener("noyau:toggle-timeline", toggle);
     window.addEventListener("noyau:open-timeline", open);
     window.addEventListener("noyau:close-timeline", closeNarrow);
     window.addEventListener("noyau:open-find", openFind);
     return () => {
+      window.removeEventListener("noyau:toggle-timeline", toggle);
       window.removeEventListener("noyau:open-timeline", open);
       window.removeEventListener("noyau:close-timeline", closeNarrow);
       window.removeEventListener("noyau:open-find", openFind);
@@ -702,6 +708,8 @@ export function AgentConversation({ session, connected, onLinkLost, api, dictati
     api, sessionId: session.id, answerKey,
     enabled: !draft && !attachments.length && !agentBusy && !queue.length && !rewinding && !replyTo && !delegating && session.assistant !== "shell",
   });
+  // Desktop: the message takes one line, and what it will be sent with sits under it. A multichat cell is too narrow for it.
+  const isLine = !phone && !cell;
   const compactActions = useFitRow(actionsRow, [Boolean(draft.trim() || attachments.length), agentBusy, Boolean(nextPrompt && !draft), queue.length > 0, planFirst, delegating, Boolean(gitRepo), agents.length > 1, draft.length > COMPOSER_LIMIT * 0.8, Object.entries(visibleTools).filter(([, v]) => v).map(([k]) => k).join(",")].join("|"));
 
   const skillAnchorMap = useMemo(() => {
@@ -804,6 +812,18 @@ export function AgentConversation({ session, connected, onLinkLost, api, dictati
     stick.current = true;
   }
 
+  // Nothing to preview in an empty field: the request leads back to writing, never to an empty box.
+  const previewing = markdownPreview && Boolean(draft.trim());
+  useEffect(() => { if (markdownPreview && !draft.trim()) setMarkdownPreview(false); }, [markdownPreview, draft]);
+  function toggleMarkdownPreview() {
+    if (!draft.trim()) { input.current?.focus(); return; }
+    setMarkdownPreview((on) => !on);
+  }
+  function backToWriting() {
+    setMarkdownPreview(false);
+    requestAnimationFrame(() => input.current?.focus());
+  }
+
   function send(event) {
     event?.preventDefault?.();
     const attachmentText = attachments.map((file) => tr("common.attachedFile", file.path)).join("\n");
@@ -829,6 +849,7 @@ export function AgentConversation({ session, connected, onLinkLost, api, dictati
       return;
     }
     input.current?.blur();
+    setMarkdownPreview(false);
     setSubmitError("");
     setDelegating(false);
     setReplyTo(null);
@@ -1114,17 +1135,17 @@ export function AgentConversation({ session, connected, onLinkLost, api, dictati
   const leaveNarrowSide = () => { if (narrowSide) setTimelineOpen(false); };
   const showPrompt = () => { leaveNarrowSide(); scrollToBottom(true); };
   const workbenchTabs = [
-    // Overview modules (stack: true), in reading order; History comes last and fills the column.
+    // Overview modules (stack: true), in reading order. On a phone the terminal, the diff and the history are modules too.
     { id: "pending", stack: true, icon: "bell", label: tr("workbench.pending"), badge: pendingCount || null, tone: "attention", empty: pendingCount ? null : tr("workbench.nothingPending"), render: () => <PendingPane prompt={feed.panePrompt} onTerminal={onTerminal} secretRequest={activeSecretRequest} googleApprovals={googleApprovals.pending} pluginConnections={connectPending} memoryRequests={memoryPending} questions={pendingQuestions} onShowPrompt={showPrompt} onReply={replyToQuestion} onDismiss={side.dismissQuestion} onLocate={(id) => { leaveNarrowSide(); scrollToMessage(id); }} /> },
     feed.planSteps?.steps?.length > 0 && { id: "plan", stack: true, icon: "list", label: tr("workbench.plan"), badge: `${feed.planSteps.done}/${feed.planSteps.total}`, render: () => <PlanPane planSteps={feed.planSteps} /> },
-    { id: "activity", stack: true, icon: "terminal", label: technical ? tr("common.terminal") : tr("workbench.activity"), render: () => <ActivityPane activity={feed.activity} tools={feed.tools} technical={technical} working={session.agentStatus?.state === "working"} onTerminal={onTerminal} /> },
-    technical && gitRepo && { id: "diff", stack: true, icon: "gitBranch", label: tr("conversation.diffGit"), render: () => <DiffPane api={api} sessionId={session.id} onOpenChanges={onOpenChanges} /> },
+    { id: "activity", stack: phone, icon: "terminal", label: technical ? tr("common.terminal") : tr("workbench.activity"), onOpen: technical && !phone ? onTerminal : null, render: () => <ActivityPane activity={feed.activity} tools={feed.tools} technical={technical} working={session.agentStatus?.state === "working"} onTerminal={onTerminal} /> },
+    technical && gitRepo && { id: "diff", stack: phone, icon: "gitBranch", label: tr("conversation.diffGit"), render: () => <DiffPane api={api} sessionId={session.id} onOpenChanges={onOpenChanges} /> },
     // Less used panes keep an icon and take the whole column.
     ...workbenchSlots,
     side.threadItems.length > 0 && { id: "agents", icon: "people", label: tr("conversation.interAgent"), badge: side.threadItems.length, render: () => (
       <AgentThreadPane sessionName={session.name} threadPeers={side.threadPeers} peerFilter={side.peerFilter} setPeerFilter={side.setPeerFilter} shownThread={side.shownThread} focusedExchange={side.focusedExchange} showMoreThread={side.showMoreThread} reactToExchange={reactToExchange} />
     ) },
-    { id: "history", stack: true, icon: "clock", label: tr("workbench.history"), render: () => (
+    { id: "history", stack: phone, icon: "clock", label: tr("workbench.history"), render: () => (
       <RequestHistoryPane
         timelineItems={side.timelineItems}
         founderMessagesCount={founderMessages.length}
@@ -1147,7 +1168,15 @@ export function AgentConversation({ session, connected, onLinkLost, api, dictati
       />
     ) },
   ].filter(Boolean);
-  const sidePanel = <ConversationWorkbench tabs={workbenchTabs} pane={sidePane} setPane={setSidePane} open={timelineOpen} setOpen={setTimelineOpen} narrow={narrowSide} width={workbenchWidth} onResize={setWorkbenchWidth} />;
+  const moreTools = <button type="button" className={`agent-chat-tool agent-chat-more-tools${toolsOpen ? " active" : ""}`} aria-expanded={toolsOpen} aria-label={toolsOpen ? tr("agent.hideTools") : tr("agent.moreTools")} title={toolsOpen ? tr("agent.hideTools") : tr("agent.moreTools")} onClick={() => { if (!toolsOpen) input.current?.blur(); setManageToolsOpen(false); setToolsOpen((open) => !open); }}>
+              <AppIcon name={phone || isLine ? (toolsOpen ? "close" : "plus") : "more"} size={phone ? 22 : 20} />
+            </button>;
+  const pills = {
+    engine: () => <EnginePills key="engine" session={session} api={api} engines={engineCards} onEngineSwitch={onQuotaMigrate} />,
+    permissions: () => <PermissionChip key="permissions" session={session} api={api} />,
+  };
+  const sidePanel = <ConversationWorkbench tabs={workbenchTabs} pane={sidePane} setPane={setSidePane} open={timelineOpen} setOpen={setTimelineOpen} narrow={narrowSide} width={workbenchWidth} onResize={setWorkbenchWidth} hasToggle={!onSidePanelChange} isTabbed={phone}
+    essentials={<WorkbenchEssentials api={api} session={session} hasGit={technical && gitRepo} project={project} contextPercent={contextPercent} contextPanel={contextPanel} onOpenChanges={onOpenChanges} onSelect={setSidePane} />} />;
 
   return (
     <section
@@ -1376,7 +1405,7 @@ export function AgentConversation({ session, connected, onLinkLost, api, dictati
         {rewinding && <div className="agent-chat-replying agent-chat-rewinding" role="status"><AppIcon name="rewind" size={13} /><span><strong>{tr("agent.editHere")}</strong> {tr("agent.whenSentAgentStartsAgain")}</span><button type="button" aria-label={tr("common.cancelEdit")} title={`${tr("common.cancelEdit")} (Échap)`} onClick={() => { setRewinding(null); updateDraft(""); }}>×</button></div>}
         {queue.length > 0 && <div className={`agent-chat-queue-bar${queuePaused ? " paused" : ""}`} role="status"><AppIcon name={queuePaused ? "pause" : "refresh"} size={14} /><span>{queuePaused ? tr("agent.queuePausedWaiting", queue.length) : tr("agent.queued", queue.length)}</span><button type="button" onClick={() => updateQueuePaused((paused) => !paused)}><AppIcon name={queuePaused ? "play" : "pause"} size={13} />{queuePaused ? tr("agent.resumeQueue") : tr("common.snooze")}</button></div>}
 
-        {branch && technical && (
+        {branch && technical && !isLine && (
           <div className="agent-chat-branch-row">
             <button type="button" className="agent-chat-branch-chip" title={tr("composer.branchTitle", branch)} onClick={() => onOpenChanges?.({})}>
               <AppIcon name="gitBranch" size={13} /><code>{branch}</code>
@@ -1384,10 +1413,16 @@ export function AgentConversation({ session, connected, onLinkLost, api, dictati
             </button>
           </div>
         )}
-        <form ref={composeForm} data-tour="composer" className={`agent-chat-compose${!composerFocused && !draft.trim() && !attachments.length && !toolsOpen && !rewinding && !delegating ? " idle" : ""}`} onFocus={composerFocus} onBlur={composerBlur} onSubmit={(event) => { if (rewinding) { event.preventDefault(); void submitRewind(); } else send(event); }}>
-          {markdownPreview && <div className="agent-chat-markdown-preview" aria-label={tr("common.markdownPreview")}><div className="agent-chat-markdown-preview-head"><span>{tr("common.markdownPreview")}</span><button type="button" aria-label={tr("agent.closeMarkdownPreview")} onClick={() => setMarkdownPreview(false)}>×</button></div><div className="agent-chat-markdown-preview-body">{draft.trim() ? <ReactMarkdown remarkPlugins={[remarkGfm]}>{draft}</ReactMarkdown> : <small style={{ color: "var(--ny-text-muted)" }}>{tr("agent.typeMarkdownBelowPreviewLive")}</small>}</div></div>}
+        <form ref={composeForm} data-tour="composer" className={`agent-chat-compose${isLine ? " is-line" : ""}${!composerFocused && !draft.trim() && !attachments.length && !toolsOpen && !rewinding && !delegating && !previewing ? " idle" : ""}`} onFocus={composerFocus} onBlur={composerBlur} onSubmit={(event) => { if (rewinding) { event.preventDefault(); void submitRewind(); } else send(event); }}>
+          {previewing && <div className="agent-chat-markdown-preview" onKeyDown={(event) => { if ((event.ctrlKey || event.metaKey) && event.shiftKey && event.key.toLowerCase() === "m") { event.preventDefault(); backToWriting(); } }}>
+            <Segmented size="sm" label={tr("common.markdownPreview")} value="preview" options={[{ value: "write", label: tr("composer.write") }, { value: "preview", label: tr("common.preview") }]} onChange={(value) => { if (value === "write") backToWriting(); }} />
+            <div className="agent-chat-markdown-preview-body agent-chat-markdown" role="region" aria-label={tr("common.markdownPreview")} tabIndex={0}><OwnText text={draft} sessionId={session.id} projectId={projectId} projectFiles={side.projectFiles} onPreview={stableActions.setPreviewingFile} todoRefs={side.todoRefs} onOpenTodo={onOpenTodoRef} /></div>
+          </div>}
+          {isLine && moreTools}
           <textarea
             ref={input}
+            // Kept in place under the preview: the draft, the caret and the undo history stay as they were.
+            hidden={previewing}
             writingsuggestions="false"
             value={draft}
             onChange={(event) => {
@@ -1398,7 +1433,7 @@ export function AgentConversation({ session, connected, onLinkLost, api, dictati
             onSelect={(event) => setTagCaret(event.currentTarget.selectionStart)}
             onKeyDown={(event) => {
               if ((event.ctrlKey || event.metaKey) && event.shiftKey && event.key.toLowerCase() === "v") { inlinePaste.current = true; setTimeout(() => { inlinePaste.current = false; }, 1000); }
-              if ((event.ctrlKey || event.metaKey) && event.shiftKey && event.key.toLowerCase() === "m") { event.preventDefault(); setMarkdownPreview((on) => !on); return; }
+              if ((event.ctrlKey || event.metaKey) && event.shiftKey && event.key.toLowerCase() === "m") { event.preventDefault(); toggleMarkdownPreview(); return; }
               if (slashOpen) {
                 if (event.key === "Escape") { event.preventDefault(); setSlashClosed(draft); return; }
                 if (event.key === "ArrowDown" || event.key === "ArrowUp") { event.preventDefault(); setSlashIndex((i) => (i + (event.key === "ArrowDown" ? 1 : -1) + slashResults.length) % slashResults.length); return; }
@@ -1447,7 +1482,7 @@ export function AgentConversation({ session, connected, onLinkLost, api, dictati
             }}
             placeholder={delegating ? tr("agent.requestNewAgentCreated", session.name) : nextPrompt ? nextPrompt.text : tr("agent.write", session.name)}
             aria-label={tr("agent.messageAgent")}
-            rows={2}
+            rows={isLine ? 1 : 2}
             maxLength={COMPOSER_LIMIT}
           />
           <div ref={actionsRow} className={`agent-chat-actions${toolsOpen ? " tools-open" : ""}${compactActions ? " compact" : ""}`}>
@@ -1456,23 +1491,21 @@ export function AgentConversation({ session, connected, onLinkLost, api, dictati
             {[...toolOrder.filter((key) => !COMPOSER_PILLS.has(key)), ...toolOrder.filter((key) => COMPOSER_PILLS.has(key))].map((key) => {
               if (!visibleTools[key]) return null;
               if (key === "dictate") return onDictation ? <button key={key} type="button" className={`agent-chat-tool agent-chat-dictate${dictating ? " on" : ""}`} aria-pressed={Boolean(dictating)} aria-label={dictating ? tr("common.stopDictation") : tr("agent.dictateMessage")} title={dictating ? tr("common.stopDictation") : tr("agent.dictateMessage")} onPointerDown={(event) => { if (event.pointerType === "touch") event.preventDefault(); }} onClick={() => { if (window.matchMedia?.("(pointer: coarse)").matches) input.current?.blur(); onDictation(); }}><AppIcon name={dictating ? "stop" : "microphone"} size={18} /></button> : null;
-              if (key === "attach") return <label key={key} className="agent-chat-attach" title={tr("common.attachFileImageMessage")} aria-label={tr("agent.attachFiles")}><input type="file" multiple disabled={uploading} onChange={(event) => { addFiles([...event.target.files]); event.target.value = ""; }} /><span>{uploading ? "…" : <AppIcon name="paperclip" size={18} />}</span></label>;
-              if (key === "engine") return <EnginePills key={key} session={session} api={api} engines={engineCards} onEngineSwitch={onQuotaMigrate} />;
-              if (key === "permissions") return <PermissionChip key={key} session={session} api={api} />;
+              // On a computer, pasting, dropping and "+" → File attach already.
+              if (key === "attach") return isLine ? null : <label key={key} className="agent-chat-attach" title={tr("common.attachFileImageMessage")} aria-label={tr("agent.attachFiles")}><input type="file" multiple disabled={uploading} onChange={(event) => { addFiles([...event.target.files]); event.target.value = ""; }} /><span>{uploading ? "…" : <AppIcon name="paperclip" size={18} />}</span></label>;
+              if (pills[key]) return isLine ? null : pills[key]();
               if (key === "task") return onTagTodo ? <button key={key} type="button" className="agent-chat-tool" aria-label={tr("common.tagTask")} title={tr("common.tagTask")} onClick={onTagTodo}><AppIcon name="task" size={18} /></button> : null;
-              if (key === "note") return onCreateNote ? <button key={key} type="button" className="agent-chat-tool" aria-label={tr("common.attachText")} title={tr("common.writePasteTextTokenConfig")} onClick={onCreateNote}><AppIcon name="edit" size={18} /></button> : null;
+              if (key === "note") return onCreateNote ? <button key={key} type="button" className="agent-chat-tool" aria-label={tr("composer.writeFile")} title={tr("common.writePasteTextTokenConfig")} onClick={onCreateNote}><AppIcon name="file" size={18} /></button> : null;
               if (key === "mention") return agents.length > 1 ? <button key={key} type="button" className="agent-chat-tool" aria-label={tr("common.mentionAgent")} title={tr("common.mentionAgent")} onClick={() => setAgentPicker((open) => !open)}><span className="agent-chat-at">@</span></button> : null;
               if (key === "pr") return gitRepo ? <button key={key} type="button" className={`agent-chat-tool agent-chat-pr-tool${prPicker ? " active" : ""}`} aria-expanded={prPicker} aria-label={tr("common.citePullRequest")} title={tr("common.citePullRequestType")} onClick={() => setPrPicker((open) => !open)}><span className="agent-chat-at">#</span></button> : null;
               if (key === "stash") return <PromptStash key={key} formRef={composeForm} draft={draft} attachments={attachments} uploading={uploading} origin={session.name} onRestore={restoreStashed} onStashed={() => { updateDraft(""); updateAttachments([]); }} />;
-              if (key === "markdown") return <button key={key} type="button" className={`agent-chat-tool${markdownPreview ? " active" : ""}`} aria-pressed={markdownPreview} aria-label={tr("common.markdownPreview")} title={tr("common.liveMarkdownPreviewCtrlShift")} onClick={() => setMarkdownPreview((on) => !on)}><AppIcon name="eye" size={18} /></button>;
+              if (key === "markdown") return <button key={key} type="button" className={`agent-chat-tool${markdownPreview ? " active" : ""}`} aria-pressed={markdownPreview} aria-label={tr("common.markdownPreview")} title={tr("common.liveMarkdownPreviewCtrlShift")} onClick={toggleMarkdownPreview}><AppIcon name="eye" size={18} /></button>;
               if (key === "later") return <button key={key} type="button" className="agent-chat-tool agent-chat-later" disabled={!draft.trim() && attachments.length === 0} aria-label={tr("common.queueLater")} title={tr("common.laterMessageWaitsUntilAgent")} onClick={enqueueDraft}><AppIcon name="clock" size={18} /></button>;
               if (key === "plan") return <button key={key} type="button" className={`agent-chat-tool agent-chat-plan-toggle${planFirst ? " active" : ""}`} aria-pressed={planFirst} aria-label={tr("common.planFirst")} title={planFirst ? tr("common.planFirstWillProposePlan", session.name) : tr("common.planFirstWillProposePlanApprove", session.name)} onClick={() => setPlanFirst(!planFirst)}><AppIcon name="list" size={18} /></button>;
               if (key === "delegate") return <button key={key} type="button" className={`agent-chat-tool agent-chat-delegate${delegating ? " active" : ""}`} aria-pressed={delegating} aria-label={tr("common.handOffNewAgent")} title={delegating ? tr("common.willCreateDedicatedAgentMessage", session.name) : tr("common.handMessageNewDedicatedAgent", session.name)} onClick={() => { setDelegating((on) => !on); input.current?.focus(); }}><AppIcon name="robot" size={18} /></button>;
               return null;
             })}
-            <button type="button" className={`agent-chat-tool agent-chat-more-tools${toolsOpen ? " active" : ""}`} aria-expanded={toolsOpen} aria-label={toolsOpen ? tr("agent.hideTools") : tr("agent.moreTools")} title={toolsOpen ? tr("agent.hideTools") : tr("agent.moreTools")} onClick={() => { if (!toolsOpen) input.current?.blur(); setManageToolsOpen(false); setToolsOpen((open) => !open); }}>
-              <AppIcon name={phone ? (toolsOpen ? "close" : "plus") : "more"} size={phone ? 22 : 20} />
-            </button>
+            {!isLine && moreTools}
             {toolsOpen && (
               <ComposerToolsSheet
                 composeForm={composeForm}
@@ -1498,8 +1531,8 @@ export function AgentConversation({ session, connected, onLinkLost, api, dictati
                 attachments={attachments}
                 restoreStashed={restoreStashed}
                 onStashed={() => { updateDraft(""); updateAttachments([]); }}
-                markdownPreview={markdownPreview}
-                setMarkdownPreview={setMarkdownPreview}
+                markdownPreview={previewing}
+                setMarkdownPreview={toggleMarkdownPreview}
                 enqueueDraft={enqueueDraft}
                 planFirst={planFirst}
                 setPlanFirst={setPlanFirst}
@@ -1509,12 +1542,16 @@ export function AgentConversation({ session, connected, onLinkLost, api, dictati
             )}
             {nextPrompt && !draft && <span className={`agent-chat-next-prompt source-${nextPrompt.source}`} title={nextPrompt.source === "ai" ? tr("agent.suggestedLocalModelLastAnswer") : tr("agent.suggestedEndLastAnswer")}><kbd>Tab</kbd><span className="agent-chat-next-label">{tr("agent.useSuggestion2")}</span><button type="button" aria-label={tr("agent.dismissSuggestion")} title={`${tr("agent.dismissSuggestion")} (Échap)`} onClick={() => { dismissNextPrompt(); input.current?.focus(); }}>×</button></span>}
             {draft.length > COMPOSER_LIMIT * 0.8 && <span className={`agent-chat-counter${draft.length >= COMPOSER_LIMIT ? " full" : ""}`} aria-live="polite" title={tr("agent.pastPasteTextWillAttached")}>{tr("agent.characters2", draft.length.toLocaleString(LOCALE), COMPOSER_LIMIT.toLocaleString(LOCALE))}</span>}
-            {contextControl}
+            {!isLine && contextControl}
             {roundStop && <button type="button" className="agent-chat-stop-round" aria-label={tr("common.stopReply")} title={tr("common.stopReply")} disabled={stopping} onClick={stopAgent}><i aria-hidden="true" /></button>}
-            <button className="agent-chat-send" type="submit" aria-label={tr("common.send")} title={tr("common.send")} onPointerDown={(event) => { event.preventDefault(); }} onTouchStart={(event) => { const touch = event.changedTouches[0]; sendTouch.current = touch ? { x: touch.clientX, y: touch.clientY } : null; }} onTouchCancel={() => { sendTouch.current = null; }} onTouchEnd={(event) => { const start = sendTouch.current; const touch = event.changedTouches[0]; sendTouch.current = null; if (!start || !touch || Math.abs(touch.clientX - start.x) > 12 || Math.abs(touch.clientY - start.y) > 12 || event.currentTarget.disabled) return; event.preventDefault(); send(); }} disabled={!connected || uploading || (!draft.trim() && !attachments.length)}><AppIcon name="arrowUp" size={19} /></button>
+            <button className="agent-chat-send" type="submit" aria-label={tr("common.send")} title={isLine ? tr("agent.enterSendShiftEnterNew") : tr("common.send")} onPointerDown={(event) => { event.preventDefault(); }} onTouchStart={(event) => { const touch = event.changedTouches[0]; sendTouch.current = touch ? { x: touch.clientX, y: touch.clientY } : null; }} onTouchCancel={() => { sendTouch.current = null; }} onTouchEnd={(event) => { const start = sendTouch.current; const touch = event.changedTouches[0]; sendTouch.current = null; if (!start || !touch || Math.abs(touch.clientX - start.x) > 12 || Math.abs(touch.clientY - start.y) > 12 || event.currentTarget.disabled) return; event.preventDefault(); send(); }} disabled={!connected || uploading || (!draft.trim() && !attachments.length)}><AppIcon name="arrowUp" size={19} /></button>
           </div>
         </form>
-        {(!cell || !connected) && <small>{!connected ? tr("agent.connectionLostMessageKeptHere") : tr("agent.enterSendShiftEnterNew")}</small>}
+        {isLine && <div className="composer-meta">
+          {branch && technical && <button type="button" className="agent-chat-branch-chip" title={tr("composer.branchTitle", branch)} onClick={() => onOpenChanges?.({})}><AppIcon name="gitBranch" size={13} /><code>{branch}</code></button>}
+          <span className="composer-meta-pills">{toolOrder.filter((key) => pills[key] && visibleTools[key]).map((key) => pills[key]())}{contextControl}</span>
+        </div>}
+        {(!connected || (!cell && !isLine)) && <small>{!connected ? tr("agent.connectionLostMessageKeptHere") : tr("agent.enterSendShiftEnterNew")}</small>}
       </div>
       </div>
         {!cell && (narrowSide && timelineOpen

@@ -9,6 +9,7 @@ import { tr } from "../i18n.js";
 import { AskedFrame, askedOf } from "../asked-frame.jsx";
 import { describePrompt } from "../../../../packages/shared/approval-card.js";
 import "./conversation-workbench.css";
+import "./workbench-essentials.css";
 import { chipLabel } from "../tool-activity.jsx";
 import { describeApproval } from "../google-approvals.jsx";
 import { memoryRequestTitle } from "./memory-request-card.jsx";
@@ -66,7 +67,7 @@ export function useWorkbenchPane() {
 
 // A full-column pane when one is asked for, the Overview otherwise (a module id opens the Overview on that module).
 export function pickPane(tabs, wanted) {
-  return tabs.some((tab) => tab.id === wanted && !tab.stack) ? wanted : OVERVIEW;
+  return tabs.some((tab) => tab.id === wanted && !tab.stack && !tab.onOpen) ? wanted : OVERVIEW;
 }
 
 function useCollapsedModules() {
@@ -199,29 +200,42 @@ function diffSource(state) {
   return state.onBase ? null : "base";
 }
 
-// Compact list of changed files; the full diff opens in the Git drawer.
-export function DiffPane({ api, sessionId, onOpenChanges }) {
-  const [state, setState] = useState(null);
-  const [files, setFiles] = useState(null);
-  const [error, setError] = useState("");
-  const load = useCallback(async () => {
-    const base = `/api/sessions/${encodeURIComponent(sessionId)}/git`;
-    try {
-      const value = await api(`${base}/state`);
-      setState(value);
-      const source = diffSource(value);
-      setFiles(source ? (await api(`${base}/diff?source=${source}`)).files || [] : []);
-      setError("");
-    } catch (failure) { setError(failure.message); }
-  }, [api, sessionId]);
+const totalsOf = (files) => files.reduce((sum, file) => ({ added: sum.added + (file.added || 0), removed: sum.removed + (file.removed || 0) }), { added: 0, removed: 0 });
+
+const NO_CHANGES = { sessionId: null, state: null, files: null, error: "" };
+
+// Branch and changed files of the agent's repository, read again every 20 s while the page is visible.
+export function useGitChanges(api, sessionId, isWanted = true) {
+  const [read, setRead] = useState(NO_CHANGES);
   useEffect(() => {
+    if (!isWanted) { setRead(NO_CHANGES); return undefined; }
+    const base = `/api/sessions/${encodeURIComponent(sessionId)}/git`;
+    let latest = 0;
+    const load = async () => {
+      const turn = ++latest;
+      // An answer that comes after the next question, or after the panel moved to another agent, is dropped.
+      const keep = (part) => { if (turn === latest) setRead((before) => ({ ...(before.sessionId === sessionId ? before : NO_CHANGES), sessionId, ...part })); };
+      try {
+        const value = await api(`${base}/state`);
+        keep({ state: value });
+        const source = diffSource(value);
+        keep({ files: source ? (await api(`${base}/diff?source=${source}`)).files || [] : [], error: "" });
+      } catch (failure) { keep({ error: failure.message }); }
+    };
     void load();
     const timer = setInterval(() => { if (document.visibilityState === "visible") void load(); }, DIFF_REFRESH_MS);
-    return () => clearInterval(timer);
-  }, [load]);
+    return () => { latest = -1; clearInterval(timer); };
+  }, [api, sessionId, isWanted]);
+  // Checked while drawing: the previous agent's branch never shows, not even for one frame.
+  const { state, files, error } = isWanted && read.sessionId === sessionId ? read : NO_CHANGES;
+  return { state, files, error, totals: totalsOf(files || []) };
+}
+
+// Compact list of changed files; the full diff opens in the Git drawer.
+export function DiffPane({ api, sessionId, onOpenChanges }) {
+  const { state, files, error, totals } = useGitChanges(api, sessionId);
   if (error) return <Empty icon="alert">{error}</Empty>;
   if (!state || !files) return <Skeleton kind="nav" count={3} className="agent-workbench-loading" />;
-  const totals = files.reduce((sum, file) => ({ added: sum.added + (file.added || 0), removed: sum.removed + (file.removed || 0) }), { added: 0, removed: 0 });
   return (
     <div className="agent-workbench-diff">
       <p className="agent-workbench-branch">
@@ -274,7 +288,12 @@ function WorkbenchModule({ tab, collapsed, onToggle, fill }) {
   );
 }
 
-function Overview({ modules, focus }) {
+// Steps of the guided tour that point at a tool. The terminal one only where the tool opens the terminal itself.
+const tourAnchor = (tab) => (tab.id === "files" ? "files" : tab.id === "activity" && tab.onOpen ? "view-toggle" : undefined);
+
+// Computer: what waits and the plan first, then the essentials, then the tools by name; nothing else is open at rest.
+// Phone (isTabbed): every module stacked under the tabs.
+function Overview({ modules, tools, essentials, focus, onSelect, isTabbed }) {
   const [collapsed, toggle] = useCollapsedModules();
   const stack = useRef(null);
   // Asked for a module (a link, a badge): unfold it and bring it into view.
@@ -283,17 +302,50 @@ function Overview({ modules, focus }) {
     toggle(focus.id, false);
     requestAnimationFrame(() => stack.current?.querySelector(`[data-module="${focus.id}"]`)?.scrollIntoView({ block: "nearest" }));
   }, [focus]);
-  // The last unfolded module takes the remaining height: the column is never mostly empty.
-  const filler = [...modules].reverse().find((tab) => !tab.empty && !collapsed.includes(tab.id))?.id;
+  if (isTabbed) {
+    // The last unfolded module takes the remaining height: the column is never mostly empty.
+    const filler = [...modules].reverse().find((tab) => !tab.empty && !collapsed.includes(tab.id))?.id;
+    return (
+      <div className="agent-workbench-stack" ref={stack} role="tabpanel" id="workbench-panel" aria-labelledby={`workbench-tab-${OVERVIEW}`}>
+        {modules.map((tab) => <WorkbenchModule key={tab.id} tab={tab} collapsed={collapsed.includes(tab.id)} fill={tab.id === filler} onToggle={() => toggle(tab.id)} />)}
+      </div>
+    );
+  }
   return (
-    <div className="agent-workbench-stack" ref={stack} role="tabpanel" id="workbench-panel" aria-labelledby={`workbench-tab-${OVERVIEW}`}>
-      {modules.map((tab) => <WorkbenchModule key={tab.id} tab={tab} collapsed={collapsed.includes(tab.id)} fill={tab.id === filler} onToggle={() => toggle(tab.id)} />)}
+    <div className="agent-workbench-stack" ref={stack} id="workbench-panel">
+      {modules.filter((tab) => !tab.empty).map((tab) => <WorkbenchModule key={tab.id} tab={tab} collapsed={collapsed.includes(tab.id)} onToggle={() => toggle(tab.id)} />)}
+      {essentials}
+      <section className="nyes-section" aria-labelledby="workbench-tools">
+        <h3 id="workbench-tools">{tr("workbench.tools")}</h3>
+        <ul className="nyes-tools">
+          {tools.map((tab) => <li key={tab.id}><button type="button" className="nyes-row" data-tour={tourAnchor(tab)} onClick={() => onSelect(tab.id)}><AppIcon name={tab.icon} size={15} /><span>{tab.label}</span>{tab.badge && <small>{tab.badge}</small>}</button></li>)}
+        </ul>
+      </section>
     </div>
   );
 }
 
+function WorkbenchTabs({ entries, active, onSelect }) {
+  return (
+    <header className="agent-workbench-head">
+      <div className="agent-workbench-tabs" role="tablist" aria-label={tr("conversation.sidePanel")}>
+        {entries.map((tab) => {
+          const selected = tab.id === active.id;
+          return (
+            <button type="button" role="tab" key={tab.id} id={`workbench-tab-${tab.id}`} aria-selected={selected} aria-controls="workbench-panel" className={selected ? "on" : ""} title={tab.label} aria-label={tab.badge ? `${tab.label} · ${tab.badge}` : tab.label} onClick={() => onSelect(tab.id)}>
+              <AppIcon name={tab.icon} size={14} />
+              {selected && <span className="agent-workbench-tab-label">{tab.label}</span>}
+              <Badge tab={tab} />
+            </button>
+          );
+        })}
+      </div>
+    </header>
+  );
+}
+
 // Right-hand panel of the conversation: the Overview stacks the everyday modules, the less used panes keep an icon.
-export function ConversationWorkbench({ tabs, pane, setPane, open, setOpen, narrow, width, onResize }) {
+export function ConversationWorkbench({ tabs, pane, setPane, open, setOpen, narrow, width, onResize, essentials = null, hasToggle = true, isTabbed = false }) {
   const modules = tabs.filter((tab) => tab.stack);
   const pending = modules.find((tab) => tab.id === "pending");
   const overview = { id: OVERVIEW, icon: "board", label: tr("workbench.overview"), badge: pending?.badge || null, tone: pending?.tone };
@@ -309,7 +361,8 @@ export function ConversationWorkbench({ tabs, pane, setPane, open, setOpen, narr
     setFocus({ id: pane, at: Date.now() });
     setPane(OVERVIEW);
   }, [pane]);
-  const select = (id) => setPane(id);
+  // A tool with its own screen (the terminal) opens it at once, without a pane in between.
+  const select = (id) => { const own = entries.find((tab) => tab.id === id)?.onOpen; if (own) own(); else setPane(id); return !own; };
   if (!open) {
     if (narrow) return (
       <button type="button" className="agent-chat-timeline-toggle-btn" onClick={() => setOpen(true)} aria-label={tr("workbench.show")}>
@@ -319,11 +372,11 @@ export function ConversationWorkbench({ tabs, pane, setPane, open, setOpen, narr
     );
     return (
       <nav className="agent-workbench-rail" aria-label={tr("conversation.sidePanel")}>
-        <button type="button" className="agent-workbench-toggle" onClick={() => setOpen(true)} title={tr("workbench.show")} aria-label={tr("workbench.show")} aria-expanded="false">
+        {hasToggle && <button type="button" className="agent-workbench-toggle" onClick={() => setOpen(true)} title={tr("workbench.show")} aria-label={tr("workbench.show")} aria-expanded="false">
           <AppIcon name="sidebar" size={15} />
-        </button>
+        </button>}
         {entries.map((tab) => (
-          <button type="button" key={tab.id} className={tab.badge ? "has-badge" : ""} title={tab.label} aria-label={tab.badge ? `${tab.label} · ${tab.badge}` : tab.label} onClick={() => { select(tab.id); setOpen(true); }}>
+          <button type="button" key={tab.id} data-tour={tourAnchor(tab)} className={tab.badge ? "has-badge" : ""} title={tab.label} aria-label={tab.badge ? `${tab.label} · ${tab.badge}` : tab.label} onClick={() => { if (select(tab.id)) setOpen(true); }}>
             <AppIcon name={tab.icon} size={15} />{tab.tone && <Badge tab={tab} />}
           </button>
         ))}
@@ -333,27 +386,20 @@ export function ConversationWorkbench({ tabs, pane, setPane, open, setOpen, narr
   return (
     <>
       {!narrow && <ResizeHandle className="agent-workbench-resize" width={width} min={WORKBENCH_WIDTH.min} max={WORKBENCH_WIDTH.max} grow={side === "right" ? "right" : "left"} label={tr("workbench.resize")} onResize={onResize} onReset={() => onResize(defaultWorkbenchWidth())} />}
-      <header className="agent-workbench-head">
-        <div className="agent-workbench-tabs" role="tablist" aria-label={tr("conversation.sidePanel")}>
-          {entries.map((tab) => {
-            const selected = tab.id === active.id;
-            return (
-              <button type="button" role="tab" key={tab.id} id={`workbench-tab-${tab.id}`} aria-selected={selected} aria-controls="workbench-panel" className={selected ? "on" : ""} title={tab.label} aria-label={tab.badge ? `${tab.label} · ${tab.badge}` : tab.label} onClick={() => select(tab.id)}>
-                <AppIcon name={tab.icon} size={14} />
-                {selected && <span className="agent-workbench-tab-label">{tab.label}</span>}
-                <Badge tab={tab} />
-              </button>
-            );
-          })}
-        </div>
-        {!narrow && (
+      {isTabbed && <WorkbenchTabs entries={entries} active={active} onSelect={select} />}
+      {!isTabbed && (hasToggle || active.id !== OVERVIEW) && <header className="agent-workbench-head">
+        {active.id === OVERVIEW ? <h2 className="nyes-title">{overview.label}</h2> : <>
+          <button type="button" className="agent-workbench-toggle" onClick={() => select(OVERVIEW)} title={tr("workbench.backOverview")} aria-label={tr("workbench.backOverview")}><AppIcon name="chevron-left" size={16} /></button>
+          <h2 className="nyes-title">{active.label}</h2>
+        </>}
+        {!narrow && hasToggle && (
           <button type="button" className="agent-workbench-toggle" onClick={() => setOpen(false)} title={tr("workbench.hide")} aria-label={tr("workbench.hide")} aria-expanded="true">
             <AppIcon name="sidebar" size={15} />
           </button>
         )}
-      </header>
-      {active.id === OVERVIEW ? <Overview modules={modules} focus={focus} /> : (
-        <div className={`agent-workbench-body pane-${active.id}`} role="tabpanel" id="workbench-panel" aria-labelledby={`workbench-tab-${active.id}`}>
+      </header>}
+      {active.id === OVERVIEW ? <Overview modules={modules} tools={entries.slice(1)} essentials={essentials} focus={focus} onSelect={select} isTabbed={isTabbed} /> : (
+        <div className={`agent-workbench-body pane-${active.id}`} role={isTabbed ? "tabpanel" : "region"} id="workbench-panel" aria-label={active.label}>
           {active.render()}
         </div>
       )}
