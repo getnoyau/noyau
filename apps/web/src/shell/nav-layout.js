@@ -30,17 +30,18 @@ export function moveNav(ids, id, delta) {
   return next;
 }
 
-// Drag by finger or mouse: onOver gets the row under the pointer.
+// Drag by finger or mouse: onOver gets the row under the pointer, or the cell in a grid.
 export function startNavDrag(event, id, { onStart, onOver, onEnd }) {
   if (event.button !== undefined && event.button !== 0) return;
-  const list = event.currentTarget.closest(".ny-nav-edit");
+  const list = event.currentTarget.closest(".ny-nav-edit, .nycl-favorites");
   if (!list) return;
+  const isColumn = list.matches(".ny-nav-edit");
   event.preventDefault();
   event.currentTarget.setPointerCapture?.(event.pointerId);
   onStart();
   const onMove = (moveEvent) => {
-    const rows = [...list.querySelectorAll("li[data-nav-id]")];
-    const over = rows.find((row) => { const box = row.getBoundingClientRect(); return moveEvent.clientY >= box.top && moveEvent.clientY < box.bottom; });
+    const rows = [...list.querySelectorAll("[data-nav-id]")];
+    const over = rows.find((row) => { const box = row.getBoundingClientRect(); return moveEvent.clientY >= box.top && moveEvent.clientY < box.bottom && (isColumn || (moveEvent.clientX >= box.left && moveEvent.clientX < box.right)); });
     if (over && over.dataset.navId !== id) onOver(over.dataset.navId);
   };
   const onUp = () => { onEnd(); window.removeEventListener("pointermove", onMove); window.removeEventListener("pointerup", onUp); window.removeEventListener("pointercancel", onUp); };

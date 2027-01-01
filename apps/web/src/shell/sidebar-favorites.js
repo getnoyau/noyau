@@ -41,14 +41,38 @@ export function useSidebarFavorites(key) {
   return [pins, save];
 }
 
-// "icons": one row of buttons instead of one line per view.
+// How the favourites are laid out. 0 columns: as many icons as the width takes.
+export const COLUMN_COUNTS = [2, 3];
+export const ICON_COLUMN_COUNTS = [0, 3, 4, 5, 6];
+const DISPLAY = { layout: "list", columns: 2, iconColumns: 0, hasNames: false, hasColors: false };
+
+/** What was saved on this device; "icons" alone is the choice of 0.403. A value that is not offered falls back. */
+export function parseDisplay(raw) {
+  if (raw === "icons") return { ...DISPLAY, layout: "icons" };
+  let saved;
+  try { saved = JSON.parse(raw) || {}; } catch { saved = {}; }
+  const one = (name, offered) => (offered.includes(saved[name]) ? saved[name] : DISPLAY[name]);
+  return { layout: one("layout", ["list", "columns", "icons"]), columns: one("columns", COLUMN_COUNTS), iconColumns: one("iconColumns", ICON_COLUMN_COUNTS), hasNames: one("hasNames", [true, false]), hasColors: one("hasColors", [true, false]) };
+}
+
+// The narrowest cell: every choice fits the usual width; in a narrower sidebar the grid takes fewer columns.
+export function gridStyle({ layout, columns, iconColumns, hasNames }) {
+  if (layout === "list") return undefined;
+  const count = layout === "columns" ? columns : iconColumns;
+  const min = layout === "columns" ? (columns === 2 ? 92 : 80) : hasNames ? (count > 4 ? 39 : 52) : count ? 28 : 32;
+  return { gridTemplateColumns: `repeat(auto-fill, minmax(max(${min}px, ${count ? `calc(100% / ${count} - var(--ny-space-1))` : "0px"}), 1fr))` };
+}
+
+const HUES = { dashboard: "agents", projects: "projects", todos: "todos", missions: "files", multichat: "quotas", notes: "notes", plans: "admin", playbooks: "scheduled", shared: "shared" };
+export const hueOf = (id) => HUES[id] || "plugins";
+
 export function useSidebarDisplay(key) {
-  const read = () => { try { return localStorage.getItem(key) === "icons" ? "icons" : "list"; } catch { return "list"; } };
+  const read = () => { try { return parseDisplay(localStorage.getItem(key)); } catch { return DISPLAY; } };
   const [display, setDisplay] = useState(read);
   useEffect(() => setDisplay(read()), [key]);
   const save = useCallback((next) => {
     setDisplay(next);
-    try { if (next === "icons") localStorage.setItem(key, next); else localStorage.removeItem(key); } catch { /* storage refused: kept for the session */ }
+    try { localStorage.setItem(key, JSON.stringify(next)); } catch { /* storage refused: kept for the session */ }
   }, [key]);
   return [display, save];
 }

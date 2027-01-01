@@ -1,0 +1,19 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* Edit panel of the sidebar views, beside the sidebar. */
+.nycl-edit-body { display: flex; flex-direction: column; min-height: 0; }
+.nycl-menu.nycl-edit { display: flex; flex-direction: column; }
+.nycl-options { flex: none; padding: var(--ny-space-1) 0; }
+.nycl-option { display: flex; align-items: center; justify-content: space-between; gap: var(--ny-space-2); min-height: var(--ny-row-height); padding-left: var(--ny-space-2); color: var(--ny-text); font: var(--ny-weight-regular) var(--ny-text-sm)/1.4 var(--ny-font-sans); }
+.nycl-option .nyp-segmented button { width: auto; height: auto; }
+.nycl-nav[data-moving] .nycl-favorites > button { cursor: grab; touch-action: none; }
+.nycl-edit-bar { display: flex; align-items: center; justify-content: space-between; flex: none; gap: var(--ny-space-1); }
+.nycl-edit-bar .nyp-segmented button { width: auto; height: auto; }
+.nycl-edit .ny-nav-edit { min-height: calc(var(--ny-row-height) * 3); overflow-y: auto; scrollbar-width: thin; }
+.nycl-edit .ny-nav-edit li { gap: var(--ny-space-1); color: var(--ny-text); font-weight: var(--ny-weight-regular); }
+.nycl-edit .ny-nav-edit li > span { flex: none; margin-right: var(--ny-space-1); color: var(--ny-text-muted); }
+.nycl-edit .ny-nav-edit li > bdi { flex: 1; min-width: 0; overflow: hidden; line-height: 1.4; text-overflow: ellipsis; white-space: nowrap; }
+.nycl-edit .ny-nav-edit li.is-rest { box-shadow: 0 -1px 0 var(--ny-border-subtle); }
+.nycl-menu .ny-nav-edit .nycl-icon { display: inline-grid; place-items: center; width: var(--ny-control-sm); height: var(--ny-control-sm); padding: 0; color: var(--ny-text-faint); }
+.nycl-menu .ny-nav-edit .nycl-grip { cursor: grab; touch-action: none; }
+.nycl-menu .ny-nav-edit .nycl-star[aria-pressed="true"] { color: var(--ny-accent); }
+.nycl-star[aria-pressed="true"] svg { fill: currentColor; }

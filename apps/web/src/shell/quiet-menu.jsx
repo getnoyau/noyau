@@ -6,29 +6,33 @@ import { useDismiss } from "../use-dismiss.js";
 const EDGE = 8;
 
 // Button of the calm sidebar with its menu. The menu is drawn in <body>: the sidebar's backdrop blur traps fixed children.
-// children: a function that receives close(). isPanel: the same place holds a form (dialog keys) instead of a menu.
-export function QuietMenu({ trigger, label, title = label, className = "", menuClassName = "", width = 248, tour, tip, isPanel = false, onClose, children }) {
+// children: a function that receives close(). isPanel: a form (dialog keys) instead of a menu, beside the sidebar so that it stays in sight; `keep` is what can be used without closing it.
+export function QuietMenu({ trigger, label, title = label, className = "", menuClassName = "", width = 248, tour, tip, isPanel = false, keep, onClose, children }) {
   const [isOpen, setIsOpen] = useState(false);
   const [place, setPlace] = useState(null);
   const button = useRef(null);
   const menu = useRef(null);
   // Focus goes back to the button, unless the person moved it out of the menu.
   const close = () => { if (menu.current?.contains(document.activeElement)) button.current?.focus({ preventScroll: true }); setIsOpen(false); onClose?.(); };
-  useDismiss(isOpen, close, button, menu);
+  useDismiss(isOpen, close, isPanel && keep ? keep : button, menu);
   useLayoutEffect(() => {
     if (!isOpen) return undefined;
     const update = () => {
       const box = button.current?.getBoundingClientRect();
-      if (box) setPlace({ top: box.bottom + 4, left: Math.max(EDGE, Math.min(box.left, window.innerWidth - width - EDGE)), width, maxHeight: `min(calc(70vh / var(--ny-zoom, 1)), ${Math.round(window.innerHeight - box.bottom - 4 - EDGE)}px)` });
+      const side = isPanel && button.current.closest(".ny-sidebar")?.getBoundingClientRect();
+      if (side) {
+        const { top } = (keep?.current || button.current).getBoundingClientRect();
+        setPlace({ top, left: side.right + width + EDGE * 2 <= window.innerWidth ? side.right + EDGE : Math.max(EDGE, side.left - width - EDGE), width, maxHeight: `${Math.round(window.innerHeight - top - EDGE)}px` });
+      } else if (box) setPlace({ top: box.bottom + 4, left: Math.max(EDGE, Math.min(box.left, window.innerWidth - width - EDGE)), width, maxHeight: `min(calc(70vh / var(--ny-zoom, 1)), ${Math.round(window.innerHeight - box.bottom - 4 - EDGE)}px)` });
     };
     update();
     window.addEventListener("resize", update);
     return () => window.removeEventListener("resize", update);
-  }, [isOpen, width]);
+  }, [isOpen, width, isPanel, keep]);
   const items = () => [...(menu.current?.querySelectorAll("button") || [])];
   useEffect(() => { if (isOpen && place) (menu.current?.querySelector("[aria-current], [aria-checked=true]") || menu.current?.querySelector("[data-menu-first]") || items()[0])?.focus({ preventScroll: true }); }, [isOpen, Boolean(place), isPanel]);
   const onPanelKeyDown = (event) => {
-    if (event.key !== "Tab") return;
+    if (event.key !== "Tab" || event.defaultPrevented) return;
     const list = items().filter((item) => item.tabIndex >= 0);
     const edge = event.shiftKey ? list[0] : list.at(-1);
     if (document.activeElement === edge) { event.preventDefault(); (event.shiftKey ? list.at(-1) : list[0])?.focus(); }

@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readPins, togglePin, writePins } from "../apps/web/src/mobile/nav-pins.js";
-import { splitViews, takePlace, toggleFavorite } from "../apps/web/src/shell/sidebar-favorites.js";
+import { parseDisplay, splitViews, takePlace, toggleFavorite } from "../apps/web/src/shell/sidebar-favorites.js";
 
 const ids = (list) => list.map((item) => item.id);
 const views = (...names) => names.map((id) => ({ id }));
@@ -37,4 +37,12 @@ test("an emptied sidebar stays empty, and the phone bar keeps its single pin", (
   assert.deepEqual(readPins(storage, "desktop", saved), []);
   writePins(togglePin(["files"], "missions"), storage, "phone");
   assert.deepEqual(readPins(storage, "phone"), ["missions"]);
+});
+
+test("the saved layout is read, the icons of 0.403 included, and a value that is not offered falls back", () => {
+  const list = { layout: "list", columns: 2, iconColumns: 0, hasNames: false, hasColors: false };
+  for (const raw of [null, "", "list", "{", "[]", "7", '{"layout":"wall","columns":9,"iconColumns":"5","hasNames":"yes","hasColors":1}']) assert.deepEqual(parseDisplay(raw), list, String(raw));
+  assert.deepEqual(parseDisplay("icons"), { ...list, layout: "icons" });
+  const chosen = { layout: "columns", columns: 3, iconColumns: 5, hasNames: true, hasColors: true };
+  assert.deepEqual(parseDisplay(JSON.stringify({ ...chosen, later: 1 })), chosen);
 });

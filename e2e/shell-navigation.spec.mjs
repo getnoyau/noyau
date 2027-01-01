@@ -44,6 +44,19 @@ test("a person chooses the views of the sidebar, and the agents keep their place
   await edit.getByRole("button", { name: "Garder « Missions » dans la barre latérale" }).click();
   await edit.getByRole("button", { name: "Garder « Accueil » dans la barre latérale" }).click();
   await edit.getByRole("button", { name: "Déplacer « Missions »" }).press("ArrowUp");
+  // In a grid the favourites are moved in the sidebar itself, in two directions, without opening them.
+  await edit.getByRole("radio", { name: "Columns" }).click();
+  const box = async (name) => views.getByRole("button", { name }).boundingBox();
+  const [first, last] = [await box("Projets"), await box("Tâches")];
+  expect(last.y).toBeGreaterThan(first.y);
+  await page.mouse.move(first.x + 10, first.y + 10);
+  await page.mouse.down();
+  await page.mouse.move(last.x + 10, last.y + 10, { steps: 5 });
+  await page.mouse.up();
+  await expect.poll(favorites).toEqual(["missions", "todos", "projects"]);
+  await page.keyboard.press("ArrowUp");
+  await expect.poll(favorites).toEqual(["projects", "missions", "todos"]);
+  await expect(views.getByRole("button", { name: "Plus: Accueil" })).toBeVisible();
   await edit.getByRole("radio", { name: "Icônes" }).click();
   await page.keyboard.press("Escape");
   await expect(edit).toBeHidden();
