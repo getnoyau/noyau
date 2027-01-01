@@ -260,26 +260,34 @@ export class PlaybookService {
     const book = this.book(playbookId);
     // Resuming needs no answers; a new run of a playbook with a form cannot start without them.
     const form = book.form && inputs !== undefined ? this.checkForm(book, inputs, passwordGiven) : null;
-    return this.serial(projectId, async () => {
-      const existing = this.runsOf(projectId).find((run) => run.playbookId === playbookId && run.status !== "done");
-      if (existing) {
-        if (form) Object.assign(existing, form);
-        if (existing.status === "paused") await this.setPaused(existing, false);
-        if (Object.keys(settings || {}).length) { existing.settings = this.cleanSettings(book, settings, existing.settings); existing.quizAt = this.now(); }
-        await this.inventory(existing);
-        return { run: this.view(existing), resumed: true };
-      }
-      if (book.form && !form) throw fail("Fill in the form before starting this playbook.");
-      const at = this.now();
-      const run = {
-        id: `pbr-${crypto.randomBytes(6).toString("hex")}`, playbookId, version: book.version || 1, projectId, profileId, status: "active",
-        settings: this.cleanSettings(book, settings), gates: {}, steps: {}, access: {}, created: [], agentIds: {}, startedAt: at, updatedAt: at,
-        quizAt: Object.keys(settings || {}).length ? at : null, prereqs: {}, ...(form || {}),
-      };
-      for (const step of book.steps) run.steps[step.id] = { state: "todo", by: null, at: null, note: "" };
-      await this.inventory(run);
-      return { run: this.view(run), resumed: false };
-    });
+    return this.serial(projectId, () => this.applyNow(profileId, projectId, book, settings, form));
+  }
+
+  openRun(projectId, playbookId) { return this.runsOf(projectId).find((run) => run.playbookId === playbookId && run.status !== "done") || null; }
+
+  newRun(profileId, projectId, book, settings) {
+    const at = this.now();
+    return {
+      id: `pbr-${crypto.randomBytes(6).toString("hex")}`, playbookId: book.id, version: book.version || 1, projectId, profileId, status: "active",
+      settings: this.cleanSettings(book, settings), gates: {}, steps: Object.fromEntries(book.steps.map((step) => [step.id, { state: "todo", by: null, at: null, note: "" }])),
+      access: {}, created: [], agentIds: {}, startedAt: at, updatedAt: at, quizAt: Object.keys(settings || {}).length ? at : null, prereqs: {},
+    };
+  }
+
+  // Inside serial() only.
+  async applyNow(profileId, projectId, book, settings, form = null) {
+    const existing = this.openRun(projectId, book.id);
+    if (existing) {
+      if (form) Object.assign(existing, form);
+      if (existing.status === "paused") await this.setPaused(existing, false);
+      if (Object.keys(settings || {}).length) { existing.settings = this.cleanSettings(book, settings, existing.settings); existing.quizAt = this.now(); }
+      await this.inventory(existing);
+      return { run: this.view(existing), resumed: true };
+    }
+    if (book.form && !form) throw fail("Fill in the form before starting this playbook.");
+    const run = { ...this.newRun(profileId, projectId, book, settings), ...(form || {}) };
+    await this.inventory(run);
+    return { run: this.view(run), resumed: false };
   }
 
   // Form values for this project, as a proposal: the answers given for another network of this project first (minus the password),
@@ -490,8 +498,15 @@ export class PlaybookService {
 
   // Before asking anything: what already exists is checked off. Never undoes a step a person or an agent did.
   async inventory(run) {
+    this.upgrade(run, this.book(run.playbookId));
+    await this.takeStock(run);
+    await this.save(run);
+    return run;
+  }
+
+  // On the given run only: nothing is saved, and no agent is told anything.
+  async takeStock(run) {
     const book = this.book(run.playbookId);
-    this.upgrade(run, book);
     const facts = await this.facts(run);
     const at = this.now();
     const shaped = plan(book, run.settings);
@@ -520,7 +535,6 @@ export class PlaybookService {
     run.inventoryAt = at;
     run.readyNetworks = this.readyNetworks(run, book, facts.entries);
     if (isOver(run, shaped.steps) && run.status === "active") run.status = "done";
-    await this.save(run);
     return run;
   }
 
@@ -901,65 +915,80 @@ export class PlaybookService {
     }
   }
 
+  missingAccess(run, book) {
+    return plan(book, run.settings).access.filter((item) => !item.optional && !agentSetupPending(run, item) && !(run.access[item.id]?.present && run.access[item.id]?.ok !== false));
+  }
+
+  lacksFolder(book, project) { return needsFolder(book) && !project?.rootPath; }
+
+  // Its agents work in the person's browser, or on this computer's screen.
+  opensBrowser(run, book) { return needsBrowser(book) || plan(book, run.settings).access.some((item) => item.setup && agentSetupPending(run, item)); }
+
+  // The agents a role's brief is offered to, in order: the one already on this run, else the one whose name fits.
+  candidatesFor(run, role, agents) {
+    const recorded = run.agentIds[role.role];
+    const candidates = agents.filter((agent) => recorded && (agent.id === recorded || agent.sessionId === recorded));
+    for (const agent of agents) if (!candidates.includes(agent) && matchAgent([agent], role.match)) candidates.push(agent);
+    return candidates;
+  }
+
   // Team and automations, once the access session is complete. Idempotent: an agent or automation already recorded is reused.
-  async launch(projectId, runId, { founderLanguage } = {}) {
-    return this.serial(projectId, async () => {
-      const run = this.owned(projectId, runId);
-      if (/^[a-z]{2}(?:-[A-Z]{2})?$/.test(String(founderLanguage || ""))) run.founderLanguage = founderLanguage;
-      if (run.status !== "active") throw fail("Reprends le playbook avant de le lancer.", 409);
-      const book = this.book(run.playbookId);
-      const project = this.deps.project?.(projectId) || null;
-      const missing = plan(book, run.settings).access.filter((item) => !item.optional && !agentSetupPending(run, item) && !(run.access[item.id]?.present && run.access[item.id]?.ok !== false));
-      if (missing.length) throw fail(`Access session incomplete: ${missing.map((item) => item.service).join(", ")}.`, 409);
-      if (needsFolder(book) && !project?.rootPath) throw Object.assign(fail(NO_FOLDER, 409), { code: "no-folder" });
-      const usesBrowser = needsBrowser(book) || plan(book, run.settings).access.some((item) => item.setup && agentSetupPending(run, item));
-      if (usesBrowser) run.launchMode = await this.launchBrowser(run, book);
-      // Full control: the agents this launch briefs or starts, and only these, may use the screen until the run ends.
-      const onScreen = usesBrowser && run.launchMode === "screen";
-      const agents = list(await Promise.resolve(this.deps.agents?.(projectId)).catch(() => []));
-      const briefed = [];
-      for (const role of list(book.agents)) {
-        const recorded = run.agentIds[role.role];
-        const brief = this.brief(run, book, role);
-        // The one already on this run, else the one whose name fits. A stopped agent, or another member's, stays listed: the next one is tried.
-        const candidates = agents.filter((agent) => recorded && (agent.id === recorded || agent.sessionId === recorded));
-        for (const agent of agents) if (!candidates.includes(agent) && matchAgent([agent], role.match)) candidates.push(agent);
-        const reused = await this.briefFirst(run, candidates, brief, onScreen);
-        if (reused) {
-          run.agentIds[role.role] = reused.id;
-          briefed.push({ role: role.role, id: reused.id, name: reused.name, reused: true });
-          continue;
-        }
-        const name = clean(role.name || `${pick(book.title)} · ${pick(role.title) || role.role}`, 60);
-        const started = await this.deps.startAgent?.(run.profileId, { prompt: brief, project: projectId, name, ...(onScreen ? { screenControl: true } : {}) });
-        const id = started?.thread?.id;
-        if (id) {
-          if (onScreen) {
-            await this.deps.screen.mark(id, run.id);
-            this.recordScreen(run, id);
-          }
-          run.agentIds[role.role] = id;
-          run.created.push({ kind: "agent", id, key: role.role, label: name, at: this.now() });
-          briefed.push({ role: role.role, id, name, reused: false });
-        }
+  async launch(projectId, runId, options = {}) { return this.serial(projectId, () => this.launchNow(projectId, runId, options)); }
+
+  // Inside serial() only.
+  async launchNow(projectId, runId, { founderLanguage } = {}) {
+    const run = this.owned(projectId, runId);
+    if (/^[a-z]{2}(?:-[A-Z]{2})?$/.test(String(founderLanguage || ""))) run.founderLanguage = founderLanguage;
+    if (run.status !== "active") throw fail("Reprends le playbook avant de le lancer.", 409);
+    const book = this.book(run.playbookId);
+    const project = this.deps.project?.(projectId) || null;
+    const missing = this.missingAccess(run, book);
+    if (missing.length) throw fail(`Access session incomplete: ${missing.map((item) => item.service).join(", ")}.`, 409);
+    if (this.lacksFolder(book, project)) throw Object.assign(fail(NO_FOLDER, 409), { code: "no-folder" });
+    const usesBrowser = this.opensBrowser(run, book);
+    if (usesBrowser) run.launchMode = await this.launchBrowser(run, book);
+    // Full control: the agents this launch briefs or starts, and only these, may use the screen until the run ends.
+    const onScreen = usesBrowser && run.launchMode === "screen";
+    const agents = list(await Promise.resolve(this.deps.agents?.(projectId)).catch(() => []));
+    const briefed = [];
+    for (const role of list(book.agents)) {
+      const brief = this.brief(run, book, role);
+      // A stopped agent, or another member's, stays listed: the next one is tried.
+      const reused = await this.briefFirst(run, this.candidatesFor(run, role, agents), brief, onScreen);
+      if (reused) {
+        run.agentIds[role.role] = reused.id;
+        briefed.push({ role: role.role, id: reused.id, name: reused.name, reused: true });
+        continue;
       }
-      const existing = new Set(list(await Promise.resolve(this.deps.automations?.(run.profileId)).catch(() => [])).map((task) => task.id));
-      for (const auto of list(book.automations)) {
-        const recorded = run.created.find((item) => item.kind === "automation" && item.key === auto.key && item.live !== false);
-        if (recorded && existing.has(recorded.id)) continue;
-        if (recorded) recorded.live = false;
-        const created = await this.deps.createAutomation?.(run.profileId, {
-          name: clean(`${pick(auto.name)} · ${pick(book.title)}`, 80),
-          prompt: `${pick(auto.prompt)}\n\n${this.footer(run)}`,
-          trigger: auto.trigger, destination: { mode: "continue", project: project?.id || projectId, assistant: auto.assistant || "claude", supervised: auto.supervised !== false },
-        });
-        if (created?.task?.id) run.created.push({ kind: "automation", id: created.task.id, key: auto.key, label: created.task.name, at: this.now() });
+      const name = clean(role.name || `${pick(book.title)} · ${pick(role.title) || role.role}`, 60);
+      const started = await this.deps.startAgent?.(run.profileId, { prompt: brief, project: projectId, name, ...(onScreen ? { screenControl: true } : {}) });
+      const id = started?.thread?.id;
+      if (id) {
+        if (onScreen) {
+          await this.deps.screen.mark(id, run.id);
+          this.recordScreen(run, id);
+        }
+        run.agentIds[role.role] = id;
+        run.created.push({ kind: "agent", id, key: role.role, label: name, at: this.now() });
+        briefed.push({ role: role.role, id, name, reused: false });
       }
-      run.launchedAt = this.now();
-      await this.save(run);
-      await this.inventory(run);
-      return { run: this.view(run), briefed };
-    });
+    }
+    const existing = new Set(list(await Promise.resolve(this.deps.automations?.(run.profileId)).catch(() => [])).map((task) => task.id));
+    for (const auto of list(book.automations)) {
+      const recorded = run.created.find((item) => item.kind === "automation" && item.key === auto.key && item.live !== false);
+      if (recorded && existing.has(recorded.id)) continue;
+      if (recorded) recorded.live = false;
+      const created = await this.deps.createAutomation?.(run.profileId, {
+        name: clean(`${pick(auto.name)} · ${pick(book.title)}`, 80),
+        prompt: `${pick(auto.prompt)}\n\n${this.footer(run)}`,
+        trigger: auto.trigger, destination: { mode: "continue", project: project?.id || projectId, assistant: auto.assistant || "claude", supervised: auto.supervised !== false },
+      });
+      if (created?.task?.id) run.created.push({ kind: "automation", id: created.task.id, key: auto.key, label: created.task.name, at: this.now() });
+    }
+    run.launchedAt = this.now();
+    await this.save(run);
+    await this.inventory(run);
+    return { run: this.view(run), briefed };
   }
 
   // Launch briefs of a fresh run that is never saved: what a rehearsal hands to an engine, with the steps each role must cover.

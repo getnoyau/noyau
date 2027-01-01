@@ -19,7 +19,7 @@ const digestOf = (project, kind, effect) => crypto.createHash("sha256").update(J
 
 export class ChangeRequests extends ApprovalQueue {
   // kinds: { id: { read(input) -> args, describe(projectId, profileId), plan(projectId, args, { profileId }) -> effect,
-  //   apply(projectId, args, { profileId, by, isExpected }) } }. The closed list of what can be asked: full autonomy, permissions,
+  //   apply(projectId, args, { profileId, by, isExpected, language }) -> { open } | undefined } }. The closed list of what can be asked: full autonomy, permissions,
   //   screen control, the vault, members, sign-in and payments never get a kind.
   // agentProject(profileId, agentId) -> { id, name } of a project this account owns, or throws.
   // agentKey(agentId): the agent's lasting id, which a move to another engine or account keeps.
@@ -106,10 +106,11 @@ export class ChangeRequests extends ApprovalQueue {
   // --- The owner's answer ---
 
   // digest: what the card showed when it was tapped. Another one is never applied.
-  async decide(profileId, id, isAllowed, { digest = "" } = {}) {
+  async decide(profileId, id, isAllowed, { digest = "", language = "" } = {}) {
     const approval = this.get(profileId, id);
     if (isAllowed && approval.status === "pending" && digest !== approval.digest) throw this.outdated();
     if (!isAllowed && approval.status === "pending") await this.store.set("refused", { ...this.store.get("refused"), [this.refusalKey(profileId, approval.project.id, approval.kind)]: this.now() });
+    if (isAllowed) approval.language = language;
     const view = await super.decide(profileId, id, isAllowed);
     await this.record(approval, { done: "allowed", denied: "refused" }[view.status] || "failed");
     return view;
@@ -118,12 +119,12 @@ export class ChangeRequests extends ApprovalQueue {
   outdated() { return Object.assign(fail("This setting changed since the request. Read the card again.", 409, "outdated"), { keepPending: true }); }
 
   async perform(approval) {
-    const { args, profileId, agent, kind } = approval;
+    const { args, profileId, agent, kind, language } = approval;
     const { id, name } = this.agentProject(profileId, agent.id);
     if (id !== approval.project.id) throw fail("The agent changed project since it asked.", 409, "project-changed");
     const project = { id, name };
     try {
-      await this.kindOf(kind).apply(id, args, { profileId, by: this.personName(profileId), isExpected: (effect) => digestOf(project, kind, effect) === approval.digest });
+      return await this.kindOf(kind).apply(id, args, { profileId, language, by: this.personName(profileId), isExpected: (effect) => digestOf(project, kind, effect) === approval.digest });
     } catch (error) {
       // Someone made the same change meanwhile: what was asked is what the project has.
       if (error.code === "nothing-to-change") return {};
@@ -131,7 +132,6 @@ export class ChangeRequests extends ApprovalQueue {
       Object.assign(approval, { project, effect: error.effect, digest: digestOf(project, kind, error.effect), isOutdated: true });
       throw this.outdated();
     }
-    return {};
   }
 
   record({ profileId, kind, project, agent, effect, error }, outcome) {

@@ -16,7 +16,7 @@ test("the card gives the consent in full; a setting that moved asks again, and o
   await expect(card).toContainText("5");
   await card.getByRole("button", { name: "Allow and publish" }).click();
   await expect(card).toHaveCount(0);
-  expect(await posts(page)).toEqual(["first", "second"].map((digest) => ({ url: "/api/change-requests/chg-1/allow", method: "POST", body: { digest } })));
+  expect(await posts(page)).toEqual(["first", "second"].map((digest) => ({ url: "/api/change-requests/chg-1/allow", method: "POST", body: { digest, language: "en" } })));
 });
 
 test("the owner refuses", async ({ page }) => {
@@ -25,4 +25,13 @@ test("the owner refuses", async ({ page }) => {
   await card.getByRole("button", { name: "Refuse" }).click();
   await expect(card).toHaveCount(0);
   expect((await posts(page)).map((call) => call.url)).toEqual(["/api/change-requests/chg-1/refuse"]);
+});
+
+test("a playbook that needs the person's browser is prepared, and opens for them to start", async ({ page }) => {
+  await page.goto("/e2e/change-request.html?opens");
+  const card = page.getByTestId("change-request-card");
+  await expect(card).toContainText("Nothing starts with this tap");
+  await card.getByRole("button", { name: "Save and open the playbook" }).click();
+  await expect(card).toHaveCount(0);
+  expect(await page.evaluate(() => window.opened)).toEqual(["/?view=playbooks&project=atlas&run=pbr-1"]);
 });

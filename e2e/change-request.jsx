@@ -26,6 +26,20 @@ let request = {
   agent: { id: "s1", name: isFull ? "Agent for the spring campaign of every shop in the region" : "Publisher" }, project: { id: "atlas", name: isFull ? "Atlas-international-marketing-and-partnerships" : "Atlas" },
   effect: { runStatus: isFull ? "none" : "active", networks: [youtube(off), ...(isFull ? more : [])], topics: isFull ? { before: ["tmux"], after: ["tmux", "running several coding agents", "worktrees"] } : null },
 };
+// ?playbook: starts one that publishes alone; ?opens: one that the tap only prepares.
+const pair = (en, fr) => ({ en, fr });
+if (params.has("playbook") || params.has("opens")) {
+  const opens = params.has("opens");
+  request = { ...request, kind: "playbook", effect: {
+    playbook: opens ? "connect-social" : "useful-comments", opens, missing: opens ? ["Zernio"] : [], title: opens ? pair("Connect your social accounts", "Relier les réseaux sociaux") : pair("Useful comments, every day", "Commentaires utiles, chaque jour"),
+    choices: opens ? [{ question: pair("Which networks do you want to connect?", "Quels réseaux veux-tu relier ?"), answers: ["Zernio", "YouTube"] }] : [],
+    agents: [{ title: pair("Comments", "Commentaires"), existing: null }], automations: [{ name: pair("Useful comments", "Commentaires utiles"), trigger: { type: "cron", cron: "0 9 * * *" } }, ...(isFull ? [{ name: pair("Weekly review", "Revue de la semaine"), trigger: { type: "cron", cron: "0 8,18 * * 1,4" } }] : [])],
+    warnings: [pair("A new account that only comments looks like spam. Publish at least 5 posts of your own first.", "Un nouveau compte qui ne fait que commenter ressemble à du spam. Publie d’abord au moins 5 posts à toi.")],
+    publishing: opens ? [] : [{ network: "youtube", account: "acme", others: 3, own: isFull ? 20 : 0 }],
+  } };
+}
+window.opened = [];
+window.addEventListener("noyau:navigate", (event) => window.opened.push(event.detail.url));
 window.apiCalls = [];
 async function api(url, options = {}) {
   const body = options.body ? JSON.parse(options.body) : null;
@@ -36,7 +50,7 @@ async function api(url, options = {}) {
       request = { ...request, digest: "second", isOutdated: true, effect: { ...request.effect, networks: [youtube({ ...off, account: "acme", isOn: true, dailyMax: 5 })] } };
       throw Object.assign(new Error("This setting changed since the request. Read the card again."), { status: 409, body: { code: "outdated" } });
     }
-    request = { ...request, status: "done" };
+    request = { ...request, status: "done", ...(params.has("opens") ? { open: { run: "pbr-1" } } : {}) };
   }
   return options.method === "POST" ? { request } : { requests: [request] };
 }

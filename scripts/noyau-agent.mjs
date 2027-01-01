@@ -6,7 +6,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { resolveAgentTarget } from "../packages/shared/agent-target.js";
 import { MEMORY_ACTIONS, MEMORY_HELP, memoryAction } from "./agent-memory-cli.mjs";
-import { readCommentChange } from "./agent-changes-cli.mjs";
+import { readCommentChange, readPlaybookChange } from "./agent-changes-cli.mjs";
 import { agentContext } from "../apps/server/agent-context.js";
 import { messageText } from "../apps/server/sessions/inbox-line.js";
 
@@ -391,13 +391,13 @@ try {
       print(request);
     } else throw new Error(usage);
   } else if (command === "changes" || command === "change") {
-    const usage = "Usage: changes list | changes comments --network <name> [--on|--off] [--mode <mode>] [--daily-max <n>] [--account <name>] [--own-on|--own-off] [--own-mode <mode>] [--own-daily-max <n>] [--network <name> ...] [--topics \"a, b\"] [--no-wait] | changes request <request id>";
+    const usage = "Usage: changes list | changes comments --network <name> [--on|--off] [--mode <mode>] [--daily-max <n>] [--account <name>] [--own-on|--own-off] [--own-mode <mode>] [--own-daily-max <n>] [--network <name> ...] [--topics \"a, b\"] [--no-wait] | changes playbook <id> [--set <question>=<answer> ...] [--no-wait] | changes request <request id>";
     const action = (args[1] || "list").toLowerCase();
     if (action === "list") print(await api("/api/agent/changes"));
     else if (action === "request" && args[2]) print((await api(`/api/agent/changes/${encodeURIComponent(args[2])}`)).request);
-    else if (action === "comments") {
-      const { change, isWaiting } = readCommentChange(args.slice(2), usage);
-      let { request } = await api("/api/agent/changes", { method: "POST", body: JSON.stringify({ kind: "comments", change }) });
+    else if (action === "comments" || action === "playbook") {
+      const { change, isWaiting } = (action === "playbook" ? readPlaybookChange : readCommentChange)(args.slice(2), usage);
+      let { request } = await api("/api/agent/changes", { method: "POST", body: JSON.stringify({ kind: action, change }) });
       if (isWaiting) {
         process.stderr.write(`Waiting for your owner to allow it on the card in this conversation (request ${request.id}).\n`);
         while (request.status === "waiting") ({ request } = await api(`/api/agent/changes/${encodeURIComponent(request.id)}?wait=50000`));
@@ -572,6 +572,8 @@ ${MEMORY_HELP}
                             : Ask for a change of Useful comments; the options after a --network are for that network, --own-... for the answers under your own posts.
                               Your owner reads the exact effect on a card in this conversation and allows or refuses it: never send them to the settings.
                               After a refusal, do not ask again until they write to you here.
+- changes playbook <id> [--set <question>=<answer> ...] [--no-wait]
+                            : Ask to start a playbook of this project, on the same kind of card. One that needs your owner's browser, or a key created with them, is only prepared: they press Start there.
 - changes request <request id> : Read the outcome of a change request again.
 - ai workers                : List AI workers (GPU PC, local, and agy as fallback), their status, and capabilities.
 - ai run <capability> [--input img] [--mask img] [--prompt "..."] [--param key=value] [--out file|directory] [--priority high|normal|low] [--worker name] [--no-fallback] [--no-wait]

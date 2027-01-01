@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Options of `noyau-agent.mjs changes comments`. The server checks every value again: this only reads the command line.
+// Options of `noyau-agent.mjs changes comments` and `changes playbook`. The server checks every value again: this only reads the command line.
 const PER_NETWORK = {
   "--on": ["isOn", true], "--off": ["isOn", false], "--own-on": ["ownAnswersOn", true], "--own-off": ["ownAnswersOn", false],
 };
@@ -30,4 +30,17 @@ export function readCommentChange(args, usage) {
   }
   if (!networks.length && !topics) throw new Error(usage);
   return { change: { ...(networks.length ? { networks } : {}), ...(topics ? { topics } : {}) }, isWaiting };
+}
+
+export function readPlaybookChange([playbook, ...args], usage) {
+  const settings = {};
+  let isWaiting = true;
+  for (let index = 0; index < args.length; index += 1) {
+    if (args[index] === "--no-wait") { isWaiting = false; continue; }
+    const [, name, value] = args[index] === "--set" ? args[index += 1]?.match(/^([^=]+)=(.+)$/) || [] : [];
+    if (!name) throw new Error(usage);
+    settings[name] = value;
+  }
+  if (!playbook || playbook.startsWith("--")) throw new Error(usage);
+  return { change: { playbook, settings }, isWaiting };
 }

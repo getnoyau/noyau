@@ -13,6 +13,7 @@ import "./workbench-essentials.css";
 import { chipLabel } from "../tool-activity.jsx";
 import { describeApproval } from "../google-approvals.jsx";
 import { memoryRequestTitle } from "./memory-request-card.jsx";
+import { changeTitle } from "./change-request-title.js";
 import { connectTitle } from "./plugin-connect-card.jsx";
 
 export const WORKBENCH_WIDTH = { min: 280, max: 760, initial: 340, wide: 520 };
@@ -152,7 +153,7 @@ export function PendingPane({ prompt, onTerminal = null, secretRequest, googleAp
       {changeRequests.map((request) => (
         <li key={request.id} className="agent-workbench-pending-item is-secret">
           <small>{tr("changes.badge")}</small>
-          <p>{tr("changes.commentsTitle", request.agent.name)}</p>
+          <p>{changeTitle(request)}</p>
           <button type="button" onClick={onShowPrompt}>{tr("workbench.answer")}</button>
         </li>
       ))}

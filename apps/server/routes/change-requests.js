@@ -26,7 +26,7 @@ export function changeRequestRoutes({ requests, store }) {
   });
 
   router.get("/api/change-requests", person((request, profileId) => ({ requests: requests.list(profileId, { sessionId: request.query.session ? String(request.query.session) : null }) })));
-  router.post("/api/change-requests/:id/allow", person(async (request, profileId) => ({ request: await requests.decide(profileId, request.params.id, true, { digest: String(request.body?.digest || "") }) })));
+  router.post("/api/change-requests/:id/allow", person(async (request, profileId) => ({ request: await requests.decide(profileId, request.params.id, true, { digest: String(request.body?.digest || ""), language: String(request.body?.language || "") }) })));
   router.post("/api/change-requests/:id/refuse", person(async (request, profileId) => ({ request: await requests.decide(profileId, request.params.id, false) })));
 
   router.get("/api/agent/changes", agent((_request, profileId, caller) => requests.describe(profileId, caller.id)));

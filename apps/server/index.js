@@ -46,7 +46,8 @@ import { connectedAiEngines } from "./plugins/ai-engines.js";
 import { proxyComplete, proxyWebEngines } from "./plugins/ai-proxy.js";
 import { ConnectRequests } from "./plugins/connect-requests.js";
 import { ChangeRequests } from "./change-requests.js";
-import { CommentChange } from "./comments/comment-change.js";
+import { CommentChange, publishingAlone } from "./comments/comment-change.js";
+import { PlaybookChange } from "./playbook-change.js";
 import { changeRequestRoutes } from "./routes/change-requests.js";
 import { PluginService } from "./plugins/service.js";
 import { legacyPluginRoutes, pluginDeviceRoutes, pluginFrameRoute, pluginReturnRoutes, pluginRoutes } from "./plugins/routes.js";
@@ -3159,7 +3160,10 @@ app.use("/api", commentRoutes({
 // An agent prepares a change of settings, its owner applies it with one tap in the conversation.
 const changeRequests = await new ChangeRequests({
   file: path.join(dataDir, "change-requests.json"),
-  kinds: { comments: new CommentChange({ comments, listAccounts: async (projectId, profileId) => (await commentAccounts(projectId, profileId, comments.view(projectId).senders)).accounts }) },
+  kinds: {
+    comments: new CommentChange({ comments, listAccounts: async (projectId, profileId) => (await commentAccounts(projectId, profileId, comments.view(projectId).senders)).accounts }),
+    playbook: new PlaybookChange({ playbooks, project: (id) => projects.get(id), publishing: (projectId) => publishingAlone(comments, projectId) }),
+  },
   agentProject: (profileId, agentId) => {
     const meta = store.get(agentId);
     const project = ownerAccess.callerProject({ profile: { id: profileId } }, meta, "This agent is not attached to a project of its owner: it can only ask to change its own project.");

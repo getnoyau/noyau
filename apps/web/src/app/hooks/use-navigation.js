@@ -222,6 +222,8 @@ export function useNavigation({ auth, offlineMode, enabledModules, pluginContrib
         (nextView === "admin" ? openAdminSection : openSettingsSection)(section);
       }
       if (nextView === "projects") setSelectedProjectId(projectFromAddress(target.search));
+      const { run, project, browser } = runTarget(target.searchParams);
+      if (nextView === "playbooks" && run) setPlaybookFocus(playbookRunFocus(run, project, browser));
       openProjectTabFrom({ view: nextView, ...runTarget(target.searchParams) });
       setView(nextView || "dashboard");
     };

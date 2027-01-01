@@ -1,0 +1,6 @@
+{
+  "kind": "minor",
+  "en": [
+    "Agents can ask to start a playbook: a card shows what it starts and what it will publish, and one tap starts it, or opens it when it needs your browser."
+  ]
+}

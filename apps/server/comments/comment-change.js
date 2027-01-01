@@ -3,6 +3,7 @@
 // copy with the rules of the settings window; nothing here is written before a person allowed that very effect.
 import { COMMENT_NETWORKS } from "../../../packages/shared/comment-networks.js";
 import { planRequest } from "../../../packages/shared/comment-request.js";
+import { changeError as fail, isPlain, nothingToChange, onlyKnown, outdatedEffect } from "../change-input.js";
 import { dailyMaxOf, isSameName, ownDailyMaxOf } from "./comment-rules.js";
 import { cleanTopics } from "./comment-service.js";
 
@@ -10,13 +11,6 @@ const SWITCHES = ["isOn", "ownAnswersOn"];
 const TEXTS = ["mode", "ownMode", "account"];
 const NUMBERS = ["dailyMax", "ownDailyMax"];
 const API_MODES = new Set(["tap", "auto"]);
-
-const fail = (message, statusCode = 400, code = "invalid-change") => Object.assign(new Error(message), { statusCode, code });
-const isPlain = (value) => Boolean(value) && typeof value === "object" && !Array.isArray(value);
-const onlyKnown = (value, known, where) => {
-  const unknown = Object.keys(value).filter((key) => !known.includes(key));
-  if (unknown.length) throw fail(`${where} cannot be asked with ${unknown.join(", ")}. Known: ${known.join(", ")}.`);
-};
 
 function readNetwork(input) {
   if (!isPlain(input)) throw fail("Each network is an object.");
@@ -36,6 +30,12 @@ const shownOf = (network, settings) => ({
   ownAnswersOn: Boolean(settings?.ownAnswersOn), ownMode: settings?.ownMode || "copy", ownDailyMax: ownDailyMaxOf(settings),
 });
 const isSame = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
+const ALONE = new Set(["auto", "browserAuto"]);
+// Where comments leave without anyone pressing Send, once the playbook runs.
+export const publishingAlone = (comments, projectId) => Object.entries(comments.state(projectId).networks).map(([network, settings]) => ({ network, ...shownOf(network, settings) }))
+  .map(({ network, account, isOn, mode, dailyMax, ownAnswersOn, ownMode, ownDailyMax }) => ({ network, account, others: isOn && ALONE.has(mode) ? dailyMax : 0, own: ownAnswersOn && ALONE.has(ownMode) ? ownDailyMax : 0 }))
+  .filter(({ others, own }) => others || own);
 
 export class CommentChange {
   // listAccounts(projectId, profileId) -> { network: [{ handle, source, verified }] }, the accounts Noyau already knows for that project.
@@ -77,7 +77,7 @@ export class CommentChange {
     const accounts = await this.accountsFor(projectId, profileId, args);
     const isProgress = await this.comments.change(projectId, (state) => {
       const effect = this.draft(state, projectId, args, accounts, by);
-      if (!isExpected(effect)) throw Object.assign(fail("This setting changed since the request.", 409, "outdated"), { effect });
+      if (!isExpected(effect)) throw outdatedEffect(effect);
       return Boolean(effect.topics) || effect.networks.some(({ before, after }) => (after.isOn && !before.isOn) || (after.ownAnswersOn && !before.ownAnswersOn));
     });
     if (isProgress) await this.comments.deps.onProgress?.(projectId);
@@ -94,7 +94,7 @@ export class CommentChange {
       effect.topics = { before: [...state.topics], after: topics };
       Object.assign(state, { topics, topicsByPerson: true });
     }
-    if (!effect.topics && effect.networks.every(({ before, after }) => isSame(before, after))) throw fail("Nothing would change: these settings are already like this.", 409, "nothing-to-change");
+    if (!effect.topics && effect.networks.every(({ before, after }) => isSame(before, after))) throw nothingToChange("Nothing would change: these settings are already like this.");
     return effect;
   }
 

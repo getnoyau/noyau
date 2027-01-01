@@ -29,6 +29,8 @@ export function useAgentRequests(api, path, sessionId, { enabled = true } = {}) 
       const { request: next } = await api(`${path}/${encodeURIComponent(request.id)}/${isAllowed ? "allow" : "refuse"}`, { method: "POST", body: JSON.stringify(body) });
       setRequests((list) => list.filter((item) => item.id !== next.id));
       if (next.status === "failed") setFailed((list) => [...list, next]);
+      // What was prepared goes on in its own page.
+      if (next.open?.run) window.dispatchEvent(new CustomEvent("noyau:navigate", { detail: { url: `/?view=playbooks&project=${encodeURIComponent(next.project.id)}&run=${encodeURIComponent(next.open.run)}` } }));
     } catch (failure) {
       // "outdated": the card itself comes back with what it does now.
       if (failure.body?.code !== "outdated") setErrors((all) => ({ ...all, [request.id]: failure.message }));

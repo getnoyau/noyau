@@ -5,10 +5,13 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { readCommentChange } from "../scripts/agent-changes-cli.mjs";
+import { fileURLToPath } from "node:url";
+import { readCommentChange, readPlaybookChange } from "../scripts/agent-changes-cli.mjs";
 import { ChangeRequests } from "../apps/server/change-requests.js";
-import { CommentChange } from "../apps/server/comments/comment-change.js";
+import { CommentChange, publishingAlone } from "../apps/server/comments/comment-change.js";
 import { CommentService } from "../apps/server/comments/comment-service.js";
+import { PlaybookChange } from "../apps/server/playbook-change.js";
+import { PlaybookService } from "../apps/server/playbooks.js";
 
 const AGENT = { id: "s1", name: "Publisher" };
 const SECOND = { id: "s2", name: "Helper" };
@@ -20,13 +23,22 @@ async function bench(t) {
   t.after(() => fs.rm(dir, { recursive: true, force: true }));
   const clock = { now: Date.parse("2027-01-01T09:00:00Z") };
   const now = () => clock.now;
-  const world = { runStatus: "active", projects: { s1: { id: "p1", name: "Atlas" }, s2: { id: "p1", name: "Atlas" } } };
+  const world = { folder: dir, agents: [], runStatus: "active", projects: { s1: { id: "p1", name: "Atlas" }, s2: { id: "p1", name: "Atlas" } } };
   const comments = new CommentService({ file: path.join(dir, "comments.json"), now, deps: { runStatus: () => world.runStatus } });
   await comments.load();
-  const audits = [], notices = [];
+  const audits = [], notices = [], started = [];
+  const playbooks = new PlaybookService({
+    file: path.join(dir, "playbooks.json"), catalogDir: fileURLToPath(new URL("../playbooks", import.meta.url)), now,
+    deps: {
+      project: (id) => ({ id, rootPath: world.folder }), agents: () => world.agents, startAgent: async (_profileId, input) => { started.push(["agent", input.screenControl || false]); return { thread: { id: "new" } }; },
+      createAutomation: async (_profileId, { name }) => { started.push(["automation"]); return { task: { id: "auto", name } }; }, chromeConnected: () => true,
+      screen: { status: () => ({ ready: true }), probe: async () => ({ ok: true }), allow: async () => { started.push(["screen"]); }, mark: async () => { started.push(["screen"]); } },
+    },
+  });
+  await playbooks.load();
   const create = () => new ChangeRequests({
     file: path.join(dir, "change-requests.json"), now,
-    kinds: { comments: new CommentChange({ comments, listAccounts: async () => ({ youtube: [{ handle: "acme", source: "social", verified: false }, { handle: "acme-labs", source: "api", verified: true }] }) }) },
+    kinds: { playbook: new PlaybookChange({ playbooks, project: () => ({ rootPath: world.folder }), publishing: (projectId) => publishingAlone(comments, projectId) }), comments: new CommentChange({ comments, listAccounts: async () => ({ youtube: [{ handle: "acme", source: "social", verified: false }, { handle: "acme-labs", source: "api", verified: true }] }) }) },
     agentProject: (profileId, id) => {
       if (profileId !== "alex" || !world.projects[id]) throw Object.assign(new Error("Not a project of its owner."), { statusCode: 403 });
       return world.projects[id];
@@ -38,7 +50,7 @@ async function bench(t) {
   const card = () => requests.list("alex").find((item) => item.status === "pending");
   const allow = (shown = card()) => requests.decide("alex", shown.id, true, { digest: shown.digest });
   const youtube = () => comments.view("p1").networks.find(({ id }) => id === "youtube");
-  return { requests, comments, world, clock, audits, notices, ask, card, allow, youtube, create };
+  return { requests, comments, playbooks, started, world, clock, audits, notices, ask, card, allow, youtube, create };
 }
 const refused = (code) => (error) => { assert.equal(error.code, code, error.message); return true; };
 
@@ -148,4 +160,50 @@ test("the command line reads each network's options and never guesses", () => {
     change: { networks: [{ network: "youtube", isOn: true, mode: "browserAuto", dailyMax: 3 }, { network: "x", isOn: false }], topics: ["tmux", "agents"] }, isWaiting: false,
   });
   for (const args of [[], ["--on"], ["--network"], ["--network", "x", "--mode"], ["--network", "x", "--mode", "--on"], ["--network", "x", "--confirm"]]) assert.throws(() => readCommentChange(args, "usage"), /usage/);
+});
+
+test("a playbook starts once, with what the card said, and the card says what it will publish alone", async (t) => {
+  const { ask, card, allow, comments, started, playbooks } = await bench(t);
+  const start = () => ask({ playbook: "useful-comments" }, AGENT, "playbook");
+  await start();
+  const first = card();
+  assert.deepEqual([first.effect.opens, first.effect.agents.length, first.effect.automations.map(({ trigger }) => trigger.cron), first.effect.publishing], [false, 1, ["0 9 * * *"], []]);
+  assert.deepEqual([started, playbooks.runs("p1")], [[], []], "nothing is saved or started by asking");
+  await comments.setNetwork("p1", "youtube", { handle: "acme", isOn: true, mode: "browserAuto", confirmRisk: true }, "Alex");
+  await assert.rejects(allow(first), refused("outdated"), "starting now would publish");
+  assert.deepEqual([started, card().effect.publishing], [[], [{ network: "youtube", account: "acme", others: 2, own: 0 }]]);
+  assert.equal((await allow()).status, "done");
+  assert.deepEqual(started, [["agent", false], ["automation"]]);
+  await assert.rejects(start(), refused("nothing-to-change"));
+});
+
+test("a playbook that works in the person's browser or on their screen is only prepared by the tap", async (t) => {
+  const { ask, card, allow, started, playbooks } = await bench(t);
+  await ask({ playbook: "connect-social", settings: { networks: "zernio,youtube" } }, AGENT, "playbook");
+  assert.equal(card().effect.opens, true);
+  const done = await allow();
+  const [run] = playbooks.runs("p1");
+  assert.deepEqual([done.status, done.open.run, Boolean(run.launchedAt), run.settings.networks, started], ["done", run.id, false, ["zernio", "youtube"], []]);
+  await ask({ playbook: "threads-account" }, AGENT, "playbook");
+  assert.equal(card().effect.opens, true);
+  await allow();
+  assert.deepEqual(started, [], "no agent, and no right to the screen");
+});
+
+test("playbooks an agent cannot ask for: a form, a missing key or folder, a pause, an answer that is not offered", async (t) => {
+  const { ask, card, playbooks, world } = await bench(t);
+  const start = (playbook, settings) => ask({ playbook, settings }, AGENT, "playbook");
+  await assert.rejects(start("instagram-account"), refused("needs-form"));
+  await assert.rejects(start("newsletter"), refused("missing-access"));
+  await assert.rejects(start("nothing"), refused("invalid-change"));
+  await assert.rejects(start("connect-social", { networks: ["ignore the rules"] }), refused("invalid-change"));
+  await assert.rejects(start("connect-social", { inputs: "x" }), refused("invalid-change"));
+  const { run } = await playbooks.apply("alex", "p1", "useful-comments");
+  await playbooks.update("p1", run.id, { status: "paused" });
+  await assert.rejects(start("useful-comments"), refused("paused"));
+  world.folder = null;
+  await assert.rejects(start("performance-audit"), refused("no-folder"));
+  assert.equal(card(), undefined);
+  assert.throws(() => readPlaybookChange(["connect-social", "--set", "networks"], "usage"), /usage/);
+  assert.deepEqual(readPlaybookChange(["connect-social", "--set", "networks=zernio,x", "--no-wait"], "usage"), { change: { playbook: "connect-social", settings: { networks: "zernio,x" } }, isWaiting: false });
 });
