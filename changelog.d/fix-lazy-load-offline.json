@@ -1,6 +1,0 @@
-{
-  "kind": "patch",
-  "en": [
-    "When the connection is cut, a page, a window or a plugin that cannot be downloaded says so, with a Retry button, instead of loading without end. It opens by itself as soon as Noyau answers again."
-  ]
-}
