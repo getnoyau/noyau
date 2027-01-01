@@ -358,7 +358,7 @@ export function screenControlRoutes({ isCreatingKey = () => false, sendGuard = n
   }));
 
   // The agent is done with the screen.
-  router.delete("/api/sessions/:id/screen", handle("agent", async ({ sessionId }) => ({ closed: await screenControl.release(sessionId) })));
+  router.delete("/api/sessions/:id/screen", handle("agent", ({ request, sessionId }) => screenControl.release(sessionId, { isKeeping: request.query.keep === "1" })));
 
   router.post("/api/sessions/:id/screen/action", handle(null, async ({ request, actor, sessionId }) => {
     const profileId = store.get(sessionId)?.profileId || primaryProfileId;

@@ -50,7 +50,9 @@ const USAGE = `Usage: node scripts/noyau-screen.mjs <command>
                            Supervised mode: the founder approves the steps once, then each action shows for 3 s.
                            --summary: the goal in one short line, shown first on the card as your summary; the full
                            plan opens with Show more
-  done ["<what you did and saw>"] [--failed]   you are finished with the screen (always run it at the end; the summary is the task's result)
+  done ["<what you did and saw>"] [--failed] [--keep]
+                           you are finished with the screen (always run it at the end; the summary is the task's result).
+                           The pages and app windows you opened are closed; --keep leaves them for the person
 An action refused with "taken over" means the user has the screen: stop and wait for their message.`;
 const DEFAULT_ASK_MINUTES = 30;
 
@@ -167,7 +169,7 @@ async function main([command, ...rest]) {
       process.exitCode = { approved: 0, timeout: 2 }[outcome.status] ?? 3;
       return undefined;
     }
-    case "done": return print(await screen.done(rest.filter((word) => word !== "--failed").join(" "), rest.includes("--failed")));
+    case "done": return print(await screen.done(rest.filter((word) => word !== "--failed" && word !== "--keep").join(" "), rest.includes("--failed"), rest.includes("--keep")));
     default: throw new Error(`Unknown command "${command}".\n${USAGE}`);
   }
 }

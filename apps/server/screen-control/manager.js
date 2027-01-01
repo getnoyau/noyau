@@ -4,6 +4,8 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { AdminAudit } from "../admin-audit.js";
 import { pickDriver, UNAVAILABLE, DRIVERS } from "./drivers.js";
+import { AgentWindows, canSweep, isForgotten } from "./agent-windows.js";
+import { Tidy } from "./tidy.js";
 import { MODES, PLAN_NEEDED, ScreenSession } from "./session.js";
 import { memoryPauses, OFF_MESSAGE, pausedMessage } from "./pause.js";
 import { UNATTENDED, isGrantValid, memoryGrants, newDefaultGrant, newGrant, validDefaultGrant } from "./unattended.js";
@@ -15,6 +17,9 @@ const TAKEN_RELEASE_MS = 15 * 60_000;
 // How long what a person left is still told to an agent whose screen was closed meanwhile.
 const HAND_BACK_KEPT_MS = 30 * 60_000;
 const SWEEP_INTERVAL_MS = 10_000;
+// How often Noyau tries again to close what a gone agent left.
+const TIDY_RETRY_MS = 5 * 60_000;
+const TIDY = "noyau-tidy";
 // How long an approved plan waits for a screen that another agent has; each try starts it again.
 const PLAN_KEPT_MS = 15 * 60_000;
 // Tries do not move this one, counted from the approval or from the loss of the screen: hours later, the person no longer
@@ -43,9 +48,10 @@ export class ScreenControl {
   // agent may ask for it (an agent the owner stopped may not).
   // getDefaultGrant, setDefaultGrant(grant): "Full autonomy" as the default mode; isCovered(sessionId): the default may reach this agent.
   // forgetModes(sessionIds): these agents have no mode of their own any more.
-  constructor({ dataDir, isEnabled, isMasterOn = () => true, canRequest = () => true, pauses = memoryPauses(), grants = memoryGrants(), onStopped = () => {}, chromeHolder = () => null, openPage = null, pick = pickDriver, nameOf = () => "", getMode = null, saveMode = () => {}, forgetModes = async () => {}, getDefaultMode = () => null, getDefaultGrant = () => null, setDefaultGrant = async () => {}, isCovered = () => false, setupNeed = null, onKept = null, onActionStopped = () => {}, now = () => Date.now(), presenceCheckMs = PRESENCE_CHECK_MS, probeTimeoutMs = PROBE_TIMEOUT_MS }) {
+  constructor({ dataDir, isEnabled, isMasterOn = () => true, canRequest = () => true, pauses = memoryPauses(), grants = memoryGrants(), onStopped = () => {}, chromeHolder = () => null, openPage = null, pick = pickDriver, nameOf = () => "", getMode = null, saveMode = () => {}, forgetModes = async () => {}, getDefaultMode = () => null, getDefaultGrant = () => null, setDefaultGrant = async () => {}, isCovered = () => false, setupNeed = null, onKept = null, onActionStopped = () => {}, now = () => Date.now(), presenceCheckMs = PRESENCE_CHECK_MS, probeTimeoutMs = PROBE_TIMEOUT_MS, isAgentGone = () => false, tidyPacing = {} }) {
     Object.assign(this, { root: path.join(dataDir, "screen-control"), isEnabled, isMasterOn, canRequest, pauses, grants, onStopped, chromeHolder, openPage, pick, nameOf, saveMode, forgetModes, getDefaultMode, getDefaultGrant, setDefaultGrant, isCovered, setupNeed, now, presenceCheckMs, probeTimeoutMs, onKept, onActionStopped });
     this.alerted = new Set();
+    Object.assign(this, { isAgentGone, tidyPacing, tidiedAtMs: -Infinity, ledger: new AgentWindows({ file: path.join(this.root, "windows.json"), now }) });
     // Agents whose old summary is getting its date now.
     this.dating = new Set();
     // Pauses the disk refused: they hold in memory, and the person is told until they are saved.
@@ -572,6 +578,7 @@ export class ScreenControl {
     const left = this.unread.get(sessionId);
     this.unread.delete(sessionId);
     if (left && this.now() - left.handBack.atMs < HAND_BACK_KEPT_MS) Object.assign(session, left);
+    session.tidy = new Tidy({ ledger: this.ledger, session, ...this.tidyPacing });
     this.sessions.set(sessionId, session);
     session.showBanner(this.nameOf(sessionId) || "");
     return session;
@@ -618,9 +625,44 @@ export class ScreenControl {
   }
 
   // The agent finished. A screen the user took back stays theirs: closing must not be a way around it.
-  async release(sessionId) {
-    if (this.get(sessionId)?.controller === "user") return false;
-    return this.close(sessionId);
+  async release(sessionId, { isKeeping = false } = {}) {
+    const session = this.get(sessionId);
+    if (session?.controller === "user") return { closed: false };
+    const note = session ? await session.tidyUp({ isKeeping }) : "";
+    // Taken while tidying: the screen stays the person's.
+    if (this.get(sessionId)?.controller === "user") return { closed: false };
+    return { closed: await this.close(sessionId), ...(note ? { note } : {}) };
+  }
+
+  // What an agent that is gone, or quiet for an hour, left open: closed only on a free screen with nobody at the computer.
+  async tidyForgotten() {
+    if (this.opening || this.sessions.size || this.now() - this.tidiedAtMs < TIDY_RETRY_MS || !this.isMasterOn()) return;
+    const facts = { isAgentGone: this.isAgentGone, lastActiveAt: () => null, now: this.now() };
+    const entries = (await this.ledger.load()).filter((entry) => !entry.isTried && isForgotten(entry, facts) && !this.isPaused(entry.agentId));
+    if (!entries.length || this.opening || this.sessions.size || this.chromeHolder()) return;
+    this.tidiedAtMs = this.now();
+    this.opening = { sessionId: TIDY, promise: this.tidyWith(entries).finally(() => { this.opening = null; }) };
+    await this.opening.promise;
+  }
+
+  async tidyWith(entries) {
+    const { driver } = this.pick();
+    if (!driver) return;
+    const session = this.newSession(TIDY, driver, { isLogged: () => false });
+    try {
+      // A driver that cannot tell how long the person has been away leaves everything open.
+      if (!driver.personIdleMs) return;
+      await session.start();
+      if (!canSweep({ isScreenHeld: false, personIdleMs: await driver.personIdleMs() })) return;
+      const turn = session.turn;
+      const check = () => { if (session.turn !== turn || session.controller !== "agent") throw new Error("The person took the screen."); };
+      session.showBanner("Noyau");
+      await new Tidy({ ledger: this.ledger, session, ...this.tidyPacing }).close(entries, check);
+      // Tried once: what stays is not worth taking the front window again.
+      for (const entry of entries) await this.ledger.update(entry.id, { isTried: true });
+    } finally {
+      await session.close();
+    }
   }
 
   async purge(sessionId) {
@@ -632,6 +674,7 @@ export class ScreenControl {
   }
 
   sweep() {
+    void this.tidyForgotten().catch((error) => console.warn(`[screen-control] tidy of what agents left: ${error.message}`));
     for (const id of this.unsaved) void this.pause(id, this.pauses.get(id));
     // Also when the permission itself was taken back: given again later, it must not bring this mode with it.
     const warn = (error) => console.warn(`[screen-control] end of full autonomy not saved: ${error.message}`);

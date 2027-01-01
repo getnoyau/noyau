@@ -18,6 +18,8 @@ import { CANCEL_POWER, focusToCancel, isCancel, isPowerChord, isPowerDialog } fr
 import { POWER_STILL_OPEN, PowerGuard } from "./power-guard.js";
 import { StopWindow } from "./stop-window.js";
 import { TaskApproval } from "./task-approval.js";
+import { BROWSERS } from "./tidy.js";
+import { leftOpenNote } from "./agent-windows.js";
 import { UNATTENDED, bannerName, isWaived } from "./unattended.js";
 import { AGENT_MAX_WIDTH_PX, scaledSize, toScreenPoint, toScreenRegion, toViewBox, windowAt } from "./scale.js";
 import { httpError } from "../http-error.js";
@@ -88,7 +90,6 @@ const PARTIAL_TRIES = 2;
 const LAST_ACTION_MS = 2000;
 // What the agent said it was about to do explains the action that follows, not one half an hour later.
 const NOTE_KEPT_MS = 5 * 60_000;
-const BROWSERS = /chrom|firefox|msedge|microsoft.edge|brave|opera|vivaldi|safari/i;
 export const PLAN_NEEDED = "Supervised mode: show your plan first. Run noyau-screen plan \"1. first step\" \"2. second step\" (or noyau-browser confirm plan \"...\"), wait for the founder's approval, then act. In Autonomous mode there is no plan to approve.";
 
 // What a driver does not name is as on Linux and Windows.
@@ -175,6 +176,8 @@ export class ScreenSession {
     this.queue = Promise.resolve();
     this.frameTimer = null;
     this.isClosed = false;
+    // Set by the manager: what this agent opened, and closes when it is done (tidy.js).
+    this.tidy = null;
   }
 
   async start() {
@@ -335,10 +338,28 @@ export class ScreenSession {
     if (controller === "agent") {
       this.graceUntilMs = this.now() + HAND_BACK_GRACE_MS;
       if (this.ask) this.settleAsk("done", { note: String(note || "").trim().slice(0, MAX_NOTE_CHARS) });
+      if (isChange) this.noted("answered");
     }
     if (isChange && takenBy !== "ask") this.logStep("user", controller === "user" ? "take-back" : "give-back", controller === "user" ? { by: takenBy } : {});
     else this.broadcast("state", this.state());
     return this.state();
+  }
+
+  // The ledger is a help to tidy: it never fails or delays the refusal of an action.
+  noted(what, ...args) {
+    return Promise.resolve(this.tidy?.[what](...args)).catch((error) => console.warn(`[screen-control] tidy ${what} of ${this.sessionId}: ${error.message}`));
+  }
+
+  // At `done`: closes what this agent opened, or keeps it. -> the sentence about what stays open, "" when nothing does by doubt.
+  async tidyUp({ isKeeping = false } = {}) {
+    if (!this.tidy || this.isClosed || this.controller !== "agent") return "";
+    await this.queue;
+    if (isKeeping) { await this.noted("keep"); return ""; }
+    if (this.mode === "supervised" && !this.planApproved) return leftOpenNote((await this.tidy.mine()).map(() => "unseen"));
+    const turn = this.turn;
+    const check = () => { if (this.turn !== turn || this.isClosed) throw httpError(TAKEN_OVER, 409); };
+    const reasons = await this.tidy.close(await this.tidy.mine(), check).catch((error) => { console.warn(`[screen-control] tidy of ${this.sessionId}: ${error.message}`); return null; });
+    return leftOpenNote(reasons || (await this.tidy.mine()).map(() => "unseen"));
   }
 
   logStep(actor, action, detail = {}) {
@@ -624,7 +645,11 @@ export class ScreenSession {
         check();
         if (actor === "agent" && MUTATING.has(action?.type)) this.isUnseen = true;
         running.isStarted = true;
+        const navigates = actor === "agent" && (action?.type === "click" || (action?.type === "press" && action.key === "Enter"));
+        const from = navigates ? await this.noted("entryInFront") : null;
         const detail = await this.perform(actor, action || {}, check, { ...verdict, recheck });
+        if (from) await this.noted("followed", from, action);
+        if (actor === "agent" && action?.type === "type") await this.noted("typed");
         const effect = actor === "agent" && NO_EFFECT[action?.type] && !action.skipsEffect ? await this.effectOf(action.type, check) : null;
         check();
         if (detail.silent) return { done: true };
@@ -834,12 +859,21 @@ export class ScreenSession {
       // A browser the person names, else the one this computer uses.
       const browser = action.browser ? await this.allowedApp(action.browser) : null;
       if (browser && !BROWSERS.test(`${browser.name} ${browser.bundleId}`)) throw httpError(`${browser.name} is not a web browser.`, 400);
-      const site = await this.openPage(String(action.url || ""), browser, { isNewWindow: action.isNewWindow === true });
+      // Noyau's own windows beside a page are closed by the flow that opens them.
+      const isOwn = !action.isNewWindow && !action.skipsEffect;
+      const url = String(action.url || "");
+      if (isOwn && !browser && await this.noted("goBack", url, check)) return { action: "open", fields: { site: new URL(url).origin } };
+      const before = isOwn ? await this.noted("front") : null;
+      const site = await this.openPage(url, browser, { isNewWindow: action.isNewWindow === true });
+      if (isOwn) await this.noted("opened", url, before);
       return { action: "open", fields: { site }, ...(this.driver.id === "windows" ? { result: { hint: OPEN_UNCHECKED } } : {}) };
     }
     if (actor === "agent" && type === "open-app") {
       const app = await this.allowedApp(action.name);
+      const before = new Set((await this.driver.windows?.() || []).map((window) => window.id));
+      const wasRunning = await this.driver.isAppRunning?.(app).catch(() => undefined);
       await this.driver.openApp(app);
+      await this.noted("openedApp", app, before, wasRunning);
       return { action: "open-app", fields: { title: app.name.slice(0, MAX_LOGGED_CHARS) } };
     }
     // The remote view lost focus mid-shortcut: releaseAll runs after every action.
@@ -1049,6 +1083,7 @@ export class ScreenSession {
         check();
         await this.driver.type(String(value), async () => check());
         this.logStep("agent", "fill-secret", note ? { note } : {});
+        await this.noted("typed");
         this.logUnasked();
       } finally {
         await this.driver.releaseAll().catch(() => {});
@@ -1221,6 +1256,7 @@ export class ScreenSession {
   requestUser(reason) {
     if (this.controller === "user" && !this.ask) throw this.refuseTaken();
     const ask = this.asks.request(reason);
+    void this.noted("asked");
     this.setController("user", { takenBy: "ask" });
     this.logStep("agent", "ask", { note: ask.reason });
     return this.askView();

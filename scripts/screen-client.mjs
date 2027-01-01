@@ -102,9 +102,9 @@ export function screenClient(env = process.env, fetchImpl = fetch) {
       await call(`/confirm/${asked.id}`, { method: "DELETE" }).catch(() => {});
       return { id: asked.id, status: "timeout" };
     },
-    done: async (summary = "", failed = false) => {
+    done: async (summary = "", failed = false, isKeeping = false) => {
       if (summary) await call("/result", { method: "POST", body: { summary, failed } }).catch(() => {});
-      return call("", { method: "DELETE" });
+      return call(isKeeping ? "?keep=1" : "", { method: "DELETE" });
     },
   };
 }

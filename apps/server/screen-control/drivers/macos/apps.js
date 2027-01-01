@@ -81,6 +81,12 @@ export async function findApps(name, { roots = ROOTS, value = plistValue, shown 
   return Promise.all(matches.map(async ({ names, executable, ...app }) => ({ ...app, aliases: names.filter(Boolean), isScript: await isScript(app.path, executable) })));
 }
 
+// undefined is never returned: a lookup that fails throws, and the caller then quits nothing.
+export async function isAppRunning(app) {
+  const { stdout } = await run("/usr/bin/lsappinfo", ["info", "-only", "pid", "-app", app.bundleId]);
+  return stdout.includes("pid");
+}
+
 export async function openApp(app, url = null) {
   await run("/usr/bin/open", url ? ["-a", app.path, url] : [app.path]);
 }

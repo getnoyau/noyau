@@ -1165,6 +1165,7 @@ const screenControl = new ScreenControl({
   forgetModes: (sessionIds) => { const gone = new Set(sessionIds.flatMap(agentNames)); return featureStore.set("computerControlModes", Object.fromEntries(Object.entries(featureStore.get("computerControlModes") || {}).filter(([id]) => !gone.has(id)))); },
   saveMode: (sessionId, mode) => featureStore.set("computerControlModes", { ...(featureStore.get("computerControlModes") || {}), [sessionId]: mode }),
   chromeHolder: () => chromeLock.status(null).holder,
+  isAgentGone: (sessionId) => { const entry = store.get(sessionId); return !entry || Boolean(entry.archived) || agentStop.isHeld(sessionId); },
   nameOf: (sessionId) => store.get(sessionId)?.name,
   openPage: async (sessionId, address, browser = null, { isNewWindow = false } = {}) => {
     const url = missionBrowserUrl(address, [port, httpsPort].filter(Boolean));

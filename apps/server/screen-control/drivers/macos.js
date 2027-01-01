@@ -6,7 +6,7 @@
 import os from "node:os";
 import fs from "node:fs";
 import { parseCombo } from "../keys.js";
-import { findApps, openApp } from "./macos/apps.js";
+import { findApps, isAppRunning, openApp } from "./macos/apps.js";
 import { restartHelper, connectHelper, isMacScreenOff, isMacTooOld, isTestHelper, isInstalled } from "./macos/app.js";
 import { HelperClient } from "./macos/helper-client.js";
 import { CAFFEINATE, displayAwake } from "./macos/awake.js";
@@ -122,6 +122,8 @@ export function macosDriver({ env = process.env, command = null, args = [], isDo
     keepsOwnTerminalsOff: true,
     findApps,
     openApp,
+    isAppRunning,
+    personIdleMs: async () => (await result("idle")).ms,
 
     // On the screen itself: { name } while that agent controls it, null to take it down. Never throws.
     banner(info) {
@@ -231,7 +233,7 @@ export function macosDriver({ env = process.env, command = null, args = [], isDo
     readPage: () => result("readPage"),
     // The whole web page in front, line by line. A helper that cannot say it leaves a gap: the person is asked.
     readDocument: () => result("document")
-      .then((page) => (isDocumentReaderProven ? page : { ...page, hasGap: true }))
+      .then((page) => (isDocumentReaderProven ? page : { ...page, isReadGapped: page.hasGap === true, hasGap: true }))
       .catch(() => ({ note: "The screen helper could not read this page: use screenshots.", hasGap: true })),
     // Only for a window that Noyau opened itself.
     closeWindow: (id) => result("closeWindow", { window: id }),
