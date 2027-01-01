@@ -115,6 +115,19 @@ test('sent message appears immediately in discussion and triggers scroll', async
   await expect(bubble).toContainText(/En file/);
 });
 
+// Codex has no shortcut to push a message: sending now cuts the turn that runs.
+for (const [state, offered] of [['working', 1], ['available', 0]]) {
+  test(`Codex ${state}: a message just sent ${offered ? 'can be sent now, ahead of the other turn' : 'is the one it starts on, nothing offers to cut it'}`, async ({ page }) => {
+    await page.addInitScript((status) => { window.fixtureAssistant = 'codex'; window.fixtureStatus = status; }, state);
+    await page.goto('/e2e/agent-conversation.html');
+    await page.getByLabel('Message à l’agent').fill('Reprends le logo arrondi');
+    await page.getByRole('button', { name: /Envoyer/ }).click();
+    const bubble = page.locator('.agent-chat-message.user.pending');
+    await expect(bubble.locator('.agent-chat-queue-cancel')).toBeVisible();
+    await expect(bubble.locator('.agent-chat-send-now-btn')).toHaveCount(offered);
+  });
+}
+
 test('requests stay pending without replies and assistant questions stay individually open',async({page})=>{
  await page.setViewportSize({width:1440,height:900});
  await page.addInitScript(()=>{window.fixtureMessages=Array.from({length:5},(_,i)=>({direction:'in',kind:'founder',text:`Demande ${i+1}`,at:1700000000000+i}));});
