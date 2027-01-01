@@ -7,8 +7,9 @@ Finished work reaches `main` in one batch and one test run, without a manual reb
 ## For a branch
 
 1. Leave `package.json`, `package-lock.json` and `apps/site/changelog.mjs` alone. Add a fragment: `node scripts/changelog-fragments.mjs new --kind patch|minor|major "What changes for users."` (`changelog.d/README.md`).
-2. `npm test` and `npm run build` green, push, and send the SHA to the integrator, who proves the batch (below). It lands with the rest of the wave; do not ask for a run of its own.
-3. Merged: your commits are on main under new SHAs and the remote branch is deleted; start the next work from `origin/main`. Ejected: you get the reason; fix, push, ask to be queued again.
+2. Run the specs of the area you touched, in a light run: `node scripts/domain-specs.mjs` lists them from your diff and prints the command. The red proof of the 0.398.0 batch cost about 50 minutes for a failure that these specs show in under three.
+3. `npm test` and `npm run build` green, push, and send the SHA to the integrator, who proves the batch (below). Name the area specs you ran and their result. It lands with the rest of the wave; do not ask for a run of its own.
+4. Merged: your commits are on main under new SHAs and the remote branch is deleted; start the next work from `origin/main`. Ejected: you get the reason; fix, push, ask to be queued again.
 
 A branch older than the queue, which bumped the version itself, needs no change: its version is ignored and its English notes become the fragment.
 
@@ -86,4 +87,4 @@ A branch or release merged without the queue must not put a new entry above the 
 - Config: the file of the automatic suites (`docs/auto-suites.md`, Setup), plus the optional `catalogKey`.
 - Here, `~/.local/state/noyau-merge-queue/`: `queue/`, `repo/`, `export/`, `history.jsonl` (minutes from queue to main, branches queued without proof). `NOYAU_MERGE_QUEUE_STATE` points elsewhere.
 - CI machine, `~/noyau-merge-queue/`: `repo.git`, `work/` (node_modules kept, and `.cache`: the site's preview images, named after everything they draw, deleted after a week without use; the nightly run draws them all again), `runs/<date>-<sha>/` (logs, last 40), `proofs/`. The scripts are copied there on each run.
-- Code: `scripts/merge-queue.mjs` (commands), `merge-queue-batch.mjs` (batch), `merge-queue-git.mjs` (replay), `merge-gate.mjs` (CI machine), `branch-proof.mjs` (proof), `changelog-fragments.mjs`.
+- Code: `scripts/merge-queue.mjs` (commands), `merge-queue-batch.mjs` (batch), `merge-queue-git.mjs` (replay), `merge-gate.mjs` (CI machine), `branch-proof.mjs` (proof), `changelog-fragments.mjs`, `domain-specs.mjs` (specs of an area).

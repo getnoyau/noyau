@@ -27,7 +27,7 @@ export const BUILD_ONLY_FILES = [/^vite\.config\.js$/];
 // No spec of the app reads these. Not listed, on purpose: data read without an import (translations, playbooks, icons).
 export const INERT_FILES = [
   /^(\.claude|\.githooks|\.github|changelog\.d|evals|infra|apps\/site|scripts\/perf|scripts\/test-vm)\//, /^docs\/.+\.md$/, /^[A-Z_]+\.md$/, /^(apps|packages|scripts|test)\/.+\.test\.(c|m)?jsx?$/,
-  /^scripts\/(affected-specs|branch-proof|changelog-fragments|machine-lock|machine-line|merge-gate|merge-queue(-batch|-git)?|suites(-queue|-runner|-vm)?|tied-process)\.mjs$/,
+  /^scripts\/(affected-specs|branch-proof|changelog-fragments|domain-specs|machine-lock|machine-line|merge-gate|merge-queue(-batch|-git)?|suites(-queue|-runner|-vm)?|tied-process)\.mjs$/,
 ];
 const PACKAGE_FILES = /^package(-lock)?\.json$/;
 const UNIT_TEST = /\.test\.(c|m)?jsx?$/;
