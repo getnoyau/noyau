@@ -1,6 +1,0 @@
-{
-  "kind": "patch",
-  "en": [
-    "Noyau opens faster: the part that runs plugin pages is now downloaded only when your account has a plugin."
-  ]
-}
