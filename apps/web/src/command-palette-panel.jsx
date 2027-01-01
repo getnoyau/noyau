@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { newMenuGroups } from "./new-menu.jsx";
 import { AppIcon } from "./app-icon.jsx";
 import { tr, LOCALE } from "./i18n.js";
@@ -32,6 +32,7 @@ export default function CommandPalettePanel({ open, setOpen, aiMode, setAiMode, 
   const pluginNav = usePluginNav();
   const input = useRef(null);
   const list = useRef(null);
+  const focused = useRef(null);
   const inbox = useInbox(api, { interval: 8000, enabled: open });
   const [scriptsTick, setScriptsTick] = useState(0);
   useEffect(() => { if (open) setScriptsTick((value) => value + 1); }, [open]);
@@ -106,7 +107,7 @@ export default function CommandPalettePanel({ open, setOpen, aiMode, setAiMode, 
     if (newMode) return newRows.filter((row) => !words.length || match(`${row.title} ${row.detail}`));
     const inboxRows = inbox.filter((item) => !words.length || match(`${item.name} ${askText(item)} ${projectName(item.projectId)}`));
     for (const item of inboxRows.slice(0, words.length ? 5 : 30)) out.push({ section: tr("inbox.needsYou"), key: `inbox-${itemKey(item)}`, icon: AGENT_ASKS[item.kind].icon, title: item.name, sessionId: item.sessionId, inboxItem: item, project: projectOf(item.projectId), badge: tr(AGENT_ASKS[item.kind].label), kind: item.kind, detail: askText(item), at: item.at, run: () => { onOpenAgent(item.sessionId); close(); } });
-    const agentRow = (session, section) => ({ section, key: `${section}-${session.id}`, icon: "robot", project: projectOf(session.projectId), title: session.name, detail: [session.project?.name, tr(session.agentStatus?.label || "")].filter(Boolean).join(" · "), run: () => { onOpenAgent(session.id); close(); } });
+    const agentRow = (session, section) => ({ sessionId: session.id, section, key: `${section}-${session.id}`, icon: "robot", project: projectOf(session.projectId), title: session.name, detail: [session.project?.name, tr(session.agentStatus?.label || "")].filter(Boolean).join(" · "), run: () => { onOpenAgent(session.id); close(); } });
     const toggleFullscreen = () => { if (document.fullscreenElement) document.exitFullscreen?.(); else document.documentElement.requestFullscreen?.().catch?.(() => {}); };
     const actions = [
       [tr("command.new"), "plus", () => { setNewMode(true); setQuery(""); setCursor(0); }, { keep: true, detail: tr("command.agentTeamPlaybookAutomationSkill") }],
@@ -161,6 +162,15 @@ export default function CommandPalettePanel({ open, setOpen, aiMode, setAiMode, 
 
   useEffect(() => { setCursor(0); }, [text]);
   useEffect(() => { list.current?.querySelector(".palette-row.active")?.scrollIntoView({ block: "nearest" }); }, [cursor]);
+  // A row that moves to another section or goes away is a new button: without this, the keyboard falls back to the page behind.
+  useLayoutEffect(() => {
+    if (!open) { focused.current = null; return; }
+    const lost = focused.current;
+    if (!lost || lost.element.isConnected || document.activeElement !== document.body) return;
+    const moved = rows.findIndex((row) => row.key === lost.row.key || (row.sessionId && row.sessionId === lost.row.sessionId));
+    const buttons = list.current?.querySelectorAll(".palette-row") || [];
+    (buttons[moved >= 0 ? moved : Math.min(lost.index, rows.length - 1)] || input.current)?.focus({ preventScroll: moved < 0 });
+  }, [open, rows]);
   if (!open) return null;
   const onKeyDown = (event) => {
     if (event.key === "Escape") { event.preventDefault(); if (newMode) { setNewMode(false); setQuery(""); } else setOpen(false); }
@@ -203,7 +213,7 @@ export default function CommandPalettePanel({ open, setOpen, aiMode, setAiMode, 
             return (
               <React.Fragment key={row.key}>
                 {head && <h3>{head}</h3>}
-                <button type="button" role="option" aria-selected={index === cursor} className={`palette-row${index === cursor ? " active" : ""}${row.kind ? ` kind-${row.kind}` : ""}`} onMouseMove={() => setCursor(index)} onClick={() => { if (text.length >= 2) setRecentSearches(saveRecentSearch(text)); row.run(); }}>
+                <button type="button" role="option" aria-selected={index === cursor} className={`palette-row${index === cursor ? " active" : ""}${row.kind ? ` kind-${row.kind}` : ""}`} onFocus={(event) => { focused.current = { element: event.target, row, index }; }} onMouseMove={() => setCursor(index)} onClick={() => { if (text.length >= 2) setRecentSearches(saveRecentSearch(text)); row.run(); }}>
                   {row.project && renderProjectIcon ? <span className="palette-project">{renderProjectIcon(row.project)}</span> : <AppIcon name={row.icon} size={16}/>}
                   <span><strong><span className="palette-title">{row.title}</span>{row.badge && <em>{row.badge}</em>}</strong>{(row.detail || row.badge) && <small>{row.badge && <em className="palette-badge-line">{row.badge}</em>}{row.detail}</small>}</span>
                   <span className="palette-row-end">

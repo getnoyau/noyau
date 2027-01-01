@@ -1,0 +1,6 @@
+{
+  "kind": "patch",
+  "en": [
+    "In the command palette, the keyboard stays on the same agent when its row moves to another section, and goes to the next row when it goes away."
+  ]
+}
