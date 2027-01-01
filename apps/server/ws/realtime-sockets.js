@@ -10,8 +10,9 @@ import { NATIVE_ORIGINS } from "../native-websocket.js";
 import { HOURLY, logEvent, logSwallowed, swallow } from "../observability.js";
 import { parsePanePrompt } from "../pane-prompt.js";
 import { SessionChangeHub } from "../session-change-hub.js";
+import { sendNow } from "../sessions/send-now.js";
 import { sameWebSocketOrigin } from "../security.js";
-import { sendNowPlan, stillInInput, unstickPlan } from "../submit-confirm.js";
+import { stillInInput, unstickPlan } from "../submit-confirm.js";
 import { STEER_SETTLE_MS, steerKeys } from "../tmux-commands.js";
 import { leftOpensMenu } from "../terminal-overlay.js";
 import { TerminalScroller } from "../terminal-scroll.js";
@@ -42,7 +43,6 @@ const SNAPSHOT_PROMPT_CHARS = 400;
 const PASTE_LONG_THRESHOLD_CHARS = 200;
 const PASTE_LONG_DELAY_MS = 600;
 const PASTE_SHORT_DELAY_MS = 350;
-const ESCAPE_SETTLE_DELAY_MS = 900;
 const MIN_COLS = 20;
 const MAX_COLS = 300;
 const DEFAULT_COLS = 100;
@@ -461,7 +461,44 @@ export function createRealtimeSockets({
         return leftOpensMenu(await tmux.captureVisible(request.sessionId), assistant);
       };
 
+      // No shortcut to push a message (Codex, registry engines): the running turn is cut only when it is another one's.
+      const pushNow = (data) => tmux.withSubmitLock(request.sessionId, async () => {
+        const id = request.sessionId;
+        const assistant = store.get(id)?.assistant;
+        let check = null;
+        const decision = await sendNow({
+          assistant,
+          text: data,
+          capture: async () => { tmux.invalidateReads(["capture-pane", "-t", id]); return String(await tmux.captureVisible(id).catch(() => "") || ""); },
+          hasArrived: () => messageOutbox.hasArrived(id, data).catch(() => null),
+          hasRepliedSince: (sinceMs) => messageOutbox.hasWorkedSince(id, sinceMs),
+          isSpent: () => messageOutbox.isSpent(id, data),
+          onIdle: async () => { if (store.get(id)?.agentState === "working") await setAgentState(id, "available"); },
+          press: async (key) => { await leaveMobileCopyMode(); await tmux.run(["send-keys", "-t", id, key]); },
+          type: async () => {
+            sendLedger.start(id, data);
+            await leaveMobileCopyMode();
+            for (const args of batchTmuxCommands(submitTextCommands(id, assistant, data))) await tmux.run(args);
+            await wait(data.length > PASTE_LONG_THRESHOLD_CHARS ? PASTE_LONG_DELAY_MS : PASTE_SHORT_DELAY_MS);
+          },
+          enter: async () => {
+            const startedAt = Date.now();
+            messageOutbox.touch(id, data);
+            inputGate.typed(id, false);
+            await setAgentState(id, "working");
+            await leaveMobileCopyMode();
+            await tmux.run(["send-keys", "-t", id, "C-m"]);
+            check = await tmux.confirmSubmit(id, data, { startedAt });
+          },
+        });
+        if (check && !check.confirmed && (check.retries || check.blocked)) reply({ type: "submit-unconfirmed", text: data.slice(0, PREVIEW_TEXT_CHARS) });
+        return decision;
+      });
+
       for (const message of batch) {
+        // What a forced send did, for the log: never its text.
+        let decision = "push";
+        let isTouched = false;
         // Numbered typing: after a disconnect the client replays unacknowledged items; skip already-seen sequences.
         const tracked = typeof message.client === "string"
           && message.client.length <= MAX_CLIENT_ID_CHARS
@@ -537,6 +574,7 @@ export function createRealtimeSockets({
         } else if (message.type === "force-submit" && tmux.holdsPaste?.(request.sessionId, String(message.data || "").trim())) {
           await flush();
           await tmux.withSubmitLock(request.sessionId, () => tmux.settlePaste(request.sessionId));
+          decision = "paste";
           acks.push({ type: "key-ack", key: "force-submit" });
         } else if (
           message.type === "force-submit"
@@ -545,12 +583,19 @@ export function createRealtimeSockets({
           && stillInInput(await tmux.captureVisible(request.sessionId), message.data)
         ) {
           // Unstick: text is already typed in the input box, only Enter was swallowed.
+          decision = "enter";
           lastSubmitText = message.data.slice(0, MAX_INPUT_CHARS);
           submitStartedAt = Date.now();
           commands.push(["send-keys", "-t", request.sessionId, "C-m"]);
           working = true;
           inputGate.typed(request.sessionId, false);
           acks.push({ type: "key-ack", key: "force-submit" });
+        } else if (message.type === "force-submit" && !steerKeys(store.get(request.sessionId)?.assistant)) {
+          const data = typeof message.data === "string" ? message.data.slice(0, MAX_INPUT_CHARS) : "";
+          await flush();
+          decision = data.trim() ? await pushNow(data) : "empty";
+          isTouched = true;
+          acks.push({ type: "key-ack", key: "force-submit", ...(decision === "blocked" ? { blocked: true } : {}) });
         } else if (
           message.type === "force-submit"
           && typeof message.data === "string"
@@ -558,6 +603,7 @@ export function createRealtimeSockets({
           && !await textOnScreen(request.sessionId, message.data)
         ) {
           // "Send now" for a message lost from the CLI (e.g., typed while hibernated): re-send it.
+          decision = "retype";
           const data = message.data.slice(0, MAX_INPUT_CHARS);
           const assistant = store.get(request.sessionId)?.assistant;
           lastSubmitText = data;
@@ -580,24 +626,6 @@ export function createRealtimeSockets({
           // Claude (Ctrl+X Ctrl+S) and Antigravity (Alt+M) have shortcuts to push the queued message without Escape.
           const pushKeys = steerKeys(store.get(request.sessionId)?.assistant);
           commands.push(["send-keys", "-t", request.sessionId, ...pushKeys]);
-          working = true;
-          inputGate.typed(request.sessionId, false);
-          acks.push({ type: "key-ack", key: "force-submit" });
-        } else if (message.type === "force-submit") {
-          commands.push(["send-keys", "-t", request.sessionId, "Escape"]);
-          await flush();
-          await wait(ESCAPE_SETTLE_DELAY_MS);
-          const data = typeof message.data === "string" ? message.data.slice(0, MAX_INPUT_CHARS) : "";
-          const screen = await tmux.captureVisible(request.sessionId).catch(() => null);
-          if (data.trim() && sendNowPlan({ screen, text: data }) === "retype") {
-            lastSubmitText = data;
-            submitStartedAt = Date.now();
-            sendLedger.start(request.sessionId, data);
-            commands.push(...submitTextCommands(request.sessionId, store.get(request.sessionId)?.assistant, data));
-            await flush();
-            await wait(data.length > PASTE_LONG_THRESHOLD_CHARS ? PASTE_LONG_DELAY_MS : PASTE_SHORT_DELAY_MS);
-          }
-          commands.push(["send-keys", "-t", request.sessionId, "C-m"]);
           working = true;
           inputGate.typed(request.sessionId, false);
           acks.push({ type: "key-ack", key: "force-submit" });
@@ -712,7 +740,10 @@ export function createRealtimeSockets({
           acks.push({ type: "key-ack", key: "Enter" });
         }
         const lastAck = acks.at(-1);
-        if (message.type === "force-submit" && lastAck?.key === "force-submit" && !lastAck.blocked) messageOutbox.touch(request.sessionId, message.data);
+        if (message.type === "force-submit" && lastAck?.key === "force-submit") {
+          if (!isTouched && !lastAck.blocked) messageOutbox.touch(request.sessionId, message.data);
+          logEvent("info", "message_forced", { sessionId: request.sessionId, engine: store.get(request.sessionId)?.assistant || null, decision: lastAck.blocked ? "blocked" : decision });
+        }
         if (ack) acks.push(ack);
       }
 

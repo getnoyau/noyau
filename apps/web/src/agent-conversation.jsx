@@ -345,6 +345,7 @@ export function AgentConversation({ session, connected, onLinkLost, isLinkLossSh
       text,
       at: new Date().toISOString(),
       pending: true,
+      isBehindTurn: session.agentStatus?.state === "working",
       createdAt: Date.now(),
       existingCount,
       // Exact text typed into the CLI (delegation wrapper included): "send now" and automatic resend must retype this.

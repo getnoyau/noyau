@@ -318,6 +318,10 @@ export const ConversationFeedItem = React.memo(function ConversationFeedItem({
   }
 
   const isUser = message.direction === "in";
+  // These engines push a message without stopping their turn. The others must be interrupted: only for a message sent
+  // behind another turn, never for the one the agent has just started on.
+  const isPushed = ["antigravity", "claude", "claude-design"].includes(session.assistant);
+  const offersSendNow = message.id === lastPendingId && (forcedIds.has(message.id) || isPushed || (!message.terminalSent && message.isBehindTurn !== false));
   // Another agent wrote this: no account photo exists under its name.
   const fromAgent = isUser && message.kind === "agent" && Boolean(message.from);
   return (
@@ -420,7 +424,7 @@ export const ConversationFeedItem = React.memo(function ConversationFeedItem({
           {message.pending && !message.queuedItem && (
             <span className="agent-chat-queue-actions">
               {/* The CLI pushes its whole queue at once, so only the latest waiting message offers it. */}
-              {message.id === lastPendingId && (!message.terminalSent || ["antigravity", "claude"].includes(session.assistant) || forcedIds.has(message.id)) && (
+              {offersSendNow && (
                 <button type="button" className="agent-chat-send-now-btn" onClick={() => onForceSend(message)} disabled={forcedIds.has(message.id)} title={tr(pendingCount > 1 ? "conversation.sendEveryWaitingMessage" : "conversation.forceImmediateSendAgentNo")} aria-label={tr("conversation.forceImmediateSend")}>
                   <AppIcon name="arrowUp" size={13} />{forcedIds.has(message.id) ? tr("common.sent") : tr("conversation.sendNow")}
                 </button>

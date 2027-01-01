@@ -1,0 +1,6 @@
+{
+  "kind": "patch",
+  "en": [
+    "A message sent to Codex is no longer cut a second after the agent starts on it. \"Send now\" interrupts an agent only when the message waits behind another task, and then the message is always sent, once."
+  ]
+}

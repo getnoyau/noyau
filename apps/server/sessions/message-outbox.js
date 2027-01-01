@@ -200,6 +200,17 @@ export class MessageOutbox {
   /** This server still answers for it. @param {string} sessionId @param {string} text */
   isKept(sessionId, text) { return Boolean(this.#find(sessionId, text)); }
 
+  /**
+   * The conversation holds it: the agent has read it. One no longer kept here was found there earlier.
+   * @param {string} sessionId @param {string} text @returns {Promise<boolean | null>} null: this engine keeps nothing to look into
+   */
+  async hasArrived(sessionId, text) {
+    const item = this.#find(sessionId, text);
+    if (item) return this.#arrived(item, sessionId);
+    const messages = await this.incoming(sessionId);
+    return messages && messages.some((message) => holdsMessage(message.text, text));
+  }
+
   /** Typing it once more could double it. @param {string} sessionId @param {string} text */
   isSpent(sessionId, text) {
     const item = this.#find(sessionId, text);
