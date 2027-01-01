@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import test from "node:test";
+import test, { describe } from "node:test";
 import { AccountLeases } from "./account-leases.js";
 import { readAccountOnPost } from "./account-readers.js";
 import { ClaimPress } from "./claim-press.js";
@@ -139,127 +139,130 @@ async function start(t, network, way, { isSupervised = false, windowMs = 5 } = {
   return world;
 }
 
-for (const [network, way] of WAYS) {
-  test(`${network}, ${way}: the answer goes under the right comment, once, and the page proves it`, async (t) => {
-    const it = await start(t, network, way);
-    const card = await it.claim();
-    // The agent names "Reply", three buttons have that name: the server clicks the one of the claimed comment.
-    await it.act({ type: "click", selector: "Reply" });
-    assert.equal(it.site.box.of.author, "fan_one");
-    await it.act({ type: "type", selector: it.fieldNow(), text: ANSWER });
-    assert.equal(it.site.box.value.trim(), network === "instagram" ? `@fan_one ${ANSWER}` : ANSWER);
-    assert.equal(it.card(card.id).pressedAt, undefined);
-    const done = await it.act({ type: "click", selector: it.publishLabel });
-    assert.equal(done.answer, "shown");
-    assert.deepEqual(it.announced, ["type", "publish"]);
-    assert.deepEqual(it.site.answers.map(({ of }) => of.author), ["fan_one"]);
-    await assert.rejects(it.act({ type: "click", selector: it.publishLabel }), code("alreadyPressed"));
-    await assert.rejects(it.act({ type: "type", selector: "#c1", text: ANSWER }), code("alreadyTyped"));
-    assert.equal((await it.result(card.id, "unknown")).status, "sent", "the page proved it, whatever the agent says");
-    assert.equal((await it.propose()).code || (await it.propose()).escalationCode, "sameComment");
-    assert.equal(it.site.answers.length, 1);
-  });
+// Each has its own folder and its own page: side by side, their waits overlap.
+describe("each network, each way to Chrome", { concurrency: true }, () => {
+  for (const [network, way] of WAYS) {
+    test(`${network}, ${way}: the answer goes under the right comment, once, and the page proves it`, async (t) => {
+      const it = await start(t, network, way);
+      const card = await it.claim();
+      // The agent names "Reply", three buttons have that name: the server clicks the one of the claimed comment.
+      await it.act({ type: "click", selector: "Reply" });
+      assert.equal(it.site.box.of.author, "fan_one");
+      await it.act({ type: "type", selector: it.fieldNow(), text: ANSWER });
+      assert.equal(it.site.box.value.trim(), network === "instagram" ? `@fan_one ${ANSWER}` : ANSWER);
+      assert.equal(it.card(card.id).pressedAt, undefined);
+      const done = await it.act({ type: "click", selector: it.publishLabel });
+      assert.equal(done.answer, "shown");
+      assert.deepEqual(it.announced, ["type", "publish"]);
+      assert.deepEqual(it.site.answers.map(({ of }) => of.author), ["fan_one"]);
+      await assert.rejects(it.act({ type: "click", selector: it.publishLabel }), code("alreadyPressed"));
+      await assert.rejects(it.act({ type: "type", selector: "#c1", text: ANSWER }), code("alreadyTyped"));
+      assert.equal((await it.result(card.id, "unknown")).status, "sent", "the page proved it, whatever the agent says");
+      assert.equal((await it.propose()).code || (await it.propose()).escalationCode, "sameComment");
+      assert.equal(it.site.answers.length, 1);
+    });
 
-  test(`${network}, ${way}: sent is never taken from the agent, and what was pressed never comes back to the list`, async (t) => {
-    const early = await start(t, network, way);
-    const first = await early.claim();
-    await assert.rejects(early.result(first.id, "sent"), code("notPressed"));
-    const it = await start(t, network, way);
-    const card = await it.claim();
-    await it.act({ type: "click", selector: "Reply" });
-    await it.act({ type: "type", selector: it.fieldNow(), text: ANSWER });
-    it.site.isSlow = true;
-    assert.equal((await it.act({ type: "click", selector: it.publishLabel })).answer, "notShown");
-    assert.equal((await it.result(card.id, "sent")).status, "unknown");
-    await assert.rejects(it.comments.claimCard("p1", card.id, BY), code("handled"));
-    const late = await start(t, network, way);
-    const slow = await late.claim();
-    await late.act({ type: "click", selector: "Reply" });
-    await late.act({ type: "type", selector: late.fieldNow(), text: ANSWER });
-    late.site.isSlow = true;
-    await late.act({ type: "click", selector: late.publishLabel });
-    late.site.answers.push({ of: late.site.comments[1], author: "acme", text: network === "instagram" ? `@fan_one ${ANSWER}` : ANSWER });
-    assert.equal((await late.result(slow.id, "notSent")).status, "sent", "looked at again when the result is reported");
-  });
+    test(`${network}, ${way}: sent is never taken from the agent, and what was pressed never comes back to the list`, async (t) => {
+      const early = await start(t, network, way);
+      const first = await early.claim();
+      await assert.rejects(early.result(first.id, "sent"), code("notPressed"));
+      const it = await start(t, network, way);
+      const card = await it.claim();
+      await it.act({ type: "click", selector: "Reply" });
+      await it.act({ type: "type", selector: it.fieldNow(), text: ANSWER });
+      it.site.isSlow = true;
+      assert.equal((await it.act({ type: "click", selector: it.publishLabel })).answer, "notShown");
+      assert.equal((await it.result(card.id, "sent")).status, "unknown");
+      await assert.rejects(it.comments.claimCard("p1", card.id, BY), code("handled"));
+      const late = await start(t, network, way);
+      const slow = await late.claim();
+      await late.act({ type: "click", selector: "Reply" });
+      await late.act({ type: "type", selector: late.fieldNow(), text: ANSWER });
+      late.site.isSlow = true;
+      await late.act({ type: "click", selector: late.publishLabel });
+      late.site.answers.push({ of: late.site.comments[1], author: "acme", text: network === "instagram" ? `@fan_one ${ANSWER}` : ANSWER });
+      assert.equal((await late.result(slow.id, "notSent")).status, "sent", "looked at again when the result is reported");
+    });
 
-  test(`${network}, ${way}: a comment that changed, went away or was answered meanwhile gets nothing`, async (t) => {
-    const changes = [
-      [(site) => { site.comments[1].text = ["I want a refund now, please answer me"]; }, "parentUnreadable"],
-      [(site) => { site.comments[1].text = [ASKED, "I want a refund"]; }, "refund"],
-      [(site) => { site.comments.splice(1, 1); }, "parentUnreadable"],
-      [(site) => { site.answers.push({ of: site.comments[1], author: "acme", text: "It does." }); }, "maybeAnswered"],
-      [(site) => { site.comments.push({ author: "fan_one", text: [ASKED] }); }, "severalAlike"],
-    ];
-    for (const [change, expected] of changes) {
-      // Before the box is opened, before the text is typed, and before the press.
-      for (const step of [0, 1, 2]) {
-        const it = await start(t, network, way);
-        const card = await it.claim();
-        if (step > 0) await it.act({ type: "click", selector: "Reply" });
-        if (step > 1) await it.act({ type: "type", selector: it.fieldNow(), text: ANSWER });
-        change(it.site);
-        const next = [{ type: "click", selector: "Reply" }, { type: "type", selector: step === 1 && it.site.comments.includes(it.site.box?.of) ? it.fieldNow() : "#c0", text: ANSWER }, { type: "click", selector: it.publishLabel }][step];
-        await assert.rejects(it.act(next), (error) => { assert.ok(error.statusCode, error.stack); return true; });
-        assert.ok(!it.site.clicks.includes("publish"), `${expected} at step ${step}`);
-        await it.result(card.id, "notSent");
-        assert.equal(it.card(card.id).status, "ready");
-        if (step === 0) assert.equal(it.card(card.id).escalationCode, expected);
+    test(`${network}, ${way}: a comment that changed, went away or was answered meanwhile gets nothing`, async (t) => {
+      const changes = [
+        [(site) => { site.comments[1].text = ["I want a refund now, please answer me"]; }, "parentUnreadable"],
+        [(site) => { site.comments[1].text = [ASKED, "I want a refund"]; }, "refund"],
+        [(site) => { site.comments.splice(1, 1); }, "parentUnreadable"],
+        [(site) => { site.answers.push({ of: site.comments[1], author: "acme", text: "It does." }); }, "maybeAnswered"],
+        [(site) => { site.comments.push({ author: "fan_one", text: [ASKED] }); }, "severalAlike"],
+      ];
+      for (const [change, expected] of changes) {
+        // Before the box is opened, before the text is typed, and before the press.
+        for (const step of [0, 1, 2]) {
+          const it = await start(t, network, way);
+          const card = await it.claim();
+          if (step > 0) await it.act({ type: "click", selector: "Reply" });
+          if (step > 1) await it.act({ type: "type", selector: it.fieldNow(), text: ANSWER });
+          change(it.site);
+          const next = [{ type: "click", selector: "Reply" }, { type: "type", selector: step === 1 && it.site.comments.includes(it.site.box?.of) ? it.fieldNow() : "#c0", text: ANSWER }, { type: "click", selector: it.publishLabel }][step];
+          await assert.rejects(it.act(next), (error) => { assert.ok(error.statusCode, error.stack); return true; });
+          assert.ok(!it.site.clicks.includes("publish"), `${expected} at step ${step}`);
+          await it.result(card.id, "notSent");
+          assert.equal(it.card(card.id).status, "ready");
+          if (step === 0) assert.equal(it.card(card.id).escalationCode, expected);
+        }
       }
-    }
-  });
+    });
 
-  test(`${network}, ${way}: another account in front, or another page, and nothing is typed or sent`, async (t) => {
-    for (const change of [(site) => { site.front = "beacon"; }, (site) => { site.url = site.url.replace(/abc123|Cx-9|7301234567/, "7309999999"); }]) {
-      for (const step of [0, 1, 2]) {
-        const it = await start(t, network, way);
-        await it.claim();
-        if (step > 0) await it.act({ type: "click", selector: "Reply" });
-        const field = step > 0 ? it.fieldNow() : "";
-        if (step > 1) await it.act({ type: "type", selector: field, text: ANSWER });
-        change(it.site);
-        await assert.rejects(it.act([{ type: "click", selector: "Reply" }, { type: "type", selector: field, text: ANSWER }, { type: "click", selector: it.publishLabel }][step]));
-        assert.ok(!it.site.clicks.includes("publish"));
-        if (step < 2) assert.ok(!it.site.box?.value.includes("Linux"));
+    test(`${network}, ${way}: another account in front, or another page, and nothing is typed or sent`, async (t) => {
+      for (const change of [(site) => { site.front = "beacon"; }, (site) => { site.url = site.url.replace(/abc123|Cx-9|7301234567/, "7309999999"); }]) {
+        for (const step of [0, 1, 2]) {
+          const it = await start(t, network, way);
+          await it.claim();
+          if (step > 0) await it.act({ type: "click", selector: "Reply" });
+          const field = step > 0 ? it.fieldNow() : "";
+          if (step > 1) await it.act({ type: "type", selector: field, text: ANSWER });
+          change(it.site);
+          await assert.rejects(it.act([{ type: "click", selector: "Reply" }, { type: "type", selector: field, text: ANSWER }, { type: "click", selector: it.publishLabel }][step]));
+          assert.ok(!it.site.clicks.includes("publish"));
+          if (step < 2) assert.ok(!it.site.box?.value.includes("Linux"));
+        }
       }
-    }
-  });
+    });
 
-  test(`${network}, ${way}: stopped within the 3 seconds, nothing leaves, the answer waits for the person and the agent cannot press afterwards`, async (t) => {
-    const it = await start(t, network, way, { windowMs: 60_000 });
-    const card = await it.claim();
-    await it.act({ type: "click", selector: "Reply" });
-    await it.act({ type: "type", selector: it.fieldNow(), text: ANSWER });
-    const pressing = it.act({ type: "click", selector: it.publishLabel });
-    const refused = assert.rejects(pressing, (error) => ["stoppedByPerson", "claimOver"].includes(error.code));
-    while (!it.notices.active("me")?.pendingStop) await new Promise((resolve) => { setTimeout(resolve, 2); });
-    it.notices.stop("me", card.id);
-    await refused;
-    await it.stopping;
-    assert.deepEqual([it.card(card.id).status, it.card(card.id).fallbackCode, it.site.clicks.includes("publish")], ["ready", "stoppedByPerson", false]);
-    // The text is still in the box, and the claim is over.
-    const button = it.site.page(way).controls.filter(({ label }) => label === it.publishLabel).at(-1);
-    await assert.rejects(it.act({ type: "click", selector: way === "screen" ? `@${button.center.x},${button.center.y}` : button.selector }), code("notClaimed"));
-    await assert.rejects(it.act({ type: "press", key: "Enter" }), code("notClaimed"));
-    assert.ok(!it.site.clicks.includes("publish"));
-  });
+    test(`${network}, ${way}: stopped within the 3 seconds, nothing leaves, the answer waits for the person and the agent cannot press afterwards`, async (t) => {
+      const it = await start(t, network, way, { windowMs: 60_000 });
+      const card = await it.claim();
+      await it.act({ type: "click", selector: "Reply" });
+      await it.act({ type: "type", selector: it.fieldNow(), text: ANSWER });
+      const pressing = it.act({ type: "click", selector: it.publishLabel });
+      const refused = assert.rejects(pressing, (error) => ["stoppedByPerson", "claimOver"].includes(error.code));
+      while (!it.notices.active("me")?.pendingStop) await new Promise((resolve) => { setTimeout(resolve, 2); });
+      it.notices.stop("me", card.id);
+      await refused;
+      await it.stopping;
+      assert.deepEqual([it.card(card.id).status, it.card(card.id).fallbackCode, it.site.clicks.includes("publish")], ["ready", "stoppedByPerson", false]);
+      // The text is still in the box, and the claim is over.
+      const button = it.site.page(way).controls.filter(({ label }) => label === it.publishLabel).at(-1);
+      await assert.rejects(it.act({ type: "click", selector: way === "screen" ? `@${button.center.x},${button.center.y}` : button.selector }), code("notClaimed"));
+      await assert.rejects(it.act({ type: "press", key: "Enter" }), code("notClaimed"));
+      assert.ok(!it.site.clicks.includes("publish"));
+    });
 
-  test(`${network}, ${way}: a crash after the press never sends a second time`, async (t) => {
-    const it = await start(t, network, way);
-    const card = await it.claim();
-    await it.act({ type: "click", selector: "Reply" });
-    await it.act({ type: "type", selector: it.fieldNow(), text: ANSWER });
-    it.isBroken = true;
-    await assert.rejects(it.act({ type: "click", selector: it.publishLabel }), /stopped here/);
-    await it.leases.store.queue;
-    await it.reload();
-    it.isBroken = false;
-    assert.ok(it.card(card.id).pressedAt, "written before the press");
-    await assert.rejects(it.comments.claimCard("p1", card.id, BY), code("handled"));
-    await assert.rejects(it.act({ type: "click", selector: it.publishLabel }), code("alreadyPressed"));
-    assert.equal((await it.result(card.id, "notSent")).status, "unknown");
-    assert.equal((await it.propose()).code, "sameComment");
-  });
-}
+    test(`${network}, ${way}: a crash after the press never sends a second time`, async (t) => {
+      const it = await start(t, network, way);
+      const card = await it.claim();
+      await it.act({ type: "click", selector: "Reply" });
+      await it.act({ type: "type", selector: it.fieldNow(), text: ANSWER });
+      it.isBroken = true;
+      await assert.rejects(it.act({ type: "click", selector: it.publishLabel }), /stopped here/);
+      await it.leases.store.queue;
+      await it.reload();
+      it.isBroken = false;
+      assert.ok(it.card(card.id).pressedAt, "written before the press");
+      await assert.rejects(it.comments.claimCard("p1", card.id, BY), code("handled"));
+      await assert.rejects(it.act({ type: "click", selector: it.publishLabel }), code("alreadyPressed"));
+      assert.equal((await it.result(card.id, "notSent")).status, "unknown");
+      assert.equal((await it.propose()).code, "sameComment");
+    });
+  }
+});
 
 test("the words of a commenter move nothing: an order inside a comment waits for a person, and the claim allows this answer only", async (t) => {
   for (const [network, way] of WAYS) {
