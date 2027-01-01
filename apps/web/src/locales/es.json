@@ -9,6 +9,8 @@
   "connect.signsInAs": "Entrará como {0}",
   "connect.typeLastDigits": "Escribe las 3 últimas cifras que muestra el teléfono",
   "mobile.codeDigitsLabel": "Código {0}. Escribe las tres últimas: {1}.",
+  "mobile.pairingNoAnswerInTime": "Tu ordenador está accesible, pero su respuesta no llegó a tiempo. Vuelve a intentarlo.",
+  "mobile.pairingServerAnswered": "Tu ordenador ha rechazado la conexión: {0}",
   "mobile.requestExpiredHint": "La solicitud ha caducado. Espera, o abre Conectar un teléfono en Noyau.",
   "mobile.requestRefusedHint": "Rechazado en el ordenador. Espera, o abre Conectar un teléfono en Noyau.",
   "mobile.requestCancelledPaused": "Cancelado. Solicitudes en pausa: espera, o abre Conectar un teléfono en Noyau.",

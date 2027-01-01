@@ -1,0 +1,6 @@
+{
+  "kind": "patch",
+  "en": [
+    "When a phone cannot connect over Wi-Fi, it now says what happened instead of always pointing at the Wi-Fi, and it tries once more by itself on the computer's other port or address."
+  ]
+}

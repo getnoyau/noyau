@@ -17,7 +17,7 @@ test("Bonjour answers only lead to private IPv4 addresses, one entry per server"
   ]);
   assert.deepEqual(servers, [
     { id: "10.1.2.3:4243", name: "Atelier", origin: "https://10.1.2.3:4243" },
-    { id: "abcdef012345", name: "Bureau", origin: "https://192.168.1.8:4243" },
+    { id: "abcdef012345", name: "Bureau", origin: "https://192.168.1.8:4243", others: ["https://10.0.0.8:4243"] },
   ]);
   assert.deepEqual(normalizeServers(null), []);
 });

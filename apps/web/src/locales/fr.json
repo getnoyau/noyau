@@ -9,6 +9,8 @@
   "connect.signsInAs": "Il sera connecté au compte {0}",
   "connect.typeLastDigits": "Saisis les 3 derniers chiffres affichés sur le téléphone",
   "mobile.codeDigitsLabel": "Code {0}. Saisis les trois derniers : {1}.",
+  "mobile.pairingNoAnswerInTime": "Votre ordinateur est bien joignable, mais sa réponse n'est pas arrivée à temps. Réessayez.",
+  "mobile.pairingServerAnswered": "Votre ordinateur a refusé la connexion : {0}",
   "mobile.requestExpiredHint": "La demande a expiré. Patiente, ou ouvre Connecter un téléphone dans Noyau.",
   "mobile.requestRefusedHint": "Refusé sur l'ordinateur. Patiente, ou ouvre Connecter un téléphone dans Noyau.",
   "mobile.requestCancelledPaused": "Annulé. Les demandes sont en pause : patiente, ou ouvre Connecter un téléphone dans Noyau.",

@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import test from "node:test";
-import { SERVICE, WifiDiscovery, discoveryId, machineName } from "./wifi-discovery.js";
+import { SERVICE, WifiDiscovery, discoveryId, machineName, lanIpv4 } from "./wifi-discovery.js";
 
 function fakeFactory() {
   const created = [];
@@ -23,12 +23,12 @@ const make = (extra = {}) => {
   return { discovery, created, logs };
 };
 
-test("the announce carries v, machine name, a short id and the port — nothing else", () => {
+test("the announce carries v, machine name, a short id and the port and addresses — nothing else", () => {
   const { discovery, created } = make();
   discovery.start({ port: 4243 });
   const answers = created[0].sent[0].answers;
   const txt = answers.find((item) => item.type === "TXT");
-  assert.deepEqual(txt.data, ["v=1", "name=atelier", `id=${discoveryId("instance-1")}`, "port=4243"]);
+  assert.deepEqual(txt.data, ["v=1", "name=atelier", `id=${discoveryId("instance-1")}`, "port=4243", "a=192.168.1.10"]);
   assert.equal(discoveryId("instance-1").length, 12);
   assert.notEqual(discoveryId("instance-1"), "instance-1");
   assert.equal(answers.find((item) => item.type === "SRV").data.port, 4243);
@@ -88,4 +88,13 @@ test("machine names become safe labels", () => {
   assert.equal(machineName("mon-pc.local"), "mon-pc");
   assert.equal(machineName("..."), "Noyau");
   assert.equal(machineName("PC de Léa"), "PC de Léa");
+});
+
+test("an alias is announced after the interfaces' own addresses, and a virtual machine bridge not at all", () => {
+  const v4 = (address, netmask = "255.255.255.0") => ({ family: "IPv4", internal: false, address, netmask });
+  assert.deepEqual(lanIpv4({
+    en0: [v4("192.168.50.11", "255.255.255.255"), v4("192.168.50.10")],
+    en1: [v4("192.168.50.12")],
+    bridge100: [v4("192.168.64.1")],
+  }), ["192.168.50.10", "192.168.50.12", "192.168.50.11"]);
 });

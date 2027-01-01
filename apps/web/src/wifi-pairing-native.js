@@ -11,18 +11,21 @@ const SPKI = /^[A-Za-z0-9+/]{43}=$/;
 export const isSpkiPin = (value) => SPKI.test(String(value || ""));
 
 // Only private IPv4 addresses on a known port: a Bonjour answer cannot send the app anywhere else.
+// `others`: the computer's further addresses, tried when the first one does not answer.
 export function normalizeServers(list = []) {
   const seen = new Map();
   for (const item of Array.isArray(list) ? list : []) {
-    const host = String(item?.host || "");
     const port = Number(item?.port);
-    if (!PRIVATE_V4.test(host) || !Number.isInteger(port) || port < 1 || port > 65535) continue;
-    const id = /^[0-9a-f]{12}$/.test(item?.id) ? item.id : `${host}:${port}`;
-    if (seen.has(id)) continue;
-    const name = String(item?.name || "").replace(/[\u0000-\u001f]/g, "").trim().slice(0, 40) || host;
-    seen.set(id, { id, name, origin: `https://${host}:${port}` });
+    if (!Number.isInteger(port) || port < 1 || port > 65535) continue;
+    const [origin, ...more] = [item.host, ...String(item.addresses || "").split(",")].map((host) => String(host || "")).filter((host) => PRIVATE_V4.test(host)).map((host) => `https://${host}:${port}`);
+    if (!PRIVATE_V4.test(String(item.host || ""))) continue;
+    const id = /^[0-9a-f]{12}$/.test(item.id) ? item.id : `${item.host}:${port}`;
+    const name = String(item.name || "").replace(/[\u0000-\u001f]/g, "").trim().slice(0, 40) || String(item.host);
+    const server = seen.get(id) || { id, name, origin, others: new Set() };
+    for (const other of [origin, ...more]) if (other !== server.origin) server.others.add(other);
+    seen.set(id, server);
   }
-  return [...seen.values()].sort((a, b) => a.name.localeCompare(b.name));
+  return [...seen.values()].map(({ others, ...server }) => (others.size ? { ...server, others: [...others].slice(0, 4) } : server)).sort((a, b) => a.name.localeCompare(b.name));
 }
 
 // The QR code shown on the computer may carry the pin: https://192.168.1.8:4243/?pin=<base64 SHA-256 of the key>.

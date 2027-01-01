@@ -43,7 +43,7 @@ export function registerWifiPairingPublicRoutes(app, { pairing, address, availab
     try { response.json(pairing.ready({ ip: request.pairingIp })); } catch (error) { send(response, error, next); }
   });
   app.post("/api/pairing/start", guard, async (request, response, next) => {
-    try { response.json(await pairing.start({ phoneKey: request.body?.phoneKey, device: request.body?.device, version: request.body?.version, ip: request.pairingIp })); } catch (error) { send(response, error, next); }
+    try { response.json(await pairing.start({ phoneKey: request.body?.phoneKey, device: request.body?.device, version: request.body?.version, ip: request.pairingIp, local: { address: request.socket.localAddress, port: request.socket.localPort } })); } catch (error) { send(response, error, next); }
   });
   app.post("/api/pairing/reveal", guard, async (request, response, next) => {
     try { response.json(await pairing.reveal({ pairingId: request.body?.pairingId, phoneNonce: request.body?.phoneNonce, ip: request.pairingIp })); } catch (error) { send(response, error, next); }

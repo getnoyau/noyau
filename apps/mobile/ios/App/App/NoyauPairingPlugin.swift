@@ -223,7 +223,7 @@ public class NoyauPairingPlugin: CAPPlugin, CAPBridgedPlugin {
                     guard case .ready = state else { if case .failed = state { pending[name] = nil }; return }
                     if case let .hostPort(host, port)? = connection.currentPath?.remoteEndpoint, case let .ipv4(address) = host {
                         let ip = "\(address)".split(separator: "%").first.map(String.init) ?? ""
-                        found[name] = ["name": txt["name"] ?? name, "id": txt["id"] ?? "", "host": ip, "port": Int(port.rawValue)]
+                        found[name] = ["name": txt["name"] ?? name, "id": txt["id"] ?? "", "addresses": txt["a"] ?? "", "host": ip, "port": Int(port.rawValue)]
                     }
                     pending[name] = nil
                     connection.cancel()

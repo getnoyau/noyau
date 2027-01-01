@@ -302,3 +302,13 @@ test("a VPN address counts as the private network, and can be chosen for the QR 
   assert.deepEqual(choices, [{ url: "https://192.168.1.8:4243", kind: "lan" }, { url: "https://10.8.0.4:4243", kind: "vpn" }]);
   assert.deepEqual(phoneChoices({ url: "https://192.168.1.8:4243", lan: ["192.168.1.8"], vpn: [], securePort: 4243 }), [], "nothing to choose without a VPN");
 });
+
+test("a start that is never revealed leaves a trace of the address and port it reached, and no secret", async () => {
+  const { pairing, audit, tick } = setup();
+  const { publicKey } = await generateKeyPair();
+  await pairing.start({ phoneKey: publicKey, device: "Pixel", ip: "192.168.50.20", local: { address: "192.168.50.11", port: 4243 } });
+  tick(11_000);
+  assert.equal(shown(pairing), null);
+  assert.deepEqual(audit.filter((item) => item.action === "wifi-pairing.expired"), [{ action: "wifi-pairing.expired", device: "Pixel", ip: "192.168.50.20", stage: "no-reveal", localAddress: "192.168.50.11", port: 4243 }]);
+  assert.equal(audit.some((item) => item.action === "wifi-pairing.paused"), false);
+});

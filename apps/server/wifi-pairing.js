@@ -56,7 +56,8 @@ export class WifiPairing {
     if (request && request.state !== "deciding") {
       if (!this.enabled()) this.request = null;
       else if (request.expiresAt <= at) {
-        this.audit("wifi-pairing.expired", { device: request.device, ip: request.ip });
+        // A phone that never revealed: which of our addresses and ports its start reached is the lead to follow.
+        this.audit("wifi-pairing.expired", { device: request.device, ip: request.ip, ...(request.state === "committed" ? { stage: "no-reveal", localAddress: request.local.address, port: request.local.port } : {}) });
         this.request = null;
         if (request.state === "awaiting") this.#pause("expired", request.expiresAt);
       }
@@ -122,7 +123,7 @@ export class WifiPairing {
     throw new PairingError(403, Number(version) >= 2 ? "paused" : "no-window", "New requests are paused. Wait, or open Connect a phone in Noyau.");
   }
 
-  async start({ phoneKey, device, ip, version = 1 }) {
+  async start({ phoneKey, device, ip, version = 1, local = {} }) {
     this.#expire();
     const label = cleanDevice(device);
     if (!this.enabled()) { this.audit("wifi-pairing.refused", { ip, device: label, reason: "disabled" }); throw new PairingError(403, "pairing-disabled", "Wi-Fi pairing is disabled on this server."); }
@@ -146,7 +147,7 @@ export class WifiPairing {
     this.#notPaused(ip, label, version);
     this.#free(ip, label);
     this.request = {
-      id, device: label, ip, spki, phoneKey, serverKey: server.publicKey, serverPrivate: server.privateKey, serverNonce,
+      id, device: label, ip, local, spki, phoneKey, serverKey: server.publicKey, serverPrivate: server.privateKey, serverNonce,
       phoneNonce: null, code: null, state: "committed", createdAt: this.now(), expiresAt: this.now() + REVEAL_MS,
     };
     this.audit("wifi-pairing.request", { device: label, ip });

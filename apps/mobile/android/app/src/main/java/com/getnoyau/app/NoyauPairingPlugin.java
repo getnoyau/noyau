@@ -222,6 +222,7 @@ public class NoyauPairingPlugin extends Plugin {
                             server.put("id", text(txt, "id", ""));
                             server.put("host", service.getHost().getHostAddress());
                             server.put("port", service.getPort());
+                            server.put("addresses", text(txt, "a", ""));
                             found.put(service.getServiceName(), server);
                         }
                         next[0].run();

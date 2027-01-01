@@ -20,7 +20,8 @@ export async function pairingWindowOpen({ call, onPaused }) {
 
 export async function beginPairing({ call, device }) {
   const keys = await generateKeyPair();
-  const started = await call("/api/pairing/start", { phoneKey: keys.publicKey, device, version: 2 });
+  // No answer at all, and nothing was revealed: the caller may start over.
+  const started = await call("/api/pairing/start", { phoneKey: keys.publicKey, device, version: 2 }).catch((error) => { throw Object.assign(error, { beforeReveal: true }); });
   if (started.status !== 200) throw failure(started);
   const spki = started.spki;
   if (!spki) throw new PhonePairingError("no-spki", "Certificate fingerprint not found.");

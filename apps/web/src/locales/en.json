@@ -9,6 +9,8 @@
   "connect.signsInAs": "It will sign in as {0}",
   "connect.typeLastDigits": "Type the last 3 digits shown on the phone",
   "mobile.codeDigitsLabel": "Code {0}. Type the last three: {1}.",
+  "mobile.pairingNoAnswerInTime": "Your computer is reachable, but its answer did not arrive in time. Try again.",
+  "mobile.pairingServerAnswered": "Your computer refused the connection: {0}",
   "mobile.requestExpiredHint": "The request expired. Wait, or open Connect a phone in Noyau.",
   "mobile.requestRefusedHint": "Refused on the computer. Wait, or open Connect a phone in Noyau.",
   "mobile.requestCancelledPaused": "Cancelled. New requests are paused: wait, or open Connect a phone in Noyau.",

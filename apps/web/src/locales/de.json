@@ -9,6 +9,8 @@
   "connect.signsInAs": "Es wird als {0} angemeldet",
   "connect.typeLastDigits": "Tippe die letzten 3 Ziffern ein, die das Telefon zeigt",
   "mobile.codeDigitsLabel": "Code {0}. Tippe die letzten drei ein: {1}.",
+  "mobile.pairingNoAnswerInTime": "Dein Computer ist erreichbar, aber seine Antwort kam nicht rechtzeitig an. Versuch es erneut.",
+  "mobile.pairingServerAnswered": "Dein Computer hat die Verbindung abgelehnt: {0}",
   "mobile.requestExpiredHint": "Die Anfrage ist abgelaufen. Warte oder öffne „Telefon verbinden“ in Noyau.",
   "mobile.requestRefusedHint": "Am Computer abgelehnt. Warte oder öffne „Telefon verbinden“ in Noyau.",
   "mobile.requestCancelledPaused": "Abgebrochen. Anfragen sind pausiert: Warte oder öffne „Telefon verbinden“ in Noyau.",

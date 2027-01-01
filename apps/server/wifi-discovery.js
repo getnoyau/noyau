@@ -17,14 +17,18 @@ export const discoveryId = (instanceId) => crypto.createHash("sha256").update(`n
 export const machineName = (hostname = os.hostname()) => String(hostname || "").split(".")[0].replace(/[^\p{L}\p{N} _-]/gu, "").trim().slice(0, 40) || "Noyau";
 
 // Only private addresses of physical-looking interfaces (no container bridge or VPN), Wi-Fi/Ethernet first.
-const VIRTUAL = /^(docker|br-|veth|virbr|vmnet|vboxnet|wg|tun|tap|utun|tailscale|zt|lo)/i;
+// bridge100 and up: macOS virtual machine and internet sharing networks, out of a phone's reach.
+const VIRTUAL = /^(docker|br-|bridge1\d\d|veth|virbr|vmnet|vboxnet|wg|tun|tap|utun|tailscale|zt|lo)/i;
 const PHYSICAL = /^(wl|wlan|wifi|en|eth|Wi-Fi|Ethernet)/i;
 const PRIVATE_V4 = /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/;
 export function lanIpv4(interfaces = os.networkInterfaces()) {
   return Object.entries(interfaces)
     .filter(([name]) => !VIRTUAL.test(name))
     .sort(([a], [b]) => Number(PHYSICAL.test(b)) - Number(PHYSICAL.test(a)))
-    .flatMap(([, list]) => (list || []).filter((item) => item.family === "IPv4" && !item.internal && PRIVATE_V4.test(item.address)).map((item) => item.address));
+    .flatMap(([, list]) => (list || []).filter((item) => item.family === "IPv4" && !item.internal && PRIVATE_V4.test(item.address)))
+    // A /32 is an alias added beside an interface's address: a phone that keeps only one must not get it first.
+    .sort((a, b) => Number(a.netmask === "255.255.255.255") - Number(b.netmask === "255.255.255.255"))
+    .map((item) => item.address);
 }
 
 function discoveryRecords({ id, name, port, addresses }) {
@@ -36,7 +40,7 @@ function discoveryRecords({ id, name, port, addresses }) {
     ptr: { name: SERVICE, type: "PTR", ttl: TTL, data: instance },
     meta: { name: META, type: "PTR", ttl: TTL, data: SERVICE },
     srv: { name: instance, type: "SRV", ttl: TTL, flush: true, data: { port, target, weight: 0, priority: 0 } },
-    txt: { name: instance, type: "TXT", ttl: TTL, flush: true, data: [`v=1`, `name=${name}`, `id=${id}`, `port=${port}`] },
+    txt: { name: instance, type: "TXT", ttl: TTL, flush: true, data: [`v=1`, `name=${name}`, `id=${id}`, `port=${port}`, `a=${addresses.slice(0, 4).join(",")}`] },
     a: addresses.map((address) => ({ name: target, type: "A", ttl: TTL, flush: true, data: address })),
   };
 }
