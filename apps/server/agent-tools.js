@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import { FRAME_CHARS, INBOX_MAX_CHARS } from "./sessions/inbox-line.js";
 import { workedTime } from "../../packages/shared/thread-lanes.js";
 import { publicError } from "./http-error.js";
 import { PERMISSION_MODES, permissionModeOf, validPermissionMode } from "../../packages/shared/permission-modes.js";
@@ -264,7 +265,8 @@ export class AgentCommunicationService {
       formatted,
     });
     // Between agents, with the setting on: kept in the recipient's inbox and read from there, not typed.
-    if (this.inbox?.isEnabled() && !byPerson && sender.isAgent && target.assistant !== "shell") {
+    // One too long for the command to print whole is typed as before.
+    if (this.inbox?.isEnabled() && !byPerson && sender.isAgent && target.assistant !== "shell" && formatted.length + FRAME_CHARS <= INBOX_MAX_CHARS) {
       await this.inbox.post(target.sessionId, formatted, { profileId, sessionId: callerSessionId }, { isStop: /^(stop|arrête|arrete)(?![\p{L}])/iu.test(text) });
       return { ...answer(), held: true, boxed: true };
     }

@@ -1,0 +1,6 @@
+{
+  "kind": "patch",
+  "en": [
+    "Messages between agents read from an inbox no longer call an agent in a loop, are not sent twice by mistake, and show in the conversation as messages from their author."
+  ]
+}

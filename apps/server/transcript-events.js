@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Agent transcripts (Claude, Codex, Antigravity JSONL) turned into neutral conversation events: who asked what, and the reply.
+import { isWakeLine, joinedMessages } from "./sessions/inbox-line.js";
 import { parseDelegate } from "../../packages/shared/delegate.js";
 import { OTHER_PROJECT_NOTICE } from "../../packages/shared/inter-agent-thread.js";
 
@@ -68,11 +69,11 @@ function blockText(content) {
 // Byte markers one of which every line parseTranscriptLine keeps must contain. Engines write compact JSON;
 // readConversationTail re-reads unfiltered if a filtered read finds nothing, so a format change degrades to slow, not empty.
 // Tool results and tool calls are ~99% of a transcript's bytes and carry none: they are skipped undecoded.
-const CLAUDE_MARKERS = ['"type":"text"', '"content":"', '"queued_command"', '"thinkingDisplay":"updates"'];
+const CLAUDE_MARKERS = ["[noyau-message ", '"type":"text"', '"content":"', '"queued_command"', '"thinkingDisplay":"updates"'];
 const MESSAGE_MARKERS = {
   claude: CLAUDE_MARKERS,
   "claude-design": CLAUDE_MARKERS,
-  codex: ['"type":"message"', '"send_message_to_user_async"'],
+  codex: ["[noyau-message ", '"type":"message"', '"send_message_to_user_async"'],
   antigravity: ['"USER_INPUT"', '"PLANNER_RESPONSE"'],
 };
 const markerBuffers = Object.fromEntries(Object.entries(MESSAGE_MARKERS).map(([key, list]) => [key, list.map((marker) => Buffer.from(marker))]));
@@ -94,7 +95,12 @@ export function queuedPrompt(entry) {
 
 // One transcript line -> neutral event { role, text, at, final }.
 export function parseTranscriptLine(line, assistant) {
-  if (!line || (!line.includes('"user"') && !line.includes('"assistant"') && !line.includes('"queued_command"') && !line.includes('"USER_INPUT"') && !line.includes('"PLANNER_RESPONSE"') && !line.includes('"send_message_to_user_async"'))) return null;
+  const entry = parseEntry(line, assistant);
+  return entry?.role === "user" && isWakeLine(entry.text) ? null : entry;
+}
+
+function parseEntry(line, assistant) {
+  if (!line || (!line.includes("noyau-message ") && !line.includes('"user"') && !line.includes('"assistant"') && !line.includes('"queued_command"') && !line.includes('"USER_INPUT"') && !line.includes('"PLANNER_RESPONSE"') && !line.includes('"send_message_to_user_async"'))) return null;
   let entry;
   try {
     entry = JSON.parse(line);
@@ -103,6 +109,9 @@ export function parseTranscriptLine(line, assistant) {
   }
   // Antigravity dates its steps with created_at; without it its markers had no place in the thread.
   const at = Date.parse(entry.timestamp || entry.payload?.timestamp || entry.created_at || "") || null;
+  // Messages between agents that were read, not typed: they show as their authors'.
+  const boxed = joinedMessages(entry);
+  if (boxed.length) return { role: "user", text: boxed.map((message) => message.text).join("\n\n"), at, final: null, boxed };
   if (assistant === "codex") {
     const payload = entry.payload || entry;
     if (payload.type === "function_call" && payload.name === "send_message_to_user_async") {
@@ -149,6 +158,8 @@ export const endsTurn = (stopReason) => (stopReason ? !CONTINUES.has(stopReason)
 export function conversationEvents(entries, { creator = null, since = 0, working = false, notes = false } = {}) {
   const events = [];
   let pending = null;
+  // Given by the hook then printed by the command: one message, shown once.
+  const shown = new Set();
   const flush = () => {
     if (pending) events.push({ at: pending.at, direction: "out", kind: "reply", from: null, text: pending.text, final: pending.final === true });
     pending = null;
@@ -166,10 +177,15 @@ export function conversationEvents(entries, { creator = null, since = 0, working
       } else if (entry.final === null) pending = entry;
       continue;
     }
-    const classified = classifyUserText(entry.text, creator);
-    if (!classified) continue;
-    flush();
-    events.push({ at: entry.at, direction: "in", kind: classified.kind, from: classified.from, text: classified.text, ...(classified.delegated ? { delegated: true } : {}) });
+    for (const message of entry.boxed || [entry]) {
+      if (entry.boxed && shown.has(message.id)) continue;
+      shown.add(message.id);
+      let classified = classifyUserText(message.text, creator);
+      if (entry.boxed && classified?.kind === "founder") classified = { from: null, kind: "agent", text: classified.text };
+      if (!classified) continue;
+      flush();
+      events.push({ at: entry.at, direction: "in", kind: classified.kind, from: classified.from, text: classified.text, ...(classified.delegated ? { delegated: true } : {}) });
+    }
   }
   if (!working || notes) flush();
   return events.filter((event) => !since || (event.at && event.at >= since));

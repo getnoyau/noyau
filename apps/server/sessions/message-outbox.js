@@ -56,7 +56,7 @@ const digest = (text) => crypto.createHash("sha256").update(String(text ?? "").t
 /**
  * enters: how many times Enter was pressed on the text, seen in the input. attempts: tries where nothing was taken.
  * hasWorked: the agent worked since Enter. digest: all that is left of the text once its author knows it failed.
- * @typedef {{ id: string, sessionId: string, text: string, digest?: string, atMs: number, enteredAtMs: number, enters: number, triedAtMs: number, attempts: number, hasWorked?: boolean, pastedAtMs?: number, panePid?: number, reason?: string, from: { profileId: string | null, sessionId: string | null }, isBoxed?: boolean, isStop?: boolean, deliveredAtMs?: number, deliveredBy?: string, deliveries?: number, others?: string[], warnedAtMs?: number, failedAtMs?: number }} OutboxItem */
+ * @typedef {{ id: string, sessionId: string, text: string, digest?: string, atMs: number, enteredAtMs: number, enters: number, triedAtMs: number, attempts: number, hasWorked?: boolean, pastedAtMs?: number, panePid?: number, reason?: string, from: { profileId: string | null, sessionId: string | null }, isBoxed?: boolean, isStop?: boolean, deliveredAtMs?: number, deliveredBy?: string, deliveries?: number, lines?: number, isGivenUp?: boolean, others?: string[], warnedAtMs?: number, failedAtMs?: number }} OutboxItem */
 
 export class MessageOutbox {
   /**
@@ -65,7 +65,7 @@ export class MessageOutbox {
    * "menu" (only its person can go on) | "draft" (the person's unsent text is in the input) | "stopped".
    * hasWorkedSince(id, ms): its conversation or its state tells of work after that time.
    * send(id, text, isInInput, onEnter): types it again; onEnter just before Enter. currentId(id): the agent's id now, null when it is gone.
-   * @param {{ file: string, incoming: (id: string) => Promise<{ text: string, at: number | null }[] | null>, stateOf: (id: string, text: string) => Promise<string>, send: (id: string, text: string, isInInput: boolean, onEnter: () => Promise<void>, onPaste: (paste: { pastedAtMs: number, panePid: number }) => Promise<void>, onLost: () => Promise<void>) => Promise<any>, hasWorkedSince?: (id: string, sinceMs: number) => Promise<boolean>, currentId?: (id: string) => string | null, ownerOf?: (id: string) => string | null, onBlocked?: (item: OutboxItem, why: "menu" | "draft") => any, onArrived?: (id: string, text: string) => any, isAside?: (id: string, text: string) => boolean, onFailed?: (item: OutboxItem, failure: { reason: string, isDoubtful: boolean }) => any, isPaused?: () => boolean, now?: () => number, wait?: (ms: number) => Promise<any> }} deps
+   * @param {{ file: string, incoming: (id: string) => Promise<{ text: string, at: number | null }[] | null>, stateOf: (id: string, text: string) => Promise<string>, send: (id: string, text: string, isInInput: boolean, onEnter: () => Promise<void>, onPaste: (paste: { pastedAtMs: number, panePid: number }) => Promise<void>, onLost: () => Promise<void>) => Promise<any>, hasWorkedSince?: (id: string, sinceMs: number) => Promise<boolean>, currentId?: (id: string) => string | null, ownerOf?: (id: string) => string | null, onBlocked?: (item: OutboxItem, why: "menu" | "draft" | "unread") => any, onArrived?: (id: string, text: string) => any, isAside?: (id: string, text: string) => boolean, onFailed?: (item: OutboxItem, failure: { reason: string, isDoubtful: boolean }) => any, isPaused?: () => boolean, now?: () => number, wait?: (ms: number) => Promise<any> }} deps
    */
   constructor({ file, incoming, stateOf, send, hasWorkedSince = async () => false, currentId = (id) => id, ownerOf = () => null, onBlocked = () => {}, onFailed = () => {}, onArrived = () => {}, isAside = () => false, isPaused = () => false, now = () => Date.now(), wait = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); }) }) {
     this.file = file;
@@ -378,7 +378,7 @@ export class MessageOutbox {
   // The text goes as soon as its author knows; until then a later pass tells them.
   /** @param {OutboxItem} item */
   async #tell(item) {
-    try { await this.onFailed(item, { reason: item.reason || "", isDoubtful: item.enters > 0 }); }
+    try { await this.onFailed(item, { reason: item.reason || "", isDoubtful: item.enters > 0 || Boolean(item.deliveries) }); }
     catch (error) { swallow("message-outbox.tell", { repeatMs: HOURLY })(error); return; }
     item.digest = digest(item.text);
     item.text = "";

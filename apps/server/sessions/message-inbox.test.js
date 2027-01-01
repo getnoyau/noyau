@@ -5,9 +5,11 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { HOOK_TEXT_BUDGET, HOOK_MAX_CHARS, WAKE_LINE, hookContext, messageMark } from "./inbox-line.js";
+import { HOOK_TEXT_BUDGET, HOOK_MAX_CHARS, WAKE_LINE, hookContext, messageText } from "./inbox-line.js";
 import { MessageInbox } from "./message-inbox.js";
 import { MessageOutbox } from "./message-outbox.js";
+import { SilentAgents, silenceCause } from "./silent-agents.js";
+import { conversationEvents, parseTranscriptLine } from "../transcript-events.js";
 import { transcriptJoined } from "./transcript-joined.js";
 
 const ID = "noyau-agent-reader";
@@ -15,9 +17,9 @@ const FROM = (name) => ({ sessionId: name, profileId: "p" });
 
 async function box(t) {
   const directory = await fs.mkdtemp(path.join(os.tmpdir(), "inbox-"));
-  const world = { state: "free", typed: [], entered: 0, isClear: true, proven: new Set(), failed: [], now: 1_000_000, on: true };
+  const world = { state: "free", typed: [], entered: 0, isClear: true, proven: new Set(), failed: [], doubtful: [], blocked: [], now: 1_000_000, on: true };
   const make = async () => {
-    const outbox = await new MessageOutbox({ file: path.join(directory, "outbox.json"), incoming: async () => [], stateOf: async () => world.state, send: async () => assert.fail("a boxed message is never typed"), onFailed: (item, { reason }) => world.failed.push(reason), now: () => world.now }).load();
+    const outbox = await new MessageOutbox({ file: path.join(directory, "outbox.json"), incoming: async () => [], stateOf: async () => world.state, send: async () => assert.fail("a boxed message is never typed"), onFailed: (item, { reason, isDoubtful }) => { world.failed.push(reason); world.doubtful.push(isDoubtful); }, onBlocked: (item, why) => world.blocked.push(why), now: () => world.now }).load();
     const inbox = new MessageInbox({ outbox, type: async (id, line) => world.typed.push(line), enter: async () => { world.entered += 1; }, hasProof: async (id, messageId) => world.proven.has(messageId), isInputClear: async () => world.isClear, isEnabled: () => world.on, now: () => world.now });
     return { outbox, inbox };
   };
@@ -166,12 +168,71 @@ test("nothing is typed after words left in the input, even when an earlier line 
   assert.deepEqual(it.world.typed, [WAKE_LINE]);
 });
 
-test("a transcript proves the message only by the context Claude attached", async (t) => {
+const rest = async (it, minutes) => { it.world.now += minutes * 60_000; await it.pass(it); };
+
+test("a message too long for the hook is not retyped at each rest: the line keeps its pauses", async (t) => {
+  const it = await box(t);
+  await it.inbox.post(ID, "y".repeat(20_000), FROM("a"));
+  await it.pass(it);
+  assert.equal((await it.inbox.take(ID, { by: "hook", maxChars: HOOK_TEXT_BUDGET })).messages.length, 0);
+  await it.pass(it);
+  assert.equal(it.world.typed.length, 1);
+});
+
+test("after four lines and nothing read, no more is typed, the author hears once and the silent-agent alert sees it", async (t) => {
+  const it = await box(t);
+  await it.inbox.post(ID, "hello", FROM("a"));
+  await it.pass(it);
+  for (let round = 0; round < 8; round += 1) await rest(it, 20);
+  assert.deepEqual([it.world.typed.length, it.world.blocked], [4, ["unread"]]);
+  await it.inbox.post(ID, "another", FROM("b"));
+  await rest(it, 20);
+  assert.equal(it.world.typed.length, 4);
+  const told = [];
+  const silent = new SilentAgents({ waiting: () => it.outbox.waiting(), look: async () => silenceCause({ state: "available" }), retry: () => it.outbox.retryNow(ID), mark: (id, atMs) => it.outbox.markSilent(id, atMs), tell: async (id, silence) => told.push(silence.count), alerts: () => [], clear: async () => {}, now: () => it.world.now });
+  for (let look = 0; look < 3; look += 1) { await silent.tick(); it.world.now += 20 * 60_000; }
+  assert.deepEqual(told, [2]);
+});
+
+test("given and never proven, its author is told it may have arrived", async (t) => {
+  const it = await box(t);
+  await it.inbox.post(ID, "hello", FROM("a"));
+  for (let delivery = 0; delivery < 3; delivery += 1) { await it.inbox.take(ID, { by: "inbox" }); await rest(it, 10); }
+  assert.deepEqual(it.world.doubtful, [true]);
+});
+
+const attachment = (content) => JSON.stringify({ type: "attachment", attachment: { type: "hook_additional_context", content: [content] }, timestamp: "2027-01-01T10:00:01Z" });
+const result = (content) => JSON.stringify({ type: "user", message: { role: "user", content: [{ type: "tool_result", tool_use_id: "t", content }] }, timestamp: "2027-01-01T10:00:02Z" });
+const said = (text) => JSON.stringify({ type: "user", message: { role: "user", content: text }, timestamp: "2027-01-01T10:00:00Z" });
+const NOTE = "[Message inter-agent de « Writer »]:\nThe build is green.";
+
+test("the command's own output proves a message whose acknowledgement was lost; a preview of it does not", async (t) => {
   const directory = await fs.mkdtemp(path.join(os.tmpdir(), "inbox-"));
   t.after(() => fs.rm(directory, { recursive: true, force: true }));
   const file = path.join(directory, "t.jsonl");
-  await fs.writeFile(file, `{"attachment":{"type":"hook_success","stdout":"[${messageMark("abc")}]"}}\n`);
-  assert.equal(await transcriptJoined(file, messageMark("abc")), false);
-  await fs.appendFile(file, `{"attachment":{"type":"hook_additional_context","content":["[${messageMark("abc")}] hi"]}}\n`);
-  assert.equal(await transcriptJoined(file, messageMark("abc")), true);
+  const whole = messageText({ id: "abc", text: NOTE });
+  await fs.writeFile(file, result(whole.slice(0, 60)) + "\n");
+  assert.equal(await transcriptJoined(file, "abc"), false);
+  await fs.appendFile(file, result(whole) + "\n");
+  assert.equal(await transcriptJoined(file, "abc"), true);
+});
+
+test("in the conversation each joined message is an agent's, once, and the wake line is nobody's", () => {
+  const joined = hookContext({ messages: [{ id: "aaa", text: NOTE }, { id: "bbb", text: NOTE.replace("Writer", "Tester") }], left: 1 });
+  const entries = [said(WAKE_LINE), attachment(joined), result(messageText({ id: "aaa", text: NOTE })), said("my own words")].map((line) => parseTranscriptLine(line, "claude")).filter(Boolean);
+  const events = conversationEvents(entries).map(({ kind, from, text }) => [kind, from, text]);
+  assert.deepEqual(events, [["agent", "Writer", "The build is green."], ["agent", "Tester", "The build is green."], ["founder", null, "my own words"]]);
+  // A file that merely quotes the format is not a message.
+  assert.equal(parseTranscriptLine(result(`1\t${messageText({ id: "ccc", text: NOTE })}`), "claude"), null);
+});
+
+test("a transcript proves the message only by the context Claude attached, not by the hook's raw output", async (t) => {
+  const directory = await fs.mkdtemp(path.join(os.tmpdir(), "inbox-"));
+  t.after(() => fs.rm(directory, { recursive: true, force: true }));
+  const file = path.join(directory, "t.jsonl");
+  const whole = messageText({ id: "abc", text: "hi" });
+  await fs.writeFile(file, `${JSON.stringify({ attachment: { type: "hook_success", stdout: whole } })}\n`);
+  assert.equal(await transcriptJoined(file, "abc"), false);
+  await fs.appendFile(file, `${attachment(whole)}\n`);
+  assert.equal(await transcriptJoined(file, "abc"), true);
 });

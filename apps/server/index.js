@@ -116,7 +116,6 @@ import { createKeepReason } from "./sessions/agent-keep-reasons.js";
 import { AgentProcesses } from "./sessions/agent-processes.js";
 import { AgentRevival } from "./sessions/agent-revival.js";
 import { UnsentDrafts } from "./sessions/unsent-drafts.js";
-import { messageMark } from "./sessions/inbox-line.js";
 import { MessageInbox } from "./sessions/message-inbox.js";
 import { transcriptJoined } from "./sessions/transcript-joined.js";
 import { MessageOutbox, holdsMessage } from "./sessions/message-outbox.js";
@@ -4633,7 +4632,9 @@ const messageOutbox = tmux.outbox = new MessageOutbox({
   ownerOf: (id) => store.get(id)?.profileId || null,
   onArrived: (id, text) => tmux.pendingPastes?.forget(id, text.trim()),
   isAside: (id, text) => tmux.isPasteAside(id, text.trim()),
-  onBlocked: (item, why) => tellAuthor(item, "Message waiting for", why === "draft"
+  onBlocked: (item, why) => tellAuthor(item, "Message waiting for", why === "unread"
+    ? "it was called four times and has not read it. No more line is typed; the message stays in its inbox, so do not send it again."
+    : why === "draft"
     ? "a text typed and not sent is in its terminal. Send or clear it there: the message goes out after that, so do not send it again."
     : "a menu or a question is open in its terminal. It goes out once that is closed, so do not send it again."),
   onFailed: (item, { reason, isDoubtful }) => (isDoubtful
@@ -4655,7 +4656,7 @@ agentCommunication.inbox = new MessageInbox({
   hasProof: async (id, messageId) => {
     const entry = store.get(id);
     const file = entry && await agentTranscriptFile(entry, handover).catch(() => null);
-    return Boolean(file) && await transcriptJoined(file, messageMark(messageId));
+    return Boolean(file) && await transcriptJoined(file, messageId);
   },
 });
 // What proves that a pasted text not drawn yet was lost: the agent at rest, and a conversation that does not hold it.
