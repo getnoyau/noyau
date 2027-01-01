@@ -25,6 +25,7 @@ test("a proposal reaches the facts only once accepted, and a fact can be confirm
   const toCheck = view.getByRole("region", { name: "To check" });
   await expect(toCheck).toContainText("emails/receipt-v1.html no longer exists.");
   await toCheck.getByRole("listitem").filter({ hasText: "receipt-v1.html" }).getByRole("button", { name: "Still true" }).click();
+  await expect(toCheck.getByRole("listitem")).toHaveCount(1);
   await toCheck.getByRole("button", { name: "Still true" }).click();
   await expect(view.getByRole("region", { name: "To check" })).toHaveCount(0);
   await expect(view.getByRole("region", { name: "Current state" })).toContainText("Twelve customers");
