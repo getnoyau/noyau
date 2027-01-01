@@ -5,7 +5,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { asBatchRun, asProofRun, smallRun } from "./machine-lock.mjs";
+import { asBatchRun, asHeavyRun, asProofRun, smallRun } from "./machine-lock.mjs";
 
 // --- With a real lock: `suites.mjs shell` through an ssh that runs the command here, in a home folder of its own.
 
@@ -90,8 +90,8 @@ const isUp = (home, folder) => fs.existsSync(path.join(home, folder, "up"));
 const end = (home, folder) => fs.writeFileSync(path.join(home, folder, "end"), "");
 
 test("two small runs share the machine on ports of their own; a third, a full suite and an older version's run wait for both", { skip: !hasFlock, timeout: 60_000 }, async (t) => {
-  const { home, shell, run, hold } = fakeMachine(t);
-  const first = run(small("one"));
+  const { home, shell, hold } = fakeMachine(t);
+  const first = shell(small("one"));
   await until(() => isUp(home, "one"));
   const second = shell(small("two"));
   await until(() => isUp(home, "two"));
@@ -150,6 +150,8 @@ test("only a command whose every part is known to be small, in one folder, share
     "cd $HOME/a && npm test -- a.test.js b.test.js": { folder: "a", port: null },
   };
   for (const [command, expected] of Object.entries(shares)) assert.deepEqual(smallRun(command), expected, command);
+  // suites-vm.mjs run wraps the command in a script of its own: the command decides.
+  assert.match(asHeavyRun("unknown & script", "cd ~/a && npm ci"), /noyau-run small/);
   const alone = [
     "cd ~/a && npm test", "cd ~/a && npx playwright test --workers=4", "cd ~/a && npx playwright test e2e --workers=2", "cd ~/a && npx playwright test e2e/x.spec.mjs",
     "cd ~/a && npx playwright test e2e/x.spec.mjs --workers=8", "cd ~/a && npm run build && bash x.sh", "cd ~/a && npm run build && node everything.mjs",
