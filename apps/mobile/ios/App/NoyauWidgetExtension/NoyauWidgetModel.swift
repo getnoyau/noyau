@@ -69,6 +69,21 @@ struct WidgetSnapshot: Codable {
     var taskList: [TodoItem] { tasks ?? [] }
     var updated: Date? { updatedAt.map { Date(timeIntervalSince1970: $0 / 1000) } }
 
+    // The app rewrites the snapshot every 5 minutes while it runs.
+    static let staleAfter: TimeInterval = 600
+
+    func isStale(at date: Date) -> Bool {
+        guard let updated else { return false }
+        return date.timeIntervalSince(updated) > Self.staleAfter
+    }
+
+    var asOfText: String {
+        let locale = lang.flatMap { $0.isEmpty ? nil : Locale(identifier: $0) } ?? widgetLocale()
+        let time = (updated ?? Date()).formatted(Date.FormatStyle(date: .omitted, time: .shortened, locale: locale))
+        if let value = labels?["asOf"], !value.isEmpty { return value.replacingOccurrences(of: "{0}", with: time) }
+        return wt("as of \(time)", "à \(time)", "a las \(time)", "Stand \(time)")
+    }
+
     func label(_ key: String, _ en: String, _ fr: String, _ es: String? = nil, _ de: String? = nil) -> String {
         if let value = labels?[key], !value.isEmpty { return value }
         return wt(en, fr, es, de)
@@ -125,8 +140,12 @@ struct NoyauWidgetProvider: TimelineProvider {
     // The app pushes a reload on every change; the timeline only re-renders the "updated" time and the stale state.
     func getTimeline(in context: Context, completion: @escaping (Timeline<NoyauWidgetEntry>) -> Void) {
         let entry = Self.load()
-        let later = Date().addingTimeInterval(20 * 60)
-        let entries = [entry, NoyauWidgetEntry(date: later, snapshot: entry.snapshot, tab: entry.tab)]
+        var entries = [entry]
+        // A second drawing at the moment the snapshot turns old, so no timer keeps running on it.
+        if let updated = entry.snapshot?.updated {
+            let old = updated.addingTimeInterval(WidgetSnapshot.staleAfter + 1)
+            if old > entry.date { entries.append(NoyauWidgetEntry(date: old, snapshot: entry.snapshot, tab: entry.tab)) }
+        }
         completion(Timeline(entries: entries, policy: .after(Date().addingTimeInterval(40 * 60))))
     }
 

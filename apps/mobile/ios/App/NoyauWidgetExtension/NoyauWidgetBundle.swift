@@ -60,16 +60,26 @@ extension NoyauAgentsAttributes.ContentState {
     }
 
     // What the agent is on, never what was said to it.
-    func doing(_ agent: NoyauAgentsAttributes.LiveAgent) -> String {
+    func doing(_ agent: NoyauAgentsAttributes.LiveAgent, stale: Bool = false) -> String {
+        // Old content never asks for an answer: it may have been given since.
+        if stale && agent.state == "waiting" { return agent.detail.isEmpty ? (agent.project ?? "") : agent.detail }
         if agent.state == "waiting" { return stateText(agent) }
         let detail = agent.detail
         return detail.isEmpty ? (agent.project ?? stateText(agent)) : detail
     }
 
+    var faces: [String] { liveAgents.map { face($0) } }
+    func face(_ agent: NoyauAgentsAttributes.LiveAgent) -> String { agent.project.flatMap { $0.isEmpty ? nil : $0 } ?? agent.name }
+
     var othersText: String? {
         guard others > 0 else { return nil }
         if let value = labels?["moreAgents"], !value.isEmpty { return value.replacingOccurrences(of: "{0}", with: String(others)) }
         return wt("\(others) more", "\(others) autre(s)", "\(others) más", "\(others) weitere")
+    }
+
+    // "19:14": the hour the content was written, in the fewest characters.
+    var shortTime: String? {
+        at.map { Date(timeIntervalSince1970: $0 / 1000).formatted(Date.FormatStyle.dateTime.hour(.defaultDigits(amPM: .omitted)).minute().locale(locale)) }
     }
 
     // Said instead of a timer once the content is old: the app has not been able to refresh it.
@@ -98,18 +108,18 @@ struct NoyauLiveActivityWidget: Widget {
             return DynamicIsland {
                 DynamicIslandExpandedRegion(.bottom) {
                     LiveAgentList(state: state, stale: stale)
-                        .padding(.horizontal, 2)
+                        .padding(.horizontal, 7)
                         .environment(\.locale, state.locale)
                 }
             } compactLeading: {
-                ProjectAvatar(projectId: lead.projectId, name: lead.project ?? lead.name, ring: stale ? NoyauTheme.grey : state.stateColor(lead), size: 24)
+                ProjectAvatar(projectId: lead.projectId, name: state.face(lead), ring: stale ? NoyauTheme.grey : state.stateColor(lead), size: 24, among: state.faces)
             } compactTrailing: {
                 LiveTime(state: state, agent: lead, stale: stale, color: state.stateColor(lead), size: 14, short: true)
             } minimal: {
                 NoyauLogo(size: 22, color: stale ? NoyauTheme.grey : state.accent)
             }
             .widgetURL(state.leadURL)
-            .keylineTint(state.accent)
+            .keylineTint(stale ? NoyauTheme.grey : state.accent)
         }
         .noyauSmallFamily()
     }
@@ -166,7 +176,7 @@ struct NoyauSmallActivity: View {
         let lead = state.leadAgent
         let color = stale ? NoyauTheme.grey : state.stateColor(lead)
         HStack(spacing: 9) {
-            ProjectAvatar(projectId: lead.projectId, name: lead.project ?? lead.name, ring: color, size: 42)
+            ProjectAvatar(projectId: lead.projectId, name: state.face(lead), ring: color, size: 42, among: state.faces)
             VStack(alignment: .leading, spacing: 1) {
                 Text(lead.name)
                     .font(.system(size: 16, weight: .bold))
@@ -198,10 +208,15 @@ struct LiveTime: View {
 
     var body: some View {
         if stale {
-            Text(short ? "…" : state.asOfText)
-                .font(.system(size: size - 1, weight: .semibold))
-                .foregroundColor(NoyauTheme.grey)
-                .lineLimit(1)
+            // Beside the island only the hour fits; without one, nothing rather than dots.
+            if let text = short ? state.shortTime : state.asOfText {
+                Text(text)
+                    .font(.system(size: size - 1, weight: .semibold))
+                    .monospacedDigit()
+                    .foregroundColor(NoyauTheme.grey)
+                    .lineLimit(1)
+                    .fixedSize()
+            }
         } else if agent.state == "waiting" {
             Text(state.reply)
                 .font(.system(size: size, weight: .semibold))
@@ -225,13 +240,13 @@ struct LiveAgentList: View {
         VStack(alignment: .leading, spacing: 0) {
             Link(destination: agentLink(lead.id)) {
                 HStack(spacing: 10) {
-                    ProjectAvatar(projectId: lead.projectId, name: lead.project ?? lead.name, ring: color, size: 42)
+                    ProjectAvatar(projectId: lead.projectId, name: state.face(lead), ring: color, size: 40, among: state.faces)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(lead.name)
                             .font(.system(size: 16, weight: .bold))
                             .foregroundColor(.white)
                             .lineLimit(1)
-                        Text(state.doing(lead))
+                        Text(state.doing(lead, stale: stale))
                             .font(.system(size: 13))
                             .foregroundColor(NoyauTheme.grey)
                             .lineLimit(1)
@@ -244,13 +259,13 @@ struct LiveAgentList: View {
             ForEach(Array(state.liveAgents.dropFirst().prefix(2).enumerated()), id: \.element.id) { index, agent in
                 Link(destination: agentLink(agent.id)) {
                     HStack(spacing: 10) {
-                        ProjectAvatar(projectId: agent.projectId, name: agent.project ?? agent.name, ring: stale ? NoyauTheme.grey : state.stateColor(agent), size: 28)
+                        ProjectAvatar(projectId: agent.projectId, name: state.face(agent), ring: stale ? NoyauTheme.grey : state.stateColor(agent), size: 26, among: state.faces)
                         HStack(alignment: .firstTextBaseline, spacing: 7) {
                             Text(agent.name)
                                 .font(.system(size: 13, weight: .bold))
                                 .foregroundColor(.white)
                                 .lineLimit(1)
-                            Text(state.doing(agent))
+                            Text(state.doing(agent, stale: stale))
                                 .font(.system(size: 13))
                                 .foregroundColor(agent.state == "waiting" && !stale ? NoyauTheme.orange : NoyauTheme.grey)
                                 .lineLimit(1)
@@ -260,7 +275,7 @@ struct LiveAgentList: View {
                         if !stale { ElapsedText(since: agent.sinceDate, color: NoyauTheme.grey, size: 13, weight: .regular) }
                     }
                 }
-                .padding(.top, index == 0 ? 10 : 8)
+                .padding(.top, index == 0 ? 8 : 5)
             }
         }
     }
@@ -273,11 +288,13 @@ struct NoyauLockScreenActivity: View {
     var stale: Bool
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        // The system cuts a Lock Screen activity past 160 points.
+        VStack(alignment: .leading, spacing: 8) {
             LiveAgentList(state: state, stale: stale)
             QuotaLine(state: state)
         }
-        .padding(14)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
     }
 }
 

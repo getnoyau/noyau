@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync, readdirSync } from "node:fs";
 import { paneCurrentTool, statusDetails } from "../apps/server/agent-status.js";
 
 test("the server reports a tool name only, never its arguments, and when the state began", () => {
@@ -13,4 +14,15 @@ test("the server reports a tool name only, never its arguments, and when the sta
   assert.equal(JSON.stringify(details).includes("Bearer"), false);
   assert.deepEqual(statusDetails({ state: "waiting" }, { agentState: "working", agentStateUpdatedAt: at }, pane), { state: "waiting" });
   assert.deepEqual(statusDetails({ state: "available" }, {}, pane), { state: "available" });
+});
+
+test("the widget demo build is never part of the shipped app, and the widgets draw no stock icons", () => {
+  const ios = new URL("../apps/mobile/ios/App/", import.meta.url);
+  const project = readFileSync(new URL("App.xcodeproj/project.pbxproj", ios), "utf8");
+  assert.equal(project.includes("NOYAU_WIDGET_DEMO"), false);
+  assert.match(readFileSync(new URL("App/AppDelegate.swift", ios), "utf8"), /#if !targetEnvironment\(simulator\)\n#error/);
+  const widgets = new URL("NoyauWidgetExtension/", ios);
+  for (const name of readdirSync(widgets).filter((file) => file.endsWith(".swift"))) {
+    assert.doesNotMatch(readFileSync(new URL(name, widgets), "utf8"), /bolt|hourglass/, name);
+  }
 });

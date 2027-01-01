@@ -189,6 +189,11 @@ public class NoyauPairingPlugin: CAPPlugin, CAPBridgedPlugin {
 
     // Bonjour browse for _noyau._tcp, each service resolved to its IPv4 address with a short TCP connect.
     @objc func browse(_ call: CAPPluginCall) {
+        #if NOYAU_WIDGET_DEMO
+        // The demo build never looks for a server: a real Noyau may be on this network.
+        call.resolve(["servers": []])
+        return
+        #endif
         let timeout = min(max(call.getDouble("timeout") ?? 4000, 1000), 10_000) / 1000
         let browser = NWBrowser(for: .bonjourWithTXTRecord(type: "_noyau._tcp", domain: nil), using: .tcp)
         var found: [String: [String: Any]] = [:]

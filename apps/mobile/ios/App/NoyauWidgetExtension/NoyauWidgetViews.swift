@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import ImageIO
 import SwiftUI
 import WidgetKit
 
@@ -73,10 +74,15 @@ struct NoyauLogo: View {
 
 // The small images the app leaves in the app group, one per project: never part of an activity payload.
 enum ProjectImages {
-    static func image(_ projectId: String?) -> UIImage? {
+    // Cut to the size it is drawn at: a Live Activity shows a grey disc for an image larger than its place.
+    static func image(_ projectId: String?, points: CGFloat) -> UIImage? {
         guard let projectId, !projectId.isEmpty,
               let folder = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: noyauAppGroup) else { return nil }
-        return UIImage(contentsOfFile: folder.appendingPathComponent("project-images/\(noyauImageName(projectId))").path)
+        let url = folder.appendingPathComponent("project-images/\(noyauImageName(projectId))")
+        let options: [CFString: Any] = [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceThumbnailMaxPixelSize: Int(points * 3)]
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+              let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
+        return UIImage(cgImage: image, scale: 3, orientation: .up)
     }
 }
 
@@ -86,11 +92,31 @@ struct ProjectAvatar: View {
     var name: String
     var ring: Color
     var size: CGFloat
+    // The names of every project drawn beside this one, in order; alone, the name picks its colour.
+    var among: [String] = []
 
     private static let palette: [Color] = [
         Color(red: 0.224, green: 0.349, blue: 0.788), Color(red: 0.659, green: 0.282, blue: 0.373), Color(red: 0.145, green: 0.471, blue: 0.416),
-        Color(red: 0.478, green: 0.333, blue: 0.722), Color(red: 0.604, green: 0.420, blue: 0.184), Color(red: 0.247, green: 0.478, blue: 0.247),
+        Color(red: 0.478, green: 0.333, blue: 0.722), Color(red: 0.604, green: 0.420, blue: 0.184), Color(red: 0.165, green: 0.494, blue: 0.635),
+        Color(red: 0.698, green: 0.286, blue: 0.612), Color(red: 0.690, green: 0.235, blue: 0.180), Color(red: 0.361, green: 0.420, blue: 0.502),
+        Color(red: 0.435, green: 0.451, blue: 0.133),
     ]
+
+    // One colour per project on screen: each name takes its own from a stable hash (Swift's changes at every launch),
+    // and the next free one when an earlier project already holds it.
+    static func colorIndexes(_ names: [String]) -> [String: Int] {
+        var result: [String: Int] = [:]
+        for name in names where result[name] == nil {
+            var index = Int(name.unicodeScalars.reduce(UInt32(5381)) { $0 &* 33 &+ $1.value } % UInt32(palette.count))
+            var tries = 0
+            while result.values.contains(index) && tries < palette.count {
+                index = (index + 1) % palette.count
+                tries += 1
+            }
+            result[name] = index
+        }
+        return result
+    }
 
     var body: some View {
         let line: CGFloat = size >= 50 ? 3.5 : size >= 38 ? 2.5 : 2
@@ -98,10 +124,10 @@ struct ProjectAvatar: View {
         let inner = size - 2 * (line + gap)
         ZStack {
             Circle().strokeBorder(ring, lineWidth: line)
-            if let image = ProjectImages.image(projectId) {
+            if let image = ProjectImages.image(projectId, points: inner) {
                 Image(uiImage: image).resizable().aspectRatio(contentMode: .fill).frame(width: inner, height: inner).clipShape(Circle())
             } else {
-                Circle().fill(color).frame(width: inner, height: inner)
+                Circle().fill(Self.palette[Self.colorIndexes(among + [name])[name] ?? 0]).frame(width: inner, height: inner)
                 Text(String(name.trimmingCharacters(in: .whitespaces).prefix(1)).uppercased())
                     .font(.system(size: size * 0.37, weight: .bold))
                     .foregroundColor(.white)
@@ -109,12 +135,6 @@ struct ProjectAvatar: View {
         }
         .frame(width: size, height: size)
         .accessibilityHidden(true)
-    }
-
-    private var color: Color {
-        // Stable across launches, unlike Swift's own hashing.
-        let hash = name.unicodeScalars.reduce(UInt32(5381)) { $0 &* 33 &+ $1.value }
-        return Self.palette[Int(hash % UInt32(Self.palette.count))]
     }
 }
 
@@ -125,107 +145,123 @@ struct ElapsedText: View {
     var size: CGFloat
     var weight: Font.Weight = .semibold
 
+    // The interval form stays "4:--" on a dimmed lock screen, where the older one spells "4 min…" and gets cut.
+    private func timer(_ since: Date) -> Text {
+        if #available(iOS 16.0, *) { return Text(timerInterval: since...since.addingTimeInterval(86_400), countsDown: false) }
+        return Text(since, style: .timer)
+    }
+
     var body: some View {
         if let since {
             // A timer text takes all the width it is offered: the frame keeps it to "0:00:00".
-            Text(since, style: .timer)
+            timer(since)
                 .font(.system(size: size, weight: weight))
                 .monospacedDigit()
                 .multilineTextAlignment(.trailing)
                 .foregroundColor(color)
                 .lineLimit(1)
-                .minimumScaleFactor(0.8)
-                .frame(maxWidth: size * 3, alignment: .trailing)
+                .frame(maxWidth: size * 3.8, alignment: .trailing)
         }
     }
 }
 
-struct SinceTimer: View {
-    var date: Date?
-    var color: Color
-    var size: CGFloat = 10
-
-    var body: some View {
-        ElapsedText(since: date, color: color, size: size)
-    }
-}
-
-// On a light widget the logo sits on its dark app-icon tile, as on the home screen.
-struct NoyauMark: View {
-    var size: CGFloat
-    var theme: NoyauTheme
-
-    var body: some View {
-        if theme.dark {
-            NoyauLogo(size: size)
-        } else {
-            NoyauLogo(size: size * 0.72)
-                .frame(width: size, height: size)
-                .background(RoundedRectangle(cornerRadius: size * 0.26, style: .continuous).fill(NoyauTheme.tile))
-        }
-    }
-}
-
-struct NoyauHeader: View {
+// How an agent reads on a home widget: its ring, its line of text and its time, honest once the snapshot is old.
+struct AgentLook {
+    var agent: WidgetSnapshot.Agent
     var snapshot: WidgetSnapshot
     var theme: NoyauTheme
-    var showTime = false
+    var stale: Bool
+
+    var ring: Color { stale ? theme.secondary : theme.stateColor(agent.state) }
+    var waiting: Bool { agent.state == "waiting" }
+    var face: String { agent.project.flatMap { $0.isEmpty ? nil : $0 } ?? agent.name }
+    var faces: [String] { snapshot.agentList.map { agent in agent.project.flatMap { $0.isEmpty ? nil : $0 } ?? agent.name } }
+    var running: Bool { agent.state == "working" || waiting }
+    var doing: String {
+        if stale && waiting { return agent.detail }
+        if agent.state == "working" && !agent.detail.isEmpty { return agent.detail }
+        return snapshot.stateLabel(agent.state)
+    }
+}
+
+// "Reply" when it waits, the running time when it works, the time of the snapshot once it is old.
+struct AgentTime: View {
+    var look: AgentLook
+    var size: CGFloat
+    var quiet = false
 
     var body: some View {
-        HStack(spacing: 6) {
-            NoyauMark(size: 15, theme: theme)
-            Text(snapshot.label("brand", "NOYAU", "NOYAU"))
-                .font(.system(size: 11, weight: .heavy))
-                .tracking(0.6)
-                .foregroundColor(theme.accent)
-            Spacer(minLength: 4)
-            if showTime, let updated = snapshot.updated {
-                UpdatedLabel(date: updated, theme: theme)
-            } else if snapshot.waiting > 0 {
-                WaitingBadge(count: snapshot.waiting)
+        if look.stale {
+            if !quiet {
+                Text(look.snapshot.asOfText)
+                    .font(.system(size: size - 2, weight: .semibold))
+                    .foregroundColor(look.theme.secondary)
+                    .lineLimit(1)
+            }
+        } else if look.waiting && !quiet {
+            Text(look.snapshot.label("reply", "Reply", "Répondre", "Responder", "Antworten"))
+                .font(.system(size: size, weight: .semibold))
+                .foregroundColor(look.ring)
+                .lineLimit(1)
+        } else if look.running {
+            ElapsedText(since: look.agent.sinceDate, color: quiet ? look.theme.secondary : look.ring, size: size, weight: quiet ? .regular : .semibold)
+        }
+    }
+}
+
+struct AgentRow: View {
+    var look: AgentLook
+    var lead = false
+
+    var body: some View {
+        HStack(spacing: lead ? 10 : 8) {
+            ProjectAvatar(projectId: look.agent.projectId, name: look.face, ring: look.ring, size: lead ? 40 : 26, among: look.faces)
+            if lead {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(look.agent.name).font(.system(size: 16, weight: .bold)).foregroundColor(look.theme.primary).lineLimit(1)
+                    Text(look.doing).font(.system(size: 13)).foregroundColor(look.theme.secondary).lineLimit(1)
+                }
+                .privacySensitive()
+            } else {
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Text(look.agent.name).font(.system(size: 13, weight: .bold)).foregroundColor(look.theme.primary).lineLimit(1)
+                    Text(look.doing).font(.system(size: 12)).foregroundColor(look.waiting && !look.stale ? look.theme.warning : look.theme.secondary).lineLimit(1)
+                }
+                .privacySensitive()
+            }
+            Spacer(minLength: 2)
+            AgentTime(look: look, size: lead ? 16 : 12, quiet: !lead)
+        }
+    }
+}
+
+// The square of the mockup: the project and the Noyau mark, then who, on what and for how long.
+struct AgentSquare: View {
+    var snapshot: WidgetSnapshot
+    var theme: NoyauTheme
+    var stale: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if let top = snapshot.agentList.first {
+                let look = AgentLook(agent: top, snapshot: snapshot, theme: theme, stale: stale)
+                HStack(alignment: .center) {
+                    ProjectAvatar(projectId: top.projectId, name: look.face, ring: look.ring, size: 42, among: look.faces)
+                    Spacer(minLength: 4)
+                    NoyauLogo(size: 30, color: stale ? theme.secondary : look.waiting ? theme.warning : theme.accent)
+                }
+                Spacer(minLength: 4)
+                Text(top.name).font(.system(size: 16, weight: .bold)).foregroundColor(theme.primary).lineLimit(1).privacySensitive()
+                Text(look.doing).font(.system(size: 13)).foregroundColor(theme.secondary).lineLimit(1).padding(.top, 2).privacySensitive()
+                AgentTime(look: look, size: 14)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.top, 7)
+            } else {
+                NoyauLogo(size: 30, color: theme.accent)
+                Spacer(minLength: 4)
+                Text(snapshot.label("noAgents", "No agent", "Aucun agent")).font(.system(size: 14, weight: .semibold)).foregroundColor(theme.secondary)
             }
         }
-    }
-}
-
-struct WaitingBadge: View {
-    var count: Int
-
-    var body: some View {
-        HStack(spacing: 3) {
-            Image(systemName: "hourglass").font(.system(size: 9, weight: .bold))
-            Text("\(count)").font(.system(size: 11, weight: .bold)).monospacedDigit()
-        }
-        .foregroundColor(NoyauTheme.orange)
-        .padding(.horizontal, 6)
-        .padding(.vertical, 2)
-        .background(Capsule().fill(NoyauTheme.orange.opacity(0.16)))
-    }
-}
-
-struct UpdatedLabel: View {
-    var date: Date
-    var theme: NoyauTheme
-
-    var body: some View {
-        let stale = Date().timeIntervalSince(date) > 30 * 60
-        HStack(spacing: 3) {
-            Image(systemName: stale ? "exclamationmark.arrow.circlepath" : "clock")
-            Text(date, style: .relative)
-        }
-        .font(.system(size: 10, weight: .medium))
-        .foregroundColor(stale ? NoyauTheme.orange : theme.secondary)
-        .lineLimit(1)
-    }
-}
-
-struct StateDot: View {
-    var state: String?
-    var theme: NoyauTheme
-    var size: CGFloat = 7
-
-    var body: some View {
-        Circle().fill(theme.stateColor(state)).frame(width: size, height: size)
     }
 }
 
@@ -251,43 +287,6 @@ struct QuotaBar: View {
             .frame(height: 4)
         }
         .accessibilityElement(children: .combine)
-    }
-}
-
-struct AgentRow: View {
-    var agent: WidgetSnapshot.Agent
-    var snapshot: WidgetSnapshot
-    var theme: NoyauTheme
-    var detailed = true
-
-    var body: some View {
-        HStack(spacing: 7) {
-            StateDot(state: agent.state, theme: theme)
-            VStack(alignment: .leading, spacing: 0) {
-                Text(agent.name)
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundColor(theme.primary)
-                    .lineLimit(1)
-                    .privacySensitive()
-                if detailed {
-                    Text(agent.subtitle)
-                        .font(.system(size: 10))
-                        .foregroundColor(theme.secondary)
-                        .lineLimit(1)
-                        .privacySensitive()
-                }
-            }
-            Spacer(minLength: 4)
-            VStack(alignment: .trailing, spacing: 1) {
-                Text(snapshot.stateLabel(agent.state))
-                    .font(.system(size: 10, weight: .semibold))
-                    .foregroundColor(theme.stateColor(agent.state))
-                    .lineLimit(1)
-                if detailed {
-                    SinceTimer(date: agent.sinceDate, color: theme.secondary, size: 9)
-                }
-            }
-        }
     }
 }
 
@@ -343,7 +342,7 @@ struct EmptyStateView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 6) {
-                NoyauMark(size: 15, theme: theme)
+                NoyauLogo(size: 15, color: theme.accent)
                 Text("NOYAU").font(.system(size: 11, weight: .heavy)).tracking(0.6).foregroundColor(theme.accent)
             }
             Spacer(minLength: 0)
@@ -356,49 +355,16 @@ struct EmptyStateView: View {
     }
 }
 
-struct HeadlineView: View {
-    var snapshot: WidgetSnapshot
-    var theme: NoyauTheme
-    var size: CGFloat = 20
-
-    var body: some View {
-        Text(snapshot.label("headline", "\(snapshot.working) active", "\(snapshot.working) actif(s)"))
-            .font(.system(size: size, weight: .bold))
-            .foregroundColor(theme.primary)
-            .lineLimit(1)
-            .minimumScaleFactor(0.7)
-    }
-}
-
 // MARK: - Families
 
 struct NoyauSmallView: View {
     var snapshot: WidgetSnapshot
     var theme: NoyauTheme
+    var stale: Bool
 
     var body: some View {
-        let top = snapshot.agentList.first
-        VStack(alignment: .leading, spacing: 5) {
-            NoyauHeader(snapshot: snapshot, theme: theme)
-            HeadlineView(snapshot: snapshot, theme: theme)
-                .padding(.top, 2)
-            if let top {
-                HStack(spacing: 5) {
-                    StateDot(state: top.state, theme: theme, size: 6)
-                    Text(top.name).font(.system(size: 12, weight: .semibold)).foregroundColor(theme.primary).lineLimit(1).privacySensitive()
-                }
-                Text(top.detail.isEmpty ? snapshot.stateLabel(top.state) : top.detail)
-                    .font(.system(size: 11))
-                    .foregroundColor(top.state == "waiting" ? NoyauTheme.orange : theme.secondary)
-                    .lineLimit(1)
-                    .privacySensitive()
-            }
-            Spacer(minLength: 0)
-            ForEach(snapshot.quotaList.prefix(2)) { quota in
-                QuotaBar(quota: quota, theme: theme, compact: true)
-            }
-        }
-        .widgetURL(agentLink(top?.id))
+        AgentSquare(snapshot: snapshot, theme: theme, stale: stale)
+            .widgetURL(agentLink(snapshot.agentList.first?.id))
     }
 }
 
@@ -406,29 +372,17 @@ struct NoyauMediumView: View {
     var snapshot: WidgetSnapshot
     var tab: String
     var theme: NoyauTheme
+    var stale: Bool
 
     var body: some View {
         HStack(alignment: .top, spacing: 14) {
-            VStack(alignment: .leading, spacing: 5) {
-                NoyauHeader(snapshot: snapshot, theme: theme)
-                HeadlineView(snapshot: snapshot, theme: theme)
-                if snapshot.waiting > 0 {
-                    Text(snapshot.label("waiting", "\(snapshot.waiting) waiting", "\(snapshot.waiting) en attente"))
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundColor(NoyauTheme.orange)
-                        .lineLimit(1)
-                }
-                Spacer(minLength: 0)
-                ForEach(snapshot.quotaList.prefix(2)) { quota in
-                    QuotaBar(quota: quota, theme: theme, compact: true)
-                }
-            }
-            .frame(maxWidth: .infinity)
-            VStack(alignment: .leading, spacing: 6) {
+            AgentSquare(snapshot: snapshot, theme: theme, stale: stale)
+                .frame(width: 118)
+            VStack(alignment: .leading, spacing: 7) {
                 if #available(iOS 17.0, *) {
                     WidgetTabs(snapshot: snapshot, tab: tab, theme: theme)
                 }
-                MediumContent(snapshot: snapshot, tab: currentTab, theme: theme)
+                MediumContent(snapshot: snapshot, tab: currentTab, theme: theme, stale: stale)
                 Spacer(minLength: 0)
             }
             .frame(maxWidth: .infinity)
@@ -447,6 +401,7 @@ struct MediumContent: View {
     var snapshot: WidgetSnapshot
     var tab: String
     var theme: NoyauTheme
+    var stale: Bool
 
     var body: some View {
         switch tab {
@@ -470,8 +425,9 @@ struct MediumContent: View {
             if snapshot.agentList.isEmpty {
                 Text(snapshot.label("noAgents", "No agent", "Aucun agent")).font(.system(size: 12)).foregroundColor(theme.secondary)
             } else {
-                ForEach(snapshot.agentList.prefix(3)) { agent in
-                    Link(destination: agentLink(agent.id)) { AgentRow(agent: agent, snapshot: snapshot, theme: theme, detailed: false) }
+                // The first agent already fills the square beside this list.
+                ForEach(snapshot.agentList.dropFirst().prefix(3)) { agent in
+                    Link(destination: agentLink(agent.id)) { AgentRow(look: AgentLook(agent: agent, snapshot: snapshot, theme: theme, stale: stale)) }
                 }
             }
         }
@@ -481,26 +437,23 @@ struct MediumContent: View {
 struct NoyauLargeView: View {
     var snapshot: WidgetSnapshot
     var theme: NoyauTheme
+    var stale: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            NoyauHeader(snapshot: snapshot, theme: theme, showTime: true)
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                HeadlineView(snapshot: snapshot, theme: theme, size: 22)
-                Spacer(minLength: 4)
-                CountChip(count: snapshot.waiting, symbol: "hourglass", color: NoyauTheme.orange)
-                CountChip(count: snapshot.done, symbol: "checkmark", color: theme.stateColor("done"))
-            }
-            SectionTitle(text: snapshot.label("agents", "Agents", "Agents"), theme: theme)
-            if snapshot.agentList.isEmpty {
-                Text(snapshot.label("noAgents", "No agent", "Aucun agent")).font(.system(size: 12)).foregroundColor(theme.secondary)
+            if let top = snapshot.agentList.first {
+                Link(destination: agentLink(top.id)) { AgentRow(look: AgentLook(agent: top, snapshot: snapshot, theme: theme, stale: stale), lead: true) }
+                ForEach(snapshot.agentList.dropFirst().prefix(2)) { agent in
+                    Link(destination: agentLink(agent.id)) { AgentRow(look: AgentLook(agent: agent, snapshot: snapshot, theme: theme, stale: stale)) }
+                }
             } else {
-                ForEach(snapshot.agentList.prefix(3)) { agent in
-                    Link(destination: agentLink(agent.id)) { AgentRow(agent: agent, snapshot: snapshot, theme: theme) }
+                HStack(spacing: 8) {
+                    NoyauLogo(size: 30, color: theme.accent)
+                    Text(snapshot.label("noAgents", "No agent", "Aucun agent")).font(.system(size: 14, weight: .semibold)).foregroundColor(theme.secondary)
                 }
             }
             if !snapshot.quotaList.isEmpty {
-                HStack(spacing: 10) {
+                HStack(spacing: 14) {
                     ForEach(snapshot.quotaList.prefix(3)) { quota in
                         Link(destination: noyauLink("quotas")) { QuotaBar(quota: quota, theme: theme, compact: true) }
                     }
@@ -539,40 +492,27 @@ struct SectionTitle: View {
     }
 }
 
-struct CountChip: View {
-    var count: Int
-    var symbol: String
-    var color: Color
-
-    var body: some View {
-        if count > 0 {
-            HStack(spacing: 3) {
-                Image(systemName: symbol).font(.system(size: 9, weight: .bold))
-                Text("\(count)").font(.system(size: 12, weight: .bold)).monospacedDigit()
-            }
-            .foregroundColor(color)
-            .padding(.horizontal, 7)
-            .padding(.vertical, 3)
-            .background(Capsule().fill(color.opacity(0.16)))
-        }
-    }
-}
-
 // Lock screen (iOS 16+).
 struct NoyauAccessoryRectangularView: View {
     var snapshot: WidgetSnapshot?
+    var stale: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: 1) {
             HStack(spacing: 4) {
-                NoyauLogo(size: 12, color: .primary)
-                Text(snapshot?.label("headline", "Noyau", "Noyau") ?? "Noyau").font(.headline).lineLimit(1)
+                NoyauLogo(size: 13, color: .primary)
+                Text(snapshot?.agentList.first?.name ?? "Noyau").font(.headline).lineLimit(1).privacySensitive()
             }
-            if let snapshot, snapshot.waiting > 0 {
-                Text(snapshot.label("waiting", "\(snapshot.waiting) waiting", "\(snapshot.waiting) en attente")).font(.caption).lineLimit(1)
-            }
-            if let top = snapshot?.agentList.first {
-                Text([top.name, top.detail].filter { !$0.isEmpty }.joined(separator: " · ")).font(.caption).foregroundColor(.secondary).lineLimit(1).privacySensitive()
+            if let snapshot, let top = snapshot.agentList.first {
+                let look = AgentLook(agent: top, snapshot: snapshot, theme: NoyauTheme(scheme: .dark), stale: stale)
+                Text(look.doing).font(.caption).lineLimit(1).privacySensitive()
+                if stale {
+                    Text(snapshot.asOfText).font(.caption).foregroundColor(.secondary).lineLimit(1)
+                } else if look.running, let since = top.sinceDate {
+                    Text(since, style: .timer).font(.caption).monospacedDigit().foregroundColor(.secondary).lineLimit(1)
+                }
+            } else {
+                Text(snapshot?.label("noAgents", "No agent", "Aucun agent") ?? wt("Open Noyau", "Ouvrez Noyau", "Abre Noyau", "Noyau öffnen")).font(.caption).foregroundColor(.secondary)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -582,13 +522,20 @@ struct NoyauAccessoryRectangularView: View {
 
 struct NoyauAccessoryCircularView: View {
     var snapshot: WidgetSnapshot?
+    var stale: Bool
+
+    // The agents waiting for an answer, else the ones at work.
+    private var count: Int {
+        guard let snapshot, !stale else { return 0 }
+        return snapshot.waiting > 0 ? snapshot.waiting : snapshot.working
+    }
 
     var body: some View {
         ZStack {
             if #available(iOS 16.0, *) { AccessoryWidgetBackground() }
-            VStack(spacing: 0) {
-                NoyauLogo(size: 14, color: .primary)
-                Text("\((snapshot?.working ?? 0) + (snapshot?.waiting ?? 0))").font(.system(size: 15, weight: .bold)).monospacedDigit()
+            VStack(spacing: 1) {
+                NoyauLogo(size: count > 0 ? 22 : 30, color: .primary)
+                if count > 0 { Text("\(count)").font(.system(size: 14, weight: .bold)).monospacedDigit() }
             }
         }
         .widgetURL(noyauLink("home"))
@@ -610,19 +557,21 @@ struct NoyauWidgetView: View {
     @ViewBuilder
     private func content(theme: NoyauTheme) -> some View {
         if accessory == "rectangular" {
-            NoyauAccessoryRectangularView(snapshot: entry.snapshot)
+            NoyauAccessoryRectangularView(snapshot: entry.snapshot, stale: stale)
         } else if accessory == "circular" {
-            NoyauAccessoryCircularView(snapshot: entry.snapshot)
+            NoyauAccessoryCircularView(snapshot: entry.snapshot, stale: stale)
         } else if let snapshot = entry.snapshot {
             switch family {
-            case .systemLarge: NoyauLargeView(snapshot: snapshot, theme: theme)
-            case .systemMedium: NoyauMediumView(snapshot: snapshot, tab: entry.tab, theme: theme)
-            default: NoyauSmallView(snapshot: snapshot, theme: theme)
+            case .systemLarge: NoyauLargeView(snapshot: snapshot, theme: theme, stale: stale)
+            case .systemMedium: NoyauMediumView(snapshot: snapshot, tab: entry.tab, theme: theme, stale: stale)
+            default: NoyauSmallView(snapshot: snapshot, theme: theme, stale: stale)
             }
         } else {
             EmptyStateView(theme: theme).widgetURL(noyauLink("home"))
         }
     }
+
+    private var stale: Bool { entry.snapshot?.isStale(at: entry.date) ?? false }
 
     // Lock-screen families only exist from iOS 16: resolved outside the view builder.
     private var accessory: String? {
