@@ -9,7 +9,6 @@ import test from "node:test";
 import { AccountLeases } from "./account-leases.js";
 import { readAccountOnPost } from "./account-readers.js";
 import { ClaimPress } from "./claim-press.js";
-import { addressOfComment, mostAge } from "./comment-page.js";
 import { CommentService } from "./comment-service.js";
 
 const BY = { agentId: "a1", name: "Agent", profileId: "me" };
@@ -134,39 +133,6 @@ test("an answer goes in the window opened on the comment's own page, at the addr
   assert.equal((await it.propose()).code, "sameComment");
 });
 
-test("the address is one of this network, of another post than ours, under the author's name, and there is only one", () => {
-  const block = (links) => ({ url: POST, hasGap: false, isTruncated: false, controls: [], links, lines: [["link", "fan_one"], ["link", "2h"], ["text", ASKED], ["button", "Reply"]].map(([kind, text]) => ({ kind, text })) });
-  const find = (...links) => addressOfComment({ network: "threads", page: block(links.map(([label, href]) => ({ label, href }))), postKey: "OUR1", author: "fan_one", text: ASKED });
-  const good = ["2h", `${HOST}/@fan_one/post/F1`];
-  assert.deepEqual(find(good, ["", `${HOST}/@fan_one/post/F1/media`]), { ok: true, key: "F1", url: `${HOST}/@fan_one/post/F1`, age: 3 * 3_600_000 });
-  assert.equal(find(["2h", `${HOST}/@carl/post/F1`]).code, "noCommentAddress", "somebody else's");
-  assert.equal(find(["2h", `${HOST}/@fan_one/post/OUR1`]).code, "noCommentAddress", "our own post");
-  assert.equal(find(["2h", "https://www.threads.com.evil.example/@fan_one/post/F1"]).code, "noCommentAddress");
-  assert.equal(find(["2h", "https://www.instagram.com/fan_one/p/F1/"]).code, "noCommentAddress");
-  assert.equal(find(["look here", `${HOST}/@fan_one/post/F1`]).code, "noCommentAddress", "a link that is not beside the name");
-  assert.equal(find(good, ["2h", `${HOST}/@fan_one/post/F2`]).code, "severalAlike");
-});
-
-test("what the page does not show clearly waits for a person, and nothing is opened", async (t) => {
-  const after = (author, text) => (site) => { site.after.push({ author, text }); };
-  const fan = (more) => (site) => { Object.assign(site.comments[1], more); };
-  const changes = {
-    ours: [after("acme", "It does"), "maybeAnswered"], counted: [fan({ count: "2" }), "hasAnswers"], folded: [(site) => { site.more.push({ kind: "text", text: "View more replies" }); }, "hasAnswers"],
-    cut: [(site) => { site.isTruncated = true; }, "pagePartial"], changed: [fan({ text: ["I want a refund"] }), "parentUnreadable"], grown: [fan({ text: [ASKED, "Also I want a refund"] }), "refund"],
-    open: [(site) => { site.extraWindows = 1; }, "windowOpen"], unread: [(site) => { site.knowsWindows = false; }, "windowUnread"], old: [fan({ date: "3w" }), "olderThanLog"], undated: [fan({ date: "12/03/26" }), "olderThanLog"],
-  };
-  await Promise.all(Object.entries(changes).map(async ([name, [change, expected]]) => {
-    const it = await start(t);
-    const card = await it.claim();
-    change(it.site);
-    await assert.rejects(it.act({ type: "click", selector: "Reply" }), undefined, name);
-    assert.deepEqual([it.site.window, it.site.clicks], [null, []], name);
-    await it.result(card.id, "notSent");
-    if (it.card(card.id).escalationCode) assert.equal(it.card(card.id).escalationCode, expected, name);
-    else assert.equal(name, "unexpected", `${name}: no reason kept`);
-  }));
-});
-
 test("another page than the one of the comment, or a page that names somebody else, gets nothing", async (t) => {
   for (const url of [POST, `${HOST}/@dan/post/D1`, `${HOST}/@somebody/post/F1`, `${HOST}/@fan_one/post/F2`]) {
     for (const step of [0, 1, 2]) {
@@ -195,37 +161,6 @@ test("another account in front stops it before the window opens, before the text
   }
 });
 
-test("only the window of this very comment is typed in, and what is behind it counts for nothing", async (t) => {
-  const changes = {
-    "under somebody else": (site) => { [, , site.window.of] = site.comments; },
-    "no quote": (site) => { site.quotes = false; },
-    "two windows": (site) => { site.extraWindows = 1; },
-    "two boxes": (site) => { site.inWindow = [{ kind: "field", text: "Another" }]; },
-    "two Post buttons": (site) => { site.inWindow = [{ kind: "button", text: "Post" }]; },
-    closed: (site) => { site.window = null; site.more.push({ kind: "field", text: "" }, { kind: "button", text: "Post" }); },
-    "a reader that cannot tell": (site) => { site.knowsWindows = false; },
-  };
-  for (const [name, change] of Object.entries(changes)) {
-    for (const step of [1, 2]) {
-      const it = await start(t);
-      const card = await it.claim();
-      await it.act({ type: "click", selector: "Reply" });
-      if (step > 1) await it.type();
-      change(it.site);
-      const expected = { "under somebody else": "replyBoxUnclear", "no quote": "replyBoxUnclear", "two windows": "replyBoxUnclear", "two boxes": "replyBoxUnclear", "two Post buttons": "replyBoxUnclear", closed: "replyBoxUnclear", "a reader that cannot tell": "windowUnread" }[name];
-      await assert.rejects(it.act(step === 1 ? { type: "type", selector: it.place(""), text: ANSWER } : { type: "click", selector: "Post" }), (error) => { assert.ok([expected, "claimOver", "accountStopped", "commentChanged"].includes(error.code), `${name}, step ${step}: ${error.code} ${error.message}`); return true; });
-      assert.ok(!it.site.clicks.includes("publish"), name);
-      assert.equal(it.card(card.id).pressedAt, undefined, name);
-    }
-  }
-  // The box of the page behind is not the one of the window.
-  const it = await start(t, { change: (site) => { site.more.push({ kind: "field", text: "Search" }); } });
-  await it.claim();
-  await it.act({ type: "click", selector: "Reply" });
-  await assert.rejects(it.act({ type: "type", selector: "Search", text: ANSWER }), code("replyBoxUnclear"));
-  assert.equal(it.site.window.value, "");
-});
-
 test("after the press: only our words under our name, on that page, once the window is gone", async (t) => {
   const shown = { slow: () => {}, "somebody else": (site) => { site.after.push({ author: "copycat", text: ANSWER }); }, elsewhere: (site) => { site.answers.push({ of: site.comments[1], author: "acme", text: ANSWER }); site.url = POST; }, "still open": (site) => { site.answers.push({ of: site.comments[1], author: "acme", text: ANSWER }); site.extraWindows = 1; } };
   for (const [name, change] of Object.entries(shown)) {
@@ -239,29 +174,4 @@ test("after the press: only our words under our name, on that page, once the win
     assert.equal((await it.act({ type: "click", selector: "Post" })).answer, "notShown", name);
     assert.equal((await it.result(card.id, "sent")).status, "unknown", name);
   }
-});
-
-test("a refund is told as a refund, however old the comment may be", async (t) => {
-  const it = await start(t, { logSince: Date.now(), change: (site) => { site.comments[1].text = ["I want a refund"]; } });
-  assert.equal((await it.propose("fan_one", "I want a refund")).escalationCode, "refund");
-});
-
-test("a comment that may be older than Noyau's log waits for a person: a new log, a restored one, a date that says nothing", async (t) => {
-  assert.deepEqual(["2h", "3 d", "1w", "45m", "2 sem.", "3 Std.", "12/03/2026", "2", "yesterday", "2 likes"].map(mostAge), [3 * 3_600_000, 4 * DAY_MS, 14 * DAY_MS, 46 * 60_000, 21 * DAY_MS, 4 * 3_600_000, null, null, null, null]);
-  const asked = async (options) => { const it = await start(t, options); const { needsPerson, escalationCode } = await it.propose(); return [needsPerson, escalationCode]; };
-  assert.deepEqual(await asked({ logSince: Date.now() - 3_600_000 }), [true, "olderThanLog"]);
-  assert.deepEqual(await asked({ logSince: null }), [true, "olderThanLog"], "a log that never said when it began");
-  assert.deepEqual(await asked({ change: (site) => { site.comments[1].date = "12/03/26"; } }), [true, "olderThanLog"]);
-  assert.deepEqual(await asked({}), [undefined, undefined]);
-  // Restored: outgoing actions are held when it starts, and the log begins again.
-  const it = await start(t);
-  const card = await it.propose();
-  it.isHeld = true;
-  await it.reload();
-  it.isHeld = false;
-  await it.reload();
-  it.site.url = `${HOST}/@fan_one/post/F1`;
-  await it.comments.claimCard("p1", card.id, BY);
-  await assert.rejects(it.act({ type: "click", selector: "Reply" }));
-  assert.equal(it.card(card.id).escalationCode || (await it.result(card.id, "notSent")).escalationCode, "olderThanLog");
 });

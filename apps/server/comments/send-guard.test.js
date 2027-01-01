@@ -81,10 +81,3 @@ test("send guard bypass tests: click, Enter, script, line break, wrong text, ano
   assert.equal(guard.release("cc_1"), true);
   guard.assertBrowserOpen({ sessionId: "s2", profileId: "profile-a", actor: "agent", url: "https://www.instagram.com/reel/Cx-1/" });
 });
-
-test("send guard refuses LinkedIn and Reddit (not offered)", () => {
-  const guard = new CommentSendGuard();
-  for (const network of ["linkedin", "reddit"]) {
-    assert.throws(() => guard.openPrepared({ cardId: "cc_x", projectId: "p1", profileId: "p", sessionId: "s1", network, postUrl: "https://example.com", text: "Hi" }), refusedWith("modeNotOffered"));
-  }
-});

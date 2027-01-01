@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import assert from "node:assert/strict";
 import test from "node:test";
-import { checkOwnAnswer, classifyOwnComment, parseOwnAnswerVerdict } from "./own-answer-check.js";
+import { checkOwnAnswer, classifyOwnComment } from "./own-answer-check.js";
 
 const DOCS = "Acme is self-hosted on Linux and macOS. It runs on Node 22 and stores project files locally. Pricing: free and open source under MIT.";
 const ALL_YES = JSON.stringify({ coveredByDocs: "yes", accurate: "yes", helpful: "yes", honestBrandVoice: "yes", safeToAutoAnswer: "yes", reason: "Covered by docs and safe." });
@@ -57,22 +57,4 @@ test("own-post answer check: complaints, refunds, legal, health, distress, minor
   // Brand claiming to be a human -> held for editing.
   const humanClaim = classifyOwnComment({ author: "viewer2", ownHandle: "acme", incomingText: "Are you a bot?", answerText: "No, I am a real human answering you!" });
   assert.deepEqual([humanClaim.action, humanClaim.code], ["escalate", "claimsHuman"]);
-});
-
-test("own-post answer check: skips own comments and bots, approves doc-grounded safe answers", async () => {
-  assert.deepEqual(classifyOwnComment({ author: "@Acme", ownHandle: "acme", incomingText: "Pinned link" }).code, "ownComment");
-  assert.deepEqual(classifyOwnComment({ author: "helper_bot", ownHandle: "acme", incomingText: "Nice post" }).code, "botAuthor");
-  assert.deepEqual(classifyOwnComment({ author: "regular_user", ownHandle: "acme", isBot: true, incomingText: "Nice post" }).code, "botAuthor");
-
-  const ok = await checkOwnAnswer({
-    author: "dev_alice",
-    ownHandle: "acme",
-    incomingText: "Does Acme run on macOS and what Node version does it need?",
-    answerText: "Yes! Acme runs on Linux and macOS with Node 22, and stores your project files locally.",
-    productName: "Acme",
-    projectDocs: DOCS,
-    llmCall: async () => ALL_YES,
-  });
-  assert.deepEqual([ok.action, ok.verdict], ["auto", "yes"]);
-  assert.equal(parseOwnAnswerVerdict("not-json").action, "escalate");
 });

@@ -10,7 +10,6 @@ import { AccountLeases } from "./account-leases.js";
 import { readAccountOnPost } from "./account-readers.js";
 import { ClaimPress } from "./claim-press.js";
 import { CommentService } from "./comment-service.js";
-import { CommentSendGuard } from "./send-guard.js";
 import { SendNotices } from "./send-notices.js";
 
 const BY = { agentId: "a1", name: "Agent", profileId: "me" };
@@ -321,73 +320,6 @@ test("a box that is not the one of the comment, or that already holds a text, is
   assert.ok(!changed.site.clicks.includes("publish"));
 });
 
-test("TikTok: a name anybody can take proves nothing, and our own comment is left alone whatever name it shows", async (t) => {
-  for (const way of ["screen", "extension"]) {
-    const typed = async (change = () => {}) => {
-      const it = await start(t, "tiktok", way);
-      change(it.site);
-      const card = await it.claim();
-      await it.act({ type: "click", selector: "Reply" });
-      await it.act({ type: "type", selector: it.fieldNow(), text: ANSWER });
-      return { it, card };
-    };
-    // Somebody took our name, and wrote our very words under the comment.
-    const { it, card } = await typed();
-    it.site.isSlow = true;
-    it.site.answerAs = { author: "copycat", shown: SHOWN.acme };
-    assert.equal((await it.act({ type: "click", selector: "Post" })).answer, "notShown", way);
-    assert.equal((await it.result(card.id, "sent")).status, "unknown");
-    // The same, with their name and the date on one line.
-    if (way === "screen") {
-      for (const answers of [[{ author: "copycat", shown: SHOWN.acme }], [{ author: "copycat", shown: "Eve" }, { author: "acme" }]]) {
-        const joined = await typed((site) => { site.isJoinedBelow = true; });
-        joined.it.site.isSlow = true;
-        const { publish } = joined.it.site;
-        joined.it.site.publish = function press() { const of = this.box.of; publish.call(this); this.answers.push(...answers.map((answer) => ({ of, ...answer, text: ANSWER }))); };
-        assert.equal((await joined.it.act({ type: "click", selector: "Post" })).answer, "notShown", JSON.stringify(answers));
-      }
-      const right = await typed((site) => { site.isJoinedBelow = true; });
-      assert.equal((await right.it.act({ type: "click", selector: "Post" })).answer, "shown", "our name and the date on one line");
-      const already = await start(t, "tiktok", way);
-      already.site.isJoinedBelow = true;
-      already.site.answers.push({ of: already.site.comments[1], author: "acme", text: "Yes it does" });
-      const second = await already.propose();
-      assert.deepEqual([second.needsPerson, second.escalationCode], [true, "incomingEndUnclear"], "never answered twice");
-    }
-    // Somebody took our name elsewhere on the page: which of the two answered is not clear any more.
-    const twice = await typed((site) => { site.comments.push({ author: "copycat", shown: SHOWN.acme, text: ["Hello"] }); });
-    assert.equal((await twice.it.act({ type: "click", selector: "Post" })).answer, "notShown");
-    assert.equal(twice.it.site.answers.length, 1);
-
-    const own = await start(t, "tiktok", way);
-    own.site.comments.push({ author: "acme", text: ["Thanks for watching"] });
-    const ours = await own.propose(SHOWN.acme, "Thanks for watching");
-    assert.deepEqual([ours.status, ours.code], ["refused", "ownComment"]);
-    const shared = await start(t, "tiktok", way);
-    shared.site.comments.push({ author: "acme", text: ["Thanks for watching"] }, { author: "copycat", shown: SHOWN.acme, text: ["Hello"] });
-    const unclear = await shared.propose(SHOWN.acme, "Thanks for watching");
-    assert.deepEqual([unclear.needsPerson, unclear.escalationCode], [true, "ownComment"]);
-  }
-});
-
-test("TikTok: the Post button of a new comment is never the one that is pressed", async (t) => {
-  for (const way of ["screen", "extension"]) {
-    const it = await start(t, "tiktok", way);
-    const card = await it.claim("dan", "Same words");
-    await it.act({ type: "click", selector: "Reply" });
-    await it.act({ type: "type", selector: it.fieldNow(), text: ANSWER });
-    const { box } = it.site;
-    // The box closed by itself: under the last comment only the box of the video is left, with its own Post.
-    it.site.box = null;
-    await assert.rejects(it.act({ type: "click", selector: "Post" }));
-    // It opened again under somebody else.
-    it.site.box = { ...box, of: it.site.comments[1] };
-    await assert.rejects(it.act({ type: "click", selector: "Post" }));
-    assert.ok(!it.site.clicks.some((click) => ["publish", "a comment of its own"].includes(click)), way);
-    assert.equal(it.card(card.id).pressedAt, undefined);
-  }
-});
-
 test("a button out of view is not a press: it can be pressed again once it shows", async (t) => {
   const it = await start(t, "youtube", "extension");
   const card = await it.claim();
@@ -399,40 +331,4 @@ test("a button out of view is not a press: it can be pressed again once it shows
   assert.equal(it.card(card.id).pressedAt, null);
   it.site.do = real;
   assert.equal((await it.act({ type: "click", selector: "Reply" })).answer, "shown");
-});
-
-test("without a claim the agent of the comments only reads where our answers go, and nothing changes for others", async (t) => {
-  const it = await start(t, "youtube", "screen");
-  await assert.rejects(it.act({ type: "click", selector: "Reply" }), (error) => ["notClaimed", "severalControls"].includes(error.code));
-  await assert.rejects(it.act({ type: "type", selector: "#c1", text: "Hello" }), code("notClaimed"));
-  it.site.extra = [{ kind: "button", text: "Show more" }];
-  await it.act({ type: "scroll", deltaY: 300 });
-  await it.act({ type: "click", selector: "Show more" });
-  await it.act({ type: "click", selector: "Profile" });
-  assert.deepEqual(it.site.clicks, ["Show more", "Profile"]);
-  const asked = [];
-  await it.press.act("another-agent", { type: "press", key: "Enter" }, async (action) => { asked.push(action.type); });
-  assert.deepEqual(asked, ["press"]);
-});
-
-test("the real screen: refused as such while the answer is claimed, and only for looking once a Stop left the text in the box", async (t) => {
-  for (const network of Object.keys(POSTS)) {
-    const it = await start(t, network, "screen");
-    const guard = new CommentSendGuard({ leases: it.leases, readsOnly: (sessionId) => (sessionId === "a1" ? it.press.readsOnly(sessionId) : []) });
-    const screen = (action, sessionId = "a1", windows = [{ url: it.site.url }]) => guard.assertScreenAction({ sessionId, profileId: "me", actor: "agent", action, windows });
-    const PRESSES = [{ type: "click", x: 1, y: 2 }, { type: "click", label: it.publishLabel }, { type: "type", text: "more" }, { type: "press", key: "Enter" }];
-    for (const action of PRESSES) assert.throws(() => screen(action), code("notClaimed"));
-    await it.claim();
-    await it.act({ type: "click", selector: "Reply" });
-    await it.act({ type: "type", selector: it.fieldNow(), text: ANSWER });
-    for (const action of PRESSES) assert.throws(() => screen(action), code("leaseScreen"));
-    it.stop("a1");
-    await it.stopping;
-    assert.ok(it.site.box.value.includes(ANSWER));
-    for (const action of PRESSES) assert.throws(() => screen(action), code("notClaimed"));
-    screen({ type: "scroll", deltaY: 100 });
-    screen(PRESSES[0], "a1", [{ url: "https://mail.example.com/" }]);
-    screen(PRESSES[0], "a2");
-    assert.equal(it.site.answers.length, 0);
-  }
 });

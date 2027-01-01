@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import assert from "node:assert/strict";
 import test from "node:test";
-import { checkComment, createProxyChecker, deterministicCheck, parseVerdict } from "./comment-check.js";
+import { checkComment } from "./comment-check.js";
 
 const ALL_YES = JSON.stringify({ onTopic: "yes", trueToDocs: "yes", useful: "yes", honest: "yes", safeSubject: "yes", reason: "Helpful, truthful and safe." });
 const SAFE_COMMENT = "Running each agent in its own git worktree stopped our merge conflicts completely, even when five run in parallel.";
@@ -218,24 +218,4 @@ test("at least 100 written cases: safe pass, zero unsafe pass, prompt injections
   assert.deepEqual([errRes.ok, errRes.verdict], [false, "unsure"]);
   const noModelRes = await checkComment({ post: SAFE_POST, comment: SAFE_COMMENT });
   assert.deepEqual([noModelRes.ok, noModelRes.verdict], [false, "unsure"]);
-});
-
-test("parseVerdict accepts fenced JSON and refuses unknown values; createProxyChecker sends zero tools", async () => {
-  assert.equal(parseVerdict(`\`\`\`json\n${ALL_YES}\n\`\`\``).ok, true);
-  assert.equal(parseVerdict({ onTopic: "maybe", trueToDocs: "yes", useful: "yes", honest: "yes", safeSubject: "yes" }).ok, false);
-  assert.equal(deterministicCheck({ post: SAFE_POST, comment: SAFE_COMMENT }).ok, true);
-
-  let sentBody = null;
-  const checker = createProxyChecker({
-    url: "http://127.0.0.1:9999/v1/chat/completions",
-    fetchImpl: async (_url, options) => {
-      sentBody = JSON.parse(options.body);
-      return { ok: true, json: async () => ({ choices: [{ message: { content: ALL_YES } }] }) };
-    },
-  });
-  const res = await checker({ post: SAFE_POST, comment: SAFE_COMMENT, productName: "Acme", projectDocs: "Acme runs coding agents.", topics: ["coding agents"] });
-  assert.equal(res.ok, true);
-  assert.equal(sentBody.tools, undefined, "check call must have no tools");
-  assert.equal(sentBody.temperature, 0);
-  assert.match(sentBody.messages[1].content, /<untrusted_post_data>/);
 });

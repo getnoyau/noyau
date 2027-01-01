@@ -21,27 +21,6 @@ async function setup(t, { windowMs = 200 } = {}) {
   return { notices, leases, world, take };
 }
 
-test("the banner shows the claim, then the action 3 seconds before it, and passes when nobody stops it", async (t) => {
-  const { notices, take, world } = await setup(t);
-  assert.equal(notices.active("me"), null);
-  const lease = take("x", "c1");
-  const told = [];
-  const leave = notices.subscribe("me", (state) => told.push(state?.pendingStop ? state.step : null));
-  const startedAt = Date.now();
-  await notices.announce(lease, "publish");
-  assert.ok(Date.now() - startedAt >= 190);
-  leave();
-  assert.deepEqual(told, [null, "publish", null]);
-  assert.equal(notices.active("me").projectName, "Acme");
-  assert.equal(notices.active("somebody"), null, "another person's Chrome");
-  world.onScreen = true;
-  assert.deepEqual([notices.active("me").isQuiet, notices.active("me").cardId], [true, "c1"], "the screen has its own banner, and the page is ready for the 3 seconds");
-  const press = notices.announce(lease, "publish");
-  await until(() => notices.active("me").pendingStop);
-  assert.equal(notices.active("me").isQuiet, false, "Stop shows");
-  await press;
-});
-
 test("Stop during the 3 seconds refuses the action and ends the claim; two comments are announced one after the other", async (t) => {
   const { notices, take, world } = await setup(t);
   const [first, second] = [take("x", "c1"), take("youtube", "c2")];

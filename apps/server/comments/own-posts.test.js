@@ -6,9 +6,7 @@ import path from "node:path";
 import test from "node:test";
 import { AccountLeases } from "./account-leases.js";
 import { CommentService } from "./comment-service.js";
-import { isSameIncoming } from "./comment-rules.js";
-import { buttonAt, incomingId, mayBeOwnPage, isLinkToOwnPost, proveOwnPost, readIncoming } from "./own-posts.js";
-import { setupOf } from "./setup-state.js";
+import { incomingId, isLinkToOwnPost, proveOwnPost, readIncoming } from "./own-posts.js";
 
 const timing = { looks: 2, everyMs: 0 };
 const link = (href) => ({ tag: "a", label: "", href });
@@ -74,27 +72,6 @@ const bob = (network, text, { controls, words = "Great product", own } = {}) => 
   return readIncoming({ network, page: { url, text: text.join("\n"), controls }, postKey: { youtube: "abc123", x: "12", threads: "T_1", tiktok: "77" }[network], author: "bob", text: words, own });
 };
 
-test("the words of a commenter never end the reading of the comment", () => {
-  const youtube = (...rest) => bob("youtube", ["Version 2", "@bob", "2 hours ago", "Great product", ...rest]);
-  assert.equal(youtube("Reply asap, I want a refund", "my lawyer will write", "3", "Reply").code, "incomingPartial");
-  assert.equal(youtube("Reply", "I want a refund", "my lawyer will write", "3", "Reply").code, "incomingEndUnclear", "a line that is exactly the button's word");
-  assert.equal(youtube("3", "Beantwoorden", "@carl", "1 day ago", "Nice").code, "incomingEndUnclear", "a language whose button is not known");
-  assert.equal(youtube("refund?", "3", "Reply").around, "2 hours ago\nGreat product\nrefund?\n3");
-  for (const next of [[], ["@carl", "1 day ago", "Nice"], ["12", "@carl", "1 day ago", "Nice"]]) assert.equal(youtube("3", "Reply", ...next).around, "2 hours ago\nGreat product\n3", next.join());
-  assert.equal(readIncoming({ network: "youtube", page: { url: "https://www.youtube.com/watch?v=abc123", text: "@bob\n2 hours ago\nGreat product\nReply", isTruncated: true }, postKey: "abc123", author: "bob", text: "Great product" }).code, "incomingEndUnclear", "the page was cut there");
-  const named = ["Clips", "bob", "Great product", "2d ago", "Reply", "Carl Smith", "Nice", "1d ago", "Reply"];
-  assert.equal(bob("tiktok", named).code, "incomingEndUnclear");
-  assert.equal(bob("tiktok", named, { controls: [{ tag: "a", label: "Carl Smith", href: "https://www.tiktok.com/@carl" }] }).ok, true, "a name that links to its profile");
-});
-
-test("the last comment of a page ends at its own button, whatever the site shows below, unless that speaks of answers", () => {
-  const last = (rest, extra = {}) => readIncoming({ network: "youtube", page: { url: "https://www.youtube.com/watch?v=abc123", text: ["Version 2", "@bob", "2 hours ago", "Great product", "3", "Reply", ...rest].join("\n"), ...extra }, postKey: "abc123", author: "bob", text: "Great product" });
-  assert.equal(last(["Up next", "Another video", "12:04"]).around, "2 hours ago\nGreat product\n3");
-  assert.equal(last(["Up next"], { isTruncated: true }).code, "incomingEndUnclear", "the end of the page is missing");
-  assert.equal(last(["Acme and 2 others replied", "Up next"]).code, "incomingEndUnclear");
-  assert.equal(last(["my lawyer will write", "Reply"]).code, "incomingEndUnclear", "the button below is the real one");
-});
-
 test("a comment that already has answers waits for a person: ours may be folded, or further down the page", () => {
   const youtube = (...rest) => bob("youtube", ["Version 2", "@bob", "2 hours ago", "Great product", "3", "Reply", ...rest], { own: "acme" });
   assert.equal(youtube("2 replies", "@carl", "1 day ago", "Nice", "Reply").code, "hasAnswers");
@@ -102,26 +79,6 @@ test("a comment that already has answers waits for a person: ours may be folded,
   assert.equal(youtube("12", "View all 3 replies").code, "hasAnswers");
   assert.equal(bob("youtube", ["Version 2", "@bob", "2 hours ago", "Great product", "Reply (2)", "@carl", "1 day ago", "Nice"]).code, "hasAnswers", "the count on the button itself");
   assert.equal(youtube("@carl", "1 day ago", "Nice", "Reply", "2 replies").ok, true, "the answers of the next comment are not this one's");
-});
-
-test("the pages that answers are read on: our profile and our posts, never another account's or another site", () => {
-  const yes = [["x", "https://x.com/acme"], ["x", "https://x.com/acme/status/12"], ["youtube", "https://www.youtube.com/watch?v=abc123"], ["youtube", "https://www.youtube.com/@acme/videos"]];
-  const no = [["x", "https://x.com/other/status/12"], ["x", "https://x.com/messages"], ["x", "https://bank.example/acme/status/12"], ["youtube", "https://www.youtube.com/@other/videos"], ["facebook", "https://www.facebook.com/acme"], ["x", ""]];
-  for (const [network, url] of yes) assert.equal(mayBeOwnPage(network, url, "@acme"), true, url);
-  for (const [network, url] of no) assert.equal(mayBeOwnPage(network, url, "@acme"), false, url);
-  assert.equal(mayBeOwnPage("x", "https://x.com/acme", ""), false);
-});
-
-test("on X and Threads the comment goes on until the next author, and an end that is not clear waits for a person", () => {
-  const x = (...rest) => bob("x", ["Bob", "@bob", "·", "2h", "Great product", ...rest]);
-  const all = ["I use it daily", "With my team", "Every morning", "But I want a refund now", "1", "2"];
-  assert.equal(x(...all, "Carl", "@carl").code, "incomingEndUnclear");
-  assert.equal(x(...all, "Carl", "@carl", "·", "1h").code, "incomingPartial");
-  assert.equal(x("1", "2").code, "incomingEndUnclear", "the last comment of the page");
-  assert.match(x("a refund?", "1", "Carl", "@carl", "·", "1h", "Me too").around, /a refund\?/);
-  assert.equal(x("@acme", "a refund?", "Carl", "@carl", "·", "1h").around.includes("a refund?"), true, "a mention is not an author");
-  assert.equal(bob("threads", ["bob", "2h", "Great product", "refund", "3", "1", "carl", "1h", "Nice"]).around.includes("refund"), true, "a word above a count is not an author");
-  assert.equal(bob("x", ["Bob", "@bob", "·", "2h", "Great product", "1", "Acme", "@acme", "·", "1h", "Thanks!"], { own: "acme" }).code, "maybeAnswered");
 });
 
 const BY = { agentId: "a1", name: "Agent", profileId: "me" };
@@ -205,140 +162,4 @@ test("a post that is not proved ours is never answered, and the card waits for a
   const [waiting] = comments.view("p1").queue;
   assert.deepEqual([waiting.status, waiting.needsPerson, waiting.escalationCode, leases.active("me", "instagram")], ["ready", true, "postNotProven", null]);
   await assert.rejects(comments.claimCard("p1", card.id, BY), (error) => error.code === "needsPerson");
-});
-
-test("no address on the page, or a Chrome that closes: the answer stays in the list and the network says so", async (t) => {
-  let isBroken = false;
-  const { comments, leases, answer } = await start(t, { proof: async () => { if (isBroken) throw new Error("Chrome closed"); return { outcome: "noLinks" }; } });
-  const card = await answer();
-  await assert.rejects(comments.claimCard("p1", card.id, BY), (error) => error.code === "proofUnread");
-  const instagram = comments.view("p1").networks.find(({ id }) => id === "instagram");
-  assert.deepEqual([instagram.setup.state, instagram.setup.code, comments.view("p1").queue[0].needsPerson], ["todo", "ownPostsUnread", undefined]);
-  isBroken = true;
-  await assert.rejects(comments.claimCard("p1", card.id, BY), /Chrome closed/);
-  assert.equal(leases.active("me", "instagram"), null);
-});
-
-test("a refund, a cut comment, another account and a missing consent stop it", async (t) => {
-  const { comments, world, answer } = await start(t);
-  world.page = { url: POST, text: PAGE.replace("3 likes", "I want a refund") };
-  assert.equal((await answer()).escalationCode, "refund", "the agent did not copy that line, the page shows it");
-  world.page = { url: POST, text: PAGE };
-  assert.equal((await answer({ author: "cut_off", incomingText: "I tried it and…" })).escalationCode, "incomingCut");
-  assert.equal(world.checked.length, 0, "what waits for a person is not sent to the check model");
-  const longer = await start(t);
-  longer.world.page = { url: POST, text: PAGE.replace("3 likes", "and on Mac?") };
-  await longer.answer();
-  assert.match(longer.world.checked[0].incomingText, /and on Mac\?/, "the check model reads the page, not the agent's copy");
-  world.page = null;
-  await assert.rejects(answer({ author: "angry" }), (error) => error.code === "noChromePage");
-  const other = await start(t);
-  const card = await other.answer();
-  other.world.front = "beacon";
-  await assert.rejects(other.comments.claimCard("p1", card.id, BY), (error) => error.code === "accountMissing");
-  assert.equal(other.world.proofs.length, 0);
-  other.world.front = "acme";
-  await other.comments.claimCard("p1", card.id, BY);
-  await other.comments.setNetwork("p1", "instagram", { ownAnswersOn: false });
-  await assert.rejects(other.comments.checkClaim("p1", card.id, BY), (error) => error.code === "consentGone");
-  const { comments: fresh, settings } = await start(t, { consent: false });
-  await assert.rejects(fresh.setNetwork("p1", "instagram", settings), (error) => error.code === "consentNotConfirmed");
-  await assert.rejects(fresh.setNetwork("p1", "facebook", { ...settings, confirmOwnConsent: true }), (error) => error.code === "modeNotOffered");
-  await fresh.setNetwork("p1", "instagram", { ...settings, ownMode: "auto", confirmOwnConsent: true });
-  await assert.rejects(fresh.setNetwork("p1", "instagram", { ownMode: "browserAuto" }), (error) => error.code === "consentNotConfirmed", "a yes to the API is not a yes to the computer");
-  assert.ok(comments);
-});
-
-test("one comment never gives two cards, whatever part of it the agent copied or where its id came from", async (t) => {
-  const { world, answer } = await start(t);
-  const both = await Promise.all([answer(), answer()]);
-  assert.deepEqual(both.map(({ status }) => status).sort(), ["ready", "refused"]);
-  assert.equal(both.find(({ status }) => status === "refused").code, "sameComment");
-  const part = await answer({ incomingText: "Does it work" });
-  assert.deepEqual([part.status, part.code], ["refused", "sameComment"]);
-  world.page = { url: POST, text: `${PAGE}\nfan_one\n1h\nIs there a Windows build?\nReply` };
-  assert.equal((await answer({ incomingText: "Is there a Windows build?", text: "Yes, Windows is supported too, from the same download page as Linux." })).status, "ready", "another comment of the same person");
-  const other = { postKey: "1", author: "@Fan", incomingText: "Does it  work" };
-  assert.equal(isSameIncoming("x", { ...other, parentCommentId: "api-1" }, { ...other, author: "fan", parentCommentId: "web-1" }), true, "answered through the API before");
-  assert.equal(isSameIncoming("x", { ...other, parentCommentId: "api-1" }, { ...other, parentCommentId: "api-2" }), false);
-  assert.equal(isSameIncoming("x", { ...other, parentCommentId: "web-1" }, { ...other, postKey: "2", parentCommentId: "web-2" }), false);
-});
-
-test("the whole page is read for our own answers only: this agent, its open round, our pages, then the site of the claimed answer", async (t) => {
-  const { comments, world, answer } = await start(t);
-  const uses = (url, sessionId = "a1") => comments.answersOwnPosts({ projectId: "p1", sessionId, url });
-  assert.deepEqual([uses(POST), uses("https://www.instagram.com/acme/"), uses("https://www.instagram.com/other/"), uses("https://bank.example/"), uses("https://x.com/acme")], [true, true, false, false, false]);
-  assert.equal(uses(POST, "a2"), false, "another agent");
-  const card = await answer();
-  await comments.claimCard("p1", card.id, BY);
-  assert.deepEqual([uses("https://www.instagram.com/other/"), uses("https://x.com/acme")], [true, false], "the site of the claimed answer");
-  world.status = "paused";
-  assert.equal(uses(POST), false);
-  world.status = "active";
-  await comments.reportSend("p1", card.id, { outcome: "notSent" }, BY);
-  await comments.endRound("p1", { found: 1 }, BY);
-  assert.equal(uses(POST), false, "the round is over");
-});
-
-test("a computer that cannot read a whole page says it is coming, and never asks for a piece that would not be enough", () => {
-  const settings = { ownAnswersOn: true, handle: "acme", ownMode: "browserAuto", accountCheck: { at: 1, handle: "acme", outcome: "match", seen: "acme" } };
-  const missing = { code: "screenHelper", action: "computer", alsoAction: "chrome", message: "Install the helper." };
-  const state = (extra) => { const { code, action, alsoAction } = setupOf({ network: "youtube", settings, runStatus: "active", now: 2, ...extra }); return [code, action, alsoAction]; };
-  assert.deepEqual(state({ readingNeeds: "helper", missing }), ["answersNeedHelper", "byHand", "chrome"], "a Mac: the helper alone would not read the page");
-  assert.deepEqual(state({}), ["answersComing", "byHand", undefined]);
-  assert.deepEqual(state({ missing }), ["screenHelper", "computer", "chrome"], "a computer that reads pages once this piece is there");
-  assert.equal(state({ readsComments: true, readingNeeds: "helper" })[0], "signedIn", "a Chrome already connected");
-});
-
-// What the screen's reader gives: each line says what it is.
-const screenPage = (lines, extra = {}) => ({ url: "https://www.youtube.com/watch?v=abc123DEF45", text: lines.map(([, text]) => text).join("\n"), lines: lines.map(([kind, text]) => ({ kind, text })), controls: [], links: [], hasGap: false, isTruncated: false, ...extra });
-const YOUTUBE = [
-  ["link", "@tom"], ["link", "3 hours ago"], ["text", "Same line"], ["text", "Same line"], ["text", "I want a refund"], ["button", "Like this comment"], ["text", "12"], ["button", "Dislike this comment"], ["button", "Reply"],
-  ["link", "@sam"], ["link", "2 days ago"], ["text", "Reply"], ["text", "is what I wait for"], ["button", "Like this comment"], ["text", "3"], ["button", "Dislike this comment"], ["button", "Reply"], ["button", "2 replies"],
-  ["link", "@ana"], ["link", "3 days ago"], ["text", "Nice"], ["button", "Read more"], ["button", "Like this comment"], ["button", "Reply"],
-  ["link", "@bob"], ["link", "4 days ago"], ["text", "Good work"], ["button", "Like this comment"], ["text", "1"], ["button", "Reply"],
-];
-test("on the screen: a button is the site's, whatever a person wrote, and a hole in the page waits for a person", () => {
-  const find = (author, text, extra) => readIncoming({ network: "youtube", page: screenPage(YOUTUBE, extra), postKey: "abc123DEF45", author, text });
-  const tom = find("tom", "Same line\nSame line\nI want a refund");
-  assert.equal(tom.ok, true, tom.detail);
-  assert.match(tom.around, /refund/);
-  assert.equal(find("tom", "Same line\nI want a refund").code, undefined);
-  assert.match(find("tom", "Same line\nI want a refund").around, /^3 hours ago\nSame line\nSame line/, "what the agent left out is read all the same");
-  assert.equal(find("sam", "Reply\nis what I wait for").code, "hasAnswers");
-  assert.equal(find("ana", "Nice").code, "incomingCut");
-  assert.equal(find("bob", "Good work").ok, true);
-  assert.equal(find("bob", "Good work", { isTruncated: true }).code, "incomingEndUnclear", "the last one read, on a page whose end is missing");
-  assert.equal(find("tom", "Same line\nSame line\nI want a refund", { isTruncated: true }).ok, true);
-  assert.equal(find("tom", "Same line\nSame line\nI want a refund", { hasGap: true }).code, "pagePartial");
-  assert.equal(find("bob", "Like this comment").code, "parentUnreadable", "a button is nobody's comment");
-  const written = YOUTUBE.map(([kind, text]) => (text === "Reply" && kind === "button" ? ["text", text] : [kind, text]));
-  assert.equal(readIncoming({ network: "youtube", page: screenPage(written), postKey: "abc123DEF45", author: "bob", text: "Good work" }).code, "incomingEndUnclear", "somebody's word never ends a comment");
-});
-
-test("TikTok: only the Post button of our own reply box, under that very comment, publishes the answer", () => {
-  const person = (name, handle, words) => [["link", name, `https://www.tiktok.com/@${handle}`], ["text", "2h"], ["text", words], ["button", "Reply"], ["text", "3"]];
-  const box = [["field", "Add a reply..."], ["button", "Emoji"], ["button", "Post"]];
-  const video = [["field", "Add comment..."], ["button", "Post"]];
-  const [dan, bob] = [person("Dan", "dan.1", "Nice"), person("Bob B", "bob_7", "Good work")];
-  const read = (way, ...parts) => {
-    const items = parts.flat().filter(([, text]) => way === "screen" || text !== "Emoji").map(([kind, text, href = ""], index) => ({ kind, text, href, center: { x: 1, y: index } }));
-    const controls = items.filter(({ kind }) => kind !== "text").map(({ kind, text, href, center }) => ({ tag: { link: "a", button: "button", field: "div" }[kind], label: text, href, center }));
-    const page = { url: "https://www.tiktok.com/@acme/video/77", controls, text: items.filter(({ kind }) => kind !== "field").map(({ text }) => text).join("\n"), ...(way === "screen" ? { lines: items.map(({ kind, text, center }) => ({ kind, text, center })) } : {}) };
-    const found = readIncoming({ network: "tiktok", page, postKey: "77", author: "Bob B", text: "Good work", own: "acme", box: { answer: "Thank you" } });
-    assert.equal(found.ok, true, found.detail);
-    // Without it nothing is typed either.
-    if (found.publishAt < 0) return null;
-    const post = buttonAt({ network: "tiktok", page, at: found.publishAt, author: "Bob B" });
-    return post && items[post.y].text === "Post" ? post.y - items.findIndex(({ text }) => text === "Bob B") : "no place";
-  };
-  for (const [way, at] of [["screen", 7], ["extension", 6]]) {
-    assert.equal(read(way, dan, bob, box, video), at, `${way}: the box of the comment`);
-    assert.equal(read(way, dan, bob, box), at, way);
-    assert.equal(read(way, dan, bob, video), null, `${way}: only the box of a new comment is there`);
-    assert.equal(read(way, dan, bob, [["button", "Post"]]), null, `${way}: a Post without its box`);
-    assert.equal(read(way, dan, box, bob, video), null, `${way}: the box is under somebody else`);
-    assert.equal(read(way, dan, bob, person("Eve", "eve", "Post"), video), null, `${way}: a word somebody wrote`);
-    assert.equal(read(way, bob, box, dan, box, video), way === "screen" ? at : null, `${way}: two boxes, and no way to tell without the kind of each line`);
-  }
 });

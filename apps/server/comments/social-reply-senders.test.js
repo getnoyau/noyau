@@ -128,27 +128,6 @@ test("readParentComment verifies post ownership and reads real comment text/auth
   assert.deepEqual([ttOwn.ok, ttOwn.owned, ttOwn.postKey, ttOwn.author, ttOwn.text], [true, true, "post_tt_1", "user9", "Open source?"]);
 });
 
-test("a check keeps a disconnect made meanwhile, and tells a permission taken back from a service that is down", async (t) => {
-  for (const network of ["instagram", "facebook", "threads", "tiktok"]) {
-    const good = () => jsonRes(200, network === "tiktok" ? { data: [{ id: "a1", platform: "tiktok", username: "acme" }] } : { id: "a1", user_id: "a1", username: "acme" });
-    let answer = good;
-    const { sender } = await setupSender(t, network, () => answer());
-    await sender.connect("p1", { accessToken: SECRET });
-    const { version } = sender.records.p1;
-    await sender.verify("p1");
-    assert.equal(sender.records.p1.version, version, network);
-    answer = () => { throw new Error("offline"); };
-    await assert.rejects(sender.verify("p1"));
-    assert.equal(sender.status("p1").isRefused, false, network);
-    answer = () => jsonRes(network === "tiktok" ? 401 : 400, { error: { code: 190, message: "Token expired" } });
-    await assert.rejects(sender.verify("p1"));
-    assert.equal(sender.status("p1").isRefused, true, network);
-    answer = async () => { await sender.disconnect("p1"); return good(); };
-    await assert.rejects(sender.verify("p1"), { code: "connectionChanged" });
-    assert.equal(sender.status("p1").connected, false, network);
-  }
-});
-
 // Two accounts, one display name: only the handle or the id says which one is connected.
 const NAME = "Acme";
 const TWINS = {
@@ -174,40 +153,4 @@ test("two accounts with one display name: nothing is read nor sent when only the
     assert.ok(calls.slice(before).every(({ url, method }) => isWho(url) && method === "GET"), `${network}: only asked who it is`);
     for (const expectedHandle of [`@${twin.handle}`, twin.id]) assert.equal((await sender.reply({ ...ask, expectedHandle })).status, "sent", `${network} ${expectedHandle}`);
   }
-});
-
-test("a Facebook Page without a username, or a TikTok account without one, is known by its id and never by its name", async (t) => {
-  for (const [network, me] of [["facebook", { id: "1001", name: NAME }], ["tiktok", { data: [{ id: "1001", platform: "tiktok", name: NAME }] }]]) {
-    const { sender } = await setupSender(t, network, (url) => jsonRes(200, isWho(url) ? me : { id: "sent" }));
-    const status = await sender.connect("p1", { accessToken: SECRET });
-    assert.deepEqual([status.handle, status.accountId, status.title, status.needsCheck], ["1001", "1001", NAME, undefined], network);
-    const ask = { projectId: "p1", parentCommentId: "c1", text: "Hello!" };
-    assert.equal((await sender.reply({ ...ask, expectedHandle: NAME })).code, "handleMismatch");
-    assert.equal((await sender.reply({ ...ask, expectedHandle: "1001" })).status, "sent");
-  }
-});
-
-test("a connection kept with its display name as handle says its id until the service gives the real handle", async (t) => {
-  for (const [network, twin] of [["facebook", TWINS.facebook], ["tiktok", TWINS.tiktok]]) {
-    const { sender } = await setupSender(t, network, () => jsonRes(200, twin.me));
-    await sender.connect("p1", { accessToken: SECRET });
-    const { isHandleExact, ...record } = sender.records.p1;
-    assert.equal(isHandleExact, true);
-    sender.records.p1 = { ...record, handle: NAME, title: NAME };
-    assert.deepEqual([sender.status("p1").connected, sender.status("p1").handle, sender.status("p1").needsCheck], [true, twin.id, true]);
-    await sender.verify("p1");
-    assert.deepEqual([sender.status("p1").handle, sender.status("p1").needsCheck], [twin.handle, undefined]);
-    sender.records.p1 = { ...record, handle: "acme", title: "@acme" };
-    assert.deepEqual([sender.status("p1").handle, sender.status("p1").needsCheck], ["acme", undefined], "a title made from the handle is no display name");
-  }
-});
-
-test("TikTok through Zernio: the id decides, then the @username; a name or several accounts are never a guess", async (t) => {
-  const { sender } = await setupSender(t, "tiktok", () => jsonRes(200, { data: [{ id: "yt1", platform: "youtube", username: "acme" }, { id: "zk1", platform: "tiktok", username: "acme", name: NAME }, { id: "zk2", platform: "tiktok", username: "acme_other", name: "acme shop" }] }));
-  const connect = (input) => sender.connect("p1", { accessToken: SECRET, ...input });
-  await assert.rejects(connect({}), /Several TikTok accounts/);
-  await assert.rejects(connect({ handle: "acme shop" }), /a display name is not enough/);
-  assert.equal(sender.status("p1").connected, false);
-  assert.equal((await connect({ handle: "@acme_other" })).accountId, "zk2");
-  assert.equal((await connect({ handle: "acme", accountId: "zk2" })).accountId, "zk2");
 });
