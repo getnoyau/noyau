@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { APPROVAL_TTL_MS, DeviceApprovals } from "./device-approval.js";
 
-const settle = () => new Promise((resolve) => setTimeout(resolve, 5));
+// A request is kept by setImmediate. Queued after it, this one always runs next; a timer may overtake both on a busy machine.
+const settle = () => new Promise((resolve) => { setImmediate(resolve); });
 function make() {
   const clock = { at: 1_000_000 }; const alerts = [];
   const approvals = new DeviceApprovals({ now: () => clock.at, notify: (entry) => { alerts.push(entry); } });
