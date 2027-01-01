@@ -75,8 +75,9 @@ test("a window is the project's by its process, never by its title; the person's
 });
 
 test("only a process read with that data folder is asked to quit", async (t) => {
-  const { browsers, processes, signalled } = await setup(t);
+  const { browsers, processes, signalled, system } = await setup(t);
   await browsers.open("coin", "https://example.test/");
+  system.clock += 20_000;
   const [[, pid]] = await browsers.running();
   // The number now belongs to something else.
   processes.set(pid, "/usr/bin/other");
@@ -84,6 +85,7 @@ test("only a process read with that data folder is asked to quit", async (t) => 
   assert.deepEqual(signalled, []);
   processes.delete(pid);
   await browsers.open("coin", "https://example.test/");
+  system.clock += 20_000;
   const [[, second]] = await browsers.running();
   assert.equal(await browsers.close("coin"), true);
   assert.deepEqual(signalled, [[second, "SIGTERM"]]);
@@ -94,6 +96,7 @@ test("empty browsers go first, three at most stay with pages, and memory counts 
   const { browsers, signalled, system } = await setup(t);
   for (const name of ["three", "four"]) await browsers.create(name, { name });
   await browsers.open("coin", "https://example.test/");
+  system.clock += 20_000;
   await browsers.open("octi", "https://example.test/");
   assert.equal(signalled.length, 1, "the empty one was closed");
   system.count = 1;
@@ -110,11 +113,23 @@ test("empty browsers go first, three at most stay with pages, and memory counts 
 test("a browser with a window anywhere, or one that cannot be counted, is never asked to quit", async (t) => {
   const { browsers, signalled, system } = await setup(t);
   await browsers.open("coin", "https://example.test/");
+  system.clock += 20_000;
   for (const count of [1, null]) { system.count = count; assert.equal(await browsers.close("coin"), false); }
   system.count = 0;
   system.isBlind = true;
   assert.equal(await browsers.close("coin"), false);
   assert.deepEqual(signalled, []);
+});
+
+test("a browser just opened, with no window yet, is not closed as empty", async (t) => {
+  const { browsers, signalled, system } = await setup(t);
+  await browsers.open("coin", "https://example.test/");
+  t.after(() => browsers.later.forEach(clearTimeout));
+  assert.equal(await browsers.close("coin"), false);
+  await browsers.open("octi", "https://example.test/");
+  assert.deepEqual(signalled, []);
+  system.clock += 20_000;
+  assert.equal(await browsers.close("coin"), true);
 });
 
 test("a Mac counts every real window, hidden and minimized included, not Chrome's own strips", async () => {
@@ -160,6 +175,9 @@ test("comments and social sites are the project's; a rewritten address is still 
   assert.equal(isSocialSite("https://mail.google.com/"), false);
   assert.equal(isOpenedAddress("https://www.instagram.com/p/abc/", "https://www.instagram.com/p/abc/?img_index=1"), true);
   assert.equal(isOpenedAddress("https://www.instagram.com/reel/abc/", "https://www.instagram.com/p/abc/"), true);
+  assert.equal(isOpenedAddress("https://www.youtube.com/watch?v=aaaaaaaaaaa", "https://www.youtube.com/watch?v=bbbbbbbbbbb"), false);
+  assert.equal(isOpenedAddress("https://www.youtube.com/watch?v=aaaaaaaaaaa", "https://www.youtube.com/watch?v=aaaaaaaaaaa&t=12"), true);
+  assert.equal(isOpenedAddress("https://www.facebook.com/permalink.php?story_fbid=111&id=9", "https://www.facebook.com/permalink.php?story_fbid=222&id=9"), false);
   assert.equal(isOpenedAddress("https://x.com/a/status/1?s=20", "https://x.com/a/status/1"), true);
   assert.equal(isOpenedAddress("https://x.com/a/status/1", "https://x.com/a/status/2"), false);
   assert.equal(isOpenedAddress("https://www.instagram.com/p/abc/", "https://www.instagram.com/direct/inbox/"), false);

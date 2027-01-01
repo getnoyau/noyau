@@ -14,6 +14,8 @@ const STOP_WAIT_MS = 5000;
 const LOADED_MB = 1000;
 const MAX_OPEN = 3;
 const STOP_POLL_MS = 200;
+// A browser just started, or just given a page, has no window yet: it is not empty for all that.
+const JUST_OPENED_MS = 15_000;
 const CACHE_MS = 3000;
 // A window of Chrome's own making (menu strips, 1x1) is smaller than anything a person works in.
 const REAL_PX = 100;
@@ -72,6 +74,8 @@ export class ProjectBrowsers {
   constructor({ dataDir, platformName, listCommands, binary = chromeBinary(platformName), owners = (ids) => windowOwners(platformName, ids), countWindows = (pid) => windowCount(platformName, pid), now = Date.now, freeMemoryMb = async () => null, spawn = spawnProcess, kill = (pid, signal) => process.kill(pid, signal), env = process.env, minFreeMb = MIN_FREE_MB }) {
     Object.assign(this, { root: path.join(dataDir, PROJECT_BROWSERS_DIR), platformName, listCommands, binary, owners, countWindows, now, freeMemoryMb, spawn, kill, env, minFreeMb });
     this.known = new Set();
+    this.openedAt = new Map();
+    this.later = new Map();
     this.queue = Promise.resolve();
   }
 
@@ -185,11 +189,19 @@ export class ProjectBrowsers {
       } catch { resolve(false); }
     });
     if (!isStarted) throw fail("Google Chrome was not found on this computer.", 503);
+    this.openedAt.set(String(projectId), this.now());
   }
 
   // Asks the browser to quit, only with no window anywhere (a hidden draft is not lost) and once its process is read again
   // with this very data folder. -> true when it is gone.
   async close(projectId) {
+    const wait = (this.openedAt.get(String(projectId)) ?? -Infinity) + JUST_OPENED_MS - this.now();
+    if (wait > 0) {
+      // Asked again once its window had time to show, so an empty one does not stay for good.
+      clearTimeout(this.later.get(String(projectId)));
+      this.later.set(String(projectId), setTimeout(() => { void this.close(projectId); }, wait).unref());
+      return false;
+    }
     const read = () => this.running().then((running) => running.get(String(projectId)) || null);
     try {
       const pid = await read();

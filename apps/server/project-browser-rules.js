@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // What the screen may touch where projects have browsers of their own (project-browser.js).
-import { isSamePage } from "./comments/account-browser.js";
 import { isOnNetwork } from "./comments/account-readers.js";
-import { COMMENT_NETWORKS } from "../../packages/shared/comment-networks.js";
+import { COMMENT_NETWORKS, parsePostUrl } from "../../packages/shared/comment-networks.js";
 import { UNKNOWN, isChrome } from "./project-browser.js";
 import { isWriting } from "./screen-control/tidy.js";
 
@@ -24,8 +23,19 @@ export async function refusedInBrowser({ browsers, projectId, targets, action, i
 // What goes to a project's browser without being asked for: its comments and the social sites.
 export const isSocialSite = (url) => Object.keys(COMMENT_NETWORKS).some((network) => isOnNetwork(network, url));
 
-// A site may rewrite its address once shown (a post's other form, a query): the same post or path is the same page.
+// The post an address names, with its site; null when it is no post.
+function postOf(address) {
+  for (const network of Object.keys(COMMENT_NETWORKS)) {
+    const key = parsePostUrl(network, address)?.key;
+    if (key) return `${network} ${key}`;
+  }
+  return null;
+}
+
+// A site may rewrite its address once shown. A post is known by its key alone (the query can name it); the path only
+// says two addresses are one page when neither is a post.
 export function isOpenedAddress(entry, shown) {
-  if (isSamePage(shown, entry)) return true;
-  try { const [one, two] = [entry, shown].map((value) => new URL(value)); return one.origin === two.origin && one.pathname.replace(/\/$/, "") === two.pathname.replace(/\/$/, ""); } catch { return false; }
+  const [one, two] = [entry, shown].map(postOf);
+  if (one || two) return one === two;
+  try { const [first, second] = [entry, shown].map((value) => new URL(value)); return first.origin === second.origin && first.pathname.replace(/\/$/, "") === second.pathname.replace(/\/$/, ""); } catch { return false; }
 }
