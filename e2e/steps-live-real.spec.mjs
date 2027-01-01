@@ -4,6 +4,7 @@ import { test, expect } from "@playwright/test";
 import { startIsolatedNoyau } from "./isolated-noyau.mjs";
 import { CLAUDE_CLI, openThread } from "./helpers/real-thread.mjs";
 import { shotPath } from "./helpers/shots.mjs";
+import { sideBySide } from "./helpers/side-by-side.mjs";
 import { auditUi } from "./ui-audit.mjs";
 
 const ENDS_WITHIN_MS = 2_000;
@@ -37,8 +38,11 @@ async function expectStill(page) {
 // The header names the link on a computer, and only its loss on a phone.
 const linkSaid = (page, width) => page.locator(width < 760 ? ".ny-m-thead-offline" : ".ny-sub-connection");
 
-for (const width of [1280, 390]) {
-  test(`a step ends on screen within two seconds, and says what it does, ${width} px`, async ({ browser }) => {
+// Each scenario lasts as long as the silences it covers: a computer and a phone live it side by side, each on its own agent.
+const atBothWidths = (run) => sideBySide([1280, 390], run, (width) => `${width} px`);
+
+test("a step ends on screen within two seconds, and says what it does", async ({ browser }) => {
+  await atBothWidths(async (width) => {
     const { agent, page, row, spinning, endsAfter, close } = await openAgent(browser, width);
     try {
       const delays = [];
@@ -69,8 +73,10 @@ for (const width of [1280, 390]) {
       expect(Math.max(...delays)).toBeLessThanOrEqual(ENDS_WITHIN_MS);
     } finally { await close(); }
   });
+});
 
-  test(`a cut link is said instead of a spinner, and the end shows once it is back, ${width} px`, async ({ browser }) => {
+test("a cut link is said instead of a spinner, and the end shows once it is back", async ({ browser }) => {
+  await atBothWidths(async (width) => {
     const { agent, page, link, row, spinning, endsAfter, close } = await openAgent(browser, width);
     try {
       await agent.run("call-cut", "npm run build", "Build the shop");
@@ -100,8 +106,10 @@ for (const width of [1280, 390]) {
       console.log(`link ${width}: right again after ${Date.now() - backAtMs} ms, step ended ${await endsAfter("npm run build", backAtMs)} ms`);
     } finally { await close(); }
   });
+});
 
-  test(`a phone locked during a step is right as soon as it opens, ${width} px`, async ({ browser }) => {
+test("a phone locked during a step is right as soon as it opens", async ({ browser }) => {
+  await atBothWidths(async (width) => {
     const { agent, cdp, link, row, spinning, endsAfter, close } = await openAgent(browser, width);
     try {
       await agent.run("call-lock", "npm run deploy", "Deploy the shop");
@@ -119,8 +127,10 @@ for (const width of [1280, 390]) {
       await expect(row("npm run deploy")).not.toContainText("Connection lost");
     } finally { await close(); }
   });
+});
 
-  test(`a background command stays marked until it really ends, ${width} px`, async ({ browser }) => {
+test("a background command stays marked until it really ends", async ({ browser }) => {
+  await atBothWidths(async (width) => {
     const { agent, page, row, close } = await openAgent(browser, width);
     try {
       await agent.run("call-bg", "npx playwright test", "Run the browser tests", { run_in_background: true });
@@ -138,8 +148,10 @@ for (const width of [1280, 390]) {
       expect(Date.now() - endedAtMs).toBeLessThanOrEqual(ENDS_WITHIN_MS);
     } finally { await close(); }
   });
+});
 
-  test(`a hidden page is right as soon as it is looked at again, ${width} px`, async ({ browser }) => {
+test("a hidden page is right as soon as it is looked at again", async ({ browser }) => {
+  await atBothWidths(async (width) => {
     const { agent, page, row, spinning, endsAfter, close } = await openAgent(browser, width);
     try {
       await agent.run("call-hide", "npm run lint", "Check the style");
@@ -162,8 +174,10 @@ for (const width of [1280, 390]) {
       await expect(row("npm run lint")).not.toContainText("Connection lost");
     } finally { await close(); }
   });
+});
 
-  test(`a command cut with its session is interrupted, one that waits for a permission is not, ${width} px`, async ({ browser }) => {
+test("a command cut with its session is interrupted, one that waits for a permission is not", async ({ browser }) => {
+  await atBothWidths(async (width) => {
     const [cut, asking] = await Promise.all([openAgent(browser, width), openAgent(browser, width)]);
     try {
       await cut.agent.run("call-gone", "npm run watch", "Watch the files");
@@ -186,8 +200,10 @@ for (const width of [1280, 390]) {
       await asking.page.screenshot({ path: shotPath(`steps-permission-${width}.png`) });
     } finally { await cut.close(); await asking.close(); }
   });
+});
 
-  test(`beside a running command, only the one that asks says it waits, then runs once allowed, ${width} px`, async ({ browser }) => {
+test("beside a running command, only the one that asks says it waits, then runs once allowed", async ({ browser }) => {
+  await atBothWidths(async (width) => {
     const asking = await openAgent(browser, width, "light");
     const { agent, page, row, spinning, endsAfter, close } = asking;
     try {
@@ -229,8 +245,10 @@ for (const width of [1280, 390]) {
       await expect(row("npm run migrate").locator(".tool-status.ok")).toHaveText(`${ranForSeconds} s`, { timeout: 20_000 });
     } finally { await close(); }
   });
+});
 
-  test(`a cut link reads well in the light theme, ${width} px`, async ({ browser }) => {
+test("a cut link reads well in the light theme", async ({ browser }) => {
+  await atBothWidths(async (width) => {
     const { agent, page, link, row, spinning, close } = await openAgent(browser, width, "light");
     try {
       await agent.run("call-cut", "npm run build", "Build the shop");
@@ -242,4 +260,4 @@ for (const width of [1280, 390]) {
       await page.screenshot({ path: shotPath(`steps-lost-${width}-light.png`) });
     } finally { await close(); }
   });
-}
+});

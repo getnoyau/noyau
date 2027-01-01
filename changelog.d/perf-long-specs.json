@@ -1,0 +1,6 @@
+{
+  "kind": "patch",
+  "en": [
+    "The end-to-end tests that spend their time waiting now wait side by side, and the longest ones start first, so a test run finishes sooner."
+  ]
+}

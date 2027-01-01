@@ -60,11 +60,11 @@ test("shared state: what each test makes for itself, constants, and a file that 
 
 test("projects: every one is split by test, its ordered specs run whole just before, with the same options", () => {
   const quarantined = { id: "e2e/a.spec.mjs:1", title: "t" };
-  const projects = splitByTest(longSpecsFirst(quarantineProjects({ retries: 2, tests: [quarantined] }, { browserName: "webkit" }), ["x.spec.mjs", "y.spec.mjs"]), ["x.spec.mjs", "z.spec.mjs"]);
+  const projects = splitByTest(longSpecsFirst(quarantineProjects({ retries: 2, tests: [quarantined] }, { browserName: "webkit" }), [["x.spec.mjs", "y.spec.mjs"]]), ["x.spec.mjs", "z.spec.mjs"]);
   const both = ["**/x.spec.mjs", "**/z.spec.mjs"];
   assert.deepEqual(projects.map(({ name, fullyParallel, testMatch, testIgnore, retries }) => [name, Boolean(fullyParallel), testMatch, testIgnore, retries]), [
-    ["long-ordered", false, ["**/x.spec.mjs"], undefined, undefined],
-    ["long", true, ["**/x.spec.mjs", "**/y.spec.mjs"], ["**/x.spec.mjs"], undefined],
+    ["long-1-ordered", false, ["**/x.spec.mjs"], undefined, undefined],
+    ["long-1", true, ["**/x.spec.mjs", "**/y.spec.mjs"], ["**/x.spec.mjs"], undefined],
     ["main-ordered", false, both, ["**/x.spec.mjs", "**/y.spec.mjs"], undefined],
     ["main", true, undefined, ["**/x.spec.mjs", "**/y.spec.mjs", ...both], undefined],
     ["quarantine-ordered", false, both, undefined, 2],

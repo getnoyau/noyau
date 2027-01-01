@@ -2,10 +2,11 @@
 import { test, expect } from "@playwright/test";
 import { startIsolatedNoyau } from "./isolated-noyau.mjs";
 import { flakyLink } from "./helpers/flaky-link.mjs";
+import { sideBySide } from "./helpers/side-by-side.mjs";
 
 // After any outage the page comes back by itself, without a reload, once the server answers.
 const BACK_WITHIN_MS = 10_000;
-test.describe.configure({ mode: "parallel", timeout: 300_000 });
+test.describe.configure({ timeout: 300_000 });
 
 const OUTAGES = [
   { name: "server stalled for two minutes", seconds: 120, break: ({ noyau }) => noyau.pause(), repair: ({ noyau }) => noyau.resume() },
@@ -16,8 +17,9 @@ const OUTAGES = [
     repair: async ({ link, cdp }) => { link.restore(); await cdp.send("Page.setWebLifecycleState", { state: "active" }); } },
 ];
 
-for (const outage of OUTAGES) {
-  test(`reconnects alone: ${outage.name}`, async ({ browser }) => {
+// Each outage has its own server, link and page. They last as long as real ones, side by side.
+test("reconnects alone after each kind of outage", async ({ browser }) => {
+  await sideBySide(OUTAGES, async (outage) => {
     const noyau = await startIsolatedNoyau({ claudeScript: "#!/bin/sh\nexec cat\n" });
     const link = await flakyLink(Number(new URL(noyau.url).port), { isBlackhole: process.env.LINK_BLACKHOLE === "1" });
     const context = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1280, height: 800 } });
@@ -53,7 +55,7 @@ for (const outage of OUTAGES) {
       await outage.repair({ noyau, link, cdp });
       if (outage.isSlowRepair) backAt = Date.now();
       await expect.poll(async () => [...await heardSince(backAt), readAt >= backAt && "sessions"], { timeout: BACK_WITHIN_MS, intervals: [200] }).toEqual(["session-changes", "terminal", "sessions"]);
-      test.info().annotations.push({ type: "back", description: `${Date.now() - backAt} ms` });
+      test.info().annotations.push({ type: "back", description: `${outage.name}: ${Date.now() - backAt} ms` });
       console.log(`${outage.name}: back after ${Date.now() - backAt} ms`);
 
       // One socket of each kind, however many attempts the outage took.
@@ -64,5 +66,5 @@ for (const outage of OUTAGES) {
     } finally {
       await context.close(); link.close(); await noyau.stop();
     }
-  });
-}
+  }, (outage) => outage.name);
+});

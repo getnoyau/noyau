@@ -6,6 +6,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { startIsolatedNoyau } from "./isolated-noyau.mjs";
 import { auditUi } from "./ui-audit.mjs";
+import { waitForAnimations } from "./helpers/settle.mjs";
 
 const FAKE_CLAUDE = `#!/usr/bin/env node
 const fs = require("fs"), path = require("path");
@@ -65,7 +66,9 @@ const turns = async () => (await fs.readFile(path.join(noyau.directory, "turns.l
 const screen = (id) => noyau.tmux("capture-pane", "-p", "-t", id);
 const isWorking = async (id) => /esc to interrupt/.test(await screen(id));
 
-async function open(browser, { width = 1280, view = "conversation", assistant = "claude" } = {}) {
+// A page already open sees the work of an agent typed to in its terminal up to 10 s later. firstTexts: typed before the page opens,
+// for the tests about something else than that.
+async function open(browser, { width = 1280, view = "conversation", assistant = "claude", firstTexts = [] } = {}) {
   const phone = width < 760;
   const context = await browser.newContext({ ignoreHTTPSErrors: true, serviceWorkers: "block", viewport: { width, height: 844 }, hasTouch: phone, isMobile: phone });
   await noyau.login(context);
@@ -80,10 +83,11 @@ async function open(browser, { width = 1280, view = "conversation", assistant = 
     await page.goto(`${noyau.url}/?session=${id}`);
     await expect(page.locator(".agent-conversation textarea").first()).toBeVisible({ timeout: 20_000 });
   };
-  if (view === "conversation") await go();
   const type = async (...texts) => {
     for (const text of texts) { await noyau.tmux("send-keys", "-t", id, "-l", "--", text); await noyau.tmux("send-keys", "-t", id, "C-m"); }
   };
+  await type(...firstTexts);
+  if (view === "conversation") await go();
   return { context, page, id, type, go, phone };
 }
 const stopButton = (page) => page.locator(".agent-chat-stop-round:visible, .agent-chat-progress-stop:visible").first();
@@ -91,12 +95,22 @@ async function pressStop(page) {
   await expect(stopButton(page)).toBeEnabled({ timeout: 20_000 });
   await stopButton(page).click();
 }
+// The profile's own theme wins at load: both themes are checked on the open page.
+async function inBothThemes(page, check) {
+  for (const theme of ["noyau", "light"]) {
+    await page.evaluate((value) => { document.documentElement.dataset.theme = value; }, theme);
+    await waitForAnimations(page);
+    await check(theme);
+  }
+}
 const expectStopped = async (page) => { await expect(page.locator(".agent-chat-progress")).toHaveCount(0, { timeout: 20_000 }); };
 
 for (const [name, options] of [["desktop", { width: 1280 }], ["phone", { width: 390 }]]) {
   test(`${name}: the button stops the turn and the queued messages`, async ({ browser }) => {
-    const { context, page, id, type } = await open(browser, options);
-    await type("LONG tool", "queued one", "queued two");
+    const texts = ["LONG tool", "queued one", "queued two"];
+    const isFirst = options.width < 760;
+    const { context, page, id, type } = await open(browser, { ...options, firstTexts: isFirst ? texts : [] });
+    if (!isFirst) await type(...texts);
     await pressStop(page);
     await expectStopped(page);
     expect(await isWorking(id)).toBe(false);
@@ -119,8 +133,9 @@ for (const width of [1280, 390]) {
   });
 
   test(`the button stops background subagents, ${width}px`, async ({ browser }) => {
-    const { context, page, id, type } = await open(browser, { width });
-    await type("SUBAGENT go");
+    const isFirst = width < 760;
+    const { context, page, id, type } = await open(browser, { width, firstTexts: isFirst ? ["SUBAGENT go"] : [] });
+    if (!isFirst) await type("SUBAGENT go");
     await expect(page.locator(".agent-chat-progress")).toContainText("1 subagent running", { timeout: 20_000 });
     await pressStop(page);
     await expectStopped(page);
@@ -147,24 +162,21 @@ for (const width of [1280, 390]) {
     await context.close();
   });
 
-  for (const theme of ["noyau", "light"]) {
-    test(`an agent that does not stop is said to be still working, ${theme} ${width}px`, async ({ browser }) => {
-      test.setTimeout(60_000);
-      const { context, page, type } = await open(browser, { width });
-      await type("STUBBORN run");
-      await pressStop(page);
-      await expect(page.locator(".agent-chat-progress")).toContainText("Stopping");
-      const error = page.locator(".agent-chat-error");
-      await expect(error).toContainText("is still working: the stop did not go through", { timeout: 25_000 });
-      await expect(stopButton(page)).toBeEnabled();
-      // The profile's own theme wins at load.
-      await page.evaluate((value) => { document.documentElement.dataset.theme = value; }, theme);
-      expect(await auditUi(page, { scope: ".agent-chat-progress", touchMin: 24 })).toEqual([]);
-      expect(await auditUi(page, { scope: ".agent-chat-compose", touchMin: 24 })).toEqual([]);
+  test(`an agent that does not stop is said to be still working, ${width}px`, async ({ browser }) => {
+    test.setTimeout(60_000);
+    const { context, page } = await open(browser, { width, firstTexts: ["STUBBORN run"] });
+    await pressStop(page);
+    await expect(page.locator(".agent-chat-progress")).toContainText("Stopping");
+    const error = page.locator(".agent-chat-error");
+    await expect(error).toContainText("is still working: the stop did not go through", { timeout: 25_000 });
+    await expect(stopButton(page)).toBeEnabled();
+    await inBothThemes(page, async (theme) => {
+      expect(await auditUi(page, { scope: ".agent-chat-progress", touchMin: 24 }), theme).toEqual([]);
+      expect(await auditUi(page, { scope: ".agent-chat-compose", touchMin: 24 }), theme).toEqual([]);
       await page.screenshot({ path: `.data/stop-agent/failed-${theme}-${width}.png` });
-      await context.close();
     });
-  }
+    await context.close();
+  });
 }
 
 test("phone terminal view: Esc on the key bar stops a working agent for good", async ({ browser }) => {
@@ -189,23 +201,25 @@ test("phone app: the button asks the server, not the terminal socket", async ({ 
   await expect.poll(() => page.evaluate(() => window.stops)).toEqual(["POST"]);
 });
 
-for (const theme of ["noyau", "light"]) for (const width of [1280, 390]) {
-  test(`a command Codex left running is named once the stop is over, and can be stopped too, ${theme} ${width}px`, async ({ browser }) => {
+for (const width of [1280, 390]) {
+  test(`a command Codex left running is named once the stop is over, and can be stopped too, ${width}px`, async ({ browser }) => {
     test.setTimeout(60_000);
-    const { context, page, id, type } = await open(browser, { width, assistant: "codex" });
-    await type("run the long suite");
+    const isFirst = width < 760;
+    const { context, page, id, type } = await open(browser, { width, assistant: "codex", firstTexts: isFirst ? ["run the long suite"] : [] });
+    if (!isFirst) await type("run the long suite");
     await pressStop(page);
     const left = page.locator(".agent-chat-unstick");
     await expect(left).toContainText("1 command it started is still running", { timeout: 20_000 });
     // The same instant: no "Stopping…" row and no stop button next to "Stopped".
     expect(await page.locator(".agent-chat-progress, .agent-chat-stop-round").count()).toBe(0);
-    await page.evaluate((value) => { document.documentElement.dataset.theme = value; }, theme);
-    expect(await auditUi(page, { scope: ".agent-chat-unstick", touchMin: width < 760 ? 40 : 24 })).toEqual([]);
+    await inBothThemes(page, async (theme) => {
+      expect(await auditUi(page, { scope: ".agent-chat-unstick", touchMin: width < 760 ? 40 : 24 }), theme).toEqual([]);
+    });
     // Past the longest wait for the session list: still stopped.
     await page.waitForTimeout(11_000);
     await expect(page.locator(".agent-chat-progress")).toHaveCount(0);
     await expect(left).toBeVisible();
-    await page.screenshot({ path: `.data/stop-agent/left-running-${theme}-${width}.png` });
+    await inBothThemes(page, (theme) => page.screenshot({ path: `.data/stop-agent/left-running-${theme}-${width}.png` }));
     await left.getByRole("button", { name: "Stop it too" }).click();
     await expect.poll(() => screen(id), { timeout: 10_000 }).not.toContain("1 background terminal running");
     await expect(left).toHaveCount(0);

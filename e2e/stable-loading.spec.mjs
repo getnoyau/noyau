@@ -5,6 +5,9 @@ import { startShiftLog, readShiftLog } from "./layout-shift.mjs";
 import { startIsolatedNoyau } from "./isolated-noyau.mjs";
 import { seedStorage } from "./helpers/storage.mjs";
 
+// The demo tests share nothing; those on the real server share it, in order.
+test.describe.configure({ mode: "parallel" });
+
 // Views open at the top and keep their layout while data loads: nothing moves more than 4 px between first paint and data.
 // Observe the first load for late layout shifts.
 const FIRST_LOAD_OBSERVATION_MS = 800;
