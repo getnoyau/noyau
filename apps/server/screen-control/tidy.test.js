@@ -241,3 +241,31 @@ test("a project's post asked for again is shown where it is, unless something wa
     assert.equal(state.tabs[state.active].url, THREE[0], name);
   }
 });
+
+test("a link clicked in a tab that may be the person's never moves what tidying holds", async (t) => {
+  const made = computer();
+  made.driver.button = async (_name, isDown) => { if (isDown) made.state.tabs[made.state.active] = page("https://a.example/next", { title: `Title of ${MINE}` }); };
+  const { manager, state, act, open } = await setup(t, { made });
+  await open(THREE[0]);
+  await later();
+  state.idleMs = 10;
+  await act({ type: "click", x: 500, y: 400 });
+  assert.equal((await manager.ledger.of(A))[0].url, THREE[0]);
+});
+
+test("a page already in front before the agent asked for it stays, whatever it is titled", async (t) => {
+  const { manager, state, open, urls } = await setup(t);
+  state.tabs[0] = page(THREE[0], { title: "Their own title" });
+  await open(THREE[0]);
+  await manager.release(A);
+  assert.equal(urls().length, 2);
+});
+
+test("with another tab under the title of a page opened once, neither is clicked on", async (t) => {
+  const { manager, state, open } = await setup(t);
+  await open(THREE[0]);
+  state.tabs.push(sameAsFirst());
+  state.active = 0;
+  await manager.release(A);
+  assert.deepEqual(state.clicked, []);
+});

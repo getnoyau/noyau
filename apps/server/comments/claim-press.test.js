@@ -335,3 +335,11 @@ test("a button out of view is not a press: it can be pressed again once it shows
   it.site.do = real;
   assert.equal((await it.act({ type: "click", selector: "Reply" })).answer, "shown");
 });
+
+test("an answer given up before the press cannot be noted as pressed", async (t) => {
+  const it = await start(t, "youtube", "extension");
+  const card = await it.claim();
+  await it.comments.reportSend("p1", card.id, { outcome: "notSent" }, BY);
+  await assert.rejects(async () => it.comments.notePress("p1", card.id, true), code("claimOver"));
+  assert.ok(!it.card(card.id).pressedAt);
+});
