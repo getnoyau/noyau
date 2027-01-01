@@ -4,6 +4,7 @@ import { pendingAfterRefresh } from "../../../../packages/shared/pending-prompts
 import { newMessageCount } from "../../../../packages/shared/resync.js";
 import { countFreshChecks } from "../../../../packages/shared/submit-watch.js";
 import { tr } from "../i18n.js";
+import { QUIET_MS } from "../link-notice.js";
 import { activeIds, createRunningWatch, remember, withLatest } from "./running-watch.js";
 import {
   FEED_PAGE,
@@ -111,6 +112,7 @@ export function useConversationFeed({ session, api, scrollRef, stickRef, answere
     let pending = null;
     let runAgain = false;
     let failures = 0;
+    let failingSinceMs = 0;
     let retry = null;
     const cached = conversationMemory.get(session.id);
     const cachedMessages = cached?.messages || [];
@@ -184,6 +186,7 @@ export function useConversationFeed({ session, api, scrollRef, stickRef, answere
           if (result.contextTransition) setLocalTransition(null);
           setError("");
           failures = 0;
+          failingSinceMs = 0;
           setPendingMessages((prev) => (prev.length
             ? keepPending(session.id, countFreshChecks(pendingAfterRefresh(prev, serverList).filter((item) => Date.now() - (item.createdAt || 0) < PENDING_TTL_MS), startedAt))
             : prev));
@@ -192,8 +195,11 @@ export function useConversationFeed({ session, api, scrollRef, stickRef, answere
         if (pending !== controller) return;
         olderAnchor.current = null;
         failures += 1;
+        failingSinceMs ||= Date.now();
         const isTimeout = reason?.name === "TimeoutError" || reason?.name === "AbortError" || /timed out|aborted/i.test(reason?.message || "");
-        if (isAlive && failures >= FAILURES_BEFORE_ERROR) {
+        // A restart refuses every read at once: it gets the same silence as the word of the header.
+        const isQuiet = reason?.network && Date.now() - failingSinceMs < QUIET_MS;
+        if (isAlive && failures >= FAILURES_BEFORE_ERROR && !isQuiet) {
           setError(isTimeout ? tr("conversation.slowConnectionConversationUpdatesSoon") : reason.message);
         }
         if (isAlive && syncingAt && failures < FAILURES_BEFORE_ERROR) {
@@ -218,6 +224,7 @@ export function useConversationFeed({ session, api, scrollRef, stickRef, answere
     const restart = () => {
       const old = pending;
       pending = null;
+      failingSinceMs = 0;
       old?.abort();
       runAgain = false;
       void refresh();
