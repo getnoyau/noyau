@@ -1,6 +1,0 @@
-{
-  "kind": "patch",
-  "en": [
-    "A contributor checks a finished change with one quick command, npm run ready, and the merge queue refuses a change that did not pass it."
-  ]
-}

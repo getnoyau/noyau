@@ -5,7 +5,7 @@
 // package.json's version (test/changelog.test.js). A release translates it, then takes its notes from it (scripts/release-notes.mjs).
 export const CHANGELOG = [
   {
-    from: "0.387.1", to: "0.407.0", start: "2026-12-30", end: "2027-01-01",
+    from: "0.387.1", to: "0.408.0", start: "2026-12-30", end: "2027-01-01",
     en: { title: "Latest improvements", items: [
       "Updated two build tools to versions with security fixes.",
       "\"Copy now\" between paired computers is no longer lost when memory is short or another backup is running: it runs as soon as it can start.",
@@ -166,6 +166,10 @@ export const CHANGELOG = [
       "Agents that hand over a large or sensitive change now say what happens when an answer is missing, when the state changes meanwhile, and for other people or devices.",
       "A message sent to a busy agent is typed only once: it waits until the agent reads it, and is never glued to the next one.",
       "On a computer, choose how your favourite views are laid out in the sidebar: one per line, in two or three columns, or as icons in a grid, with their names and one colour per view if you like. In Edit, drag the favourites in the sidebar itself.",
+      "A change that fails its checks no longer holds back the other changes of the same version.",
+      "A contributor checks a finished change with one quick command, npm run ready, and the merge queue refuses a change that did not pass it.",
+      "A fix no longer raises the minor version number when its branch contains an older change that is already released.",
+      "The type check of the public source code reads every file that asks for it again, instead of a single one.",
     ] },
   },
   {
