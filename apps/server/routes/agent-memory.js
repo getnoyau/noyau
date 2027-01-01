@@ -64,7 +64,7 @@ export function agentMemoryRoutes({ agentCommunication, facts, memory, notifyReq
   }));
   router.post(`${BASE}/facts/:id/confirm`, route(async (request) => {
     const agent = await project(request, { isWrite: true });
-    return facts.confirm(agent.projectId, request.params.id, callerOf(request, agent));
+    return facts.confirm(agent.projectId, request.params.id, callerOf(request, agent), request.body || {});
   }));
   router.post(`${BASE}/facts/:id/archive`, route(async (request) => {
     const agent = await project(request, { isWrite: true });

@@ -9,7 +9,8 @@ export const MEMORY_HELP = `- memory self work [--objective "…"] [--done "…"
 - memory self project list  : Facts shared by the agents of your project, with their state.
 - memory self project set <subject.key> "fact" [--kind constraint|state|decision|howto] [--days <n>] [--commit <sha>] [--file <path>]… [--private]
                             : One fact per subject; writing it again replaces it. A state expires after 7 days unless --days says otherwise.
-- memory self project confirm <key> | archive <key> : A fact is still true, or no longer is. A constraint, or a fact a person wrote, chose, confirmed or pinned, only changes once a person agrees.`;
+- memory self project confirm <key> --commit <sha> | --file <path> | --proof "command you ran" : A fact is still true, and how you checked it. Only a person confirms a constraint.
+- memory self project archive <key> : A fact is no longer true. A constraint, or a fact a person wrote, chose, confirmed or pinned, only changes once a person agrees.`;
 
 const WORK = ["objective", "done", "doing", "next", "blocked"];
 
@@ -34,11 +35,11 @@ const one = (values) => values?.at(-1);
 
 async function projectAction({ api, pathname, args }) {
   const [action = "list", ...others] = args;
-  const { found, rest } = options(others, ["kind", "days", "commit", "file"], ["private"]);
+  const { found, rest } = options(others, ["kind", "days", "commit", "file", "proof"], ["private"]);
   const [key, ...words] = rest;
   if (action === "list") {
     const { facts } = await api(`${pathname}/facts`);
-    return facts.length ? facts.map((fact) => `${fact.id} [${fact.key}] ${fact.text} (${[fact.kind, fact.status, fact.visibility === "private" && "private", fact.request && "change waiting for a person"].filter(Boolean).join(", ")})`).join("\n") : "No project facts yet.";
+    return facts.length ? facts.map((fact) => `${fact.id} [${fact.key}] ${fact.text} (${[fact.kind, fact.status, ...(fact.doubt?.reasons || []).map(({ kind, name }) => (kind === "file" ? `${name} no longer exists` : `${name} has been merged since`)), fact.visibility === "private" && "private", fact.request && "change waiting for a person"].filter(Boolean).join(", ")})`).join("\n") : "No project facts yet.";
   }
   if (!key) throw new Error("Missing the fact's key.");
   if (action === "set") {
@@ -47,7 +48,8 @@ async function projectAction({ api, pathname, args }) {
     return { ...(fact ? { id: fact.id, key: fact.key, expiresAt: fact.expiresAt } : {}), ...result, ...(result.similar?.length ? { hint: "Close to existing facts: if one says the same, archive it." } : {}) };
   }
   if (!["confirm", "archive"].includes(action)) throw new Error("Usage: memory self project [list | set <key> \"fact\" | confirm <key> | archive <key>]");
-  return api(`${pathname}/facts/${encodeURIComponent(key)}/${action}`, { method: "POST", body: "{}" });
+  const body = action === "confirm" ? { commit: one(found.commit), files: found.file, proof: one(found.proof) } : {};
+  return api(`${pathname}/facts/${encodeURIComponent(key)}/${action}`, { method: "POST", body: JSON.stringify(body) });
 }
 
 /** @returns what to print. */

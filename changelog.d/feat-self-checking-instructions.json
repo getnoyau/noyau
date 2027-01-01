@@ -1,0 +1,6 @@
+{
+  "kind": "minor",
+  "en": [
+    "Project memory keeps itself up to date: Noyau marks the facts that no longer match the repository, agents correct them as they work, and what nobody confirms after 14 days of work goes to the archive, where it can be restored. Constraints and the facts you wrote or approved are never archived this way."
+  ]
+}

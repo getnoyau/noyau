@@ -56,3 +56,35 @@ test("concurrent writes all land, and a damaged file falls back to the previous 
   await fs.writeFile(path.join(root, "p1.json"), '{"facts":[');
   assert.equal((await make().list("p1", "owner")).length, 11);
 });
+
+test("an outdated fact is archived after 14 days of work without an answer; a rule and a person's fact never are", async (t) => {
+  const { clock, facts } = await fixture(t);
+  const gone = [{ kind: "file", name: "scripts/old.sh" }];
+  for (const [key, kind, caller] of [["copy", "howto", agent], ["rule", "constraint", agent], ["choice", "decision", person], ["fine", "decision", agent], ["proven", "howto", agent]]) {
+    await facts.set("p1", { key, kind, text: `${key}: see scripts/old.sh` }, caller);
+  }
+  const check = async (days) => {
+    for (let index = 0; index < days; index += 1) {
+      clock.now += 24 * 60 * 60_000;
+      const found = new Map((await facts.all("p1")).map((fact) => [fact.id, fact.key === "fine" ? [] : gone]));
+      await facts.review("p1", found);
+      await facts.review("p1", found);
+    }
+  };
+  await check(1);
+  await assert.rejects(facts.confirm("p1", "proven", agent), { publicCode: "memory-proof-missing" });
+  await assert.rejects(facts.confirm("p1", "rule", agent, { proof: "ls scripts" }), { publicCode: "memory-constraint-person" });
+  await facts.confirm("p1", "proven", agent, { proof: "ls scripts" });
+  // Repeating the same words is not a proof.
+  await facts.set("p1", { key: "copy", text: "copy: see scripts/old.sh" }, agent);
+  // A month without work or without a check does not count.
+  clock.now += 30 * 24 * 60 * 60_000;
+  await check(13);
+  assert.equal((await facts.archived("p1", "owner")).length, 0);
+  await check(1);
+  assert.deepEqual((await facts.archived("p1", "owner")).map(({ key, reason, doubt }) => [key, reason, doubt.reasons]), [["copy", "outdated", gone]]);
+  assert.deepEqual((await facts.list("p1", "owner")).map(({ key, status }) => `${key} ${status}`).sort(), ["choice outdated", "fine current", "proven current", "rule outdated"]);
+  const { fact } = await facts.restore("p1", (await facts.archived("p1", "owner"))[0].id, undefined, person);
+  await check(1);
+  assert.equal((await facts.get("p1", fact.id, "owner")).status, "current");
+});

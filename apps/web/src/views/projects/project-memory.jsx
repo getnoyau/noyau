@@ -62,6 +62,15 @@ function Meta({ fact }) {
   return <small className="nypm-meta">{parts.join(" · ")}</small>;
 }
 
+const doubtLabel = ({ kind, name }) => (kind === "file" ? tr("projectMemory.fileGone", name) : tr("projectMemory.mergedSince", name));
+
+// Why a fact is to be checked. Noyau marks the outdated ones itself and the agents correct them: nothing waits for a person.
+function checkReason(fact) {
+  if (fact.status === "expired") return tr("projectMemory.expired", day(fact.expiresAt));
+  if (fact.status === "outdated") return fact.doubt.reasons.map(doubtLabel).join(" ");
+  return tr("projectMemory.unproven");
+}
+
 function FactRow({ fact, canEdit, busyId, act }) {
   const [isEditing, setIsEditing] = useState(false);
   const isBusy = busyId === fact.id;
@@ -71,7 +80,7 @@ function FactRow({ fact, canEdit, busyId, act }) {
     <li>
       <p className="nypm-text">{fact.isPinned && <AppIcon name="pin" size={13} aria-label={tr("projectMemory.pinned")} />}{fact.text}</p>
       <Meta fact={fact} />
-      {toCheck && <small className="nypm-warning">{fact.status === "expired" ? tr("projectMemory.expired", day(fact.expiresAt)) : tr("projectMemory.unproven")}</small>}
+      {toCheck && <small className="nypm-warning">{checkReason(fact)}</small>}
       {fact.request && <small className="nypm-warning">{tr("projectMemory.changeAsked", fact.request.by.name || tr("memoryRequest.agent"))}</small>}
       {canEdit && <div className="nypm-actions">
         {toCheck && <Button size="sm" variant="secondary" busy={isBusy} onClick={() => act(fact.id, `facts/${fact.id}/confirm`)}>{tr("projectMemory.confirm")}</Button>}
@@ -115,6 +124,7 @@ function ArchivedRow({ fact, facts, canEdit, busyId, act }) {
     <li>
       <p className="nypm-text">{fact.text}</p>
       <small className="nypm-meta">{[KIND_LABELS[fact.kind]?.(), relativeDate(Date.parse(fact.archivedAt)), fact.expiresAt && !isExpired && tr("projectMemory.until", day(fact.expiresAt))].filter(Boolean).join(" · ")}</small>
+      {fact.reason === "outdated" && <small className="nypm-warning">{tr("projectMemory.archivedByNoyau")} {(fact.doubt?.reasons || []).map(doubtLabel).join(" ")}</small>}
       {isExpired && <small className="nypm-warning">{tr("projectMemory.expiredOn", day(fact.expiresAt))}</small>}
       <Replaces fact={replaced} />
       {canEdit && <div className="nypm-actions"><Button size="sm" variant="ghost" busy={busyId === fact.id} onClick={() => act(fact.id, `facts/${fact.id}/restore`, { replaces: replaced?.id })}>{replaced ? tr("projectMemory.replace") : tr("projectMemory.restore")}</Button></div>}

@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { agentStatus } from "../agent-status.js";
-import { AgentsMdRefresher } from "../agents-md-refresh.js";
 import { missionActive } from "../autonomy.js";
 import { engineOf } from "../agent-restrictions.js";
 import { logEvent } from "../observability.js";
@@ -10,16 +9,12 @@ const ENGINE_INSTALL_RETRY_MS = 60 * 60_000;
 const ENGINE_RESTART_COOLDOWN_MS = 10 * 60_000;
 const ENGINE_IDLE_BEFORE_RESTART_MS = 2 * 60_000;
 const ENGINE_AUTO_UPDATE_POLL_MS = 60_000;
-const AGENTS_MD_INITIAL_DELAY_MS = 15 * 60_000;
-const AGENTS_MD_REFRESH_INTERVAL_MS = 6 * 60 * 60_000;
 
 // Automatic engine updates: install when no agent on that engine is working,
 // then restart one outdated agent at a time once it has been idle for 2 minutes.
 export function startEngineMaintenance({
-  agentCommunication,
   claudeAccountHandover,
   engineUpdates,
-  featureStore,
   outdatedAgents,
   promptWatcher,
   relaunchAgent,
@@ -99,26 +94,10 @@ export function startEngineMaintenance({
   }, ENGINE_AUTO_UPDATE_POLL_MS);
   updateTimer.unref();
 
-  const agentsMdRefresher = new AgentsMdRefresher({
-    list: () => tmux.list(),
-    send: (session, message) => agentCommunication.send(session.id, { message, callerName: "Noyau (entretien AGENTS.md)" }),
-    state: {
-      get: () => featureStore.get("agentsMdRefresh"),
-      set: (value) => featureStore.set("agentsMdRefresh", value),
-    },
-  });
-  const refreshAgentsMd = () => agentsMdRefresher.run().catch((error) => console.warn(`[agents-md] ${error.message}`));
-  const agentsMdTimeout = setTimeout(refreshAgentsMd, AGENTS_MD_INITIAL_DELAY_MS);
-  agentsMdTimeout.unref();
-  const agentsMdInterval = setInterval(refreshAgentsMd, AGENTS_MD_REFRESH_INTERVAL_MS);
-  agentsMdInterval.unref();
-
   return {
     runOnce: runAutoEngineUpdates,
     stop() {
       clearInterval(updateTimer);
-      clearTimeout(agentsMdTimeout);
-      clearInterval(agentsMdInterval);
     },
   };
 }

@@ -60,7 +60,24 @@ An agent also has to ask before it changes or archives a fact that a person wrot
 
 A fact can cite a commit or files. When they no longer exist, the fact is counted as unproven instead of being told as true; a constraint stays, with a warning. `--private` keeps a fact for its owner's agents.
 
-The **Memory** tab of a project shows the facts by kind, with their author, date and evidence. A person can add, edit, pin, archive and restore them there. Pinned facts come first in what agents receive. Before a new, accepted or restored fact replaces an active one, the tab shows the old one; the server refuses the change (409) unless the request names it in `replaces`. Correcting a fact keeps its expiry and evidence. **To check** lists the facts that expired or lost their evidence, without any notification.
+The **Memory** tab of a project shows the facts by kind, with their author, date and evidence. A person can add, edit, pin, archive and restore them there. Pinned facts come first in what agents receive. Before a new, accepted or restored fact replaces an active one, the tab shows the old one; the server refuses the change (409) unless the request names it in `replaces`. Correcting a fact keeps its expiry and evidence. **To check** lists the facts that expired, lost their evidence or are out of date, without any notification.
+
+### Facts that are out of date
+
+Every 6 hours, Noyau compares the facts of each project at work with its repository (`apps/server/memory/outdated-check.js`), without a model, a setting or a question to a person. It looks for two things:
+
+- a file the main branch had and no longer has. A path it never had is ignored;
+- a commit or branch the fact calls unmerged or waiting, when all those it names are on the main branch.
+
+| Step | What happens |
+|---|---|
+| Marked | The fact stays in what agents receive, with the reason: `[out of date: scripts/old.sh no longer exists]` |
+| Corrected | An agent replaces it, archives it, or confirms it with a proof: `project confirm <key> --commit`, `--file` or `--proof "command"` |
+| Archived | After more than 14 days of work without an answer, with its reason. It can be restored, and `search` still finds it |
+
+A constraint, or a fact a person wrote, approved or pinned, is marked and never archived this way. Agents cannot confirm a constraint. A fact that is only old is never archived. The delay counts days of work: a project without an active agent, a failed check or a folder without Git does not advance it. A reason someone answered never comes back against the same fact.
+
+The same check reads `AGENTS.md` and `CLAUDE.md`. Noyau never edits them: it sends the outdated lines to the project's most recent agent, at most once every 14 days.
 
 ## Sorting old notes
 
@@ -94,6 +111,7 @@ node scripts/noyau-agent.mjs memory self work --doing "…" --next "…"
 node scripts/noyau-agent.mjs memory self search "words"
 node scripts/noyau-agent.mjs memory self recall <id>
 node scripts/noyau-agent.mjs memory self project set release.live "0.363 is live" --kind state
+node scripts/noyau-agent.mjs memory self project confirm release.live --proof "npm view"
 ```
 
 `self` requires `NOYAU_SESSION_ID`; it never guesses by workspace. Edits are owner-only; a viewer of a shared agent can read its memory but cannot change its notes. Concurrent appends are serialized, and the editor rejects stale revisions rather than overwriting newer notes.

@@ -16,6 +16,7 @@ function facts(now) {
     fact("f_4", "payments.provider", "decision", say("Payments stay with one provider until spring: two would double the accounting work.", "Un seul prestataire de paiement jusqu'au printemps : deux doubleraient le travail de comptabilité."), 20, "Atlas"),
     fact("f_5", "database.copy", "howto", say("For a realistic test, copy the anonymised database with scripts/copy-db.sh.", "Pour un essai réaliste, copier la base anonymisée avec scripts/copy-db.sh."), 9, "Nova", { source: { agent: "Nova", commit: null, files: ["scripts/copy-db.sh"] } }),
     fact("f_6", "beta.testers", "state", say("Twelve customers are testing the new cart.", "Douze clients essaient le nouveau panier."), 11, "Nova", { status: "expired", expiresAt: at(4) }),
+    fact("f_7", "receipts.template", "decision", say("Receipts use the template in emails/receipt-v1.html.", "Les reçus utilisent le modèle emails/receipt-v1.html."), 26, "Nova", { status: "outdated", doubt: { reasons: [{ kind: "file", name: "emails/receipt-v1.html" }] } }),
   ];
 }
 
@@ -65,7 +66,7 @@ export function createMemoryDemo({ now }) {
     }
     else if (action === "archive") { state.facts = state.facts.filter((item) => item !== fact); state.archived.unshift({ ...fact, archivedAt: new Date().toISOString() }); }
     else if (action === "pin") fact.isPinned = Boolean(body.isPinned);
-    else if (action === "confirm") Object.assign(fact, { status: "current", verifiedAt: new Date().toISOString(), expiresAt: new Date(Date.now() + 7 * DAY).toISOString() });
+    else if (action === "confirm") Object.assign(fact, { status: "current", doubt: null, verifiedAt: new Date().toISOString(), expiresAt: new Date(Date.now() + 7 * DAY).toISOString() });
     return {};
   };
 }

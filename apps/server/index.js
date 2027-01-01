@@ -93,7 +93,8 @@ import { SwitchJournal } from "./sessions/switch-journal.js";
 import { agentMemoryRoutes } from "./routes/agent-memory.js";
 import { projectMemoryRoutes } from "./routes/project-memory.js";
 import { FactProposals } from "./memory/fact-proposals.js";
-import { factLine, ProjectFacts } from "./memory/project-facts.js";
+import { factLine, isUsable, ProjectFacts } from "./memory/project-facts.js";
+import { OutdatedCheck } from "./memory/outdated-check.js";
 import { createEvidenceCheck } from "./memory/fact-evidence.js";
 import { memoryBudgets } from "../../packages/shared/memory-levels.js";
 import { SVG_SANDBOX } from "./http/headers.js";
@@ -2212,7 +2213,7 @@ const projectChat = new ProjectChatService({
     const project = projects.get(projectId);
     const agents = Object.values(store.all()).filter((session) => session?.projectId === projectId && session.name).map((session) => ({ name: session.name, assistant: session.assistant, status: session.agentState || "disponible" }));
     // The chat is open to everyone in the project: no reader, so no private fact.
-    const facts = (await projectFacts.list(projectId, null).catch(() => [])).filter((fact) => fact.status === "current" || (fact.kind === "constraint" && fact.status === "unproven")).map(factLine).join("\n");
+    const facts = (await projectFacts.list(projectId, null).catch(() => [])).filter(isUsable).map(factLine).join("\n");
     const notes = await agentMemory.projectKnowledge({ projectId, cwd: project?.rootPath || null }, null, { limit: 3000 }).catch(() => "");
     const knowledge = [facts, notes].filter(Boolean).join("\n");
     return projectChatSystemPrompt({ project, agents, knowledge });
@@ -4563,7 +4564,12 @@ setInterval(() => { threads.sweep().catch((error) => console.warn(`[fils] balaya
 
 app.use(engineRoutes({ engineProviders, engineUpdates, isAdminRequest, outdatedAgents, relaunchBlocker, relaunchAgent }));
 
-outgoing.start("engine-maintenance", () => startEngineMaintenance({ agentCommunication, claudeAccountHandover, engineUpdates, featureStore, outdatedAgents, promptWatcher, relaunchAgent, store, tmux }));
+outgoing.start("memory-check", () => new OutdatedCheck({
+  facts: projectFacts, folderOf: (projectId) => projects.get(projectId)?.rootPath || null, list: () => tmux.list(), isAwake: ({ id }) => !store.get(id)?.hibernatedAt,
+  send: (session, message) => agentCommunication.send(session.id, { message, callerName: "Noyau" }),
+  sent: { get: () => featureStore.get("agentsMdRefresh"), set: (value) => featureStore.set("agentsMdRefresh", value) },
+}).start());
+outgoing.start("engine-maintenance", () => startEngineMaintenance({ claudeAccountHandover, engineUpdates, outdatedAgents, promptWatcher, relaunchAgent, store, tmux }));
 
 const historyFolders = createHistoryFolders({
   isSandboxed: (profileId) => Boolean(tmux.sandbox?.applies(profileId)),

@@ -2,7 +2,7 @@
 // The memory an agent reads at launch and after a compaction: what is still true and useful for its work, in a fixed budget,
 // with the command to read the rest.
 import { charsOf, fitText, packItems, packSections } from "./context-blocks.js";
-import { factLine, rankFacts } from "./project-facts.js";
+import { factLine, isUsable, rankFacts } from "./project-facts.js";
 
 // Largest share of the budget each section may take; what it leaves goes to the next ones.
 const SHARE = { work: 0.25, facts: 0.45, notes: 0.5, progress: 0.25, reply: 0.3, claude: 0.3, team: 0.2 };
@@ -17,16 +17,17 @@ export function workText(work) {
 }
 
 function factsText(facts, topic, limit, command) {
-  // An unproven constraint still binds: it is shown as such rather than dropped without a word.
-  const usable = facts.filter((fact) => fact.status === "current" || (fact.kind === "constraint" && fact.status === "unproven"));
+  const usable = facts.filter(isUsable);
   const doubtful = facts.length - usable.length;
   const ranked = rankFacts(usable, topic).map((fact) => ({ fact, text: `${factLine(fact)}${fact.status === "unproven" ? " [its commit or file is gone: check]" : ""}` }));
+  const isMarked = usable.some((fact) => fact.doubt && fact.kind !== "constraint");
   const footer = (omitted, constraints) => [
+    isMarked ? `- Lines marked "out of date" that touch your work: check, then project set <key> "corrected fact", project archive <key>, or project confirm <key> --proof "command you ran".` : "",
     constraints ? `- WARNING: ${constraints} constraint${constraints > 1 ? "s do" : " does"} not fit here. Before acting, run: ${command} project list` : "",
     omitted || doubtful ? `- Not shown: ${[omitted && `${omitted} more fact${omitted > 1 ? "s" : ""}`, doubtful && `${doubtful} expired or unproven`].filter(Boolean).join(", ")} (${command} project list)` : "",
   ].filter(Boolean).join("\n");
   const reserve = footer(facts.length, usable.filter((fact) => fact.kind === "constraint").length).length + 1;
-  const fitsAll = !doubtful && ranked.reduce((sum, item) => sum + item.text.length + 1, 0) <= limit;
+  const fitsAll = !doubtful && !isMarked && ranked.reduce((sum, item) => sum + item.text.length + 1, 0) <= limit;
   const { kept, omitted } = packItems(ranked, fitsAll ? limit : limit - reserve);
   return [...kept.map((item) => item.text), footer(omitted.length, omitted.filter((item) => item.fact.kind === "constraint").length)].filter(Boolean).join("\n");
 }

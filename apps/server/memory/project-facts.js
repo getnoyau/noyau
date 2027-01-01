@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Facts shared by the agents of a project: one subject (key), one active fact. A new fact replaces the old one, which is archived;
-// a state expires; a constraint is only lifted by a person. No model is called.
+// a state expires; a constraint is only lifted by a person; one the repository contradicts is marked, then archived. No model is called.
 import crypto from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -16,6 +16,9 @@ const MAX_FILES = 5;
 const DAY_MS = 24 * 60 * 60 * 1000;
 const STATE_TTL_DAYS = 7;
 const MAX_TTL_DAYS = 365;
+const DOUBT_DAYS = 14;
+const DOUBTS_SHOWN = 2;
+const PROOF_MAX_CHARS = 200;
 const SIMILAR_FROM = 0.35;
 const KEY = /^[a-z0-9][a-z0-9._-]{1,59}$/;
 const COMMIT = /^[a-f0-9]{7,40}$/i;
@@ -30,6 +33,13 @@ const needsPerson = (fact) => fact.kind === "constraint" || Boolean(fact.isPinne
 // "Still true" starts the same duration again.
 const renewedExpiry = (fact, now) => (fact.expiresAt ? new Date(now + Math.max(DAY_MS, Date.parse(fact.expiresAt) - Date.parse(fact.verifiedAt))).toISOString() : null);
 const canSee = (fact, profileId) => fact.visibility !== "private" || (Boolean(profileId) && fact.source.profileId === profileId);
+const reasonKey = ({ kind, name }) => `${kind}:${name}`;
+// Whoever vouches for a fact answers the reasons it carries: the same ones never come back against it.
+function vouch(fact) {
+  const { doubt, ...kept } = fact;
+  return doubt ? { ...kept, vouched: [...new Set([...(fact.vouched || []), ...doubt.reasons.map(reasonKey)])] } : kept;
+}
+const withoutDoubt = ({ doubt: _doubt, ...fact }) => fact;
 const blank = () => ({ version: 1, revision: 0, facts: [], archived: [] });
 const isStore = (value) => Array.isArray(value?.facts) && Array.isArray(value?.archived);
 
@@ -95,7 +105,8 @@ export class ProjectFacts {
   // "current", or why the fact must be checked before anyone relies on it.
   statusOf(fact, missing) {
     if (fact.expiresAt && Date.parse(fact.expiresAt) <= this.now()) return "expired";
-    return missing.has(fact.id) ? "unproven" : "current";
+    if (missing.has(fact.id)) return "unproven";
+    return fact.doubt ? "outdated" : "current";
   }
 
   async list(projectId, profileId) {
@@ -156,6 +167,8 @@ export class ProjectFacts {
         id: newId(), key, kind, text, visibility, expiresAt, supersedes: existing?.id || null, createdAt: at, verifiedAt: at, isPinned: Boolean(existing?.isPinned),
         source: { agentId: caller.agentId || null, agent: caller.name || null, isPerson: Boolean(caller.isPerson), profileId: caller.profileId || null, ...evidence },
       };
+      // An agent that repeats the same words proves nothing: the mark and its delay stay.
+      if (isSame) Object.assign(fact, caller.isPerson ? { vouched: vouch(existing).vouched } : { doubt: existing.doubt, vouched: existing.vouched });
       if (existing) this.archiveIn(data, existing, isSame ? "refreshed" : "replaced", at, fact.id);
       data.facts.push(fact);
       const similar = existing ? [] : data.facts.filter((other) => other !== fact && canSee(other, caller.profileId) && similarity(`${other.key} ${other.text}`, `${key} ${text}`) >= SIMILAR_FROM).slice(0, 3).map(({ id, key: otherKey, text: otherText }) => ({ id, key: otherKey, text: otherText }));
@@ -177,7 +190,7 @@ export class ProjectFacts {
       this.assertNoDuplicate(data, inScope(old.visibility, old.source.profileId), text, data.facts.find((fact) => fact.id === old.id));
       // Only a change of kind touches the expiry: a state needs one, and what was a state loses it.
       const expiresAt = kind === old.kind ? old.expiresAt : kind === "state" ? old.expiresAt || expiryOf(kind, null, now) : old.kind === "state" ? null : old.expiresAt;
-      const fact = { ...old, id: newId(), kind, text, expiresAt, supersedes: old.id, createdAt: at, source: { ...old.source, agentId: null, agent: caller.name || null, isPerson: true } };
+      const fact = { ...withoutDoubt(old), id: newId(), kind, text, expiresAt, supersedes: old.id, createdAt: at, source: { ...old.source, agentId: null, agent: caller.name || null, isPerson: true } };
       this.archiveIn(data, old, "replaced", at, fact.id);
       data.facts.push(fact);
       return { fact, replaced: old.id };
@@ -197,7 +210,7 @@ export class ProjectFacts {
       this.assertNoDuplicate(data, isInScope, flat(old.text), existing);
       if (!existing) this.assertRoom(data, isInScope, now);
       const { archivedAt: _archivedAt, reason: _reason, supersededBy: _supersededBy, ...kept } = old;
-      const fact = { ...kept, id: newId(), supersedes: existing?.id || null, isPinned: Boolean(kept.isPinned || existing?.isPinned), source: { ...kept.source, approvedBy: caller.profileId } };
+      const fact = { ...vouch(kept), id: newId(), supersedes: existing?.id || null, isPinned: Boolean(kept.isPinned || existing?.isPinned), source: { ...kept.source, approvedBy: caller.profileId } };
       data.archived = data.archived.filter((item) => item !== old);
       if (existing) this.archiveIn(data, existing, "replaced", at, fact.id);
       data.facts.push(fact);
@@ -222,15 +235,60 @@ export class ProjectFacts {
     return fact || refuse("memory-fact-not-found", "Fact not found.", 404);
   }
 
-  async confirm(projectId, id, caller) {
+  /** A person's word is enough. An agent shows what it checked, and never confirms a constraint. input: { commit, files, proof }, proof being the command it ran. */
+  async confirm(projectId, id, caller, input = {}) {
+    const evidence = evidenceOf(input);
+    const proof = this.redact(flat(input.proof)).slice(0, PROOF_MAX_CHARS) || null;
+    if (!caller.isPerson) await this.assertProven(projectId, evidence, proof);
     return this.update(projectId, (data) => {
       const fact = this.find(data, id, caller.profileId);
+      if (!caller.isPerson && fact.kind === "constraint") refuse("memory-constraint-person", "Only a person confirms a constraint. It applies as it is, even when it is marked as out of date.", 403);
       const now = this.now();
-      fact.expiresAt = renewedExpiry(fact, now);
-      fact.verifiedAt = new Date(now).toISOString();
-      // Whoever confirms vouches for the fact as it is now: an evidence that is gone no longer counts against it.
-      fact.source = { ...fact.source, commit: null, files: [], confirmedBy: caller.name || null, ...(caller.isPerson ? { approvedBy: caller.profileId } : {}) };
-      return { fact };
+      const next = {
+        ...vouch(fact), expiresAt: renewedExpiry(fact, now), verifiedAt: new Date(now).toISOString(),
+        // Whoever confirms vouches for the fact as it is now: an evidence that is gone no longer counts against it.
+        source: { ...fact.source, ...evidence, proof, confirmedBy: caller.name || null, ...(caller.isPerson ? { approvedBy: caller.profileId } : {}) },
+      };
+      data.facts[data.facts.indexOf(fact)] = next;
+      return { fact: next };
+    });
+  }
+
+  async assertProven(projectId, evidence, proof) {
+    if (!evidence.commit && !evidence.files.length && !proof) refuse("memory-proof-missing", 'Say what you checked: --commit <sha>, --file <path> or --proof "the command you ran".');
+    const missing = await this.checkEvidence(projectId, [{ id: `proof-${newId()}`, source: evidence }]);
+    if (missing.size) refuse("memory-proof-not-found", "This commit or file does not exist in the project folder.");
+  }
+
+  /** Every active fact, private ones included: for the check only, never for a reader. */
+  async all(projectId) {
+    return (await this.load(projectId)).facts;
+  }
+
+  /**
+   * What the check found: fact id -> reasons, for the facts it could compare with the repository. Call it only after a check that
+   * worked, on a day when the project was at work: each such day brings a marked fact closer to the archive.
+   */
+  async review(projectId, found) {
+    const today = new Date(this.now()).toISOString().slice(0, 10);
+    const marks = new Map();
+    for (const fact of (await this.load(projectId)).facts) {
+      if (!found.has(fact.id)) continue;
+      const reasons = found.get(fact.id).filter((reason) => !fact.vouched?.includes(reasonKey(reason)));
+      const isKnown = reasons.length === (fact.doubt?.reasons.length || 0) && reasons.every((reason) => fact.doubt?.reasons.some((other) => reasonKey(other) === reasonKey(reason)));
+      if (isKnown && (!reasons.length || fact.doubt.lastDay === today)) continue;
+      // Another reason is news to the agents: the delay starts again.
+      marks.set(fact.id, { verifiedAt: fact.verifiedAt, doubt: reasons.length ? { reasons, since: isKnown ? fact.doubt.since : today, lastDay: today, days: isKnown ? fact.doubt.days + 1 : 1 } : null });
+    }
+    if (!marks.size) return;
+    await this.update(projectId, (data) => {
+      for (const fact of [...data.facts]) {
+        const mark = marks.get(fact.id);
+        // Confirmed during the check: that answer wins.
+        if (!mark || mark.verifiedAt !== fact.verifiedAt) continue;
+        if (mark.doubt) fact.doubt = mark.doubt; else delete fact.doubt;
+        if (mark.doubt?.days > DOUBT_DAYS && !needsPerson(fact)) this.archiveIn(data, fact, "outdated", new Date(this.now()).toISOString());
+      }
     });
   }
 
@@ -276,7 +334,7 @@ export class ProjectFacts {
       if (!isApproved) return { decided: "denied", request, fact };
       if (request.action === "archive") { this.archiveIn(data, fact, "lifted", at); return { decided: "approved", request, fact }; }
       const next = {
-        ...fact, id: newId(), kind: request.kind, text: request.text, expiresAt: request.expiresAt, supersedes: fact.id, createdAt: at, verifiedAt: at,
+        ...withoutDoubt(fact), id: newId(), kind: request.kind, text: request.text, expiresAt: request.expiresAt, supersedes: fact.id, createdAt: at, verifiedAt: at,
         source: { agentId: request.by.agentId, agent: request.by.name, profileId: fact.source.profileId, ...request.evidence, approvedBy: caller.profileId },
       };
       this.archiveIn(data, fact, "replaced", at, next.id);
@@ -298,7 +356,10 @@ export class ProjectFacts {
 }
 
 const day = (value) => String(value || "").slice(0, 10);
-export const factLine = (fact) => `- [${fact.key}] ${fact.text} (${fact.kind}, ${day(fact.verifiedAt)}${fact.expiresAt ? `, until ${day(fact.expiresAt)}` : ""})`;
+export const doubtText = ({ kind, name }) => (kind === "file" ? `${name} no longer exists` : `${name} has been merged since`);
+export const factLine = (fact) => `- [${fact.key}] ${fact.text} (${fact.kind}, ${day(fact.verifiedAt)}${fact.expiresAt ? `, until ${day(fact.expiresAt)}` : ""})${fact.doubt ? ` [out of date: ${fact.doubt.reasons.slice(0, DOUBTS_SHOWN).map(doubtText).join(", ")}${fact.kind === "constraint" ? "; the rule still applies" : ""}]` : ""}`;
+// What an agent may read as true: an unproven or outdated constraint still binds, and an outdated fact says what is wrong with it.
+export const isUsable = (fact) => ["current", "outdated"].includes(fact.status) || (fact.kind === "constraint" && fact.status === "unproven");
 
 /** Facts in the order they deserve a place in a prompt: pinned ones, constraints, current states, then what is closest to the work under way. */
 export function rankFacts(facts, topic = "") {

@@ -7,7 +7,7 @@ function maintenance(t, engineUpdates) {
   const relaunched = [];
   const sessions = [{ id: "a1", assistant: "codex" }];
   const service = startEngineMaintenance({
-    agentCommunication: {}, claudeAccountHandover: { blocker: async () => null }, engineUpdates, featureStore: { get: () => null, set: async () => {} },
+    claudeAccountHandover: { blocker: async () => null }, engineUpdates,
     outdatedAgents: async () => sessions, promptWatcher: { isWaiting: () => false }, relaunchAgent: async (id) => { relaunched.push(id); },
     store: { get: () => ({ assistant: "codex", agentState: "available" }) }, tmux: { list: async () => sessions, capture: async () => "" },
   });
