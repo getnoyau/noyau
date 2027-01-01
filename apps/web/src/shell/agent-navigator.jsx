@@ -124,7 +124,7 @@ const ThreadRow = React.memo(function ThreadRow({ session, lane, active, now, at
 
 // Desktop agent list: « Pour toi » and pinned first, then flat collapsible project headers; filters and keyboard navigation.
 // askedId: the agent of the "Waiting for you" card, the single place to answer it; "For you" does not repeat it.
-export function AgentNavigator({ askedId, sessions, projects = [], activeId, onOpen, onOpenMap, onNew, onClose, storageKey, sortMode = "recent", onCycleSort, sortLabel, lastInteractedMap = {}, renderProjectIcon, renderTeamGroups, agentLabel, isCalm = false, renderHead = null, askCard = null }) {
+export function AgentNavigator({ askedId, sessions, projects = [], activeId, onOpen, onOpenMap, onNew, onClose, storageKey, sortMode = "recent", onCycleSort, sortLabel, lastInteractedMap = {}, renderProjectIcon, renderTeamGroups, agentLabel, isCalm = false, renderHead = null, onOpenArchives = null, askCard = null }) {
   const now = useMinute();
   const shortScreen = useMediaQuery(SHORT_SCREEN) && !isCalm;
   const [rowPrefs] = useThreadRowPrefs();
@@ -288,6 +288,7 @@ export function AgentNavigator({ askedId, sessions, projects = [], activeId, onO
       <hr />
       <button type="button" role="menuitem" onClick={() => { toggleSearch(); close(); }}><span>{tr("shell.filterAgents")}</span></button>
       {onCycleSort && <button type="button" role="menuitem" title={sortLabel} onClick={onCycleSort}><span>{tr("common.sort")}</span><small>{sortMode === "alpha" ? tr("shell.z") : sortMode === "project" ? tr("common.project") : tr("common.recent")}</small></button>}
+      {onOpenArchives && <button type="button" role="menuitem" onClick={() => { close(); onOpenArchives(); }}><span>{tr("app.archivedAgents")}</span></button>}
     </>}
   </QuietMenu>;
 

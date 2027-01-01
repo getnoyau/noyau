@@ -30,6 +30,25 @@ export function moveNav(ids, id, delta) {
   return next;
 }
 
+// Drag by finger or mouse: onOver gets the row under the pointer.
+export function startNavDrag(event, id, { onStart, onOver, onEnd }) {
+  if (event.button !== undefined && event.button !== 0) return;
+  const list = event.currentTarget.closest(".ny-nav-edit");
+  if (!list) return;
+  event.preventDefault();
+  event.currentTarget.setPointerCapture?.(event.pointerId);
+  onStart();
+  const onMove = (moveEvent) => {
+    const rows = [...list.querySelectorAll("li[data-nav-id]")];
+    const over = rows.find((row) => { const box = row.getBoundingClientRect(); return moveEvent.clientY >= box.top && moveEvent.clientY < box.bottom; });
+    if (over && over.dataset.navId !== id) onOver(over.dataset.navId);
+  };
+  const onUp = () => { onEnd(); window.removeEventListener("pointermove", onMove); window.removeEventListener("pointerup", onUp); window.removeEventListener("pointercancel", onUp); };
+  window.addEventListener("pointermove", onMove);
+  window.addEventListener("pointerup", onUp);
+  window.addEventListener("pointercancel", onUp);
+}
+
 export function useNavLayout() {
   const [layout, setLayout] = useState(() => readNavLayout());
   useEffect(() => {

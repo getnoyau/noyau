@@ -6,27 +6,33 @@ import { useDismiss } from "../use-dismiss.js";
 const EDGE = 8;
 
 // Button of the calm sidebar with its menu. The menu is drawn in <body>: the sidebar's backdrop blur traps fixed children.
-// children: a function that receives close().
-export function QuietMenu({ trigger, label, title = label, className = "", menuClassName = "", width = 248, tour, children }) {
+// children: a function that receives close(). isPanel: the same place holds a form (dialog keys) instead of a menu.
+export function QuietMenu({ trigger, label, title = label, className = "", menuClassName = "", width = 248, tour, tip, isPanel = false, onClose, children }) {
   const [isOpen, setIsOpen] = useState(false);
   const [place, setPlace] = useState(null);
   const button = useRef(null);
   const menu = useRef(null);
   // Focus goes back to the button, unless the person moved it out of the menu.
-  const close = () => { if (menu.current?.contains(document.activeElement)) button.current?.focus({ preventScroll: true }); setIsOpen(false); };
+  const close = () => { if (menu.current?.contains(document.activeElement)) button.current?.focus({ preventScroll: true }); setIsOpen(false); onClose?.(); };
   useDismiss(isOpen, close, button, menu);
   useLayoutEffect(() => {
     if (!isOpen) return undefined;
     const update = () => {
       const box = button.current?.getBoundingClientRect();
-      if (box) setPlace({ top: box.bottom + 4, left: Math.max(EDGE, Math.min(box.left, window.innerWidth - width - EDGE)), width });
+      if (box) setPlace({ top: box.bottom + 4, left: Math.max(EDGE, Math.min(box.left, window.innerWidth - width - EDGE)), width, maxHeight: `min(calc(70vh / var(--ny-zoom, 1)), ${Math.round(window.innerHeight - box.bottom - 4 - EDGE)}px)` });
     };
     update();
     window.addEventListener("resize", update);
     return () => window.removeEventListener("resize", update);
   }, [isOpen, width]);
   const items = () => [...(menu.current?.querySelectorAll("button") || [])];
-  useEffect(() => { if (isOpen && place) (menu.current?.querySelector("[aria-current], [aria-checked=true]") || items()[0])?.focus({ preventScroll: true }); }, [isOpen, Boolean(place)]);
+  useEffect(() => { if (isOpen && place) (menu.current?.querySelector("[aria-current], [aria-checked=true]") || menu.current?.querySelector("[data-menu-first]") || items()[0])?.focus({ preventScroll: true }); }, [isOpen, Boolean(place), isPanel]);
+  const onPanelKeyDown = (event) => {
+    if (event.key !== "Tab") return;
+    const list = items().filter((item) => item.tabIndex >= 0);
+    const edge = event.shiftKey ? list[0] : list.at(-1);
+    if (document.activeElement === edge) { event.preventDefault(); (event.shiftKey ? list.at(-1) : list[0])?.focus(); }
+  };
   const onKeyDown = (event) => {
     // The menu is drawn at the end of the page: Tab goes on from the button.
     if (event.key === "Tab") { close(); return; }
@@ -39,7 +45,7 @@ export function QuietMenu({ trigger, label, title = label, className = "", menuC
   };
   const onButtonKeyDown = (event) => { if (event.key === "ArrowDown" && !isOpen) { event.preventDefault(); setIsOpen(true); } };
   return <>
-    <button type="button" ref={button} data-tour={tour} className={className} aria-haspopup="menu" aria-expanded={isOpen} aria-label={label} title={title} onClick={() => setIsOpen((value) => !value)} onKeyDown={onButtonKeyDown}>{trigger}</button>
-    {isOpen && place && createPortal(<div ref={menu} role="menu" aria-label={title} className={`nycl-menu ${menuClassName}`} style={place} onKeyDown={onKeyDown}>{children(close)}</div>, document.body)}
+    <button type="button" ref={button} data-tour={tour} className={className} aria-haspopup={isPanel ? "dialog" : "menu"} aria-expanded={isOpen} aria-label={label} title={tip ? undefined : title} data-tip={tip} onClick={() => { if (isOpen) close(); else setIsOpen(true); }} onKeyDown={onButtonKeyDown}>{trigger}</button>
+    {isOpen && place && createPortal(<div ref={menu} role={isPanel ? "dialog" : "menu"} aria-label={title} className={`nycl-menu ${menuClassName}`} style={place} onKeyDown={isPanel ? onPanelKeyDown : onKeyDown}>{children(close)}</div>, document.body)}
   </>;
 }

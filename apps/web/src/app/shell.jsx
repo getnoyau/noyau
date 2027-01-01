@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import { openRemoteControl } from "../remote-control/open.js";
 import { refreshPluginUpdates, refreshUpdateAvailability, setPluginUpdateCount, setUpdateAvailability, useUpdateAvailability } from "../admin/update-store.js";
 import { ScreenPillSlot } from "../screen-control/pill-slot.jsx";
 import { AppIcon } from "../app-icon.jsx";
@@ -59,7 +60,10 @@ function revealAccountDevices() {
   setTimeout(tick, 50);
 }
 
-function AccountMenu({ profile, onView, onLogout }) {
+function AccountMenu({ profile, onView, onLogout, isCalm = false }) {
+  const update = useUpdateAvailability();
+  // Calm sidebar: no Administration button at the bottom, so the account button carries its mark.
+  const updateLabel = !isCalm || !isAdminProfile(profile) ? "" : update.available ? tr("common.administrationNoyauAvailable", update.version) : update.plugins > 0 ? tr("common.administrationPluginUpdates") : "";
   const [open, setOpen] = useState(false);
   const label = profile?.name || tr("common.myAccount");
   const ref = useRef(null);
@@ -76,13 +80,15 @@ function AccountMenu({ profile, onView, onLogout }) {
             <button type="button" onClick={() => { go("settings", "compte"); revealAccountDevices(); }}>{tr("shell.devices")}</button>
             <button type="button" onClick={() => go("settings", "general")}>{tr("common.settings")}</button>
             {isAdminProfile(profile) && <AdminMenuEntry onClick={() => go("admin")} />}
+            {isCalm && profile?.primary && <button type="button" onClick={() => { setOpen(false); openRemoteControl(); }}>{tr("remoteControl.title")}</button>}
             <button type="button" className="profile-logout" onClick={() => { setOpen(false); onLogout(); }}>{tr("common.signOut")}</button>
           </nav>
         </>
       )}
-      <button className="profile-chip" onClick={() => setOpen((value) => !value)} aria-label={tr("app.sAccount", label)} aria-expanded={open}>
+      <button className="profile-chip" onClick={() => setOpen((value) => !value)} aria-label={[tr("app.sAccount", label), updateLabel].filter(Boolean).join(", ")} title={updateLabel || undefined} aria-expanded={open}>
         <span><AvatarFace url={profile?.avatarUrl} name={label} size={64} /></span>
         <strong>{label}</strong>
+        {updateLabel && <b className="ny-unread-dot" aria-hidden="true" />}
         <i aria-hidden="true"><AppIcon name={open ? "chevron-up" : "chevron-down"} size={16} /></i>
       </button>
     </div>
@@ -93,7 +99,7 @@ export function Sidebar({ missionQuestions = 0, playbookLeft = 0, sessions, proj
   const isCalm = !usePhone() && !TOUCH_MODE;
   const { askedId, status, askCard, gauge } = useSidebarStatus(api, sessions, activeId, (id) => { onOpen(id); onClose?.(); });
   return <ShellSidebar missionQuestions={missionQuestions} askedId={askedId} playbookLeft={playbookLeft} folded={folded} onToggleFold={onToggleFold} sessions={sessions} projects={projects} activeId={activeId} view={view} onOpen={onOpen} onView={onView} onOpenMap={onOpenMap} onNew={onNew} open={open} onClose={onClose} storageKey={profileCacheKey("agents-collapsed-projects")} todoUnread={todoUnread} shareCount={shareCount} profileCount={Array.isArray(profiles) ? profiles.length : 1} sortMode={sortMode} onCycleSort={onCycleSort} sortLabel={AGENT_SORT_TOOLTIPS[sortMode] || tr("common.sortAgents")} lastInteractedMap={lastInteractedMap}
-    brand={<Mark />} isAdmin={isAdminProfile(profiles.find((item) => item.id === profileId))} isOwner={Boolean(profiles.find((item) => item.id === profileId)?.primary)} profileSlot={<AccountMenu profile={profiles.find((item) => item.id === profileId)} onView={(next) => { onView(next); onClose?.(); }} onLogout={onLogout} />} isCalm={isCalm} askCard={askCard} renderArchives={isCalm ? (close) => <AgentArchives flat onOpen={(id) => { close(); onOpen(id); onClose?.(); }} /> : null} statusSlot={isCalm ? gauge : status} footerSlot={isCalm ? null : <AgentArchives onOpen={(id) => { onOpen(id); onClose(); }} compact />}
+    brand={<Mark />} isAdmin={isAdminProfile(profiles.find((item) => item.id === profileId))} isOwner={Boolean(profiles.find((item) => item.id === profileId)?.primary)} profileSlot={<AccountMenu profile={profiles.find((item) => item.id === profileId)} onView={(next) => { onView(next); onClose?.(); }} onLogout={onLogout} isCalm={isCalm} />} isCalm={isCalm} favoritesKey={profileCacheKey("sidebar-favorites")} askCard={askCard} renderArchives={isCalm ? (close) => <AgentArchives flat onOpen={(id) => { close(); onOpen(id); onClose?.(); }} /> : null} statusSlot={isCalm ? gauge : status} footerSlot={isCalm ? null : <AgentArchives onOpen={(id) => { onOpen(id); onClose(); }} compact />}
     renderAgentIcon={(session) => <AgentIcon autonomous={session.autonomous} assistant={session.assistant} logoUrl={session.logoUrl} small />} renderProjectIcon={(project) => <ProjectIcon project={project} small />} renderTeamGroups={renderTeamGroups} agentLabel={(session) => assistantMeta[session.assistant]?.label || session.assistant || ""} />;
 }
 

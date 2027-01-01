@@ -14,19 +14,43 @@ test.beforeEach(async ({ page }) => {
 
 test("the sidebar leads to the views and marks the current page", async ({ page }) => {
   await page.goto("/");
-  const views = page.getByRole("navigation", { name: "Vues" }).getByRole("button");
-  const menu = page.getByRole("menu", { name: "Vues" });
-  await expect(views).toHaveAccessibleName(/^Vues: Accueil/);
-  for (const [label, title] of [["Projets", "Projets"], ["Tâches", "Tâches"], ["Accueil", "Accueil"]]) {
-    await views.click();
-    await menu.getByRole("menuitem", { name: label }).click();
-    await expect(menu).toBeHidden();
-    await expect(views).toHaveAccessibleName(new RegExp(`^Vues: ${label}`));
-    await expect(page.locator(".ny-page-head h1")).toHaveText(title);
+  const views = page.getByRole("navigation", { name: "Vues" });
+  const current = views.locator(".nycl-view[aria-current]");
+  await expect(current).toHaveAccessibleName("Accueil");
+  for (const label of ["Projets", "Tâches"]) {
+    await views.getByRole("button", { name: label }).click();
+    await expect(current).toHaveAccessibleName(label);
+    await expect(page.locator(".ny-page-head h1")).toHaveText(label);
   }
+  await views.getByRole("button", { name: "Plus" }).click();
+  await page.getByRole("menu", { name: "Plus" }).getByRole("menuitem", { name: "Missions" }).click();
+  await expect(views.getByRole("button", { name: "Plus: Missions" })).toBeVisible();
   await page.locator(".ny-foot-settings:not(.ny-foot-admin)").click();
   await expect(page.locator(".settings-page")).toBeVisible();
   await expect(page.locator(".ny-foot-settings:not(.ny-foot-admin)")).toHaveAttribute("aria-current", "page");
+});
+
+test("a person chooses the views of the sidebar, and the agents keep their place", async ({ page }) => {
+  await page.goto("/");
+  const views = page.getByRole("navigation", { name: "Vues" });
+  const favorites = () => views.locator("[data-nav-id]").evaluateAll((nodes) => nodes.map((node) => node.dataset.navId));
+  const agentsTop = () => page.locator(".nycl-list").evaluate((node) => node.getBoundingClientRect().top);
+  await expect.poll(favorites).toEqual(["dashboard", "projects", "todos"]);
+  const before = await agentsTop();
+  await views.getByRole("button", { name: "Plus" }).click();
+  await page.getByRole("menuitem", { name: "Modifier" }).click();
+  const edit = page.getByRole("dialog", { name: "Réorganiser le menu" });
+  expect(await agentsTop()).toBe(before);
+  await edit.getByRole("button", { name: "Garder « Missions » dans la barre latérale" }).click();
+  await edit.getByRole("button", { name: "Garder « Accueil » dans la barre latérale" }).click();
+  await edit.getByRole("button", { name: "Déplacer Missions" }).press("ArrowUp");
+  await edit.getByRole("radio", { name: "Icônes" }).click();
+  await page.keyboard.press("Escape");
+  await expect(edit).toBeHidden();
+  await page.reload();
+  await expect.poll(favorites).toEqual(["projects", "missions", "todos"]);
+  await expect(views.getByRole("button", { name: "Projets" })).toHaveAttribute("data-tip", "Projets");
+  expect((await views.boundingBox()).height).toBeLessThanOrEqual(40);
 });
 
 test("the Ctrl+K palette offers actions at rest and opens a view", async ({ page }) => {
@@ -40,7 +64,7 @@ test("the Ctrl+K palette offers actions at rest and opens a view", async ({ page
   await palette.getByRole("textbox", { name: "Rechercher" }).fill("Projets");
   await palette.getByRole("option", { name: /Projets/ }).first().click();
   await expect(palette).toBeHidden();
-  await expect(page.getByRole("navigation", { name: "Vues" }).getByRole("button")).toHaveAccessibleName(/^Vues: Projets/);
+  await expect(page.getByRole("navigation", { name: "Vues" }).locator("[aria-current]")).toHaveAccessibleName("Projets");
 });
 
 

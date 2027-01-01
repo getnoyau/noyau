@@ -12,10 +12,10 @@ import { openRemoteControl } from "../remote-control/open.js";
 import { useUpdateAvailability } from "../admin/update-store.js";
 import { PluginGlyph, usePluginNav, usePluginNavKnown } from "../plugins/views.jsx";
 import { Skeleton } from "../ui/skeleton.jsx";
-import { arrangeNav, moveNav, useNavLayout } from "./nav-layout.js";
+import { arrangeNav, moveNav, startNavDrag, useNavLayout } from "./nav-layout.js";
 import { AgentNavigator } from "./agent-navigator.jsx";
 import { Modal } from "../ui/modal.jsx";
-import { QuietMenu } from "./quiet-menu.jsx";
+import { CalmViews } from "./calm-views.jsx";
 import { ResizeHandle } from "../ui/resize-handle.jsx";
 import { SIDEBAR_WIDTH, resetSidebarWidth, setSidebarSide, setSidebarWidth, useSidebarLayout } from "./sidebar-layout.js";
 
@@ -31,7 +31,7 @@ const NEW_MENU_WIDTH = 260;
 
 // Desktop sidebar: actions at the top, views, agent navigator (agent-navigator.jsx), profile at the bottom.
 // Legacy classes (.main-nav, .sidebar-agent-group, .sidebar-team...) stay: themes and tests hook onto them.
-export function ShellSidebar({ missionQuestions = 0, playbookLeft = 0, sessions, projects = [], activeId, view, onOpen, onView, onOpenMap, onNew, open, onClose, storageKey = "noyau:agents-collapsed-projects", todoUnread = 0, shareCount = 0, profileCount = 1, sortMode = "recent", onCycleSort, sortLabel, lastInteractedMap = {}, brand, profileSlot, askedId, statusSlot, footerSlot, isAdmin = false, isOwner = false, renderAgentIcon, renderProjectIcon, renderTeamGroups, agentLabel, folded = false, onToggleFold, isCalm = false, askCard = null, renderArchives = null }) {
+export function ShellSidebar({ missionQuestions = 0, playbookLeft = 0, sessions, projects = [], activeId, view, onOpen, onView, onOpenMap, onNew, open, onClose, storageKey = "noyau:agents-collapsed-projects", favoritesKey = "noyau:sidebar-favorites", todoUnread = 0, shareCount = 0, profileCount = 1, sortMode = "recent", onCycleSort, sortLabel, lastInteractedMap = {}, brand, profileSlot, askedId, statusSlot, footerSlot, isAdmin = false, isOwner = false, renderAgentIcon, renderProjectIcon, renderTeamGroups, agentLabel, folded = false, onToggleFold, isCalm = false, askCard = null, renderArchives = null }) {
   const [newMenu, setNewMenu] = useState(false);
   const newRef = useRef(null);
   const newMenuRef = useRef(null);
@@ -108,27 +108,13 @@ export function ShellSidebar({ missionQuestions = 0, playbookLeft = 0, sessions,
   const navColumns = navLines > 1 ? Math.ceil(shownNav.length / navLines) : null;
   const move = (id, delta) => saveNavLayout({ ...navLayout, order: moveNav(arranged.map((item) => item.id), id, delta) });
   const toggleHidden = (id) => saveNavLayout({ ...navLayout, hidden: navLayout.hidden.includes(id) ? navLayout.hidden.filter((other) => other !== id) : [...navLayout.hidden, id] });
-  // Drag by finger or mouse: the section takes the place of the hovered one.
+  // The section takes the place of the hovered one.
   const startDrag = (event, id) => {
-    if (event.button !== undefined && event.button !== 0) return;
-    const list = event.currentTarget.closest(".ny-nav-edit");
-    if (!list) return;
-    event.preventDefault();
-    event.currentTarget.setPointerCapture?.(event.pointerId);
     let order = arranged.map((item) => item.id);
-    setDragging(id);
-    const onMove = (moveEvent) => {
-      const rows = [...list.querySelectorAll("li[data-nav-id]")];
-      const over = rows.find((row) => { const box = row.getBoundingClientRect(); return moveEvent.clientY >= box.top && moveEvent.clientY < box.bottom; });
-      const overId = over?.dataset.navId;
-      if (!overId || overId === id) return;
+    startNavDrag(event, id, { onStart: () => setDragging(id), onEnd: () => setDragging(null), onOver: (overId) => {
       const next = moveNav(order, id, order.indexOf(overId) - order.indexOf(id));
       if (next !== order) { order = next; saveNavLayout({ ...navLayout, order }); }
-    };
-    const onUp = () => { setDragging(null); window.removeEventListener("pointermove", onMove); window.removeEventListener("pointerup", onUp); window.removeEventListener("pointercancel", onUp); };
-    window.addEventListener("pointermove", onMove);
-    window.addEventListener("pointerup", onUp);
-    window.addEventListener("pointercancel", onUp);
+    } });
   };
   useEffect(() => {
     if (!editingNav) return undefined;
@@ -137,30 +123,13 @@ export function ShellSidebar({ missionQuestions = 0, playbookLeft = 0, sessions,
     return () => window.removeEventListener("keydown", onKey);
   }, [editingNav]);
 
-  // The update pin of Administration shows on the button that now holds it.
-  const update = useUpdateAvailability();
-  const hasUpdate = isAdmin && (update.available || update.plugins > 0);
-  const isViewsInMenu = isCalm && !editingNav;
-  const currentNav = activeId ? null : arranged.find((item) => item.id === view);
-  const navBadges = shownNav.reduce((sum, item) => sum + (item.badge ? item.badge.count : 0), 0);
-  const viewsLabel = [currentNav ? `${tr("shell.views")}: ${currentNav.label}` : tr("shell.views"), ...shownNav.map((item) => item.badge?.title), hasUpdate && (update.available ? tr("common.administrationNoyauAvailable", update.version) : tr("common.administrationPluginUpdates"))].filter(Boolean).join(", ");
-  const viewsMenu = <QuietMenu tour="projects" className={`nycl-views${currentNav ? " is-on" : ""}`} title={tr("shell.views")} label={viewsLabel} trigger={<>{currentNav?.icon || <span aria-hidden="true"><AppIcon name="grid" size={16}/></span>}<bdi>{currentNav?.label || tr("shell.views")}</bdi>{navBadges > 0 && <b className="nav-badge">{navBadges > NAV_BADGE_MAX ? `${NAV_BADGE_MAX}+` : navBadges}</b>}{hasUpdate && <i className="ny-unread-dot" aria-hidden="true" />}<AppIcon name="chevron-down" size={14}/></>}>
-    {(close) => <>
-      {shownNav.map((item) => <button type="button" role="menuitem" key={item.id} data-nav-id={item.id} aria-current={currentNav === item ? "page" : undefined} title={item.badge?.title} onClick={() => { close(); go(item.id); }}>{item.icon}<span>{item.label}</span>{item.badge && <b className="nav-badge">{item.badge.count > NAV_BADGE_MAX ? `${NAV_BADGE_MAX}+` : item.badge.count}</b>}</button>)}
-      <hr />
-      {renderArchives && <button type="button" role="menuitem" onClick={() => { close(); setIsArchivesOpen(true); }}><span aria-hidden="true"><AppIcon name="archive" size={16}/></span><span>{tr("app.archivedAgents")}</span></button>}
-      {isOwner && <button type="button" role="menuitem" onClick={() => { close(); openRemoteControl(); }}><span aria-hidden="true"><AppIcon name="screen" size={16}/></span><span>{tr("remoteControl.title")}</span></button>}
-      {isAdmin && <button type="button" role="menuitem" aria-label={update.available ? tr("common.administrationNoyauAvailable", update.version) : undefined} onClick={() => { close(); go("admin"); }}><span aria-hidden="true"><AppIcon name="lock" size={16}/></span><span>{tr("common.administration")}</span>{update.available && <b className="nycl-version">{update.version}</b>}{hasUpdate && !update.available && <i className="ny-unread-dot" aria-hidden="true" />}</button>}
-      <button type="button" role="menuitem" onClick={() => { close(); setEditingNav(true); }}><span aria-hidden="true"><AppIcon name="sliders" size={16}/></span><span>{tr("shell.customizeMenu")}</span></button>
-    </>}
-  </QuietMenu>;
   const [isArchivesOpen, setIsArchivesOpen] = useState(false);
   const openPalette = () => { window.dispatchEvent(new CustomEvent("noyau:palette")); onClose?.(); };
   const calmHead = (filterMenu) => <><div className="nycl-head">
     <button type="button" className="sidebar-jump nycl-search" data-tour="search" onClick={openPalette} aria-label={tr("shell.searchCtrlK")} data-tip={tr("shell.agentsProjectsActionsConversationsNoyau")} data-tip-kbd="Ctrl K"><AppIcon name="search" size={15}/><span>{tr("common.search")}</span></button>
     {filterMenu}
   </div>
-    {isViewsInMenu && <nav className="nycl-nav" aria-label={tr("shell.views")}>{viewsMenu}</nav>}
+    <CalmViews items={arranged} view={activeId ? null : view} layout={navLayout} onLayout={saveNavLayout} onView={go} storageKey={favoritesKey} onDock={onToggleFold && (() => setSidebarSide(dockedRight ? "left" : "right"))} dockLabel={tr(dockedRight ? "shell.dockSidebarLeft" : "shell.dockSidebarRight")} dockName={tr(dockedRight ? "shell.dockLeftShort" : "shell.dockRightShort")} />
   </>;
   const newButton = <span className="sidebar-new ny-new" ref={newRef}>
     <button type="button" className={isCalm ? "nycl-icon nycl-new" : "ny-new-button"} data-tour="new-agent" aria-label={isCalm ? tr("common.new") : undefined} onClick={() => setNewMenu((value) => !value)} data-tip={tr("common.createAgentTeamTask")} aria-expanded={newMenu} aria-haspopup="menu"><AppIcon name="plus" size={isCalm ? 17 : 15}/>{!isCalm && <span>{tr("common.new")}</span>}</button>
@@ -178,7 +147,7 @@ export function ShellSidebar({ missionQuestions = 0, playbookLeft = 0, sessions,
           <AppIcon name="search" size={15}/><kbd>Ctrl K</kbd>
         </button>
       </div>}
-      {!isViewsInMenu && <nav ref={navRef} className={`main-nav ny-nav${editingNav ? " is-editing" : ""}`} style={navColumns && !editingNav ? { gridTemplateColumns: `repeat(${navColumns}, minmax(0, 1fr))` } : undefined} aria-label={tr("shell.views")}>
+      {!isCalm && <nav ref={navRef} className={`main-nav ny-nav${editingNav ? " is-editing" : ""}`} style={navColumns && !editingNav ? { gridTemplateColumns: `repeat(${navColumns}, minmax(0, 1fr))` } : undefined} aria-label={tr("shell.views")}>
         {editingNav ? <>
           <p className="ny-nav-edit-hint" id="ny-nav-edit-hint">{tr("shell.dragUseArrowKeysReorder")}</p>
           <ul className="ny-nav-edit" aria-describedby="ny-nav-edit-hint">
@@ -198,7 +167,7 @@ export function ShellSidebar({ missionQuestions = 0, playbookLeft = 0, sessions,
           </div>
         </> : navPending ? <Skeleton kind="nav" count={arranged.length} className="ny-nav-skeleton" label={tr("shell.loadingMenu")} /> : shownNav.map(navItem)}
       </nav>}
-      {navPending && !isCalm ? <div className="ny-agents-skeleton" aria-hidden="true" /> : <AgentNavigator askedId={askedId} sessions={sessions} projects={projects} activeId={activeId} onOpen={onOpen} onOpenMap={onOpenMap} onNew={onNew} onClose={onClose} storageKey={storageKey} sortMode={sortMode} onCycleSort={onCycleSort} sortLabel={sortLabel} lastInteractedMap={lastInteractedMap} renderProjectIcon={renderProjectIcon} renderTeamGroups={renderTeamGroups} agentLabel={agentLabel} isCalm={isCalm} renderHead={calmHead} askCard={askCard} />}
+      {navPending && !isCalm ? <div className="ny-agents-skeleton" aria-hidden="true" /> : <AgentNavigator askedId={askedId} sessions={sessions} projects={projects} activeId={activeId} onOpen={onOpen} onOpenMap={onOpenMap} onNew={onNew} onClose={onClose} storageKey={storageKey} sortMode={sortMode} onCycleSort={onCycleSort} sortLabel={sortLabel} lastInteractedMap={lastInteractedMap} renderProjectIcon={renderProjectIcon} renderTeamGroups={renderTeamGroups} agentLabel={agentLabel} isCalm={isCalm} renderHead={calmHead} onOpenArchives={renderArchives ? () => setIsArchivesOpen(true) : null} askCard={askCard} />}
       {onToggleFold && !folded && <ResizeHandle className="ny-sidebar-resize" width={layout.width} min={SIDEBAR_WIDTH.min} max={SIDEBAR_WIDTH.max} grow={dockedRight ? "left" : "right"} label={tr("shell.resizeSidebar")} onResize={setSidebarWidth} onReset={resetSidebarWidth} collapseBelow={SIDEBAR_WIDTH.collapseBelow} onCollapse={onToggleFold} />}
       {statusSlot}
       <footer className="ny-sidebar-foot">

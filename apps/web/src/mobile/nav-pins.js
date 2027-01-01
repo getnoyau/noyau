@@ -3,26 +3,27 @@
 export const PIN_KEY = "noyau:mobile-pin";
 export const MAX_PINS = 1;
 
-export function readPins(storage = globalThis.localStorage, key = PIN_KEY) {
+// limit, fallback (nothing saved) and keepEmpty (an emptied list is a choice) are for the desktop sidebar.
+export function readPins(storage = globalThis.localStorage, key = PIN_KEY, { limit = MAX_PINS, fallback = [] } = {}) {
   try {
-    const value = JSON.parse(storage?.getItem(key) || "[]");
-    return Array.isArray(value) ? [...new Set(value.filter((id) => typeof id === "string" && id.length > 0 && id.length < 80))].slice(0, MAX_PINS) : [];
+    const value = JSON.parse(storage?.getItem(key) || "null");
+    return Array.isArray(value) ? [...new Set(value.filter((id) => typeof id === "string" && id.length > 0 && id.length < 80))].slice(0, limit) : fallback;
   } catch {
-    return [];
+    return fallback;
   }
 }
 
-export function writePins(pins, storage = globalThis.localStorage, key = PIN_KEY) {
+export function writePins(pins, storage = globalThis.localStorage, key = PIN_KEY, { limit = MAX_PINS, keepEmpty = false } = {}) {
   try {
-    if (pins.length) storage?.setItem(key, JSON.stringify(pins.slice(0, MAX_PINS)));
+    if (pins?.length || (pins && keepEmpty)) storage?.setItem(key, JSON.stringify(pins.slice(0, limit)));
     else storage?.removeItem(key);
   } catch { /* storage full or refused: the pin lasts for this session */ }
 }
 
 // Pinning a new tile replaces the oldest one once the bar is full; pinning a pinned tile unpins it.
-export function togglePin(pins, id) {
+export function togglePin(pins, id, limit = MAX_PINS) {
   if (pins.includes(id)) return pins.filter((other) => other !== id);
-  return [...pins, id].slice(-MAX_PINS);
+  return [...pins, id].slice(-limit);
 }
 
 // Only tiles still offered (module enabled, admin, plugin installed) reach the bar.

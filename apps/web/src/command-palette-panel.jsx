@@ -133,12 +133,14 @@ export default function CommandPalettePanel({ open, setOpen, aiMode, setAiMode, 
       isAdmin && [tr("common.administration"), "settings", "admin"],
       ...pluginNav.map((item) => [item.title, "grid", item.id]),
     ].filter(Boolean);
+    // Offered when searching: views the sidebar may leave out.
+    const searchedViews = [...views, [tr("missions.title"), "flag", "missions"], [tr("multichat.title"), "grid", "multichat"], [tr("common.playbooks"), "book", "playbooks"], [tr("common.shares"), "people", "shared"]];
     const actionRow = ([title, icon, run, extra = {}]) => ({ section: tr("common.actions"), key: `action-${title}`, icon, title, detail: extra.detail, run: () => { run(); if (!extra.keep) close(); } });
     const viewRow = ([title, icon, view]) => ({ section: tr("command.go"), key: `view-${view}`, icon, title, run: () => { onView(view); close(); } });
     if (words.length) {
       for (const session of sessions.filter((item) => match(`${item.name} ${item.project?.name || ""} ${item.assistant}`)).slice(0, 8)) out.push(agentRow(session, tr("common.agents")));
       for (const project of projects.filter((item) => match(item.name)).slice(0, 5)) out.push({ section: tr("common.projects"), key: `project-${project.id}`, icon: "folder", title: project.name, run: () => { onOpenProject(project.id); close(); } });
-      out.push(...newRows.filter((row) => match(`${row.title} ${tr("common.new")} ${row.detail}`)).slice(0, 4), ...actions.filter(([title]) => match(title)).map(actionRow), ...guideActions.filter(([title]) => match(`${title} ${tr("common.help")} help guide tour`)).map(actionRow), ...views.filter(([title]) => match(title)).map(viewRow));
+      out.push(...newRows.filter((row) => match(`${row.title} ${tr("common.new")} ${row.detail}`)).slice(0, 4), ...actions.filter(([title]) => match(title)).map(actionRow), ...guideActions.filter(([title]) => match(`${title} ${tr("common.help")} help guide tour`)).map(actionRow), ...searchedViews.filter(([title]) => match(title)).map(viewRow));
       for (const [id, label] of SETTINGS_SECTION_LINKS.filter(([, label]) => match(`${tr(label)} ${tr("common.settings")}`)).slice(0, 6)) {
         out.push({ section: tr("common.settings"), key: `settings-${id}`, icon: "settings", title: tr(label), run: () => { openSettingsSection(id); onView("settings"); close(); } });
       }
